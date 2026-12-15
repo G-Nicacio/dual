@@ -1,4 +1,5 @@
 using Dualidade.Domain;
+using System.Numerics;
 
 namespace Dualidade.Rules;
 
@@ -6,7 +7,7 @@ public static class CombatTurns
 {
     public static void Start(CombatSession s)
     {
-        var initiative = new List<(Guid Id, decimal Score, decimal Speed, int Tie)>();
+        var initiative = new List<(Guid Id, decimal Score, decimal Speed, BigInteger Tie)>();
         foreach (var p in s.Encounter.Participants.OrderBy(p => p.Profile.CharacterId))
         {
             var id = p.Profile.CharacterId; var sheet = s.Sheet(id); var natural = s.Dice.Draw(20);
@@ -16,14 +17,13 @@ public static class CombatTurns
             s.SetSheet(id, sheet with { AllocationLocked = true, PendingEncounterOverride = p.Profile.PendingAllocationApproval ?? sheet.PendingEncounterOverride });
             s.Event("initiative", id, message: "Iniciativa calculada.", details: new(0, s.CommandId, s.Time, "initiative", Natural: natural, AttackTotal: score));
         }
-        foreach (var tied in initiative.GroupBy(x => (x.Score, x.Speed)).Where(g => g.Count() > 1).ToArray())
+        var attempts = 0;
+        while (initiative.GroupBy(x => (x.Score, x.Speed, x.Tie)).Any(g => g.Count() > 1))
         {
-            var ids = tied.Select(x => x.Id).ToArray(); var unresolved = true; var attempts = 0;
-            while (unresolved)
+            if (++attempts > 1000) throw new InvalidOperationException("initiative_tie_requires_arbitration");
+            foreach (var tied in initiative.GroupBy(x => (x.Score, x.Speed, x.Tie)).Where(g => g.Count() > 1).ToArray())
             {
-                if (++attempts > 1000) throw new InvalidOperationException("initiative_tie_requires_arbitration");
-                foreach (var id in ids) { var i = initiative.FindIndex(x => x.Id == id); initiative[i] = initiative[i] with { Tie = s.Dice.Draw(20) }; }
-                unresolved = ids.Select(id => initiative.Single(x => x.Id == id).Tie).Distinct().Count() != ids.Length;
+                foreach (var id in tied.Select(x => x.Id)) { var i = initiative.FindIndex(x => x.Id == id); initiative[i] = initiative[i] with { Tie = initiative[i].Tie * 32 + s.Dice.Draw(20) }; }
             }
         }
         var order = initiative.OrderByDescending(x => x.Score).ThenByDescending(x => x.Speed).ThenByDescending(x => x.Tie).Select(x => x.Id).ToArray();
@@ -53,6 +53,8 @@ public static class CombatTurns
                     s.Event("condition_tick", c.SourceCharacter, id, c.Source, new(0, s.CommandId, s.Time, "condition_tick", Damage: damage, Effective: applied.Applied, Overkill: applied.Excess));
                 }
                 if (c.Remaining > 1) keep.Add(c with { Remaining = c.Remaining - 1 });
+                else if (c.DefinitionId == "feint-duration")
+                    foreach (var affected in s.Encounter.Participants.Where(p => p.FeintedBy == id).ToArray()) s.SetParticipant(affected.Profile.CharacterId, current => current with { FeintedBy = null });
             }
             s.SetParticipant(id, old => old with { Conditions = keep.ToArray() });
         }
@@ -62,7 +64,9 @@ public static class CombatTurns
         var turn = s.Encounter.Turn!; var actor = turn.CharacterId;
         Tick(s, TickUnit.TargetTurn, actor, turn.Extra);
         var sheet = s.Sheet(actor); var health = sheet.Resources!.Health!;
-        if (health.Life == LifeState.Dying)
+        if (health.Life == LifeState.Dying && health.DeathFailures >= 3 + Math.Max(0, Numbers.Floor(CombatMath.Mod(sheet, AttributeKind.Will) / 3)))
+            s.SetSheet(actor, sheet with { Resources = sheet.Resources with { Health = health with { Life = LifeState.Dead } } });
+        else if (health.Life == LifeState.Dying)
         {
             var natural = s.Dice.Draw(20); var success = s.Participant(actor).DeathSuccesses + (natural is >= 10 and < 20 ? 1 : 0);
             var failures = health.DeathFailures + (natural == 1 ? 2 : natural < 10 ? 1 : 0);
@@ -92,15 +96,19 @@ public static class CombatTurns
         }
         if (e.NextIndex >= e.Order.Length)
         {
-            s.ApplyResource(null, new(ResourceAction.AdvanceTime, Seconds: 10, Reason: "Fronteira de rodada global do encontro"));
-            if (s.State.Timeline?.Decision is not null) throw new InvalidOperationException("combat_clock_decision_pending");
+            var target = e.RoundTargetTime ?? s.Time + 10;
+            s.Encounter = s.Encounter with { RoundDue = true, RoundTargetTime = target, Turn = null };
+            if (s.Time < target) s.ApplyResource(null, new(ResourceAction.AdvanceTime, Seconds: target - s.Time, Reason: "Fronteira de rodada global do encontro"));
+            if (s.State.Timeline?.Decision is not null)
+            { s.Event("round_paused", message: "Relógio pausado na fronteira; resolva a decisão e continue sem repetir o turno."); return; }
             Tick(s, TickUnit.GlobalRound);
-            s.Encounter = s.Encounter with { Round = checked(e.Round + 1), NextIndex = 0, Participants = s.Encounter.Participants.Select(p => p with { ReactionsUsed = 0, CrimsonRounds = Math.Max(0, p.CrimsonRounds - 1) }).ToArray() };
+            s.Encounter = s.Encounter with { Round = checked(e.Round + 1), NextIndex = 0, RoundDue = false, RoundTargetTime = null, Participants = s.Encounter.Participants.Select(p => p with { ReactionsUsed = 0, CrimsonRounds = Math.Max(0, p.CrimsonRounds - 1) }).ToArray() };
             s.Event("round_started", message: "Rodada global: +10 segundos, reações renovadas uma vez.");
         }
         var index = s.Encounter.NextIndex; var next = s.Encounter.Order[index]; s.Encounter = s.Encounter with { NextIndex = index + 1 };
         BeginTurn(s, next, false);
     }
+    public static void ContinueRound(CombatSession s) => Next(s);
     public static void Delay(CombatSession s)
     {
         var e = s.Encounter; if (e.Turn!.Extra || e.Turn.Acted || e.NextIndex >= e.Order.Length) throw new InvalidOperationException("cannot_delay_turn");
@@ -111,7 +119,7 @@ public static class CombatTurns
     {
         var p = CombatValidation.Participant(e, c.ActorId!.Value); var heal = (p.Profile.Heals ?? []).FirstOrDefault(h => h.Id == c.HealId);
         if (heal is null || c.TargetId is null || !e.Participants.Any(x => x.Profile.CharacterId == c.TargetId)) return Result<bool>.Fail("combat_heal_unavailable");
-        var cost = CombatValidation.Cost(e.Turn!, p, heal.Cost); if (!cost.IsSuccess) return cost;
+        var cost = CombatValidation.Cost(e.Turn!, p, heal.Cost, heal.RequiresBody); if (!cost.IsSuccess) return cost;
         if (CombatMath.Distance(p.Profile.Position, CombatValidation.Participant(e, c.TargetId.Value).Profile.Position) > heal.RangeMetres) return Result<bool>.Fail("combat_target_out_of_range");
         var payment = CombatValidation.Payment(CombatValidation.Sheet(state, c.ActorId.Value), heal.EnergyPolicyIds); if (!payment.IsSuccess) return Result<bool>.Fail(payment.Error!);
         var health = HealthRules.Apply(CombatValidation.Sheet(state, c.TargetId.Value), new(HealthAction.Heal, heal.Amount, Method: heal.Method, ParcelIds: c.ParcelIds), "preview", state.Timeline?.Seconds ?? 0);

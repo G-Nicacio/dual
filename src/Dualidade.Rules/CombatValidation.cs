@@ -54,12 +54,14 @@ public static class CombatValidation
                         MasteryId = data.Family,
                         ReachMetres = data.ReachMetres,
                         AccuracyBonus = model.Rarity,
+                        MasteryRank = rank,
+                        RequiresAmmunition = data.Family is "bows" or "crossbows" or "firearms" || attack.RequiresAmmunition,
                         RequiredRegions = attack.RequiredRegions ?? [],
                         Source = model.Source,
                         Version = model.Version
                     });
                 }
-                else attacks.Add(attack);
+                else attacks.Add(attack with { MasteryRank = CombatMath.Mastery(sheet, attack.MasteryId) });
             }
             if (p.CounterAttackId is not null && !attacks.Any(a => a.Id == p.CounterAttackId)) return Result<CombatProfile[]>.Fail("invalid_combat_attack");
             if ((p.Heals ?? []).Any(h => h is null || !AssetCatalogRules.Text(h.Id, 100) || !AssetCatalogRules.Text(h.Name, 100) || !AssetCatalogRules.Text(h.Source)
@@ -71,17 +73,17 @@ public static class CombatValidation
     public static bool Condition(ConditionInstance c) => c is not null && AssetCatalogRules.Text(c.Id, 100) && AssetCatalogRules.Text(c.DefinitionId, 100)
         && AssetCatalogRules.Text(c.Source) && c.Grade is >= 1 and <= 3 && c.Remaining > 0 && Enum.IsDefined(c.Unit) && ((int)c.Restrictions & ~63) == 0
         && c.MovementMultiplier is >= 0 and <= 1 && c.PeriodicHpFraction is >= 0 and <= 1 && Enum.IsDefined(c.PeriodicType);
-    public static Result<SheetState> Payment(SheetState sheet, string[]? ids)
+    public static Result<SheetState> Payment(SheetState sheet, string[]? ids, bool crimson = false)
     {
         if ((ids?.Length ?? 0) == 0) return Result<SheetState>.Success(sheet);
         var policies = ids!.Select(id => (sheet.Resources?.Policies ?? []).FirstOrDefault(p => p.Id == id)).ToArray();
-        if (policies.Any(p => p is null || p.Maintenance || p.Category is EnergyCategory.Strahl)) return Result<SheetState>.Fail("combat_energy_policy_unavailable");
-        var paid = EnergyRules.Pay(sheet, policies.Select(p => p!).ToArray(), true, 0);
+        if (ids!.Distinct().Count() != ids!.Length || policies.Any(p => p is null || p.Maintenance || p.Category is EnergyCategory.Strahl)) return Result<SheetState>.Fail("combat_energy_policy_unavailable");
+        var paid = EnergyRules.Pay(sheet, policies.Select(p => crimson && p!.Origin == EnergyOrigin.Own ? p! with { ControlOverride = Math.Max(p!.ControlOverride ?? EnergyRules.Derive(sheet).Value!.Control, .95m) } : p!).ToArray(), true, 0);
         return paid.IsSuccess ? Result<SheetState>.Success(paid.Value!.Sheet) : Result<SheetState>.Fail(paid.Error!);
     }
-    public static Result<bool> Cost(TurnState turn, Participant participant, CombatCost cost)
+    public static Result<bool> Cost(TurnState turn, Participant participant, CombatCost cost, bool requiresBody = true)
     {
-        if (Restricted(participant, ActionRestriction.Body) || cost == CombatCost.Main && (!turn.MainAvailable || Restricted(participant, ActionRestriction.Main))
+        if (requiresBody && Restricted(participant, ActionRestriction.Body) || cost == CombatCost.Main && (!turn.MainAvailable || Restricted(participant, ActionRestriction.Main))
             || cost == CombatCost.Bonus && (!turn.BonusAvailable || Restricted(participant, ActionRestriction.Bonus))) return Result<bool>.Fail("combat_action_unavailable");
         return Result<bool>.Success(true);
     }
@@ -92,15 +94,22 @@ public static class CombatValidation
         var attack = actor.Profile.Attacks.FirstOrDefault(a => a.Id == plan.AttackId); if (attack is null) return Result<bool>.Fail("combat_attack_unavailable");
         var sheet = Sheet(state, plan.ActorId); var victim = Sheet(state, target.Profile.CharacterId);
         if (!Living(sheet) || victim.Resources?.Health?.Life is LifeState.Dead or LifeState.Unrecorded || victim.Resources?.Health?.Frozen == true || !CombatMath.Available(sheet, attack.Attribute)
-            || Restricted(actor, ActionRestriction.Body) || (attack.RequiredRegions ?? []).Any(id => !(actor.Anatomy ?? []).Any(r => r.Id == id && r.Functional))) return Result<bool>.Fail("combat_action_impossible");
+            || attack.RequiresBody && Restricted(actor, ActionRestriction.Body) || attack.RequiresSpeech && Restricted(actor, ActionRestriction.Speech)
+            || (attack.RequiredRegions ?? []).Any(id => !(actor.Anatomy ?? []).Any(r => r.Id == id && r.Functional))) return Result<bool>.Fail("combat_action_impossible");
         if (!reaction)
         {
             if (encounter.Turn?.CharacterId != plan.ActorId) return Result<bool>.Fail("not_your_turn");
-            var cost = Cost(encounter.Turn, actor, attack.Cost); if (!cost.IsSuccess) return cost;
+            var cost = Cost(encounter.Turn, actor, attack.Cost, attack.RequiresBody); if (!cost.IsSuccess) return cost;
         }
         var weapon = Equipment(state, plan.ActorId, attack.WeaponId, ItemKind.Weapon); if (!weapon.IsSuccess) return weapon;
-        if (CombatMath.Distance(actor.Profile.Position, target.Profile.Position) > attack.ReachMetres) return Result<bool>.Fail("combat_target_out_of_range");
+        if (attack.RequiresAmmunition)
+        {
+            var ammo = (state.Assets?.Items ?? []).FirstOrDefault(i => i.Id == attack.AmmunitionItemId && i.OwnerCharacterId == plan.ActorId && i.Quantity > 0 && InventoryRules.EffectiveIntegrity(i) > 0);
+            if (attack.AmmunitionItemId is not null && (ammo is null || !(state.Assets!.Catalog!.Items ?? []).Any(m => m.Id == ammo.ModelId && m.Version == ammo.ModelVersion && m.Kind == ItemKind.Ammunition))
+                || attack.AmmunitionItemId is null && !(state.Assets?.Items ?? []).Any(i => i.Id == attack.WeaponId && i.OwnerCharacterId == plan.ActorId && i.Ammunition > 0)) return Result<bool>.Fail("combat_ammunition_unavailable");
+        }
+        if (CombatMath.Distance(actor.Profile.Position, plan.OpportunityPosition ?? target.Profile.Position) > attack.ReachMetres) return Result<bool>.Fail("combat_target_out_of_range");
         if (plan.RegionId is { } region && !(target.Anatomy ?? []).Any(r => r.Id == region)) return Result<bool>.Fail("invalid_anatomy_region");
-        var payment = Payment(sheet, attack.EnergyPolicyIds); return payment.IsSuccess ? Result<bool>.Success(true) : Result<bool>.Fail(payment.Error!);
+        var payment = Payment(sheet, attack.EnergyPolicyIds, actor.CrimsonRounds > 0); return payment.IsSuccess ? Result<bool>.Success(true) : Result<bool>.Fail(payment.Error!);
     }
 }

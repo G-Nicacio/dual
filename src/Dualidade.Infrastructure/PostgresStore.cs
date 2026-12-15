@@ -19,7 +19,7 @@ public sealed class PostgresStore(NpgsqlDataSource source) : ICommandStore
         await using var tx = await connection.BeginTransactionAsync(ct);
         await using (var setup = new NpgsqlCommand("SELECT pg_advisory_xact_lock(420000); CREATE TABLE IF NOT EXISTS schema_migrations (version integer PRIMARY KEY, checksum text NOT NULL)", connection, tx))
             await setup.ExecuteNonQueryAsync(ct);
-        foreach (var (version, resource) in new[] { (1, "001_foundation.sql"), (2, "002_identity.sql"), (3, "003_sheets.sql"), (4, "004_resources.sql"), (5, "005_assets.sql") })
+        foreach (var (version, resource) in new[] { (1, "001_foundation.sql"), (2, "002_identity.sql"), (3, "003_sheets.sql"), (4, "004_resources.sql"), (5, "005_assets.sql"), (6, "006_combat.sql") })
         {
             using var reader = new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream($"Dualidade.Infrastructure.Migrations.{resource}")!);
             var sql = await reader.ReadToEndAsync(ct);

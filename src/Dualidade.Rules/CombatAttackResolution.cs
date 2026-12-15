@@ -26,7 +26,7 @@ public static class CombatAttackResolution
             && property.DefinitionKey == "armor-class" && (s.State.Assets?.Conquests ?? []).Any(c => c.PropertyId == property.Id)
             && PropertyRules.Read(s.State, property)?.Number == 0);
         var armor = CombatValidation.Equipment(s.State, target, profile.ArmorId, ItemKind.Armor).IsSuccess ? profile.Armor : ArmorKind.None;
-        var shield = CombatValidation.Equipment(s.State, target, profile.ShieldId, ItemKind.Shield).IsSuccess;
+        var shield = profile.ShieldId is not null && CombatValidation.Equipment(s.State, target, profile.ShieldId, ItemKind.Shield).IsSuccess;
         return CombatMath.Defense(s.Sheet(target), armor, profile.DefenseBonus, shield ? profile.BlockBonus : 0, profile.ParryBonus, zero);
     }
     private static decimal RegionPenalty(string? id) => id is null ? 0 : id.Contains("head", StringComparison.OrdinalIgnoreCase) || id.Contains("hand", StringComparison.OrdinalIgnoreCase) || id.Contains("foot", StringComparison.OrdinalIgnoreCase) ? -5 : id.Contains("torso", StringComparison.OrdinalIgnoreCase) ? -1 : -3;
@@ -36,13 +36,18 @@ public static class CombatAttackResolution
         var actor = s.Participant(plan.ActorId); var targetId = plan.TargetId!.Value; var target = s.Participant(targetId);
         if (!plan.Counter && !opportunity) s.Require(ValidateDefense(s.State, s.Encounter, new(plan, targetId, "attack"), defense));
         var attack = actor.Profile.Attacks.Single(a => a.Id == plan.AttackId); var before = s.Sheet(plan.ActorId);
-        var payment = CombatValidation.Payment(before, attack.EnergyPolicyIds); if (!payment.IsSuccess) throw new InvalidOperationException(payment.Error);
+        var payment = CombatValidation.Payment(before, attack.EnergyPolicyIds, actor.CrimsonRounds > 0); if (!payment.IsSuccess) throw new InvalidOperationException(payment.Error);
         s.SetSheet(plan.ActorId, payment.Value!);
+        if (attack.RequiresAmmunition)
+        {
+            if (attack.AmmunitionItemId is { } ammunition) s.ApplyAsset(new(AssetAction.ConsumeItem, Id: ammunition, Reason: "Munição de ataque confirmado"));
+            else s.State = s.State with { Assets = s.State.Assets! with { Items = s.State.Assets!.Items!.Select(i => i.Id == attack.WeaponId ? i with { Ammunition = i.Ammunition - 1, History = [.. i.History ?? [], "Disparo confirmado em combate"] } : i).ToArray() } };
+        }
         if (!plan.Counter && !opportunity) s.Spend(attack.Cost);
         if (defense != DefenseChoice.None) s.SetParticipant(targetId, p => p with { ReactionsUsed = checked(p.ReactionsUsed + 1) });
         var rollStart = s.Dice.Rolls.Count; var natural = s.Dice.Draw(20);
-        var actorSheet = s.Sheet(plan.ActorId); var rank = CombatMath.Mastery(actorSheet, attack.MasteryId);
-        var penalty = (actor.Conditions ?? []).Sum(c => c.PhysicalPenalty);
+        var actorSheet = s.Sheet(plan.ActorId); var rank = attack.MasteryRank;
+        var penalty = attack.Attribute <= AttributeKind.Precision ? (actor.Conditions ?? []).Sum(c => c.PhysicalPenalty) : 0;
         var aimedPenalty = RegionPenalty(plan.RegionId);
         var advantageBonus = actor.HelpedBy is null ? 0 : 3;
         if (target.FeintedBy == plan.ActorId) advantageBonus += 3;
@@ -60,7 +65,7 @@ public static class CombatAttackResolution
         if (echo)
         {
             var derived = EnergyRules.Derive(before).Value!;
-            var paid = ownPolicies.Sum(p => EnergyRules.Cost(p, derived, before.Resources!.Overload));
+            var paid = before.CurrentEnergy!.Value - payment.Value!.CurrentEnergy!.Value;
             var recalculated = ownPolicies.Sum(p => EnergyRules.Cost(p with { ControlOverride = 1 }, derived, before.Resources!.Overload));
             var updated = s.Sheet(plan.ActorId);
             updated = updated with

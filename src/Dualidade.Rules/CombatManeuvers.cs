@@ -13,7 +13,7 @@ public static class CombatManeuvers
         if (!CombatMath.Available(sheet, attr) || !CombatValidation.Living(CombatValidation.Sheet(state, c.TargetId.Value)) || CombatMath.Distance(actor.Profile.Position, target.Profile.Position) > 2) return Result<bool>.Fail("combat_action_impossible");
         if (c.ActorId == c.TargetId && c.Maneuver != ManeuverKind.Escape) return Result<bool>.Fail("invalid_combat_target");
         if (c.Maneuver is ManeuverKind.Immobilize or ManeuverKind.Throw && !(target.Conditions ?? []).Any(x => x.DefinitionId == "grappled" && x.SourceCharacter == c.ActorId)) return Result<bool>.Fail("maneuver_requires_grapple");
-        if (c.Maneuver == ManeuverKind.Escape && !(actor.Conditions ?? []).Any(x => x.DefinitionId is "grappled" or "immobilized")) return Result<bool>.Fail("not_grappled");
+        if (c.Maneuver == ManeuverKind.Escape && !(actor.Conditions ?? []).Any(x => x.DefinitionId is "grappled" or "immobilized" && x.SourceCharacter == c.TargetId)) return Result<bool>.Fail("not_grappled");
         if (c.Maneuver == ManeuverKind.Disarm && !target.Profile.Attacks.Any(a => a.WeaponId is not null && CombatValidation.Equipment(state, c.TargetId.Value, a.WeaponId, ItemKind.Weapon).IsSuccess)) return Result<bool>.Fail("combat_equipment_unavailable");
         if (c.Maneuver is ManeuverKind.Push or ManeuverKind.Pull or ManeuverKind.Throw)
         {
@@ -57,7 +57,7 @@ public static class CombatManeuvers
                 s.SetParticipant(target, p => p with { FeintedBy = plan.ActorId });
                 s.AddCondition(plan.ActorId, new("feint-duration", "feint-duration", "Baseline de finta", plan.ActorId, Remaining: 2));
             }
-            else if (maneuver == ManeuverKind.Escape) s.SetParticipant(plan.ActorId, p => p with { Conditions = (p.Conditions ?? []).Where(c => c.DefinitionId is not ("grappled" or "immobilized")).ToArray() });
+            else if (maneuver == ManeuverKind.Escape) s.SetParticipant(plan.ActorId, p => p with { Conditions = (p.Conditions ?? []).Where(c => !(c.DefinitionId is "grappled" or "immobilized" && c.SourceCharacter == target)).ToArray() });
             else if (maneuver == ManeuverKind.Disarm)
             {
                 var weapon = s.Participant(target).Profile.Attacks.First(a => a.WeaponId is not null && CombatValidation.Equipment(s.State, target, a.WeaponId, ItemKind.Weapon).IsSuccess).WeaponId;

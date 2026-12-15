@@ -10,6 +10,7 @@ public sealed class CombatDice(string seed, long cursor, DiceRoll[]? physical = 
     public long Cursor { get; private set; } = cursor;
     public List<DiceRoll> Rolls { get; } = [];
     private int manualIndex;
+    public bool Physical => physical is not null;
     public int Draw(int sides)
     {
         if (sides <= 0) throw new InvalidOperationException("invalid_combat_dice");

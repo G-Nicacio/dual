@@ -4,6 +4,12 @@ namespace Dualidade.Rules;
 
 public static class CombatMovement
 {
+    public static decimal Cost(Encounter e, Guid actor, Position3 destination)
+    {
+        var p = CombatValidation.Participant(e, actor);
+        var dragging = e.Participants.Any(other => (other.Conditions ?? []).Any(c => c.DefinitionId == "grappled" && c.SourceCharacter == actor));
+        return CombatMath.Distance(p.Profile.Position, destination) * ((p.Conditions ?? []).Any(c => c.DefinitionId == "prone") || dragging ? 2 : 1);
+    }
     public static void Begin(CombatSession s, Guid actor, Position3 destination, Guid[]? resolved = null)
     {
         var p = s.Participant(actor); var reactors = resolved ?? [];
@@ -11,7 +17,7 @@ public static class CombatMovement
         {
             foreach (var id in s.Encounter.Order.Where(id => id != actor && !reactors.Contains(id)))
             {
-                var enemy = s.Participant(id); if (!CombatAttackResolution.CanReact(s, enemy)) continue;
+                var enemy = s.Participant(id); if (p.Profile.Team is not null && p.Profile.Team == enemy.Profile.Team || !CombatAttackResolution.CanReact(s, enemy)) continue;
                 var melee = enemy.Profile.Attacks.Where(a => a.Melee && CombatValidation.Equipment(s.State, id, a.WeaponId, ItemKind.Weapon).IsSuccess).ToArray();
                 var triggers = melee.Any(a => CombatMath.Distance(enemy.Profile.Position, p.Profile.Position) <= a.ReachMetres && CombatMath.Distance(enemy.Profile.Position, destination) > a.ReachMetres
                     || enemy.Profile.OpportunityOnEntry && CombatMath.Distance(enemy.Profile.Position, p.Profile.Position) > a.ReachMetres && CombatMath.Distance(enemy.Profile.Position, destination) <= a.ReachMetres);
@@ -22,10 +28,16 @@ public static class CombatMovement
                 }
             }
         }
-        var cost = CombatMath.Distance(p.Profile.Position, destination) * ((p.Conditions ?? []).Any(c => c.DefinitionId == "prone") ? 2 : 1);
+        var cost = Cost(s.Encounter, actor, destination);
         if (!CombatValidation.Living(s.Sheet(actor)) || CombatMath.Movement(s.Sheet(actor), p) == 0 || cost > s.Encounter.Turn.MovementRemaining)
         { s.Encounter = s.Encounter with { Pending = null }; s.Event("movement_cancelled", actor, message: "Estado após reação impede completar o movimento; eventos anteriores preservados."); return; }
+        foreach (var dragged in s.Encounter.Participants.Where(other => (other.Conditions ?? []).Any(c => c.DefinitionId == "grappled" && c.SourceCharacter == actor)).ToArray())
+        {
+            var old = dragged.Profile.Position; var origin = p.Profile.Position;
+            s.SetParticipant(dragged.Profile.CharacterId, other => other with { Profile = other.Profile with { Position = new(old.X + destination.X - origin.X, old.Y + destination.Y - origin.Y, old.Z + destination.Z - origin.Z) } });
+        }
         s.SetParticipant(actor, old => old with { Profile = old.Profile with { Position = destination } });
+        var actorSheet = s.Sheet(actor); s.SetSheet(actor, actorSheet with { Resources = actorSheet.Resources! with { ActedThisRound = true, PassiveWindowRound = null } });
         s.Encounter = s.Encounter with { Turn = s.Encounter.Turn with { MovementRemaining = s.Encounter.Turn.MovementRemaining - cost, Acted = true }, Pending = null };
         s.Event("movement", actor, message: "Movimento headless confirmado em espaço manualmente aprovado.");
     }
@@ -36,7 +48,23 @@ public static class CombatMovement
         {
             if (!CombatAttackResolution.CanReact(s, reactor)) throw new InvalidOperationException("combat_reaction_unavailable");
             var attack = reactor.Profile.Attacks.FirstOrDefault(a => a.Id == c.AttackId && a.Melee) ?? throw new InvalidOperationException("combat_attack_unavailable");
-            var action = new ActionPlan(pending.Plan.Id + ":opportunity:" + pending.ReactorId.ToString("N"), pending.ReactorId, pending.Plan.ActorId, attack.Id);
+            var mover = s.Participant(pending.Plan.ActorId).Profile.Position; var destination = pending.Plan.Destination!;
+            var before = CombatMath.Distance(reactor.Profile.Position, mover); var after = CombatMath.Distance(reactor.Profile.Position, destination);
+            var exits = before <= attack.ReachMetres && after > attack.ReachMetres;
+            var enters = reactor.Profile.OpportunityOnEntry && before > attack.ReachMetres && after <= attack.ReachMetres;
+            if (!exits && !enters) throw new InvalidOperationException("combat_attack_unavailable");
+            var impact = mover;
+            if (enters)
+            {
+                decimal outside = 0, inside = 1;
+                for (var i = 0; i < 64; i++)
+                {
+                    var t = (outside + inside) / 2; var point = new Position3(mover.X + (destination.X - mover.X) * t, mover.Y + (destination.Y - mover.Y) * t, mover.Z + (destination.Z - mover.Z) * t);
+                    if (CombatMath.Distance(reactor.Profile.Position, point) <= attack.ReachMetres) inside = t; else outside = t;
+                }
+                impact = new(mover.X + (destination.X - mover.X) * inside, mover.Y + (destination.Y - mover.Y) * inside, mover.Z + (destination.Z - mover.Z) * inside);
+            }
+            var action = new ActionPlan(pending.Plan.Id + ":opportunity:" + pending.ReactorId.ToString("N"), pending.ReactorId, pending.Plan.ActorId, attack.Id, OpportunityPosition: impact);
             s.Require(CombatValidation.Attack(s.State, s.Encounter, action, true));
             s.SetParticipant(pending.ReactorId, p => p with { ReactionsUsed = p.ReactionsUsed + 1 });
             CombatAttackResolution.Resolve(s, action, DefenseChoice.None, opportunity: true);

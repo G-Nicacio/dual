@@ -122,8 +122,8 @@ app.UseRateLimiter();
 app.MapGet("/health/live", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 app.MapGet("/health/ready", async (NpgsqlDataSource source, CancellationToken ct) =>
 {
-    await using var command = source.CreateCommand("SELECT count(*) FROM schema_migrations WHERE version IN (1,2,3,4,5)");
-    return (long)(await command.ExecuteScalarAsync(ct))! == 5 ? Results.Ok(new { status = "ready" }) : Results.StatusCode(503);
+    await using var command = source.CreateCommand("SELECT count(*) FROM schema_migrations WHERE version IN (1,2,3,4,5,6)");
+    return (long)(await command.ExecuteScalarAsync(ct))! == 6 ? Results.Ok(new { status = "ready" }) : Results.StatusCode(503);
 }).AllowAnonymous();
 app.MapGet("/api/auth/csrf", (HttpContext context, IAntiforgery antiforgery) =>
     Results.Ok(new { token = antiforgery.GetAndStoreTokens(context).RequestToken })).AllowAnonymous();
