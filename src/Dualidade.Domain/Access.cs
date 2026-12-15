@@ -16,7 +16,7 @@ public sealed record CampaignInvite(Guid Id, string Email, string TokenHash, Dat
 public sealed record CampaignState(Guid Id, string Name, long Revision, List<Membership> Members,
     List<CharacterRecord> Characters, List<CharacterAccess> Access, List<VisibilityGrant> Grants,
     List<ProtectedEntry> Entries, List<Knowledge> Knowledge, List<Notification> Notifications,
-    List<AuditEntry> Audit, List<CampaignInvite> Invites, TalentDefinition[]? TalentCatalog = null, int[]? MasteryRankCosts = null, MasteryDefinition[]? MasteryCatalog = null, CampaignTimeline? Timeline = null, AssetState? Assets = null, Encounter[]? Encounters = null);
+    List<AuditEntry> Audit, List<CampaignInvite> Invites, TalentDefinition[]? TalentCatalog = null, int[]? MasteryRankCosts = null, MasteryDefinition[]? MasteryCatalog = null, CampaignTimeline? Timeline = null, AssetState? Assets = null, Encounter[]? Encounters = null, ArenaState? Arena = null);
 
 // DTOs são allowlists. Nunca serializar CampaignState diretamente para clientes.
 public sealed record CharacterView(Guid Id, string Name, string PublicNotes, string? PlayerNotes,
@@ -27,4 +27,4 @@ public sealed record InviteView(Guid Id, string Email, DateTimeOffset ExpiresAt,
 public sealed record CampaignView(Guid Id, string Name, bool IsGameMaster, long? Revision,
     IReadOnlyList<CharacterView> Characters, IReadOnlyList<EntryView> Entries,
     IReadOnlyList<Notification> Notifications, IReadOnlyList<MemberView> Members, IReadOnlyList<InviteView> Invites,
-    TalentDefinition[]? TalentCatalog = null, int[]? MasteryRankCosts = null, MasteryDefinition[]? MasteryCatalog = null, TimelineView? Timeline = null, AssetView? Assets = null, CombatView[]? Encounters = null);
+    TalentDefinition[]? TalentCatalog = null, int[]? MasteryRankCosts = null, MasteryDefinition[]? MasteryCatalog = null, TimelineView? Timeline = null, AssetView? Assets = null, CombatView[]? Encounters = null, ArenaView? Arena = null);

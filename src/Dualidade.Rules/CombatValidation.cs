@@ -91,7 +91,7 @@ public static class CombatValidation
             || cost == CombatCost.Bonus && (!turn.BonusAvailable || Restricted(participant, ActionRestriction.Bonus))) return Result<bool>.Fail("combat_action_unavailable");
         return Result<bool>.Success(true);
     }
-    public static Result<bool> Attack(CampaignState state, Encounter encounter, ActionPlan plan, bool reaction = false)
+    public static Result<bool> Attack(CampaignState state, Encounter encounter, ActionPlan plan, bool reaction = false, bool ignoreRange = false)
     {
         var actor = encounter.Participants.FirstOrDefault(p => p.Profile.CharacterId == plan.ActorId); var target = encounter.Participants.FirstOrDefault(p => p.Profile.CharacterId == plan.TargetId);
         if (actor is null || target is null || plan.ActorId == plan.TargetId) return Result<bool>.Fail("invalid_combat_target");
@@ -118,8 +118,9 @@ public static class CombatValidation
             if (attack.AmmunitionItemId is not null && (ammo is null || !(state.Assets!.Catalog!.Items ?? []).Any(m => m.Id == ammo.ModelId && m.Version == ammo.ModelVersion && m.Kind == ItemKind.Ammunition))
                 || attack.AmmunitionItemId is null && !(state.Assets?.Items ?? []).Any(i => i.Id == attack.WeaponId && i.OwnerCharacterId == plan.ActorId && i.Ammunition > 0)) return Result<bool>.Fail("combat_ammunition_unavailable");
         }
-        if (CombatMath.Distance(actor.Profile.Position, plan.OpportunityPosition ?? target.Profile.Position) > attack.ReachMetres) return Result<bool>.Fail("combat_target_out_of_range");
+        if (!ignoreRange && !ArenaRules.Attached(state, encounter) && CombatMath.Distance(actor.Profile.Position, plan.OpportunityPosition ?? target.Profile.Position) > attack.ReachMetres) return Result<bool>.Fail("combat_target_out_of_range");
         if (plan.RegionId is { } region && !(target.Anatomy ?? []).Any(r => r.Id == region)) return Result<bool>.Fail("invalid_anatomy_region");
+        if (!ignoreRange && ArenaRules.Attached(state, encounter)) { var spatial = SpatialCombat.Attack(state, encounter, plan, attack); if (!spatial.IsSuccess) return spatial; }
         var payment = Payment(sheet, attack.EnergyPolicyIds, actor.CrimsonRounds > 0); return payment.IsSuccess ? Result<bool>.Success(true) : Result<bool>.Fail(payment.Error!);
     }
 }

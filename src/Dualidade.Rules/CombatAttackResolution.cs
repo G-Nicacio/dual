@@ -20,7 +20,7 @@ public static class CombatAttackResolution
         if (choice == DefenseChoice.HalfBlock && (!p.Profile.ShieldMasterHalfBlock || !CombatValidation.ShieldAvailable(state, p.Profile))) return Result<bool>.Fail("combat_defense_unavailable");
         return choice is DefenseChoice.Dodge or DefenseChoice.Block or DefenseChoice.Parry or DefenseChoice.HalfBlock ? Result<bool>.Success(true) : Result<bool>.Fail("invalid_combat_defense");
     }
-    public static DefenseValues Defenses(CombatSession s, Guid target)
+    public static DefenseValues Defenses(CombatSession s, Guid target, Guid? actor = null)
     {
         var p = s.Participant(target); var profile = p.Profile;
         var zero = (s.State.Assets?.Properties ?? []).Any(property => property.EntityKind == EntityKind.Character && property.EntityId == target.ToString()
@@ -28,7 +28,7 @@ public static class CombatAttackResolution
             && PropertyRules.Read(s.State, property)?.Number == 0);
         var armor = CombatValidation.Equipment(s.State, target, profile.ArmorId, ItemKind.Armor).IsSuccess ? profile.Armor : ArmorKind.None;
         var shield = CombatValidation.ShieldAvailable(s.State, profile);
-        return CombatMath.Defense(s.Sheet(target), armor, profile.DefenseBonus, shield ? profile.BlockBonus : 0, profile.ParryBonus, zero);
+        return CombatMath.Defense(s.Sheet(target), armor, profile.DefenseBonus + (actor is { } attacker ? SpatialCombat.Cover(s.State, s.Encounter, attacker, target) : 0), shield ? profile.BlockBonus : 0, profile.ParryBonus, zero);
     }
     private static decimal RegionPenalty(string? id) => id is null ? 0 : id.Contains("head", StringComparison.OrdinalIgnoreCase) || id.Contains("hand", StringComparison.OrdinalIgnoreCase) || id.Contains("foot", StringComparison.OrdinalIgnoreCase) ? -5 : id.Contains("torso", StringComparison.OrdinalIgnoreCase) ? -1 : -3;
     public static void Resolve(CombatSession s, ActionPlan plan, DefenseChoice defense, bool authorizeFirstEcho = false, bool opportunity = false)
@@ -54,7 +54,7 @@ public static class CombatAttackResolution
         if (target.FeintedBy == plan.ActorId) advantageBonus += 3;
         var prone = (target.Conditions ?? []).Any(c => c.DefinitionId == "prone") ? attack.Melee ? 2 : -2 : 0;
         var total = natural + CombatMath.Mod(actorSheet, attack.Attribute) + rank + attack.AccuracyBonus + penalty + aimedPenalty + advantageBonus + prone;
-        var defenses = Defenses(s, targetId);
+        var defenses = Defenses(s, targetId, plan.ActorId);
         var defenseValue = defense switch { DefenseChoice.Dodge => defenses.Dodge, DefenseChoice.Parry => defenses.Parry, _ => defenses.Passive };
         var hit = defense is DefenseChoice.Block or DefenseChoice.HalfBlock ? natural != 1 : CombatMath.Hit(natural, total, defenseValue);
         var critical = hit && (natural == 20 || natural >= 19 && actor.CrimsonRounds > 0);

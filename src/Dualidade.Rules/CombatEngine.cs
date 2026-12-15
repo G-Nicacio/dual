@@ -54,6 +54,7 @@ public static class CombatEngine
                 return CombatAttackResolution.ValidateDefense(state, e, pending, change.Defense);
             }
             if (pending.Kind == "maneuver") return CombatManeuvers.ValidateDefense(state, e, pending.Plan, change.Defense);
+            if (pending.Kind == "arena-movement") return SpatialExecution.ValidateResponse(state, e, pending, change);
             if (pending.Kind == "movement") return change.Defense is DefenseChoice.None or DefenseChoice.Opportunity ? Result<bool>.Success(true) : Result<bool>.Fail("invalid_combat_defense");
             return Result<bool>.Fail("invalid_combat_command");
         }
@@ -176,8 +177,9 @@ public sealed class CombatSession
                 var pending = Encounter.Pending!;
                 if (pending.Kind == "attack") CombatAttackResolution.Resolve(this, pending.Plan, c.Defense, c.AuthorizeFirstEcho);
                 else if (pending.Kind == "maneuver") CombatManeuvers.Resolve(this, pending.Plan, c.Defense);
+                else if (pending.Kind == "arena-movement") SpatialExecution.Respond(this, pending, c);
                 else CombatMovement.Respond(this, pending, c);
-                if (pending.Kind != "movement") Encounter = Encounter with { Pending = null }; break;
+                if (pending.Kind is "attack" or "maneuver") Encounter = Encounter with { Pending = null }; break;
             case CombatAction.EndTurn: CombatTurns.EndTurn(this); break;
             case CombatAction.Move: CombatMovement.Begin(this, actor, c.Destination!); break;
             case CombatAction.Interact: CombatInventory.Apply(this, c); break;
