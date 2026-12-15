@@ -1,0 +1,283 @@
+# Progresso
+
+## Fase 03 — Energy, tempo, descanso e saúde
+
+15/12/2026 (America/Sao_Paulo). Aceite local da fase 02 e GO somente da fase 03 recebidos via **Dot, QA delegado pelo diretor**. **Implementação e verificação local concluídas; aguardando QA. Fase 04 não iniciada.** Sem push/deploy. As seções anteriores abaixo são registros históricos de suas entregas.
+
+### Entrega e decisões
+
+- Recursos opcionais inicializados explicitamente: estoque/protegido/reserva/saldo separados, Controle e Limite derivados, políticas versionadas por categoria/origem, passivo sem circularidade, sobrecusto por rodada global. Teto menor limita saldo; teto maior não preenche. Leitura/XP não recarregam.
+- Pagamento convencional/Vox valida saldo e limite; simultâneos somam demanda e sequenciais validam por uso. Fundação Strahl ignora limite, paga déficit vital somente com autorização e deixa o personagem cair após aceitar o pagamento. Sem Eco antecipado, sorteio ou manifestação da fase 08.
+- Relógio ficcional decimal, avanço cronológico, expiração antes de manutenção no mesmo instante e políticas de manutenção fixadas na versão registrada. Fronteiras atômicas e pausa para decisão preservam a recuperação anterior; retomada usa o destino original.
+- Descanso por intervalos individuais sem sobreposição: condições, alimentação, acomodação, multiplicador, interrupção e autorização de usos independentes. Um avanço do relógio para o grupo. Frações conservadas e excedente descartado no teto. P05 permanece decisão por pessoa, sem inferência por duração/vigília.
+- Usos curtos/longos de definições aprovadas e contadores com reset máximo/zero; contador de expansão não se confunde com lesão. Popup/histórico guardam antes/depois de Energy/HP/usos e reabertura não cobra/recupera. Confirmação idempotente e autorização posterior dos usos não reaplicam o descanso.
+- HP persistente com Moribundo/Morto, déficit absoluto em alteração temporária de CON, nenhuma ressurreição por teto. Ledger com origem, natureza, restrições, saldo curável após clamp e nenhuma parcela de overkill. Cura escolhe IDs/ordem explicitamente; P06 bloqueia casos sem classificação/reconciliação. Lesões/anatomia são registros separados e descanso nunca cura HP/lesões.
+- Prévia autenticada, CSRF, autorização, revisão, recibo/evento `resources-1` com instante ficcional e outbox no mesmo commit. Jogador pode pagar políticas conhecidas ou redistribuir passivo em janela confirmada; operações administrativas são exclusivas do mestre.
+- UI PT-BR de Energy/saúde e tempo/descanso, padrões copiáveis com overrides individuais, validação, confirmação e resultados reabríveis. Projeções de HTTP/exportação/hub filtram participantes/contadores/fontes reservados. Revogação retira até o popup aberto e a reconexão não devolve os dados.
+
+Decisão detalhada: [ADR 0004](decisions/0004-resources-rest-health.md).
+
+### Execução real e resultados
+
+Comando de aceite: `./scripts/verify.ps1 -RequireDatabase -EndToEnd`, com `DUALIDADE_TEST_DB` e `ConnectionStrings__Dualidade` apontando para **PostgreSQL 18.7 UTF-8 novo, vazio e descartável** (`dualidade_phase03_acceptance`) e seed exclusivamente sintético. **Exit 0.** Verificação prévia de regras/integração usou a base descartável de regressão. `./scripts/dev.ps1 migrate` aplicou 004 à base de desenvolvimento anterior, também exit 0. Migrações anteriores não foram reescritas.
+
+| Check | Saída / resultado observado |
+|---|---|
+| Restore/build .NET | `Build succeeded`, 0 warnings / 0 errors |
+| Formatação C# | `dotnet format --verify-no-changes --no-restore`, exit 0 |
+| Unidade/integração .NET | **53 passed, 0 failed, 0 skipped** |
+| Migração/seed PostgreSQL | 001–004 em base vazia; atualização incremental da base anterior, exit 0 |
+| `npm ci` / ESLint / TypeScript / Vite | Exit 0; nenhuma dependência de aplicação nova |
+| Playwright Chromium | **13 passed, 0 failed, 0 skipped** |
+| Concorrência transacional | 10 confirmações simultâneas do mesmo descanso: uma revisão, um histórico, +28800s, saldo1000 e HP23 |
+| Falha de outbox injetada | Relógio/ficha/saldo/revisão permaneceram no snapshot anterior; rollback total |
+| Auditoria SQL | Um evento do descanso, versão `resources-1`, `game_time_seconds=28800` |
+| HTTP/WebSocket/UI | Grupo1000/580, prévia pura, replay, popup/reabertura, exportação, custos forjados, política oculta e revogação com popup aberto passaram |
+| Layout móvel | Captura real inspecionada a 390px, sem overflow horizontal; resultados filtrados e controles legíveis |
+| Assets e Git | Sem marcadores secretos das fixtures no bundle; `git diff --check` sem erros |
+
+**66 testes passaram**, incluindo toda a regressão das fases 00–02. Log integral local ignorado pelo Git: `.tools/phase03-verify.log`; captura: `.tools/phase03-rest-mobile.png`. Testes transacionais que injetam constraints compartilham coleção PostgreSQL serializada. Uma expectativa inicial de 403 para personagem oculto foi corrigida para 404, preservando a não enumeração existente; rodada final passou. Build inicial sob sandbox encerrou sem diagnóstico; compilação/verificação fora dessa restrição passaram sem warnings/errors. Warnings Node de `NO_COLOR/FORCE_COLOR` não afetaram a execução.
+
+### Rastreabilidade E001–E014
+
+| Critério | Evidência executada |
+|---|---|
+| E001 | `ResourceTests.E001_*`: E10000/N10, R9100/L1638, passivo não altera base energética |
+| E002–E004 | `E002_E003_E004_*`: 1625/2032, sequenciais/simultâneos, saldo insuficiente sem reembolso futuro |
+| Exceção Strahl | `StrahlFoundation*`: custo6250, saldo4000, déficit2250 → custo vital450, HP400 cai a0 após pagamento; estoque preservado |
+| E005–E008 | Testes de sono8h/10h, meditação4h, cotidiano+repouso e 60×1min versus1h, incluindo fração pequena |
+| E009 | `E009_*` e `resources.spec.ts`: 8h sono versus4h sono+4h vigília cotidiana, 1000/580 e um relógio |
+| E010 | `ResourceTransactionTests.E010_*`, popup/replay/reconexão/revogação e regressão de resposta perdida após commit |
+| E011 | `E011_*`: 550/1000 →0/400 →0/1000, Moribundo, sem falha/ferimento criado por teto |
+| E012 | `E012_*`: usos autorizados restaurados, braço amputado/lesão neurológica/HP mantidos |
+| E013 | `E013_*`: manutenção a cada600s até3000s, expira3600s antes de cobrar, avanço28800s sem cobrança posterior |
+| E014 | Reserva cheia descarta fração; teto aumentado não enche; saldo fracionário perto do teto não guarda excedente |
+| Extras de tempo/saúde | Fronteira perigosa pausa3600s e retoma28800s sem duplicação; autorização individual única; fronteira atômica, política fixada, ambiente aprovado, ledger/restrições/overkill/morte |
+| Segurança | Matriz de ações0–18, payloads forjados, políticas ocultas/ausentes com erro uniforme, projeções filtradas e regressão S001–S005 |
+
+### Arquivos desta fase
+
+- Domínio/regras: `src/Dualidade.Domain/Resources.cs`, `Sheets.cs`, `Access.cs`; `src/Dualidade.Rules/EnergyRules.cs`, `HealthRules.cs`, `ResourceEngine.cs`, `ResourceTime.cs`, `SheetRules.cs`, `SheetCatalog.cs`.
+- Aplicação/persistência/API: `src/Dualidade.Application/Campaigns.cs`, `AccessPolicy.cs`; `src/Dualidade.Infrastructure/CampaignStore.cs`, `PostgresStore.cs`, `Migrations/004_resources.sql`; `src/Dualidade.Api/Program.cs`.
+- UI: `src/Dualidade.Web/src/resources.ts`, `ResourcePreview.tsx`, `ResourceEditor.tsx`, `RestPanel.tsx`, `SheetEditor.tsx`, `CampaignPanel.tsx`, `mesa.ts`, `api.ts`.
+- Testes: `src/Dualidade.Tests/ResourceTests.cs`, `ResourceTransactionTests.cs`; `src/Dualidade.Web/tests/resources.spec.ts`, `access.spec.ts`.
+- Operação/documentação: `scripts/local-postgres.mjs` (UTF-8 para clusters novos), `README.md`, `AGENTS.md`, este relatório e ADR0004. O repositório ainda contém os arquivos não rastreados das fases anteriores; não foram descartados nem commitados.
+
+### Limites e ponto de parada
+
+- P05: somente mestre decide elegibilidade individual dos usos, inclusive após interrupção. P06: ordem explícita de parcelas e reconciliação conservadora; sem política universal para cura acumulada/expiração. P24: janela passiva depende de confirmação explícita antes da primeira ação.
+- P07/Trwanie: apenas contrato interno de congelamento para integração futura; sem ativação pública, dano diferido ou poder canônico. Durações operacionais em segundos; rodadas são10s. Turnos do alvo/eventos e rolagens de morte dependem do motor da fase05. Sem exposição solar automática, combate completo ou conteúdo reservado à fase08.
+- P01/P14 anteriores e Hartowanie/R015–R027 permanecem preservados. Não há catálogo canônico fabricado, pressão energética ou reforço ativo.
+- Docker e CI remoto não executados. E2E usa Chromium local; outras engines não foram verificadas. Nenhum serviço pago/produção/push/deploy.
+- Como rodar: `./scripts/dev.ps1 migrate`, `./scripts/dev.ps1 api` e `./scripts/dev.ps1 web`, com PostgreSQL e `.env` local conforme README. Uso dos painéis descrito em **Usar a fase03** no README.
+- **Parado ao concluir a fase03, aguardando QA; fase04 não iniciada.**
+
+## Fase 02 — fichas, atributos e progressão
+
+15/12/2026 (America/Sao_Paulo). Aceite local da fase 01 e GO da fase 02 recebidos via **Dot, QA delegado pelo diretor**, limitados a esta fase. **Implementação e verificação local concluídas; aguardando novo aceite. Fase 03 não iniciada.** Sem push/deploy.
+
+### Entrega e decisões
+
+- `SheetState` opcional por personagem independente; legado permanece sem stats até inicialização explícita, com prévia/confirmacão. Perfil, atributos, perícias, maestrias, talentos, XP, nível, natureza/NA reservados, janela/pendência e snapshots de recursos tipados.
+- Motor puro com orçamento/derivados normativos, custo natural independente do valor congênito, investimento distinto de modificadores, camadas permanentes/temporárias, prioridade explícita e expiração manual. Empate/overflow/domínio inválido recusados.
+- Progressão sem reposição: orçamento deriva do nível menos gasto persistido; subir não concede total novamente nem muda HP atual, saldo ou usos restantes. Perder Relíquia/acesso mantém nível histórico e maestrias; novo avanço respeita o teto atual.
+- Prévia sem DB/RNG/mutação de estado, seguida de confirmação com acesso/revisão revalidados no pipeline transacional de recibo/evento/outbox. Evento de ficha usa versão `sheets-1`; fontes/motivos de concessão ficam na auditoria do mestre.
+- Distribuição validada e travada durante encontro; conclusão exige reservas e escolhas aprovadas. Elegibilidade para próximo encontro respeita pendência; ressalva de mestre é explícita/auditada. Não foi implementado motor de combate.
+- XP de maestria integral por grupo relevante, inclusive no hardcap, sem duplicação por grupo repetido. Compra de rank integral zera XP daquele grupo. Curva/custos não foram deduzidos: compra exige política aprovada registrada; concessão narrativa de rank é operação distinta do mestre.
+- Grupos compartilhados por ID e individuais com IDs independentes, fonte e importação explícita de definições compartilháveis. Sem bônus universal para manifestações. Famílias convencionais/Vox verificáveis, sem catálogo de poderes da fase 08.
+- Talentos tipados com categoria, custo, nível, dependências, fonte, revisão, visibilidade, efeitos e limites de uso. Validação de IDs/ciclos/dependências e imutabilidade de revisão; aquisições fixam revisão/custo/limites. Efeitos suportados: descrição manual e potencial de orçamento, sem scripts/combat engine. Nó público não pode referenciar pré-requisito secreto.
+- UI PT-BR de ficha, investimentos, derivados, perfil, dados reservados do mestre, XP, modificadores, maestrias, talentos, histórico e diferenças de prévia, com confirmação e teclado. Catálogo canônico vazio; importações de teste são sintéticas e não vão para assets.
+- Projeção da fase 01 preservada: só mestre/controlador recebe stats; leitor público não recebe ficha mecânica. Raça real, natureza, NA, estoque verdadeiro, potencial-base e fontes de modificadores não chegam ao controlador. Mudança só reservada não altera sua revisão/histórico. Revogação retira stats do hub e da reconexão.
+
+Decisão detalhada: [ADR 0003](decisions/0003-sheets-progression.md).
+
+### Execução real e resultados
+
+Comando completo: `./scripts/verify.ps1 -RequireDatabase -EndToEnd`. Primeiro aceite executado em **PostgreSQL 18.7 UTF-8 novo, vazio e descartável**. Depois do ajuste final de privacidade de dependências de talento, comando completo repetido na base descartável de regressão. **Ambos exit 0.** Migrações 001/002 preservadas, 003 aplicada também à base local anterior, sem criar stats/recursos no legado.
+
+| Check | Saída / resultado observado |
+|---|---|
+| Restore/build .NET | `Build succeeded`, 0 warnings / 0 errors |
+| Formatação C# | `dotnet format --verify-no-changes --no-restore`, exit 0 |
+| Unidade/integração .NET | **35 passed, 0 failed, 0 skipped** |
+| Migração e seed de E2E | Exit 0, banco vazio e atualização incremental |
+| `npm ci` / ESLint / TypeScript / Vite | Exit 0 |
+| Playwright Chromium | **11 passed, 0 failed, 0 skipped** |
+| HTTP e WebSocket reais | Prévia, confirmação, level-up, campos maliciosos, dados reservados, revogação e reconexão passaram |
+| SQL com falha injetada na outbox | Ficha/XP/revisão/recursos/histórico permaneceram no snapshot anterior; rollback total |
+| Concorrência | 10 confirmações idênticas de XP: uma subida, 1000 XP, uma revisão; stale revision sem efeito |
+| Capturas | Desktop/móvel geradas pelo navegador; móvel inspecionado visualmente e sem overflow horizontal a 390px |
+
+**46 testes passaram**, incluindo toda a regressão das fases 00/01. Não confundir com execução do CI remoto, que continua não observado.
+
+### Rastreabilidade A001–A009
+
+| ID | Evidência |
+|---|---|
+| A001 | `A001_BudgetUsesRoundedBaseline`: N1=120, N5=608, N6=911, N10=4613 |
+| A002 | `A002_A004_PotentialAndBudgets` e `A002_TypedPotentialEffectAndUseLimitsRemainStableOnReadAndLevelUp`: potencial1,5 no N10=6920, inclusive via efeito tipado de talento de fixture |
+| A003 | `A003_NaturalExceptionalCostZero`: VON natural5000/custo0, sem cobrar seu valor como investimento |
+| A004 | Orçamentos N10: perícias45, maestrias21, talentos40 |
+| A005/A006 | `A005_A006_LayersOverridesAndExpiryDoNotDuplicateInvestment`: 100+50, ×2, +20=320; expiração=300; override temporário encerrado retorna permanente500, gasto inalterado; empate recusado |
+| A007 | `A007_LosingRelicKeepsLevelAndIndependentMastery`: N8 mantido, Marcial/teto6 com Eco, rank preservado, avanço bloqueado |
+| A008 | `A008_LevelReadPreviewAndPendingAllocationDoNotRefillResources`, teste transacional e `sheets.spec.ts`: HP23/saldo17 mantidos, nível2 com orçamento180, sem crédito duplicado; pendência/janela respeitadas |
+| A009 | `A009_MasteryExperienceIsIntegralAtGeneralCapAndPurchaseResetsProgress`: duas maestrias recebem300 cada no hardcap; compra zera só o grupo comprado |
+
+Também exercitados: distribuição completa com fixtures aprovadas; controle de rank/cap/orçamento; pontos naturais adulterados; perícia11; snapshot de HP/estoque/natureza/nível forjados pelo jogador; null em array; gráfico cíclico/dependência inexistente; dependência secreta em nó público; pré-requisitos; grupos individuais/compartilhados; versão `sheets-1`; prévia sem evento; ausência de mutação por exportação/leitura; confirmação por teclado; stats removidos de ficha aberta após revogação. Limites de uso parcialmente consumidos foram simulados em estado de teste e permaneceram iguais em leitura/subida; não há consumo/restauração automatizado nesta fase.
+
+### Arquivos
+
+- Novos: `src/Dualidade.Domain/Sheets.cs`; `Rules/{SheetCatalog,SheetRules}.cs`; `Infrastructure/Migrations/003_sheets.sql`; `Web/src/{SheetEditor,SheetCatalogEditor}.tsx`; `Tests/{SheetTests,SheetTransactionTests,DatabaseCollection}.cs`; `Web/tests/sheets.spec.ts`; `docs/decisions/0003-sheets-progression.md`.
+- Adaptados: `Domain/Access.cs`, `Application/{AccessPolicy,Campaigns}.cs`, `Infrastructure/{PostgresStore,CampaignStore}.cs`, `Api/{Program,CampaignEndpoints}.cs`, tipos/projeções/componentes/ajuda/estilo da web, matriz E2E de permissões da fase 01, serialização dos testes DB, README, AGENTS raiz e este relatório.
+- Pacote `Dualidade_Codex/`, regras Hartowanie, fases 05/08 e R015–R027 preservados. Nenhum arquivo de cânone foi produzido/alterado.
+
+### Bloqueios pontuais e limites deliberados
+
+- **P01:** catálogo canônico dos 195 talentos continua ausente. Nenhum nó fabricado. Dados de fixtures servem apenas a testes; sem catálogo aprovado a conclusão de escolhas pode continuar pendente, com eventual ressalva explícita do mestre.
+- **P14:** retenção/excedentes de XP no teto e curva automática de maestria não foram decididas. XP geral dependente dessa política recusa o comando inteiro, sem descartar saldo ou aplicar parcialmente XP de maestria. XP de maestria pode ser registrado separadamente com XP geral zero. Custos de compra só entram com decisão/fonte do mestre, inicialmente ausentes.
+- Empilhamento de múltiplas fontes de potencial não foi inventado: combinações ambíguas são recusadas. Uso/recuperação de talentos, descanso, reserva/limite/custos de Energy, condições, HP dinâmico, ferimentos e propriedade indisponível continuam nas fases próprias. Snapshots manuais de HP/saldo são concessões auditadas, não motor da fase 03.
+- Nova edição de CON que deixe HP atual acima do máximo exige reconciliação explícita; não foi escolhido silenciosamente um comportamento de cura/morte/Trwanie.
+- Histórico nesta fase é de operações e progressão, não replay/undo arbitrário de snapshots passados. Migração de revisão adquirida de catálogo exige fluxo posterior explícito.
+- Docker Desktop/Compose e CI remoto permanecem não verificados. Banco real portátil local foi usado; nenhum serviço pago ou produção.
+- Primeiro build no sandbox falhou sem diagnóstico de compilador; repetição com permissão adequada passou. Preparação inicial do DB de aceite teve erro de quoting do PowerShell antes de conectar ao banco; corrigida com script literal. Nenhum desses erros foi apresentado como sucesso.
+- Testes que injetam constraints temporárias foram colocados na coleção PostgreSQL não paralela, mantendo concorrência de comandos dentro dos testes. Evita interferência entre fault injections em tabelas compartilhadas.
+
+**Fase 02 encerrada nesta entrega, pronta para QA/aceite. Não iniciar 03, não fazer push/deploy.**
+
+## Fase 01 — identidade, campanhas e segredos
+
+15/12/2026 (America/Sao_Paulo). Registro da entrega da fase 01, posteriormente com **aceite local via Dot (QA delegado pelo diretor)**. Docker e CI remoto continuam não observados. O estado atual está na fase 02 acima.
+
+### Entrega
+
+- Login fechado por contas provisionadas, cookie HttpOnly/SameSite Strict, sessão revogável no PostgreSQL, expiração e bloqueio de tentativas. Antiforgery em POSTs e origem validada no HTTP/hub. Sem provedor pago ou cadastro público.
+- Campanhas com mestria por campanha; convites ligados ao e-mail, de uso único, expiração e revogação. Mestre e dois jogadores fictícios no seed Development. Provisionamento de outras contas por script com senha sem eco.
+- Registros de ficha independentes, atribuição de controle/leitura, publicação/restrição, notas públicas/controlador/mestre, atalhos filtrados e revogação. Nenhuma ficha canônica, HP/Energy ou engine de almas criada.
+- Conhecimento separado de controle: entradas textuais protegidas para catálogo/mapa/histórico/dados/ajuda/relatório. Criação, edição e compartilhamento/revogação, sem implementar os motores das fases posteriores.
+- Uma projeção allowlist por destinatário usada na API, busca, exportação, ajuda, notificações e hub. Segredo e inexistente com 404 JSON igual; conhecido sem direito de alteração com 403. Sem contador/revisão global/atalho de segredo na visão do jogador.
+- SignalR com assinatura autorizada e envio individual sob o lock de campanha. Não usa broadcast bruto em grupos. Revogação retira acesso em conexões abertas; reconexão carrega estado autorizado atual. Mudanças apenas secretas não emitem nova projeção para jogadores.
+- Eventos/auditoria, snapshot, recibo e outbox transacionais; ator, objeto e destinatário da alteração rastreáveis. Repetição exige autorização atual. Cliente preserva comando/revisão quando perde a resposta após commit.
+- UI PT-BR autenticada, campanhas, fichas, administração, ajuda e registros filtrados, exportação, navegação direta, confirmação de revogação, teclado, temas e layout móvel.
+
+### Verificação realmente executada
+
+`./scripts/verify.ps1 -RequireDatabase -EndToEnd` executado com um banco PostgreSQL 18.7 **novo, vazio e descartável**, criado exclusivamente para o aceite da fase 01. API e integração apontaram para esse banco fictício. **Exit 0.** Antes disso, a migração 002 também foi aplicada no banco local que já continha a fase 00, preservando a migração 001 e seu checksum.
+
+| Verificação | Resultado |
+|---|---|
+| Restore/build .NET | Passou, 0 warnings / 0 errors |
+| `dotnet format --verify-no-changes` | Passou |
+| Testes .NET, incluindo PostgreSQL | **19 passaram, 0 falhas, 0 pulados** |
+| Migrações 001 → 002 em banco vazio e atualização da base anterior | Passaram |
+| Seed repetido, login, logout, sessão expirada e bloqueio de login | Passaram |
+| Convite usado, conta destinatária errada e convite expirado | Rejeitados pelo servidor |
+| Concorrência/idempotência e rollback após escrita parcial | Passaram; nenhuma alteração parcial persistiu |
+| `npm ci`, ESLint, TypeScript e build Vite | Passaram |
+| Playwright Chromium, HTTP e WebSocket reais | **8 passaram, 0 falhas, 0 pulados** |
+| Resposta perdida após commit, com revisão nova recebida no hub | Repetiu a chave original; uma ficha criada |
+| Capturas mestre/móvel/revogação | Geradas e inspecionadas visualmente |
+
+Total: **27 testes aprovados**, além dos checks de build/lint. A regressão da fase 00 permaneceu na execução.
+
+Checks adicionais finais: bundle sem marcadores privados das fixtures; script de provisionamento executado com conta sintética e variável de senha removida ao terminar; diagnóstico da fase 00 passou novamente após vincular seu evento ao usuário autenticado, substituindo o ator fixo da fixture no endpoint HTTP. Formatação final conferida.
+
+| Matriz | Evidência |
+|---|---|
+| S001 | `S001_ObjectFieldAndActionAreIndependent`, integração em `AccessTests`, API de jogador A alterando ficha B e matriz de todas as 14 ações mutáveis de campanha |
+| S002 | `S002_SecretDoesNotChangeAnyPlayerProjectionIncludingCountsAndRevisions`; segredo/UUID inexistente na API e rota web, busca/exportação sem marcadores, notas de mestre ausentes, eventos brutos do hub inspecionados |
+| S003 | Troca de campanha negada, listas sem campanha externa, campo `actorId` forjado rejeitado; identidade reconstruída pela sessão |
+| S004 | WebSocket aberto perde ficha após revogação; alterações posteriores não chegam; barreira visível confirma entrega corrente; reconexão e assinatura externa/inexistente testadas |
+| S005 | Atalho autorizado entre registros distintos, atalho secreto omitido, navegação sem comando nem alteração de notas; fixtures anônimas, sem cópia/restauração de recursos |
+| Conhecimento | Cada superfície filtrada, controle não implica conhecimento, ajuda individual, publicação/restrição e revogação |
+| Sessão/CSRF | Login por teclado, logout e replay de cookie invalidado, POST sem antiforgery rejeitado, expiração e lockout com relógio de teste |
+
+### Decisões e arquivos
+
+Detalhes em [ADR 0002](decisions/0002-identity-access.md). Tipos/políticas em `Domain/Access.cs` e `Application/{AccessPolicy,Campaigns}.cs`; persistência em `Infrastructure/{AccountStore,CampaignStore}.cs` e `Migrations/002_identity.sql`; HTTP/sessão/hub/seed em `Api/{Identity,CampaignEndpoints,CampaignHub,DevelopmentSeed,Program}.cs`. Shell autenticado em `Web/src/{Portal,CampaignPanel,mesa,api}.ts*`, com diagnóstico da fase 00 preservado em `Foundation.tsx`. Testes em `AccessTests.cs` e `Web/tests/access.spec.ts`, além da regressão adaptada para sessão/CSRF. README, AGENTS raiz, configuração, scripts e workflow atualizados.
+
+As alterações recentes do autor em `04_CATALOGO_E_IMPORTACAO.md`, `01_REGRAS_NORMATIVAS.md`, fases 05/08 e os 13 casos R015–R027 foram examinadas e **preservadas sem edição**. Hartowanie não foi implementada antecipadamente; seus casos permanecem para fase 08.
+
+### Limitações e pendências
+
+- CI remoto configurado e atualizado, **ainda não executado no GitHub**. O resultado verde acima é local. Docker Desktop continua indisponível; PostgreSQL portátil real foi usado, sem serviço pago.
+- Primeiro teste de reconexão tentou revogar antes de concluir a assinatura: ajuste de sincronização no teste e mensagem uniforme de erro; testes finais passaram. Referência explícita ao framework ASP.NET adicionada ao projeto de testes para exercitar PasswordHasher real.
+- Chaves Data Protection locais ficam fora dos assets e do Git, protegidas pelas permissões do diretório. Não foi configurada infraestrutura de chaves/HTTPS para produção; não houve deploy.
+- Sem recuperação/troca de senha, OAuth, envio de e-mail, administração global ou delegação de bots por encontro. Provisionamento fechado disponível; publicações e identidade de bot pertencem aos fluxos futuros pertinentes.
+- Fichas ainda não contêm recursos mecânicos; nenhuma sincronização de HP ou transição canônica foi inventada. Catálogo/mapa/relatório são apenas categorias de conteúdo protegido nesta fase.
+- Testes criam apenas dados sintéticos. Nenhum commit, push, mudança no Drive ou alteração de lore foi feito. `.env`, DBs, chaves, dependências, builds e capturas continuam ignorados pelo Git.
+
+**Fase 01 pronta para revisão. Parar aqui; fase 02 não autorizada.**
+
+## Histórico — fase 00
+
+Data: 15/12/2026 (America/Sao_Paulo). Registro da entrega original da fase 00, posteriormente **aprovada pelo diretor**. Os detalhes abaixo preservam os resultados daquela execução; o estado atual está na seção da fase 01 acima.
+
+## Entrega
+
+- Monólito modular C#/ASP.NET Core, PostgreSQL e React/TypeScript, conforme proposta do contrato. Motor puro independente de DB, HTTP, UI e relógio real; execução headless pelos testes.
+- IDs, versão, tempo de jogo, Result, DiceRoll, matemática comum e RNG injetável. Indisponibilidade distinta de zero; seed determinística e dados de dois milhões+ exercitados.
+- Uma sala fictícia de diagnóstico: confirmação → rolagem autoritativa → snapshot/evento/projeção/recibo/outbox na mesma transação. Sem implementação de combate ou custo de RPG.
+- Deduplicação por campanha/ator/commandId, comparação da intenção, revisão otimista e lock por sala. Evento causal sequencial append-only lógico. Projeção síncrona; worker local de reconhecimento da outbox, sem broadcast.
+- Migração inicial transacional com checksum, seed idempotente fictício, configuração exemplo e Compose local. Health checks, erros seguros e logs JSON com correlação.
+- Shell PT-BR responsivo, temas, navegação, ajuda centralizada, estado vazio/loading/erro, modal de confirmação com teclado, foco restaurado e repetição de falha de rede com a mesma chave.
+- Scripts de desenvolvimento/verificação e workflow GitHub Actions. Pacote de documentação original preservado. Nenhuma regra pendente foi inventada.
+
+## Verificações realmente executadas
+
+Comando final: `./scripts/verify.ps1 -RequireDatabase -EndToEnd`, com banco descartável `dualidade_acceptance` inicialmente vazio e banco fictício da API `dualidade_dev`, PostgreSQL 18.7 em loopback. **Exit 0.**
+
+| Verificação | Resultado |
+|---|---|
+| Restore e build da solução .NET | Passou, 0 warnings / 0 errors |
+| `dotnet format --verify-no-changes --no-restore` | Passou |
+| `dotnet test --no-build --no-restore` | 13 passaram, 0 falhas, 0 pulados |
+| Migração em banco vazio, repetida e seed repetido | Passou no teste PostgreSQL |
+| Falha forçada no INSERT da outbox após escritas anteriores | Transação revertida; snapshot/projeção/log sem efeitos parciais |
+| `npm ci`, ESLint e typecheck/Vite build | Passaram |
+| Playwright/Chromium | 4 passaram, 0 falhas/pulados |
+| Navegador → API → PostgreSQL → reload | Projeção persistida, revisão consistente |
+| Campo `actorId` forjado e origem HTTP estrangeira | HTTP 400 e 403, respectivamente |
+| Capturas desktop e móvel | Inspecionadas visualmente; sem overflow móvel |
+
+Rastreabilidade:
+
+| Requisito | Evidência |
+|---|---|
+| F001: duplicação | `F001_ConcurrentDuplicatesReturnOriginalEvenAfterNewCommands`; 20 chamadas concorrentes no double e 10 em PostgreSQL; resultado original preservado após revisão posterior |
+| F002: revisão antiga sem efeito/RNG | `F002_StaleRevisionAndInvalidInputsDoNotConsumeRandomness`, `SameRevisionHasExactlyOneWinner`, integração PostgreSQL e E2E HTTP 409 |
+| F003: roundAway negativo/positivo | 4 casos parametrizados `F003_RoundAway` |
+| F004: indisponibilidade e log | `F004_UnavailableIsNotZero`; null omite contribuição, zero/negativo disponíveis rejeitados |
+| Eventos/projeção/outbox/rollback | `MigrateFromEmptyCommitRollbackReplayAndOutbox`; causalId/versão/rolagem persistidos, alteração do log rejeitada, outbox idempotente, constraint forçada provoca rollback |
+| RNG e números grandes | `HeadlessSeedAndLargeDiceAreReproducible`, `NumericBoundaries` |
+| Confirmação, teclado, falha de rede e móvel | `shell.spec.ts` |
+| Boot, health, autoridade e persistência | `full-stack.spec.ts` |
+
+Os testes de débito/ação/recursos reais ainda pertencem às fases correspondentes: esta fixture não tem custo ou personagem. F002 prova ausência de mutação e RNG antes de implementar esses recursos.
+
+## Problemas encontrados e tratamento
+
+- SDK .NET ausente: instalado em `.tools/dotnet` (ignorado), sem substituir instalação global. `dotnet --info` inicial comprovou apenas runtimes 6/9.
+- SourceLink rejeitou o hash Git SHA-256: integração SCM/SourceLink desabilitada no build. Documentado no ADR; build passou depois do ajuste.
+- Docker: `docker info` sem pipe do engine; `docker desktop start` falhou por chave de instalação ausente. Compose não foi executado com sucesso. PostgreSQL portátil 18.7 substituiu o engine para a verificação real do banco.
+- Primeiro teste SQL expôs uso incompatível de comandos múltiplos com parâmetros posicionais: corrigido para parâmetros nomeados e verificado com rollback real.
+- Primeiro teste de UI expôs foco perdido após Escape: corrigido com alvo de restauração explícito e validado por teclado.
+- Resolução incremental npm do lint encontrou conflito de peers: dependências geradas e lockfile regenerados, sem force/legacy-peer-deps. `npm ci` final passou.
+- `dotnet format` teve acesso ao pipe negado no sandbox; executado com permissão adequada e passou. Nenhuma rejeição do revisor automático.
+- E2E inicialmente tentou iniciar Windows PowerShell com política que bloqueava scripts; alterado para executar o SDK diretamente, sem mudar a política da máquina.
+- Aviso não bloqueante de NO_COLOR/FORCE_COLOR do Playwright permanece; não representa falha de teste.
+
+## Arquivos e decisões
+
+Raiz: README, AGENTS, solution, global.json, Directory.Build.props, .editorconfig, .gitignore, .env.example, compose.yaml. Código novo em `src/Dualidade.{Domain,Rules,Application,Infrastructure,Api,Web,Tests}`. Scripts em `scripts/`; CI em `.github/workflows/verify.yml`. Decisão de stack, transações, RNG e limites em [ADR 0001](decisions/0001-foundation.md).
+
+O diretório `Dualidade_Codex/` já estava não rastreado e foi preservado. Nenhum commit, push ou deploy foi feito. `.tools`, `.env`, dependências, builds, DB e capturas de teste são ignorados pelo Git.
+
+## Aceite e pendências
+
+Critérios locais da fase 00 exercitados: boot, migração a partir de vazio, testes puros sem DB, deduplicação, revisão antiga e consistência do fluxo mínimo. Pronto para revisão do diretor.
+
+CI remoto está **configurado, ainda não executado** no GitHub; não afirmar CI remoto verde antes de publicar e observar o workflow. Docker/Compose também aguarda um engine configurado; alternativa portátil e banco real foram usados localmente.
+
+Autenticação, autorização de mesa real e projeções por destinatário são fase 01. O diagnóstico atual exige Development/loopback, ator e sala fictícios fixos. Nenhum dado real deve ser usado. P01–P25 continuam pendentes conforme o pacote; arena/auth/hospedagem de P21 não foram decididas além da stack local autorizada.
+
+**Parar aqui. A próxima fase depende da autorização explícita do diretor.**

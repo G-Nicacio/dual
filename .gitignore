@@ -1,0 +1,11 @@
+.tools/
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+**/TestResults/
+.env
+*.user
+**/test-results/
+**/playwright-report/
+**/.keys/

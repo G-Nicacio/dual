@@ -1,0 +1,18 @@
+services:
+  db:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_DB: dualidade_dev
+      POSTGRES_USER: dualidade
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no .env}
+    ports:
+      - "127.0.0.1:54329:5432"
+    volumes:
+      - dualidade_dev:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dualidade -d dualidade_dev"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+volumes:
+  dualidade_dev:

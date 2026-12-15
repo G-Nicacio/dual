@@ -1,0 +1,34 @@
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
+
+const help = {
+  diagnostic: 'Esta sala usa dados fictícios e não altera personagens ou campanhas reais. O servidor faz a rolagem somente após a confirmação.',
+};
+export function Help({ topic }: { topic: keyof typeof help }) {
+  return <details className="help"><summary>Como funciona?</summary><p>{help[topic]}</p></details>;
+}
+
+export function Confirmation({ title, children, pending, onConfirm, onClose, returnFocusTo, confirmLabel = 'Confirmar rolagem' }: {
+  title: string; children: ReactNode; pending: boolean; onConfirm: () => void; onClose: () => void;
+  returnFocusTo: RefObject<HTMLButtonElement | null>;
+  confirmLabel?: string;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    const previous = returnFocusTo.current;
+    const dialog = ref.current!;
+    dialog.showModal();
+    return () => { dialog.close(); requestAnimationFrame(() => previous?.focus()); };
+  }, [returnFocusTo]);
+  return <dialog ref={ref} aria-labelledby="confirmation-title" onCancel={event => {
+    event.preventDefault();
+    if (!pending) closeRef.current();
+  }}>
+    <h2 id="confirmation-title">{title}</h2>{children}
+    <div className="actions">
+      <button autoFocus disabled={pending} onClick={onClose}>Cancelar</button>
+      <button className="primary" disabled={pending} onClick={onConfirm}>{pending ? 'Confirmando…' : confirmLabel}</button>
+    </div>
+  </dialog>;
+}

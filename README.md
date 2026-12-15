@@ -1,2 +1,175 @@
-# dual
-Site que será usado para mestrar mesas de RPG com o sistema próprio Dualidade (criado por mim).
+# Dualidade
+
+Mesa web para mestrar o RPG autoral Dualidade. **Fases 00–02 com aceite local; fase 03 implementada localmente**, aguardando QA antes de qualquer avanço.
+
+O pacote original está em [Dualidade_Codex](Dualidade_Codex/README.md). O conteúdo e a lore pertencem ao autor. A plataforma tem login, campanhas, permissões, fichas com alocação/derivados/XP, Energy, relógio, descanso e saúde com conhecimento filtrado. Combate e manifestações canônicas continuam nas fases futuras.
+
+## Usar a fase 03
+
+Com PostgreSQL ativo, execute `./scripts/dev.ps1 migrate` para aplicar as migrações 001–004. A migração 004 acrescenta apenas metadados opcionais de tempo: não preenche HP, estoque ou saldo nas fichas existentes.
+
+1. Na ficha, o mestre registra o estoque verdadeiro nos dados reservados. Se necessário, registra HP/saldo iniciais antes de ativar recursos. Abra **Energy e saúde → Prévia: inicializar recursos** e confirme. HP não informado permanece não informado; saldo não informado começa em zero, sem receber a reserva inteira.
+2. Em **Configuração energética do mestre**, registre políticas tipadas com fonte e versão, controle/exceções explícitas e contadores aprovados. Não há catálogo de poderes inventado. O jogador seleciona IDs conhecidos para pagar; o servidor resolve custo, sobretaxa, limite e saldo. Prévia não cobra nem rola. A fundação de pagamento Strahl permite a exceção de limite e o déficit vital autorizado, sem implementar a manifestação da fase 08.
+3. O mestre abre **Tempo e descanso**, escolhe participantes, copia padrões e ajusta atividades/condições individualmente. Vigília exige classificação explícita. Sono, meditação, repouso, vigília e cotidiano devem ocupar intervalos distintos que cubram a duração comum. Autorização dos usos é individual, com justificativa; pode permanecer pendente (P05).
+4. Confira antes/depois de saldo, HP, usos e decisões temporais na prévia; confirme uma vez. O relógio avança uma vez pelo grupo. O popup **DESCANSO CONCLUÍDO!** e o histórico mostram apenas resultados autorizados. Reabrir, recarregar ou repetir o mesmo comando não reaplica recuperação. Descanso nunca cura HP ou lesões.
+5. Durações e manutenções em segundos são registradas pelo mestre. Avanços processam cada fronteira e param em decisões perigosas/recursos insuficientes; manutenção não ocorre depois da expiração. Resolva a fronteira e retome o plano original, sem somar novamente o tempo já recuperado. Turnos/alvos/eventos de combate dependem da fase 05; o relógio real não governa regras.
+6. Dano e cura ficam em **Parcelas de dano e recuperação — mestre**. Registre origem/restrições e escolha explicitamente as parcelas e sua ordem para curar. Déficit inicial sem origem e conflitos por mudança de teto exigem classificação/reconciliação (P06). Overkill não cria parcela extra; subir o teto não ressuscita. Tratamento anatômico é registro separado. Trwanie efetivo permanece na fase 08 (P07).
+
+O estoque/protegido, fontes, ledger, políticas e contadores reservados não são enviados ao controlador. Leitores públicos não recebem recursos mecânicos. Correções de saldo são exclusivas do mestre, justificadas, limitadas ao teto e auditadas. Reduzir teto limita o saldo; aumentá-lo não o preenche. Redistribuição passiva requer janela confirmada pelo mestre antes da primeira ação da rodada (P24).
+
+Decisões e limites: [ADR 0004](docs/decisions/0004-resources-rest-health.md). Evidências E001–E014 e regressões: [progresso](docs/progress.md). **Fase 04 não iniciada.**
+
+## Usar a fase 02
+
+Com PostgreSQL ativo, execute `./scripts/dev.ps1 migrate`. A migração 003 preserva as fichas existentes: não inicializa atributos nem enche recursos automaticamente. Inicie API/web como nas instruções abaixo, entre como mestre e abra uma ficha sob seu controle.
+
+1. Clique em **Inicializar ficha N1**, confira a prévia e confirme. Os seis atributos começam com natural 10/custo 10; o orçamento de 120 inclui esses 60 pontos, deixando 60 para investimento. HP e saldo atuais começam **não informados**.
+2. Atribua a ficha a um jogador. O controlador distribui investimentos e perícias; não consegue mudar natural, custo, bônus externo, estoque verdadeiro, natureza ou XP. Toda alteração tem prévia sem mutação e confirmação com revisão/autorização revalidadas.
+3. O mestre edita perfil e dados reservados, registra concessões naturais, modificadores permanentes/temporários, XP e treinamento. Snapshots iniciais de HP/saldo ficam disponíveis antes da ativação dos recursos; depois dela, os fluxos de saúde/saldo da fase 03 substituem o snapshot genérico.
+4. **HP, saldo de Energy e usos já restantes não são repostos por leitura, troca de ficha ou nível novo.** O máximo de HP é derivado; os valores atuais são persistidos. Com recursos ativados, mudanças de teto usam a reconciliação explícita da fase 03.
+5. A subida aplica imediatamente os derivados e a diferença de orçamento. Distribuição fica pendente; durante encontro o mestre trava a janela de alocação. A elegibilidade para novo encontro exige distribuição concluída ou uma ressalva explícita auditada do mestre. É uma fundação de validação para o futuro motor de combate, sem implementar encontros nesta fase.
+
+Em Administração → **Dados aprovados da ficha**, o mestre pode importar dados verificados, com fonte e revisão, e registrar uma decisão de custos de rank. O catálogo canônico de talentos começa vazio; nenhum dos 195 nós foi reconstruído. Os testes usam somente fixtures sintéticas. Árvores com ciclos, IDs duplicados, dependências ausentes ou dependência pública apontando para nó reservado são rejeitadas. Revisões verificadas são imutáveis; aquisições fixam revisão e custo. Nós reservados/não verificados ficam fora da aquisição automatizada e da visão do jogador.
+
+Efeitos de talento são tipados: efeito manual é descritivo; o efeito de potencial altera apenas orçamento de atributos segundo a fórmula normativa. Empilhamento de múltiplos potenciais sem decisão é recusado. Limites e usos restantes são persistidos; a fase 03 restaura apenas definições com `restRecharge` aprovado (0 nenhum, 1 curto, 2 longo). Consumo por técnica depende da fase correspondente. Equipamentos, técnicas, propriedade indisponível e efeitos de combate continuam nas fases correspondentes.
+
+**Pendências P01/P14:** sem catálogo validado não é possível preencher escolhas por adivinhação. A curva automática de XP de maestria não foi inventada: cada grupo relevante recebe integralmente o XP registrado, inclusive no teto geral, sem conversão automática em rank. Compra de rank exige custos explicitamente aprovados pelo mestre; rank integral zera o progresso do novo rank, sem carry. Grupos compartilhados usam um único ID; manifestações individuais têm IDs independentes, com fonte confirmada. Benefícios de técnicas não recebem uma regra universal de dados.
+
+XP geral no teto, ou uma concessão que atravesse a política ainda não definida de retenção/excedente, recusa o comando inteiro com `xp_cap_policy_pending`: nada é descartado ou parcialmente aplicado. O mestre pode registrar apenas o XP de maestria relevante em outro comando. Nível histórico e maestrias permanecem ao perder acesso à Relíquia/poder. NA é manual e independente de XP. Avatar e primeiro Eco são concessões de acesso/progressão, sem buffs inventados.
+
+Somente mestre e controladores recebem dados mecânicos da ficha. Raça real, natureza, NA, potencial-base, estoque verdadeiro e fontes de modificadores ficam reservados ao mestre; leitores de ficha pública continuam vendo apenas os campos autorizados da fase 01. Busca, exportação e hub preservam esses filtros.
+
+Contrato e limites: [ADR 0003](docs/decisions/0003-sheets-progression.md). Resultados locais e matriz A001–A009: [progresso](docs/progress.md).
+
+## Usar a fase 01
+
+Prepare `.env`, suba PostgreSQL e execute os comandos de desenvolvimento abaixo. Quem já tinha o `.env` da fase 00 deve adicionar `Development__SeedPassword` conforme `.env.example`, sem sobrescrever as outras configurações. `./scripts/dev.ps1 migrate` aplica as migrações 001–004 e provisiona as fixtures locais:
+
+| Conta fictícia | Visão inicial |
+|---|---|
+| `gm@dualidade.test` | Mestre da Mesa fictícia |
+| `a@dualidade.test` | Jogador A |
+| `b@dualidade.test` | Jogador B |
+
+As três usam a senha de **`Development__SeedPassword`**, definida no `.env` local (exemplo exclusivamente fictício em `.env.example`). Não são contas de produção. O seed não altera senhas ou reatribui fichas em execuções posteriores.
+
+Abra [a mesa local](http://127.0.0.1:5173), entre e escolha uma campanha. O mestre cria fichas independentes, atribui controle ou leitura, compartilha conhecimento e revoga acessos. Ficha nova começa reservada, a menos que o mestre marque leitura para a campanha. A visão do jogador contém apenas o que está autorizado. Busca, exportação, ajuda, notificações e SignalR usam a mesma projeção do backend.
+
+Em Administração, convites ficam ligados a um e-mail, expiram em 48 horas e têm uso único. O link usa fragmento de URL para que o código não apareça no caminho ou query dos logs HTTP. Entre com a conta destinatária e aceite o convite. Não há envio automático de e-mail nem cadastro público. Para provisionar uma conta local fora das fixtures:
+
+```powershell
+./scripts/provision-user.ps1 -Email 'pessoa@example.test' -Name 'Participante'
+```
+
+O script pede a senha sem eco e a passa ao processo por variável de ambiente, sem colocá-la na linha de comando. Não redefine contas existentes. Qualquer usuário autenticado pode criar sua própria campanha e será mestre apenas dela; convites adicionam jogadores, sem superadmin global.
+
+Na fase 01 foram introduzidos registros independentes de identidade, notas e permissões; a fase 02 acrescentou os dados mecânicos descritos acima. Abrir uma ficha vinculada continua sendo navegação: não transfere, copia ou recarrega recursos. Os casos Sofia/Helena/Myrka foram verificados com fixtures anônimas, sem criar essas fichas canônicas.
+
+Diagnóstico local da fase 00 continua disponível depois do login. Em produção suas rotas não são registradas. A fase 04 permanece bloqueada por novo aceite/autorização.
+
+## Requisitos
+
+- .NET SDK **10.0.405**, conforme `global.json` (o runtime sozinho não compila).
+- Node **24.21.0** e npm **11.19.0** usados na verificação.
+- PostgreSQL **18.7**, local, ou Docker Desktop com engine Linux ativo.
+- PowerShell 7 (`pwsh`) para os scripts, também disponível no runner Linux do CI.
+
+Nesta execução o SDK foi baixado em `.tools/dotnet`, ignorado pelo Git. Os scripts usam essa cópia no Windows quando presente. Uma instalação normal do SDK também funciona. A aplicação não depende da pasta `.tools` quando o SDK e o PostgreSQL estão instalados.
+
+## Executar localmente
+
+Na raiz, prepare os dados fictícios e o banco:
+
+```powershell
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+# Edite .env se necessário; não use credenciais ou dados reais.
+docker compose up -d --wait db
+npm --prefix src/Dualidade.Web ci
+./scripts/dev.ps1 migrate
+```
+
+Em dois terminais PowerShell 7:
+
+```powershell
+./scripts/dev.ps1 api
+```
+
+```powershell
+./scripts/dev.ps1 web
+```
+
+Abra [a mesa local](http://127.0.0.1:5173). API: `http://127.0.0.1:5080`. O frontend encaminha `/api` e `/health` ao backend local. Sem CORS aberto. Tema claro/escuro, ajuda, loading, erro, estado vazio e confirmação estão no shell.
+
+O comando `migrate` aplica as migrações e faz seed idempotente de uma sala diagnóstica, contas e uma mesa **exclusivamente fictícias**, sem fichas canônicas. Não apaga dados. Migrações usam transação, lock e checksum; não rodam automaticamente no boot normal. Seed e diagnóstico exigem `Development`; diagnóstico também exige login e loopback. Identidade vem da sessão, e permissões de campanha são revalidadas no backend.
+
+Health checks: `/health/live` (processo), `/health/ready` (banco e versão de schema). Respostas incluem `X-Correlation-ID`; erros não retornam conexão, stack trace ou payload privado. Logs JSON têm escopo de correlação.
+
+### Alternativa sem Docker
+
+Pode usar uma instância PostgreSQL existente **de desenvolvimento** e ajustar `.env`. Nesta máquina o CLI Docker existe, mas o Desktop não estava configurado. Para validar o aceite foi usada uma distribuição portátil isolada, sem serviço do Windows:
+
+```powershell
+npm install --prefix .tools/postgres embedded-postgres@18.7.0-beta.19 --no-audit --no-fund
+$env:POSTGRES_PASSWORD='dualidade_local_only'
+node scripts/local-postgres.mjs
+```
+
+Esse utilitário opcional cria `dualidade_dev` e `dualidade_test` apenas se ausentes, em `.tools/pg-data`, escutando em `127.0.0.1:54329`. Ctrl+C encerra; os dados são preservados. O sufixo beta pertence ao empacotador; o servidor é PostgreSQL 18.7. Não inicie Docker e o portátil na mesma porta. Se npm bloquear o postinstall, o utilitário reconstitui os links dos binários com a opção documentada do pacote. Não é dependência da aplicação.
+
+## Verificar
+
+Instale o navegador de testes uma vez:
+
+```powershell
+Push-Location src/Dualidade.Web
+npx playwright install chromium
+Pop-Location
+./scripts/verify.ps1
+```
+
+Esse comando executa restore/build .NET, lint C#, testes, instalação pelo lockfile, ESLint, typecheck/build web e testes Chromium da UI. Sem banco configurado, o teste PostgreSQL e o E2E completo são explicitamente pulados.
+
+Para o aceite completo, mantenha PostgreSQL local ativo, crie um **banco descartável dedicado aos testes** e migre o banco da API com `./scripts/dev.ps1 migrate`. No portátil, ambos já são criados pelo utilitário. Configure:
+
+```powershell
+$env:DUALIDADE_TEST_DB='Host=127.0.0.1;Port=54329;Database=dualidade_test;Username=dualidade;Password=dualidade_local_only'
+$env:ConnectionStrings__Dualidade='Host=127.0.0.1;Port=54329;Database=dualidade_dev;Username=dualidade;Password=dualidade_local_only'
+$env:Development__SeedPassword='local_fixture_only_42!'
+./scripts/verify.ps1 -RequireDatabase -EndToEnd
+```
+
+Com Docker, crie o banco de teste com `docker compose exec db createdb -U dualidade dualidade_test`. Para isolar totalmente o aceite, use o mesmo banco descartável também em `ConnectionStrings__Dualidade`: o E2E cria campanhas e fichas fictícias, faz seed e testa revogações. O verificador inicia e encerra API/Vite: deixe as portas 5080/5173 livres. O teste PostgreSQL instala temporariamente constraints para provocar rollback; **nunca aponte essas variáveis de teste para campanha ou banco real**.
+
+O workflow [verify.yml](.github/workflows/verify.yml) executa esse aceite com PostgreSQL vazio no GitHub Actions. Ele foi escrito, mas ainda não executado remotamente neste repositório. O mesmo comando passou localmente; resultados em [docs/progress.md](docs/progress.md).
+
+## Estrutura e contratos
+
+| Diretório | Responsabilidade |
+|---|---|
+| `src/Dualidade.Domain` | IDs, versões, tempo, resultado, estado/evento tipados |
+| `src/Dualidade.Rules` | matemática comum, RNG injetável e motor puro de diagnóstico |
+| `src/Dualidade.Application` | validação de escopo, deduplicação e orquestração transacional |
+| `src/Dualidade.Infrastructure` | PostgreSQL, migração, snapshot, projeção, recibos, eventos e outbox |
+| `src/Dualidade.Api` | composição, HTTP local, erros seguros, health e entrega local |
+| `src/Dualidade.Web` | React/TypeScript e testes de navegador |
+| `src/Dualidade.Tests` | unidade e integração PostgreSQL; executáveis sem UI |
+
+Dependências apontam para dentro. O motor não lê DB/rede/relógio e não gera IDs; recebe RNG e estado. A API usa RNG criptográfico. Seed `xorshift32-v1` é apenas para testes/replay controlado. Não há limite artificial de dois milhões de faces.
+
+O comando diagnóstico recebe `commandId`, `expectedRevision`, `ruleVersion` e `sides`. Snapshot, projeção, evento, recibo e outbox são persistidos juntos sob lock da sala. Duplicação devolve o resultado original mesmo após novas revisões; reutilizar a chave com parâmetros diferentes é conflito. Validação inválida não chama RNG. O log rejeita UPDATE/DELETE. O worker só reconhece entrega quando a projeção local já inclui a sequência do evento; não existe broadcast público nesta fase.
+
+Decisões e limites: [ADR 0001](docs/decisions/0001-foundation.md) e [ADR 0002 — identidade e acesso](docs/decisions/0002-identity-access.md). Não há deploy, serviços pagos, campanhas reais, arena, bots, gerador ou importação canônica nesta entrega.
+
+## Segurança e sincronização da fase 01
+
+Sessão por cookie HttpOnly/SameSite Strict, Secure fora de Development, com validade de 8 horas e validação no banco em toda requisição. Senhas usam PasswordHasher do ASP.NET Core Identity. Tentativas de login têm limitação por IP e bloqueio temporário por conta. POSTs da API, incluindo login/logout, exigem token antiforgery (`GET /api/auth/csrf` → header `X-CSRF-TOKEN`). Origens estrangeiras são rejeitadas também no hub; configure `Web__Origin` se alterar a origem da aplicação.
+
+Cookies e recibos de convites usam Data Protection. Chaves ficam em `src/Dualidade.Api/.keys`, fora dos assets e ignoradas pelo Git; preserve e proteja essa pasta para manter sessões e recibos entre reinícios. O ambiente local usa proteção por permissões do sistema de arquivos; nenhuma infraestrutura de chaves para hospedagem foi contratada nesta fase.
+
+Permissões de leitura, controle de ficha, notas do mestre e conhecimento são distintas. Não membros recebem 404; ficha secreta e UUID inexistente têm a mesma resposta. Recursos conhecidos sem autorização de alteração recebem 403. Usuários comuns não recebem contadores, revisões globais, convites, auditoria nem membros ocultos. Notas de controlador só chegam a controladores/mestre; notas de mestre só ao mestre.
+
+Comandos de campanha exigem commandId e revisão; ator vem da sessão. A revisão é da campanha para o mestre e da própria ficha para edições do jogador. Confirmação, evento, recibo, snapshot e outbox são transacionais. A auditoria identifica ator, ação, objeto e destinatário da permissão. Repetições revalidam o acesso atual antes de consultar recibos.
+
+O hub não publica em grupos de campanha. Envia projeções individuais e revalida sessão/permissão durante a entrega, sob o lock que serializa revogações. Mudança apenas secreta não gera uma nova projeção do jogador. Revogação remove a ficha da tela e notificações derivadas; reconnect carrega a visão atual. Notificações privadas são persistidas no snapshot e filtradas novamente em toda leitura. Auditoria técnica de ações está disponível apenas para o mestre em `/api/campaigns/{id}/audit`.
+
+Registros de catálogo/mapa/histórico/dados/ajuda/relatório são texto e conhecimento protegido nesta fase. Não constituem inventário, geometria, resolução de rolagens de RPG ou dashboards das próximas fases. Texto é renderizado como texto, sem scripts/HTML arbitrários.

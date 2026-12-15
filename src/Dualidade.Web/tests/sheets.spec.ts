@@ -1,0 +1,144 @@
+import { test, expect, type Browser, type APIRequestContext } from '@playwright/test';
+import process from 'node:process';
+import { login, post } from './helpers';
+import type { Sheet } from '../src/mesa';
+test.skip(process.env.DUALIDADE_E2E !== '1', 'Exige API e PostgreSQL fictício.');
+type View = { revision: number; characters: { id: string; revision: number; sheet: Sheet | null }[] };
+async function fixture(browser: Browser) {
+  const gm = await browser.newContext(); const player = await browser.newContext(); const other = await browser.newContext();
+  await login(gm.request); const actor = await login(player.request, 'a@dualidade.test'); await login(other.request, 'b@dualidade.test');
+  const response = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `Ficha teste ${crypto.randomUUID()}` });
+  expect(response.status()).toBe(200); const id = ((await response.json()) as { id: string }).id; const path = `/api/campaigns/${id}`;
+  const view = async (request = gm.request) => (await (await request.get(path)).json()) as View;
+  async function command(action: number, fields: Record<string, unknown> = {}) {
+    const response = await post(gm.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: (await view()).revision, action, ...fields });
+    expect(response.status(), await response.text()).toBe(200); return response.json() as Promise<{ createdId: string; inviteCode: string }>;
+  }
+  const invite = await command(9, { email: actor.email });
+  expect((await post(player.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: 0, action: 10, inviteCode: invite.inviteCode })).status()).toBe(200);
+  const character = (await command(0, { name: 'Ficha mecânica anônima', campaignVisible: true })).createdId;
+  await command(2, { targetId: character, userId: actor.id });
+  const sheet = async (request = gm.request) => (await view(request)).characters.find(c => c.id === character)!;
+  async function change(change: Record<string, unknown>, request?: APIRequestContext, preview = false, override?: Record<string, unknown>) {
+    const r = request ?? gm.request; const expectedRevision = request ? (await sheet(request)).revision : (await view()).revision;
+    return post(r, `${path}/${preview ? 'sheet-preview' : 'commands'}`, { commandId: crypto.randomUUID(), expectedRevision, action: 14, targetId: character, sheetChange: change, ...override });
+  }
+  return { gm, player, other, actor, id, path, character, view, command, sheet, change,
+    close: async () => { await Promise.all([gm.close(), player.close(), other.close()]); } };
+}
+
+test('ficha: prévia pura, XP idempotente, dados secretos e comandos maliciosos', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    const before = await f.view(); expect((await f.sheet()).sheet).toBeNull();
+    const preview = await f.change({ action: 0 }, undefined, true); expect(preview.status()).toBe(200);
+    expect((await f.sheet()).sheet).toBeNull(); expect((await f.view()).revision).toBe(before.revision);
+    expect((await f.change({ action: 0 }, f.player.request)).status()).toBe(403);
+    expect((await f.change({ action: 0 })).status()).toBe(200);
+    const original = JSON.stringify((await f.sheet(f.player.request)).sheet);
+    const secrets = (await f.sheet()).sheet!.private!.secrets;
+    expect((await f.change({ action: 2, secrets: { ...secrets, realRace: 'SHEET_PRIVATE_RACE', nature: 'SHEET_PRIVATE_NATURE', threat: 'SHEET_PRIVATE_NA', energyStock: 2000001 }, reason: 'Fixture reservada' })).status()).toBe(200);
+    expect(JSON.stringify((await f.sheet(f.player.request)).sheet)).toBe(original);
+    expect((await f.change({ action: 12, currentHp: 23, currentEnergy: 17, reason: 'Snapshot parcial fictício' })).status()).toBe(200);
+    const xp = { commandId: crypto.randomUUID(), expectedRevision: (await f.view()).revision, action: 14, targetId: f.character, sheetChange: { action: 6, levelExperience: 1000, reason: 'Fixture XP' } };
+    expect((await post(f.gm.request, `${f.path}/commands`, xp)).status()).toBe(200);
+    expect((await post(f.gm.request, `${f.path}/commands`, xp)).status()).toBe(200);
+    let current = (await f.sheet(f.player.request)).sheet!;
+    expect(current.level).toBe(2); expect(current.experience).toBe(1000); expect(current.currentHp).toBe(23); expect(current.currentEnergy).toBe(17); expect(current.budget.attributes).toBe(180);
+    const noMutation = JSON.stringify(current);
+    expect((await f.change({ action: 6, levelExperience: 1000, reason: 'Somente prévia' }, undefined, true)).status()).toBe(200);
+    expect(JSON.stringify((await f.sheet(f.player.request)).sheet)).toBe(noMutation);
+    const investments = current.investments.map(a => ({ ...a, investedPoints: a.kind === 0 ? 10 : 0 }));
+    expect((await f.change({ action: 3, investments, currentHp: 999 }, f.player.request)).status()).toBe(403);
+    expect((await f.change({ action: 3, investments, secrets: { realRace: 'forjado' } }, f.player.request)).status()).toBe(403);
+    expect((await f.change({ action: 3, investments, level: 10 }, f.player.request)).status()).toBe(400);
+    expect((await f.change({ action: 3, investments: [null] }, f.player.request)).status()).toBe(400);
+    expect((await f.change({ action: 3, investments }, f.player.request, true)).status()).toBe(200);
+    expect(JSON.stringify((await f.sheet(f.player.request)).sheet)).toBe(noMutation);
+    expect((await f.change({ action: 3, investments }, f.player.request)).status()).toBe(200);
+    current = (await f.sheet(f.player.request)).sheet!; expect(current.spent.attributes).toBe(70); expect(current.currentHp).toBe(23); expect(current.currentEnergy).toBe(17);
+    expect(JSON.stringify(current)).not.toMatch(/SHEET_PRIVATE_|2000001/);
+    expect((await f.change({ action: 11, locked: true, reason: 'Fixture de encontro' })).status()).toBe(200);
+    expect((await f.change({ action: 3, investments }, f.player.request)).status()).toBe(400);
+    expect((await f.change({ action: 6, levelExperience: 2000, reason: 'Nível em encontro fictício' })).status()).toBe(200);
+    current = (await f.sheet(f.player.request)).sheet!;
+    expect(current.level).toBe(3); expect(current.currentHp).toBe(23); expect(current.currentEnergy).toBe(17); expect(current.canEnterEncounter).toBe(false);
+    expect((await f.change({ action: 11, locked: false })).status()).toBe(200);
+    expect((await f.change({ action: 6, masteryExperience: 300, relevantMasteries: ['long-blades', 'bows'], reason: 'Combate fictício' })).status()).toBe(200);
+    current = (await f.sheet(f.player.request)).sheet!; expect(current.masteries.map(m => m.experience)).toEqual([300, 300]);
+    expect((await f.change({ action: 7, masteryId: 'bows', rank: 1 }, f.player.request)).status()).toBe(400);
+    await f.command(16, { masteryRankCosts: [0, 1, 1, 1, 1, 1], reason: 'Custos exclusivos da fixture, não cânone' });
+    expect((await f.change({ action: 7, masteryId: 'bows', rank: 1 }, f.player.request)).status()).toBe(200);
+    expect((await f.sheet()).sheet!.masteries.find(m => m.groupId === 'bows')?.experience).toBe(0);
+    const missing = await f.player.request.get(`${f.path}/characters/${crypto.randomUUID()}`); expect(missing.status()).toBe(404);
+    const stable = JSON.stringify((await f.sheet(f.player.request)).sheet);
+    await Promise.all(Array.from({ length: 10 }, () => f.player.request.get(`${f.path}/export`)));
+    expect(JSON.stringify((await f.sheet(f.player.request)).sheet)).toBe(stable);
+  } finally { await f.close(); }
+});
+
+test('ficha: alocação com confirmação por teclado, hub e revogação sem vazamento', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    expect((await f.change({ action: 0 })).status()).toBe(200);
+    expect((await f.change({ action: 12, currentHp: 23, currentEnergy: 17, reason: 'Fixture parcial' })).status()).toBe(200);
+    const page = await f.player.newPage(); const frames: string[] = [];
+    page.on('websocket', ws => ws.on('framereceived', frame => frames.push(String(frame.payload))));
+    await page.goto(`/#campaign/${f.id}/character/${f.character}`);
+    await expect(page.getByRole('region', { name: 'Ficha mecânica' })).toBeVisible();
+    await page.getByLabel('Investimento FOR', { exact: true }).fill('10');
+    const before = JSON.stringify((await f.sheet(f.player.request)).sheet);
+    await page.getByRole('button', { name: 'Prévia da distribuição', exact: true }).click();
+    await expect(page.getByRole('dialog')).toBeVisible(); await page.keyboard.press('Escape');
+    expect(JSON.stringify((await f.sheet(f.player.request)).sheet)).toBe(before);
+    await page.getByRole('button', { name: 'Prévia da distribuição', exact: true }).click();
+    await page.getByRole('button', { name: 'Confirmar ficha', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect((await f.sheet(f.player.request)).sheet!.spent.attributes).toBe(70);
+    const privateData = (await f.sheet()).sheet!.private!.secrets;
+    expect((await f.change({ action: 2, secrets: { ...privateData, realRace: 'LIVE_PRIVATE_RACE', energyStock: 2000001 }, reason: 'Fixture secreta' })).status()).toBe(200);
+    expect((await f.change({ action: 6, levelExperience: 1000, reason: 'Barreira visível' })).status()).toBe(200);
+    await expect.poll(() => frames.join('')).toContain('"level":2');
+    expect(frames.join('')).not.toMatch(/LIVE_PRIVATE_RACE|2000001/);
+    await expect(page.locator('.resource-summary')).toContainText('23'); await expect(page.locator('.resource-summary')).toContainText('17');
+    await page.screenshot({ path: '../../.tools/phase02-sheet.png', fullPage: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: '../../.tools/phase02-sheet-mobile.png', fullPage: true });
+    await f.command(4, { targetId: f.character, userId: f.actor.id });
+    await expect(page.getByRole('region', { name: 'Ficha mecânica' })).toHaveCount(0);
+    expect((await f.sheet(f.player.request)).sheet).toBeNull();
+    await page.reload(); await expect(page.getByRole('heading', { name: 'Ficha mecânica anônima', exact: true })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Ficha mecânica' })).toHaveCount(0);
+    expect((await f.change({ action: 3, investments: [] }, f.player.request, true)).status()).toBe(403);
+  } finally { await f.close(); }
+});
+
+test('ficha: catálogo tipado, pré-requisitos, grupos individuais e aquisição sem custo fictício', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    expect((await f.change({ action: 0 })).status()).toBe(200);
+    const node = (id: string, prerequisites: string[]) => ({ id, name: id, category: 'Fixture', cost: 1, minimumLevel: 1, prerequisites, description: 'Dado sintético, não cânone', source: 'fixture de teste', version: 'test-1', public: true, verified: true });
+    const cycle = await post(f.gm.request, `${f.path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: (await f.view()).revision, action: 15, talentCatalog: [node('a', ['b']), node('b', ['a'])], reason: 'Teste de ciclo' });
+    expect(cycle.status()).toBe(400);
+    const leakingDependency = await post(f.gm.request, `${f.path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: (await f.view()).revision, action: 15,
+      talentCatalog: [node('public-node', ['HIDDEN_DEPENDENCY']), { ...node('HIDDEN_DEPENDENCY', []), public: false }], reason: 'Verificar referência reservada' });
+    expect(leakingDependency.status()).toBe(400);
+    await f.command(15, { talentCatalog: [node('fixture-a', []), node('fixture-b', ['fixture-a']), { ...node('PRIVATE_TALENT', []), public: false }], reason: 'Fixtures verificadas para teste apenas' });
+    expect((await f.change({ action: 9, talentId: 'fixture-b' }, f.player.request)).status()).toBe(400);
+    expect((await f.change({ action: 9, talentId: 'fixture-a' }, f.player.request)).status()).toBe(200);
+    expect((await f.change({ action: 9, talentId: 'fixture-b' }, f.player.request)).status()).toBe(200);
+    expect((await f.change({ action: 9, talentId: 'PRIVATE_TALENT' }, f.player.request)).status()).toBe(400);
+    const playerData = await (await f.player.request.get(f.path)).text(); expect(playerData).not.toContain('PRIVATE_TALENT');
+    expect((await f.sheet()).sheet!.spent.talents).toBe(2);
+    await f.command(17, { masteryCatalog: [1, 2].map(n => ({ id: `fixture-individual-${n}`, name: `Manifestação individual sintética ${n}`, conventional: false, shared: false, source: 'fixture apenas', public: true })), reason: 'Grupos de teste' });
+    expect((await f.change({ action: 6, masteryExperience: 300, relevantMasteries: ['fixture-individual-1', 'fixture-individual-2'], reason: 'Treino sintético' })).status()).toBe(200);
+    expect((await f.sheet()).sheet!.masteries.map(m => m.experience)).toEqual([300, 300]);
+    expect((await f.change({ action: 10 }, f.player.request)).status()).toBe(400);
+    expect((await f.change({ action: 11, locked: true })).status()).toBe(400);
+    expect((await f.change({ action: 11, locked: true, reason: 'Ressalva explícita do mestre para fixture' })).status()).toBe(200);
+    expect((await f.sheet()).sheet!.canEnterEncounter).toBe(true);
+    const unknown = await post(f.player.request, `/api/campaigns/${crypto.randomUUID()}/sheet-preview`, { commandId: crypto.randomUUID(), expectedRevision: 0, action: 14, targetId: f.character, sheetChange: { action: 3 } });
+    expect(unknown.status()).toBe(404);
+  } finally { await f.close(); }
+});

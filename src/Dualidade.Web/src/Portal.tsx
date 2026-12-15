@@ -1,0 +1,111 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr';
+import { api, ApiError } from './api';
+import { FoundationApp } from './Foundation';
+import { CampaignPanel } from './CampaignPanel';
+import type { User, Mesa, Command } from './mesa';
+type Summary = { id: string; name: string };
+const message = (e: unknown) => e instanceof Error ? e.message : 'Não foi possível concluir.';
+export function Portal() {
+  const route = /^#campaign\/([a-f0-9-]+)(?:\/character\/([a-f0-9-]+))?$/i.exec(location.hash);
+  const [user, setUser] = useState<User | null>(null);
+  const [booting, setBooting] = useState(true);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [light, setLight] = useState(false);
+  const [campaigns, setCampaigns] = useState<Summary[]>([]);
+  const [selected, setSelected] = useState(route?.[1] ?? '');
+  const [mesa, setMesa] = useState<Mesa | null>(null);
+  const [diagnostic, setDiagnostic] = useState(location.hash === '#diagnostic');
+  const [inviteLink, setInviteLink] = useState('');
+  const [epoch, setEpoch] = useState(0);
+  const pending = useRef<{ fingerprint: string; id: string; payload: Command & { expectedRevision: number } } | null>(null);
+  const creation = useRef<{ name: string; id: string } | null>(null);
+  async function list() { setCampaigns(await api<Summary[]>('/api/campaigns')); }
+  useEffect(() => {
+    let active = true;
+    void api<User>('/api/auth/me').then(async result => {
+      const available = await api<Summary[]>('/api/campaigns');
+      if (active) { setUser(result); setCampaigns(available); }
+    }).catch(e => { if (active && !(e instanceof ApiError && e.status === 401)) setError(message(e)); })
+      .finally(() => { if (active) setBooting(false); });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    if (!selected || !user) return;
+    let active = true;
+    const connection = new HubConnectionBuilder().withUrl('/hubs/campaigns').configureLogging(LogLevel.None).withAutomaticReconnect().build();
+    connection.on('Projection', (view: Mesa) => { if (active) { setMesa(view); setError(''); setCampaigns(previous => previous.map(c => c.id === view.id ? { id: c.id, name: view.name } : c)); } });
+    connection.on('AccessRevoked', () => { if (active) { setMesa(null); setCampaigns(previous => previous.filter(c => c.id !== selected)); setError('Não encontramos este recurso.'); } });
+    connection.onreconnecting(() => { if (active) { setMesa(null); setError('Reconectando à mesa…'); } });
+    connection.onreconnected(() => { void connection.invoke('Subscribe', selected).catch(() => { if (active) setError('Não encontramos este recurso.'); }); });
+    connection.onclose(() => { if (active) { setMesa(null); setError('Conexão encerrada. Entre novamente ou reconecte.'); } });
+    void connection.start().then(() => active ? connection.invoke('Subscribe', selected) : undefined)
+      .catch(() => { if (active) { setMesa(null); setError('Não encontramos este recurso.'); } });
+    return () => { active = false; void connection.stop(); };
+  }, [selected, user, epoch]);
+  async function login(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); const form = new FormData(event.currentTarget); setBusy(true); setError('');
+    try { setUser(await api<User>('/api/auth/login', { email: form.get('email'), password: form.get('password') })); await list(); }
+    catch (e) {
+      if (e instanceof ApiError && e.status === 401) { setUser(null); setMesa(null); setSelected(''); setCampaigns([]); }
+      setError(message(e));
+    } finally { setBusy(false); }
+  }
+  async function logout() {
+    setBusy(true);
+    try { await api('/api/auth/logout', {}); setUser(null); setSelected(''); setMesa(null); setCampaigns([]); setInviteLink(''); setError(''); pending.current = null; }
+    catch (e) {
+      if (e instanceof ApiError && e.status === 401) { setUser(null); setMesa(null); setSelected(''); setCampaigns([]); setInviteLink(''); pending.current = null; }
+      setError(message(e));
+    } finally { setBusy(false); }
+  }
+  async function command(input: Command, revision = mesa?.revision ?? 0, campaign = selected) {
+    const fingerprint = JSON.stringify([campaign, input]);
+    if (pending.current?.fingerprint !== fingerprint) pending.current = { fingerprint, id: crypto.randomUUID(), payload: { ...input, expectedRevision: revision } };
+    setBusy(true); setError('');
+    try {
+      const result = await api<{ createdId?: string; inviteCode?: string }>(`/api/campaigns/${campaign}/commands`, { ...pending.current.payload, commandId: pending.current.id });
+      pending.current = null;
+      if (result.inviteCode) setInviteLink(`${location.origin}/#join/${campaign}/${result.inviteCode}`);
+      return true;
+    } catch (e) {
+      if (e instanceof ApiError && [400, 401, 403, 404, 409].includes(e.status)) pending.current = null;
+      if (e instanceof ApiError && e.status === 401) { setUser(null); setMesa(null); setCampaigns([]); setSelected(''); }
+      setError(message(e)); return false;
+    } finally { setBusy(false); }
+  }
+  function select(id: string) { history.replaceState(null, '', `#campaign/${id}`); setSelected(id); setMesa(null); setError(''); setInviteLink(''); pending.current = null; }
+  const join = /^#join\/([a-f0-9-]+)\/([A-F0-9]+)$/i.exec(location.hash);
+  if (booting) return <div className="app login"><p role="status">Abrindo sua mesa…</p></div>;
+  if (!user) return <div className="app login"><main className="login-card"><p className="eyebrow">DUALIDADE STUDIOS</p><h1>Sua próxima história começa aqui.</h1>
+    <p>Entre com a conta fornecida pelo responsável pela mesa.</p><form onSubmit={e => void login(e)}>
+      <label>E-mail<input name="email" type="email" autoComplete="username" required maxLength={254} /></label>
+      <label>Senha<input name="password" type="password" autoComplete="current-password" required maxLength={128} /></label>
+      <button className="primary" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button></form>{error && <p role="alert" className="error">{error}</p>}</main></div>;
+  if (diagnostic) return <><div className="diagnostic-bar"><button onClick={() => setDiagnostic(false)}>Voltar às campanhas</button></div><FoundationApp /></>;
+  return <div className={light ? 'app light' : 'app'}>
+    <a className="skip" href="#main">Pular para o conteúdo</a>
+    <header><a className="brand" href="#main"><span className="sigil" aria-hidden="true">◐</span> DUALIDADE<span className="studio">STUDIOS / MESA DIGITAL</span></a>
+      <div className="actions"><span>{user.displayName}</span><button onClick={() => setLight(!light)}>Tema {light ? 'escuro' : 'claro'}</button><button disabled={busy} onClick={() => void logout()}>Sair</button></div></header>
+    <div className="layout"><aside><p className="eyebrow">SUAS CAMPANHAS</p><nav aria-label="Campanhas">{campaigns.map(c => <button key={c.id} aria-current={selected === c.id ? 'page' : undefined} onClick={() => select(c.id)}>{c.name}</button>)}</nav>
+      {campaigns.length === 0 && <p>Nenhuma campanha disponível.</p>}
+      <details className="help"><summary>Criar campanha</summary><form onSubmit={event => {
+        event.preventDefault(); const form = new FormData(event.currentTarget); setBusy(true);
+        const name = String(form.get('name') ?? '');
+        if (creation.current?.name !== name) creation.current = { name, id: crypto.randomUUID() };
+        void api<{ id: string }>('/api/campaigns', { commandId: creation.current.id, name }).then(async result => { creation.current = null; await list(); select(result.id); }).catch(e => setError(message(e))).finally(() => setBusy(false));
+      }}><label>Nome da campanha<input name="name" required maxLength={100} /></label><button disabled={busy}>Criar</button></form></details>
+      <button onClick={() => setDiagnostic(true)}>Diagnóstico local</button><p className="phase">Fase 01 · Identidade e acesso</p></aside>
+      <main id="main" tabIndex={-1}>
+        {join && <section className="panel"><h2>Você recebeu um convite</h2><p>Aceite com a conta para a qual ele foi emitido.</p><button disabled={busy} className="primary" onClick={() => {
+          void command({ action: 10, inviteCode: join[2] }, 0, join[1]).then(async ok => { if (ok) { location.hash = ''; await list(); select(join[1]); } });
+        }}>Aceitar convite</button></section>}
+        {error && <div role="alert" className="error"><p>{error}</p>{selected && <button onClick={() => { setMesa(null); setEpoch(n => n + 1); }}>Reconectar</button>}</div>}
+        {!selected && <div className="intro"><p className="eyebrow">SEU LUGAR À MESA</p><h1>Histórias compartilhadas.<br />Segredos bem guardados.</h1><p>Escolha uma campanha para continuar ou crie uma nova mesa.</p></div>}
+        {selected && !mesa && !error && <p role="status">Conectando à campanha…</p>}
+        {mesa && <CampaignPanel key={mesa.id} mesa={mesa} busy={busy} command={command} inviteLink={inviteLink} initialCharacter={route?.[1] === mesa.id ? route[2] : undefined} />}
+        <footer>Dualidade Studios · Cada pessoa vê apenas o que lhe foi confiado.</footer>
+      </main></div>
+  </div>;
+}
