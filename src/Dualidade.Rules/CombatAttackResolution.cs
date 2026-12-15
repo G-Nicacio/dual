@@ -17,7 +17,7 @@ public static class CombatAttackResolution
             || choice == DefenseChoice.Parry && !CombatMath.Available(sheet, AttributeKind.Precision)) return Result<bool>.Fail("combat_action_impossible");
         if (choice == DefenseChoice.Parry && (!attack.ParryCompatible || !attack.Melee || !(p.Conditions ?? []).Any(c => c.DefinitionId == "stance"))) return Result<bool>.Fail("parry_requires_stance");
         if (choice == DefenseChoice.Parry && p.Profile.CounterAttackId is null) return Result<bool>.Fail("combat_counter_definition_required");
-        if (choice == DefenseChoice.HalfBlock && !p.Profile.ShieldMasterHalfBlock) return Result<bool>.Fail("combat_defense_unavailable");
+        if (choice == DefenseChoice.HalfBlock && (!p.Profile.ShieldMasterHalfBlock || !CombatValidation.ShieldAvailable(state, p.Profile))) return Result<bool>.Fail("combat_defense_unavailable");
         return choice is DefenseChoice.Dodge or DefenseChoice.Block or DefenseChoice.Parry or DefenseChoice.HalfBlock ? Result<bool>.Success(true) : Result<bool>.Fail("invalid_combat_defense");
     }
     public static DefenseValues Defenses(CombatSession s, Guid target)
@@ -27,7 +27,7 @@ public static class CombatAttackResolution
             && property.DefinitionKey == "armor-class" && (s.State.Assets?.Conquests ?? []).Any(c => c.PropertyId == property.Id)
             && PropertyRules.Read(s.State, property)?.Number == 0);
         var armor = CombatValidation.Equipment(s.State, target, profile.ArmorId, ItemKind.Armor).IsSuccess ? profile.Armor : ArmorKind.None;
-        var shield = profile.ShieldId is not null && CombatValidation.Equipment(s.State, target, profile.ShieldId, ItemKind.Shield).IsSuccess;
+        var shield = CombatValidation.ShieldAvailable(s.State, profile);
         return CombatMath.Defense(s.Sheet(target), armor, profile.DefenseBonus, shield ? profile.BlockBonus : 0, profile.ParryBonus, zero);
     }
     private static decimal RegionPenalty(string? id) => id is null ? 0 : id.Contains("head", StringComparison.OrdinalIgnoreCase) || id.Contains("hand", StringComparison.OrdinalIgnoreCase) || id.Contains("foot", StringComparison.OrdinalIgnoreCase) ? -5 : id.Contains("torso", StringComparison.OrdinalIgnoreCase) ? -1 : -3;
@@ -124,7 +124,7 @@ public static class CombatAttackResolution
             new(0, s.CommandId, s.Time, "attack", Rolls: s.Dice.Rolls.Skip(rollStart).ToArray(), Natural: natural, AttackTotal: total, Hit: hit, Critical: critical,
                 Echo: echo, EchoDie: echoDie, Damage: resolved, Effective: applied, Overkill: excess, RegionId: region, AnatomyProtected: protectedAnatomy));
         Wear(s, plan.ActorId, attack.WeaponId, actorSheet.Level);
-        if (defense is DefenseChoice.Block or DefenseChoice.HalfBlock && target.Profile.ShieldId is { } shield)
+        if (defense is DefenseChoice.Block or DefenseChoice.HalfBlock && target.Profile.ShieldId is { } shield && CombatValidation.ShieldAvailable(s.State, target.Profile))
             Wear(s, targetId, shield, actorSheet.Level * (total > defenses.Block && defense != DefenseChoice.HalfBlock ? 2 : 1) * (target.Profile.ShieldExpert ? .5m : 1));
         if (hit && applied > 0) Wear(s, targetId, target.Profile.ArmorId, actorSheet.Level);
         if (defense == DefenseChoice.Parry && !hit && !plan.Counter && natural != 20 && target.Profile.CounterAttackId is { } counter)

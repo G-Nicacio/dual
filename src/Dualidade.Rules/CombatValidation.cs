@@ -8,6 +8,8 @@ public static class CombatValidation
     public static Participant Participant(Encounter encounter, Guid character) => encounter.Participants.Single(p => p.Profile.CharacterId == character);
     public static bool Living(SheetState sheet) => sheet.Resources?.Health?.Life == LifeState.Alive && sheet.CurrentHp > 0;
     public static bool Restricted(Participant p, ActionRestriction mask) => (p.Conditions ?? []).Any(c => (c.Restrictions & mask) != 0);
+    public static bool ShieldAvailable(CampaignState state, CombatProfile profile) => profile.ShieldId is { } id
+        && Equipment(state, profile.CharacterId, id, ItemKind.Shield).IsSuccess;
     public static Result<bool> Equipment(CampaignState state, Guid character, string? id, ItemKind kind)
     {
         if (id is null) return Result<bool>.Success(true);
