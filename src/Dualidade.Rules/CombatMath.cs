@@ -1,0 +1,74 @@
+using Dualidade.Domain;
+
+namespace Dualidade.Rules;
+
+public static class CombatMath
+{
+    public static decimal Mod(SheetState sheet, AttributeKind kind) => SheetRules.Derive(sheet).Value!.Single(a => a.Kind == kind).Modifier;
+    public static decimal Attribute(SheetState sheet, AttributeKind kind) => SheetRules.Derive(sheet).Value!.Single(a => a.Kind == kind).Effective;
+    public static bool Available(SheetState sheet, AttributeKind kind) => SheetRules.Derive(sheet).Value!.Single(a => a.Kind == kind).Available;
+    public static decimal Skill(SheetState sheet, string id) => sheet.Skills.Where(s => s.Id == id).Sum(s => s.Points + s.ExternalBonus);
+    public static int Mastery(SheetState sheet, string? id) => sheet.Masteries.FirstOrDefault(m => m.GroupId == id)?.Rank ?? 0;
+    public static decimal Distance(Position3 a, Position3 b) => checked((decimal)Math.Sqrt((double)checked((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y) + (a.Z - b.Z) * (a.Z - b.Z))));
+    public static DefenseValues Defense(SheetState sheet, ArmorKind armor, decimal bonus = 0, decimal blockBonus = 0, decimal parryBonus = 0, bool unavailable = false)
+    {
+        if (unavailable) return new(0, 0, 0, 0);
+        var speed = Mod(sheet, AttributeKind.Speed); var con = Mod(sheet, AttributeKind.Constitution);
+        var passive = armor switch { ArmorKind.None => 11 + speed, ArmorKind.Light => 13 + Numbers.Floor(.75m * speed), ArmorKind.Medium => 15 + Numbers.Floor(.5m * speed), _ => 18 + Numbers.Floor(.5m * con) };
+        passive += bonus; return new(passive, passive + Skill(sheet, "reflexes"), passive + con + blockBonus, passive + Mod(sheet, AttributeKind.Precision) + parryBonus);
+    }
+    public static decimal Movement(SheetState sheet, Participant participant)
+    {
+        var conditions = participant.Conditions ?? [];
+        if (!Available(sheet, AttributeKind.Speed) || conditions.Any(c => (c.Restrictions & (ActionRestriction.Movement | ActionRestriction.Body)) != 0) || conditions.Any(c => c.DefinitionId == "grappled")) return 0;
+        var amount = Math.Max(1, 9 + Mod(sheet, AttributeKind.Speed));
+        foreach (var condition in conditions) amount = checked(amount * condition.MovementMultiplier);
+        return amount;
+    }
+    public static bool Hit(int natural, decimal total, decimal defense) => natural != 1 && (natural == 20 || total >= defense);
+    public static decimal CriticalMultiplier(int level, bool echo, decimal extraResistance = 0) => echo ? 1 + 2m / (decimal)Math.Sqrt(level) : 1 + .5m * (1 - extraResistance);
+    public static DamageComponent[] Allocate(DamageComponent[] components, decimal total)
+    {
+        var sum = components.Sum(c => c.Amount); if (sum <= 0) return components.Select(c => c with { Amount = 0 }).ToArray();
+        var exact = components.Select(c => total * (c.Amount / sum)).ToArray();
+        var values = exact.Select(Numbers.Floor).ToArray(); var remaining = checked((int)(total - values.Sum()));
+        foreach (var index in Enumerable.Range(0, values.Length).OrderByDescending(i => exact[i] - values[i]).ThenBy(i => i).Take(remaining)) values[index]++;
+        if (total != Numbers.Floor(total)) values[Enumerable.Range(0, values.Length).OrderByDescending(i => exact[i] - values[i]).ThenBy(i => i).First()] += total - Numbers.Floor(total);
+        return components.Select((c, i) => c with { Amount = values[i] }).ToArray();
+    }
+    public static Result<DamageResolution> Damage(DamageComponent[] source, DamageTrait[] traits, MitigationPolicy[] mitigation, decimal hpMaximum,
+        decimal? attackTotal = null, decimal? blockDefense = null, bool halfBlock = false, decimal offensiveMultiplier = 1)
+    {
+        try
+        {
+            if (source.Length is < 1 or > 32 || source.Any(c => c is null || c.Amount < 0 || !Enum.IsDefined(c.Type)) || offensiveMultiplier < 0
+                || traits.Any(t => t is null || !Enum.IsDefined(t.Type)) || mitigation.Any(m => m is null || m.Reduction is < 0 or > 1 || m.NullBelowAmount < 0 || m.NullBelowHpFraction is < 0 or > 1)) return Result<DamageResolution>.Fail("invalid_combat_damage");
+            var gross = source.Sum(c => checked(c.Amount * offensiveMultiplier));
+            var typed = source.Select(c =>
+            {
+                var matching = traits.Where(t => t.Type == c.Type).ToArray();
+                var factor = matching.Any(t => t.Immune) ? 0 : matching.Any(t => t.Resistant) && matching.Any(t => t.Vulnerable) ? 1 : matching.Any(t => t.Resistant) ? .5m : matching.Any(t => t.Vulnerable) ? 1.5m : 1;
+                return c with { Amount = checked(c.Amount * offensiveMultiplier * factor) };
+            }).ToArray();
+            var typedTotal = typed.Sum(c => c.Amount); var blockable = typed.Where(c => c.Blockable).Sum(c => c.Amount);
+            var afterBlock = blockable;
+            if (halfBlock) afterBlock = blockable / 2;
+            else if (attackTotal is { } hit && blockDefense is { } defense && hit <= defense) afterBlock = Math.Max(0, blockable / 2 - (defense - hit));
+            var components = typed.Select(c => c.Blockable && blockable > 0 ? c with { Amount = afterBlock * (c.Amount / blockable) } : c).ToArray();
+            var blocked = typedTotal - components.Sum(c => c.Amount);
+            foreach (var policy in mitigation)
+                components = components.Select(c => (!policy.DirectOnly || c.Direct) && (policy.Type is null || c.Type == policy.Type) ? c with { Amount = checked(c.Amount * (1 - policy.Reduction)) } : c).ToArray();
+            var mitigated = components.Sum(c => c.Amount);
+            foreach (var policy in mitigation)
+            {
+                // O limiar avalia o impacto inteiro elegível; nunca cada parcela isoladamente.
+                var eligible = components.Where(c => (!policy.DirectOnly || c.Direct) && (policy.Type is null || c.Type == policy.Type)).Sum(c => c.Amount);
+                if (policy.NullBelowAmount is { } absolute && eligible < absolute || policy.NullBelowHpFraction is { } fraction && eligible < fraction * hpMaximum)
+                    components = components.Select(c => (!policy.DirectOnly || c.Direct) && (policy.Type is null || c.Type == policy.Type) ? c with { Amount = 0 } : c).ToArray();
+            }
+            var final = Numbers.Floor(components.Sum(c => c.Amount));
+            return Result<DamageResolution>.Success(new(gross, typedTotal, blocked, mitigated, gross - final, final, Allocate(components, final)));
+        }
+        catch (OverflowException) { return Result<DamageResolution>.Fail("numeric_overflow"); }
+    }
+}

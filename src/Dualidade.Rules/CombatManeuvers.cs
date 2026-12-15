@@ -1,0 +1,71 @@
+using Dualidade.Domain;
+
+namespace Dualidade.Rules;
+
+public static class CombatManeuvers
+{
+    public static Result<bool> Validate(CampaignState state, Encounter e, CombatChange c)
+    {
+        if (c.Maneuver is null || !Enum.IsDefined(c.Maneuver.Value) || c.TargetId is null || !e.Participants.Any(p => p.Profile.CharacterId == c.TargetId)) return Result<bool>.Fail("invalid_combat_maneuver");
+        var actor = CombatValidation.Participant(e, c.ActorId!.Value); var target = CombatValidation.Participant(e, c.TargetId.Value);
+        var cost = CombatValidation.Cost(e.Turn!, actor, CombatCost.Main); if (!cost.IsSuccess) return cost;
+        var sheet = CombatValidation.Sheet(state, c.ActorId.Value); var attr = c.Maneuver is ManeuverKind.Disarm or ManeuverKind.Feint ? AttributeKind.Precision : AttributeKind.Strength;
+        if (!CombatMath.Available(sheet, attr) || !CombatValidation.Living(CombatValidation.Sheet(state, c.TargetId.Value)) || CombatMath.Distance(actor.Profile.Position, target.Profile.Position) > 2) return Result<bool>.Fail("combat_action_impossible");
+        if (c.ActorId == c.TargetId && c.Maneuver != ManeuverKind.Escape) return Result<bool>.Fail("invalid_combat_target");
+        if (c.Maneuver is ManeuverKind.Immobilize or ManeuverKind.Throw && !(target.Conditions ?? []).Any(x => x.DefinitionId == "grappled" && x.SourceCharacter == c.ActorId)) return Result<bool>.Fail("maneuver_requires_grapple");
+        if (c.Maneuver == ManeuverKind.Escape && !(actor.Conditions ?? []).Any(x => x.DefinitionId is "grappled" or "immobilized")) return Result<bool>.Fail("not_grappled");
+        if (c.Maneuver == ManeuverKind.Disarm && !target.Profile.Attacks.Any(a => a.WeaponId is not null && CombatValidation.Equipment(state, c.TargetId.Value, a.WeaponId, ItemKind.Weapon).IsSuccess)) return Result<bool>.Fail("combat_equipment_unavailable");
+        if (c.Maneuver is ManeuverKind.Push or ManeuverKind.Pull or ManeuverKind.Throw)
+        {
+            if (c.Maneuver == ManeuverKind.Throw && actor.Profile.ThrowRangeMetres is not > 0) return Result<bool>.Fail("throw_policy_requires_gm");
+            var range = c.Maneuver == ManeuverKind.Throw ? actor.Profile.ThrowRangeMetres!.Value : 2;
+            if (c.Destination is null || CombatMath.Distance(target.Profile.Position, c.Destination) > range) return Result<bool>.Fail("invalid_forced_destination");
+            var before = CombatMath.Distance(actor.Profile.Position, target.Profile.Position); var after = CombatMath.Distance(actor.Profile.Position, c.Destination);
+            if (c.Maneuver == ManeuverKind.Push && after <= before || c.Maneuver == ManeuverKind.Pull && after >= before) return Result<bool>.Fail("invalid_forced_destination");
+        }
+        return Result<bool>.Success(true);
+    }
+    public static Result<bool> ValidateDefense(CampaignState state, Encounter e, ActionPlan plan, DefenseChoice choice)
+    {
+        var command = new CombatChange(CombatAction.Maneuver, ActorId: plan.ActorId, TargetId: plan.TargetId, Maneuver: plan.Maneuver, Destination: plan.Destination);
+        var valid = Validate(state, e, command); if (!valid.IsSuccess) return valid;
+        var target = CombatValidation.Sheet(state, plan.TargetId!.Value);
+        var attr = choice switch { DefenseChoice.Strength => AttributeKind.Strength, DefenseChoice.Speed => AttributeKind.Speed, DefenseChoice.Precision => AttributeKind.Precision, _ => AttributeKind.Intelligence };
+        var allowed = plan.Maneuver == ManeuverKind.Feint ? choice == DefenseChoice.None : plan.Maneuver == ManeuverKind.Disarm ? choice is DefenseChoice.Strength or DefenseChoice.Precision : choice is DefenseChoice.Strength or DefenseChoice.Speed;
+        return allowed && CombatMath.Available(target, attr) ? Result<bool>.Success(true) : Result<bool>.Fail("invalid_maneuver_defense");
+    }
+    public static void Resolve(CombatSession s, ActionPlan plan, DefenseChoice defense)
+    {
+        s.Require(ValidateDefense(s.State, s.Encounter, plan, defense)); var maneuver = plan.Maneuver!.Value;
+        var actorSheet = s.Sheet(plan.ActorId); var targetSheet = s.Sheet(plan.TargetId!.Value);
+        var attr = maneuver is ManeuverKind.Feint or ManeuverKind.Disarm ? AttributeKind.Precision : AttributeKind.Strength;
+        var skill = maneuver == ManeuverKind.Feint ? "deception" : maneuver == ManeuverKind.Disarm ? "sleight-of-hand" : "athletics";
+        var defenseAttr = maneuver == ManeuverKind.Feint ? AttributeKind.Intelligence : defense == DefenseChoice.Speed ? AttributeKind.Speed : defense == DefenseChoice.Precision ? AttributeKind.Precision : AttributeKind.Strength;
+        var defenseSkill = maneuver == ManeuverKind.Feint ? "insight" : defense == DefenseChoice.Speed ? "acrobatics" : defense == DefenseChoice.Precision ? "sleight-of-hand" : "athletics";
+        var attackNatural = s.Dice.Draw(20); var targetNatural = s.Dice.Draw(20);
+        var attack = attackNatural + CombatMath.Mod(actorSheet, attr) + CombatMath.Skill(actorSheet, skill);
+        var opposed = targetNatural + CombatMath.Mod(targetSheet, defenseAttr) + CombatMath.Skill(targetSheet, defenseSkill);
+        s.Spend(CombatCost.Main); var success = attack > opposed;
+        if (success)
+        {
+            var target = plan.TargetId.Value;
+            if (maneuver == ManeuverKind.Grapple) s.AddCondition(target, CombatSession.BuiltIn("grappled", plan.ActorId));
+            else if (maneuver == ManeuverKind.Trip) s.AddCondition(target, CombatSession.BuiltIn("prone", plan.ActorId));
+            else if (maneuver == ManeuverKind.Immobilize) s.AddCondition(target, CombatSession.BuiltIn("immobilized", plan.ActorId));
+            else if (maneuver == ManeuverKind.Feint)
+            {
+                s.SetParticipant(target, p => p with { FeintedBy = plan.ActorId });
+                s.AddCondition(plan.ActorId, new("feint-duration", "feint-duration", "Baseline de finta", plan.ActorId, Remaining: 2));
+            }
+            else if (maneuver == ManeuverKind.Escape) s.SetParticipant(plan.ActorId, p => p with { Conditions = (p.Conditions ?? []).Where(c => c.DefinitionId is not ("grappled" or "immobilized")).ToArray() });
+            else if (maneuver == ManeuverKind.Disarm)
+            {
+                var weapon = s.Participant(target).Profile.Attacks.First(a => a.WeaponId is not null && CombatValidation.Equipment(s.State, target, a.WeaponId, ItemKind.Weapon).IsSuccess).WeaponId;
+                s.ApplyAsset(new(AssetAction.MoveItem, Id: weapon, Position: "chão", Reason: "Desarmamento em disputa de combate"));
+            }
+            else s.SetParticipant(target, p => p with { Profile = p.Profile with { Position = plan.Destination! } });
+        }
+        s.Event("maneuver", plan.ActorId, plan.TargetId, success ? "Manobra bem sucedida." : "Defensor venceu a disputa, inclusive empate.",
+            new(0, s.CommandId, s.Time, "maneuver", Rolls: [new(20, attackNatural), new(20, targetNatural)], Natural: attackNatural, AttackTotal: attack, Hit: success));
+    }
+}

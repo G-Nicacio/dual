@@ -1,0 +1,183 @@
+using Dualidade.Domain;
+
+namespace Dualidade.Rules;
+
+public static class CombatEngine
+{
+    public const string Version = "combat-1";
+    public static Encounter? Find(CampaignState state, string? id) => (state.Encounters ?? []).FirstOrDefault(e => id is null ? !e.Ended : e.Id == id);
+    public static Result<bool> Validate(CampaignState state, CombatChange change)
+    {
+        if (!Enum.IsDefined(change.Action) || change.Reason?.Length > 1000 || !Enum.IsDefined(change.Defense)) return Result<bool>.Fail("invalid_combat_command");
+        if (change.Action == CombatAction.Create)
+        {
+            if (!AssetCatalogRules.Text(change.Name, 100) || !AssetCatalogRules.Text(change.Reason) || (state.Encounters ?? []).Any(e => !e.Ended)) return Result<bool>.Fail("encounter_already_active");
+            var profiles = CombatValidation.Profiles(state, change.Profiles); return profiles.IsSuccess ? Result<bool>.Success(true) : Result<bool>.Fail(profiles.Error!);
+        }
+        var e = Find(state, change.EncounterId); if (e is null || e.Ended || e.RuleVersion != Version) return Result<bool>.Fail("encounter_unavailable");
+        if (change.Action == CombatAction.Start)
+        {
+            if (e.Started || (state.Assets?.Scopes ?? []).Any(s => s.End is null) || state.Timeline?.ActiveRestId is not null || state.Timeline?.Decision is not null) return Result<bool>.Fail("combat_start_blocked");
+            foreach (var p in e.Participants)
+            {
+                var s = CombatValidation.Sheet(state, p.Profile.CharacterId);
+                if (s.Resources?.Health is null || s.Resources.Health.Frozen || s.Resources.Health.Life is LifeState.Dead or LifeState.Unrecorded
+                    || !SheetRules.CanEnterEncounter(s) && string.IsNullOrWhiteSpace(p.Profile.PendingAllocationApproval)) return Result<bool>.Fail("pending_allocation");
+                if (!CombatMath.Available(s, AttributeKind.Speed)) return Result<bool>.Fail("combat_action_impossible");
+            }
+            return Result<bool>.Success(true);
+        }
+        if (!e.Started) return Result<bool>.Fail("encounter_not_started");
+        if (change.Action is CombatAction.End or CombatAction.CancelPending or CombatAction.ExtraTurn or CombatAction.AddCondition or CombatAction.RemoveCondition or CombatAction.ResolveRecovery) return Result<bool>.Success(true);
+        if (change.Action == CombatAction.React)
+        {
+            if (e.Pending is not { } pending || pending.ReactorId != change.ActorId) return Result<bool>.Fail("reaction_window_unavailable");
+            if (pending.Kind == "attack")
+            {
+                var valid = CombatValidation.Attack(state, e, pending.Plan); if (!valid.IsSuccess) return valid;
+                return CombatAttackResolution.ValidateDefense(state, e, pending, change.Defense);
+            }
+            if (pending.Kind == "maneuver") return CombatManeuvers.ValidateDefense(state, e, pending.Plan, change.Defense);
+            if (pending.Kind == "movement") return change.Defense is DefenseChoice.None or DefenseChoice.Opportunity ? Result<bool>.Success(true) : Result<bool>.Fail("invalid_combat_defense");
+            return Result<bool>.Fail("invalid_combat_command");
+        }
+        if (e.Pending is not null) return Result<bool>.Fail("combat_resolution_pending");
+        if (e.Turn?.CharacterId != change.ActorId) return Result<bool>.Fail("not_your_turn");
+        var participant = CombatValidation.Participant(e, change.ActorId!.Value); var sheet = CombatValidation.Sheet(state, change.ActorId.Value);
+        if (change.Action == CombatAction.EndTurn) return Result<bool>.Success(true);
+        if (!CombatValidation.Living(sheet) || CombatValidation.Restricted(participant, ActionRestriction.Body)) return Result<bool>.Fail("combat_action_impossible");
+        if (change.Action == CombatAction.Attack) return CombatValidation.Attack(state, e, new("preview", change.ActorId.Value, change.TargetId, change.AttackId, RegionId: change.RegionId));
+        if (change.Action == CombatAction.Move)
+        {
+            if (change.Destination is null || CombatValidation.Restricted(participant, ActionRestriction.Movement)) return Result<bool>.Fail("combat_action_impossible");
+            var length = CombatMath.Distance(participant.Profile.Position, change.Destination); var factor = (participant.Conditions ?? []).Any(c => c.DefinitionId == "prone") ? 2 : 1;
+            return length > 0 && length * factor <= e.Turn!.MovementRemaining && CombatMath.Movement(sheet, participant) > 0 ? Result<bool>.Success(true) : Result<bool>.Fail("insufficient_movement");
+        }
+        if (change.Action == CombatAction.Maneuver) return CombatManeuvers.Validate(state, e, change);
+        if (change.Action == CombatAction.Heal) return CombatTurns.ValidateHeal(state, e, change);
+        if (change.Action == CombatAction.Stance && participant.Profile.StanceNormalTurns is not > 0) return Result<bool>.Fail("stance_duration_requires_gm");
+        return CombatValidation.Cost(e.Turn!, participant, CombatCost.Main);
+    }
+    public static Result<CampaignState> Apply(CampaignState original, Guid commandId, CombatChange change, string? creationSeed = null)
+    {
+        try
+        {
+            var valid = Validate(original, change); if (!valid.IsSuccess) return Result<CampaignState>.Fail(valid.Error!);
+            if (change.Action == CombatAction.Create)
+            {
+                var profiles = CombatValidation.Profiles(original, change.Profiles).Value!;
+                var encounter = new Encounter(commandId.ToString("N"), change.Name!, Version, creationSeed ?? commandId.ToString("N"), 0,
+                    profiles.Select(p => new Participant(p, Anatomy: p.Anatomy ?? [])).ToArray(), []);
+                return Result<CampaignState>.Success(original with { Encounters = [.. original.Encounters ?? [], encounter] });
+            }
+            var session = new CombatSession(original, Find(original, change.EncounterId)!, commandId, change.PhysicalRolls);
+            session.Run(change); if (!session.Dice.Complete) return Result<CampaignState>.Fail("invalid_physical_rolls");
+            return Result<CampaignState>.Success(session.Finish());
+        }
+        catch (OverflowException) { return Result<CampaignState>.Fail("numeric_overflow"); }
+        catch (InvalidOperationException error) { return Result<CampaignState>.Fail(error.Message); }
+    }
+}
+
+public sealed class CombatSession
+{
+    public CampaignState State { get; set; }
+    public Encounter Encounter { get; set; }
+    public CombatDice Dice { get; }
+    public Guid CommandId { get; }
+    public decimal Time => State.Timeline?.Seconds ?? 0;
+    public CombatSession(CampaignState state, Encounter encounter, Guid commandId, DiceRoll[]? physical)
+    {
+        State = state with { Characters = state.Characters.ToList() }; Encounter = encounter; CommandId = commandId; Dice = new(encounter.Seed, encounter.RandomCursor, physical);
+    }
+    public SheetState Sheet(Guid id) => CombatValidation.Sheet(State, id);
+    public Participant Participant(Guid id) => CombatValidation.Participant(Encounter, id);
+    public void SetSheet(Guid id, SheetState sheet) { var index = State.Characters.FindIndex(c => c.Id == id); State.Characters[index] = State.Characters[index] with { Sheet = sheet }; }
+    public void SetParticipant(Guid id, Func<Participant, Participant> update) => Encounter = Encounter with { Participants = Encounter.Participants.Select(p => p.Profile.CharacterId == id ? update(p) : p).ToArray() };
+    public void Event(string kind, Guid? actor = null, Guid? target = null, string message = "", CombatEvent? details = null)
+    {
+        var sequence = (Encounter.Events?.LastOrDefault()?.Sequence ?? 0) + 1;
+        var evt = (details ?? new(sequence, CommandId, Time, kind)) with { Sequence = sequence, CommandId = CommandId, At = Time, Kind = kind, ActorId = actor, TargetId = target, Message = message };
+        Encounter = Encounter with { Events = [.. Encounter.Events ?? [], evt] };
+    }
+    public void Require(Result<bool> result) { if (!result.IsSuccess) throw new InvalidOperationException(result.Error); }
+    public void ApplyResource(Guid? target, ResourceChange change)
+    { var r = ResourceEngine.Apply(State, CommandId, target, change); if (!r.IsSuccess) throw new InvalidOperationException(r.Error); State = r.Value!; }
+    public void ApplyAsset(AssetChange change)
+    { var r = AssetEngine.Apply(State, CommandId, change); if (!r.IsSuccess) throw new InvalidOperationException(r.Error); State = r.Value!; }
+    public void Spend(CombatCost cost)
+    {
+        var t = Encounter.Turn!;
+        Encounter = Encounter with { Turn = t with { MainAvailable = t.MainAvailable && cost != CombatCost.Main, BonusAvailable = t.BonusAvailable && cost != CombatCost.Bonus, Acted = true } };
+        var sheet = Sheet(t.CharacterId); SetSheet(t.CharacterId, sheet with { Resources = sheet.Resources! with { ActedThisRound = true, PassiveWindowRound = null } });
+    }
+    public void AddCondition(Guid target, ConditionInstance condition)
+    {
+        if (!CombatValidation.Condition(condition)) throw new InvalidOperationException("invalid_combat_condition");
+        SetParticipant(target, p => p with
+        {
+            Conditions = condition.Independent ? [.. p.Conditions ?? [], condition]
+            : [.. (p.Conditions ?? []).Where(c => c.DefinitionId != condition.DefinitionId), condition with { Grade = Math.Max(condition.Grade, (p.Conditions ?? []).Where(c => c.DefinitionId == condition.DefinitionId).Select(c => c.Grade).DefaultIfEmpty(0).Max()) }]
+        });
+    }
+    public static ConditionInstance BuiltIn(string id, Guid? source = null) => id switch
+    {
+        "grappled" => new(id, id, "Baseline combate", source, Remaining: int.MaxValue),
+        "prone" => new(id, id, "Baseline combate", source, Remaining: int.MaxValue),
+        "immobilized" => new(id, id, "Baseline combate", source, Remaining: int.MaxValue, Restrictions: ActionRestriction.Movement),
+        _ => throw new InvalidOperationException("invalid_combat_condition")
+    };
+    public CampaignState Finish()
+    {
+        Encounter = Encounter with { RandomCursor = Dice.Cursor };
+        return State with { Encounters = (State.Encounters ?? []).Select(e => e.Id == Encounter.Id ? Encounter : e).ToArray() };
+    }
+    public void Run(CombatChange c)
+    {
+        var actor = c.ActorId ?? Encounter.Turn?.CharacterId ?? Encounter.Participants[0].Profile.CharacterId;
+        switch (c.Action)
+        {
+            case CombatAction.Start: CombatTurns.Start(this); break;
+            case CombatAction.Attack:
+                var plan = new ActionPlan(CommandId.ToString("N"), actor, c.TargetId, c.AttackId, RegionId: c.RegionId);
+                var target = Participant(c.TargetId!.Value);
+                if (CombatAttackResolution.CanReact(this, target)) Encounter = Encounter with { Pending = new(plan, c.TargetId.Value, "attack") };
+                else CombatAttackResolution.Resolve(this, plan, DefenseChoice.None, c.AuthorizeFirstEcho);
+                Event("attack_planned", actor, c.TargetId, "Ataque confirmado; custos e alvo serão revalidados antes da resolução."); break;
+            case CombatAction.React:
+                var pending = Encounter.Pending!;
+                if (pending.Kind == "attack") CombatAttackResolution.Resolve(this, pending.Plan, c.Defense, c.AuthorizeFirstEcho);
+                else if (pending.Kind == "maneuver") CombatManeuvers.Resolve(this, pending.Plan, c.Defense);
+                else CombatMovement.Respond(this, pending, c);
+                if (pending.Kind != "movement") Encounter = Encounter with { Pending = null }; break;
+            case CombatAction.EndTurn: CombatTurns.EndTurn(this); break;
+            case CombatAction.Move: CombatMovement.Begin(this, actor, c.Destination!); break;
+            case CombatAction.Stance:
+                Spend(CombatCost.Main); Encounter = Encounter with { Turn = Encounter.Turn! with { Stance = true } };
+                AddCondition(actor, new("stance", "stance", Participant(actor).Profile.Source, Remaining: checked(Participant(actor).Profile.StanceNormalTurns!.Value + 1), TickOnExtraTurn: Participant(actor).Profile.StanceTickOnExtraTurn));
+                Event("stance", actor, message: "Postura assumida com duração aprovada no perfil."); break;
+            case CombatAction.Dash: Spend(CombatCost.Main); Encounter = Encounter with { Turn = Encounter.Turn! with { MovementRemaining = Encounter.Turn.MovementRemaining + CombatMath.Movement(Sheet(actor), Participant(actor)) } }; Event("dash", actor); break;
+            case CombatAction.Disengage: Spend(CombatCost.Main); Encounter = Encounter with { Turn = Encounter.Turn! with { Disengaging = true } }; Event("disengage", actor); break;
+            case CombatAction.Help:
+                if (c.TargetId is null || !Encounter.Participants.Any(p => p.Profile.CharacterId == c.TargetId) || c.TargetId == actor) throw new InvalidOperationException("invalid_combat_target");
+                Spend(CombatCost.Main); SetParticipant(c.TargetId.Value, p => p with { HelpedBy = actor }); Event("help", actor, c.TargetId); break;
+            case CombatAction.Maneuver:
+                Encounter = Encounter with { Pending = new(new(CommandId.ToString("N"), actor, c.TargetId, Maneuver: c.Maneuver, Destination: c.Destination), c.TargetId!.Value, "maneuver") }; Event("maneuver_planned", actor, c.TargetId); break;
+            case CombatAction.Heal: CombatTurns.Heal(this, c); break;
+            case CombatAction.AddCondition:
+                if (c.TargetId is null || c.Condition is null) throw new InvalidOperationException("invalid_combat_condition");
+                AddCondition(c.TargetId.Value, c.Condition); Event("condition_added", target: c.TargetId, message: c.Reason!); break;
+            case CombatAction.RemoveCondition:
+                if (c.TargetId is null) throw new InvalidOperationException("invalid_combat_target");
+                SetParticipant(c.TargetId.Value, p => p with { Conditions = (p.Conditions ?? []).Where(x => x.Id != c.ConditionId).ToArray() }); Event("condition_removed", target: c.TargetId, message: c.Reason!); break;
+            case CombatAction.ExtraTurn:
+                if (c.TargetId is null || !CombatValidation.Living(Sheet(c.TargetId.Value))) throw new InvalidOperationException("invalid_combat_target");
+                Encounter = Encounter with { ExtraTurns = [.. Encounter.ExtraTurns ?? [], c.TargetId.Value] }; Event("extra_turn_granted", target: c.TargetId, message: c.Reason!); break;
+            case CombatAction.Delay: CombatTurns.Delay(this); break;
+            case CombatAction.End: CombatTurns.End(this, c); break;
+            case CombatAction.CancelPending: Encounter = Encounter with { Pending = null }; Event("pending_cancelled", message: c.Reason!); break;
+            case CombatAction.ResolveRecovery: CombatTurns.Recovery(this, c); break;
+            default: throw new InvalidOperationException("invalid_combat_command");
+        }
+    }
+}
