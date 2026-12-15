@@ -93,7 +93,7 @@ public sealed class CampaignStore(NpgsqlDataSource source) : ICampaignStore
             command.Parameters.AddWithValue("actor", actor); command.Parameters.AddWithValue("command", input.CommandId);
             command.Parameters.AddWithValue("receipt", PostgresStore.Json(receipt)); command.Parameters.AddWithValue("event", evt.Id);
             command.Parameters.AddWithValue("sequence", evt.Sequence); command.Parameters.AddWithValue("audit", PostgresStore.Json(evt));
-            command.Parameters.AddWithValue("rules", input.Action == CampaignAction.Combat ? Dualidade.Rules.CombatEngine.Version : input.Action == CampaignAction.Assets ? Dualidade.Rules.AssetEngine.Version : input.Action == CampaignAction.Resources ? Dualidade.Rules.ResourceEngine.Version : input.Action is CampaignAction.ChangeSheet or CampaignAction.ImportTalents or CampaignAction.SetMasteryCosts or CampaignAction.ImportMasteries ? Dualidade.Rules.SheetRules.Version : "identity-1");
+            command.Parameters.AddWithValue("rules", input.Action == CampaignAction.Arena ? Dualidade.Rules.ArenaRules.Version : input.Action == CampaignAction.Combat ? Dualidade.Rules.CombatEngine.Version : input.Action == CampaignAction.Assets ? Dualidade.Rules.AssetEngine.Version : input.Action == CampaignAction.Resources ? Dualidade.Rules.ResourceEngine.Version : input.Action is CampaignAction.ChangeSheet or CampaignAction.ImportTalents or CampaignAction.SetMasteryCosts or CampaignAction.ImportMasteries ? Dualidade.Rules.SheetRules.Version : "identity-1");
             command.Parameters.AddWithValue("gameTime", next.Timeline?.Seconds ?? 0);
             await command.ExecuteNonQueryAsync(ct); await tx.CommitAsync(ct);
         }

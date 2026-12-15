@@ -7,6 +7,26 @@ namespace Dualidade.Tests;
 
 public sealed class SpatialTests
 {
+    [Fact]
+    public void WalkingAboveGroundNeedsAContinuousSupportingSurface()
+    {
+        var scene = Scene(start: new(1, 5, 3)); var profile = Profile([NavigationMode.Walk, NavigationMode.Fly]);
+        Assert.False(NavigationService.Plan(scene, profile, NavigationMode.Walk, new(7, 5, 3), 30).IsSuccess);
+        Assert.True(NavigationService.Plan(scene, profile, NavigationMode.Fly, new(7, 5, 3), 30).IsSuccess);
+        var platform = new SpatialEntity("platform", "Plataforma", new(6, 5), new(12, 2, 3), Source: "fixture");
+        Assert.True(NavigationService.Plan(scene with { Entities = [platform] }, profile, NavigationMode.Walk, new(7, 5, 3), 30).IsSuccess);
+    }
+    [Theory]
+    [InlineData(NavigationMode.Climb)]
+    [InlineData(NavigationMode.Swim)]
+    public void ClimbingAndSwimmingNeedApprovedVolumesAndUseDoubleDistance(NavigationMode mode)
+    {
+        var profile = Profile([mode]); var scene = Scene();
+        Assert.False(NavigationService.Plan(scene, profile, mode, new(3, 5, 2), 30).IsSuccess);
+        var volume = new SpatialEntity("mode", "Volume pertinente", new(6, 6), new(12, 12, 8), false, false, false, TerrainMode: mode, Source: "fixture");
+        var plan = Success(NavigationService.Plan(scene with { Entities = [volume] }, profile, mode, new(3, 5, 2), 30));
+        Assert.InRange(plan.Cost, 5.6568m, 5.6569m);
+    }
     public static readonly Guid A = CombatEngineTests.A, B = CombatEngineTests.B;
     public static readonly BodyDimensions Body = new(.5m, .5m, 1);
     public static NavigationProfile Profile(NavigationMode[]? modes = null) => new(A, Body, modes ?? [NavigationMode.Walk], "fixture");

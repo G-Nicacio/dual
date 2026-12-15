@@ -31,6 +31,6 @@ public static class AccessPolicy
             gm ? state.Members.Select(m => new MemberView(m.UserId, m.Role, m.DisplayName)).ToArray() : [],
             gm ? state.Invites.Select(i => new InviteView(i.Id, i.Email, i.ExpiresAt, i.Used)).ToArray() : [],
             (state.TalentCatalog ?? []).Where(t => gm || t.Public && t.Verified).ToArray(), state.MasteryRankCosts,
-            [.. SheetCatalog.Masteries, .. (state.MasteryCatalog ?? []).Where(m => m.Public)], ResourceTime.Project(state, actor, gm), AssetProjection.Project(state, actor, gm), CombatProjection.Project(state, actor));
+            [.. SheetCatalog.Masteries, .. (state.MasteryCatalog ?? []).Where(m => m.Public)], ResourceTime.Project(state, actor, gm), AssetProjection.Project(state, actor, gm), CombatProjection.Project(state, actor), ArenaProjection.Project(state, actor));
     }
 }

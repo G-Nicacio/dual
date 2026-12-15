@@ -24,6 +24,11 @@ public static class CombatManeuvers
             if (c.Destination is null || CombatMath.Distance(target.Profile.Position, c.Destination) > range) return Result<bool>.Fail("invalid_forced_destination");
             var before = CombatMath.Distance(actor.Profile.Position, target.Profile.Position); var after = CombatMath.Distance(actor.Profile.Position, c.Destination);
             if (c.Maneuver == ManeuverKind.Push && after <= before || c.Maneuver == ManeuverKind.Pull && after >= before) return Result<bool>.Fail("invalid_forced_destination");
+            if (ArenaRules.Attached(state, e))
+            {
+                var scene = PerceptionService.Scene(state, e); var navigation = state.Arena!.Instance!.Profiles.Single(p => p.CharacterId == c.TargetId);
+                if (!SpatialService.Segment(scene, navigation, target.Profile.Position, c.Destination, true)) return Result<bool>.Fail("invalid_forced_destination");
+            }
         }
         return Result<bool>.Success(true);
     }

@@ -11,12 +11,12 @@ public static class CombatProjection
     public static CombatView[] Project(CampaignState state, Guid actor)
     {
         var gm = AccessPolicy.IsGameMaster(state, actor);
-        bool Visible(Guid id) => state.Characters.Any(c => c.Id == id && AccessPolicy.CanView(state, actor, c));
         bool Control(Guid id) => AccessPolicy.CanControl(state, actor, id);
         bool KnownPolicies(Guid id, string[]? policies) => (policies ?? []).All(policy => (state.Characters.FirstOrDefault(c => c.Id == id)?.Sheet?.Resources?.Policies ?? []).Any(p => p.Id == policy && p.KnownToController));
         var views = new List<CombatView>();
         foreach (var e in state.Encounters ?? [])
         {
+            bool Visible(Guid id) => state.Characters.Any(c => c.Id == id && AccessPolicy.CanView(state, actor, c)) && (state.Arena?.Instance?.EncounterId != e.Id || ArenaProjection.CanLocate(state, actor, id));
             var participants = e.Participants.Where(p => gm || Visible(p.Profile.CharacterId)).ToArray();
             if (participants.Length == 0) continue;
             var profiles = e.Participants.Where(p => gm || Control(p.Profile.CharacterId)).Select(p => gm ? p.Profile : p.Profile with

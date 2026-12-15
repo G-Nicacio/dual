@@ -21,6 +21,11 @@ public static class CombatEngine
             var profiles = CombatValidation.Profiles(state, change.Profiles); return profiles.IsSuccess ? Result<bool>.Success(true) : Result<bool>.Fail(profiles.Error!);
         }
         var e = Find(state, change.EncounterId); if (e is null || e.Ended || e.RuleVersion != Version) return Result<bool>.Fail("encounter_unavailable");
+        if (ArenaRules.Attached(state, e))
+        {
+            if (change.Action is CombatAction.Move or CombatAction.Attack) return Result<bool>.Fail("use_arena_planner");
+            if (state.Arena!.Instance!.Trajectory is not null && change.Action is not (CombatAction.React or CombatAction.CancelPending or CombatAction.AddCondition or CombatAction.RemoveCondition or CombatAction.ExtraTurn or CombatAction.ResolveRecovery)) return Result<bool>.Fail("spatial_trajectory_pending");
+        }
         if (change.Action == CombatAction.Start)
         {
             if (e.Started || (state.Assets?.Scopes ?? []).Any(s => s.End is null) || state.Timeline?.ActiveRestId is not null || state.Timeline?.Decision is not null) return Result<bool>.Fail("combat_start_blocked");

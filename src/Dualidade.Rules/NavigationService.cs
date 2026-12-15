@@ -80,7 +80,7 @@ public static class NavigationService
                 for (var x = ix - 1; x <= ix + 1; x++) for (var y = iy - 1; y <= iy + 1; y++) for (var z = vertical ? iz - 1 : 0; z <= (vertical ? iz + 1 : 0); z++) neighbours.Add(new(x, y, z));
             }
             else for (var x = -1; x <= 1; x++) for (var y = -1; y <= 1; y++) for (var z = vertical ? -1 : 0; z <= (vertical ? 1 : 0); z++)
-                        if (x != 0 || y != 0 || z != 0) neighbours.Add(new(current.X + x, current.Y + y, current.Z + z));
+                if (x != 0 || y != 0 || z != 0) neighbours.Add(new(current.X + x, current.Y + y, current.Z + z));
             if (!region && destination is not null && CombatMath.Distance(at, destination) <= step * 2) neighbours.Add(end);
             foreach (var next in neighbours.Distinct())
             {
@@ -94,10 +94,11 @@ public static class NavigationService
         }
         if (!region && goal is null) return Result<SearchResult>.Fail("spatial_no_route");
         var path = new List<Position3>(); var cursor = goal ?? start;
-        while (true) { path.Add(Point(cursor)); if (cursor == start) break; cursor = parents[cursor]; } path.Reverse();
+        while (true) { path.Add(Point(cursor)); if (cursor == start) break; cursor = parents[cursor]; }
+        path.Reverse();
         var reachable = region ? distances.Where(pair => closed.Contains(pair.Key) && SpatialService.Destination(scene, profile, Point(pair.Key))).Select(pair => Point(pair.Key)).ToArray() : [];
         var found = new SearchResult(path.ToArray(), goal is { } g ? distances[g] : 0, expanded, reachable);
-        if (Cache.Count >= 64) Cache.Clear(); Cache.TryAdd(key, found);
+        if (Cache.Count >= 64) Cache.Clear(); if (found.Reachable.Length <= 20000) Cache.TryAdd(key, found);
         return Result<SearchResult>.Success(found);
     }
 }

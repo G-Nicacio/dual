@@ -44,6 +44,7 @@ public static class ArenaRules
                         || profile.Modes is not { Length: > 0 and <= 4 } || !profile.Modes.All(Enum.IsDefined) || profile.Modes.Distinct().Count() != profile.Modes.Length
                         || profile.TeleportRange is <= 0 || profile.TeleportCost is < 0 || profile.TeleportRange.HasValue != profile.TeleportCost.HasValue || profile.VisionRange is <= 0 || profile.PublicThreatRange is < 0)
                         return Result<CampaignState>.Fail("invalid_navigation_profile");
+                if (c.Profiles.Any(p => p.TeleportRange.HasValue && (p.TeleportActionCost is null || !Enum.IsDefined(p.TeleportActionCost.Value)))) return Result<CampaignState>.Fail("invalid_navigation_profile");
                 var next = original with { Arena = arena with { Instance = new(definition, e.Id, c.Profiles, []) } };
                 var scene = PerceptionService.Scene(next, e);
                 if (scene.Tokens.Any(t => !SpatialService.Destination(scene, c.Profiles.Single(p => p.CharacterId == t.CharacterId), t.Position))) return Result<CampaignState>.Fail("spatial_invalid_placement");
@@ -84,7 +85,7 @@ public static class ArenaRules
             if (c.ActorId is not { } actor || e.Turn?.CharacterId != actor || !map.Profiles.Any(p => p.CharacterId == actor)) return Result<SpatialPlan>.Fail("not_your_turn");
             var participant = CombatValidation.Participant(e, actor); var sheet = CombatValidation.Sheet(state, actor);
             if (e.Pending is not null || map.Trajectory is not null && c.Action != ArenaAction.Continue) return Result<SpatialPlan>.Fail("spatial_trajectory_pending");
-            if (!CombatValidation.Living(sheet) || CombatValidation.Restricted(participant, ActionRestriction.Body | ActionRestriction.Movement)) return Result<SpatialPlan>.Fail("combat_action_impossible");
+            if (!CombatValidation.Living(sheet)) return Result<SpatialPlan>.Fail("combat_action_impossible");
             var profile = map.Profiles.Single(p => p.CharacterId == actor); profile = profile with { Source = "", IntangibleObstacleIds = (profile.IntangibleObstacleIds ?? []).Where(id => perceived.Entities.Any(en => en.Id == id)).ToArray(), PositionKnownToCharacters = null };
             var targetId = c.Action == ArenaAction.Continue ? map.Trajectory?.TargetId : c.TargetId;
             var attackId = c.Action == ArenaAction.Continue ? map.Trajectory?.AttackId : c.AttackId;
@@ -100,13 +101,19 @@ public static class ArenaRules
             var destination = c.Action == ArenaAction.Continue ? map.Trajectory!.Path[^1] : c.Destination;
             if (c.Action == ArenaAction.Teleport)
             {
+                if (profile.TeleportActionCost is not { } actionCost || !CombatValidation.Cost(e.Turn, participant, actionCost).IsSuccess
+                    || !CombatValidation.Payment(sheet, profile.TeleportEnergyPolicyIds, participant.CrimsonRounds > 0).IsSuccess
+                    || e.Participants.Any(p => (p.Conditions ?? []).Any(condition => condition.DefinitionId == "grappled" && condition.SourceCharacter == actor))) return Result<SpatialPlan>.Fail("spatial_teleport_unavailable");
                 if (destination is null || profile.TeleportRange is not { } range || profile.TeleportCost is not { } cost
                     || CombatMath.Distance(participant.Profile.Position, destination) > range || cost > CombatMovement.Remaining(state, e)
                     || !SpatialService.Destination(perceived, profile, destination)) return Result<SpatialPlan>.Fail("spatial_teleport_unavailable");
                 var hash = NavigationService.Fingerprint(new { Scene = NavigationService.SceneFingerprint(perceived, profile), Actor = actor, Destination = destination, Cost = cost, Teleport = true });
-                return Result<SpatialPlan>.Success(new(actor, mode, [participant.Profile.Position, destination], cost, CombatMovement.Remaining(state, e), true, false, null, null, [], hash));
+                var risks = perceived.Entities.Where(en => SpatialService.Enabled(en) && en.Trigger is not null && SpatialService.Overlap(SpatialService.Box(destination, profile.Body), SpatialService.Box(en.Position, en.Body))).Select(en => en.Name).ToArray();
+                return Result<SpatialPlan>.Success(new(actor, mode, [participant.Profile.Position, destination], cost, CombatMovement.Remaining(state, e), true, false, null, null, risks, hash));
             }
-            return NavigationService.Plan(perceived, profile, mode, destination, CombatMovement.Remaining(state, e), NavigationService.ActorFactor(e, actor), target, attack, c.AllowPartial);
+            var result = NavigationService.Plan(perceived, profile, mode, destination, CombatMovement.Remaining(state, e), NavigationService.ActorFactor(e, actor), target, attack, c.AllowPartial);
+            if (result.IsSuccess && (result.Value!.Cost > 0 || target is null) && (CombatValidation.Restricted(participant, ActionRestriction.Body | ActionRestriction.Movement) || CombatMovement.Maximum(state, e, actor) <= 0)) return Result<SpatialPlan>.Fail("combat_action_impossible");
+            return result;
         }
         catch (OverflowException) { return Result<SpatialPlan>.Fail("numeric_overflow"); }
         catch (InvalidOperationException) { return Result<SpatialPlan>.Fail("spatial_invalid_plan"); }

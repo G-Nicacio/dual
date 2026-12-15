@@ -75,7 +75,22 @@ public static class SpatialService
         }
         return checked(CombatMath.Distance(from, to) * fraction * actorFactor * (mode is NavigationMode.Climb or NavigationMode.Swim ? 2 : 1));
     }
+    private static bool Supported(SpatialScene scene, NavigationProfile p, Position3 a, Position3 b)
+    {
+        if (Math.Abs(a.Z - scene.Bounds.Minimum.Z) <= scene.Settings.Tolerance) return true;
+        var intervals = scene.Entities.Where(e => Enabled(e) && e.BlocksMovement && Math.Abs(e.Position.Z + e.Body.Height - a.Z) <= scene.Settings.Tolerance)
+            .Select(e =>
+            {
+                var box = Box(e.Position, e.Body);
+                return new SpatialBounds(new(box.Minimum.X + p.Body.Width / 2, box.Minimum.Y + p.Body.Depth / 2, a.Z - scene.Settings.Tolerance),
+                    new(box.Maximum.X - p.Body.Width / 2, box.Maximum.Y - p.Body.Depth / 2, a.Z + scene.Settings.Tolerance));
+            }).Where(box => box.Maximum.X >= box.Minimum.X && box.Maximum.Y >= box.Minimum.Y)
+            .Select(box => Interval(a, b, box)).Where(i => i is not null).Select(i => i!.Value).OrderBy(i => i.Enter).ToArray();
+        decimal covered = 0;
+        foreach (var interval in intervals) { if (interval.Enter > covered + scene.Settings.Tolerance) return false; covered = Math.Max(covered, interval.Exit); }
+        return covered >= 1 - scene.Settings.Tolerance;
+    }
     public static bool ModeValid(SpatialScene scene, NavigationProfile p, Position3 a, Position3 b, NavigationMode mode) => p.Modes.Contains(mode)
-        && (mode != NavigationMode.Walk || a.Z == b.Z)
+        && (mode != NavigationMode.Walk || a.Z == b.Z && Supported(scene, p, a, b))
         && (mode is not (NavigationMode.Climb or NavigationMode.Swim) || scene.Entities.Any(e => Enabled(e) && e.TerrainMode == mode && Interval(a, b, Expanded(e, p.Body)) is { Enter: <= 0, Exit: >= 1 }));
 }
