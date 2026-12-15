@@ -5,13 +5,18 @@ namespace Dualidade.Rules;
 public static class InventoryRules
 {
     public static bool CanStack(ItemKind kind) => kind is ItemKind.Consumable or ItemKind.Ammunition;
-    public static decimal? EffectiveIntegrity(ItemInstance item) => item.Destroyed ? 0 : PropertyRules.Integrity(item.Integrity, item.Overlays);
+    public static decimal? EffectiveIntegrity(ItemInstance item)
+    {
+        var effective = PropertyRules.Integrity(item.Integrity, item.Overlays);
+        // Legado sem marcador: zero de base ocultado por apagamento não autoriza ressuscitar a cópia.
+        return item.Destroyed == true || item.Destroyed is null && item.Integrity <= 0 && effective is null ? 0 : effective;
+    }
     public static bool IsDestroyed(ItemInstance item) => EffectiveIntegrity(item) == 0;
     public static bool CarriesWeight(ItemInstance item) => item.Quantity > 0 && !IsDestroyed(item);
     public static ItemInstance WithOverlays(ItemInstance item, PhysicalPropertyOverlay[] overlays)
     {
         var next = item with { Overlays = overlays, Destroyed = IsDestroyed(item) };
-        return next with { Destroyed = next.Destroyed || EffectiveIntegrity(next) == 0 };
+        return next with { Destroyed = next.Destroyed == true || EffectiveIntegrity(next) == 0 };
     }
     public static Result<decimal> TotalWeight(ItemInstance[] items)
     {

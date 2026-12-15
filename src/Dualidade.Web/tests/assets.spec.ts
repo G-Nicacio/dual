@@ -22,7 +22,7 @@ async function fixture(browser: Browser) {
   await command(19, { assetChange: { action: 0, catalog: { items: [model('Consumível de teste', 3), model('Arma de teste', 0), model('ASSET_HIDDEN_MODEL', 0, 0)], properties: [
     { key: 'strength', version: 'test-1', name: 'Força de teste', type: 0, unit: 'pontos', appliesTo: [0], onErase: 0, source: 'fixture', visibility: 1 }] }, reason: 'Fixture de catálogo' } });
   for (const [copy, modelId, target] of [['consumable', 'Consumível de teste', character], ['weapon-one', 'Arma de teste', character], ['weapon-two', 'Arma de teste', character], ['ASSET_HIDDEN_COPY', 'ASSET_HIDDEN_MODEL', secret]]) {
-    await command(19, { assetChange: { action: 9, id: copy, modelId, modelVersion: 'test-1', characterId: target, quantity: 2, reason: 'Fixture de cópia' } });
+    await command(19, { assetChange: { action: 9, id: copy, modelId, modelVersion: 'test-1', characterId: target, quantity: copy === 'consumable' ? 2 : 1, reason: 'Fixture de cópia' } });
   }
   await command(19, { assetChange: { action: 15, property: { id: 'strength', entityId: character, entityKind: 0, definitionKey: 'strength', definitionVersion: 'test-1', binding: 1, visibility: 1 }, reason: 'Fixture de fonte única' } });
   return { gm, player, outsider, actor, id, path, character, secret, command, view, close: async () => { await Promise.allSettled([gm.close(), player.close(), outsider.close()]); } };
@@ -108,5 +108,58 @@ test('P006/P008: consequência confirmada usa valor fixado e Retomada retira o a
     await expect(player.getByRole('heading', { name: 'Técnica sintética transferível', exact: true })).toHaveCount(0);
     const state = await f.view(); expect(state.assets!.private!.ownership!.find(o => o.techniqueId === 'technique')!.soulId).toBe('exception'); expect(state.assets!.instances.find(i => i.id === 'manual-instance')!.status).toBe(1);
     expect(JSON.stringify(await f.view(f.player.request))).not.toContain('ASSET_HIDDEN');
+  } finally { await f.close(); }
+});
+test('regressão: só consumíveis e munição empilham no formulário e no servidor', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}`); await page.getByRole('button', { name: 'Inventário e catálogos', exact: true }).click();
+    await page.getByText('Criar cópia de modelo aprovado', { exact: true }).click();
+    const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Prévia da nova cópia' }) });
+    const units = form.getByRole('spinbutton', { name: 'Unidades', exact: true });
+    await units.fill('2'); await form.getByRole('combobox', { name: 'Modelo e revisão', exact: true }).selectOption({ label: 'Arma de teste · test-1' });
+    await expect(units).toHaveValue('1'); await expect(units).toHaveAttribute('readonly', ''); await expect(units).toHaveAttribute('max', '1');
+    const before = JSON.stringify(await f.view());
+    const bad = await post(f.gm.request, `${f.path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: (await f.view()).revision, action: 19,
+      assetChange: { action: 9, modelId: 'Arma de teste', modelVersion: 'test-1', characterId: f.character, quantity: 2, reason: 'Tentativa sintética de pilha' } });
+    expect(bad.status()).toBe(400); expect(await bad.json()).toEqual({ error: 'equipment_requires_individual_copy' }); expect(JSON.stringify(await f.view())).toBe(before);
+    await form.getByRole('combobox', { name: 'Personagem', exact: true }).selectOption(f.character);
+    await form.getByLabel('Nome desta cópia').fill('Peça individual criada pela tela'); await form.getByLabel('Fonte / justificativa').fill('Fixture individual');
+    await form.getByRole('button', { name: 'Prévia da nova cópia' }).click(); await expect(page.getByRole('dialog')).toContainText('0 → 1 unidades');
+    await page.getByRole('button', { name: 'Confirmar patrimônio', exact: true }).click();
+    const card = page.getByRole('article', { name: 'Item Peça individual criada pela tela', exact: true }); await expect(card).toContainText('1 unidades');
+    await form.getByRole('combobox', { name: 'Modelo e revisão', exact: true }).selectOption({ label: 'Consumível de teste · test-1' });
+    await expect(units).not.toHaveAttribute('readonly', ''); await units.fill('3');
+    await form.getByLabel('Nome desta cópia').fill('Pilha de consumíveis criada pela tela'); await form.getByLabel('Fonte / justificativa').fill('Fixture de pilha permitida');
+    await form.getByRole('button', { name: 'Prévia da nova cópia' }).click(); await page.getByRole('button', { name: 'Confirmar patrimônio', exact: true }).click();
+    await expect(page.getByRole('article', { name: 'Item Pilha de consumíveis criada pela tela', exact: true })).toContainText('3 unidades');
+  } finally { await f.close(); }
+});
+test('regressão: escrita30→80, desgaste40, movimento e carga concordam antes e depois da expiração', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    await f.command(19, { assetChange: { action: 0, catalog: { properties: [{ key: 'integrity', version: 'test-1', name: 'Integridade de teste', type: 0, unit: 'pontos', appliesTo: [1], onErase: 0, source: 'fixture' }] }, reason: 'Fixture' } });
+    await f.command(19, { assetChange: { action: 11, id: 'weapon-one', amount: 70, reason: 'Base sintética30' } });
+    await f.command(19, { assetChange: { action: 15, property: { id: 'written-integrity', entityId: 'weapon-one', entityKind: 1, definitionKey: 'integrity', definitionVersion: 'test-1', binding: 8 }, reason: 'Fixture' } });
+    await f.command(19, { assetChange: { action: 16, id: 'written-integrity', propertyAction: 1, value: { number: 80 }, expiresAt: 10, reason: 'Escrita sintética80' } });
+    await f.command(19, { assetChange: { action: 11, id: 'weapon-one', amount: 40, reason: 'Desgaste sintético40' } });
+    const gmPage = await f.gm.newPage(); await gmPage.goto(`/#campaign/${f.id}`); await gmPage.getByRole('button', { name: 'Inventário e catálogos', exact: true }).click();
+    const gmCard = gmPage.getByRole('article', { name: 'Item Arma de teste', exact: true }).filter({ hasText: 'Integridade vigente: 40. Base: 0.' }); await expect(gmCard).toBeVisible();
+    const player = await f.player.newPage(); await player.goto(`/#campaign/${f.id}`); await player.getByRole('button', { name: 'Inventário e catálogos', exact: true }).click();
+    const card = player.getByRole('article', { name: 'Item Arma de teste', exact: true }).filter({ hasText: 'danificado' }); await expect(card).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Prévia da movimentação' })).toBeEnabled();
+    const current = await f.view(); const weightBefore = current.assets!.loads.find(l => l.characterId === f.character)!.weightKg!;
+    const ownItem = (await f.view(f.player.request)).assets!.items.find(i => i.id === 'weapon-one')!; expect(ownItem.exactIntegrity).toBeNull(); expect(ownItem.baseIntegrity).toBeNull(); expect(ownItem.destroyed).toBe(false);
+    await card.getByLabel('Nova posição').fill('mão'); await card.getByLabel('Fonte / justificativa').fill('Mover durante escrita');
+    await card.getByRole('button', { name: 'Prévia da movimentação' }).click(); await player.getByRole('button', { name: 'Confirmar patrimônio', exact: true }).click();
+    await expect(card).toContainText('Posição: mão');
+    const preview = await post(f.gm.request, `${f.path}/asset-preview`, { commandId: crypto.randomUUID(), expectedRevision: (await f.view()).revision, action: 19,
+      assetChange: { action: 12, id: 'weapon-one', amount: 10, reason: 'Prévia de reparo com integridade vigente positiva' } });
+    expect(preview.status()).toBe(200); const projected = (await preview.json()) as Mesa;
+    expect(projected.assets!.items.find(i => i.id === 'weapon-one')!.exactIntegrity).toBe(50); expect((await f.view()).assets!.items.find(i => i.id === 'weapon-one')!.exactIntegrity).toBe(40);
+    await f.command(18, { resourceChange: { action: 9, seconds: 10, reason: 'Expiração da escrita sintética' } });
+    const destroyed = player.getByRole('article', { name: 'Item Arma de teste', exact: true }).filter({ hasText: 'destruído' }); await expect(destroyed).toBeVisible(); await expect(destroyed.getByRole('button', { name: 'Prévia da movimentação' })).toBeDisabled();
+    const after = await f.view(); expect(after.assets!.loads.find(l => l.characterId === f.character)!.weightKg).toBe(weightBefore - 2); expect(after.assets!.items.find(i => i.id === 'weapon-one')!.destroyed).toBe(true);
+    const repair = await post(f.gm.request, `${f.path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: after.revision, action: 19, assetChange: { action: 12, id: 'weapon-one', amount: 10, reason: 'Reparo de destruída deve falhar' } }); expect(repair.status()).toBe(400);
   } finally { await f.close(); }
 });

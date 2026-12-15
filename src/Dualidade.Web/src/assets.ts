@@ -1,7 +1,7 @@
 export type Model = { id: string; version: string; name: string; source: string; kind: number; verified: boolean; visibility: number; weightKg: number | null; price: number | null; maximumIntegrity: number; rarity: number };
 export type Definition = { id: string; version: string; name: string; publicDescription: string; mechanics: string; source: string; manualOnly: boolean; verified: boolean };
 export type PropertyDefinition = { key: string; version: string; name: string; type: number; unit: string; onErase: number; source: string };
-export type Item = { id: string; name: string; modelId: string; modelVersion: string; ownerCharacterId: string; position: string; slot: string | null; integrityBand: string; quantity: number; ammunition: number; weightKg: number | null; exactIntegrity: number | null; accuracyBonus: number | null };
+export type Item = { id: string; name: string; modelId: string; modelVersion: string; ownerCharacterId: string; position: string; slot: string | null; integrityBand: string; quantity: number; ammunition: number; weightKg: number | null; exactIntegrity: number | null; accuracyBonus: number | null; destroyed: boolean; needsSeparation: boolean; baseIntegrity: number | null };
 export type Assets = { models: Model[]; definitions: Definition[]; propertyDefinitions: PropertyDefinition[]; items: Item[];
   techniques: { id: string; name: string; concept: string; description: string; limitations: string; accessibleBy: string[] }[];
   relics: { id: string; name: string; form: string; integrityBand: string; bondId: string | null; bearerId: string | null; consent: boolean; release: boolean; techniqueId: string | null }[];

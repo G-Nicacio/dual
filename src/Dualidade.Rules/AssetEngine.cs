@@ -127,7 +127,7 @@ public static class AssetEngine
                     a = a with
                     {
                         Items = [.. a.Items ?? [], new(id, model.Id, model.Version, change.Name ?? model.Name, change.CharacterId!.Value,
-                        change.Position ?? "mochila", change.Slot, model.MaximumIntegrity, change.Quantity, change.Ammunition, model.WeightKg, [change.Reason!])]
+                        change.Position ?? "mochila", change.Slot, model.MaximumIntegrity, change.Quantity, change.Ammunition, model.WeightKg, [change.Reason!], Destroyed: false)]
                     }; break;
                 case AssetAction.MoveItem:
                 case AssetAction.WearItem:
@@ -150,7 +150,7 @@ public static class AssetEngine
                         item = item with
                         {
                             Integrity = after <= 0 ? 0 : Math.Max(0, item.Integrity - damage),
-                            Destroyed = item.Destroyed || after <= 0,
+                            Destroyed = InventoryRules.IsDestroyed(item) || after <= 0,
                             Overlays = (item.Overlays ?? []).Select(o => o.Binding == PropertyBinding.Integrity && o.WrittenValue is { } w ? o with { WrittenValue = Math.Max(0, w - damage) } : o).ToArray()
                         };
                     }

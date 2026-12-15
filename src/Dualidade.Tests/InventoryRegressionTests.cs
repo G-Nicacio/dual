@@ -97,4 +97,42 @@ public sealed class InventoryRegressionTests
         Assert.Contains(s.Assets.Items, i => i.Id == "old"); Assert.Equal(4, AccessPolicy.Project(s, Player)!.Assets!.Loads.Single().WeightKg);
         s = Apply(s, new(AssetAction.WearItem, Id: "old", Amount: 100)); Assert.Equal(100, InventoryRules.EffectiveIntegrity(s.Assets!.Items!.Single(i => i.Id != "old")));
     }
+    [Fact]
+    public void LegacySeparationRequiresRestoringPropertiesAndKeepsReferencesOnOriginalCopy()
+    {
+        var s = WithWrittenIntegrity(); s = s with { Assets = s.Assets! with { Items = [s.Assets.Items!.Single() with { Quantity = 2 }] } };
+        var frozen = JsonSerializer.Serialize(s);
+        Assert.Equal("restore_properties_before_separation", AssetEngine.Apply(s, Guid.NewGuid(), new(AssetAction.SeparateEquipment, Id: "copy", Reason: "Fixture")).Error);
+        Assert.Equal("equipment_stack_requires_separation", AssetEngine.Apply(s, Guid.NewGuid(), new(AssetAction.ChangeProperty, Id: "integrity", PropertyAction: PropertyAction.Write, Value: new(Number: 50), Reason: "Fixture")).Error);
+        Assert.Equal(frozen, JsonSerializer.Serialize(s));
+        s = Apply(s, new(AssetAction.RestoreProperty, Id: "integrity")); s = Apply(s, new(AssetAction.SeparateEquipment, Id: "copy"));
+        Assert.All(s.Assets!.Items!, i => Assert.Equal(30, InventoryRules.EffectiveIntegrity(i))); Assert.Single(s.Assets.Properties!);
+        Assert.Equal("copy", s.Assets.Properties!.Single().EntityId); Assert.Empty(s.Timeline!.Effects!);
+    }
+    [Fact]
+    public void LegacySnapshotWithoutDestructionMarkerPreservesLiveWritingButCannotReviveMaskedZero()
+    {
+        var data = new
+        {
+            Id = "legacy",
+            ModelId = "model",
+            ModelVersion = "test-1",
+            Name = "Legado sintético",
+            OwnerCharacterId = Character,
+            Position = "mochila",
+            Slot = (string?)null,
+            Integrity = 0m,
+            WeightKg = 2m,
+            Overlays = new[] { new PhysicalPropertyOverlay("integrity", PropertyBinding.Integrity, WrittenValue: 40) }
+        };
+        var legacy = JsonSerializer.Deserialize<ItemInstance>(JsonSerializer.Serialize(data))!; Assert.Null(legacy.Destroyed);
+        var s = Fixture() with { Assets = Fixture().Assets! with { Items = [legacy] } };
+        s = Apply(s, new(AssetAction.RegisterProperty, Property: new("integrity", "legacy", EntityKind.Item, "integrity", "test-1", PropertyBinding.Integrity)));
+        Assert.Equal(40, InventoryRules.EffectiveIntegrity(legacy)); Assert.Equal(2, AccessPolicy.Project(s, Player)!.Assets!.Loads.Single().WeightKg);
+        var maskedZero = legacy with { Overlays = [new("integrity", PropertyBinding.Integrity, Unavailable: true)] };
+        s = s with { Assets = s.Assets! with { Items = [maskedZero] } };
+        Assert.True(InventoryRules.IsDestroyed(maskedZero));
+        Assert.Equal("destroyed_item_no_repair", AssetEngine.Apply(s, Guid.NewGuid(), new(AssetAction.ChangeProperty, Id: "integrity", PropertyAction: PropertyAction.Write, Value: new(Number: 80), Reason: "Fixture")).Error);
+        s = Apply(s, new(AssetAction.RestoreProperty, Id: "integrity")); Assert.True(s.Assets!.Items!.Single().Destroyed);
+    }
 }

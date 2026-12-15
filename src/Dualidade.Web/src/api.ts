@@ -2,6 +2,10 @@ export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 const errors: Record<string, string> = {
+  equipment_requires_individual_copy: 'Equipamentos exigem uma peça por cópia. Só consumíveis e munição podem empilhar.',
+  equipment_stack_requires_separation: 'O mestre precisa separar as peças desta pilha antiga antes de usá-las.',
+  restore_properties_before_separation: 'Restaure as escritas de propriedades desta pilha antes de separar suas peças.',
+  invalid_equipment_separation: 'Confira a pilha legada de equipamento. A separação permite de 2 a 1000 peças por confirmação.',
   invalid_asset_catalog: 'Confira os campos, tipos, unidades e revisões do catálogo. Nenhum dado foi importado.',
   manifestation_effect_order: 'Esta etapa já foi aplicada ou não é a próxima da composição. Confira a ordem fixada.',
   manual_effect_acknowledgement_required: 'Esta consequência exige arbitragem e confirmação manual explícitas.',

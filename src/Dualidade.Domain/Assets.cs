@@ -29,7 +29,7 @@ public sealed record ItemModel(string Id, string Version, string Name, ItemKind 
     string Interaction = "", string Description = "");
 public sealed record ItemInstance(string Id, string ModelId, string ModelVersion, string Name, Guid OwnerCharacterId,
     string Position, string? Slot, decimal Integrity, int Quantity = 1, int Ammunition = 0, decimal? WeightKg = null,
-    string[]? History = null, PhysicalPropertyOverlay[]? Overlays = null, bool Destroyed = false);
+    string[]? History = null, PhysicalPropertyOverlay[]? Overlays = null, bool? Destroyed = null);
 public sealed record SoulRecord(string Id, string Name, Guid? CharacterId = null, bool FrederickException = false);
 public sealed record Technique(string Id, string Name, string Concept, string Description, string Limitations,
     bool FormerlyOwnedByFrederick = false, AssetVisibility Visibility = AssetVisibility.MasterOnly, bool Sealed = false);
