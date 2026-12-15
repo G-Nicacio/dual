@@ -34,6 +34,8 @@ Retomada exige booleano de elegibilidade, titular comum e alma destinatária com
 
 ## Inventário
 
+Correção posterior solicitada pelo diretor: [ADR0006](0006-inventory-integrity-fix.md). Equipamento é uma peça por cópia; somente consumível/munição empilha. Integridade vigente é a fonte operacional única durante a escrita, com destruição persistente quando chega a zero.
+
 Modelo e cópia são entidades separadas. Cópia fixa modelo/revisão, dono, posição/slot, integridade, unidades, munição, peso conhecido e histórico. Quebrar/reparar/mover/consumir uma cópia não altera outra ou o modelo. Zero destrói; reparo e escrita de integridade não ressuscitam cópia destruída. Consumo decrementa unidades uma única vez por comando confirmado; efeitos específicos de poção/munição não são inferidos do nome.
 
 Armas guardam família, dados, atributos permitidos, alcance/mãos/requisitos/efeitos; armaduras/escudos guardam bônus/mitigação/restrições. Raridade de arma fornece +0..4 no acerto sem aumentar dados. Integridade omitida no lote (sentinela 0) é normalizada em 100/200/400/800/1600 conforme raridade; integridade específica explícita permanece configuração versionada com fonte. O jogador recebe apenas faixa qualitativa atual; valor exato, histórico e motivo do desgaste ficam reservados. Mudança de integridade dentro da mesma faixa não altera sua projeção/revisão.

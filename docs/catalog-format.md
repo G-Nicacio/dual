@@ -30,6 +30,8 @@ Um lote mínimo para exercitar uma arma e propriedades:
 
 Criar duas cópias da arma no painel não duplica seu modelo. Desgastar uma até zero mantém a outra. Integridade omitida usa a tabela de raridade 100/200/400/800/1600; valor específico pode ser informado na revisão. Raridade de arma adiciona +0..4 ao acerto sem alterar dados. Tipos de item: 0 arma, 1 escudo, 2 armadura, 3 consumível, 4 munição, 5 ferramenta, 6 acessório. Peso/preço `null` significam desconhecidos, nunca zero inventado.
 
+Quantidade de equipamento é sempre1 por cópia. Apenas tipos3/4 (consumível/munição) empilham. Pilha antiga de equipamento exige separação explícita pelo mestre; não importe quantidade2 como duas armas com integridade compartilhada. A integridade escrita vigente governa ações/carga até a restauração; o estado de destruição não pode ser desfeito por nova escrita. Ver [ADR0006](decisions/0006-inventory-integrity-fix.md).
+
 Para FOR, registre entidade Personagem e fonte “FOR existente”, sem valor independente. Para dimensionalidade, registre primeiro uma entidade Cenário e use fonte independente com `{"number":4}`. Apagar produz 3, escrever `{"number":2}` é válido. Tipos: 0 número, 1 texto, 2 booleano; valores têm exatamente um dos campos `number`, `text`, `boolean`. Domínios e aplicabilidade são validados. `onErase`: 0 indisponível, 1 correção padrão, 2 consequência manual. Não registre ID, permissão, dono ou estado “vivo” como propriedade manipulável.
 
 Manifestação manual mínima, para importar em outro lote:

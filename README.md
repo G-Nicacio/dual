@@ -18,6 +18,10 @@ Os dados canônicos não foram reconstruídos. Não importe lore reservada como 
 
 Decisões: [ADR 0005](docs/decisions/0005-assets-properties.md). Resultados e rastreabilidade P001–P008: [progresso](docs/progress.md). Commits locais por etapas têm mensagens em português; referências autorais reservadas não foram adicionadas ao Git.
 
+Correção de inventário após QA: **somente consumíveis e munição empilham; equipamento tem uma peça por cópia**. Pilhas antigas ficam sinalizadas e o mestre pode separá-las com prévia, mantendo munição/referências na cópia original e sem copiar escritas vigentes. Restaure essas escritas antes de separar.
+
+Tela, carga e ações usam a **integridade vigente**. Base30 → escrita80 → desgaste40 deixa vigente40/base0: a peça ainda pode mover/reparar. Sem reparo, expirar a escrita revela base0 e destrói; reparo10 antes do fim deixa vigente50/base10 e restaura para10. Zero vigente registra destruição que apagar/reescrever não desfaz. Mestre vê vigente/base; jogador continua vendo somente a faixa. Detalhes: [ADR 0006](docs/decisions/0006-inventory-integrity-fix.md). A fase05 segue bloqueada.
+
 ## Usar a fase 03
 
 Com PostgreSQL ativo, execute `./scripts/dev.ps1 migrate` para aplicar as migrações atuais (001–005). A migração 004 acrescenta apenas metadados opcionais de tempo: não preenche HP, estoque ou saldo nas fichas existentes.

@@ -1,5 +1,41 @@
 # Progresso
 
+## Correções da fase 04 — peças e integridade, após revisão do diretor
+
+15/12/2026 (America/Sao_Paulo). Os86 testes anteriores estavam verdes, mas não cobriam os dois estados relatados pelo diretor. **Ambos corrigidos; aguardando novo QA. Fase05 continua bloqueada. Sem push/deploy.**
+
+- **Peças individuais:** servidor recusa `Quantity!=1` para arma, escudo, armadura, ferramenta e acessório; somente consumível/munição empilham. Formulário limita/reset a quantidade para1 ao escolher equipamento. Duas peças têm IDs, histórico e integridades independentes.
+- **Integridade única vigente:** projeção, propriedade, carga, movimento, reparo, desgaste e consumo consultam `InventoryRules.EffectiveIntegrity`. Mestre vê vigente e base separadas; jogador recebe faixa e nenhum valor exato. Base0 com escrita40 não é destruição enquanto a escrita permanece vigente.
+- **Expiração/reparo:**30→escrita80−desgaste40 deixa vigente40/base0 e permite mover/reparar. Sem reparo, expiração/restauração revela0 e registra destruição. Reparar10 durante a escrita deixa50/base10 e termina em10. Zero vigente é destruição persistente; apagar/reescrever não ressuscita a cópia.
+- **Legado:** pilhas antigas de equipamento são sinalizadas e bloqueadas para uso/desgaste/escrita até separação explícita pelo mestre, com prévia, revisão e idempotência. ID/referências/munição/slot originais permanecem na primeira cópia; demais cópias não duplicam munição ou escritas. Restaurar propriedades antes de separar. O mestre confirma o estado registrado por peça; não há correção silenciosa que adivinhe qual peça foi desgastada. Limite técnico de2–1000 peças por confirmação.
+- **Snapshots antigos:** leitura compatível sem migração/checksum novo ou regravação em massa. Escrita positiva antiga com base0 permanece utilizável; zero legado ocultado por apagamento não passa a permitir ressurreição. Novos eventos de patrimônio usam `assets-2`, preservando os anteriores.
+
+Decisão e exemplos: [ADR0006](decisions/0006-inventory-integrity-fix.md). Instruções atualizadas no README. P03/P16 e demais pendências mantidas.
+
+### Verificação executada
+
+`./scripts/verify.ps1 -RequireDatabase -EndToEnd` em PostgreSQL18.7 UTF-8 local **inicialmente vazio e descartável**, `dualidade_phase04_inventory_fix`, com fixtures sintéticas e migrações001–005. Rodada final após compatibilidade legada: **exit0**. Sem mudanças de schema necessárias. Antes dela, unidade/integração também rodaram na base local descartável de regressão.
+
+| Check | Resultado |
+|---|---|
+| Restore/build .NET | Exit0, 0 warnings / 0 errors |
+| Formatação C# | `dotnet format --verify-no-changes`, exit0 |
+| .NET | **84 passed, 0 failed, 0 skipped** |
+| PostgreSQL/migração/seed | Exit0; snapshots legados representados apenas em fixtures descartáveis |
+| npm/ESLint/TypeScript/Vite | Exit0 |
+| Chromium | **19 passed, 0 failed, 0 skipped**, incluindo os dois relatos na tela/API |
+| Concorrência da separação | 10 confirmações idênticas: uma revisão, duas cópias individuais, munição total7 preservada, um registro de separação |
+| Prévia/recusa | Estado não muda ao gerar prévia, tentar empilhar equipamento ou tentar separar legado com escrita ativa |
+| Integridade | Restauração manual e expiração cronológica testadas com/sem reparo antes do fim; tela/carga/ações concordam |
+| Privacidade | Jogador sem integridade exata/base; filtros e revogação anteriores preservados |
+| Git | `git diff --check` sem erros; commits em português |
+
+**103 testes passaram.** Novos testes em `InventoryRegressionTests.cs` (14 casos), `AssetTransactionTests.cs` (separação legada) e dois E2E em `assets.spec.ts`. Fixture anterior que empilhava armas foi corrigida para uma peça por cópia; fixture de overflow usa munição para continuar exercitando overflow real, sem transformar o novo bloqueio de quantidade num falso positivo. O helper de login aguarda o limitador real (um caso cerca de59s); não houve relaxamento da proteção. Log integral local ignorado: `.tools/phase04-inventory-fix-verify.log`.
+
+Arquivos: `Assets.cs`, `InventoryRules.cs`, `AssetEngine.cs`, `PropertyRules.cs`, `AssetProjection.cs`, testes citados, `AssetTests.cs`, `AssetPanel.tsx`, `assets.ts`, `api.ts`, README e ADR0006. Sem dependências novas, conteúdo canônico ou serviços externos.
+
+Commits de implementação: `bb78f13` — **Corrige cópias de equipamento e unifica a integridade vigente**; `70eb169` — **Valida os fluxos de inventário e preserva snapshots legados**. Registro final de documentação em `git log`, na mesma branch `codex/fase-04`. Referências autorais permanecem locais e preservadas. Docker/CI remoto não verificados. **Parado para QA, sem iniciar fase05.**
+
 ## Fase 04 — catálogos, inventário, técnicas, Relíquias e propriedades
 
 15/12/2026 (America/Sao_Paulo). Fase 03 aceita por Dot e ratificada pelo diretor. Autorização explícita para **somente fase 04**, com commits periódicos em português. **Implementação e verificação local concluídas; aguardando QA. Fase 05 não iniciada. Sem push/deploy.** As seções anteriores abaixo preservam os registros históricos de entrega.
