@@ -46,7 +46,7 @@ export function SheetEditor({ mesa, character, busy, command }: { mesa: Mesa; ch
       <form key={`allocation-${character.revision}`} onSubmit={e => submit(e, d => ({ action: 3,
         investments: sheet.investments.map(a => ({ kind: a.kind, investedPoints: num(d, `attribute-${a.kind}`) })),
         skillPoints: sheet.skills.map(s => ({ id: s.id, points: num(d, `skill-${s.id}`) })) }))}>
-        <fieldset disabled={disabled || sheet.allocationLocked}><legend>Atributos e perícias</legend><div className="sheet-grid">{sheet.attributes.map(a => <label key={a.kind}>{attributes[a.kind]} · base {a.base} · efetivo {a.effective} · MOD {a.modifier}
+        <fieldset disabled={disabled || sheet.allocationLocked}><legend>Atributos e perícias</legend><div className="sheet-grid">{sheet.attributes.map(a => <label key={a.kind}>{a.available === false ? `${attributes[a.kind]} · INDISPONÍVEL · contribuição omitida` : `${attributes[a.kind]} · base ${a.base} · efetivo ${a.effective} · MOD ${a.modifier}`}
           <input aria-label={`Investimento ${attributes[a.kind]}`} name={`attribute-${a.kind}`} type="number" step="1" min={sheet.investments.find(i => i.kind === a.kind)!.investedPoints} defaultValue={sheet.investments.find(i => i.kind === a.kind)!.investedPoints} required /></label>)}</div>
           <div className="sheet-grid">{sheet.skills.map((s, i) => <label key={s.id}>{skillNames[i]}{s.externalBonus !== 0 && ` (bônus ${s.externalBonus})`}<input name={`skill-${s.id}`} type="number" min={s.points} max="10" step="1" defaultValue={s.points} required /></label>)}</div><button type="submit">Prévia da distribuição</button></fieldset>
       </form>

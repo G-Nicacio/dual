@@ -1,5 +1,6 @@
 :root { font-family: 'Segoe UI', sans-serif; color-scheme: dark; font-synthesis: none; }
 * { box-sizing: border-box; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
 body { margin: 0; }
 .sheet { margin-block: 30px; border-block: 1px solid var(--border); padding-block: 20px; }
 .sheet-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(160px,1fr)); gap: 15px; }
