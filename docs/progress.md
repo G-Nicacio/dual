@@ -1,5 +1,38 @@
 # Progresso
 
+## Correção da fase 06 — ataque sem movimento e oportunidade por alcance
+
+15/12/2026. Correção solicitada pelo diretor após QA. **Aceite local final: 159 .NET + 27 Chromium, zero falhas/pulados; aguardando QA.** Escopo limitado aos dois defeitos da arena; **fase 07 não autorizada, sem push/deploy**. Pendências, Hartowanie, filtros de acesso, integridade vigente e escudos preservados.
+
+- A execução conclui o caminho de 0 m antes de verificar restrições de deslocamento. O ataque mental aprovado já em alcance resolve sob Agarrado e Paralisado, sem movimento; requisitos corporais, vida, alvo, custos e geometria continuam validados. Ataque corporal impossível ou ataque que exige deslocamento restrito segue recusado sem mutação.
+- A janela de oportunidade persiste os IDs dos ataques que cruzaram o próprio limite naquele ponto, agrupados pela tolerância espacial configurada. Estar dentro do alcance da lança não permite escolhê-la quando só a adaga disparou a janela. A resposta revalida também os requisitos atuais. A lista projetada respeita conhecimento/controle e a interface só oferece os golpes elegíveis; declinar não envia ataque vazio.
+- `EligibleAttackIds` é opcional no JSON de `PendingResolution`/`ReactionWindow`; nenhum catálogo ou migração nova. Snapshot/reconexão conserva os IDs. Janelas antigas da arena sem a lista permitem **Sem reação** e revisão da continuação, sem inferir golpes históricos. Combate sem arena mantém seu fluxo anterior.
+
+Arquivos: `src/Dualidade.Domain/Combat.cs`, `src/Dualidade.Rules/SpatialExecution.cs`, `src/Dualidade.Application/CombatProjection.cs`, `src/Dualidade.Web/src/CombatPanel.tsx`, `combat.ts`, testes `.NET` em `ArenaBoundaryTests.cs`/`ArenaOpportunityTests.cs` e Chromium em `arena-fixture.ts`/`arena.spec.ts`, README, guia, ADR 0008 e este relatório.
+
+### Reprodução e regressão
+
+Antes da correção, os quatro casos focados falharam: Agarrado/Paralisado cancelavam o ataque mental na confirmação, e a lança era aceita na janela da adaga nas duas ordens de ataques do perfil. Depois, **4 passed**. Log: `.tools/phase06-qa-reproduction.log`.
+
+Os **21 casos focados de execução/fronteiras/oportunidade passaram**, sem falhas/pulados: `.tools/dotnet/dotnet.exe test src/Dualidade.Tests --no-restore --filter 'FullyQualifiedName~ArenaBoundaryTests|FullyQualifiedName~ArenaOpportunityTests|FullyQualifiedName~ArenaExecutionTests'`. Log: `.tools/phase06-qa-focused.log`.
+
+Cobertura nova/ampliada: prévia → confirmação → reação → dano e gasto da principal do ataque mental, movimento gasto zero e posição conservada; restrições corporais/deslocamento continuam válidas; adaga e segunda adaga com mesmo alcance elegíveis, lança recusada sem alterar snapshot/HP/RNG/reação; ordem do perfil não muda o resultado; persistência, conhecimento reservado, perda de capacidade durante a janela e compatibilidade de janela antiga. O Chromium exercita recarga, opções disponíveis, comando forjado recusado sem mutação e resolução da oportunidade com a adaga.
+
+Primeiro aceite completo: **159 .NET aprovados e 26 Chromium aprovados/1 falha**. O teste novo buscava o texto exato do rótulo de um `select` cujo texto inclui as opções; a API já devolvia somente a adaga. Corrigido o seletor para papel/nome acessível, mantendo a lista exata e a recusa da lança. O fluxo focado passou depois (**1 passed**). Logs: `.tools/phase06-qa-verify.log` e `.tools/phase06-qa-browser-focused.log`.
+
+Aceite completo final executado com **exit 0**: `./scripts/verify.ps1 -RequireDatabase -EndToEnd`, banco local descartável `dualidade_phase06_acceptance`, somente dados sintéticos. Log final: `.tools/phase06-qa-verify-final.log`.
+
+| Verificação | Resultado final |
+|---|---|
+| Restore/build .NET | Exit 0, 0 warnings / 0 errors |
+| Formatação C# | Exit 0, `--verify-no-changes --no-restore` |
+| .NET com PostgreSQL | **159 passed, 0 failed, 0 skipped** |
+| Migração/seed sintético | Exit 0, migrações 001–007 |
+| npm/ESLint/TypeScript/Vite | Exit 0 |
+| Chromium completo | **27 passed, 0 failed, 0 skipped**, 2,2 min |
+
+Docker e CI remoto não verificados. Correção e testes no commit **`582dfa7` — Corrige ataque mental sem deslocamento e oportunidade por alcance**. Relatório, guia e ADR atualizados em commit separado. Serviços temporários de verificação encerrados ao concluir. Parado para QA, sem iniciar a fase 07.
+
 ## Fase 06 — arena, navegação e trajetórias
 
 15/12/2026 (America/Sao_Paulo). O diretor aceitou a fase 05/correção do escudo e autorizou **somente a fase 06**. **Arena concluída e verificada localmente: 153 .NET + 26 Chromium, zero falhas/pulados. Parado para QA.** Fase 07 não iniciada, sem push/deploy. As seções antigas abaixo preservam o histórico anterior de aceite/autorização.

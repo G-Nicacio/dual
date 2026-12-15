@@ -45,6 +45,12 @@ Oportunidades pausam na fronteira real de alcance, consumindo apenas o movimento
 
 Gatilhos de cena são dados tipados aprovados: condição e/ou impacto com parcelas. Usam o mesmo pipeline de mitigação e ledger, inclusive restrições solares, sem executar scripts ou definir técnicas canônicas. Efeito conhecido aparece no risco da prévia; efeito reservado é resolvido apenas na execução. Capacidade genérica de teleporte exige alcance, custo de movimento e custo de ação explicitamente aprovados, além das políticas energéticas pertinentes. Valida destino e não abre oportunidade; áreas no destino ainda podem agir. Teleporte não entra no grafo A*. Intangibilidade ignora apenas IDs de obstáculos autorizados para passagem, sem apagar bloqueio de efeito automaticamente.
 
+### Correção após QA: caminho zero e oportunidade por ataque
+
+A execução verifica a conclusão do caminho antes da restrição de deslocamento. Um ataque mental aprovado, já em alcance, pode resolver com movimento zero sob Agarrado ou Paralisado. Vida, requisitos corporais/fala, custo, alvo e geometria continuam no validador de ataque; deslocamento efetivo continua sujeito às restrições.
+
+A janela `arena-movement` persiste `EligibleAttackIds`: somente ataques cujo próprio alcance foi cruzado naquele ponto, agrupados pela tolerância espacial aprovada. Alcance atual, sozinho, não autoriza trocar a adaga que disparou a janela por uma lança. A resposta exige pertencer à lista e revalida os requisitos atuais. A projeção filtra a lista pelo conhecimento do controlador e pela validade atual; a interface oferece apenas essas opções. Os IDs sobrevivem ao snapshot/reconexão. Janelas antigas da arena sem essa evidência permitem declinar e revisar a continuação, sem inferir golpes elegíveis; janelas legadas sem arena conservam o fluxo anterior. Campo opcional no JSON, sem migração adicional.
+
 ## Integração e apresentação
 
 `CampaignAction.Arena=21` reutiliza autorização, CSRF, recibo, revisão, auditoria e outbox atômicos. Autorização precede replay. Erros não alteram RNG/recursos. Com arena vinculada, comandos diretos de movimento/ataque do combate são recusados também no motor headless: jogador, mestre e controlador automatizado passam pelo planejador. HP/energia e integridade continuam nas fontes existentes; a correção do escudo e o limiar genérico da fase 05 foram preservados.

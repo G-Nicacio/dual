@@ -13,6 +13,8 @@ Comece com PostgreSQL local e `./scripts/dev.ps1 migrate`. A migração 007 acre
 
 Se um custo autorizado mudar durante a janela, a resposta recebe `combat_cost_changed`, sem cobrar/rolar. O mestre cancela a resolução pendente em **Combate → Arbitragem e encerramento**; o ator revisa e confirma o novo plano. Prévia aberta também é invalidada por mudança dos recursos conhecidos. Políticas energéticas fixadas durante o encontro continuam protegidas; esta correção não autoriza reescrevê-las.
 
+Ataques mentais aprovados já no alcance podem resolver com movimento zero mesmo sob Agarrado ou Paralisado; os demais requisitos e custos continuam validados. A oportunidade oferece somente os golpes que cruzaram o próprio alcance no ponto de pausa. Sair do alcance de uma adaga enquanto permanece no de uma lança não autoriza usar a lança nessa janela. A escolha persiste após reconexão. Em uma janela antiga da arena sem registro dos golpes elegíveis, escolha **Sem reação** e revise a continuação.
+
 ## Formato e aprovação
 
 Exemplo **sintético** de definição. Substitua fontes/valores pelo cenário aprovado; números do exemplo não definem cânone.

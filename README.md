@@ -12,7 +12,9 @@ A arena oferece pan/zoom e controles por teclado, régua XYZ, altitude, terreno/
 
 Dimensões e capacidades exigem aprovação do mestre. Arte não define colisão. Saltos/Przeskok sem política aprovada continuam manuais; não foram inventados poderes ou tamanhos canônicos. A correção de escudos, integridade vigente, limites genéricos de dano e pendências das fases anteriores permanecem.
 
-Preparação e contrato: [guia da arena](docs/arena-guide.md). Geometria, benchmark, sigilo e limites: [ADR 0008](docs/decisions/0008-spatial-navigation.md). Resultados e rastreabilidade: [progresso](docs/progress.md). Aceite local: **153 testes .NET + 26 Chromium**, sem falhas/pulados; build, lint e migração aprovados. Docker/CI remoto não verificados. Pare para QA antes de iniciar a fase 07.
+Correções após QA: ataque mental aprovado já em alcance resolve com movimento zero sob Agarrado/Paralisado. A oportunidade persiste quais ataques cruzaram o próprio alcance; a lança não substitui a adaga que disparou a janela. Interface, confirmação e reconexão respeitam essa lista e os requisitos atuais.
+
+Preparação e contrato: [guia da arena](docs/arena-guide.md). Geometria, benchmark, sigilo e limites: [ADR 0008](docs/decisions/0008-spatial-navigation.md). Resultados e rastreabilidade: [progresso](docs/progress.md). Aceite local após correções: **159 testes .NET + 27 Chromium**, sem falhas/pulados; build, lint e migração aprovados. Docker/CI remoto não verificados. Pare para QA antes de iniciar a fase 07.
 
 ## Usar a fase 05
 
