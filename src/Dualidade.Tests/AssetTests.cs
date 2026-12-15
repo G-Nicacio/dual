@@ -211,7 +211,7 @@ public sealed class AssetTests
     [Fact]
     public void RegistryNormalizesCharacterIdsAndInventoryOverflowRejectsWithoutMutation()
     {
-        var state = Apply(Fixture(), new(AssetAction.ImportCatalog, Catalog: new(Items: [Model() with { WeightKg = decimal.MaxValue }], Properties: [Property()])));
+        var state = Apply(Fixture(), new(AssetAction.ImportCatalog, Catalog: new(Items: [Model(kind: ItemKind.Ammunition) with { WeightKg = decimal.MaxValue }], Properties: [Property()])));
         state = Apply(state, new(AssetAction.RegisterProperty, Property: new("upper-id", A.ToString().ToUpperInvariant(), EntityKind.Character, "strength", "test-1", PropertyBinding.Strength)));
         Assert.Equal(10, PropertyRules.Read(state, state.Assets!.Properties!.Single())!.Number);
         var frozen = JsonSerializer.Serialize(state);

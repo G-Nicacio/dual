@@ -5,7 +5,7 @@ namespace Dualidade.Rules;
 
 public static class AssetEngine
 {
-    public const string Version = "assets-1";
+    public const string Version = "assets-2";
     private static T[] Upsert<T>(T[]? items, T item, Func<T, string> id) => [.. (items ?? []).Where(i => id(i) != id(item)), item];
     public static string IntegrityBand(decimal? integrity, decimal maximum) => integrity is null ? "indisponível" : integrity <= 0 ? "destruído"
         : integrity / maximum >= .9m ? "intacto" : integrity / maximum > .6m ? "desgastado" : integrity / maximum > .3m ? "danificado"
@@ -123,6 +123,7 @@ public static class AssetEngine
                     var model = (a.Catalog?.Items ?? []).FirstOrDefault(m => m.Id == change.ModelId && m.Version == change.ModelVersion && m.Verified);
                     if (model is null || !state.Characters.Any(c => c.Id == change.CharacterId) || (a.Items ?? []).Any(i => i.Id == id)
                         || change.Quantity <= 0 || change.Ammunition < 0) return Result<CampaignState>.Fail("item_model_unavailable");
+                    if (!InventoryRules.CanStack(model.Kind) && change.Quantity != 1) return Result<CampaignState>.Fail("equipment_requires_individual_copy");
                     a = a with
                     {
                         Items = [.. a.Items ?? [], new(id, model.Id, model.Version, change.Name ?? model.Name, change.CharacterId!.Value,
@@ -134,31 +135,55 @@ public static class AssetEngine
                 case AssetAction.ConsumeItem:
                     var item = (a.Items ?? []).FirstOrDefault(i => i.Id == id); if (item is null) return Result<CampaignState>.Fail("item_unavailable");
                     var itemModel = a.Catalog!.Items!.Single(m => m.Id == item.ModelId && m.Version == item.ModelVersion);
+                    if (!InventoryRules.CanStack(itemModel.Kind) && item.Quantity != 1) return Result<CampaignState>.Fail("equipment_stack_requires_separation");
+                    var currentIntegrity = InventoryRules.EffectiveIntegrity(item);
+                    if (currentIntegrity is null) return Result<CampaignState>.Fail("property_consequence_requires_arbitration");
                     if (change.Action == AssetAction.MoveItem)
                     {
-                        if (item.Integrity <= 0 || item.Quantity <= 0 || !AssetCatalogRules.Text(change.Position, 100) || change.CharacterId is { } owner && !state.Characters.Any(c => c.Id == owner)) return Result<CampaignState>.Fail("invalid_item_change");
+                        if (InventoryRules.IsDestroyed(item) || item.Quantity <= 0 || !AssetCatalogRules.Text(change.Position, 100) || change.CharacterId is { } owner && !state.Characters.Any(c => c.Id == owner)) return Result<CampaignState>.Fail("invalid_item_change");
                         item = item with { OwnerCharacterId = change.CharacterId ?? item.OwnerCharacterId, Position = change.Position!, Slot = change.Slot };
                     }
                     else if (change.Action == AssetAction.WearItem)
                     {
                         if (change.Amount <= 0) return Result<CampaignState>.Fail("invalid_item_change");
-                        var effective = PropertyRules.Integrity(item.Integrity, item.Overlays); if (effective is null) return Result<CampaignState>.Fail("property_consequence_requires_arbitration");
-                        var damage = Math.Min(effective.Value, change.Amount); var after = effective.Value - damage;
-                        item = item with { Integrity = after <= 0 ? 0 : Math.Max(0, item.Integrity - damage), Overlays = (item.Overlays ?? []).Select(o => o.Binding == PropertyBinding.Integrity && o.WrittenValue is { } w ? o with { WrittenValue = Math.Max(0, w - damage) } : o).ToArray() };
+                        var damage = Math.Min(currentIntegrity.Value, change.Amount); var after = currentIntegrity.Value - damage;
+                        item = item with
+                        {
+                            Integrity = after <= 0 ? 0 : Math.Max(0, item.Integrity - damage),
+                            Destroyed = item.Destroyed || after <= 0,
+                            Overlays = (item.Overlays ?? []).Select(o => o.Binding == PropertyBinding.Integrity && o.WrittenValue is { } w ? o with { WrittenValue = Math.Max(0, w - damage) } : o).ToArray()
+                        };
                     }
                     else if (change.Action == AssetAction.RepairItem)
                     {
-                        if (item.Integrity <= 0 || change.Amount <= 0) return Result<CampaignState>.Fail("destroyed_item_no_repair");
-                        var effective = PropertyRules.Integrity(item.Integrity, item.Overlays); if (effective is null) return Result<CampaignState>.Fail("property_consequence_requires_arbitration");
-                        var repair = Math.Min(change.Amount, itemModel.MaximumIntegrity - effective.Value);
+                        if (InventoryRules.IsDestroyed(item) || change.Amount <= 0) return Result<CampaignState>.Fail("destroyed_item_no_repair");
+                        var repair = Math.Min(change.Amount, itemModel.MaximumIntegrity - currentIntegrity.Value);
                         item = item with { Integrity = Math.Min(itemModel.MaximumIntegrity, checked(item.Integrity + repair)), Overlays = (item.Overlays ?? []).Select(o => o.Binding == PropertyBinding.Integrity && o.WrittenValue is { } w ? o with { WrittenValue = w + repair } : o).ToArray() };
                     }
                     else
                     {
-                        if (item.Integrity <= 0 || change.Quantity <= 0 || item.Quantity < change.Quantity || itemModel.Kind is not (ItemKind.Consumable or ItemKind.Ammunition)) return Result<CampaignState>.Fail("invalid_item_consumption");
+                        if (InventoryRules.IsDestroyed(item) || change.Quantity <= 0 || item.Quantity < change.Quantity || !InventoryRules.CanStack(itemModel.Kind)) return Result<CampaignState>.Fail("invalid_item_consumption");
                         item = item with { Quantity = item.Quantity - change.Quantity };
                     }
                     a = a with { Items = Upsert(a.Items, item with { History = [.. item.History ?? [], change.Reason!] }, i => i.Id) }; break;
+                case AssetAction.SeparateEquipment:
+                    var stack = (a.Items ?? []).FirstOrDefault(i => i.Id == id);
+                    if (stack is null) return Result<CampaignState>.Fail("item_unavailable");
+                    var stackModel = a.Catalog!.Items!.Single(m => m.Id == stack.ModelId && m.Version == stack.ModelVersion);
+                    if (InventoryRules.CanStack(stackModel.Kind) || stack.Quantity is < 2 or > 1000) return Result<CampaignState>.Fail("invalid_equipment_separation");
+                    if ((stack.Overlays ?? []).Length > 0) return Result<CampaignState>.Fail("restore_properties_before_separation");
+                    var note = $"Separação explícita de pilha legada com {stack.Quantity} peças; integridade registrada confirmada por peça. Munição e referências permanecem na cópia original.";
+                    var pieces = Enumerable.Range(0, stack.Quantity).Select(n => stack with
+                    {
+                        Id = n == 0 ? stack.Id : $"{commandId:N}:{n}",
+                        Quantity = 1,
+                        Slot = n == 0 ? stack.Slot : null,
+                        Ammunition = n == 0 ? stack.Ammunition : 0,
+                        Destroyed = InventoryRules.IsDestroyed(stack),
+                        History = [.. stack.History ?? [], note, change.Reason!]
+                    }).ToArray();
+                    if (pieces.Skip(1).Any(p => a.Items!.Any(i => i.Id == p.Id))) return Result<CampaignState>.Fail("invalid_equipment_separation");
+                    a = a with { Items = [.. a.Items!.Where(i => i.Id != stack.Id), .. pieces] }; break;
                 case AssetAction.SaveEntity:
                     if (change.Entity is not { } entity || !AssetCatalogRules.Text(entity.Id, 100) || !AssetCatalogRules.Text(entity.Name, 100)
                         || entity.Kind is not (EntityKind.Construction or EntityKind.Scenery) || !Enum.IsDefined(entity.Visibility)

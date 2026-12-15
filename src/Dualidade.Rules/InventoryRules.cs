@@ -4,14 +4,23 @@ namespace Dualidade.Rules;
 
 public static class InventoryRules
 {
+    public static bool CanStack(ItemKind kind) => kind is ItemKind.Consumable or ItemKind.Ammunition;
+    public static decimal? EffectiveIntegrity(ItemInstance item) => item.Destroyed ? 0 : PropertyRules.Integrity(item.Integrity, item.Overlays);
+    public static bool IsDestroyed(ItemInstance item) => EffectiveIntegrity(item) == 0;
+    public static bool CarriesWeight(ItemInstance item) => item.Quantity > 0 && !IsDestroyed(item);
+    public static ItemInstance WithOverlays(ItemInstance item, PhysicalPropertyOverlay[] overlays)
+    {
+        var next = item with { Overlays = overlays, Destroyed = IsDestroyed(item) };
+        return next with { Destroyed = next.Destroyed || EffectiveIntegrity(next) == 0 };
+    }
     public static Result<decimal> TotalWeight(ItemInstance[] items)
     {
-        try { return Result<decimal>.Success(items.Where(i => i.Quantity > 0 && i.Integrity > 0).Sum(i => checked((PropertyRules.ItemWeight(i) ?? 0) * i.Quantity))); }
+        try { return Result<decimal>.Success(items.Where(CarriesWeight).Sum(i => checked((PropertyRules.ItemWeight(i) ?? 0) * i.Quantity))); }
         catch (OverflowException) { return Result<decimal>.Fail("numeric_overflow"); }
     }
     public static LoadView Load(Guid characterId, SheetState sheet, ItemInstance[] items)
     {
-        var inventory = items.Where(i => i.OwnerCharacterId == characterId && i.Quantity > 0 && i.Integrity > 0).ToArray();
+        var inventory = items.Where(i => i.OwnerCharacterId == characterId && CarriesWeight(i)).ToArray();
         var total = TotalWeight(inventory); var incomplete = inventory.Any(i => PropertyRules.ItemWeight(i) is null) || !total.IsSuccess;
         var strength = SheetRules.Derive(sheet).Value!.Single(v => v.Kind == AttributeKind.Strength);
         try

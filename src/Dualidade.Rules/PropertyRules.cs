@@ -68,7 +68,7 @@ public static class PropertyRules
         if (property.EntityKind == EntityKind.Item)
         {
             var item = state.Assets!.Items!.Single(i => i.Id == property.EntityId);
-            var value = property.Binding == PropertyBinding.Weight ? ItemWeight(item) : Integrity(item.Integrity, item.Overlays);
+            var value = property.Binding == PropertyBinding.Weight ? ItemWeight(item) : InventoryRules.EffectiveIntegrity(item);
             return value is { } numeric ? new(Number: numeric) : null;
         }
         var relic = state.Assets!.Relics!.Single(r => r.Id == property.EntityId);
@@ -78,6 +78,12 @@ public static class PropertyRules
     {
         var assets = state.Assets!; var original = (assets.Properties ?? []).FirstOrDefault(p => p.Id == id);
         if (original is null) return Result<CampaignState>.Fail("property_unavailable");
+        if (!restore && original.EntityKind == EntityKind.Item)
+        {
+            var item = assets.Items!.Single(i => i.Id == original.EntityId);
+            var model = assets.Catalog!.Items!.Single(m => m.Id == item.ModelId && m.Version == item.ModelVersion);
+            if (!InventoryRules.CanStack(model.Kind) && item.Quantity != 1) return Result<CampaignState>.Fail("equipment_stack_requires_separation");
+        }
         var definition = assets.Catalog!.Properties!.Single(d => d.Key == original.DefinitionKey && d.Version == original.DefinitionVersion);
         if (!Enum.IsDefined(operation) || expiresAt <= (state.Timeline?.Seconds ?? 0)) return Result<CampaignState>.Fail("invalid_property_change");
         var erase = !restore && operation is PropertyAction.Erase or PropertyAction.EraseAndWrite;
@@ -87,7 +93,7 @@ public static class PropertyRules
         if (original.Binding == PropertyBinding.Weight && written?.Number is < 0) return Result<CampaignState>.Fail("invalid_property_value");
         if (original.Binding == PropertyBinding.Integrity && written?.Number is { } number)
         {
-            if (original.EntityKind == EntityKind.Item && assets.Items!.Single(i => i.Id == original.EntityId).Integrity <= 0) return Result<CampaignState>.Fail("destroyed_item_no_repair");
+            if (original.EntityKind == EntityKind.Item && InventoryRules.IsDestroyed(assets.Items!.Single(i => i.Id == original.EntityId))) return Result<CampaignState>.Fail("destroyed_item_no_repair");
             var max = original.EntityKind == EntityKind.Item ? assets.Catalog!.Items!.Single(m => { var i = assets.Items!.Single(i => i.Id == original.EntityId); return m.Id == i.ModelId && m.Version == i.ModelVersion; }).MaximumIntegrity
                 : assets.Relics!.Single(r => r.Id == original.EntityId).MaximumIntegrity;
             if (number <= 0 || number > max) return Result<CampaignState>.Fail("invalid_property_value");
@@ -115,7 +121,7 @@ public static class PropertyRules
                 var valid = SheetRules.Validate(after, [.. SheetCatalog.Masteries, .. state.MasteryCatalog ?? []]); if (!valid.IsSuccess) return Result<CampaignState>.Fail(valid.Error!);
                 state.Characters[state.Characters.IndexOf(c)] = c with { Sheet = after };
             }
-            else if (original.EntityKind == EntityKind.Item) assets = assets with { Items = assets.Items!.Select(i => i.Id == original.EntityId ? i with { Overlays = ApplyOverlay(i.Overlays) } : i).ToArray() };
+            else if (original.EntityKind == EntityKind.Item) assets = assets with { Items = assets.Items!.Select(i => i.Id == original.EntityId ? InventoryRules.WithOverlays(i, ApplyOverlay(i.Overlays)) : i).ToArray() };
             else assets = assets with { Relics = assets.Relics!.Select(r => r.Id == original.EntityId ? r with { Overlays = ApplyOverlay(r.Overlays) } : r).ToArray() };
         }
         assets = assets with { Properties = assets.Properties!.Select(p => p.Id == id ? next : p).ToArray() };

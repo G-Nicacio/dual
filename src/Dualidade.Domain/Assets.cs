@@ -15,7 +15,7 @@ public enum AssetAction
 {
     ImportCatalog, SaveSoul, SaveTechnique, AssignTechnique, SaveRelic, BindRelic, EndBond, SetConsent,
     Retake, CreateItem, MoveItem, WearItem, RepairItem, ConsumeItem, SaveEntity, RegisterProperty, ChangeProperty,
-    RestoreProperty, StartScope, EndScope, RecordManifestation, EndManifestation, RecordConquest, SetRelease, ApplyManifestationEffect
+    RestoreProperty, StartScope, EndScope, RecordManifestation, EndManifestation, RecordConquest, SetRelease, ApplyManifestationEffect, SeparateEquipment
 }
 public enum PropertyAction { Erase, Write, EraseAndWrite }
 public sealed record DiceTerm(int Count, int Sides);
@@ -29,7 +29,7 @@ public sealed record ItemModel(string Id, string Version, string Name, ItemKind 
     string Interaction = "", string Description = "");
 public sealed record ItemInstance(string Id, string ModelId, string ModelVersion, string Name, Guid OwnerCharacterId,
     string Position, string? Slot, decimal Integrity, int Quantity = 1, int Ammunition = 0, decimal? WeightKg = null,
-    string[]? History = null, PhysicalPropertyOverlay[]? Overlays = null);
+    string[]? History = null, PhysicalPropertyOverlay[]? Overlays = null, bool Destroyed = false);
 public sealed record SoulRecord(string Id, string Name, Guid? CharacterId = null, bool FrederickException = false);
 public sealed record Technique(string Id, string Name, string Concept, string Description, string Limitations,
     bool FormerlyOwnedByFrederick = false, AssetVisibility Visibility = AssetVisibility.MasterOnly, bool Sealed = false);
@@ -96,7 +96,8 @@ public sealed record AssetChange(AssetAction Action, string? Id = null, string? 
     string? BondId = null, Guid[]? Targets = null, string? Space = null, string? Parameters = null, string? ScopeId = null,
     int? EffectOrder = null, string[]? HealingParcelIds = null, bool ManualAcknowledgement = false, string? ResolutionOutcome = null);
 public sealed record ItemView(string Id, string Name, string ModelId, string ModelVersion, Guid OwnerCharacterId, string Position,
-    string? Slot, string IntegrityBand, int Quantity, int Ammunition, decimal? WeightKg, decimal? ExactIntegrity = null, int? AccuracyBonus = null);
+    string? Slot, string IntegrityBand, int Quantity, int Ammunition, decimal? WeightKg, decimal? ExactIntegrity = null, int? AccuracyBonus = null,
+    bool Destroyed = false, bool NeedsSeparation = false, decimal? BaseIntegrity = null);
 public sealed record TechniqueView(string Id, string Name, string Concept, string Description, string Limitations, Guid[] AccessibleBy);
 public sealed record RelicView(string Id, string Name, string Form, string IntegrityBand, string? BondId, Guid? BearerId, bool Consent, bool Release, string? TechniqueId);
 public sealed record PropertyView(string Id, string EntityId, EntityKind EntityKind, string Name, string Unit, PropertyValue? Value,
