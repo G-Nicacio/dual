@@ -1,5 +1,81 @@
 # Progresso
 
+## Fase 07 — mesa multiplayer e ferramentas do mestre
+
+15/12/2026 (America/Sao_Paulo). O diretor aprovou a fase 06 e autorizou **somente a fase 07**. **Mesa implementada e verificada localmente: 178 .NET + 34 Chromium, zero falhas/pulados. Parado para QA.** Fase 08 não iniciada; sem push/deploy. As seções anteriores abaixo permanecem como histórico de autorização/aceite.
+
+### Entrega e decisões
+
+- Aba **Mesa** reúne HUD autorizado (HP/Energy, ações, movimento, iniciativa, condições e inventário), arena, combate/histórico e atalhos para fichas/recursos, conhecimento, itens/consentimento e descanso individual do grupo. Manifestações continuam no registro manual aprovado; conteúdo canônico e automação das próximas fases não foram antecipados.
+- Reação persistente em popup não modal nas demais seções, recolhível sem resolver a janela; integrada em Mesa/Arena/Combate. Reconexão restaura a mesma escolha. Confirmação de gasto/rolagem permanece modal. Dados físicos continuam exclusivos do mestre. Trocar ficha ou seção não restaura HP/Energy.
+- Pausa/retomada com motivo, prévia e confirmação. Pausa impede ações voluntárias/reações e avanço do relógio, conservando janelas/rotas; intervenções manuais do mestre e cancelamentos explícitos permanecem. Nenhuma regra depende de latência/animação. Replays de recibos já aplicados não repetem gastos e continuam sujeitos à autorização atual.
+- `SubscribeStream`/`SessionProjection`: snapshot autorizado e sequência por visão/conexão, com reset e eventos de entrega. Mudança reservada sem efeito na visão não avança contador. Cliente descarta duplicados/fluxos antigos, detecta lacuna/reset perdido, retira controles antigos e pede ressincronização. Compatibilidade com `Subscribe` mantida. Envio após commit/outbox, com revalidação e limite técnico por envio, sem resolver escolhas por timeout.
+- Correção por snapshot privado em fronteira segura: prévia do trecho inteiro e de ações dependentes de terceiros, confirmação e auditoria. Migração **008** cria `campaign_checkpoints` e acrescenta `Table:null`, sem preencher recursos/conteúdo no legado. Checkpoint, estado, recibo, evento e outbox são atômicos.
+- Correção restaura fichas de jogo, inventário, tempo, encontros e arena; mantém acesso/membros/notas/conhecimento/notificações, auditoria e recibos atuais. Revisões avançam; RNG consumido não volta. IDs reais dos comandos corrigidos ficam no ledger privado; eventos autorizados mostram resultado corrigido e aviso por participante. Barreiras impedem atravessar mudanças administrativas, permissões e intervenções anteriores. Métricas futuras poderão considerar a invalidação; analytics permanece na sua fase.
+- Alianças e controladores com prévia/motivo. Migração excepcional de perfis e pins exige pausa/fronteira segura, revalida definições e mostra alterações concretas, preservando participantes, posição, recursos, iniciativa e gastos. Instâncias ativas mantêm sua revisão; pins novos valem para usos seguintes. Motor desconhecido é recusado, políticas energéticas bloqueadas não são reescritas.
+- Revisões por espectador agora consideram pausa, perfis conhecidos e cena percebida (incluindo relações táticas), invalidando prévias anteriores sem divulgar dados desconhecidos. Integridade vigente, escudos, ataque mental a 0 m, oportunidades por ataque, ocupação parcial e corpos arrastados preservados.
+
+Decisões e limites: [ADR 0009](decisions/0009-multiplayer-table.md). Como preparar/jogar/corrigir: [guia da mesa](table-guide.md). Pacote autoral reservado continua fora dos commits, sem alteração das pendências e revisões de Hartowanie.
+
+### Arquivos alterados
+
+| Área | Arquivos |
+|---|---|
+| Contratos | `src/Dualidade.Domain/TableSession.cs`, `Access.cs`, `Combat.cs` (marcação de evento corrigido) |
+| Motor | `src/Dualidade.Rules/TableRules.cs`, guardas em `CombatEngine.cs`, `ArenaRules.cs`, `ResourceEngine.cs` |
+| Aplicação | `src/Dualidade.Application/TableCommands.cs`, `ProjectionStream.cs`, `Campaigns.cs`, `AccessPolicy.cs`, `CombatProjection.cs`, `ArenaProjection.cs`, `ArenaCommands.cs` |
+| Persistência/API | `src/Dualidade.Infrastructure/CampaignStore.cs`, `PostgresStore.cs`, `Migrations/008_table.sql`; `src/Dualidade.Api/CampaignHub.cs`, `CampaignEndpoints.cs`, `Program.cs` |
+| Interface | `src/Dualidade.Web/src/TablePanel.tsx`, `projection-stream.ts`, `Portal.tsx`, `CampaignPanel.tsx`, `CombatPanel.tsx`, `components.tsx`, `api.ts`, `mesa.ts`, `combat.ts`, `styles.css` |
+| .NET | `src/Dualidade.Tests/TableRulesTests.cs`, `TableTransactionTests.cs` |
+| Chromium | `src/Dualidade.Web/tests/table.spec.ts`, `projection-stream.spec.ts`, fixture em `arena-fixture.ts`, matriz de ações 0–22 em `access.spec.ts` |
+| Engenharia | `AGENTS.md`, README, guia, ADR 0009 e este relatório |
+
+### Testes executados e rastreabilidade
+
+Banco novo descartável UTF-8 `dualidade_phase07_acceptance`, PostgreSQL portátil local, somente contas/campanhas/itens sintéticos. Executados builds .NET/web, formatação, testes focados .NET/PostgreSQL, cinco fluxos Chromium focados e **`./scripts/verify.ps1 -RequireDatabase -EndToEnd` com exit 0**. Variáveis do banco/seed apenas nos processos de verificação; nenhuma campanha real/produção utilizada.
+
+| Verificação | Resultado |
+|---|---|
+| Restore/build .NET | Exit 0, 0 warnings / 0 errors |
+| C# format | `--verify-no-changes --no-restore`, exit 0 |
+| .NET completo com PostgreSQL | **178 passed, 0 failed, 0 skipped** — 170 regressões anteriores + 8 casos desta fase |
+| Migração/seed | Exit 0; 001–008 aplicadas/verificadas |
+| npm/ESLint/TypeScript/Vite | Exit 0; nenhuma dependência nova |
+| Chromium completo | **34 passed, 0 failed, 0 skipped**, 2,5 min — 29 anteriores + 5 desta fase |
+| Concorrência/recibo | Oito confirmações iguais de correção executam uma vez; duas abas com comandos distintos de consumo têm 200/409, uma unidade e uma ação consumidas; replay vencedor não consome novamente |
+| Rollback | Falha injetada no outbox não deixa checkpoint, estado, recibo ou custo parcial |
+| Sigilo/revogação | Jogador não acessa checkpoint/ledger; dados reservados não aparecem em snapshot/hub/exportação; acesso revogado impede replay; correção não restaura permissão |
+| UI/teclado/móvel | Escape após prévia sem mutação; popup após fechar/reabrir aba; revisão antes de intervir; 390 px sem overflow horizontal; captura inspecionada |
+
+| Aceite | Evidência |
+|---|---|
+| M001 | Mestre + 2 jogadores em contextos/abas distintos: iniciar por UI com iniciativa aprovada, mover/atacar, reagir, conferir dano/custo, encerrar turnos, corrigir e descansar; todos recebem projeções autorizadas |
+| M002 | Aba fechada durante reação/pausa; nova assinatura restaura o mesmo ID/janela. Testes de fluxo verificam sequência/reset e descarte de duplicados/atrasados |
+| M003 | Consumo de poção sintética em duas abas concorrentes: um débito de estoque/ação e nenhum efeito de cura presumido; replay idempotente |
+| M004 | Cancelamento de movimento, reação, correção e migração na prévia conserva snapshot/RNG/recursos |
+| M005 | Catálogo novo não altera pin do encontro; migração explícita muda próximos usos e preserva instância ativa. UI mostra revisão/diff; recursos/posição/turno conservados; prévia antiga recusada |
+| M006 | Correção em fronteira segura lista terceiros/dependências, conserva auditoria/permissões/recibos/RNG consumido, atualiza estado/revisões e marca eventos corrigidos; barreiras e rollback exercitados |
+
+Focados: `.tools/dotnet/dotnet.exe test src/Dualidade.Tests --no-restore --filter 'FullyQualifiedName~TableRulesTests|FullyQualifiedName~TableTransactionTests'` (8 aprovados); rodada ampliada de consentimento/fronteiras incluiu **20 aprovados**. Chromium: `npx playwright test tests/table.spec.ts tests/projection-stream.spec.ts` (5 aprovados). Formatação aplicada antes do aceite: `.tools/dotnet/dotnet.exe format Dualidade.sln --no-restore --verbosity quiet`.
+
+Logs locais ignorados: `.tools/phase07-verify.log` (aceite completo), `phase07-table-focused-final.log`, `phase07-browser-focused-final.log`. Captura: `.tools/phase07-table-mobile.png`, inspecionada. Os avisos `NO_COLOR/FORCE_COLOR` são do runner, sem falhas resultantes.
+
+### Falhas encontradas durante a implementação
+
+As primeiras rodadas Chromium falharam por uma espera de cancelamento antes da modal existir, ação numérica errada na fixture de criação de item e seletor textual exato após preencher textarea controlada. Corrigidos espera, enum da fixture e seletor por papel/nome acessível; mantidas as verificações de custo, pureza e concorrência. Logs iniciais: `.tools/phase07-table-browser.log` e `phase07-table-browser-second.log`.
+
+Um teste de revogação inicialmente esperava aviso de correção para quem já perdeu controle; o resultado correto é ausência do evento, conferido também com aviso autorizado para mestre/controlador. Um build intermediário apontou chamada sem o parâmetro de encontro exigido, corrigida antes dos testes finais. Nenhuma falha foi omitida ou transformada em skip.
+
+Teste adicional reproduziu a revisão de arena que não mudava ao migrar só dano/versão de ataque conhecido, mesmo com caminho/custo espacial iguais (`.tools/phase07-migration-revision-reproduction.log`, 1 falha). Corrigida a dependência de perfil conhecido; pausa e relações da cena percebida também participam da invalidação. Rodada ampliada e aceite completo passaram depois.
+
+### Limites e parada
+
+Correção é de um trecho inteiro em fronteira segura, com barreiras explícitas, não undo arbitrário ou reaplicação de comandos antigos. A sequência de transporte é por assinatura; reconexão repõe snapshot completo, sem prometer replay durável de mensagens WebSocket. Snapshots/journal privados permanecem no PostgreSQL. Setup avançado de perfis/mapas e migração usam editores JSON tipados aprovados; não há catálogo canônico inventado.
+
+P01/P03/P05/P06/P09/P14/P15/P16/P18/P21/P23/P24 e demais pendências preservadas. Bots, gerador, automação canônica da fase 08, analytics, produção e publicação não foram iniciados. Docker/CI remoto **não verificados**. Serviços temporários de verificação encerrados ao concluir. **Parado para QA; fase 08 depende de novo aceite.**
+
+Commits periódicos em português: `498f669` — **Adiciona pausa e correção transacional com sincronização sequenciada**; `ac3d8cc` — **Integra mesa jogável com reação persistente e revisão de intervenções**. Documentação em commit separado.
+
 ## Correção da fase 06 — parada parcial e corpos arrastados
 
 15/12/2026. Correção solicitada pelo diretor após novo QA. **Aceite local final: 170 .NET + 29 Chromium, zero falhas/pulados; parado para QA.** As duas correções anteriores permanecem aprovadas; **fase 07 segue sem autorização**. Somente ocupação/navegação da fase 06, sem push/deploy. Catálogo, cânone, Hartowanie, pendências e filtros existentes preservados.

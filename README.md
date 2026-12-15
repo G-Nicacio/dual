@@ -1,8 +1,16 @@
 # Dualidade
 
-Mesa web para mestrar o RPG autoral Dualidade. **Fases 00–05 aprovadas; fase 06 implementada e verificada localmente**, aguardando QA. Fase 07 não iniciada. Sem push ou deploy.
+Mesa web para mestrar o RPG autoral Dualidade. **Fases 00–06 aprovadas; fase 07 implementada e verificada localmente**, aguardando QA. Fase 08 não iniciada. Sem push ou deploy.
 
 O pacote original reservado está em [Dualidade_Codex](Dualidade_Codex/README.md), preservado localmente fora dos commits. O conteúdo e a lore pertencem ao autor. A plataforma tem login, campanhas, fichas, Energy/tempo/saúde, patrimônio, duelo headless e arena com navegação autoritativa e conhecimento filtrado. Manifestações canônicas continuam nas fases correspondentes.
+
+## Usar a fase 07
+
+Execute `./scripts/dev.ps1 migrate` para aplicar 001–008 e abra **Mesa** na campanha. Ela reúne HUD autorizado, arena, combate, histórico e acesso a fichas, inventário, conhecimento e descanso. Reações persistem entre seções/reconexões; prévias e confirmações continuam antes de cobrar/rolar. O cliente detecta lacunas, suspende controles antigos e recebe um snapshot autorizado novo.
+
+O mestre prepara encontro/mapa/participantes pelos editores existentes e define alianças/controladores com motivo e confirmação. **Ferramentas da mesa** oferece pausa/retomada, correção de um trecho inteiro em fronteira segura e migração excepcional de perfis/pins aprovados. A correção mostra ações dependentes, conserva permissões/auditoria/recibos e não reutiliza RNG consumido. Revisões normais permanecem fixadas; instâncias ativas não são reescritas pela migração.
+
+Como operar e limites: [guia da mesa](docs/table-guide.md), [ADR 0009](docs/decisions/0009-multiplayer-table.md) e [relatório](docs/progress.md). Aceite local: **178 .NET + 34 Chromium**, sem falhas/pulados; build/lint/migração aprovados. Pendências preservadas. Docker/CI remoto não verificados. Parado para QA, sem iniciar a fase 08.
 
 ## Usar a fase 06
 
@@ -16,7 +24,7 @@ Correções após QA: ataque mental aprovado já em alcance resolve com moviment
 
 O novo ajuste de ocupação faz a parcial terminar no último nó legal dentro do orçamento, mostrando o custo desse prefixo. Ao arrastar, passagem e destino consideram ambos os corpos no planejador e na execução; a região alcançável usa a mesma verificação. Quem é arrastado conserva sua posição relativa, inclusive como alvo de ataque. Prévia continua no mapa percebido, execução na cena completa.
 
-Preparação e contrato: [guia da arena](docs/arena-guide.md). Geometria, benchmark, sigilo e limites: [ADR 0008](docs/decisions/0008-spatial-navigation.md). Resultados e rastreabilidade: [progresso](docs/progress.md). Aceite local após correções: **170 testes .NET + 29 Chromium**, sem falhas/pulados; build, lint e migração aprovados. Docker/CI remoto não verificados. Pare para QA antes de iniciar a fase 07.
+Preparação e contrato: [guia da arena](docs/arena-guide.md). Geometria, benchmark, sigilo e limites: [ADR 0008](docs/decisions/0008-spatial-navigation.md). Resultados e rastreabilidade: [progresso](docs/progress.md). Aceite local da fase 06 após correções: **170 testes .NET + 29 Chromium**, sem falhas/pulados. O diretor aprovou esse aceite e autorizou a fase 07. Docker/CI remoto não verificados.
 
 ## Usar a fase 05
 
