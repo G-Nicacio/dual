@@ -42,7 +42,7 @@ public static class NavigationService
                 path = partial.Take(legalCount).ToArray(); cost = legalCost;
             }
             var risks = scene.Entities.Where(e => SpatialService.Enabled(e) && e.Trigger is not null && path.Zip(path.Skip(1)).Any(edge => SpatialService.Interval(edge.First, edge.Second, SpatialService.Expanded(e, profile.Body)) is not null))
-                .Select(e => e.Name).Concat(scene.Tokens.Where(t => t.CharacterId != actor.CharacterId && (actor.Team is null || actor.Team != t.Team)
+                .Select(e => e.Name).Concat(scene.Tokens.Where(t => t.CharacterId != actor.CharacterId && !dragged.Any(d => d.CharacterId == t.CharacterId) && (actor.Team is null || actor.Team != t.Team)
                     && t.KnownThreatRange is { } reach && path.Any(p => SpatialService.Distance(p, actor.Body, t.Position, t.Body) <= reach + scene.Settings.Resolution)).Select(_ => "Possível reação de participante conhecido")).Distinct().ToArray();
             var fingerprint = Fingerprint(new { Scene = SceneFingerprint(scene, profile), Dragged = dragged, Mode = mode, Path = path, Cost = cost, Available = available, Target = target?.CharacterId, Attack = attack?.Id, Partial = allowPartial });
             return Result<SpatialPlan>.Success(new(profile.CharacterId, mode, path, cost, available, complete, !complete && allowPartial, target?.CharacterId, attack?.Id, risks, fingerprint, result.Expanded));
@@ -65,11 +65,13 @@ public static class NavigationService
         var depth = checked((int)decimal.Ceiling((bounds.Maximum.Y - bounds.Minimum.Y) / step)); var height = vertical ? checked((int)decimal.Ceiling((bounds.Maximum.Z - bounds.Minimum.Z) / step)) : 0;
         var start = new Cell(-1, -1, -1); var end = new Cell(-2, -2, -2);
         Position3 Point(Cell c) => c == start ? source.Position : c == end ? destination! : new(bounds.Minimum.X + c.X * step, bounds.Minimum.Y + c.Y * step, vertical ? bounds.Minimum.Z + c.Z * step : source.Position.Z);
-        decimal Heuristic(Position3 p) => region ? 0 : target is null ? CombatMath.Distance(p, destination!)
+        var carriedTarget = dragged.FirstOrDefault(d => d.CharacterId == target?.CharacterId);
+        SpatialToken TargetAt(Position3 p) => carriedTarget is null ? target! : target! with { Position = SpatialMovement.Translate(p, carriedTarget.Offset) };
+        decimal Heuristic(Position3 p) => region || carriedTarget is not null ? 0 : target is null ? CombatMath.Distance(p, destination!)
             : Math.Max(0, SpatialService.Distance(p, profile.Body, target.Position, target.Body) - attack!.ReachMetres);
         bool Goal(Position3 p) => !region && SpatialMovement.Destination(scene, profile, p, dragged) && (target is null ? p == destination
-            : SpatialService.Distance(p, profile.Body, target.Position, target.Body) <= attack!.ReachMetres
-                && SpatialService.Ray(scene, source with { Position = p }, target));
+            : SpatialService.Distance(p, profile.Body, TargetAt(p).Position, target.Body) <= attack!.ReachMetres
+                && SpatialService.Ray(scene, source with { Position = p }, TargetAt(p)));
         var queue = new PriorityQueue<Cell, (decimal, long)>(); var distances = new Dictionary<Cell, decimal> { [start] = 0 }; var parents = new Dictionary<Cell, Cell>();
         var closed = new HashSet<Cell>(); long sequence = 0; queue.Enqueue(start, (Heuristic(source.Position), sequence++)); Cell? goal = null; var expanded = 0;
         while (queue.TryDequeue(out var current, out _))

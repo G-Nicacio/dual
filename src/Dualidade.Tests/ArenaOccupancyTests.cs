@@ -107,7 +107,23 @@ public sealed class ArenaOccupancyTests
         var s = SetupArena(b: Profile(B) with { Position = new(1, 7.5m) });
         s = Do(s, new(CombatAction.AddCondition, TargetId: B, Condition: new("hold", "grappled", "fixture", A, Remaining: 10)));
         var change = new ArenaChange(ArenaAction.Move, ActorId: A, Destination: new(3, 5)); var plan = Plan(s, change);
+        Assert.Empty(plan.KnownRisks);
         s = Execute(s, change); Assert.Equal(plan.Path[^1], Position(s, A)); Assert.Equal(new Position3(3, 7.5m), Position(s, B));
         Assert.Equal(plan.Cost, Encounter(s).Turn!.MovementSpent); Assert.Null(Encounter(s).Pending);
+    }
+    [Fact]
+    public void PullingTheAttackTargetTogetherCannotReduceItsRelativeDistance()
+    {
+        var s = SetupArena(b: Profile(B) with { Position = new(1, 7.5m) });
+        s = Do(s, new(CombatAction.AddCondition, TargetId: B, Condition: new("hold", "grappled", "fixture", A, Remaining: 10)));
+        var e = Encounter(s); s = s with { Encounters = [e with { Participants = e.Participants.Select(p => p.Profile.CharacterId == A ? p with { Profile = p.Profile with { Attacks = [Attack() with { ReachMetres = 1 }] } } : p).ToArray() }] };
+        var frozen = JsonSerializer.Serialize(s);
+        Assert.Equal("spatial_no_route", ArenaRules.Plan(s, new(ArenaAction.MoveAndAttack, ActorId: A, TargetId: B, AttackId: "hit"), ArenaProjection.Scene(s, A)).Error);
+        Assert.Equal(frozen, JsonSerializer.Serialize(s)); Assert.Equal(0, Encounter(s).Turn!.MovementSpent); Assert.True(Encounter(s).Turn!.MainAvailable);
+        e = Encounter(s); s = s with { Encounters = [e with { Participants = e.Participants.Select(p => p.Profile.CharacterId == A ? p with { Profile = p.Profile with { Attacks = [Attack() with { ReachMetres = 2 }] } } : p).ToArray() }] };
+        var change = new ArenaChange(ArenaAction.MoveAndAttack, ActorId: A, TargetId: B, AttackId: "hit"); var plan = Plan(s, change); Assert.Single(plan.Path); Assert.Equal(0, plan.Cost);
+        s = Execute(s, change); Assert.Equal("attack", Encounter(s).Pending!.Kind);
+        s = Do(s, new(CombatAction.React, ActorId: B, PhysicalRolls: [new(20, 12)]));
+        Assert.Equal(30, Character(s, B).CurrentHp); Assert.False(Encounter(s).Turn!.MainAvailable); Assert.Equal(0, Encounter(s).Turn!.MovementSpent);
     }
 }
