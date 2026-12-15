@@ -16,4 +16,8 @@ export type Assets = { models: Model[]; definitions: Definition[]; propertyDefin
     entities: { id: string; name: string; kind: number }[] | null;
     properties: { id: string; entityId: string; definitionKey: string; binding: number; erased: boolean; expiresAt: number | null }[] | null;
     scopes: { id: string; end: number | null; pins: { id: string; version: string }[] }[] | null;
+    instances: { id: string; effects: { order: number; operation: number; description: string; amount: number | null }[]; appliedEffectOrders: number[] | null }[] | null;
     history: { commandId: string; action: string; entityId: string; reason: string }[] | null } | null };
+export function propertyText(value: Assets['properties'][number]['value']): string {
+  return value === null ? 'INDISPONÍVEL' : value.number !== null ? String(value.number) : value.text !== null ? value.text : value.boolean ? 'sim' : 'não';
+}

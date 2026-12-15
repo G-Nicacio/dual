@@ -15,7 +15,7 @@ public enum AssetAction
 {
     ImportCatalog, SaveSoul, SaveTechnique, AssignTechnique, SaveRelic, BindRelic, EndBond, SetConsent,
     Retake, CreateItem, MoveItem, WearItem, RepairItem, ConsumeItem, SaveEntity, RegisterProperty, ChangeProperty,
-    RestoreProperty, StartScope, EndScope, RecordManifestation, EndManifestation, RecordConquest, SetRelease
+    RestoreProperty, StartScope, EndScope, RecordManifestation, EndManifestation, RecordConquest, SetRelease, ApplyManifestationEffect
 }
 public enum PropertyAction { Erase, Write, EraseAndWrite }
 public sealed record DiceTerm(int Count, int Sides);
@@ -54,7 +54,7 @@ public sealed record PhysicalPropertyOverlay(string PropertyId, PropertyBinding 
 public sealed record ManagedTechniqueAccess(bool Innate, bool Relic);
 public sealed record ManifestationOrigin(EntityKind EntityKind, string? TechniqueId = null, string? RelicId = null, string? SourceId = null);
 public sealed record ManifestationAccess(string[] Requirements, bool RequiresKnowledge = true, string? MasteryId = null,
-    bool Eligible = false, bool Known = false);
+    bool Eligible = false, bool Known = false, bool RequiresRelease = false);
 public sealed record ManifestationActivation(ActivationKind Kind, string ActionCost = "manual", string Trigger = "",
     string Recitation = "", string Interruption = "", string FailurePolicy = "manual");
 public sealed record ManifestationTargeting(string Targets = "manual", decimal? RangeMetres = null, string Area = "",
@@ -63,7 +63,9 @@ public sealed record ManifestationTargeting(string Targets = "manual", decimal? 
 public sealed record ManifestationDuration(decimal? Seconds = null, string Unit = "seconds", string Tick = "",
     string Termination = "manual", string Stacking = "manual", bool SurvivesAccessLoss = false);
 public sealed record StructuredEffect(int Order, EffectOperation Operation, string OnResult, string Description,
-    decimal? Amount = null, string? ReferenceId = null, HealthParcelKind? DamageKind = null);
+    decimal? Amount = null, string? ReferenceId = null, HealthParcelKind? DamageKind = null,
+    HealingRestriction Restrictions = HealingRestriction.None, HealingMethod HealingMethod = HealingMethod.Cure,
+    PropertyAction? PropertyAction = null, PropertyValue? PropertyValue = null);
 public sealed record ManifestationDefinition(string Id, string Version, string Name, string PublicDescription, string Mechanics,
     ManifestationCategory Category, ManifestationOrigin Origin, ManifestationAccess Access, ManifestationActivation Activation,
     ManifestationTargeting Targeting, ManifestationDuration Duration, StructuredEffect[] Effects, string Source,
@@ -75,9 +77,10 @@ public sealed record CatalogScope(string Id, decimal Start, decimal? End, Defini
 public sealed record ManifestationInstance(string Id, string DefinitionId, string DefinitionVersion, Guid CasterId,
     string? BondId, Guid[] Targets, string Space, string Parameters, decimal OwnCostPaid, decimal AmbientCostPaid,
     decimal VitalCostPaid, decimal Start, decimal? End, InstanceStatus Status, string[] Dependencies, StructuredEffect[] Effects,
-    string DefinitionSource, string Arbitration);
+    string DefinitionSource, string Arbitration, int[]? AppliedEffectOrders = null);
 public sealed record ConqueredProperty(string Id, string SoulId, string PropertyId, string AuthorizedException, decimal At);
-public sealed record AssetHistory(Guid CommandId, string Action, string EntityId, decimal At, string Reason);
+public sealed record OwnershipTransfer(string TechniqueId, string? PreviousSoulId, string NewSoulId);
+public sealed record AssetHistory(Guid CommandId, string Action, string EntityId, decimal At, string Reason, OwnershipTransfer? Transfer = null);
 public sealed record AssetCatalog(ItemModel[]? Items = null, ManifestationDefinition[]? Manifestations = null, PropertyDefinition[]? Properties = null);
 public sealed record AssetState(AssetCatalog? Catalog = null, SoulRecord[]? Souls = null, Technique[]? Techniques = null,
     TechniqueOwnership[]? Ownership = null, Relic[]? Relics = null, RelicBond[]? Bonds = null, ItemInstance[]? Items = null,
@@ -90,7 +93,8 @@ public sealed record AssetChange(AssetAction Action, string? Id = null, string? 
     string? Position = null, string? Slot = null, decimal Amount = 0, int Quantity = 1, int Ammunition = 0,
     GenericEntity? Entity = null, EntityProperty? Property = null, PropertyAction PropertyAction = PropertyAction.Erase,
     PropertyValue? Value = null, decimal? ExpiresAt = null, string? DefinitionId = null, string? DefinitionVersion = null,
-    string? BondId = null, Guid[]? Targets = null, string? Space = null, string? Parameters = null, string? ScopeId = null);
+    string? BondId = null, Guid[]? Targets = null, string? Space = null, string? Parameters = null, string? ScopeId = null,
+    int? EffectOrder = null, string[]? HealingParcelIds = null, bool ManualAcknowledgement = false);
 public sealed record ItemView(string Id, string Name, string ModelId, string ModelVersion, Guid OwnerCharacterId, string Position,
     string? Slot, string IntegrityBand, int Quantity, int Ammunition, decimal? WeightKg, decimal? ExactIntegrity = null);
 public sealed record TechniqueView(string Id, string Name, string Concept, string Description, string Limitations, Guid[] AccessibleBy);

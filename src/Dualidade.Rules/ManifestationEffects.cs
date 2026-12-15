@@ -1,0 +1,51 @@
+using Dualidade.Domain;
+
+namespace Dualidade.Rules;
+
+// Despacho de consequências já existentes, selecionadas pelo mestre. Não resolve acerto, defesa ou poderes.
+public static class ManifestationEffects
+{
+    public static Result<CampaignState> Apply(CampaignState state, Guid commandId, ManifestationInstance instance, StructuredEffect effect, AssetChange change)
+    {
+        if (effect.Operation is EffectOperation.Damage or EffectOperation.Heal or EffectOperation.Energy or EffectOperation.Anatomy)
+        {
+            var target = change.CharacterId ?? instance.CasterId;
+            if (target != instance.CasterId && !instance.Targets.Contains(target)) return Result<CampaignState>.Fail("invalid_manifestation_target");
+            var character = state.Characters.FirstOrDefault(c => c.Id == target);
+            if (character?.Sheet?.Resources is null) return Result<CampaignState>.Fail("resources_not_initialized");
+            var sheet = character.Sheet; var time = state.Timeline?.Seconds ?? 0;
+            if (effect.Operation == EffectOperation.Energy)
+            {
+                if (effect.Amount is not { } gain) return Result<CampaignState>.Fail("invalid_manifestation_effect");
+                var balance = checked(sheet.CurrentEnergy!.Value + gain); if (balance < 0) return Result<CampaignState>.Fail("insufficient_energy");
+                return ResourceEngine.Apply(state, commandId, target, new(ResourceAction.SetBalance, Balance: Math.Min(EnergyRules.Derive(sheet).Value!.Reserve, balance), Reason: change.Reason));
+            }
+            HealthCommand health;
+            if (effect.Operation == EffectOperation.Anatomy)
+                health = new(HealthAction.RecordInjury, Injury: new(instance.Id + ":" + effect.Order, effect.ReferenceId ?? "Região arbitrada", effect.Description));
+            else
+            {
+                if (effect.Amount is not > 0) return Result<CampaignState>.Fail("invalid_manifestation_effect");
+                health = effect.Operation == EffectOperation.Damage ? new(HealthAction.Damage, effect.Amount.Value, effect.DamageKind ?? HealthParcelKind.Conventional,
+                    "Manifestação " + instance.Id + ", efeito " + effect.Order, effect.Restrictions)
+                    : new(HealthAction.Heal, effect.Amount.Value, Method: effect.HealingMethod, ParcelIds: change.HealingParcelIds);
+            }
+            var result = HealthRules.Apply(sheet, health, instance.Id + ":effect:" + effect.Order, time);
+            if (!result.IsSuccess) return Result<CampaignState>.Fail(result.Error!);
+            var valid = EnergyRules.Validate(result.Value!); if (!valid.IsSuccess) return Result<CampaignState>.Fail(valid.Error!);
+            state = state with { Characters = state.Characters.ToList() };
+            state.Characters[state.Characters.IndexOf(character)] = character with { Sheet = result.Value! }; return Result<CampaignState>.Success(state);
+        }
+        if (effect.Operation == EffectOperation.Property)
+        {
+            if (effect.ReferenceId is null || effect.PropertyAction is null) return Result<CampaignState>.Fail("invalid_manifestation_effect");
+            return PropertyRules.Change(state, effect.ReferenceId, effect.PropertyAction.Value, effect.PropertyValue, change.ExpiresAt);
+        }
+        if (effect.Operation == EffectOperation.Integrity)
+        {
+            if (effect.ReferenceId is null || effect.Amount is null or 0) return Result<CampaignState>.Fail("invalid_manifestation_effect");
+            return AssetEngine.Apply(state, commandId, new(effect.Amount > 0 ? AssetAction.WearItem : AssetAction.RepairItem, Id: effect.ReferenceId, Amount: Math.Abs(effect.Amount.Value), Reason: change.Reason));
+        }
+        return change.ManualAcknowledgement ? Result<CampaignState>.Success(state) : Result<CampaignState>.Fail("manual_effect_acknowledgement_required");
+    }
+}

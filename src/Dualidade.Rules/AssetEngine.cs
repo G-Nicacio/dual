@@ -49,7 +49,8 @@ public static class AssetEngine
             if (i.Status != InstanceStatus.Active) return i;
             var definition = a.Catalog!.Manifestations!.Single(d => d.Id == i.DefinitionId && d.Version == i.DefinitionVersion);
             var lost = definition.Origin.TechniqueId is { } t && !TechniqueAccess(a, t, i.CasterId)
-                || i.BondId is { } b && !(a.Bonds ?? []).Any(bond => bond.Id == b && bond.End is null);
+                || i.BondId is { } b && !(a.Bonds ?? []).Any(bond => bond.Id == b && bond.End is null
+                    && (!(definition.Access.RequiresRelease || definition.Category == ManifestationCategory.Release) || bond.Release));
             return lost && !definition.Duration.SurvivesAccessLoss ? i with { End = state.Timeline?.Seconds ?? 0, Status = InstanceStatus.Ended } : i;
         }).ToArray();
         return state with { Assets = a with { Instances = instances } };
@@ -101,7 +102,8 @@ public static class AssetEngine
                 case AssetAction.SetRelease:
                     var bond = (a.Bonds ?? []).FirstOrDefault(b => b.Id == id && b.End is null);
                     if (bond is null) return Result<CampaignState>.Fail("relic_bond_unavailable");
-                    if (change.Action == AssetAction.SetConsent && bond.Release && !change.Consent) return Result<CampaignState>.Fail("bond_release_resolution_required");
+                    if (change.Action == AssetAction.SetConsent && !change.Consent && (bond.Release || (a.Instances ?? []).Any(i => i.BondId == bond.Id && i.Status == InstanceStatus.Active
+                        && !(a.Catalog?.Manifestations ?? []).Single(d => d.Id == i.DefinitionId && d.Version == i.DefinitionVersion).Duration.SurvivesAccessLoss))) return Result<CampaignState>.Fail("bond_release_resolution_required");
                     if (change.Action == AssetAction.SetRelease && change.Release && !bond.Consent) return Result<CampaignState>.Fail("relic_consent_required");
                     var nextBond = change.Action == AssetAction.EndBond ? bond with { End = now, Release = false }
                         : change.Action == AssetAction.SetConsent ? bond with { Consent = change.Consent } : bond with { Release = change.Release };
@@ -136,12 +138,16 @@ public static class AssetEngine
                     else if (change.Action == AssetAction.WearItem)
                     {
                         if (change.Amount <= 0) return Result<CampaignState>.Fail("invalid_item_change");
-                        item = item with { Integrity = Math.Max(0, item.Integrity - change.Amount) };
+                        var effective = PropertyRules.Integrity(item.Integrity, item.Overlays); if (effective is null) return Result<CampaignState>.Fail("property_consequence_requires_arbitration");
+                        var damage = Math.Min(effective.Value, change.Amount); var after = effective.Value - damage;
+                        item = item with { Integrity = after <= 0 ? 0 : Math.Max(0, item.Integrity - damage), Overlays = (item.Overlays ?? []).Select(o => o.Binding == PropertyBinding.Integrity && o.WrittenValue is { } w ? o with { WrittenValue = Math.Max(0, w - damage) } : o).ToArray() };
                     }
                     else if (change.Action == AssetAction.RepairItem)
                     {
                         if (item.Integrity <= 0 || change.Amount <= 0) return Result<CampaignState>.Fail("destroyed_item_no_repair");
-                        item = item with { Integrity = Math.Min(itemModel.MaximumIntegrity, checked(item.Integrity + change.Amount)) };
+                        var effective = PropertyRules.Integrity(item.Integrity, item.Overlays); if (effective is null) return Result<CampaignState>.Fail("property_consequence_requires_arbitration");
+                        var repair = Math.Min(change.Amount, itemModel.MaximumIntegrity - effective.Value);
+                        item = item with { Integrity = Math.Min(itemModel.MaximumIntegrity, checked(item.Integrity + repair)), Overlays = (item.Overlays ?? []).Select(o => o.Binding == PropertyBinding.Integrity && o.WrittenValue is { } w ? o with { WrittenValue = w + repair } : o).ToArray() };
                     }
                     else
                     {
@@ -181,7 +187,8 @@ public static class AssetEngine
                     if (definition is null || !definition.Verified || !definition.Access.Eligible || !definition.ManualOnly || (a.Instances ?? []).Any(i => i.Id == id)
                         || !state.Characters.Any(c => c.Id == change.CharacterId && c.Sheet is not null)) return Result<CampaignState>.Fail("manifestation_unavailable");
                     if (definition.Origin.TechniqueId is { } tech && !TechniqueAccess(a, tech, change.CharacterId!.Value)) return Result<CampaignState>.Fail("manifestation_access_denied");
-                    if (definition.Origin.RelicId is { } sourceRelic && !(a.Bonds ?? []).Any(b => b.Id == change.BondId && b.RelicId == sourceRelic && b.End is null && b.BearerId == change.CharacterId && b.Consent)) return Result<CampaignState>.Fail("relic_consent_required");
+                    if (definition.Origin.RelicId is { } sourceRelic && !(a.Bonds ?? []).Any(b => b.Id == change.BondId && b.RelicId == sourceRelic && b.End is null && b.BearerId == change.CharacterId && b.Consent
+                        && (!(definition.Access.RequiresRelease || definition.Category == ManifestationCategory.Release) || b.Release))) return Result<CampaignState>.Fail("relic_consent_required");
                     if ((change.Targets ?? []).Any(t => !state.Characters.Any(c => c.Id == t))) return Result<CampaignState>.Fail("invalid_manifestation_target");
                     var caster = state.Characters.Single(c => c.Id == change.CharacterId); var policies = definition.EnergyPolicyIds ?? [];
                     decimal ownCost = 0, ambientCost = 0, vitalCost = 0;
@@ -207,9 +214,21 @@ public static class AssetEngine
                     if (!(a.Souls ?? []).Any(s => s.Id == change.SoulId && s.FrederickException) || !(a.Properties ?? []).Any(p => p.Id == change.Property?.Id)
                         || (a.Conquests ?? []).Any(c => c.Id == id)) return Result<CampaignState>.Fail("invalid_conquest");
                     a = a with { Conquests = [.. a.Conquests ?? [], new(id, change.SoulId!, change.Property!.Id, change.Reason!, now)] }; break;
+                case AssetAction.ApplyManifestationEffect:
+                    var instance = (a.Instances ?? []).FirstOrDefault(i => i.Id == id && i.Status == InstanceStatus.Active);
+                    if (instance is null) return Result<CampaignState>.Fail("manifestation_unavailable");
+                    var applied = instance.AppliedEffectOrders ?? [];
+                    var nextEffect = instance.Effects.OrderBy(e => e.Order).FirstOrDefault(e => !applied.Contains(e.Order));
+                    if (nextEffect is null || change.EffectOrder != nextEffect.Order) return Result<CampaignState>.Fail("manifestation_effect_order");
+                    var consequences = ManifestationEffects.Apply(state, commandId, instance, nextEffect, change);
+                    if (!consequences.IsSuccess) return consequences;
+                    state = consequences.Value!; a = state.Assets!;
+                    a = a with { Instances = Upsert(a.Instances, instance with { AppliedEffectOrders = [.. applied, nextEffect.Order] }, i => i.Id) }; break;
                 default: return Result<CampaignState>.Fail("invalid_asset_command");
             }
-            state = state with { Assets = a with { History = [.. a.History ?? [], new(commandId, change.Action.ToString(), id, now, change.Reason!)] } };
+            OwnershipTransfer? transfer = change.Action is AssetAction.Retake or AssetAction.AssignTechnique ? new(change.TechniqueId!,
+                (original.Assets?.Ownership ?? []).FirstOrDefault(o => o.TechniqueId == change.TechniqueId)?.SoulId, change.SoulId!) : null;
+            state = state with { Assets = a with { History = [.. a.History ?? [], new(commandId, change.Action.ToString(), id, now, change.Reason!, transfer)] } };
             var valid = ValidateRelations(state); if (!valid.IsSuccess) return Result<CampaignState>.Fail(valid.Error!);
             return Result<CampaignState>.Success(Synchronize(state));
         }

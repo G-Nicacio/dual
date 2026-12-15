@@ -3,6 +3,9 @@ export class ApiError extends Error {
 }
 const errors: Record<string, string> = {
   invalid_asset_catalog: 'Confira os campos, tipos, unidades e revisões do catálogo. Nenhum dado foi importado.',
+  manifestation_effect_order: 'Esta etapa já foi aplicada ou não é a próxima da composição. Confira a ordem fixada.',
+  manual_effect_acknowledgement_required: 'Esta consequência exige arbitragem e confirmação manual explícitas.',
+  property_consequence_requires_arbitration: 'A integridade está indisponível. O mestre precisa arbitrar a consequência.',
   catalog_reference_missing: 'O catálogo referencia uma definição, técnica ou Relíquia ainda não registrada.',
   catalog_dependency_cycle: 'A herança do catálogo contém um ciclo.',
   catalog_visibility_conflict: 'Uma definição não pode publicar conteúdo herdado de uma fonte reservada.',

@@ -38,7 +38,13 @@ public static class AssetCatalogRules
         && d.Access.Requirements.All(r => Text(r, 1000)) && d.Activation is not null && Enum.IsDefined(d.Activation.Kind)
         && d.Targeting is not null && Enum.IsDefined(d.Targeting.Resolution) && d.Targeting.RangeMetres is not < 0 && (d.Targeting.Attribute is null || Enum.IsDefined(d.Targeting.Attribute.Value))
         && d.Duration is not null && d.Duration.Seconds is not < 0 && new[] { "seconds", "targetTurn", "globalRound", "event", "sustained", "manual" }.Contains(d.Duration.Unit)
-        && d.Effects is { Length: <= 100 } && d.Effects.All(e => e is not null && e.Order >= 0 && Enum.IsDefined(e.Operation) && Text(e.Description, 10000) && Text(e.OnResult, 100))
+        && d.Effects is { Length: <= 100 } && d.Effects.All(e => e is not null && e.Order >= 0 && Enum.IsDefined(e.Operation) && Text(e.Description, 10000) && Text(e.OnResult, 100)
+            && (e.DamageKind is null || Enum.IsDefined(e.DamageKind.Value)) && Enum.IsDefined(e.HealingMethod) && ((int)e.Restrictions & ~7) == 0
+            && (e.PropertyAction is null || Enum.IsDefined(e.PropertyAction.Value))
+            && (!d.Verified || (e.Operation is not (EffectOperation.Damage or EffectOperation.Heal) || e.Amount > 0)
+                && (e.Operation != EffectOperation.Energy || e.Amount is not null)
+                && (e.Operation != EffectOperation.Integrity || e.Amount is not null and not 0 && Text(e.ReferenceId, 100))
+                && (e.Operation != EffectOperation.Property || e.PropertyAction is not null && Text(e.ReferenceId, 100))))
         && d.Effects.Select(e => e.Order).Distinct().Count() == d.Effects.Length && d.MaximumUses is not < 0 && d.CooldownSeconds is not < 0
         && (d.EnergyPolicyIds ?? []).All(id => Text(id, 100)) && (d.MaintenancePolicyIds ?? []).All(id => Text(id, 100));
     private static T[] Merge<T>(T[] previous, T[] incoming, Func<T, string> key)

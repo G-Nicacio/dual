@@ -85,6 +85,7 @@ public sealed class AssetTests
         Assert.Equal("exception", state.Assets!.Ownership!.Single(o => o.TechniqueId == "ordinary-tech").SoulId);
         Assert.False(AssetEngine.TechniqueAccess(state.Assets, "ordinary-tech", A)); Assert.True(AssetEngine.TechniqueAccess(state.Assets, "ordinary-tech", B));
         Assert.Equal(2, state.Assets.Techniques!.Length); Assert.Equal(InstanceStatus.Ended, state.Assets.Instances!.Single().Status);
+        Assert.Equal(new OwnershipTransfer("ordinary-tech", "ordinary", "exception"), state.Assets.History!.Last().Transfer);
         Assert.Equal("retake_ineligible", AssetEngine.Apply(state, Guid.NewGuid(), new(AssetAction.Retake, TechniqueId: "relic-tech", SoulId: "exception", Reason: "Fixture")).Error);
         Assert.Equal(CharacterClass.Martial, SheetRules.Class(state.Characters[0].Sheet!)); Assert.Equal(CharacterClass.Supernatural, SheetRules.Class(state.Characters[1].Sheet!));
     }
@@ -125,5 +126,77 @@ public sealed class AssetTests
         var state = Apply(Fixture(), new(AssetAction.ImportCatalog, Catalog: new(Items: [Model() with { WeightKg = null }])));
         state = Apply(state, new(AssetAction.CreateItem, CharacterId: A, ModelId: "weapon", ModelVersion: "test-1"));
         var load = AccessPolicy.Project(state, Player)!.Assets!.Loads.Single(); Assert.True(load.Incomplete); Assert.Null(load.WeightKg);
+    }
+    [Fact]
+    public void StructuredConsequencesUsePinnedAmountsExplicitOrderAndCannotBeRepeated()
+    {
+        var definition = Definition() with
+        {
+            Effects = [new(0, EffectOperation.Damage, "manual", "Dano sintético", 5),
+            new(1, EffectOperation.Heal, "manual", "Cura sintética", 3), new(2, EffectOperation.Energy, "manual", "Reposição explícita sintética", 5000),
+            new(3, EffectOperation.Condition, "manual", "Condição futura arbitrada")]
+        };
+        var state = Apply(Fixture(), new(AssetAction.ImportCatalog, Catalog: new(Manifestations: [definition])));
+        state = Apply(state, new(AssetAction.StartScope, Id: "scope"));
+        state = Apply(state, new(AssetAction.RecordManifestation, Id: "instance", ScopeId: "scope", DefinitionId: "effect", CharacterId: A, Targets: [B]));
+        var frozen = JsonSerializer.Serialize(state);
+        Assert.Equal("manifestation_effect_order", AssetEngine.Apply(state, Guid.NewGuid(), new(AssetAction.ApplyManifestationEffect, Id: "instance", EffectOrder: 1, Reason: "Fixture")).Error);
+        Assert.Equal(frozen, JsonSerializer.Serialize(state));
+        state = Apply(state, new(AssetAction.ApplyManifestationEffect, Id: "instance", EffectOrder: 0, CharacterId: A, Amount: 999));
+        Assert.Equal(18, state.Characters[0].Sheet!.CurrentHp);
+        Assert.Equal("manifestation_effect_order", AssetEngine.Apply(state, Guid.NewGuid(), new(AssetAction.ApplyManifestationEffect, Id: "instance", EffectOrder: 0, Reason: "Fixture")).Error);
+        state = Apply(state, new(AssetAction.ApplyManifestationEffect, Id: "instance", EffectOrder: 1, CharacterId: A, HealingParcelIds: ["instance:effect:0"]));
+        Assert.Equal(21, state.Characters[0].Sheet!.CurrentHp);
+        state = Apply(state, new(AssetAction.ApplyManifestationEffect, Id: "instance", EffectOrder: 2)); Assert.Equal(1000, state.Characters[0].Sheet!.CurrentEnergy);
+        Assert.Equal("manual_effect_acknowledgement_required", AssetEngine.Apply(state, Guid.NewGuid(), new(AssetAction.ApplyManifestationEffect, Id: "instance", EffectOrder: 3, Reason: "Fixture")).Error);
+        state = Apply(state, new(AssetAction.ApplyManifestationEffect, Id: "instance", EffectOrder: 3, ManualAcknowledgement: true));
+        Assert.Equal(new[] { 0, 1, 2, 3 }, state.Assets!.Instances!.Single().AppliedEffectOrders);
+    }
+    [Fact]
+    public void BoundIntegrityRemainsSingleSourceDuringDamageAndRestorationNeverRepairsDestroyedCopy()
+    {
+        var state = Apply(Fixture(), new(AssetAction.ImportCatalog, Catalog: new(Items: [Model()], Properties: [Property("integrity")])));
+        state = Apply(state, new(AssetAction.CreateItem, Id: "copy", ModelId: "weapon", ModelVersion: "test-1", CharacterId: A));
+        state = Apply(state, new(AssetAction.RegisterProperty, Property: new("integrity", "copy", EntityKind.Item, "integrity", "test-1", PropertyBinding.Integrity)));
+        state = Apply(state, new(AssetAction.ChangeProperty, Id: "integrity", PropertyAction: PropertyAction.Write, Value: new(Number: 20)));
+        state = Apply(state, new(AssetAction.WearItem, Id: "copy", Amount: 5)); Assert.Equal(15, PropertyRules.Read(state, state.Assets!.Properties!.Single())!.Number);
+        state = Apply(state, new(AssetAction.RestoreProperty, Id: "integrity")); Assert.Equal(95, state.Assets!.Items!.Single().Integrity);
+        state = Apply(state, new(AssetAction.ChangeProperty, Id: "integrity", PropertyAction: PropertyAction.Write, Value: new(Number: 20)));
+        state = Apply(state, new(AssetAction.WearItem, Id: "copy", Amount: 100));
+        state = Apply(state, new(AssetAction.RestoreProperty, Id: "integrity")); Assert.Equal(0, state.Assets!.Items!.Single().Integrity);
+        Assert.Equal("destroyed_item_no_repair", AssetEngine.Apply(state, Guid.NewGuid(), new(AssetAction.ChangeProperty, Id: "integrity", PropertyAction: PropertyAction.Write, Value: new(Number: 20), Reason: "Fixture")).Error);
+    }
+    [Fact]
+    public void IndependentInstanceSurvivesRetakeWithoutGivingFormerOwnerAccess()
+    {
+        var state = Apply(Techniques(), new(AssetAction.ImportCatalog, Catalog: new(Manifestations: [Definition(technique: "ordinary-tech", independent: true)])));
+        state = Apply(state, new(AssetAction.StartScope, Id: "scope")); state = Apply(state, new(AssetAction.RecordManifestation, Id: "instance", DefinitionId: "effect", ScopeId: "scope", CharacterId: A));
+        state = Apply(state, new(AssetAction.Retake, TechniqueId: "ordinary-tech", SoulId: "exception"));
+        Assert.Equal(InstanceStatus.Active, state.Assets!.Instances!.Single().Status); Assert.False(AssetEngine.TechniqueAccess(state.Assets, "ordinary-tech", A));
+        var projection = AccessPolicy.Project(state, Player)!; Assert.Single(projection.Assets!.Instances); Assert.Empty(projection.Assets.Techniques);
+    }
+    [Fact]
+    public void ErasedConstitutionAndWillAvoidLogZeroAndMaximumReturnDoesNotRevive()
+    {
+        var state = Apply(Fixture(), new(AssetAction.ImportCatalog, Catalog: new(Properties: [Property("constitution"), Property("will")])));
+        foreach (var (key, binding) in new[] { ("constitution", PropertyBinding.Constitution), ("will", PropertyBinding.Will) })
+        {
+            state = Apply(state, new(AssetAction.RegisterProperty, Property: new(key, A.ToString(), EntityKind.Character, key, "test-1", binding)));
+            state = Apply(state, new(AssetAction.ChangeProperty, Id: key));
+        }
+        Assert.True(EnergyRules.Derive(state.Characters[0].Sheet!).IsSuccess); Assert.Equal(40, SheetRules.HpMaximum(state.Characters[0].Sheet!)); Assert.Equal(0, state.Characters[0].Sheet!.CurrentHp);
+        state = Apply(state, new(AssetAction.RestoreProperty, Id: "constitution")); Assert.Equal(70, SheetRules.HpMaximum(state.Characters[0].Sheet!)); Assert.Equal(0, state.Characters[0].Sheet!.CurrentHp);
+    }
+    [Fact]
+    public void ConsentRevocationRequiresExplicitResolutionOfDependentManifestation()
+    {
+        var state = Apply(Techniques(), new(AssetAction.BindRelic, Id: "bond", RelicId: "relic", CharacterId: A, Consent: true));
+        var definition = Definition() with { Category = ManifestationCategory.Relic, Origin = new(EntityKind.Relic, RelicId: "relic") };
+        state = Apply(state, new(AssetAction.ImportCatalog, Catalog: new(Manifestations: [definition])));
+        state = Apply(state, new(AssetAction.StartScope, Id: "scope"));
+        state = Apply(state, new(AssetAction.RecordManifestation, Id: "instance", ScopeId: "scope", DefinitionId: "effect", BondId: "bond", CharacterId: A));
+        Assert.Equal("bond_release_resolution_required", AssetEngine.Apply(state, Guid.NewGuid(), new(AssetAction.SetConsent, Id: "bond", Consent: false, Reason: "Fixture")).Error);
+        state = Apply(state, new(AssetAction.EndManifestation, Id: "instance")); state = Apply(state, new(AssetAction.SetConsent, Id: "bond", Consent: false));
+        Assert.False(state.Assets!.Bonds!.Single().Consent);
     }
 }

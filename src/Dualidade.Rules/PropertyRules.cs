@@ -33,6 +33,19 @@ public static class PropertyRules
             _ => (assets.Entities ?? []).Any(e => e.Id == p.EntityId && e.Kind == p.EntityKind)
         };
         if (!exists) return Result<bool>.Fail("invalid_property_reference");
+        var intrinsic = p.DefinitionKey.ToLowerInvariant() switch
+        {
+            "strength" => PropertyBinding.Strength,
+            "speed" => PropertyBinding.Speed,
+            "constitution" => PropertyBinding.Constitution,
+            "precision" => PropertyBinding.Precision,
+            "intelligence" => PropertyBinding.Intelligence,
+            "will" => PropertyBinding.Will,
+            "weight" => PropertyBinding.Weight,
+            "integrity" => PropertyBinding.Integrity,
+            _ => PropertyBinding.Independent
+        };
+        if (intrinsic != PropertyBinding.Independent && p.Binding != intrinsic) return Result<bool>.Fail("duplicate_property_source");
         if (p.Binding == PropertyBinding.Independent)
             return AssetCatalogRules.ValidValue(definition, p.Value) ? Result<bool>.Success(true) : Result<bool>.Fail("invalid_property_value");
         if (p.Value is not null || definition.Type != PropertyType.Number || (assets.Properties ?? []).Any(old => old.EntityKind == p.EntityKind && old.EntityId == p.EntityId && old.Binding == p.Binding))
@@ -74,6 +87,7 @@ public static class PropertyRules
         if (original.Binding == PropertyBinding.Weight && written?.Number is < 0) return Result<CampaignState>.Fail("invalid_property_value");
         if (original.Binding == PropertyBinding.Integrity && written?.Number is { } number)
         {
+            if (original.EntityKind == EntityKind.Item && assets.Items!.Single(i => i.Id == original.EntityId).Integrity <= 0) return Result<CampaignState>.Fail("destroyed_item_no_repair");
             var max = original.EntityKind == EntityKind.Item ? assets.Catalog!.Items!.Single(m => { var i = assets.Items!.Single(i => i.Id == original.EntityId); return m.Id == i.ModelId && m.Version == i.ModelVersion; }).MaximumIntegrity
                 : assets.Relics!.Single(r => r.Id == original.EntityId).MaximumIntegrity;
             if (number <= 0 || number > max) return Result<CampaignState>.Fail("invalid_property_value");
@@ -106,6 +120,7 @@ public static class PropertyRules
         }
         assets = assets with { Properties = assets.Properties!.Select(p => p.Id == id ? next : p).ToArray() };
         var timeline = state.Timeline ?? new();
+        if (!restore && expiresAt is not null && (timeline.Effects ?? []).Any(e => e.Id == "property:" + id && e.PropertyId != id)) return Result<CampaignState>.Fail("invalid_timed_effect");
         timeline = timeline with { Effects = (timeline.Effects ?? []).Where(e => e.PropertyId != id).ToArray() };
         if (!restore && expiresAt is { } end) timeline = timeline with
         {

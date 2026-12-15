@@ -82,3 +82,31 @@ test('catálogo: jogador não importa, não escreve propriedades nem consulta pa
     expect(JSON.stringify(await f.view())).toBe(before);
   } finally { await f.close(); }
 });
+test('P006/P008: consequência confirmada usa valor fixado e Retomada retira o acesso pelo hub', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    await f.command(14, { targetId: f.character, sheetChange: { action: 2, secrets: { energyStock: 10000 }, reason: 'Fixture energética' } });
+    await f.command(14, { targetId: f.character, sheetChange: { action: 12, currentHp: 23, currentEnergy: 100, reason: 'Fixture parcial' } });
+    await f.command(18, { targetId: f.character, resourceChange: { action: 0, reason: 'Fixture de recursos' } });
+    await f.command(19, { assetChange: { action: 1, soul: { id: 'ordinary', name: 'Alma sintética', characterId: f.character }, reason: 'Fixture' } });
+    await f.command(19, { assetChange: { action: 1, soul: { id: 'exception', name: 'ASSET_HIDDEN_SOUL', characterId: f.secret, frederickException: true }, reason: 'Fixture' } });
+    await f.command(19, { assetChange: { action: 2, technique: { id: 'technique', name: 'Técnica sintética transferível', concept: 'Fixture', description: 'Fixture', limitations: 'Fixture', formerlyOwnedByFrederick: true, visibility: 1 }, reason: 'Fixture' } });
+    await f.command(19, { assetChange: { action: 3, techniqueId: 'technique', soulId: 'ordinary', reason: 'Fixture' } });
+    await f.command(19, { assetChange: { action: 0, catalog: { manifestations: [{ id: 'manual', version: 'test-1', name: 'Manifestação sintética manual', publicDescription: 'Fixture', mechanics: 'Dano fixado em cinco', category: 8,
+      origin: { entityKind: 0, techniqueId: 'technique' }, access: { requirements: [], eligible: true, known: true }, activation: { kind: 0 }, targeting: {}, duration: {}, effects: [{ order: 0, operation: 1, onResult: 'manual', description: 'Dano de teste', amount: 5 }], source: 'fixture', verified: true, visibility: 1 }] }, reason: 'Fixture' } });
+    await f.command(19, { assetChange: { action: 18, id: 'scope', reason: 'Fixture' } });
+    await f.command(19, { assetChange: { action: 20, id: 'manual-instance', definitionId: 'manual', scopeId: 'scope', characterId: f.character, reason: 'Fixture' } });
+    const player = await f.player.newPage(); await player.goto(`/#campaign/${f.id}`); await player.getByRole('button', { name: 'Inventário e catálogos', exact: true }).click(); await player.getByRole('button', { name: 'Técnicas e Relíquias', exact: true }).click();
+    await expect(player.getByRole('heading', { name: 'Técnica sintética transferível', exact: true })).toBeVisible();
+    const gm = await f.gm.newPage(); await gm.goto(`/#campaign/${f.id}`); await gm.getByRole('button', { name: 'Inventário e catálogos', exact: true }).click(); await gm.getByRole('button', { name: 'Manifestações', exact: true }).click();
+    await gm.getByText('Aplicar próxima consequência de manual · etapa 0', { exact: true }).click();
+    const form = gm.locator('form').filter({ has: gm.getByRole('button', { name: 'Prévia da consequência da etapa 0' }) });
+    await form.getByLabel('Fonte / justificativa').fill('Confirmação sintética da consequência'); await form.getByRole('button', { name: 'Prévia da consequência da etapa 0' }).click();
+    await expect(gm.getByRole('dialog')).toContainText('HP 23 → 18'); expect((await f.view()).characters.find(c => c.id === f.character)!.sheet!.currentHp).toBe(23);
+    await gm.getByRole('button', { name: 'Confirmar patrimônio', exact: true }).click(); await expect.poll(async () => (await f.view()).characters.find(c => c.id === f.character)!.sheet!.currentHp).toBe(18);
+    await f.command(19, { assetChange: { action: 8, techniqueId: 'technique', soulId: 'exception', reason: 'Retomada sintética autorizada' } });
+    await expect(player.getByRole('heading', { name: 'Técnica sintética transferível', exact: true })).toHaveCount(0);
+    const state = await f.view(); expect(state.assets!.private!.ownership!.find(o => o.techniqueId === 'technique')!.soulId).toBe('exception'); expect(state.assets!.instances.find(i => i.id === 'manual-instance')!.status).toBe(1);
+    expect(JSON.stringify(await f.view(f.player.request))).not.toContain('ASSET_HIDDEN');
+  } finally { await f.close(); }
+});

@@ -47,6 +47,7 @@ public sealed class CampaignService(ICampaignStore store, IInviteCodec codes, Ti
         if (!AccessPolicy.IsMember(state, actor)) return "not_found";
         if (command.Action != CampaignAction.Assets || command.AssetChange is not { } change) return "invalid_asset_command";
         if (AccessPolicy.IsGameMaster(state, actor)) return null;
+        if (command.UserId is not null || command.Name is not null || command.GmNotes is not null || command.SheetChange is not null || command.ResourceChange is not null) return "forbidden";
         if (change.Action is not (AssetAction.MoveItem or AssetAction.ConsumeItem)) return "forbidden";
         var item = (state.Assets?.Items ?? []).FirstOrDefault(i => i.Id == change.Id);
         if (item is null || !AccessPolicy.CanControl(state, actor, item.OwnerCharacterId)) return "not_found";
@@ -54,7 +55,7 @@ public sealed class CampaignService(ICampaignStore store, IInviteCodec codes, Ti
             || change.Value is not null || change.Soul is not null || change.Technique is not null || change.Relic is not null || change.Entity is not null
             || change.Amount != 0 || change.ModelId is not null || change.ModelVersion is not null || change.SoulId is not null || change.TechniqueId is not null
             || change.RelicId is not null || change.Consent || change.Release || change.DefinitionId is not null || change.ManifestationIds is not null
-            || change.ExpiresAt is not null || change.Targets is not null || change.ScopeId is not null) return "forbidden";
+            || change.ExpiresAt is not null || change.Targets is not null || change.ScopeId is not null || change.EffectOrder is not null || change.HealingParcelIds is not null || change.ManualAcknowledgement) return "forbidden";
         return null;
     }
     public async Task<Result<CampaignView>> PreviewAssets(Guid campaign, UserIdentity actor, CampaignCommand command, CancellationToken ct = default)
@@ -185,7 +186,8 @@ public sealed class CampaignService(ICampaignStore store, IInviteCodec codes, Ti
                 foreach (var oldCharacter in state.Characters)
                 {
                     var index = nextResources.Characters.FindIndex(c => c.Id == oldCharacter.Id); var nextCharacter = nextResources.Characters[index];
-                    if (oldCharacter.Sheet is not null && nextCharacter.Sheet is not null
+                    if (AssetProjection.CharacterFingerprint(state, oldCharacter.Id) != AssetProjection.CharacterFingerprint(nextResources, oldCharacter.Id)
+                        || oldCharacter.Sheet is not null && nextCharacter.Sheet is not null
                         && JsonSerializer.Serialize(SheetRules.Project(oldCharacter.Sheet, false, state.Timeline?.Seconds ?? 0)) != JsonSerializer.Serialize(SheetRules.Project(nextCharacter.Sheet, false, nextResources.Timeline?.Seconds ?? 0)))
                         nextResources.Characters[index] = nextCharacter with { Revision = checked(oldCharacter.Revision + 1) };
                 }
