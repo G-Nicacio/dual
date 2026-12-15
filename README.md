@@ -186,4 +186,4 @@ Comandos de campanha exigem commandId e revisão; ator vem da sessão. A revisã
 
 O hub não publica em grupos de campanha. Envia projeções individuais e revalida sessão/permissão durante a entrega, sob o lock que serializa revogações. Mudança apenas secreta não gera uma nova projeção do jogador. Revogação remove a ficha da tela e notificações derivadas; reconnect carrega a visão atual. Notificações privadas são persistidas no snapshot e filtradas novamente em toda leitura. Auditoria técnica de ações está disponível apenas para o mestre em `/api/campaigns/{id}/audit`.
 
-Registros de catálogo/mapa/histórico/dados/ajuda/relatório são texto e conhecimento protegido nesta fase. Não constituem inventário, geometria, resolução de rolagens de RPG ou dashboards das próximas fases. Texto é renderizado como texto, sem scripts/HTML arbitrários.
+Os registros textuais da fase 01 (catálogo/mapa/histórico/dados/ajuda/relatório) continuam como conhecimento protegido. O patrimônio tipado da fase 04 usa seu próprio painel. Geometria, resolução de combate e dashboards permanecem nas fases correspondentes. Texto é renderizado sem scripts/HTML arbitrários.
