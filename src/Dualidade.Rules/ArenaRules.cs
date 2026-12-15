@@ -76,7 +76,7 @@ public static class ArenaRules
         catch (OverflowException) { return Result<CampaignState>.Fail("numeric_overflow"); }
         catch (InvalidOperationException) { return Result<CampaignState>.Fail("invalid_arena_command"); }
     }
-    public static Result<SpatialPlan> Plan(CampaignState state, ArenaChange c, SpatialScene perceived)
+    public static Result<SpatialPlan> Plan(CampaignState state, ArenaChange c, SpatialScene perceived, Guid[]? knownProfiles = null)
     {
         try
         {
@@ -112,7 +112,7 @@ public static class ArenaRules
                 return Result<SpatialPlan>.Success(new(actor, mode, [participant.Profile.Position, destination], cost, CombatMovement.Remaining(state, e), true, false, null, null, risks, hash));
             }
             var result = NavigationService.Plan(perceived, profile, mode, destination, CombatMovement.Remaining(state, e), NavigationService.ActorFactor(e, actor), target, attack, c.AllowPartial,
-                SpatialMovement.Dragged(state, e, actor, perceived));
+                SpatialMovement.Dragged(state, e, actor, perceived, knownProfiles));
             if (result.IsSuccess && (result.Value!.Cost > 0 || target is null) && (CombatValidation.Restricted(participant, ActionRestriction.Body | ActionRestriction.Movement) || CombatMovement.Maximum(state, e, actor) <= 0)) return Result<SpatialPlan>.Fail("combat_action_impossible");
             return result;
         }

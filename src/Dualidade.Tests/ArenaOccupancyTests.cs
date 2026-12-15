@@ -9,6 +9,16 @@ namespace Dualidade.Tests;
 
 public sealed class ArenaOccupancyTests
 {
+    [Fact]
+    public void UnknownDraggedCapabilitiesDoNotChangeControllerPlanWhileMasterCanUseApprovedPassage()
+    {
+        var wall = new SpatialEntity("passage", "Parede", new(3, 6), new(1, 1, 3), Public: true, Source: "fixture");
+        var s = Dragging([wall], true); var change = new ArenaChange(ArenaAction.Move, ActorId: A, Destination: new(5, 5)); var baseline = Plan(s, change, B);
+        s = s with { Arena = s.Arena! with { Instance = s.Arena!.Instance! with { Profiles = s.Arena.Instance.Profiles.Select(p => p.CharacterId == B ? p with { IntangibleObstacleIds = ["passage"] } : p).ToArray() } } };
+        var observer = Plan(s, change, B); Assert.Equal(baseline.Fingerprint, observer.Fingerprint); Assert.Equal(baseline.Path, observer.Path);
+        var master = Plan(s, change, A); Assert.Equal(8, master.Cost); Assert.All(master.Path, p => Assert.Equal(5, p.Y));
+        s = Execute(s, change, A); Assert.Equal(new Position3(5, 5), Position(s, A)); Assert.Equal(new Position3(5, 6), Position(s, B)); Assert.Equal(master.Cost, Encounter(s).Turn!.MovementSpent);
+    }
     private static readonly Guid C = Guid.Parse("00000000-0000-4000-8000-000000000014");
     private static Position3 Position(CampaignState s, Guid id) => CombatValidation.Participant(Encounter(s), id).Profile.Position;
     private static CampaignState Dragging(SpatialEntity[]? entities = null, bool wide = false)

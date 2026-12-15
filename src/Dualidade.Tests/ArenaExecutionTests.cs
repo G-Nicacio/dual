@@ -19,7 +19,7 @@ public sealed class ArenaExecutionTests
         Assert.True(opened.IsSuccess, opened.Error); return opened.Value!;
     }
     public static SpatialPlan Plan(CampaignState s, ArenaChange c, Guid? viewer = null)
-    { var p = ArenaRules.Plan(s, c, ArenaProjection.Scene(s, viewer ?? A)); Assert.True(p.IsSuccess, p.Error); return p.Value!; }
+    { var p = ArenaRules.Plan(s, c, ArenaProjection.Scene(s, viewer ?? A), ArenaProjection.NavigationKnowledge(s, viewer ?? A)); Assert.True(p.IsSuccess, p.Error); return p.Value!; }
     public static CampaignState Execute(CampaignState s, ArenaChange c, Guid? viewer = null)
     {
         var p = Plan(s, c, viewer); var r = SpatialExecution.Apply(s, Guid.NewGuid(), c with { PlanFingerprint = p.Fingerprint }, p, "fixture");

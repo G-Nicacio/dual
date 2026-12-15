@@ -6,6 +6,7 @@ namespace Dualidade.Application;
 
 public static class ArenaProjection
 {
+    public static Guid[] NavigationKnowledge(CampaignState s, Guid actor) => s.Characters.Where(c => AccessPolicy.CanControl(s, actor, c.Id)).Select(c => c.Id).ToArray();
     public static long Revision(CampaignState s, Guid actor) => AccessPolicy.IsGameMaster(s, actor) ? s.Revision : (s.Arena?.Revisions ?? []).FirstOrDefault(r => r.ActorId == actor)?.Revision ?? 0;
     public static SpatialScene Scene(CampaignState s, Guid actor)
     {

@@ -41,7 +41,7 @@ public sealed partial class CampaignService
         if (c.Action == ArenaAction.Cancel)
             return s.Arena?.Instance?.Trajectory?.ActorId == c.ActorId ? Result<ArenaPreview>.Success(new(ArenaProjection.Project(s, actor.Id), null, [], "Cancelar conserva eventos e movimento já executados.")) : Result<ArenaPreview>.Fail("spatial_trajectory_pending");
         if (s.Arena?.Instance is null) return Result<ArenaPreview>.Fail("spatial_map_unavailable");
-        var scene = ArenaProjection.Scene(s, actor.Id); var planned = ArenaRules.Plan(s, c, scene);
+        var scene = ArenaProjection.Scene(s, actor.Id); var planned = ArenaRules.Plan(s, c, scene, ArenaProjection.NavigationKnowledge(s, actor.Id));
         if (!planned.IsSuccess) return Result<ArenaPreview>.Fail(planned.Error!);
         var participant = CombatValidation.Participant(CombatEngine.Find(s, s.Arena.Instance.EncounterId)!, planned.Value!.ActorId);
         var sheet = CombatValidation.Sheet(s, planned.Value.ActorId); CombatCost? actionCost = null; decimal energy = 0;
@@ -68,7 +68,7 @@ public sealed partial class CampaignService
         var scene = ArenaProjection.Scene(s, actor.Id);
         var participant = CombatValidation.Participant(e, character);
         var available = CombatValidation.Living(CombatValidation.Sheet(s, character)) && !CombatValidation.Restricted(participant, ActionRestriction.Body | ActionRestriction.Movement) ? CombatMovement.Remaining(s, e) : 0;
-        return NavigationService.Reachable(scene, profile, mode, available, NavigationService.ActorFactor(e, character), SpatialMovement.Dragged(s, e, character, scene));
+        return NavigationService.Reachable(scene, profile, mode, available, NavigationService.ActorFactor(e, character), SpatialMovement.Dragged(s, e, character, scene, ArenaProjection.NavigationKnowledge(s, actor.Id)));
     }
     private static Result<CampaignState> ApplyArena(CampaignState state, Guid actor, CampaignCommand command)
     {
@@ -80,7 +80,7 @@ public sealed partial class CampaignService
             try { return Result<CampaignState>.Success(SpatialExecution.Cancel(state, command.CommandId, c.ActorId!.Value)); }
             catch (InvalidOperationException) { return Result<CampaignState>.Fail("spatial_trajectory_pending"); }
         }
-        var scene = ArenaProjection.Scene(state, actor); var plan = ArenaRules.Plan(state, c, scene);
+        var scene = ArenaProjection.Scene(state, actor); var plan = ArenaRules.Plan(state, c, scene, ArenaProjection.NavigationKnowledge(state, actor));
         if (!plan.IsSuccess) return Result<CampaignState>.Fail(plan.Error!);
         var profile = state.Arena.Instance.Profiles.Single(p => p.CharacterId == c.ActorId);
         return SpatialExecution.Apply(state, command.CommandId, c, plan.Value!, NavigationService.SceneFingerprint(scene, profile));

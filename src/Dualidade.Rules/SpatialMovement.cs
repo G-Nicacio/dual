@@ -7,7 +7,7 @@ public sealed record DraggedBody(Guid CharacterId, BodyDimensions Body, Position
 public static class SpatialMovement
 {
     public static Position3 Translate(Position3 point, Position3 offset) => new(point.X + offset.X, point.Y + offset.Y, point.Z + offset.Z);
-    public static DraggedBody[] Dragged(CampaignState state, Encounter encounter, Guid actor, SpatialScene scene)
+    public static DraggedBody[] Dragged(CampaignState state, Encounter encounter, Guid actor, SpatialScene scene, Guid[]? knownProfiles = null)
     {
         var origin = scene.Tokens.Single(t => t.CharacterId == actor).Position;
         return encounter.Participants.Where(p => p.Profile.CharacterId != actor && (p.Conditions ?? []).Any(c => c.DefinitionId == "grappled" && c.SourceCharacter == actor))
@@ -16,7 +16,7 @@ public static class SpatialMovement
                 var token = scene.Tokens.Single(t => t.CharacterId == p.Profile.CharacterId);
                 var profile = state.Arena!.Instance!.Profiles.Single(n => n.CharacterId == token.CharacterId);
                 return new DraggedBody(token.CharacterId, token.Body, new(token.Position.X - origin.X, token.Position.Y - origin.Y, token.Position.Z - origin.Z),
-                    (profile.IntangibleObstacleIds ?? []).Where(id => scene.Entities.Any(e => e.Id == id)).ToArray());
+                    (knownProfiles?.Contains(token.CharacterId) == true ? profile.IntangibleObstacleIds ?? [] : []).Where(id => scene.Entities.Any(e => e.Id == id)).ToArray());
             }).ToArray();
     }
     private static NavigationProfile Profile(DraggedBody body) => new(body.CharacterId, body.Body, [], "", body.IntangibleObstacleIds);

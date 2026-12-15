@@ -12,7 +12,7 @@ public static class SpatialExecution
         if (Map(s).Trajectory is { LastLegalPosition: { } safe } trajectory)
         {
             var scene = PerceptionService.Scene(s.State, s.Encounter); var profile = Map(s).Profiles.Single(p => p.CharacterId == actor);
-            var dragged = SpatialMovement.Dragged(s.State, s.Encounter, actor, scene);
+            var dragged = SpatialMovement.Dragged(s.State, s.Encounter, actor, scene, Map(s).Profiles.Select(p => p.CharacterId).ToArray());
             if (!SpatialMovement.Destination(scene, profile, s.Participant(actor).Profile.Position, dragged))
             {
                 SetPosition(s, actor, safe);
@@ -107,7 +107,7 @@ public static class SpatialExecution
             }
             if (CombatValidation.Restricted(p, ActionRestriction.Body | ActionRestriction.Movement)) { Interrupt(s, actor); return; }
             var scene = PerceptionService.Scene(s.State, s.Encounter); var profile = Map(s).Profiles.Single(n => n.CharacterId == actor);
-            var dragged = SpatialMovement.Dragged(s.State, s.Encounter, actor, scene); var movementScene = SpatialMovement.ForActor(scene, profile, dragged);
+            var dragged = SpatialMovement.Dragged(s.State, s.Encounter, actor, scene, Map(s).Profiles.Select(p => p.CharacterId).ToArray()); var movementScene = SpatialMovement.ForActor(scene, profile, dragged);
             var from = p.Profile.Position; var to = trajectory.Path[trajectory.Index];
             if (!SpatialService.ModeValid(scene, profile, from, to, trajectory.Mode) || !SpatialMovement.DraggedSegments(scene, profile, from, to, dragged)) { Interrupt(s, actor); return; }
             var factor = NavigationService.ActorFactor(s.Encounter, actor); var cost = SpatialService.Cost(scene, profile, from, to, trajectory.Mode, factor);
