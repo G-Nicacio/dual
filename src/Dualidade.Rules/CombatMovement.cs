@@ -4,6 +4,8 @@ namespace Dualidade.Rules;
 
 public static class CombatMovement
 {
+    public static decimal Remaining(CampaignState state, Encounter e) => e.Turn is { } turn
+        ? Math.Max(0, checked(Maximum(state, e, turn.CharacterId) * (1 + turn.MovementGrants) - turn.MovementSpent)) : 0;
     public static decimal Maximum(CampaignState state, Encounter encounter, Guid actor)
     {
         var p = CombatValidation.Participant(encounter, actor); var sheet = CombatValidation.Sheet(state, actor);
@@ -36,7 +38,7 @@ public static class CombatMovement
             }
         }
         var cost = Cost(s.Encounter, actor, destination);
-        if (!CombatValidation.Living(s.Sheet(actor)) || Maximum(s.State, s.Encounter, actor) == 0 || cost > s.Encounter.Turn.MovementRemaining)
+        if (!CombatValidation.Living(s.Sheet(actor)) || Maximum(s.State, s.Encounter, actor) == 0 || cost > Remaining(s.State, s.Encounter))
         { s.Encounter = s.Encounter with { Pending = null }; s.Event("movement_cancelled", actor, message: "Estado após reação impede completar o movimento; eventos anteriores preservados."); return; }
         foreach (var dragged in s.Encounter.Participants.Where(other => (other.Conditions ?? []).Any(c => c.DefinitionId == "grappled" && c.SourceCharacter == actor)).ToArray())
         {
@@ -45,7 +47,7 @@ public static class CombatMovement
         }
         s.SetParticipant(actor, old => old with { Profile = old.Profile with { Position = destination } });
         var actorSheet = s.Sheet(actor); s.SetSheet(actor, actorSheet with { Resources = actorSheet.Resources! with { ActedThisRound = true, PassiveWindowRound = null } });
-        s.Encounter = s.Encounter with { Turn = s.Encounter.Turn with { MovementRemaining = s.Encounter.Turn.MovementRemaining - cost, Acted = true }, Pending = null };
+        s.Encounter = s.Encounter with { Turn = s.Encounter.Turn with { MovementSpent = checked(s.Encounter.Turn.MovementSpent + cost), Acted = true }, Pending = null };
         s.Event("movement", actor, message: "Movimento headless confirmado em espaço manualmente aprovado.");
     }
     public static void Respond(CombatSession s, PendingResolution pending, CombatChange c)

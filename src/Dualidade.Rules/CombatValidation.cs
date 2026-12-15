@@ -41,7 +41,7 @@ public static class CombatValidation
                     || !Enum.IsDefined(attack.Attribute) || !Enum.IsDefined(attack.Cost) || !Enum.IsDefined(attack.Type) || attack.ReachMetres < 0 || attack.Dice is null
                     || attack.Dice.Length > 32 || attack.Dice.Any(d => d is null || d.Count is <= 0 or > 1000 || d.Sides <= 0)
                     || (attack.FixedDamage ?? []).Any(d => d is null || d.Amount < 0 || !Enum.IsDefined(d.Type)) || (attack.FixedDamage?.Length ?? 0) > 32
-                    || attack.Dice.Length == 0 && (attack.FixedDamage?.Length ?? 0) == 0
+                    || attack.WeaponId is null && attack.Dice.Length == 0 && (attack.FixedDamage?.Length ?? 0) == 0
                     || (attack.OnHitConditions ?? []).Any(c => !Condition(c))) return Result<CombatProfile[]>.Fail("invalid_combat_attack");
                 if (attack.WeaponId is { } weapon)
                 {

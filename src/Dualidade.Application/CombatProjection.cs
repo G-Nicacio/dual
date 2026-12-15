@@ -53,7 +53,7 @@ public static class CombatProjection
                     gm || Control(p.Profile.CharacterId) ? p.Profile.ReactionCapacity - p.ReactionsUsed : null,
                     gm ? p.Conditions ?? [] : Control(p.Profile.CharacterId) ? (p.Conditions ?? []).Where(c => c.KnownToController).Select(c => c with { Source = "", SourceCharacter = c.SourceCharacter is { } id && Visible(id) ? id : null }).ToArray() : null,
                     gm || Control(p.Profile.CharacterId) ? p.Anatomy ?? [] : null)).ToArray(),
-                e.Turn is { } own && (gm || Control(own.CharacterId)) ? own : null, window, events, profiles,
+                e.Turn is { } own && (gm || Control(own.CharacterId)) ? own with { MovementRemaining = CombatMovement.Remaining(state, e) } : null, window, events, profiles,
                 gm ? e.Recoveries ?? [] : [], gm ? e : null));
         }
         return views.ToArray();

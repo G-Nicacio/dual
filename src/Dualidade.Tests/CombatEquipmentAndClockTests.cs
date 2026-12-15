@@ -7,6 +7,28 @@ namespace Dualidade.Tests;
 
 public sealed class CombatEquipmentAndClockTests
 {
+    [Fact]
+    public void SlowingDuringTurnChangesRemainingMovementAndCannotBeBypassedBySplitMoves()
+    {
+        var s = Setup(pb: Profile(B, x: 50));
+        s = Do(s, new(CombatAction.AddCondition, TargetId: A, Condition: new("slow", "slowed", "fixture", Remaining: 3)));
+        Assert.Equal(4.5m, Encounter(s).Turn!.MovementRemaining);
+        s = Do(s, new(CombatAction.Move, ActorId: A, Destination: new(2))); Assert.Equal(2.5m, Encounter(s).Turn!.MovementRemaining);
+        Assert.Equal("insufficient_movement", CombatEngine.Validate(s, new(CombatAction.Move, ActorId: A, Destination: new(5))).Error);
+        s = Do(s, new(CombatAction.RemoveCondition, TargetId: A, ConditionId: "slow")); Assert.Equal(7, Encounter(s).Turn!.MovementRemaining);
+        s = Do(s, new(CombatAction.Dash, ActorId: A)); Assert.Equal(16, Encounter(s).Turn!.MovementRemaining);
+    }
+    [Fact]
+    public void WeaponProfileResolvesCatalogDiceWithoutDuplicatingInputAndPinsActualMastery()
+    {
+        var s = WithWeapon(Setup()); var sheet = Character(s, B) with { Masteries = [new("swords", 2, 0)] };
+        s = s with { Characters = s.Characters.Select(c => c.Id == B ? c with { Sheet = sheet } : c).ToList() };
+        var profiles = Encounter(s).Participants.Select(p => p.Profile.CharacterId == B ? p.Profile with { Attacks = [Attack() with { WeaponId = "piece", Dice = [], FixedDamage = [], AccuracyBonus = 999, MasteryRank = 5, ReachMetres = 999 }] } : p.Profile).ToArray();
+        var frozen = JsonSerializer.Serialize(s); var result = CombatValidation.Profiles(s, profiles);
+        Assert.True(result.IsSuccess, result.Error); var attack = result.Value!.Single(p => p.CharacterId == B).Attacks.Single();
+        Assert.Equal([new DiceTerm(3, 6)], attack.Dice); Assert.Equal(2, attack.MasteryRank); Assert.Equal(2, attack.ReachMetres); Assert.Equal(0, attack.AccuracyBonus);
+        Assert.Empty(attack.FixedDamage!); Assert.Equal("fixture", attack.Source); Assert.Equal(frozen, JsonSerializer.Serialize(s));
+    }
     private static CampaignState WithWeapon(CampaignState s)
     {
         var model = new ItemModel("sword", "test-1", "Espada sintética", ItemKind.Weapon, "fixture", true, WeightKg: 30, MaximumIntegrity: 100,

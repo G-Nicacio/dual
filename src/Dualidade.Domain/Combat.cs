@@ -41,7 +41,8 @@ public sealed record CombatProfile(Guid CharacterId, Position3 Position, string 
     int? StanceNormalTurns = null, bool StanceTickOnExtraTurn = false, decimal? ThrowRangeMetres = null, string? Team = null,
     ManeuverApproval[]? ManeuverApprovals = null, decimal? ApprovedLoadMultiplier = null);
 public sealed record TurnState(Guid CharacterId, bool MainAvailable = true, bool BonusAvailable = true, decimal MovementRemaining = 0,
-    bool Stance = false, bool Disengaging = false, bool Acted = false, bool Extra = false, bool FreeInteractionAvailable = true);
+    bool Stance = false, bool Disengaging = false, bool Acted = false, bool Extra = false, bool FreeInteractionAvailable = true,
+    decimal MovementSpent = 0, int MovementGrants = 0);
 public sealed record Participant(CombatProfile Profile, decimal Initiative = 0, int ReactionsUsed = 0,
     ConditionInstance[]? Conditions = null, AnatomyRegion[]? Anatomy = null, int DeathSuccesses = 0,
     int CrimsonRounds = 0, Guid? HelpedBy = null, Guid? FeintedBy = null);

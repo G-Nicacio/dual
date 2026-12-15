@@ -45,8 +45,8 @@ public static class CombatManeuvers
         var defenseAttr = maneuver == ManeuverKind.Feint ? AttributeKind.Intelligence : defense == DefenseChoice.Speed ? AttributeKind.Speed : defense == DefenseChoice.Precision ? AttributeKind.Precision : AttributeKind.Strength;
         var defenseSkill = maneuver == ManeuverKind.Feint ? "insight" : defense == DefenseChoice.Speed ? "acrobatics" : defense == DefenseChoice.Precision ? "sleight-of-hand" : "athletics";
         var attackNatural = s.Dice.Draw(20); var targetNatural = s.Dice.Draw(20);
-        var attack = attackNatural + CombatMath.Mod(actorSheet, attr) + CombatMath.Skill(actorSheet, skill);
-        var opposed = targetNatural + CombatMath.Mod(targetSheet, defenseAttr) + CombatMath.Skill(targetSheet, defenseSkill);
+        var attack = attackNatural + CombatMath.Mod(actorSheet, attr) + CombatMath.Skill(actorSheet, skill) + (attr <= AttributeKind.Precision ? (s.Participant(plan.ActorId).Conditions ?? []).Sum(c => c.PhysicalPenalty) : 0);
+        var opposed = targetNatural + CombatMath.Mod(targetSheet, defenseAttr) + CombatMath.Skill(targetSheet, defenseSkill) + (defenseAttr <= AttributeKind.Precision ? (s.Participant(plan.TargetId.Value).Conditions ?? []).Sum(c => c.PhysicalPenalty) : 0);
         s.Spend(CombatCost.Main); var success = attack > opposed;
         if (success)
         {
