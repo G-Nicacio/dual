@@ -12,7 +12,7 @@ Cada ação tem prévia sem mutação/rolagem e confirmação revalidada. Ataque
 
 HP único, parcelas de dano, condições, anatomia, integridade e XP usam as regras existentes. Cura exige seleção explícita das parcelas pelo mestre (P06). A duração da Postura e compatibilidade de manobras exigem aprovação explícita; não foram inventadas decisões pendentes. Encerramento com XP não recarrega HP ou saldo.
 
-Consulte o [guia de preparação e contratos](docs/combat-guide.md), [ADR 0007](docs/decisions/0007-headless-combat.md) e [relatório de aceite](docs/progress.md). Aceite local: **115 testes .NET + 22 Chromium**, todos aprovados; sem Docker/CI remoto verificados. Pare aqui para QA antes de qualquer fase 06.
+Consulte o [guia de preparação e contratos](docs/combat-guide.md), [ADR 0007](docs/decisions/0007-headless-combat.md) e [relatório de aceite](docs/progress.md). Aceite local: **125 testes .NET + 22 Chromium**, incluindo a correção de disponibilidade do escudo, todos aprovados; sem Docker/CI remoto verificados. Pare aqui para QA antes de qualquer fase 06.
 
 ## Usar a fase 04
 

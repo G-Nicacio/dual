@@ -26,6 +26,8 @@ As políticas genéricas aceitam redução, filtro por tipo/dano direto e limiar
 
 Combate consulta `EffectiveIntegrity` da fase 04, incluindo escrita temporária e destruição persistente. Pilhas de equipamento continuam recusadas. Desarmar larga a cópia; cópia no chão não pesa na carga nem permite atacar, e arma na mochila precisa de interação. Consumo usa unidades; munição é debitada uma vez. Carga conhecida reduz/bloqueia movimento pelos limites existentes. Peso incompleto não é inventado: o perfil exige `approvedLoadMultiplier` explícito para permitir movimento com carga não calculável.
 
+Correção após QA: `ShieldAvailable` é a verificação comum da CA, capacidade de meio bloqueio de Mestre e desgaste por bloqueio. A habilidade do perfil exige escudo disponível e com integridade vigente positiva. Largar/quebrar a peça remove a opção, inclusive durante uma janela pendente; a confirmação revalida antes de rolar. Bloqueio convencional sem escudo conserva sua regra e não desgasta uma peça indisponível.
+
 ## Anatomia, saúde e pendências
 
 Lesão usa dano líquido antes do clamp de HP. Proteção anatômica faz uma tentativa, não gasta reação e redireciona lesão sem reduzir HP. Anatomia e compatibilidade vêm do mestre. Cada par manobra/alvo exige `maneuverApprovals` com fonte, evitando presumir anatomia/tamanho. Escapar pode usar FOR/Atletismo ou VEL/Acrobacia contra o agarrador; empate favorece defensor. Deslocar agarrado custa o dobro e transporta o alvo, sem oportunidade por deslocamento forçado; agarrar ocupa a mão pertinente para armas de duas mãos.

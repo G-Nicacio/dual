@@ -1,5 +1,40 @@
 # Progresso
 
+## Correção da fase 05 — disponibilidade do escudo
+
+15/12/2026. Correção solicitada no QA do diretor. **Bloqueio Mestre e desgaste do escudo corrigidos. Aceite local: 125 .NET + 22 Chromium, zero falhas/pulados; aguardando novo QA. Fase 06 continua sem autorização. Sem push/deploy.**
+
+- `CombatValidation.ShieldAvailable` reúne a verificação já usada pelo equipamento: referência explícita ao escudo, dono correto, cópia individual, modelo verificado, posição disponível e integridade vigente positiva.
+- CA, habilitação do meio bloqueio de Mestre e desgaste pelo bloqueio agora consultam essa mesma verificação. A habilidade registrada no perfil continua necessária e exige também um escudo disponível. A projeção retira a opção indisponível; prévia e confirmação a recusam pelo mesmo validador.
+- Perder ou quebrar o escudo depois de planejar o ataque invalida a resposta de Mestre, conservando a janela e o snapshot, sem rolagem/cobrança. Bloqueio convencional continua disponível conforme suas regras, usando a CA sem bônus de escudo; escudo largado/quebrado não recebe desgaste desse bloqueio.
+- Integridade vigente da fase 04 preservada: base zero com escrita positiva habilita o escudo enquanto a escrita vale, e o desgaste reduz o valor vigente. Fórmulas de dano, anulação genérica e pendências mantidas.
+
+Arquivos: `src/Dualidade.Rules/CombatValidation.cs`, `CombatAttackResolution.cs`, `src/Dualidade.Tests/CombatShieldTests.cs`, README, este relatório e esclarecimento no ADR 0007. Sem migração ou dependência nova. Commit da correção: `89fd5ad` — **Corrige Bloqueio Mestre e desgaste com escudo indisponível**.
+
+### Regressão e execução
+
+Os dez casos novos foram executados antes da correção: **6 falharam e 4 passaram**, reproduzindo a habilidade liberada sem escudo utilizável e o desgaste da peça no chão. Após a correção: **10 passed, 0 failed, 0 skipped**.
+
+| Estado/fluxo | Resultado coberto |
+|---|---|
+| Equipado e íntegro | Mestre disponível, dano 40 → 20, integridade 100 → 99 |
+| Largado no chão | Mestre ausente da projeção e recusado no motor; bloqueio convencional conserva integridade 100 |
+| Quebrado | Mestre ausente da projeção e recusado no motor; integridade permanece 0 |
+| Sem escudo referenciado | Habilidade sozinha não habilita Mestre |
+| Base 0, escrita vigente 40 | Mestre disponível; desgaste altera vigente para 39 |
+| Largado/quebrado durante a janela | Revalidação recusa Mestre e mantém HP, RNG, ações, reação, janela e integridade |
+
+Comando focado: `.tools/dotnet/dotnet.exe test src/Dualidade.Tests --no-restore --filter FullyQualifiedName~CombatShieldTests`. Aceite completo executado com **exit 0**: `./scripts/verify.ps1 -RequireDatabase -EndToEnd`, PostgreSQL portátil local e base descartável UTF-8 `dualidade_phase05_acceptance`, somente fixtures sintéticas.
+
+| Verificação da correção | Resultado |
+|---|---|
+| Restore/build/formatação C# | Exit 0, 0 warnings / 0 errors |
+| .NET com integração PostgreSQL | **125 passed, 0 failed, 0 skipped** |
+| Migração/seed/ESLint/TypeScript/Vite | Exit 0 |
+| Chromium completo | **22 passed, 0 failed, 0 skipped** |
+
+Log local ignorado: `.tools/phase05-shield-verify.log`. Docker/CI remoto permanecem não verificados. A autorização da fase 06 depende de novo aceite do diretor; esta correção para no QA.
+
 ## Fase 05 — concluída localmente, aguardando QA
 
 15/12/2026 (America/Sao_Paulo). Fases 00–04 aprovadas pelo diretor; somente a 05 autorizada. **Duelo headless, API e interface implementados. Aceite local: 115 .NET + 22 Chromium, zero falhas/pulados. Parado para QA. Fase 06 não iniciada; sem push/deploy.** As seções antigas abaixo preservam o histórico anterior de autorização.
