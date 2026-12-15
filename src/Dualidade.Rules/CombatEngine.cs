@@ -173,7 +173,9 @@ public sealed class CombatSession
             case CombatAction.Start: CombatTurns.Start(this); break;
             case CombatAction.ContinueRound: CombatTurns.ContinueRound(this); break;
             case CombatAction.Attack:
-                var plan = new ActionPlan(CommandId.ToString("N"), actor, c.TargetId, c.AttackId, RegionId: c.RegionId);
+                var declared = Participant(actor).Profile.Attacks.Single(a => a.Id == c.AttackId);
+                var plan = new ActionPlan(CommandId.ToString("N"), actor, c.TargetId, c.AttackId, RegionId: c.RegionId,
+                    PaymentApproval: CombatValidation.PaymentFingerprint(Sheet(actor), declared, Participant(actor).CrimsonRounds > 0));
                 var target = Participant(c.TargetId!.Value);
                 if (CombatAttackResolution.CanReact(this, target)) Encounter = Encounter with { Pending = new(plan, c.TargetId.Value, "attack") };
                 else CombatAttackResolution.Resolve(this, plan, DefenseChoice.None, c.AuthorizeFirstEcho);

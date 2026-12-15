@@ -96,7 +96,7 @@ export function Portal() {
         if (creation.current?.name !== name) creation.current = { name, id: crypto.randomUUID() };
         void api<{ id: string }>('/api/campaigns', { commandId: creation.current.id, name }).then(async result => { creation.current = null; await list(); select(result.id); }).catch(e => setError(message(e))).finally(() => setBusy(false));
       }}><label>Nome da campanha<input name="name" required maxLength={100} /></label><button disabled={busy}>Criar</button></form></details>
-      <button onClick={() => setDiagnostic(true)}>Diagnóstico local</button><p className="phase">Fase 05 · Mesa e combate</p></aside>
+      <button onClick={() => setDiagnostic(true)}>Diagnóstico local</button><p className="phase">Fase 06 · Arena tática</p></aside>
       <main id="main" tabIndex={-1}>
         {join && <section className="panel"><h2>Você recebeu um convite</h2><p>Aceite com a conta para a qual ele foi emitido.</p><button disabled={busy} className="primary" onClick={() => {
           void command({ action: 10, inviteCode: join[2] }, 0, join[1]).then(async ok => { if (ok) { location.hash = ''; await list(); select(join[1]); } });

@@ -2,6 +2,22 @@ export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 const errors: Record<string, string> = {
+  combat_cost_changed: 'O custo mudou depois da aprovação. O mestre precisa cancelar a resolução pendente para o ator revisar e confirmar o novo custo.',
+  use_arena_planner: 'Este encontro tem arena. Planeje e confirme movimento ou ataque na seção Arena.',
+  invalid_arena_command: 'Confira a ação e os campos da arena.',
+  invalid_spatial_map: 'Confira mapa, revisão, volumes, resolução e participantes.',
+  invalid_navigation_profile: 'Confira dimensões, modos e capacidades aprovados de cada participante.',
+  invalid_spatial_entity: 'Confira dimensões, fonte, cobertura, terreno e efeitos deste elemento.',
+  invalid_spatial_actor: 'Participante indisponível nesta arena.',
+  spatial_map_unavailable: 'Abra uma arena para o encontro antes de planejar.',
+  spatial_trajectory_pending: 'Há um trajeto ou reação pendente. Resolva a reação e revise a continuação ou o cancelamento.',
+  spatial_invalid_plan: 'Confira modo, destino e capacidade de movimento.',
+  spatial_no_route: 'Não encontramos uma rota válida no mapa percebido. Confira volumes, altura e destino.',
+  spatial_search_limit: 'A busca atingiu o orçamento técnico. O mestre pode ajustar resolução, limites ou tamanho do mapa.',
+  spatial_invalid_placement: 'O volume não cabe nesse destino ou ocupa outro volume bloqueante.',
+  spatial_plan_changed: 'A prévia mudou. Revise e confirme o trajeto atual.',
+  spatial_action_unavailable: 'O estado atual da cena impede esta ação. Reveja o plano.',
+  spatial_teleport_unavailable: 'O teleporte exige capacidade, custos e destino explicitamente aprovados.',
   use_combat_command: 'Durante o encontro, use as ações do painel Combate para respeitar os custos do turno.',
   combat_rest_unavailable: 'Encerre o encontro antes de iniciar um descanso de seus participantes.',
   combat_counter_definition_required: 'O perfil precisa definir um contra-ataque aprovado para habilitar o Aparo.',

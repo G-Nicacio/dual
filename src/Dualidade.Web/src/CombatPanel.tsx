@@ -75,9 +75,9 @@ function EncounterPanel({ mesa, e, busy, command }: { mesa: Mesa; e: CombatView;
         <label>Rolagens físicas (JSON)<textarea placeholder={'[{"sides":20,"value":15}]'} value={physical} onChange={ev => setPhysical(ev.target.value)} /></label><label className="checkbox"><input type="checkbox" checked={firstEcho} onChange={ev => setFirstEcho(ev.target.checked)} />Autorizar primeiro Eco narrativo se elegível</label></details></fieldset>}
     {!e.started && mesa.isGameMaster && action('Revisar iniciativa', 1)}
     {e.reaction && !e.ended && <fieldset><legend>Reação pendente de {name(e.reaction.reactorId)}</legend><p>Escolha antes da resolução. A prévia não revela a rolagem futura.</p>
-      <form onSubmit={ev => { const d = data(ev); void review({ action: 3, actorId: e.reaction!.reactorId, defense: Number(d.get('defense')), ...(e.reaction!.kind === 'movement' ? { attackId: text(d, 'attackId') } : {}) }); }}>
+      <form onSubmit={ev => { const d = data(ev); void review({ action: 3, actorId: e.reaction!.reactorId, defense: Number(d.get('defense')), ...(e.reaction!.kind.includes('movement') ? { attackId: text(d, 'attackId') } : {}) }); }}>
         <label>Defesa<select name="defense">{e.reaction.choices.map(c => <option key={c} value={c}>{defenseNames[c]}</option>)}</select></label>
-        {e.reaction.kind === 'movement' && <label>Ataque de oportunidade<select name="attackId">{reactor?.attacks.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
+        {e.reaction.kind.includes('movement') && <label>Ataque de oportunidade<select name="attackId">{reactor?.attacks.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
         <button disabled={disabled}>Revisar reação</button></form></fieldset>}
     {ownTurn && !e.reaction && !e.ended && <fieldset><legend>Ações de {name(ownTurn.characterId)}</legend><p>Principal: {ownTurn.mainAvailable ? 'disponível' : 'usada'} · Bônus: {ownTurn.bonusAvailable ? 'disponível' : 'usado'} · Movimento: {ownTurn.movementRemaining} m</p>
       <form onSubmit={ev => { const d = data(ev); void review({ action: 2, actorId: ownTurn.characterId, targetId: text(d, 'target'), attackId: text(d, 'attack'), ...(text(d, 'region') ? { regionId: text(d, 'region') } : {}) }); }}>

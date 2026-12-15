@@ -6,6 +6,21 @@ namespace Dualidade.Application;
 
 public static class CombatProjection
 {
+    public static string ControlledStateFingerprint(CampaignState state, Guid actor, string? encounterId)
+    {
+        var e = CombatEngine.Find(state, encounterId); if (e is null) return "[]";
+        var owned = state.Characters.Where(c => c.Sheet is not null && e.Participants.Any(p => p.Profile.CharacterId == c.Id) && AccessPolicy.CanControl(state, actor, c.Id)).OrderBy(c => c.Id).Select(c =>
+        {
+            var sheet = c.Sheet!; var derived = sheet.Resources is null ? null : EnergyRules.Derive(sheet).Value;
+            var costs = (sheet.Resources?.Policies ?? []).Where(p => p.KnownToController).Select(p =>
+            {
+                decimal? cost; try { cost = derived is null ? null : EnergyRules.Cost(p, derived, sheet.Resources!.Overload); } catch (OverflowException) { cost = null; }
+                return new { p.Id, Cost = cost };
+            }).ToArray();
+            return new { c.Id, Sheet = SheetRules.Project(sheet, false, state.Timeline?.Seconds ?? 0), Costs = costs, Inventory = AssetProjection.CharacterFingerprint(state, c.Id) };
+        }).ToArray();
+        return JsonSerializer.Serialize(owned);
+    }
     public static long Revision(CampaignState state, Guid actor, string? id) => AccessPolicy.IsGameMaster(state, actor) ? state.Revision
         : (CombatEngine.Find(state, id)?.Revisions ?? []).FirstOrDefault(r => r.ActorId == actor)?.Revision ?? 0;
     public static CombatView[] Project(CampaignState state, Guid actor)
@@ -70,7 +85,8 @@ public static class CombatProjection
                     var oldView = Project(before, member.UserId).FirstOrDefault(v => v.Id == e.Id);
                     var newView = Project(after, member.UserId).FirstOrDefault(v => v.Id == e.Id);
                     var prior = (e.Revisions ?? []).FirstOrDefault(r => r.ActorId == member.UserId)?.Revision ?? 0;
-                    var changed = JsonSerializer.Serialize(oldView is null ? null : oldView with { Revision = 0 }) != JsonSerializer.Serialize(newView is null ? null : newView with { Revision = 0 });
+                    var changed = JsonSerializer.Serialize(oldView is null ? null : oldView with { Revision = 0 }) != JsonSerializer.Serialize(newView is null ? null : newView with { Revision = 0 })
+                        || ControlledStateFingerprint(before, member.UserId, e.Id) != ControlledStateFingerprint(after, member.UserId, e.Id);
                     revisions.Add(new(member.UserId, checked(prior + (changed ? 1 : 0))));
                 }
                 return e with { Revisions = revisions.ToArray() };

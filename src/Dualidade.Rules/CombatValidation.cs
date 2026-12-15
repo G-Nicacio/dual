@@ -4,6 +4,14 @@ namespace Dualidade.Rules;
 
 public static class CombatValidation
 {
+    public static string PaymentFingerprint(SheetState sheet, CombatAttack attack, bool crimson)
+    {
+        var paid = Payment(sheet, attack.EnergyPolicyIds, crimson); if (!paid.IsSuccess) return "unavailable";
+        var derived = EnergyRules.Derive(sheet).Value!;
+        var ambient = (attack.EnergyPolicyIds ?? []).Select(id => sheet.Resources!.Policies!.Single(p => p.Id == id)).Where(p => p.Origin == EnergyOrigin.Ambient)
+            .Sum(p => EnergyRules.Cost(p, derived, sheet.Resources!.Overload));
+        return System.Text.Json.JsonSerializer.Serialize(new { attack.Cost, Own = sheet.CurrentEnergy - paid.Value!.CurrentEnergy, Ambient = ambient });
+    }
     public static SheetState Sheet(CampaignState state, Guid character) => state.Characters.Single(c => c.Id == character).Sheet!;
     public static Participant Participant(Encounter encounter, Guid character) => encounter.Participants.Single(p => p.Profile.CharacterId == character);
     public static bool Living(SheetState sheet) => sheet.Resources?.Health?.Life == LifeState.Alive && sheet.CurrentHp > 0;
@@ -121,6 +129,9 @@ public static class CombatValidation
         if (!ignoreRange && !ArenaRules.Attached(state, encounter) && CombatMath.Distance(actor.Profile.Position, plan.OpportunityPosition ?? target.Profile.Position) > attack.ReachMetres) return Result<bool>.Fail("combat_target_out_of_range");
         if (plan.RegionId is { } region && !(target.Anatomy ?? []).Any(r => r.Id == region)) return Result<bool>.Fail("invalid_anatomy_region");
         if (!ignoreRange && ArenaRules.Attached(state, encounter)) { var spatial = SpatialCombat.Attack(state, encounter, plan, attack); if (!spatial.IsSuccess) return spatial; }
-        var payment = Payment(sheet, attack.EnergyPolicyIds, actor.CrimsonRounds > 0); return payment.IsSuccess ? Result<bool>.Success(true) : Result<bool>.Fail(payment.Error!);
+        var payment = Payment(sheet, attack.EnergyPolicyIds, actor.CrimsonRounds > 0);
+        if (!payment.IsSuccess) return Result<bool>.Fail(payment.Error!);
+        if (plan.PaymentApproval is not null && plan.PaymentApproval != PaymentFingerprint(sheet, attack, actor.CrimsonRounds > 0)) return Result<bool>.Fail("combat_cost_changed");
+        return Result<bool>.Success(true);
     }
 }

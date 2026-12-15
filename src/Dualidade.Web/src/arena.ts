@@ -1,0 +1,12 @@
+export type Point = { x: number; y: number; z: number };
+export type Body = { width: number; depth: number; height: number };
+export type SpatialEntity = { id: string; name: string; position: Point; body: Body; blocksMovement: boolean; blocksVision: boolean; blocksEffect: boolean; terrainMultiplier: number; coverBonus: number; integrity: number | null; active: boolean; public: boolean; source: string; trigger?: { known: boolean } | null };
+export type NavigationProfile = { characterId: string; body: Body; modes: number[]; teleportRange: number | null; teleportCost: number | null };
+export type MapDefinition = { id: string; version: string; name: string; source: string; bounds: { minimum: Point; maximum: Point }; settings: { resolution: number; tolerance: number; maximumNodes: number }; entities: SpatialEntity[] };
+export type Arena = { revision: number; encounterId: string | null; mapId: string | null; mapVersion: string | null; name: string; bounds: { minimum: Point; maximum: Point } | null;
+  settings: { resolution: number; tolerance: number; maximumNodes: number } | null; entities: SpatialEntity[];
+  tokens: { characterId: string; position: Point; body: Body; hp: number | null; hpMaximum: number | null }[]; profiles: NavigationProfile[];
+  trajectory: { actorId: string; remainingPath: Point[]; needsConfirmation: boolean } | null; definitions: MapDefinition[] | null };
+export type SpatialPlan = { actorId: string; mode: number; path: Point[]; cost: number; available: number; canComplete: boolean; partial: boolean; targetId: string | null; attackId: string | null; knownRisks: string[]; fingerprint: string };
+export type ArenaPreview = { view: Arena | null; plan: SpatialPlan | null; reachable: Point[]; summary: string; energyCost: number; actionCost: number | null };
+export const modeNames = ['Caminhar', 'Voar', 'Escalar', 'Nadar'];

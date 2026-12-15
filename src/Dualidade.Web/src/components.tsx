@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 
 const help = {
+  arena: 'O servidor calcula a rota no mapa percebido. Revise antes de confirmar. Paredes, volumes, terreno e altura afetam o caminho; a arte não define colisão. Reações e efeitos pausam o trajeto para nova revisão. As coordenadas também podem ser informadas pelo teclado.',
   combat: 'Revise os custos antes de confirmar. O servidor revalida a ação e só resolve o ataque após a escolha da reação. Janelas pendentes sobrevivem à reconexão; dados físicos exigem autorização do mestre.',
   diagnostic: 'Esta sala usa dados fictícios e não altera personagens ou campanhas reais. O servidor faz a rolagem somente após a confirmação.',
 };

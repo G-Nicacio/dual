@@ -53,7 +53,8 @@ public static class ArenaProjection
         var revisions = after.Members.Where(m => m.Role == CampaignRole.Player).Select(m =>
         {
             var old = Project(before, m.UserId); var next = Project(after, m.UserId);
-            var changed = JsonSerializer.Serialize(old is null ? null : old with { Revision = 0 }) != JsonSerializer.Serialize(next is null ? null : next with { Revision = 0 });
+            var changed = JsonSerializer.Serialize(old is null ? null : old with { Revision = 0 }) != JsonSerializer.Serialize(next is null ? null : next with { Revision = 0 })
+                || CombatProjection.ControlledStateFingerprint(before, m.UserId, arena.Instance?.EncounterId) != CombatProjection.ControlledStateFingerprint(after, m.UserId, arena.Instance?.EncounterId);
             var prior = (arena.Revisions ?? []).FirstOrDefault(r => r.ActorId == m.UserId)?.Revision ?? 0;
             return new ArenaRevision(m.UserId, checked(prior + (changed ? 1 : 0)));
         }).ToArray();

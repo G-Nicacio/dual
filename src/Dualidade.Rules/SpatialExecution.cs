@@ -89,7 +89,9 @@ public static class SpatialExecution
                 Trajectory(s, null);
                 if (trajectory.TargetId is { } target && trajectory.AttackId is { } attack)
                 {
-                    var action = new ActionPlan(s.CommandId.ToString("N") + ":attack", actor, target, attack);
+                    var declared = p.Profile.Attacks.Single(a => a.Id == attack);
+                    var action = new ActionPlan(s.CommandId.ToString("N") + ":attack", actor, target, attack,
+                        PaymentApproval: CombatValidation.PaymentFingerprint(s.Sheet(actor), declared, p.CrimsonRounds > 0));
                     if (!CombatValidation.Attack(s.State, s.Encounter, action).IsSuccess) { Interrupt(s, actor); return; }
                     s.Event("attack_planned", actor, target);
                     if (CombatAttackResolution.CanReact(s, s.Participant(target))) s.Encounter = s.Encounter with { Pending = new(action, target, "attack") };

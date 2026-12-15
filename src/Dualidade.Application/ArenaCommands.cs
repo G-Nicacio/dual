@@ -66,7 +66,9 @@ public sealed partial class CampaignService
         if (map is null || e is null || e.Turn?.CharacterId != character || !Enum.IsDefined(mode)) return Result<Position3[]>.Fail("spatial_map_unavailable");
         var profile = map.Profiles.Single(p => p.CharacterId == character); if (!profile.Modes.Contains(mode)) return Result<Position3[]>.Fail("spatial_invalid_plan");
         var scene = ArenaProjection.Scene(s, actor.Id);
-        return NavigationService.Reachable(scene, profile, mode, CombatMovement.Remaining(s, e), NavigationService.ActorFactor(e, character));
+        var participant = CombatValidation.Participant(e, character);
+        var available = CombatValidation.Living(CombatValidation.Sheet(s, character)) && !CombatValidation.Restricted(participant, ActionRestriction.Body | ActionRestriction.Movement) ? CombatMovement.Remaining(s, e) : 0;
+        return NavigationService.Reachable(scene, profile, mode, available, NavigationService.ActorFactor(e, character));
     }
     private static Result<CampaignState> ApplyArena(CampaignState state, Guid actor, CampaignCommand command)
     {
