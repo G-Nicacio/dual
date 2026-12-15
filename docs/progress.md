@@ -1,5 +1,98 @@
 # Progresso
 
+## Fase 04 — catálogos, inventário, técnicas, Relíquias e propriedades
+
+15/12/2026 (America/Sao_Paulo). Fase 03 aceita por Dot e ratificada pelo diretor. Autorização explícita para **somente fase 04**, com commits periódicos em português. **Implementação e verificação local concluídas; aguardando QA. Fase 05 não iniciada. Sem push/deploy.** As seções anteriores abaixo preservam os registros históricos de entrega.
+
+### Entrega e decisões
+
+- `AssetState` opcional por campanha, catálogos tipados/versionados com prévia de importação, modelos versus cópias de itens, almas/titularidades, técnicas, Relíquias/vínculos, propriedades pertinentes, janelas de revisão, instâncias e histórico. Migração 005 não cria cânone nem preenche recursos.
+- Inventário com cópias independentes, unidades/munição/posição/slot, integridade/histórico próprios, destruição sem reparo a zero e consumo confirmado/idempotente. Raridade aumenta acerto/integridade de referência, sem alterar dados. Jogador recebe faixa qualitativa, nunca integridade exata. Pesos/preços ausentes não são inventados; carga deriva de FOR efetiva e rejeita overflow sem mutação.
+- Técnica única por relação técnica→alma, regra convencional de uma por alma e exceção autorizada. Relíquia usa a mesma titularidade da alma original; vínculo concede acesso sem copiar técnica ou criar segunda barra energética. Troca de portador conserva identidade e histórico dos vínculos.
+- Retomada transfere o mesmo ID de técnica comum elegível, registra alma anterior/nova, remove acesso derivado e encerra instâncias dependentes. Técnica de Relíquia é recusada. Independentes permanecem só quando a revisão fixada autoriza, sem devolver acesso à técnica ao antigo titular. Nível/XP/saldo não são reiniciados.
+- Consentimento/Liberação explícitos; P11 bloqueia retirada silenciosa enquanto há Liberação/manifestação dependente ativa, até resolução do mestre. Direito de Conquista é registro separado da Retomada, com exceção e referência autorizadas; não antecipa CA/combate.
+- Propriedades tipadas por entidade, referência única a atributos/peso/integridade ou valor independente. Apagar preserva fonte, investimento e modificadores; `Available=false` omite a contribuição/MOD sem log(0). Dimensão4→3 ao apagar; escrever3→2 válido; peso→“morto” falha atomicamente. Expiração ficcional reaproveita as fronteiras cronológicas da fase03. IDs/permissões/dono/“vivo” não são campos manipuláveis.
+- Definições de manifestação com origem/acesso/requisitos/conhecimento/elegibilidade/maestria separados, ativação/recitação/interrupção/falha, custos/manutenção/recursos, alvo/alcance/área/linhas, resolução/CD/defesas, efeitos ordenados por resultado, duração/ticks/término/acúmulo e apresentação. Herança/overrides explícitos, sem scripts; ciclos, payloads inválidos e exposição de pai reservado recusados.
+- Janela fixa revisão para instâncias ativas e próximos usos. Registro manual guarda custos efetivamente pagos pelo motor da fase03, alvos/contexto, revisão, dependências e fonte. Mestre escolhe resultado arbitrado; somente seu ramo e etapas comuns podem ser aplicados, em ordem e sem reaplicação. Consequências suportadas usam dano/cura/energia/anatomia/propriedade/integridade existentes; demais operações ficam como reconhecimento manual explícito.
+- `CampaignAction.Assets` e `/asset-preview` usam autorização/revisão/CSRF, idempotência, evento `assets-1`, snapshot e outbox transacionais. Controlador só move/consome suas próprias cópias. Projeção única de HTTP/exportação/hub filtra lore, almas originais, titularidades, histórico reservado e dados mecânicos de outros personagens. Prévia aberta desaparece ao revogar controle.
+- Painéis PT-BR de Inventário/Catálogos/Técnicas e Relíquias/Propriedades/Manifestações, prévia/confirmacão, teclado, erros, ajuda e layout móvel. Modelos de importação e instruções não canônicas em [formato do catálogo](catalog-format.md).
+
+Decisões e limites detalhados: [ADR 0005](decisions/0005-assets-properties.md).
+
+### Execução real e resultados
+
+Aceite: `./scripts/verify.ps1 -RequireDatabase -EndToEnd`, com variáveis de banco/seed sintéticas. Base **PostgreSQL 18.7 UTF-8 inicialmente nova e vazia**, `dualidade_phase04_acceptance`: migrações001–005/seed executados; aceite completo repetido após ajustes finais, **exit0**. Integração anterior também executada na base descartável de regressão. `./scripts/dev.ps1 migrate` aplicou005 à base local de desenvolvimento anterior, **exit0**, preservando snapshots e saldos.
+
+| Check | Resultado observado |
+|---|---|
+| Restore/build .NET | `Build succeeded`, 0 warnings / 0 errors |
+| Formatação C# | `dotnet format --verify-no-changes --no-restore`, exit0 |
+| Testes .NET | **69 passed, 0 failed, 0 skipped** |
+| Migração/seed | 001–005 em base inicialmente vazia e atualização incremental, exit0 |
+| `npm ci` / ESLint / TypeScript / Vite | Exit0, nenhuma dependência de aplicação nova |
+| Playwright Chromium | **17 passed, 0 failed, 0 skipped**, incluindo regressões00–03 |
+| Consumo concorrente | 10 confirmações idênticas, uma baixa de unidade e uma revisão |
+| Rollback de outbox | Falha injetada não altera quantidade, integridade, ficha, revisão ou histórico |
+| Autorização antes de recibo | Replay antes válido retorna404 após revogar controle; patrimônio deixa projeção/reconexão |
+| Integridade reservada | Desgaste100→95 dentro da faixa “intacto” não muda a projeção/revisão do jogador |
+| Evento SQL | Consumo registrado como `assets-1`, uma confirmação persistida |
+| Navegador/API/hub | Consumo, duplicação/reabertura, propriedades, etapa de dano fixada e perda de técnica após Retomada passaram |
+| Teclado/móvel | Prévia/confirmacão/restauração por teclado; captura390px inspecionada e sem overflow horizontal |
+| Assets/Git | Nenhum marcador reservado das fixtures no bundle; `git diff --check` sem erro |
+
+**86 testes passaram** no aceite final. Log local ignorado pelo Git: `.tools/phase04-verify.log`; captura: `.tools/phase04-properties-mobile.png`. A suíte de falha SQL continua serializada na coleção PostgreSQL, mantendo concorrência de comandos testada explicitamente.
+
+Falhas encontradas/corrigidas durante o trabalho: nulabilidade das fixtures; seletor de teste de combobox ajustado ao nome acessível; limite real de login atingido pelo crescimento da suíte (HTTP429). O helper agora aguarda a janela real, com prazo limitado, **sem afrouxar o limitador da aplicação**; por isso um teste leva cerca de59s e o Chromium completo cerca de1,3min. Revisão também cobriu UUID em maiúsculas, overflow de carga, integridade durante escrita temporária e seleção exclusiva dos ramos de sucesso/falha. Rodada final passou. Warnings Node `NO_COLOR/FORCE_COLOR` não afetaram execução.
+
+### Rastreabilidade P001–P008
+
+| Critério | Evidência executada |
+|---|---|
+| P001 | `AssetTests.P001_*` e `assets.spec.ts`: duas cópias, uma destruída, outra/modelo intactos; reparo de destruída recusado |
+| P002 | `P002_P005_*`: FOR indisponível, MOD0/contribuição omitida, fonte preservada e restauração com modificador posterior |
+| P003 | `P003_P004_*`: dimensão4→3 e escrita2; Apagar+Escrever em um comando |
+| P004 | Peso→texto“morto” recusado, serialização do estado original inalterada |
+| P005 | Binding único de FOR/peso, proibição de valor paralelo, alteração refletida na ficha; integridade vinculada acompanha desgaste/restauração |
+| P006 | `P006_P007_*` e E2E: técnica mantém ID, novo titular, antigo perde acesso/classe derivada; instância dependente encerra e hub retira a técnica |
+| P007 | Retomada de técnica da alma original de Relíquia recusada, sem cópia |
+| P008 | Instância ativa e próximo uso ficam emtest-1 após importartest-2; nova janela usa test-2; edição da mesma revisão recusada |
+| Vínculo/consentimento | Troca de portador conserva Relíquia, alma original, técnica e vínculos históricos; exclusividade ativa; Liberação sem consentimento recusada; P11 exige resolução explícita |
+| Consequências | Quantidade fixada apesar de pedido divergente, ordem, cura por parcelas, reserva limitada, reconhecimento manual e bloqueio de repetição; ramos de resultado não se misturam |
+| Independentes | Instância explicitamente independente sobrevive à Retomada sem devolver acesso à técnica |
+| Fronteiras | CON/VON indisponíveis não causam log(0); teto retorna sem ressuscitar; UUID normalizado; overflow recusado sem mutação; peso desconhecido não virazero |
+| Raridade | Lendária sintética: integridade1600/+4 acerto e dados2d6 preservados |
+| Segurança | Matriz de ações0–19; imports/propriedades/desgaste/dono/resultados forjados recusados; dados reservados ausentes em HTTP/exportação/hub; revogação durante prévia e reconexão |
+
+### Arquivos e commits
+
+- Domínio: `src/Dualidade.Domain/Assets.cs`, `Access.cs`, `Sheets.cs`, `Resources.cs`.
+- Motor: `src/Dualidade.Rules/AssetCatalogRules.cs`, `AssetEngine.cs`, `PropertyRules.cs`, `InventoryRules.cs`, `ManifestationEffects.cs`; integração em `SheetRules.cs`, `EnergyRules.cs`, `ResourceEngine.cs`, `ResourceTime.cs`.
+- Aplicação/API/DB: `AssetProjection.cs`, `AccessPolicy.cs`, `Campaigns.cs`; `CampaignEndpoints.cs`, `Program.cs`; `CampaignStore.cs`, `PostgresStore.cs`, `Migrations/005_assets.sql`.
+- UI/testes: `AssetPanel.tsx`, `assets.ts`, `CampaignPanel.tsx`, `SheetEditor.tsx`, `mesa.ts`, `api.ts`, `styles.css`; `AssetTests.cs`, `AssetTransactionTests.cs`, `assets.spec.ts`, `access.spec.ts`, `helpers.ts`.
+- Documentação: `AGENTS.md`, `README.md`, `docs/catalog-format.md`, este relatório e ADR0005.
+
+Commits locais por etapa, na branch `codex/fase-04`:
+
+| Commit | Mensagem |
+|---|---|
+| `ddb2717` | Registra a base aprovada das fases 00 a 03 |
+| `2374a7d` | Implementa catálogos, inventário e propriedades da fase 04 |
+| `cc6fd5c` | Adiciona painéis de patrimônio e testes de confirmação e acesso |
+| `fadb50c` | Aplica consequências tipadas e preserva histórico e dependências |
+| `a796b7d` | Valida carga, raridade e resultados das manifestações |
+
+O commit final de documentação/aceite pode ser consultado em `git log`. A referência autoral `Dualidade_Codex/` continua local e não rastreada, preservada sem alterações; não foi adicionada com lore reservada ao Git. `.env`, bancos, ferramentas, capturas e logs locais permanecem ignorados. Nenhum commit/push remoto ou deploy.
+
+### Limites e parada para QA
+
+- P01/P02/P03: catálogos canônicos incompletos, sem preencher talentos/Vox/preços/pesos por adivinhação; criação exige modelo verificado. Importação relata a primeira falha segura e recusa todo o lote, sem importação parcial silenciosa.
+- P11/P15/P16: consentimento e dependências exigem resolução explícita quando pendentes. Consequência conceitual não suportada é registrada manualmente. Atributo ausente omite cálculo, mas a validade física de ações será validada pelo motor da fase05. Se alterar propriedade invalidar pool passivo/ledger/orçamento vigente, a transação é recusada para arbitragem, sem redistribuir pontos ou inventar ferimentos.
+- Manifestação desta fase é registro/arbitragem com consequências existentes. Sem ataque/defesa/rolagem automática, execução canônica racial, recitação reativa, efeitos de movimento/entidade/acesso de combate, relógio de turnos ou automação genérica de recursos/cooldown/usos. Dados tipados estão prontos para as fases05/08; não são tratados como poderes já implementados.
+- Interações/slots/modelos têm dados e ajuda, mas gasto de ações, equipar para bônus, munição por ataque, CA e Direito de Conquista automático pertencem à fase05. Consumo de um item não deduz cura específica de um nome; crafting permanece fora.
+- Hartowanie, pendências e demais alterações autorais preservadas. Docker/CI remoto e outros navegadores não verificados. Nenhum serviço pago/produção utilizado.
+- Como rodar: PostgreSQL local + `.env`, `./scripts/dev.ps1 migrate`, `./scripts/dev.ps1 api`, `./scripts/dev.ps1 web`. Painéis em **Inventário e catálogos**; exemplos sintéticos em `docs/catalog-format.md`.
+- **Parado no fim da fase04, aguardando QA. Não iniciar fase05 sem novo aceite/autorização.**
+
 ## Fase 03 — Energy, tempo, descanso e saúde
 
 15/12/2026 (America/Sao_Paulo). Aceite local da fase 02 e GO somente da fase 03 recebidos via **Dot, QA delegado pelo diretor**. **Implementação e verificação local concluídas; aguardando QA. Fase 04 não iniciada.** Sem push/deploy. As seções anteriores abaixo são registros históricos de suas entregas.

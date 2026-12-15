@@ -1,12 +1,26 @@
 # Dualidade
 
-Mesa web para mestrar o RPG autoral Dualidade. **Fases 00–02 com aceite local; fase 03 implementada localmente**, aguardando QA antes de qualquer avanço.
+Mesa web para mestrar o RPG autoral Dualidade. **Fases 00–03 aprovadas; fase 04 implementada localmente**, aguardando QA. Sem iniciar a fase 05, push ou deploy.
 
-O pacote original está em [Dualidade_Codex](Dualidade_Codex/README.md). O conteúdo e a lore pertencem ao autor. A plataforma tem login, campanhas, permissões, fichas com alocação/derivados/XP, Energy, relógio, descanso e saúde com conhecimento filtrado. Combate e manifestações canônicas continuam nas fases futuras.
+O pacote original reservado está em [Dualidade_Codex](Dualidade_Codex/README.md), preservado localmente fora dos commits. O conteúdo e a lore pertencem ao autor. A plataforma tem login, campanhas, fichas, Energy/tempo/saúde e patrimônio com conhecimento filtrado. Combate e manifestações canônicas continuam nas fases futuras.
+
+## Usar a fase 04
+
+Com PostgreSQL ativo e `.env` local, execute `./scripts/dev.ps1 migrate` para aplicar também a migração 005. Ela não cria itens, almas ou técnicas no legado. Inicie API e web com os comandos abaixo e abra **Inventário e catálogos** na campanha.
+
+1. **Catálogos:** o mestre edita/importa lotes JSON tipados de `items`, `manifestations` e `properties`, com fonte e revisão. Clique **Validar e visualizar importação**, confira a prévia e confirme. Uma falha recusa o lote inteiro. As revisões são imutáveis; use nova versão para alterar a definição. Rascunhos e conteúdo não verificado não autorizam uso automaticamente. Consulte o [formato e exemplo sintético](docs/catalog-format.md).
+2. **Inventário:** o mestre cria uma cópia a partir de revisão aprovada e escolhe dono, unidades, munição e posição. Cada cópia tem integridade própria; o controlador pode mover ou consumir suas cópias com prévia e confirmação. O mestre desgasta/repara a cópia selecionada. Zero destrói e não permite reparo; jogador vê faixa qualitativa, sem integridade exata. Carga usa FOR efetiva e pesos conhecidos; informação ausente permanece pendente (P03).
+3. **Técnicas e Relíquias:** registre almas e técnicas, atribua titularidade única e relacione a alma original da Relíquia. Encerre um vínculo antes de trocar portador. A nova forma não copia a técnica nem cria uma segunda barra de Energy. Consentimento e Liberação são registros explícitos. Retomada transfere somente técnica comum elegível para a alma com a exceção autorizada, mantendo o ID e o histórico; técnica de Relíquia é recusada.
+4. **Propriedades:** importe a definição, registre uma referência ao campo existente ou valor independente pertinente e escolha Apagar, Escrever ou Apagar+Escrever. Atributos/peso/integridade não ganham uma segunda fonte de verdade. Informe segundo de expiração ou restaure manualmente. FOR indisponível omite a contribuição sem log(0); investimento e modificadores permanecem. A escrita respeita tipo/domínio; peso não aceita “morto”.
+5. **Manifestações:** fixe revisões antes dos registros manuais. A janela conserva a versão ativa e dos próximos usos mesmo após editar o catálogo. Escolha caster, vínculo, alvos/contexto e resultado arbitrado. O motor paga as políticas de energia aprovadas; depois o mestre confirma cada consequência aplicável, em ordem. Dano/cura/energia/anatomia/propriedade/integridade usam operações existentes; outros efeitos exigem arbitragem registrada, sem executar poderes futuros. Uma etapa não pode ser reaplicada.
+
+Os dados canônicos não foram reconstruídos. Não importe lore reservada como conteúdo público. P11 exige resolver Liberação/manifestações dependentes antes de retirar consentimento; P15/P16 e consequências conceituais incompletas continuam explícitas. Registros de Direito de Conquista são distintos de Retomada; CA/ações/defesas e execução canônica pertencem às fases 05/08. Hartowanie foi preservado.
+
+Decisões: [ADR 0005](docs/decisions/0005-assets-properties.md). Resultados e rastreabilidade P001–P008: [progresso](docs/progress.md). Commits locais por etapas têm mensagens em português; referências autorais reservadas não foram adicionadas ao Git.
 
 ## Usar a fase 03
 
-Com PostgreSQL ativo, execute `./scripts/dev.ps1 migrate` para aplicar as migrações 001–004. A migração 004 acrescenta apenas metadados opcionais de tempo: não preenche HP, estoque ou saldo nas fichas existentes.
+Com PostgreSQL ativo, execute `./scripts/dev.ps1 migrate` para aplicar as migrações atuais (001–005). A migração 004 acrescenta apenas metadados opcionais de tempo: não preenche HP, estoque ou saldo nas fichas existentes.
 
 1. Na ficha, o mestre registra o estoque verdadeiro nos dados reservados. Se necessário, registra HP/saldo iniciais antes de ativar recursos. Abra **Energy e saúde → Prévia: inicializar recursos** e confirme. HP não informado permanece não informado; saldo não informado começa em zero, sem receber a reserva inteira.
 2. Em **Configuração energética do mestre**, registre políticas tipadas com fonte e versão, controle/exceções explícitas e contadores aprovados. Não há catálogo de poderes inventado. O jogador seleciona IDs conhecidos para pagar; o servidor resolve custo, sobretaxa, limite e saldo. Prévia não cobra nem rola. A fundação de pagamento Strahl permite a exceção de limite e o déficit vital autorizado, sem implementar a manifestação da fase 08.
@@ -17,7 +31,7 @@ Com PostgreSQL ativo, execute `./scripts/dev.ps1 migrate` para aplicar as migra�
 
 O estoque/protegido, fontes, ledger, políticas e contadores reservados não são enviados ao controlador. Leitores públicos não recebem recursos mecânicos. Correções de saldo são exclusivas do mestre, justificadas, limitadas ao teto e auditadas. Reduzir teto limita o saldo; aumentá-lo não o preenche. Redistribuição passiva requer janela confirmada pelo mestre antes da primeira ação da rodada (P24).
 
-Decisões e limites: [ADR 0004](docs/decisions/0004-resources-rest-health.md). Evidências E001–E014 e regressões: [progresso](docs/progress.md). **Fase 04 não iniciada.**
+Decisões e limites: [ADR 0004](docs/decisions/0004-resources-rest-health.md). Evidências E001–E014 e regressões: [progresso](docs/progress.md).
 
 ## Usar a fase 02
 
@@ -43,7 +57,7 @@ Contrato e limites: [ADR 0003](docs/decisions/0003-sheets-progression.md). Resul
 
 ## Usar a fase 01
 
-Prepare `.env`, suba PostgreSQL e execute os comandos de desenvolvimento abaixo. Quem já tinha o `.env` da fase 00 deve adicionar `Development__SeedPassword` conforme `.env.example`, sem sobrescrever as outras configurações. `./scripts/dev.ps1 migrate` aplica as migrações 001–004 e provisiona as fixtures locais:
+Prepare `.env`, suba PostgreSQL e execute os comandos de desenvolvimento abaixo. Quem já tinha o `.env` da fase 00 deve adicionar `Development__SeedPassword` conforme `.env.example`, sem sobrescrever as outras configurações. `./scripts/dev.ps1 migrate` aplica as migrações 001–005 e provisiona as fixtures locais:
 
 | Conta fictícia | Visão inicial |
 |---|---|
@@ -65,7 +79,7 @@ O script pede a senha sem eco e a passa ao processo por variável de ambiente, s
 
 Na fase 01 foram introduzidos registros independentes de identidade, notas e permissões; a fase 02 acrescentou os dados mecânicos descritos acima. Abrir uma ficha vinculada continua sendo navegação: não transfere, copia ou recarrega recursos. Os casos Sofia/Helena/Myrka foram verificados com fixtures anônimas, sem criar essas fichas canônicas.
 
-Diagnóstico local da fase 00 continua disponível depois do login. Em produção suas rotas não são registradas. A fase 04 permanece bloqueada por novo aceite/autorização.
+Diagnóstico local da fase 00 continua disponível depois do login. Em produção suas rotas não são registradas. A fase 05 permanece bloqueada por novo aceite/autorização.
 
 ## Requisitos
 
