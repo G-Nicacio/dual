@@ -14,7 +14,9 @@ Dimensões e capacidades exigem aprovação do mestre. Arte não define colisão
 
 Correções após QA: ataque mental aprovado já em alcance resolve com movimento zero sob Agarrado/Paralisado. A oportunidade persiste quais ataques cruzaram o próprio alcance; a lança não substitui a adaga que disparou a janela. Interface, confirmação e reconexão respeitam essa lista e os requisitos atuais.
 
-Preparação e contrato: [guia da arena](docs/arena-guide.md). Geometria, benchmark, sigilo e limites: [ADR 0008](docs/decisions/0008-spatial-navigation.md). Resultados e rastreabilidade: [progresso](docs/progress.md). Aceite local após correções: **159 testes .NET + 27 Chromium**, sem falhas/pulados; build, lint e migração aprovados. Docker/CI remoto não verificados. Pare para QA antes de iniciar a fase 07.
+O novo ajuste de ocupação faz a parcial terminar no último nó legal dentro do orçamento, mostrando o custo desse prefixo. Ao arrastar, passagem e destino consideram ambos os corpos no planejador e na execução; a região alcançável usa a mesma verificação. Quem é arrastado conserva sua posição relativa, inclusive como alvo de ataque. Prévia continua no mapa percebido, execução na cena completa.
+
+Preparação e contrato: [guia da arena](docs/arena-guide.md). Geometria, benchmark, sigilo e limites: [ADR 0008](docs/decisions/0008-spatial-navigation.md). Resultados e rastreabilidade: [progresso](docs/progress.md). Aceite local após correções: **170 testes .NET + 29 Chromium**, sem falhas/pulados; build, lint e migração aprovados. Docker/CI remoto não verificados. Pare para QA antes de iniciar a fase 07.
 
 ## Usar a fase 05
 

@@ -1,5 +1,52 @@
 # Progresso
 
+## Correção da fase 06 — parada parcial e corpos arrastados
+
+15/12/2026. Correção solicitada pelo diretor após novo QA. **Aceite local final: 170 .NET + 29 Chromium, zero falhas/pulados; parado para QA.** As duas correções anteriores permanecem aprovadas; **fase 07 segue sem autorização**. Somente ocupação/navegação da fase 06, sem push/deploy. Catálogo, cânone, Hartowanie, pendências e filtros existentes preservados.
+
+- A aproximação parcial escolhe o último nó do prefixo que cabe no orçamento e tem ocupação final legal. O custo exibido corresponde exatamente a esse prefixo, inclusive quando resta apenas origem/custo zero. Trânsito por aliado permanece permitido; parada sobre ele permanece proibida.
+- `SpatialMovement` compartilha entre planejador e executor os volumes dos diretamente arrastados, seus deslocamentos relativos, limites, bloqueios e ocupação final. A* e Dijkstra usam o mesmo critério; composição/corpos entram no cache/fingerprint. As posições anteriores dos membros não são obstáculos estáticos, e a translação conjunta não cruza o alcance entre eles. Mantido o custo duplo existente, sem presumir poderes/modos próprios para quem é deslocado à força.
+- A execução revalida ambos os corpos na cena completa. Destino, pausa de reação/efeito e registro de última parada legal consideram todos. Se a interrupção ocorrer durante trânsito sobre aliado, ambos voltam à última parada legal e o movimento gasto corresponde ao prefixo; HP/eventos já resolvidos permanecem. A prévia continua limitada à cena percebida, sem publicar identidade/posição/metadata oculta.
+- A mesma translação também vale quando o arrastado é o alvo do ataque: alcance e trajetória usam sua posição prevista, com heurística admissível zero nesse caso. Puxar ambos não oferece uma aproximação fictícia que encurta sua distância relativa. Ataque já em alcance continua resolvendo com movimento zero. A prévia de risco não anuncia uma oportunidade entre corpos que se deslocam juntos.
+
+Arquivos: `src/Dualidade.Rules/SpatialMovement.cs` (novo), `NavigationService.cs`, `ArenaRules.cs`, `SpatialExecution.cs`, `src/Dualidade.Application/ArenaCommands.cs`/`ArenaProjection.cs`; testes novos em `src/Dualidade.Tests/ArenaOccupancyTests.cs`, helper em `ArenaExecutionTests.cs`, `src/Dualidade.Web/tests/arena-occupancy.spec.ts` e fixture em `arena-fixture.ts`; README, guia da arena, ADR 0008 e este relatório. Sem dependência, migração ou campo novo de snapshot/payload de cliente. Capacidade/grupo é calculado no servidor.
+
+### Reprodução, critérios e verificações
+
+Os **seis casos iniciais falharam antes da correção** (`.tools/phase06-occupancy-reproduction.log`): duas parciais em aliado, corredor estreito, desvio necessário ao corpo maior, destino sobre aliado do arrastado e execução perante aliado oculto. Na preparação pós-correção, a fixture de desvio foi ajustada para comportar um nó da malha de 0,5 m, e o esperado da interrupção passou a considerar o último nó efetivo do prefixo; ocupação/orçamento não foram relaxados.
+
+Após ampliar a cobertura, **40 testes focados passaram** (`.tools/phase06-occupancy-focused.log`). Os dois fluxos novos de Chromium passaram (`.tools/phase06-occupancy-browser.log`): revisão pura e modal → confirmação → posição e movimento gasto, tanto para parcial antes do aliado quanto para arrasto pelo desvio do corpo maior. Primeiro aceite completo: **168 .NET + 29 Chromium**, zero falhas/pulados, exit 0 (`.tools/phase06-occupancy-verify.log`).
+
+A revisão final da mesma translação reproduziu duas expectativas ainda ausentes: alvo arrastado considerado parado no objetivo de ataque e risco de reação anunciado entre corpos movidos juntos (**2 falhas**, `.tools/phase06-dragged-target-reproduction.log`). Corrigidas; **41 casos focados passaram**, incluindo ataque já em alcance com movimento zero e recusa de aproximação fictícia sem cobrar/rolar. A rodada completa dessa revisão passou com **169 .NET + 29 Chromium**, exit 0 (`.tools/phase06-occupancy-verify-final.log`).
+
+Uma revisão de sigilo da validação nova reproduziu uso de intangibilidade reservada do arrastado para alterar a rota/fingerprint de outro controlador (**1 falha**, `.tools/phase06-dragged-knowledge-reproduction.log`). Corrigido: a aplicação calcula os perfis cujas capacidades o solicitante pode conhecer; a execução usa a cena completa. A mudança reservada não altera a prévia do controlador, enquanto o mestre pode confirmar a passagem aprovada e os dois destinos. **42 testes focados passaram** no log final `.tools/phase06-occupancy-focused-final.log`.
+
+Comandos focados: `.tools/dotnet/dotnet.exe test src/Dualidade.Tests --no-restore --filter 'FullyQualifiedName~ArenaOccupancyTests|FullyQualifiedName~SpatialTests|FullyQualifiedName~ArenaExecutionTests|FullyQualifiedName~ArenaBoundaryTests|FullyQualifiedName~ArenaOpportunityTests'` e, em `src/Dualidade.Web`, `npx playwright test tests/arena-occupancy.spec.ts`. Formatação aplicada com `.tools/dotnet/dotnet.exe format Dualidade.sln --no-restore --verbosity quiet`; aceite completo abaixo verifica novamente sem modificar.
+
+| Critério | Evidência |
+|---|---|
+| Parcial em aliado | Último nó legal/custo menor; orçamento sem nova parada mostra origem/custo 0; confirmação conserva aliado, principal e não interrompe |
+| Corredor incompatível | Sem rota para corpo maior; nenhum movimento/ação/RNG alterado |
+| Desvio conjunto | Corpos chegam às duas posições confirmadas, custo exato do plano; sem reação/interrupção espúria |
+| Destino do arrastado sobre aliado | Prévia recusa sem mutação; destino vizinho legal confirma com custo previsto |
+| Parcial arrastando e Dijkstra | Ambos recusam parada sobre aliado do arrastado; prefixo legal confirmado sem sobreposição |
+| Aliado oculto | Prévia não denuncia posição/ID; execução interrompe/restaura ambos à parada legal, cobrando só o prefixo seguro, inclusive após trânsito no volume maior |
+| Alvo arrastado | Não oferece reduzir distância constante; ataque já em alcance resolve e cobra principal sem movimento |
+| Capacidade reservada do arrastado | Intangibilidade desconhecida não muda plano/fingerprint de outro controlador; mestre confirma passagem autorizada com os dois corpos |
+
+Aceite completo final executado com **exit 0**: `./scripts/verify.ps1 -RequireDatabase -EndToEnd`, PostgreSQL local descartável `dualidade_phase06_acceptance`, somente dados sintéticos. Log final: `.tools/phase06-occupancy-verify-with-knowledge.log`.
+
+| Verificação | Resultado final |
+|---|---|
+| Restore/build .NET | Exit 0, 0 warnings / 0 errors |
+| Formatação C# | Exit 0, `--verify-no-changes --no-restore` |
+| .NET com PostgreSQL | **170 passed, 0 failed, 0 skipped** |
+| Migração/seed sintético | Exit 0, migrações 001–007 |
+| npm/ESLint/TypeScript/Vite | Exit 0 |
+| Chromium completo | **29 passed, 0 failed, 0 skipped**, 2,4 min |
+
+Commits periódicos em português: `92d1f4a` — **Corrige parada parcial e valida os corpos durante o arrasto**; `c4089fd` — **Considera a posição relativa do alvo arrastado no ataque**; `1ef728b` — **Preserva o sigilo das capacidades de quem é arrastado**. Documentação e evidências em commit separado. Serviços temporários da verificação encerrados ao concluir. Docker/CI remoto não verificados. Parado para QA sem iniciar a fase 07.
+
 ## Correção da fase 06 — ataque sem movimento e oportunidade por alcance
 
 15/12/2026. Correção solicitada pelo diretor após QA. **Aceite local final: 159 .NET + 27 Chromium, zero falhas/pulados; aguardando QA.** Escopo limitado aos dois defeitos da arena; **fase 07 não autorizada, sem push/deploy**. Pendências, Hartowanie, filtros de acesso, integridade vigente e escudos preservados.

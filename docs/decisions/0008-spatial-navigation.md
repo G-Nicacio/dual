@@ -53,6 +53,18 @@ A janela `arena-movement` persiste `EligibleAttackIds`: somente ataques cujo pr�
 
 ## Integração e apresentação
 
+### Correção após QA: ocupação da parcial e corpos arrastados
+
+`ArenaProjection.NavigationKnowledge` delimita quais perfis fornecem capacidades à prévia: somente os controlados pelo solicitante, ou todos para o mestre. Corpos/posições arrastados são os percebidos; intangibilidade reservada de outro perfil não altera rota/cache/fingerprint do controlador. `knownProfiles` é contexto calculado no servidor, nunca autoridade enviada pelo cliente. A execução usa todos os perfis na cena completa.
+
+Quando o alvo do ataque pertence ao grupo arrastado, o objetivo calcula alcance e raio até a posição traduzida desse alvo, usando heurística zero para preservar admissibilidade. Mover ambos não reduz a distância relativa. Ataque já em alcance continua com caminho zero; não são anunciadas oportunidades entre membros pela translação conjunta.
+
+`SpatialMovement` reúne a verificação de segmentos e destinos de quem puxa e dos participantes diretamente agarrados por ele. As posições relativas se conservam, como na execução existente. Cada corpo usa suas dimensões, bloqueios/intangibilidade aprovados e relação de equipe para o trânsito; a ocupação final não permite sobreposição com aliados. Os corpos que se deslocam juntos não são tratados como obstáculos imóveis nas posições anteriores, nem cruzam o alcance uns dos outros por essa translação conjunta.
+
+A* valida ambos os corpos por aresta e no objetivo; Dijkstra filtra as mesmas paradas. A rota parcial seleciona o último nó legal do prefixo dentro do orçamento e conserva o custo acumulado até ele, podendo resultar em origem/custo zero. Não toma outra rota sem aprovação. A composição e os deslocamentos relativos entram na chave de cache e no fingerprint. A prévia deriva os corpos apenas da cena percebida e não incorpora posições, identidades ou metadados ocultos.
+
+Na execução, os segmentos são novamente validados na cena completa. Destino, pausa de reação/efeito e registro da última parada legal consideram o grupo inteiro. Se uma interrupção ocorreria durante trânsito sobre aliado, a posição de todos e o movimento gasto voltam ao último prefixo com parada legal; dano/eventos já resolvidos não são apagados. Mantidos custo duplo, permissões, consentimento e regras anteriores; sem migração ou cânone novo.
+
 `CampaignAction.Arena=21` reutiliza autorização, CSRF, recibo, revisão, auditoria e outbox atômicos. Autorização precede replay. Erros não alteram RNG/recursos. Com arena vinculada, comandos diretos de movimento/ataque do combate são recusados também no motor headless: jogador, mestre e controlador automatizado passam pelo planejador. HP/energia e integridade continuam nas fontes existentes; a correção do escudo e o limiar genérico da fase 05 foram preservados.
 
 Migração 007 só acrescenta `Arena:null` aos snapshots antigos. Não cria mapa, dimensão, capacidade ou token automaticamente. `arena-1` identifica eventos da aplicação. UI em React/SVG nativo, com pan/zoom, seleção/inputs por teclado, régua, altitude, volumes/terreno, barras autorizadas, caminho, região alcançável e confirmação. Esta escolha evita introduzir um renderer externo sem necessidade nesta entrega; Phaser/Pixi continuam opções futuras mediante decisão e validação. A renderização apresenta projeções e não governa regras.

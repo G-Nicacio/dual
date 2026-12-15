@@ -17,6 +17,10 @@ Ataques mentais aprovados já no alcance podem resolver com movimento zero mesmo
 
 ## Formato e aprovação
 
+A aproximação parcial termina no último ponto da rota que cabe no orçamento **e permite parar legalmente**, com o custo desse prefixo. Atravessar um aliado não permite terminar sobre ele; se nenhum ponto posterior à origem for uma parada válida dentro do orçamento, a prévia mostra movimento zero.
+
+Ao arrastar, o planejador considera também os corpos percebidos de quem é puxado, conservando suas posições relativas. Passagem, limites e ocupação final precisam ser válidos para todos; um corredor que só comporta quem puxa não autoriza a rota. A região alcançável usa as mesmas verificações. A execução revalida na cena completa, inclusive os destinos dos arrastados. Uma interrupção por informação oculta conserva apenas o trecho até a última parada legal para todos, com custo correspondente, sem revelar a identidade do bloqueio. O custo duplo do arrasto permanece o da regra existente.
+
 Exemplo **sintético** de definição. Substitua fontes/valores pelo cenário aprovado; números do exemplo não definem cânone.
 
 ```json
@@ -67,6 +71,8 @@ Modos: caminhar=0, voar=1, escalar=2, nadar=3. Caminhar conserva Z e precisa de 
 Gatilho opcional de entidade: `trigger={id,source,condition?,damage?,once,known}`. Condição usa o contrato da fase 05; dano contém parcelas tipadas do mesmo impacto. `known=true` autoriza seu risco na prévia de uma entidade percebida. `public=false` ou conhecimento ausente conserva o elemento oculto. Não há scripts de usuário.
 
 ## Contrato técnico e limites
+
+A intangibilidade reservada de outro participante não altera sua prévia de arrasto. O servidor usa capacidades conhecidas dos perfis sob seu controle; o mestre conhece os perfis completos. A execução sempre verifica a situação autoritativa, sem publicar capacidades ocultas.
 
 `CampaignAction.Arena=21`, payload `arenaChange`. Ações: salvar definição=0, abrir instância=1, adicionar/alterar elemento=2, retirar elemento=3, posicionar pelo mestre=4, mover=5, mover+atacar=6, continuar=7, cancelar=8, teleporte aprovado=9. Jogador só planeja/executa/cancela pelo ator sob seu controle; não envia perfil, custo, rota, dados ou identidade de usuário como autoridade.
 
