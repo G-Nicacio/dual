@@ -1,8 +1,18 @@
 # Dualidade
 
-Mesa web para mestrar o RPG autoral Dualidade. **Fases 00–03 aprovadas; fase 04 implementada localmente**, aguardando QA. Sem iniciar a fase 05, push ou deploy.
+Mesa web para mestrar o RPG autoral Dualidade. **Fases 00–04 aprovadas; fase 05 implementada e verificada localmente**, aguardando QA. Fase 06 não iniciada. Sem push ou deploy.
 
-O pacote original reservado está em [Dualidade_Codex](Dualidade_Codex/README.md), preservado localmente fora dos commits. O conteúdo e a lore pertencem ao autor. A plataforma tem login, campanhas, fichas, Energy/tempo/saúde e patrimônio com conhecimento filtrado. Combate e manifestações canônicas continuam nas fases futuras.
+O pacote original reservado está em [Dualidade_Codex](Dualidade_Codex/README.md), preservado localmente fora dos commits. O conteúdo e a lore pertencem ao autor. A plataforma tem login, campanhas, fichas, Energy/tempo/saúde, patrimônio e duelo headless com conhecimento filtrado. Arena e manifestações canônicas continuam nas fases futuras.
+
+## Usar a fase 05
+
+Execute `./scripts/dev.ps1 migrate` para aplicar também a migração 006, que apenas acrescenta metadados opcionais de encontros. Abra **Combate** na campanha. O mestre prepara perfis com fontes e versões, aprova a geometria XYZ e confirma a iniciativa; jogadores controlam somente as fichas atribuídas e capacidades conhecidas. Catálogo ausente permanece ausente.
+
+Cada ação tem prévia sem mutação/rolagem e confirmação revalidada. Ataques abrem a reação persistida antes de cobrar e rolar; reconexão conserva a janela e repetição não duplica custos. Dados físicos são exclusivos do mestre. Turnos extras não avançam o relógio nem renovam reação; a rodada global avança dez segundos uma vez. Decisão temporal pausa a rodada e pode ser retomada sem repetir efeitos.
+
+HP único, parcelas de dano, condições, anatomia, integridade e XP usam as regras existentes. Cura exige seleção explícita das parcelas pelo mestre (P06). A duração da Postura e compatibilidade de manobras exigem aprovação explícita; não foram inventadas decisões pendentes. Encerramento com XP não recarrega HP ou saldo.
+
+Consulte o [guia de preparação e contratos](docs/combat-guide.md), [ADR 0007](docs/decisions/0007-headless-combat.md) e [relatório de aceite](docs/progress.md). Aceite local: **115 testes .NET + 22 Chromium**, todos aprovados; sem Docker/CI remoto verificados. Pare aqui para QA antes de qualquer fase 06.
 
 ## Usar a fase 04
 
@@ -20,11 +30,11 @@ Decisões: [ADR 0005](docs/decisions/0005-assets-properties.md). Resultados e ra
 
 Correção de inventário após QA: **somente consumíveis e munição empilham; equipamento tem uma peça por cópia**. Pilhas antigas ficam sinalizadas e o mestre pode separá-las com prévia, mantendo munição/referências na cópia original e sem copiar escritas vigentes. Restaure essas escritas antes de separar.
 
-Tela, carga e ações usam a **integridade vigente**. Base30 → escrita80 → desgaste40 deixa vigente40/base0: a peça ainda pode mover/reparar. Sem reparo, expirar a escrita revela base0 e destrói; reparo10 antes do fim deixa vigente50/base10 e restaura para10. Zero vigente registra destruição que apagar/reescrever não desfaz. Mestre vê vigente/base; jogador continua vendo somente a faixa. Detalhes: [ADR 0006](docs/decisions/0006-inventory-integrity-fix.md). A fase05 segue bloqueada.
+Tela, carga e ações usam a **integridade vigente**. Base30 → escrita80 → desgaste40 deixa vigente40/base0: a peça ainda pode mover/reparar. Sem reparo, expirar a escrita revela base0 e destrói; reparo10 antes do fim deixa vigente50/base10 e restaura para10. Zero vigente registra destruição que apagar/reescrever não desfaz. Mestre vê vigente/base; jogador continua vendo somente a faixa. Detalhes: [ADR 0006](docs/decisions/0006-inventory-integrity-fix.md). A correção foi aprovada pelo diretor antes da autorização da fase 05.
 
 ## Usar a fase 03
 
-Com PostgreSQL ativo, execute `./scripts/dev.ps1 migrate` para aplicar as migrações atuais (001–005). A migração 004 acrescenta apenas metadados opcionais de tempo: não preenche HP, estoque ou saldo nas fichas existentes.
+Com PostgreSQL ativo, execute `./scripts/dev.ps1 migrate` para aplicar as migrações atuais (001–006). A migração 004 acrescenta apenas metadados opcionais de tempo: não preenche HP, estoque ou saldo nas fichas existentes.
 
 1. Na ficha, o mestre registra o estoque verdadeiro nos dados reservados. Se necessário, registra HP/saldo iniciais antes de ativar recursos. Abra **Energy e saúde → Prévia: inicializar recursos** e confirme. HP não informado permanece não informado; saldo não informado começa em zero, sem receber a reserva inteira.
 2. Em **Configuração energética do mestre**, registre políticas tipadas com fonte e versão, controle/exceções explícitas e contadores aprovados. Não há catálogo de poderes inventado. O jogador seleciona IDs conhecidos para pagar; o servidor resolve custo, sobretaxa, limite e saldo. Prévia não cobra nem rola. A fundação de pagamento Strahl permite a exceção de limite e o déficit vital autorizado, sem implementar a manifestação da fase 08.
@@ -61,7 +71,7 @@ Contrato e limites: [ADR 0003](docs/decisions/0003-sheets-progression.md). Resul
 
 ## Usar a fase 01
 
-Prepare `.env`, suba PostgreSQL e execute os comandos de desenvolvimento abaixo. Quem já tinha o `.env` da fase 00 deve adicionar `Development__SeedPassword` conforme `.env.example`, sem sobrescrever as outras configurações. `./scripts/dev.ps1 migrate` aplica as migrações 001–005 e provisiona as fixtures locais:
+Prepare `.env`, suba PostgreSQL e execute os comandos de desenvolvimento abaixo. Quem já tinha o `.env` da fase 00 deve adicionar `Development__SeedPassword` conforme `.env.example`, sem sobrescrever as outras configurações. `./scripts/dev.ps1 migrate` aplica as migrações 001–006 e provisiona as fixtures locais:
 
 | Conta fictícia | Visão inicial |
 |---|---|

@@ -1,5 +1,85 @@
 # Progresso
 
+## Fase 05 — concluída localmente, aguardando QA
+
+15/12/2026 (America/Sao_Paulo). Fases 00–04 aprovadas pelo diretor; somente a 05 autorizada. **Duelo headless, API e interface implementados. Aceite local: 115 .NET + 22 Chromium, zero falhas/pulados. Parado para QA. Fase 06 não iniciada; sem push/deploy.** As seções antigas abaixo preservam o histórico anterior de autorização.
+
+### Entrega e decisões
+
+- `CombatEngine` puro e `combat-1`: encontro, perfis/versões fixados, iniciativa/desempate, turno principal/bônus/movimento, fila de extras, Postura e reações por rodada. Comandos impossíveis não rolam nem gastam. Seed privada/cursor reproduzíveis e dados físicos exclusivos do mestre, com validação de sequência completa.
+- Planejamento e janela reativa persistidos antes de resolver acerto, inclusive se erraria passiva. Resposta revalida alvo, ação, equipamento, alcance, custo e defesa. Pagamento único; Aparo/contra-ataque sem reação recursiva; oportunidade pode interromper movimento sem desfazer dano/condição já resolvidos.
+- Dano misto por impacto: crítico/Eco, tipos, imunidade/resistência/vulnerabilidade, bloqueio/margem uma vez, mitigações, anulação condicional estrita antes de `floor`, lesão, HP e efeitos posteriores. Eventos separam bruto, mitigado, prevenido, efetivo e overkill. Infraestrutura genérica de limiar/redução, **sem hardcode de Hartowanie nem conteúdo da fase 08**.
+- Anatomia por região sem HP por membro; lesão usa dano líquido antes do clamp; proteção redireciona lesão e não HP. Condições, ticks e unidades explícitas; sobrevivência a 0 HP, três sucessos/nat20, falhas e morte. Ledger conserva restrições solares e P06; cura não reconstrói anatomia, aumento de teto não ressuscita.
+- Manobras aprovadas por par ator/alvo e fonte, sem presumir anatomia/tamanho. Desarmamento larga a cópia; fuga FOR/VEL; agarrar ocupa mão e arrastar custa dobro. Movimento XYZ manual, equipes, entrada em alcance apenas com capacidade declarada. Carga conhecida reduz/bloqueia movimento; peso incompleto pede arbitragem explícita.
+- Movimento gasto e concessões separados do máximo vigente: Lentidão/carga alteradas no turno recalculam o restante sem restaurar distância gasta. Dividir comandos não contorna o limite. Perfil de arma não exige duplicar seus dados de dano no formulário; dados/rank/alcance são obtidos da fonte verificada e cobertos por regressão.
+- Integridade vigente da fase 04 reutilizada, inclusive base zero com escrita positiva; equipamento individual, consumo/munição e custos de interação. Arma no chão/mochila não ataca diretamente; item largado não pesa na carga. Pilhas antigas continuam bloqueadas até separação explícita.
+- Rodada global avança dez segundos uma vez. Extras não avançam tempo/tick normal por conta própria. Decisão perigosa conserva a pausa e destino; continuidade percorre apenas o restante, sem repetir eventos anteriores. Descanso de participante ativo e avanço manual comum fora da rodada são recusados pelo fluxo da aplicação.
+- Preview/comando usam autorização por sessão, revisão, recibo, transação e outbox existentes. Jogador recebe apenas perfis conhecidos, seus controles e eventos autorizados. Seed/cursor/d4 secreto/fontes/mitigações/oponentes ocultos não saem no hub nem exportação. Revisões por destinatário evitam contar alterações secretas. Revogação fecha controles e prévias; reconexão refaz projeção.
+- UI em português com confirmação, cancelamento por teclado, custos conhecidos, reação reconectável, ações/manobras/interações/passivo, arbitragem do mestre, dado físico, cura e encerramento com XP. Perfis avançados usam JSON validado com fonte explícita; o rascunho não aprova geometria nem fabrica ataque. XP preserva os saldos/HP atuais e bloqueios P14.
+
+Decisões: [ADR 0007](decisions/0007-headless-combat.md). Preparação, campos e operações: [guia de combate](combat-guide.md). Nenhuma dependência de aplicação nova foi necessária; pacote autoral reservado e revisões Hartowanie preservados fora dos commits.
+
+### Arquivos alterados
+
+| Área | Arquivos |
+|---|---|
+| Contratos | `src/Dualidade.Domain/Combat.cs`, `Access.cs` |
+| Motor | `src/Dualidade.Rules/CombatEngine.cs`, `CombatValidation.cs`, `CombatDice.cs`, `CombatMath.cs`, `CombatAttackResolution.cs`, `CombatTurns.cs`, `CombatMovement.cs`, `CombatManeuvers.cs`, `CombatConditions.cs`, `CombatInventory.cs`; `InventoryRules.cs` exclui cópias largadas da carga |
+| Aplicação/projeção | `src/Dualidade.Application/Campaigns.cs`, `AccessPolicy.cs`, `CombatProjection.cs` |
+| API/persistência | `src/Dualidade.Api/CampaignEndpoints.cs`, `Program.cs`; `src/Dualidade.Infrastructure/CampaignStore.cs`, `PostgresStore.cs`, `Migrations/006_combat.sql` |
+| Interface | `src/Dualidade.Web/src/CombatPanel.tsx`, `combat.ts`, `mesa.ts`, `CampaignPanel.tsx`, `Portal.tsx`, `api.ts`, `components.tsx` |
+| Testes .NET | `src/Dualidade.Tests/CombatMathTests.cs`, `CombatEngineTests.cs`, `CombatRegressionTests.cs`, `CombatEquipmentAndClockTests.cs`, `CombatTransactionTests.cs` |
+| Chromium | `src/Dualidade.Web/tests/combat.spec.ts`; `access.spec.ts` amplia matriz mutável até ação 20 |
+| Engenharia | `AGENTS.md`, `README.md`, este relatório, `docs/combat-guide.md`, `docs/decisions/0007-headless-combat.md` |
+
+### Verificação executada e evidências
+
+Comandos reais: `dotnet test` focado em `FullyQualifiedName~Combat` durante a implementação; `.NET` completo com PostgreSQL; `npm run lint`, `npm run build`, `npm test -- tests/combat.spec.ts`; por fim **`./scripts/verify.ps1 -RequireDatabase -EndToEnd`**, exit **0**. Execuções usam `.tools/dotnet/dotnet.exe` quando invocadas diretamente.
+
+PostgreSQL 18.7 portátil local. A base descartável `dualidade_phase05_acceptance` foi criada UTF-8 nesta rodada, recebeu migrações 001–006 e seed sintético, e foi reutilizada nos E2E focados e no aceite final. Testes transacionais também rodaram em `dualidade_test`. Contas, campanhas e eventos desses testes são sintéticos. Nenhuma campanha real ou produção foi utilizada.
+
+| Check final | Resultado observado |
+|---|---|
+| Restore/build .NET 10 | Exit 0; **0 warnings / 0 errors** |
+| C# format | `--verify-no-changes --no-restore`, exit 0 |
+| Unidade/integração .NET | **115 passed, 0 failed, 0 skipped**; 31 casos de combate mais 84 regressões existentes |
+| PostgreSQL/migração/seed | Exit 0; readiness exige migrações 001–006 |
+| npm/ESLint/TypeScript/Vite | Exit 0 |
+| Chromium completo | **22 passed, 0 failed, 0 skipped**, 1,4 min; inclui 3 novos fluxos de combate e 19 regressões |
+| Concorrência/idempotência | 10 planejamentos e 10 respostas idênticos: uma revisão por comando, um ataque, um cursor e uma reação debitada |
+| Rollback | Restrição temporária de outbox injeta falha PostgreSQL; estado, janela, RNG, HP/recursos e eventos continuam idênticos ao snapshot anterior |
+| Segurança | Dados físicos/custos/capacidades administrativas forjados recusados; alvo oculto e inexistente com resposta uniforme; autorização reavaliada antes de replay após revogação |
+| UI/teclado/reconexão | Escape cancela prévia sem mutar; janela retorna após recarga; prévia desaparece ao revogar controle; layout de 390 px sem overflow horizontal |
+| Dados físicos/XP | Faces excedentes não alteram snapshot; mestre confirma nat20 e servidor calcula crítico/dano; encerramento com XP mantém HP e Energy |
+
+Log local ignorado: `.tools/phase05-verify-final.log` (saída final integral); `.tools/phase05-verify.log` preserva a primeira rodada completa. Captura sintética: `.tools/phase05-combat-mobile.png`, inspecionada visualmente. A primeira execução E2E focada encontrou timeout no seletor exato do texto do label de defesa; ajustado para o nome acessível do combobox. Os três fluxos focados e a suíte inteira passaram depois da correção. Avisos `NO_COLOR/FORCE_COLOR` do runner não afetaram a execução. Não há falha de teste em aberto nesta entrega.
+
+### Rastreabilidade de aceite
+
+| Critério | Evidência |
+|---|---|
+| C001–C004, C013 | `CombatMathTests`: empate, margem única, 20 físico + 80 solar imune → 0, resistência/vulnerabilidade → 1; `CombatEngineTests` resolve passiva vs bloqueio com a reação persistida |
+| C005–C006 | Multiplicador Eco substitui crítico, nat20 não é anulado por defesa convencional e pode ser bloqueado; testes do motor de débito/reembolso único e primeiro Eco/Carmim |
+| C007/C012 | Aparo com contra-ataque e nenhum novo `PendingResolution`; reação do alvo do contra-ataque permanece intacta |
+| C008 | Defesas sem/leve/média/pesada e contribuição vigente de VEL/CON |
+| C009–C010 | `CombatRegressionTests`: impacto maior que HP, lesão antes do clamp, excesso separado, proteção muda região sem reduzir HP |
+| C011 | Nat20 e terceiro sucesso voltam a 1 HP/derrubado; falhas no limite declaram morto antes de nova rolagem |
+| C014 | Propriedade de CA conquistada produz todas as CAs 0; nat1 continua erro pela regra comum |
+| Condições/relógio | Ticks periódicos fora do limiar de dano direto; extras sem duplicar tick normal; pausa em segundo 5 continua até 10 uma vez; Lentidão aplicada no turno não pode ser contornada por deslocamentos fracionados |
+| Equipamento/cura | Desarmar, carga, mochila, integridade escrita; perfil sem dados duplicados fixa 3d6/rank 2 a partir de modelo 1d6/maestria 2 e descarta rank/alcance/bônus declarados; cura respeita parcela solar e não inventa ordem P06 |
+| Determinismo/inválidos | Mesmo estado/seed/comando reproduz JSON/eventos; ação impossível e dado físico incompatível não alteram snapshot |
+| Persistência/sigilo | `CombatTransactionTests`, `CombatRegressionTests` de projeção e três E2E em `combat.spec.ts` |
+
+### Limitações e pendências preservadas
+
+- **P01/P02/P03/P12/P14:** nenhum talento, ataque, poder ou custo canônico faltante foi inventado. Armas exigem revisão verificada; dados avançados são aprovados pelo mestre. XP no teto/curva de maestria mantêm bloqueios anteriores.
+- **P06/P07:** cura e Carmim com alocação pendente dependem do ledger escolhido pelo mestre; retorno a 1 HP marca reconciliação, sem apagar saldo de dano. Não há ressurreição convencional ou manifestação Trwanie nesta fase.
+- **P09/P24:** duração/tick da Postura, extras e compatibilidade de manobra são explícitos; janela passiva continua aprovada pelo mestre. Sem política ausente deduzida automaticamente.
+- **P15/P16/P18:** conceitos/percepção/anatomia/tamanho e geometria são arbitrados explicitamente. Esta entrega não calcula arena, colisão, caminho, cobertura/flanqueamento ou renderização. Esses itens permanecem na fase 06/conteúdo pertinente; não são anunciados como automatizados.
+- **Docker/CI remoto não verificados.** Aceite comprova execução local Windows/.NET/PostgreSQL/Chromium. Sem push ou deploy.
+
+Commits periódicos em português: `6ac0cdc` (base headless), `c5bbf6f` (transações/projeções), `4163c7c` (interface e regressões), `7e884e8` (perfil de arma e movimento sob condições). Documentação de fechamento em commit separado. **Aguardando QA da 05; não avançar para a 06.**
+
 ## Correções da fase 04 — peças e integridade, após revisão do diretor
 
 15/12/2026 (America/Sao_Paulo). Os86 testes anteriores estavam verdes, mas não cobriam os dois estados relatados pelo diretor. **Ambos corrigidos; aguardando novo QA. Fase05 continua bloqueada. Sem push/deploy.**
