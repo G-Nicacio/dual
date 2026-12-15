@@ -12,7 +12,7 @@ public static class CombatValidation
     {
         if (id is null) return Result<bool>.Success(true);
         var item = (state.Assets?.Items ?? []).FirstOrDefault(i => i.Id == id && i.OwnerCharacterId == character);
-        if (item is null || item.Quantity != 1 || InventoryRules.EffectiveIntegrity(item) is not > 0 || item.Position is "chão" or "ground") return Result<bool>.Fail("combat_equipment_unavailable");
+        if (item is null || item.Quantity != 1 || InventoryRules.EffectiveIntegrity(item) is not > 0 || item.Position is "chão" or "ground" or "mochila") return Result<bool>.Fail("combat_equipment_unavailable");
         var model = (state.Assets?.Catalog?.Items ?? []).FirstOrDefault(m => m.Id == item.ModelId && m.Version == item.ModelVersion && m.Verified);
         return model?.Kind == kind ? Result<bool>.Success(true) : Result<bool>.Fail("combat_equipment_unavailable");
     }
@@ -25,7 +25,9 @@ public static class CombatValidation
             var sheet = state.Characters.FirstOrDefault(c => c.Id == p.CharacterId)?.Sheet;
             if (sheet?.Resources?.Health is null || sheet.Resources.Health.Life is LifeState.Unrecorded or LifeState.Dead || sheet.Resources.Health.Frozen
                 || !AssetCatalogRules.Text(p.Source) || p.Position is null || !p.ManualGeometryApproved || !Enum.IsDefined(p.Armor) || p.ReactionCapacity < 0
-                || p.CriticalExtraResistance is < 0 or > 1 || p.Attacks is not { Length: > 0 and <= 100 } || p.Attacks.Any(a => a is null)
+                || p.CriticalExtraResistance is < 0 or > 1 || p.ApprovedLoadMultiplier is < 0 or > 1 || p.StanceNormalTurns is <= 0 or int.MaxValue
+                || p.ThrowRangeMetres is <= 0 || (p.ManeuverApprovals ?? []).Any(a => a is null || !Enum.IsDefined(a.Kind) || !profiles.Any(target => target.CharacterId == a.TargetId) || !AssetCatalogRules.Text(a.Source))
+                || p.Attacks is not { Length: > 0 and <= 100 } || p.Attacks.Any(a => a is null)
                 || p.Attacks.Select(a => a.Id).Distinct().Count() != p.Attacks.Length || p.InitiativeSkill is not ("reflexes" or "instinct")) return Result<CombatProfile[]>.Fail("invalid_combat_profiles");
             foreach (var equipment in new[] { Equipment(state, p.CharacterId, p.ArmorId, ItemKind.Armor), Equipment(state, p.CharacterId, p.ShieldId, ItemKind.Shield) })
                 if (!equipment.IsSuccess) return Result<CombatProfile[]>.Fail(equipment.Error!);
@@ -102,6 +104,12 @@ public static class CombatValidation
             var cost = Cost(encounter.Turn, actor, attack.Cost, attack.RequiresBody); if (!cost.IsSuccess) return cost;
         }
         var weapon = Equipment(state, plan.ActorId, attack.WeaponId, ItemKind.Weapon); if (!weapon.IsSuccess) return weapon;
+        if (attack.WeaponId is { } weaponId)
+        {
+            var instance = state.Assets!.Items!.Single(i => i.Id == weaponId);
+            var hands = state.Assets.Catalog!.Items!.Single(m => m.Id == instance.ModelId && m.Version == instance.ModelVersion).Weapon!.Hands;
+            if (hands > 1 && encounter.Participants.Any(p => (p.Conditions ?? []).Any(c => c.DefinitionId == "grappled" && c.SourceCharacter == plan.ActorId))) return Result<bool>.Fail("combat_hands_occupied");
+        }
         if (attack.RequiresAmmunition)
         {
             var ammo = (state.Assets?.Items ?? []).FirstOrDefault(i => i.Id == attack.AmmunitionItemId && i.OwnerCharacterId == plan.ActorId && i.Quantity > 0 && InventoryRules.EffectiveIntegrity(i) > 0);

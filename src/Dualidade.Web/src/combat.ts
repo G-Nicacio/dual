@@ -1,0 +1,13 @@
+export type CombatAttack = { id: string; name: string; cost: number; energyPolicyIds?: string[]; knownToController: boolean };
+export type CombatProfile = { characterId: string; attacks: CombatAttack[]; heals?: { id: string; name: string }[] };
+export type CombatView = { id: string; name: string; round: number; started: boolean; ended: boolean; activeCharacterId: string | null; revision: number;
+  participants: { characterId: string; position: { x: number; y: number; z: number }; initiative: number | null; reactionsRemaining: number | null;
+    conditions: { id: string; definitionId: string; remaining: number }[] | null; anatomy: { id: string; name: string; functional: boolean; severity: number }[] | null }[];
+  turn: { characterId: string; mainAvailable: boolean; bonusAvailable: boolean; movementRemaining: number; extra: boolean } | null;
+  reaction: { reactorId: string; actorId: string | null; kind: string; choices: number[] } | null;
+  events: { sequence: number; kind: string; actorId: string | null; targetId: string | null; message: string; natural: number | null; attackTotal: number | null; hit: boolean; critical: boolean; echo: boolean; effective: number | null }[];
+  profiles: CombatProfile[]; recoveries: { id: string; characterId: string; amount: number }[];
+  private: { roundDue: boolean; pending: unknown; events: unknown[] } | null };
+export const defenseNames = ['Sem reação', 'Esquiva', 'Bloqueio', 'Aparo', 'Meio bloqueio', 'Força', 'Velocidade', 'Precisão', 'Oportunidade'];
+export const maneuverNames = ['Agarrar', 'Derrubar', 'Empurrar', 'Puxar', 'Desarmar', 'Fintar', 'Imobilizar', 'Escapar', 'Arremessar'];
+export const eventNames: Record<string, string> = { initiative: 'Iniciativa', turn_started: 'Turno iniciado', extra_turn_started: 'Turno extra', attack_planned: 'Ataque aguardando resolução', attack: 'Ataque', counter_attack: 'Contra-ataque', opportunity_attack: 'Ataque de oportunidade', turn_ended: 'Turno encerrado', round_started: 'Rodada iniciada', round_paused: 'Relógio pausado', movement: 'Movimento', movement_paused: 'Movimento interrompido', movement_cancelled: 'Movimento cancelado', stance: 'Postura', dash: 'Disparada', disengage: 'Desengajar', help: 'Ajuda', heal: 'Cura', death_save: 'Sobrevivência', maneuver: 'Manobra', maneuver_planned: 'Manobra aguardando disputa', encounter_ended: 'Encontro encerrado', condition_added: 'Condição aplicada', condition_removed: 'Condição removida', condition_tick: 'Efeito periódico', recovery: 'Recuperação', pending_cancelled: 'Resolução cancelada', stand_up: 'Levantar', item_interaction: 'Interação com item', passive_allocated: 'Passivo distribuído', extra_turn_granted: 'Turno extra concedido', turn_delayed: 'Turno adiado' };

@@ -72,12 +72,12 @@ public static class CombatEngine
         if (change.Action == CombatAction.Heal) return CombatTurns.ValidateHeal(state, e, change);
         if (CombatValidation.Restricted(participant, ActionRestriction.Body)) return Result<bool>.Fail("combat_action_impossible");
         if (change.Action == CombatAction.Interact) return CombatInventory.Validate(state, e, change);
-        if (change.Action == CombatAction.StandUp) return (participant.Conditions ?? []).Any(c => c.DefinitionId == "prone") && e.Turn!.MovementRemaining >= CombatMath.Movement(sheet, participant) / 2 && CombatMath.Movement(sheet, participant) > 0 ? Result<bool>.Success(true) : Result<bool>.Fail("insufficient_movement");
+        if (change.Action == CombatAction.StandUp) return (participant.Conditions ?? []).Any(c => c.DefinitionId == "prone") && e.Turn!.MovementRemaining >= CombatMovement.Maximum(state, e, change.ActorId.Value) / 2 && CombatMovement.Maximum(state, e, change.ActorId.Value) > 0 ? Result<bool>.Success(true) : Result<bool>.Fail("insufficient_movement");
         if (change.Action == CombatAction.Move)
         {
             if (change.Destination is null || CombatValidation.Restricted(participant, ActionRestriction.Movement)) return Result<bool>.Fail("combat_action_impossible");
             var length = CombatMovement.Cost(e, change.ActorId.Value, change.Destination);
-            return length > 0 && length <= e.Turn!.MovementRemaining && CombatMath.Movement(sheet, participant) > 0 ? Result<bool>.Success(true) : Result<bool>.Fail("insufficient_movement");
+            return length > 0 && length <= e.Turn!.MovementRemaining && CombatMovement.Maximum(state, e, change.ActorId.Value) > 0 ? Result<bool>.Success(true) : Result<bool>.Fail("insufficient_movement");
         }
         if (change.Action == CombatAction.Maneuver) return CombatManeuvers.Validate(state, e, change);
         if (change.Action == CombatAction.Stance && participant.Profile.StanceNormalTurns is not > 0) return Result<bool>.Fail("stance_duration_requires_gm");
@@ -182,19 +182,19 @@ public sealed class CombatSession
             case CombatAction.Interact: CombatInventory.Apply(this, c); break;
             case CombatAction.AllocatePassive: ApplyResource(actor, new(ResourceAction.AllocatePassive, Passive: c.Passive)); Event("passive_allocated", actor); break;
             case CombatAction.StandUp:
-                Encounter = Encounter with { Turn = Encounter.Turn! with { MovementRemaining = Encounter.Turn.MovementRemaining - CombatMath.Movement(Sheet(actor), Participant(actor)) / 2, Acted = true } };
+                Encounter = Encounter with { Turn = Encounter.Turn! with { MovementRemaining = Encounter.Turn.MovementRemaining - CombatMovement.Maximum(State, Encounter, actor) / 2, Acted = true } };
                 SetParticipant(actor, p => p with { Conditions = (p.Conditions ?? []).Where(c => c.DefinitionId != "prone").ToArray() }); Event("stand_up", actor); break;
             case CombatAction.Stance:
                 Spend(CombatCost.Main); Encounter = Encounter with { Turn = Encounter.Turn! with { Stance = true } };
                 AddCondition(actor, new("stance", "stance", Participant(actor).Profile.Source, Remaining: checked(Participant(actor).Profile.StanceNormalTurns!.Value + 1), TickOnExtraTurn: Participant(actor).Profile.StanceTickOnExtraTurn, KnownToController: true));
                 Event("stance", actor, message: "Postura assumida com duração aprovada no perfil."); break;
-            case CombatAction.Dash: Spend(CombatCost.Main); Encounter = Encounter with { Turn = Encounter.Turn! with { MovementRemaining = Encounter.Turn.MovementRemaining + CombatMath.Movement(Sheet(actor), Participant(actor)) } }; Event("dash", actor); break;
+            case CombatAction.Dash: Spend(CombatCost.Main); Encounter = Encounter with { Turn = Encounter.Turn! with { MovementRemaining = Encounter.Turn.MovementRemaining + CombatMovement.Maximum(State, Encounter, actor) } }; Event("dash", actor); break;
             case CombatAction.Disengage: Spend(CombatCost.Main); Encounter = Encounter with { Turn = Encounter.Turn! with { Disengaging = true } }; Event("disengage", actor); break;
             case CombatAction.Help:
                 if (c.TargetId is null || !Encounter.Participants.Any(p => p.Profile.CharacterId == c.TargetId) || c.TargetId == actor) throw new InvalidOperationException("invalid_combat_target");
                 Spend(CombatCost.Main); SetParticipant(c.TargetId.Value, p => p with { HelpedBy = actor }); Event("help", actor, c.TargetId); break;
             case CombatAction.Maneuver:
-                Encounter = Encounter with { Pending = new(new(CommandId.ToString("N"), actor, c.TargetId, Maneuver: c.Maneuver, Destination: c.Destination), c.TargetId!.Value, "maneuver") }; Event("maneuver_planned", actor, c.TargetId); break;
+                Encounter = Encounter with { Pending = new(new(CommandId.ToString("N"), actor, c.TargetId, Maneuver: c.Maneuver, Destination: c.Destination, ManeuverAttribute: c.ManeuverAttribute), c.TargetId!.Value, "maneuver") }; Event("maneuver_planned", actor, c.TargetId); break;
             case CombatAction.Heal: CombatTurns.Heal(this, c); break;
             case CombatAction.AddCondition:
                 if (c.TargetId is null || c.Condition is null) throw new InvalidOperationException("invalid_combat_condition");

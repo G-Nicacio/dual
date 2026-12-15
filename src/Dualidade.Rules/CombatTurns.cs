@@ -33,7 +33,7 @@ public static class CombatTurns
     }
     private static void BeginTurn(CombatSession s, Guid actor, bool extra)
     {
-        s.Encounter = s.Encounter with { Turn = new(actor, MovementRemaining: CombatMath.Movement(s.Sheet(actor), s.Participant(actor)), Extra: extra) };
+        s.Encounter = s.Encounter with { Turn = new(actor, MovementRemaining: CombatMovement.Maximum(s.State, s.Encounter, actor), Extra: extra) };
         s.Event(extra ? "extra_turn_started" : "turn_started", actor);
     }
     public static void Tick(CombatSession s, TickUnit unit, Guid? actor = null, bool extra = false)
@@ -121,14 +121,14 @@ public static class CombatTurns
         if (heal is null || c.TargetId is null || !e.Participants.Any(x => x.Profile.CharacterId == c.TargetId)) return Result<bool>.Fail("combat_heal_unavailable");
         var cost = CombatValidation.Cost(e.Turn!, p, heal.Cost, heal.RequiresBody); if (!cost.IsSuccess) return cost;
         if (CombatMath.Distance(p.Profile.Position, CombatValidation.Participant(e, c.TargetId.Value).Profile.Position) > heal.RangeMetres) return Result<bool>.Fail("combat_target_out_of_range");
-        var payment = CombatValidation.Payment(CombatValidation.Sheet(state, c.ActorId.Value), heal.EnergyPolicyIds); if (!payment.IsSuccess) return Result<bool>.Fail(payment.Error!);
+        var payment = CombatValidation.Payment(CombatValidation.Sheet(state, c.ActorId.Value), heal.EnergyPolicyIds, p.CrimsonRounds > 0); if (!payment.IsSuccess) return Result<bool>.Fail(payment.Error!);
         var health = HealthRules.Apply(CombatValidation.Sheet(state, c.TargetId.Value), new(HealthAction.Heal, heal.Amount, Method: heal.Method, ParcelIds: c.ParcelIds), "preview", state.Timeline?.Seconds ?? 0);
         return health.IsSuccess ? Result<bool>.Success(true) : Result<bool>.Fail(health.Error!);
     }
     public static void Heal(CombatSession s, CombatChange c)
     {
         s.Require(ValidateHeal(s.State, s.Encounter, c)); var heal = s.Participant(c.ActorId!.Value).Profile.Heals!.Single(h => h.Id == c.HealId);
-        s.SetSheet(c.ActorId.Value, CombatValidation.Payment(s.Sheet(c.ActorId.Value), heal.EnergyPolicyIds).Value!); s.Spend(heal.Cost);
+        s.SetSheet(c.ActorId.Value, CombatValidation.Payment(s.Sheet(c.ActorId.Value), heal.EnergyPolicyIds, s.Participant(c.ActorId.Value).CrimsonRounds > 0).Value!); s.Spend(heal.Cost);
         var before = s.Sheet(c.TargetId!.Value).CurrentHp;
         s.ApplyResource(c.TargetId, new(ResourceAction.Health, Health: new(HealthAction.Heal, heal.Amount, Method: heal.Method, ParcelIds: c.ParcelIds), Reason: heal.Source));
         if (s.Sheet(c.TargetId.Value).Resources!.Health!.Life == LifeState.Alive) s.SetParticipant(c.TargetId.Value, p => p with { DeathSuccesses = 0 });

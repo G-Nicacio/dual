@@ -24,6 +24,8 @@ public static class CombatProjection
                 Source = "",
                 Traits = [],
                 Mitigations = [],
+                Team = null,
+                ManeuverApprovals = (p.Profile.ManeuverApprovals ?? []).Where(a => Visible(a.TargetId)).Select(a => a with { Source = "" }).ToArray(),
                 PendingAllocationApproval = null,
                 CriticalExtraResistance = 0,
                 CounterAttackId = p.Profile.Attacks.Any(a => a.Id == p.Profile.CounterAttackId && a.KnownToController && KnownPolicies(p.Profile.CharacterId, a.EnergyPolicyIds)) ? p.Profile.CounterAttackId : null,

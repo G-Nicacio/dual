@@ -12,7 +12,7 @@ public static class InventoryRules
         return item.Destroyed == true || item.Destroyed is null && item.Integrity <= 0 && effective is null ? 0 : effective;
     }
     public static bool IsDestroyed(ItemInstance item) => EffectiveIntegrity(item) == 0;
-    public static bool CarriesWeight(ItemInstance item) => item.Quantity > 0 && !IsDestroyed(item);
+    public static bool CarriesWeight(ItemInstance item) => item.Quantity > 0 && !IsDestroyed(item) && item.Position is not ("chão" or "ground");
     public static ItemInstance WithOverlays(ItemInstance item, PhysicalPropertyOverlay[] overlays)
     {
         var next = item with { Overlays = overlays, Destroyed = IsDestroyed(item) };

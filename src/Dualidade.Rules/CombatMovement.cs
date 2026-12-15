@@ -4,6 +4,13 @@ namespace Dualidade.Rules;
 
 public static class CombatMovement
 {
+    public static decimal Maximum(CampaignState state, Encounter encounter, Guid actor)
+    {
+        var p = CombatValidation.Participant(encounter, actor); var sheet = CombatValidation.Sheet(state, actor);
+        var load = InventoryRules.Load(actor, sheet, state.Assets?.Items ?? []);
+        var multiplier = load.Incomplete ? p.Profile.ApprovedLoadMultiplier ?? 0 : load.WeightKg > load.TransportKg ? 0 : load.WeightKg > load.ComfortableKg ? .5m : 1;
+        return CombatMath.Movement(sheet, p) * multiplier;
+    }
     public static decimal Cost(Encounter e, Guid actor, Position3 destination)
     {
         var p = CombatValidation.Participant(e, actor);
@@ -29,7 +36,7 @@ public static class CombatMovement
             }
         }
         var cost = Cost(s.Encounter, actor, destination);
-        if (!CombatValidation.Living(s.Sheet(actor)) || CombatMath.Movement(s.Sheet(actor), p) == 0 || cost > s.Encounter.Turn.MovementRemaining)
+        if (!CombatValidation.Living(s.Sheet(actor)) || Maximum(s.State, s.Encounter, actor) == 0 || cost > s.Encounter.Turn.MovementRemaining)
         { s.Encounter = s.Encounter with { Pending = null }; s.Event("movement_cancelled", actor, message: "Estado após reação impede completar o movimento; eventos anteriores preservados."); return; }
         foreach (var dragged in s.Encounter.Participants.Where(other => (other.Conditions ?? []).Any(c => c.DefinitionId == "grappled" && c.SourceCharacter == actor)).ToArray())
         {

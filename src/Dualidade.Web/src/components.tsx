@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 
 const help = {
+  combat: 'Revise os custos antes de confirmar. O servidor revalida a ação e só resolve o ataque após a escolha da reação. Janelas pendentes sobrevivem à reconexão; dados físicos exigem autorização do mestre.',
   diagnostic: 'Esta sala usa dados fictícios e não altera personagens ou campanhas reais. O servidor faz a rolagem somente após a confirmação.',
 };
 export function Help({ topic }: { topic: keyof typeof help }) {
@@ -9,7 +10,7 @@ export function Help({ topic }: { topic: keyof typeof help }) {
 
 export function Confirmation({ title, children, pending, onConfirm, onClose, returnFocusTo, confirmLabel = 'Confirmar rolagem' }: {
   title: string; children: ReactNode; pending: boolean; onConfirm: () => void; onClose: () => void;
-  returnFocusTo: RefObject<HTMLButtonElement | null>;
+  returnFocusTo: RefObject<HTMLElement | null>;
   confirmLabel?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);

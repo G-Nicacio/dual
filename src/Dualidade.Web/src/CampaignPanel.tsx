@@ -5,6 +5,7 @@ import { SheetEditor } from './SheetEditor';
 import { SheetCatalogEditor } from './SheetCatalogEditor';
 import { RestPanel, RestResults } from './RestPanel';
 import { AssetPanel } from './AssetPanel';
+import { CombatPanel } from './CombatPanel';
 function form(event: FormEvent<HTMLFormElement>) { event.preventDefault(); return new FormData(event.currentTarget); }
 function val(data: FormData, name: string) { return String(data.get(name) ?? ''); }
 export function CampaignPanel({ mesa, busy, command, inviteLink, initialCharacter }: {
@@ -16,7 +17,7 @@ export function CampaignPanel({ mesa, busy, command, inviteLink, initialCharacte
   const character = mesa.characters.find(c => c.id === selected);
   return <>
     <div className="intro"><p className="eyebrow">{mesa.isGameMaster ? 'VISÃO DO MESTRE' : 'VISÃO DO JOGADOR'}</p><h1>{mesa.name}</h1></div>
-    <nav className="tabs" aria-label="Seções da campanha">{['Fichas', 'Inventário e catálogos', 'Registros', 'Ajuda', ...(mesa.isGameMaster ? ['Tempo e descanso', 'Administração'] : [])].map(item => <button aria-current={tab === item ? 'page' : undefined} key={item} onClick={() => { setTab(item); setSelected(''); }}>{item}</button>)}<a href={`/api/campaigns/${mesa.id}/export`} download>Exportar minha visão</a></nav>
+    <nav className="tabs" aria-label="Seções da campanha">{['Fichas', 'Combate', 'Inventário e catálogos', 'Registros', 'Ajuda', ...(mesa.isGameMaster ? ['Tempo e descanso', 'Administração'] : [])].map(item => <button aria-current={tab === item ? 'page' : undefined} key={item} onClick={() => { setTab(item); setSelected(''); }}>{item}</button>)}<a href={`/api/campaigns/${mesa.id}/export`} download>Exportar minha visão</a></nav>
     <label>Buscar no conteúdo disponível<input type="search" value={query} onChange={e => setQuery(e.target.value)} /></label>
     {tab === 'Fichas' && <>
       {!selected ? <div className="cards">{mesa.characters.filter(c => c.name.toLowerCase().includes(query.toLowerCase())).map(c => <button key={c.id} className="panel character-card" onClick={() => setSelected(c.id)}><h2>{c.name}</h2><p>{c.canControl ? 'Disponível para controle' : 'Leitura'}</p></button>)}
@@ -44,6 +45,7 @@ export function CampaignPanel({ mesa, busy, command, inviteLink, initialCharacte
     {(tab === 'Registros' || tab === 'Ajuda') && <div className="cards">{mesa.entries.filter(e => (tab === 'Ajuda' ? e.surface === 4 : e.surface !== 4) && e.title.toLowerCase().includes(query.toLowerCase())).map(e => <article className="panel" key={e.id}><p className="eyebrow">{surfaces[e.surface]}</p><h2>{e.title}</h2><p className="multiline">{e.body}</p></article>)}<p className="muted">Apenas informações disponíveis para você aparecem aqui.</p></div>}
     {tab === 'Tempo e descanso' && mesa.isGameMaster && <RestPanel mesa={mesa} busy={busy} command={command} />}
     {tab === 'Inventário e catálogos' && <AssetPanel mesa={mesa} busy={busy} command={command} />}
+    {tab === 'Combate' && <CombatPanel mesa={mesa} busy={busy} command={command} />}
     {tab === 'Administração' && mesa.isGameMaster && <>
       <SheetCatalogEditor mesa={mesa} busy={busy} command={command} />
       <section className="panel"><h2>Campanha</h2><form onSubmit={e => { const data = form(e); void command({ action: 11, name: val(data, 'name') }); }}><label>Nome da campanha<input name="name" defaultValue={mesa.name} required maxLength={100} /></label><button disabled={busy}>Renomear campanha</button></form></section>

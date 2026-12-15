@@ -1,0 +1,147 @@
+import { test, expect, type Browser, type APIRequestContext } from '@playwright/test';
+import process from 'node:process';
+import { login, post } from './helpers';
+import type { Mesa } from '../src/mesa';
+
+test.skip(process.env.DUALIDADE_E2E !== '1', 'Exige API e PostgreSQL fictício.');
+async function fixture(browser: Browser) {
+  const gm = await browser.newContext(); const a = await browser.newContext(); const b = await browser.newContext();
+  await login(gm.request); const userA = await login(a.request, 'a@dualidade.test'); const userB = await login(b.request, 'b@dualidade.test');
+  const r = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `Combate ${crypto.randomUUID()}` });
+  expect(r.status()).toBe(200); const id = ((await r.json()) as { id: string }).id; const path = `/api/campaigns/${id}`;
+  const view = async (request = gm.request) => (await (await request.get(path)).json()) as Mesa;
+  async function command(action: number, fields: Record<string, unknown> = {}) {
+    const result = await post(gm.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: (await view()).revision, action, ...fields });
+    expect(result.status(), await result.text()).toBe(200); return result.json() as Promise<{ createdId: string; inviteCode: string }>;
+  }
+  for (const [request, user] of [[a.request, userA], [b.request, userB]] as const) {
+    const invite = await command(9, { email: user.email });
+    expect((await post(request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: 0, action: 10, inviteCode: invite.inviteCode })).status()).toBe(200);
+  }
+  const owned = (await command(0, { name: 'Duelista A', campaignVisible: true })).createdId;
+  const target = (await command(0, { name: 'Duelista B', campaignVisible: true })).createdId;
+  const secret = (await command(0, { name: 'COMBAT_HIDDEN_PERSON' })).createdId;
+  await command(2, { targetId: owned, userId: userA.id }); await command(2, { targetId: target, userId: userB.id });
+  for (const targetId of [owned, target, secret]) {
+    await command(14, { targetId, sheetChange: { action: 0 } });
+    await command(14, { targetId, sheetChange: { action: 2, secrets: { energyStock: 100000, realRace: 'COMBAT_HIDDEN_RACE' }, reason: 'Fixture' } });
+    await command(14, { targetId, sheetChange: { action: 12, currentHp: 70, currentEnergy: 1000, reason: 'Fixture' } });
+    await command(18, { targetId, resourceChange: { action: 0, configuration: { controlOverride: 1, policies: [
+      { id: 'known', name: 'Custo aprovado', source: 'COMBAT_HIDDEN_SOURCE', version: 'test-1', category: 0, referenceCost: 10, knownToController: true, surchargeApplies: false },
+      { id: 'COMBAT_HIDDEN_POLICY', name: 'COMBAT_HIDDEN_POLICY', source: 'fixture', version: 'test-1', category: 0, referenceCost: 1 }
+    ] }, reason: 'Fixture' } });
+  }
+  const profiles = [owned, target, secret].map((characterId, i) => ({ characterId, position: { x: i }, source: 'COMBAT_HIDDEN_SOURCE', manualGeometryApproved: true,
+    pendingAllocationApproval: 'Fixture com catálogo P01 incompleto', stanceNormalTurns: 1,
+    mitigations: [{ id: 'COMBAT_HIDDEN_MITIGATION', source: 'fixture', nullBelowAmount: 1 }],
+    attacks: [{ id: 'hit', name: 'Golpe de teste', source: 'COMBAT_HIDDEN_SOURCE', version: 'test-1', attribute: 0, dice: [], fixedDamage: [{ type: 0, amount: 5 }], energyPolicyIds: ['known'], knownToController: true },
+      { id: 'COMBAT_HIDDEN_ATTACK', name: 'COMBAT_HIDDEN_ATTACK', source: 'fixture', version: 'test-1', attribute: 0, dice: [], fixedDamage: [{ type: 0, amount: 1 }] }] }));
+  await command(20, { combatChange: { action: 0, name: 'Duelo aprovado', reason: 'Fixture', profiles } });
+  const order = [owned, target, secret].sort();
+  await command(20, { combatChange: { action: 1, reason: 'Fixture', physicalRolls: order.map(key => ({ sides: 20, value: key === owned ? 20 : key === target ? 10 : 1 })) } });
+  const combat = async (change: Record<string, unknown>, actorId = owned, request: APIRequestContext = a.request, preview = false) => {
+    const v = await view(request); const e = v.encounters![0];
+    return post(request, `${path}/${preview ? 'combat-preview' : 'commands'}`, { commandId: crypto.randomUUID(), expectedRevision: request === gm.request ? v.revision : e.revision,
+      action: 20, targetId: actorId, combatChange: { encounterId: e.id, actorId, ...change } });
+  };
+  return { gm, a, b, id, path, owned, target, secret, userA, view, command, combat, close: async () => { await Promise.all([gm.close(), a.close(), b.close()]); } };
+}
+test('combate: confirmação, reação persistida, replay e sigilo no hub, exportação e reconexão', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    const pageA = await f.a.newPage(); const pageB = await f.b.newPage(); const frames: string[] = [];
+    pageA.on('websocket', ws => ws.on('framereceived', frame => frames.push(String(frame.payload))));
+    for (const page of [pageA, pageB]) { await page.goto(`/#campaign/${f.id}`); await page.getByRole('button', { name: 'Combate', exact: true }).click(); }
+    const initial = JSON.stringify(await f.view());
+    await pageA.getByRole('button', { name: 'Revisar ataque', exact: true }).click();
+    const dialog = pageA.getByRole('dialog'); await expect(dialog).toContainText('Energy conhecida: 10');
+    expect(JSON.stringify(await f.view())).toBe(initial);
+    await pageA.keyboard.press('Escape'); await expect(dialog).toHaveCount(0);
+    await pageA.getByRole('button', { name: 'Revisar ataque', exact: true }).click();
+    await pageA.getByRole('button', { name: 'Confirmar ação', exact: true }).click();
+    await expect(pageB.getByRole('group', { name: 'Reação pendente de Duelista B' })).toBeVisible();
+    let state = await f.view(); expect(state.encounters![0].private!.pending).toBeTruthy();
+    expect(state.characters.find(c => c.id === f.owned)!.sheet!.currentEnergy).toBe(1000);
+    await pageB.reload(); await pageB.getByRole('button', { name: 'Combate', exact: true }).click();
+    await pageB.getByRole('combobox', { name: /^Defesa/ }).selectOption('2');
+    await pageB.getByRole('button', { name: 'Revisar reação', exact: true }).click();
+    await expect(pageB.getByRole('dialog')).toContainText('Consome uma reação.');
+    let sent: Record<string, unknown> | undefined;
+    pageB.on('request', request => { if (request.url().endsWith('/commands')) sent = request.postDataJSON() as Record<string, unknown>; });
+    await pageB.getByRole('button', { name: 'Confirmar ação', exact: true }).click();
+    await expect(pageB.getByRole('group', { name: 'Reação pendente de Duelista B' })).toHaveCount(0);
+    await expect.poll(async () => (await f.view()).characters.find(c => c.id === f.owned)!.sheet!.currentEnergy).toBe(990);
+    expect(sent).toBeDefined(); expect((await post(f.b.request, `${f.path}/commands`, sent)).status()).toBe(200);
+    state = await f.view(); expect(state.encounters![0].events.filter(e => e.kind === 'attack')).toHaveLength(1);
+    expect(state.encounters![0].participants.find(p => p.characterId === f.target)!.reactionsRemaining).toBe(0);
+    const own = await f.view(f.a.request); const exported = await (await f.a.request.get(`${f.path}/export`)).text();
+    for (const content of [JSON.stringify(own), exported, frames.join('')]) { expect(content).not.toMatch(/COMBAT_HIDDEN|randomCursor|echoDie|"seed"/); expect(content).not.toContain(f.secret); }
+    await pageA.setViewportSize({ width: 390, height: 844 });
+    expect(await pageA.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await pageA.screenshot({ path: '../../.tools/phase05-combat-mobile.png', fullPage: true });
+    await pageA.getByRole('button', { name: 'Encerrar turno', exact: true }).click();
+    await expect(pageA.getByRole('dialog')).toBeVisible();
+    await f.command(4, { targetId: f.owned, userId: f.userA.id });
+    await expect(pageA.getByRole('dialog')).toHaveCount(0);
+    await expect(pageA.getByRole('group', { name: 'Ações de Duelista A' })).toHaveCount(0);
+    expect((await f.combat({ action: 4 })).status()).toBe(403);
+    await pageA.reload(); await pageA.getByRole('button', { name: 'Combate', exact: true }).click();
+    await expect(pageA.getByRole('group', { name: 'Ações de Duelista A' })).toHaveCount(0);
+  } finally { await f.close(); }
+});
+test('combate: jogador não forja dados, custo, capacidades, estado administrativo ou alvo oculto', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    const frozen = JSON.stringify(await f.view());
+    for (const change of [{ action: 0 }, { action: 16, levelExperience: 999 }, { action: 12, targetId: f.owned, condition: {} },
+      { action: 2, targetId: f.target, attackId: 'hit', physicalRolls: [{ sides: 20, value: 20 }] },
+      { action: 2, targetId: f.target, attackId: 'hit', authorizeFirstEcho: true }, { action: 2, targetId: f.target, attackId: 'hit', profiles: [] }]) {
+      expect((await f.combat(change)).status()).toBe(403);
+    }
+    expect((await f.combat({ action: 2, targetId: f.target, attackId: 'hit', cost: 0 })).status()).toBe(400);
+    expect((await f.combat({ action: 2, targetId: f.target, attackId: 'COMBAT_HIDDEN_ATTACK' })).status()).toBe(400);
+    const hidden = await f.combat({ action: 2, targetId: f.secret, attackId: 'hit' });
+    const missing = await f.combat({ action: 2, targetId: crypto.randomUUID(), attackId: 'hit' });
+    expect(hidden.status()).toBe(404); expect(await hidden.text()).toBe(await missing.text());
+    expect((await f.combat({ action: 2, targetId: f.owned, attackId: 'hit' }, f.target)).status()).toBe(403);
+    expect(JSON.stringify(await f.view())).toBe(frozen);
+    const v = await f.view(f.a.request);
+    expect((await post(f.a.request, `${f.path}/commands`, { commandId: crypto.randomUUID(), action: 18, targetId: f.owned, expectedRevision: v.characters.find(c => c.id === f.owned)!.revision, resourceChange: { action: 2, policyIds: ['known'] } })).status()).toBe(400);
+  } finally { await f.close(); }
+});
+
+test('combate: mestre confirma dado físico, rejeita faces excedentes e encerra com XP sem recarga', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    expect((await f.combat({ action: 2, targetId: f.target, attackId: 'hit' })).status()).toBe(200);
+    const before = JSON.stringify(await f.view()); const page = await f.gm.newPage();
+    await page.goto(`/#campaign/${f.id}`); await page.getByRole('button', { name: 'Combate', exact: true }).click();
+    await page.getByLabel('Motivo da ação').fill('Face física conferida pelo mestre');
+    await page.getByText('Dados físicos e primeiro Eco', { exact: true }).click();
+    await page.getByLabel('Rolagens físicas (JSON)').fill('[{"sides":20,"value":20},{"sides":6,"value":6}]');
+    await page.getByRole('combobox', { name: /^Defesa/ }).selectOption('2');
+    await page.getByRole('button', { name: 'Revisar reação', exact: true }).click();
+    await page.getByRole('button', { name: 'Confirmar ação', exact: true }).click();
+    await expect(page.getByRole('alert')).toContainText('faces físicas');
+    expect(JSON.stringify(await f.view())).toBe(before);
+    await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await page.getByLabel('Rolagens físicas (JSON)').fill('[{"sides":20,"value":20}]');
+    await page.getByRole('button', { name: 'Revisar reação', exact: true }).click();
+    await page.getByRole('button', { name: 'Confirmar ação', exact: true }).click();
+    await expect.poll(async () => (await f.view()).encounters![0].private!.pending).toBeNull();
+    const resolved = await f.view();
+    expect(resolved.encounters![0].events.find(e => e.kind === 'attack')?.critical).toBe(true);
+    expect(resolved.characters.find(c => c.id === f.target)!.sheet!.currentHp).toBe(63);
+    await page.getByText('Arbitragem e encerramento', { exact: true }).click();
+    await page.getByLabel('XP geral por participante').fill('400');
+    await page.getByRole('button', { name: 'Revisar encerramento', exact: true }).click();
+    await page.getByRole('button', { name: 'Confirmar ação', exact: true }).click();
+    await expect.poll(async () => (await f.view()).encounters![0].ended).toBe(true);
+    const end = await f.view();
+    for (const previous of resolved.characters) {
+      const next = end.characters.find(c => c.id === previous.id)!;
+      expect(next.sheet!.currentHp).toBe(previous.sheet!.currentHp); expect(next.sheet!.currentEnergy).toBe(previous.sheet!.currentEnergy);
+      expect(next.sheet!.experience).toBe(400); expect(next.sheet!.allocationLocked).toBe(false);
+    }
+  } finally { await f.close(); }
+});

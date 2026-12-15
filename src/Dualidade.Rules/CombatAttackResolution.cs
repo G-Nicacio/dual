@@ -16,6 +16,7 @@ public static class CombatAttackResolution
             || choice is DefenseChoice.Block or DefenseChoice.HalfBlock && !CombatMath.Available(sheet, AttributeKind.Constitution)
             || choice == DefenseChoice.Parry && !CombatMath.Available(sheet, AttributeKind.Precision)) return Result<bool>.Fail("combat_action_impossible");
         if (choice == DefenseChoice.Parry && (!attack.ParryCompatible || !attack.Melee || !(p.Conditions ?? []).Any(c => c.DefinitionId == "stance"))) return Result<bool>.Fail("parry_requires_stance");
+        if (choice == DefenseChoice.Parry && p.Profile.CounterAttackId is null) return Result<bool>.Fail("combat_counter_definition_required");
         if (choice == DefenseChoice.HalfBlock && !p.Profile.ShieldMasterHalfBlock) return Result<bool>.Fail("combat_defense_unavailable");
         return choice is DefenseChoice.Dodge or DefenseChoice.Block or DefenseChoice.Parry or DefenseChoice.HalfBlock ? Result<bool>.Success(true) : Result<bool>.Fail("invalid_combat_defense");
     }
@@ -73,6 +74,8 @@ public static class CombatAttackResolution
                 CurrentEnergy = Math.Min(derived.Reserve, updated.CurrentEnergy!.Value + Math.Max(0, paid - recalculated)),
                 Secrets = updated.Secrets with { Access = (updated.Secrets.Access ?? new()) with { FirstEcho = true } }
             };
+            if (first && updated.Resources!.ControlOverride is { } control && control < .8m)
+                updated = updated with { Resources = updated.Resources with { ControlOverride = .8m } };
             s.SetSheet(plan.ActorId, updated); s.SetParticipant(plan.ActorId, p => p with { CrimsonRounds = 3 });
             if (!updated.Resources!.Health!.Frozen)
                 s.Encounter = s.Encounter with
@@ -102,7 +105,7 @@ public static class CombatAttackResolution
             if (attack.AnatomyCompatible && resolved.Final > 0 && (target.Anatomy?.Length ?? 0) > 0)
             {
                 region ??= RandomRegion(s.Dice.Draw(20), target.Anatomy!);
-                if (target.Profile.AnatomyProtection && target.Anatomy!.Any(r => r.Functional) && CombatValidation.Living(s.Sheet(targetId)) && CombatMath.Available(s.Sheet(targetId), AttributeKind.Speed))
+                if (target.Profile.AnatomyProtection && target.Anatomy!.Any(r => r.Functional) && CombatValidation.Living(s.Sheet(targetId)) && !CombatValidation.Restricted(target, ActionRestriction.Body) && CombatMath.Available(s.Sheet(targetId), AttributeKind.Speed))
                 {
                     var protection = s.Dice.Draw(20) + CombatMath.Mod(s.Sheet(targetId), AttributeKind.Speed) + CombatMath.Skill(s.Sheet(targetId), "reflexes");
                     if (protection > total - aimedPenalty)

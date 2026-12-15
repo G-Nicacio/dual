@@ -8,8 +8,10 @@ public static class CombatManeuvers
     {
         if (c.Maneuver is null || !Enum.IsDefined(c.Maneuver.Value) || c.TargetId is null || !e.Participants.Any(p => p.Profile.CharacterId == c.TargetId)) return Result<bool>.Fail("invalid_combat_maneuver");
         var actor = CombatValidation.Participant(e, c.ActorId!.Value); var target = CombatValidation.Participant(e, c.TargetId.Value);
+        if (!(actor.Profile.ManeuverApprovals ?? []).Any(a => a.Kind == c.Maneuver && a.TargetId == c.TargetId)) return Result<bool>.Fail("maneuver_compatibility_requires_gm");
         var cost = CombatValidation.Cost(e.Turn!, actor, CombatCost.Main); if (!cost.IsSuccess) return cost;
-        var sheet = CombatValidation.Sheet(state, c.ActorId.Value); var attr = c.Maneuver is ManeuverKind.Disarm or ManeuverKind.Feint ? AttributeKind.Precision : AttributeKind.Strength;
+        if (c.ManeuverAttribute is { } requested && (c.Maneuver != ManeuverKind.Escape || requested is not (AttributeKind.Strength or AttributeKind.Speed))) return Result<bool>.Fail("invalid_combat_maneuver");
+        var sheet = CombatValidation.Sheet(state, c.ActorId.Value); var attr = c.Maneuver == ManeuverKind.Escape ? c.ManeuverAttribute ?? AttributeKind.Strength : c.Maneuver is ManeuverKind.Disarm or ManeuverKind.Feint ? AttributeKind.Precision : AttributeKind.Strength;
         if (!CombatMath.Available(sheet, attr) || !CombatValidation.Living(CombatValidation.Sheet(state, c.TargetId.Value)) || CombatMath.Distance(actor.Profile.Position, target.Profile.Position) > 2) return Result<bool>.Fail("combat_action_impossible");
         if (c.ActorId == c.TargetId && c.Maneuver != ManeuverKind.Escape) return Result<bool>.Fail("invalid_combat_target");
         if (c.Maneuver is ManeuverKind.Immobilize or ManeuverKind.Throw && !(target.Conditions ?? []).Any(x => x.DefinitionId == "grappled" && x.SourceCharacter == c.ActorId)) return Result<bool>.Fail("maneuver_requires_grapple");
@@ -27,19 +29,19 @@ public static class CombatManeuvers
     }
     public static Result<bool> ValidateDefense(CampaignState state, Encounter e, ActionPlan plan, DefenseChoice choice)
     {
-        var command = new CombatChange(CombatAction.Maneuver, ActorId: plan.ActorId, TargetId: plan.TargetId, Maneuver: plan.Maneuver, Destination: plan.Destination);
+        var command = new CombatChange(CombatAction.Maneuver, ActorId: plan.ActorId, TargetId: plan.TargetId, Maneuver: plan.Maneuver, Destination: plan.Destination, ManeuverAttribute: plan.ManeuverAttribute);
         var valid = Validate(state, e, command); if (!valid.IsSuccess) return valid;
         var target = CombatValidation.Sheet(state, plan.TargetId!.Value);
         var attr = choice switch { DefenseChoice.Strength => AttributeKind.Strength, DefenseChoice.Speed => AttributeKind.Speed, DefenseChoice.Precision => AttributeKind.Precision, _ => AttributeKind.Intelligence };
-        var allowed = plan.Maneuver == ManeuverKind.Feint ? choice == DefenseChoice.None : plan.Maneuver == ManeuverKind.Disarm ? choice is DefenseChoice.Strength or DefenseChoice.Precision : choice is DefenseChoice.Strength or DefenseChoice.Speed;
+        var allowed = plan.Maneuver == ManeuverKind.Feint ? choice == DefenseChoice.None : plan.Maneuver == ManeuverKind.Escape ? choice == DefenseChoice.Strength : plan.Maneuver == ManeuverKind.Disarm ? choice is DefenseChoice.Strength or DefenseChoice.Precision : choice is DefenseChoice.Strength or DefenseChoice.Speed;
         return allowed && CombatMath.Available(target, attr) ? Result<bool>.Success(true) : Result<bool>.Fail("invalid_maneuver_defense");
     }
     public static void Resolve(CombatSession s, ActionPlan plan, DefenseChoice defense)
     {
         s.Require(ValidateDefense(s.State, s.Encounter, plan, defense)); var maneuver = plan.Maneuver!.Value;
         var actorSheet = s.Sheet(plan.ActorId); var targetSheet = s.Sheet(plan.TargetId!.Value);
-        var attr = maneuver is ManeuverKind.Feint or ManeuverKind.Disarm ? AttributeKind.Precision : AttributeKind.Strength;
-        var skill = maneuver == ManeuverKind.Feint ? "deception" : maneuver == ManeuverKind.Disarm ? "sleight-of-hand" : "athletics";
+        var attr = maneuver == ManeuverKind.Escape ? plan.ManeuverAttribute ?? AttributeKind.Strength : maneuver is ManeuverKind.Feint or ManeuverKind.Disarm ? AttributeKind.Precision : AttributeKind.Strength;
+        var skill = maneuver == ManeuverKind.Feint ? "deception" : maneuver == ManeuverKind.Disarm ? "sleight-of-hand" : attr == AttributeKind.Speed ? "acrobatics" : "athletics";
         var defenseAttr = maneuver == ManeuverKind.Feint ? AttributeKind.Intelligence : defense == DefenseChoice.Speed ? AttributeKind.Speed : defense == DefenseChoice.Precision ? AttributeKind.Precision : AttributeKind.Strength;
         var defenseSkill = maneuver == ManeuverKind.Feint ? "insight" : defense == DefenseChoice.Speed ? "acrobatics" : defense == DefenseChoice.Precision ? "sleight-of-hand" : "athletics";
         var attackNatural = s.Dice.Draw(20); var targetNatural = s.Dice.Draw(20);

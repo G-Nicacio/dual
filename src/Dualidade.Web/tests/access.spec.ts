@@ -51,8 +51,8 @@ test('S001–S003: objetos, campos, enumeração, busca, exportação e toda aç
     const exported = await f.a.request.get(`${f.path}/export`);
     expect(await exported.text()).not.toMatch(/UNSEEN|ONLY_GM_MARKER/);
     expect((await f.a.request.get(`${f.path}/audit`)).status()).toBe(403);
-    for (let action = 0; action <= 19; action++) {
-      const result = await post(f.a.request, `${f.path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: 0, action, targetId: f.other, userId: f.playerB.id, name: 'forjado', sheetChange: action === 14 ? { action: 0 } : undefined, resourceChange: action === 18 ? { action: 2, policyIds: ['fixture'] } : undefined, assetChange: action === 19 ? { action: 0 } : undefined });
+    for (let action = 0; action <= 20; action++) {
+      const result = await post(f.a.request, `${f.path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: 0, action, targetId: f.other, userId: f.playerB.id, name: 'forjado', sheetChange: action === 14 ? { action: 0 } : undefined, resourceChange: action === 18 ? { action: 2, policyIds: ['fixture'] } : undefined, assetChange: action === 19 ? { action: 0 } : undefined, combatChange: action === 20 ? { action: 0 } : undefined });
       expect(result.status(), `action ${action}`).toBe(action === 10 ? 404 : 403);
     }
     expect((await post(f.a.request, `${f.path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: 0, action: 1, targetId: f.owned, actorId: f.master.id })).status()).toBe(400);

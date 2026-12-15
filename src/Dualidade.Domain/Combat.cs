@@ -30,6 +30,7 @@ public sealed record CombatAttack(string Id, string Name, string Source, string 
     bool RequiresAmmunition = false, string? AmmunitionItemId = null, bool RequiresBody = true, bool RequiresSpeech = false);
 public sealed record CombatHeal(string Id, string Name, string Source, decimal Amount, CombatCost Cost = CombatCost.Main,
     string[]? EnergyPolicyIds = null, HealingMethod Method = HealingMethod.Cure, decimal RangeMetres = 2, bool KnownToController = false, bool RequiresBody = true);
+public sealed record ManeuverApproval(ManeuverKind Kind, Guid TargetId, string Source);
 public sealed record CombatProfile(Guid CharacterId, Position3 Position, string Source, CombatAttack[] Attacks, CombatHeal[]? Heals = null,
     ArmorKind Armor = ArmorKind.None, string? ArmorId = null, string? ShieldId = null, string? CounterAttackId = null,
     decimal DefenseBonus = 0, decimal BlockBonus = 0, decimal ParryBonus = 0, int ReactionCapacity = 1,
@@ -37,14 +38,15 @@ public sealed record CombatProfile(Guid CharacterId, Position3 Position, string 
     DamageTrait[]? Traits = null, MitigationPolicy[]? Mitigations = null, AnatomyRegion[]? Anatomy = null,
     string InitiativeSkill = "reflexes", string? PendingAllocationApproval = null, bool MortalPlane = true,
     decimal CriticalExtraResistance = 0, bool OpportunityOnEntry = false, bool ManualGeometryApproved = false,
-    int? StanceNormalTurns = null, bool StanceTickOnExtraTurn = false, decimal? ThrowRangeMetres = null, string? Team = null);
+    int? StanceNormalTurns = null, bool StanceTickOnExtraTurn = false, decimal? ThrowRangeMetres = null, string? Team = null,
+    ManeuverApproval[]? ManeuverApprovals = null, decimal? ApprovedLoadMultiplier = null);
 public sealed record TurnState(Guid CharacterId, bool MainAvailable = true, bool BonusAvailable = true, decimal MovementRemaining = 0,
     bool Stance = false, bool Disengaging = false, bool Acted = false, bool Extra = false, bool FreeInteractionAvailable = true);
 public sealed record Participant(CombatProfile Profile, decimal Initiative = 0, int ReactionsUsed = 0,
     ConditionInstance[]? Conditions = null, AnatomyRegion[]? Anatomy = null, int DeathSuccesses = 0,
     int CrimsonRounds = 0, Guid? HelpedBy = null, Guid? FeintedBy = null);
 public sealed record ActionPlan(string Id, Guid ActorId, Guid? TargetId = null, string? AttackId = null,
-    ManeuverKind? Maneuver = null, Position3? Destination = null, string? RegionId = null, bool Counter = false, Position3? OpportunityPosition = null);
+    ManeuverKind? Maneuver = null, Position3? Destination = null, string? RegionId = null, bool Counter = false, Position3? OpportunityPosition = null, AttributeKind? ManeuverAttribute = null);
 public sealed record PendingResolution(ActionPlan Plan, Guid ReactorId, string Kind, Guid[]? ResolvedReactors = null);
 public sealed record ReactionWindow(string Id, Guid ReactorId, Guid? ActorId, Guid? TargetId, string Kind, DefenseChoice[] Choices);
 public sealed record PendingRecovery(string Id, Guid CharacterId, decimal Amount, string Source);
@@ -63,7 +65,7 @@ public sealed record CombatChange(CombatAction Action, string? Reason = null, st
     string? RegionId = null, string? HealId = null, string[]? ParcelIds = null, ConditionInstance? Condition = null,
     string? ConditionId = null, DiceRoll[]? PhysicalRolls = null, bool AuthorizeFirstEcho = false,
     long LevelExperience = 0, long MasteryExperience = 0, string[]? RelevantMasteries = null, string? RecoveryId = null,
-    string? ItemId = null, string? ItemPosition = null, string? ItemSlot = null, bool Consume = false, PassiveAllocation[]? Passive = null);
+    string? ItemId = null, string? ItemPosition = null, string? ItemSlot = null, bool Consume = false, PassiveAllocation[]? Passive = null, AttributeKind? ManeuverAttribute = null);
 public sealed record CombatParticipantView(Guid CharacterId, Position3? Position, decimal? Initiative, int? ReactionsRemaining,
     ConditionInstance[]? Conditions, AnatomyRegion[]? Anatomy);
 public sealed record CombatEventView(long Sequence, string Kind, Guid? ActorId, Guid? TargetId, string Message,

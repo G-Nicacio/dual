@@ -84,12 +84,12 @@ public sealed class CampaignService(ICampaignStore store, IInviteCodec codes, Ti
             }
             else if (c.Action is CombatAction.Stance or CombatAction.Dash or CombatAction.Disengage or CombatAction.Help or CombatAction.Maneuver) cost = CombatCost.Main;
             else if (c.Action == CombatAction.Move && c.Destination is not null) movement = CombatMovement.Cost(encounter!, c.ActorId!.Value, c.Destination);
-            else if (c.Action == CombatAction.StandUp) movement = CombatMath.Movement(sheet, profile) / 2;
+            else if (c.Action == CombatAction.StandUp) movement = CombatMovement.Maximum(tx.State, encounter!, c.ActorId!.Value) / 2;
             else if (c.Action == CombatAction.Interact) cost = CombatInventory.Cost(tx.State.Assets!.Items!.Single(i => i.Id == c.ItemId), c, encounter!.Turn!);
             else if (c.Action == CombatAction.Heal)
             {
                 var heal = profile.Profile.Heals!.Single(h => h.Id == c.HealId); cost = heal.Cost;
-                energy = sheet.CurrentEnergy!.Value - CombatValidation.Payment(sheet, heal.EnergyPolicyIds).Value!.CurrentEnergy!.Value;
+                energy = sheet.CurrentEnergy!.Value - CombatValidation.Payment(sheet, heal.EnergyPolicyIds, profile.CrimsonRounds > 0).Value!.CurrentEnergy!.Value;
             }
         }
         return Result<CombatPreview>.Success(new(AccessPolicy.Project(tx.State, actor.Id)!,
@@ -127,6 +127,8 @@ public sealed class CampaignService(ICampaignStore store, IInviteCodec codes, Ti
         if (!AccessPolicy.IsMember(state, actor)) return "not_found";
         if (command.ResourceChange is not { } change) return "invalid_resource_command";
         var gm = AccessPolicy.IsGameMaster(state, actor);
+        if (gm && change.Action == ResourceAction.Rest && (change.Rest?.Participants ?? []).Any(p => InCombat(state, p.CharacterId))) return "combat_rest_unavailable";
+        if (gm && change.Action == ResourceAction.AdvanceTime && (state.Encounters ?? []).Any(e => e.Started && !e.Ended && !e.RoundDue)) return "use_combat_command";
         if (ResourceEngine.IsGlobal(change.Action)) return gm ? null : "forbidden";
         var permission = SheetPermission(state, actor, command.TargetId); if (permission is not null) return permission;
         if (!gm)
