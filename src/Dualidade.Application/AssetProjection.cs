@@ -1,0 +1,65 @@
+using Dualidade.Domain;
+using Dualidade.Rules;
+
+namespace Dualidade.Application;
+
+public static class AssetProjection
+{
+    public static string CharacterFingerprint(CampaignState state, Guid characterId)
+    {
+        var hypothetical = state with { Members = [new(Guid.Empty, CampaignRole.Player)], Access = [new(characterId, Guid.Empty, true)], Grants = [] };
+        return System.Text.Json.JsonSerializer.Serialize(Project(hypothetical, Guid.Empty, false));
+    }
+    public static AssetView Project(CampaignState state, Guid actor, bool gm)
+    {
+        var a = state.Assets ?? new(); var catalog = a.Catalog ?? new();
+        bool Control(Guid id) => AccessPolicy.CanControl(state, actor, id);
+        var controlled = state.Characters.Where(c => Control(c.Id)).Select(c => c.Id).ToArray();
+        bool Visible(AssetVisibility visibility, bool control) => gm || visibility == AssetVisibility.Campaign || visibility == AssetVisibility.Controller && control;
+        var techniques = (a.Techniques ?? []).Where(t => Visible(t.Visibility, controlled.Any(c => AssetEngine.TechniqueAccess(a, t.Id, c)))).Select(t =>
+            new TechniqueView(t.Id, t.Name, t.Concept, t.Description, t.Limitations, controlled.Where(c => AssetEngine.TechniqueAccess(a, t.Id, c)).ToArray())).ToArray();
+        var relics = (a.Relics ?? []).Where(r => Visible(r.Visibility, (a.Bonds ?? []).Any(b => b.RelicId == r.Id && b.End is null && Control(b.BearerId)))).Select(r =>
+        {
+            var bond = (a.Bonds ?? []).FirstOrDefault(b => b.RelicId == r.Id && b.End is null && (gm || Control(b.BearerId)));
+            var techniqueId = (a.Ownership ?? []).FirstOrDefault(o => o.SoulId == r.OriginalSoulId)?.TechniqueId;
+            return new RelicView(r.Id, r.Name, bond?.PersonalizedForm ?? r.Form, AssetEngine.IntegrityBand(PropertyRules.Integrity(r.Integrity, r.Overlays), r.MaximumIntegrity),
+                bond?.Id, bond?.BearerId, bond?.Consent ?? false, bond?.Release ?? false, techniques.Any(t => t.Id == techniqueId) ? techniqueId : null);
+        }).ToArray();
+        var items = (a.Items ?? []).Where(i => gm || Control(i.OwnerCharacterId)).ToArray();
+        var models = (catalog.Items ?? []).Where(m => gm || m.Verified && (m.Visibility == AssetVisibility.Campaign
+            || m.Visibility == AssetVisibility.Controller && items.Any(i => i.ModelId == m.Id && i.ModelVersion == m.Version))).ToArray();
+        // Não enviar definições com referências a fontes ocultas, nem mesmo para renderizar uma lista vazia.
+        var definitions = (catalog.Manifestations ?? []).Where(d => gm || d.Verified && Visible(d.Visibility, d.Access.Known && controlled.Any())
+            && (d.Origin.TechniqueId is null || techniques.Any(t => t.Id == d.Origin.TechniqueId)) && (d.Origin.RelicId is null || relics.Any(r => r.Id == d.Origin.RelicId))
+            && (d.InheritsId is null || (catalog.Manifestations ?? []).Any(p => p.Id == d.InheritsId && p.Version == d.InheritsVersion && p.Visibility >= d.Visibility))).ToArray();
+        bool EntityVisible(EntityProperty p) => p.EntityKind switch
+        {
+            EntityKind.Character => Guid.TryParse(p.EntityId, out var id) && Control(id),
+            EntityKind.Item => items.Any(i => i.Id == p.EntityId),
+            EntityKind.Relic => relics.Any(r => r.Id == p.EntityId && r.BearerId is not null),
+            EntityKind.Manifestation => (a.Instances ?? []).Any(i => i.Id == p.EntityId && Control(i.CasterId) && definitions.Any(d => d.Id == i.DefinitionId && d.Version == i.DefinitionVersion)),
+            _ => (a.Entities ?? []).Any(e => e.Id == p.EntityId && Visible(e.Visibility, e.ControllerCharacterId is { } c && Control(c)))
+        };
+        var properties = (a.Properties ?? []).Where(p => gm || p.Binding != PropertyBinding.Integrity && EntityVisible(p) && Visible(p.Visibility, true))
+            .Select(p => (Property: p, Definition: (catalog.Properties ?? []).Single(d => d.Key == p.DefinitionKey && d.Version == p.DefinitionVersion)))
+            .Where(pair => gm || Visible(pair.Definition.Visibility, true)).ToArray();
+        var instances = (a.Instances ?? []).Where(i => gm || Control(i.CasterId) && definitions.Any(d => d.Id == i.DefinitionId && d.Version == i.DefinitionVersion)).ToArray();
+        var loads = state.Characters.Where(c => c.Sheet is not null && (gm || Control(c.Id))).Select(c =>
+        {
+            var inventory = (a.Items ?? []).Where(i => i.OwnerCharacterId == c.Id && i.Quantity > 0 && i.Integrity > 0).ToArray();
+            var incomplete = inventory.Any(i => PropertyRules.ItemWeight(i) is null);
+            var strength = SheetRules.Derive(c.Sheet!).Value!.Single(v => v.Kind == AttributeKind.Strength);
+            var weight = inventory.Sum(i => (PropertyRules.ItemWeight(i) ?? 0) * i.Quantity);
+            return new LoadView(c.Id, incomplete ? null : weight, strength.Effective * 2, strength.Effective * 5, strength.Effective * 10, incomplete,
+                !strength.Available ? "FOR indisponível: transporte convencional exige arbitragem" : incomplete ? "Peso incompleto (P03)" : weight > strength.Effective * 5 ? "Não transportável convencionalmente" : weight > strength.Effective * 2 ? "Meio movimento" : "Confortável");
+        }).ToArray();
+        return new(models, definitions, (catalog.Properties ?? []).Where(d => gm || properties.Any(p => p.Definition.Key == d.Key && p.Definition.Version == d.Version)).ToArray(),
+            items.Select(i => new ItemView(i.Id, i.Name, models.Any(m => m.Id == i.ModelId && m.Version == i.ModelVersion) ? i.ModelId : "",
+                models.Any(m => m.Id == i.ModelId && m.Version == i.ModelVersion) ? i.ModelVersion : "", i.OwnerCharacterId, i.Position, i.Slot,
+                AssetEngine.IntegrityBand(PropertyRules.Integrity(i.Integrity, i.Overlays), catalog.Items!.Single(m => m.Id == i.ModelId && m.Version == i.ModelVersion).MaximumIntegrity),
+                i.Quantity, i.Ammunition, PropertyRules.ItemWeight(i), gm ? i.Integrity : null)).ToArray(), techniques, relics,
+            properties.Select(p => new PropertyView(p.Property.Id, p.Property.EntityId, p.Property.EntityKind, p.Definition.Name, p.Definition.Unit,
+                PropertyRules.Read(state, p.Property), PropertyRules.Read(state, p.Property) is null, p.Property.ManualConsequence)).ToArray(),
+            instances.Select(i => new ManifestationView(i.Id, i.DefinitionId, i.DefinitionVersion, i.CasterId, i.Status, i.Start, i.End)).ToArray(), loads, gm ? a : null);
+    }
+}

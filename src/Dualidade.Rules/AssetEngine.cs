@@ -1,0 +1,219 @@
+using System.Text.Json;
+using Dualidade.Domain;
+
+namespace Dualidade.Rules;
+
+public static class AssetEngine
+{
+    public const string Version = "assets-1";
+    private static T[] Upsert<T>(T[]? items, T item, Func<T, string> id) => [.. (items ?? []).Where(i => id(i) != id(item)), item];
+    public static string IntegrityBand(decimal? integrity, decimal maximum) => integrity is null ? "indisponível" : integrity <= 0 ? "destruído"
+        : integrity / maximum >= .9m ? "intacto" : integrity / maximum > .6m ? "desgastado" : integrity / maximum > .3m ? "danificado"
+        : integrity / maximum > .1m ? "grave" : "crítico";
+    public static bool TechniqueAccess(AssetState assets, string techniqueId, Guid characterId)
+    {
+        var technique = (assets.Techniques ?? []).FirstOrDefault(t => t.Id == techniqueId); if (technique is null || technique.Sealed) return false;
+        var owner = (assets.Ownership ?? []).FirstOrDefault(o => o.TechniqueId == techniqueId); if (owner is null) return false;
+        if ((assets.Souls ?? []).Any(s => s.Id == owner.SoulId && s.CharacterId == characterId)) return true;
+        return (assets.Bonds ?? []).Any(b => b.BearerId == characterId && b.End is null
+            && (assets.Relics ?? []).Any(r => r.Id == b.RelicId && r.OriginalSoulId == owner.SoulId && r.Integrity > 0));
+    }
+    private static Result<bool> ValidateRelations(CampaignState state)
+    {
+        var a = state.Assets!; var souls = a.Souls ?? []; var relics = a.Relics ?? []; var owners = a.Ownership ?? [];
+        if (souls.Any(s => !AssetCatalogRules.Text(s.Id, 100) || !AssetCatalogRules.Text(s.Name, 100) || s.CharacterId is { } id && !state.Characters.Any(c => c.Id == id))
+            || souls.Where(s => s.CharacterId is not null).GroupBy(s => s.CharacterId).Any(g => g.Count() > 1)
+            || owners.Any(o => !(a.Techniques ?? []).Any(t => t.Id == o.TechniqueId) || !souls.Any(s => s.Id == o.SoulId))
+            || owners.GroupBy(o => o.SoulId).Any(g => g.Count() > 1 && !souls.Single(s => s.Id == g.Key).FrederickException)
+            || relics.Any(r => !souls.Any(s => s.Id == r.OriginalSoulId && s.CharacterId is null) || r.MaximumIntegrity <= 0 || r.Integrity < 0 || r.Integrity > r.MaximumIntegrity)
+            || relics.GroupBy(r => r.OriginalSoulId).Any(g => g.Count() > 1)) return Result<bool>.Fail("invalid_technique_ownership");
+        return Result<bool>.Success(true);
+    }
+    private static CampaignState Synchronize(CampaignState state)
+    {
+        var a = state.Assets!; state = state with { Characters = state.Characters.ToList() };
+        foreach (var c in state.Characters.ToArray())
+        {
+            if (c.Sheet is not { } sheet) continue;
+            var soul = (a.Souls ?? []).FirstOrDefault(s => s.CharacterId == c.Id);
+            var managedRelic = (a.Bonds ?? []).Any(b => b.BearerId == c.Id);
+            if (soul is null && !managedRelic && sheet.ManagedAccess is null) continue;
+            var innate = soul is null ? sheet.ManagedAccess?.Innate ?? sheet.Secrets.Access?.Innate ?? false
+                : (a.Ownership ?? []).Any(o => o.SoulId == soul.Id && (a.Techniques ?? []).Any(t => t.Id == o.TechniqueId && !t.Sealed));
+            var relic = !managedRelic ? sheet.ManagedAccess?.Relic ?? sheet.Secrets.Access?.Relic ?? false
+                : (a.Bonds ?? []).Any(b => b.BearerId == c.Id && b.End is null && (a.Relics ?? []).Any(r => r.Id == b.RelicId && r.Integrity > 0));
+            state.Characters[state.Characters.IndexOf(c)] = c with { Sheet = sheet with { ManagedAccess = new(innate, relic) } };
+        }
+        var instances = (a.Instances ?? []).Select(i =>
+        {
+            if (i.Status != InstanceStatus.Active) return i;
+            var definition = a.Catalog!.Manifestations!.Single(d => d.Id == i.DefinitionId && d.Version == i.DefinitionVersion);
+            var lost = definition.Origin.TechniqueId is { } t && !TechniqueAccess(a, t, i.CasterId)
+                || i.BondId is { } b && !(a.Bonds ?? []).Any(bond => bond.Id == b && bond.End is null);
+            return lost && !definition.Duration.SurvivesAccessLoss ? i with { End = state.Timeline?.Seconds ?? 0, Status = InstanceStatus.Ended } : i;
+        }).ToArray();
+        return state with { Assets = a with { Instances = instances } };
+    }
+    public static Result<CampaignState> Apply(CampaignState original, Guid commandId, AssetChange change)
+    {
+        if (!Enum.IsDefined(change.Action) || !AssetCatalogRules.Text(change.Reason)) return Result<CampaignState>.Fail("reason_required");
+        var state = original with { Characters = original.Characters.ToList(), Assets = original.Assets ?? new() };
+        var a = state.Assets!; var now = state.Timeline?.Seconds ?? 0; var id = change.Id ?? commandId.ToString("N");
+        try
+        {
+            switch (change.Action)
+            {
+                case AssetAction.ImportCatalog:
+                    if (change.Catalog is null) return Result<CampaignState>.Fail("invalid_asset_catalog");
+                    var imported = AssetCatalogRules.Import(a.Catalog ?? new(), change.Catalog); if (!imported.IsSuccess) return Result<CampaignState>.Fail(imported.Error!);
+                    if ((imported.Value!.Manifestations ?? []).Any(d => d.Origin.TechniqueId is { } t && !(a.Techniques ?? []).Any(tech => tech.Id == t)
+                        || d.Origin.RelicId is { } r && !(a.Relics ?? []).Any(relic => relic.Id == r)
+                        || d.Category is ManifestationCategory.Innate or ManifestationCategory.Expansion && d.Origin.TechniqueId is null
+                        || d.Category is ManifestationCategory.Relic or ManifestationCategory.Release && d.Origin.RelicId is null)) return Result<CampaignState>.Fail("catalog_reference_missing");
+                    a = a with { Catalog = imported.Value }; break;
+                case AssetAction.SaveSoul:
+                    if (change.Soul is not { } soul) return Result<CampaignState>.Fail("invalid_soul");
+                    var previousSoul = (a.Souls ?? []).FirstOrDefault(s => s.Id == soul.Id);
+                    if (previousSoul is not null && (previousSoul.CharacterId != soul.CharacterId || previousSoul.FrederickException != soul.FrederickException)) return Result<CampaignState>.Fail("soul_identity_pinned");
+                    a = a with { Souls = Upsert(a.Souls, soul, s => s.Id) }; id = soul.Id; break;
+                case AssetAction.SaveTechnique:
+                    if (change.Technique is not { } technique || !AssetCatalogRules.Text(technique.Id, 100) || !AssetCatalogRules.Text(technique.Name, 100)
+                        || !AssetCatalogRules.Text(technique.Concept, 10000) || !AssetCatalogRules.Text(technique.Description, 20000, false)
+                        || !AssetCatalogRules.Text(technique.Limitations, 10000, false) || !Enum.IsDefined(technique.Visibility)) return Result<CampaignState>.Fail("invalid_technique");
+                    a = a with { Techniques = Upsert(a.Techniques, technique, t => t.Id) }; id = technique.Id; break;
+                case AssetAction.AssignTechnique:
+                    if (change.TechniqueId is null || change.SoulId is null || (a.Ownership ?? []).Any(o => o.TechniqueId == change.TechniqueId)) return Result<CampaignState>.Fail("technique_already_owned");
+                    a = a with { Ownership = [.. a.Ownership ?? [], new(change.TechniqueId, change.SoulId)] }; id = change.TechniqueId; break;
+                case AssetAction.SaveRelic:
+                    if (change.Relic is not { } relic || !AssetCatalogRules.Text(relic.Id, 100) || !AssetCatalogRules.Text(relic.Name, 100) || !Enum.IsDefined(relic.Visibility)
+                        || relic.Overlays is not null) return Result<CampaignState>.Fail("invalid_relic");
+                    var existingRelic = (a.Relics ?? []).FirstOrDefault(r => r.Id == relic.Id);
+                    if (existingRelic is not null && (existingRelic.OriginalSoulId != relic.OriginalSoulId || existingRelic.MaximumIntegrity != relic.MaximumIntegrity)) return Result<CampaignState>.Fail("relic_identity_pinned");
+                    a = a with { Relics = Upsert(a.Relics, relic with { Overlays = existingRelic?.Overlays }, r => r.Id) }; id = relic.Id; break;
+                case AssetAction.BindRelic:
+                    if (!(a.Relics ?? []).Any(r => r.Id == change.RelicId && r.Integrity > 0) || !state.Characters.Any(c => c.Id == change.CharacterId)
+                        || (a.Bonds ?? []).Any(b => b.End is null && b.RelicId == change.RelicId) || (a.Bonds ?? []).Any(b => b.Id == id)) return Result<CampaignState>.Fail("relic_bond_conflict");
+                    var linked = change.ManifestationIds ?? [];
+                    if (linked.Any(m => !(a.Catalog?.Manifestations ?? []).Any(d => d.Id == m && d.Origin.RelicId == change.RelicId))) return Result<CampaignState>.Fail("catalog_reference_missing");
+                    a = a with { Bonds = [.. a.Bonds ?? [], new(id, change.RelicId!, change.CharacterId!.Value, now, null, change.Form ?? "", linked, change.Consent, Notes: change.Notes ?? "")] }; break;
+                case AssetAction.EndBond:
+                case AssetAction.SetConsent:
+                case AssetAction.SetRelease:
+                    var bond = (a.Bonds ?? []).FirstOrDefault(b => b.Id == id && b.End is null);
+                    if (bond is null) return Result<CampaignState>.Fail("relic_bond_unavailable");
+                    if (change.Action == AssetAction.SetConsent && bond.Release && !change.Consent) return Result<CampaignState>.Fail("bond_release_resolution_required");
+                    if (change.Action == AssetAction.SetRelease && change.Release && !bond.Consent) return Result<CampaignState>.Fail("relic_consent_required");
+                    var nextBond = change.Action == AssetAction.EndBond ? bond with { End = now, Release = false }
+                        : change.Action == AssetAction.SetConsent ? bond with { Consent = change.Consent } : bond with { Release = change.Release };
+                    a = a with { Bonds = Upsert(a.Bonds, nextBond, b => b.Id) }; break;
+                case AssetAction.Retake:
+                    var retaken = (a.Techniques ?? []).FirstOrDefault(t => t.Id == change.TechniqueId);
+                    var currentOwner = (a.Ownership ?? []).FirstOrDefault(o => o.TechniqueId == change.TechniqueId);
+                    var destination = (a.Souls ?? []).FirstOrDefault(s => s.Id == change.SoulId && s.FrederickException && s.CharacterId is not null);
+                    if (retaken?.FormerlyOwnedByFrederick != true || currentOwner is null || destination is null || currentOwner.SoulId == destination.Id
+                        || (a.Relics ?? []).Any(r => r.OriginalSoulId == currentOwner.SoulId)) return Result<CampaignState>.Fail("retake_ineligible");
+                    a = a with { Ownership = Upsert(a.Ownership, currentOwner with { SoulId = destination.Id }, o => o.TechniqueId) }; id = retaken.Id; break;
+                case AssetAction.CreateItem:
+                    var model = (a.Catalog?.Items ?? []).FirstOrDefault(m => m.Id == change.ModelId && m.Version == change.ModelVersion && m.Verified);
+                    if (model is null || !state.Characters.Any(c => c.Id == change.CharacterId) || (a.Items ?? []).Any(i => i.Id == id)
+                        || change.Quantity <= 0 || change.Ammunition < 0) return Result<CampaignState>.Fail("item_model_unavailable");
+                    a = a with
+                    {
+                        Items = [.. a.Items ?? [], new(id, model.Id, model.Version, change.Name ?? model.Name, change.CharacterId!.Value,
+                        change.Position ?? "mochila", change.Slot, model.MaximumIntegrity, change.Quantity, change.Ammunition, model.WeightKg, [change.Reason!])]
+                    }; break;
+                case AssetAction.MoveItem:
+                case AssetAction.WearItem:
+                case AssetAction.RepairItem:
+                case AssetAction.ConsumeItem:
+                    var item = (a.Items ?? []).FirstOrDefault(i => i.Id == id); if (item is null) return Result<CampaignState>.Fail("item_unavailable");
+                    var itemModel = a.Catalog!.Items!.Single(m => m.Id == item.ModelId && m.Version == item.ModelVersion);
+                    if (change.Action == AssetAction.MoveItem)
+                    {
+                        if (item.Integrity <= 0 || item.Quantity <= 0 || !AssetCatalogRules.Text(change.Position, 100) || change.CharacterId is { } owner && !state.Characters.Any(c => c.Id == owner)) return Result<CampaignState>.Fail("invalid_item_change");
+                        item = item with { OwnerCharacterId = change.CharacterId ?? item.OwnerCharacterId, Position = change.Position!, Slot = change.Slot };
+                    }
+                    else if (change.Action == AssetAction.WearItem)
+                    {
+                        if (change.Amount <= 0) return Result<CampaignState>.Fail("invalid_item_change");
+                        item = item with { Integrity = Math.Max(0, item.Integrity - change.Amount) };
+                    }
+                    else if (change.Action == AssetAction.RepairItem)
+                    {
+                        if (item.Integrity <= 0 || change.Amount <= 0) return Result<CampaignState>.Fail("destroyed_item_no_repair");
+                        item = item with { Integrity = Math.Min(itemModel.MaximumIntegrity, checked(item.Integrity + change.Amount)) };
+                    }
+                    else
+                    {
+                        if (item.Integrity <= 0 || change.Quantity <= 0 || item.Quantity < change.Quantity || itemModel.Kind is not (ItemKind.Consumable or ItemKind.Ammunition)) return Result<CampaignState>.Fail("invalid_item_consumption");
+                        item = item with { Quantity = item.Quantity - change.Quantity };
+                    }
+                    a = a with { Items = Upsert(a.Items, item with { History = [.. item.History ?? [], change.Reason!] }, i => i.Id) }; break;
+                case AssetAction.SaveEntity:
+                    if (change.Entity is not { } entity || !AssetCatalogRules.Text(entity.Id, 100) || !AssetCatalogRules.Text(entity.Name, 100)
+                        || entity.Kind is not (EntityKind.Construction or EntityKind.Scenery) || !Enum.IsDefined(entity.Visibility)
+                        || entity.ControllerCharacterId is { } ctrl && !state.Characters.Any(c => c.Id == ctrl)) return Result<CampaignState>.Fail("invalid_asset_entity");
+                    var oldEntity = (a.Entities ?? []).FirstOrDefault(e => e.Id == entity.Id);
+                    if (oldEntity is not null && oldEntity.Kind != entity.Kind) return Result<CampaignState>.Fail("asset_identity_pinned");
+                    a = a with { Entities = Upsert(a.Entities, entity, e => e.Id) }; id = entity.Id; break;
+                case AssetAction.RegisterProperty:
+                    if (change.Property is not { } property || (a.Properties ?? []).Any(p => p.Id == property.Id)) return Result<CampaignState>.Fail("invalid_property_reference");
+                    var validReference = PropertyRules.ValidateReference(state, property); if (!validReference.IsSuccess) return Result<CampaignState>.Fail(validReference.Error!);
+                    a = a with { Properties = [.. a.Properties ?? [], property] }; id = property.Id; break;
+                case AssetAction.ChangeProperty:
+                case AssetAction.RestoreProperty:
+                    var altered = PropertyRules.Change(state, id, change.PropertyAction, change.Value, change.ExpiresAt, change.Action == AssetAction.RestoreProperty);
+                    if (!altered.IsSuccess) return altered;
+                    state = altered.Value!; a = state.Assets!; break;
+                case AssetAction.StartScope:
+                    if ((a.Scopes ?? []).Any(s => s.End is null) || (a.Scopes ?? []).Any(s => s.Id == id)) return Result<CampaignState>.Fail("catalog_scope_active");
+                    var pins = (a.Catalog?.Manifestations ?? []).GroupBy(d => d.Id).Select(g => new DefinitionPin(g.Key, g.Last().Version)).ToArray();
+                    a = a with { Scopes = [.. a.Scopes ?? [], new(id, now, null, pins)] }; break;
+                case AssetAction.EndScope:
+                    if (!(a.Scopes ?? []).Any(s => s.Id == id && s.End is null)) return Result<CampaignState>.Fail("catalog_scope_unavailable");
+                    a = a with { Scopes = a.Scopes!.Select(s => s.Id == id ? s with { End = now } : s).ToArray() }; break;
+                case AssetAction.RecordManifestation:
+                    var scope = (a.Scopes ?? []).FirstOrDefault(s => s.Id == change.ScopeId && s.End is null);
+                    if (scope is null) return Result<CampaignState>.Fail("catalog_scope_unavailable");
+                    var pin = scope.Pins.FirstOrDefault(p => p.Id == change.DefinitionId);
+                    var definition = (a.Catalog?.Manifestations ?? []).FirstOrDefault(d => d.Id == pin?.Id && d.Version == pin.Version);
+                    if (change.DefinitionVersion is not null && change.DefinitionVersion != pin?.Version) return Result<CampaignState>.Fail("manifestation_revision_pinned");
+                    if (definition is null || !definition.Verified || !definition.Access.Eligible || !definition.ManualOnly || (a.Instances ?? []).Any(i => i.Id == id)
+                        || !state.Characters.Any(c => c.Id == change.CharacterId && c.Sheet is not null)) return Result<CampaignState>.Fail("manifestation_unavailable");
+                    if (definition.Origin.TechniqueId is { } tech && !TechniqueAccess(a, tech, change.CharacterId!.Value)) return Result<CampaignState>.Fail("manifestation_access_denied");
+                    if (definition.Origin.RelicId is { } sourceRelic && !(a.Bonds ?? []).Any(b => b.Id == change.BondId && b.RelicId == sourceRelic && b.End is null && b.BearerId == change.CharacterId && b.Consent)) return Result<CampaignState>.Fail("relic_consent_required");
+                    if ((change.Targets ?? []).Any(t => !state.Characters.Any(c => c.Id == t))) return Result<CampaignState>.Fail("invalid_manifestation_target");
+                    var caster = state.Characters.Single(c => c.Id == change.CharacterId); var policies = definition.EnergyPolicyIds ?? [];
+                    decimal ownCost = 0, ambientCost = 0, vitalCost = 0;
+                    if (policies.Length > 0)
+                    {
+                        var paymentPolicies = policies.Select(p => (caster.Sheet!.Resources?.Policies ?? []).FirstOrDefault(policy => policy.Id == p)).ToArray();
+                        if (paymentPolicies.Any(p => p is null)) return Result<CampaignState>.Fail("energy_policy_unavailable");
+                        var payment = EnergyRules.Pay(caster.Sheet!, paymentPolicies.Select(p => p!).ToArray(), true, now);
+                        if (!payment.IsSuccess) return Result<CampaignState>.Fail(payment.Error!);
+                        ownCost = payment.Value!.OwnCost; ambientCost = payment.Value.AmbientCost; vitalCost = payment.Value.VitalCost;
+                        state.Characters[state.Characters.IndexOf(caster)] = caster with { Sheet = payment.Value.Sheet };
+                    }
+                    a = a with
+                    {
+                        Instances = [.. a.Instances ?? [], new(id, definition.Id, definition.Version, caster.Id, change.BondId,
+                        change.Targets ?? [], change.Space ?? "manual", change.Parameters ?? "", ownCost, ambientCost, vitalCost, now, null, InstanceStatus.Active,
+                        new[] { definition.Origin.TechniqueId, change.BondId }.Where(s => s is not null).Select(s => s!).ToArray(), definition.Effects.OrderBy(e => e.Order).ToArray(), definition.Source, change.Reason!)]
+                    }; break;
+                case AssetAction.EndManifestation:
+                    if (!(a.Instances ?? []).Any(i => i.Id == id && i.Status == InstanceStatus.Active)) return Result<CampaignState>.Fail("manifestation_unavailable");
+                    a = a with { Instances = a.Instances!.Select(i => i.Id == id ? i with { End = now, Status = InstanceStatus.Ended } : i).ToArray() }; break;
+                case AssetAction.RecordConquest:
+                    if (!(a.Souls ?? []).Any(s => s.Id == change.SoulId && s.FrederickException) || !(a.Properties ?? []).Any(p => p.Id == change.Property?.Id)
+                        || (a.Conquests ?? []).Any(c => c.Id == id)) return Result<CampaignState>.Fail("invalid_conquest");
+                    a = a with { Conquests = [.. a.Conquests ?? [], new(id, change.SoulId!, change.Property!.Id, change.Reason!, now)] }; break;
+                default: return Result<CampaignState>.Fail("invalid_asset_command");
+            }
+            state = state with { Assets = a with { History = [.. a.History ?? [], new(commandId, change.Action.ToString(), id, now, change.Reason!)] } };
+            var valid = ValidateRelations(state); if (!valid.IsSuccess) return Result<CampaignState>.Fail(valid.Error!);
+            return Result<CampaignState>.Success(Synchronize(state));
+        }
+        catch (OverflowException) { return Result<CampaignState>.Fail("numeric_overflow"); }
+        catch (InvalidOperationException) { return Result<CampaignState>.Fail("invalid_asset_reference"); }
+    }
+}

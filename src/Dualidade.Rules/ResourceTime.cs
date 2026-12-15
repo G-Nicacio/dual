@@ -147,7 +147,17 @@ public static class ResourceTime
     private static CampaignState RemoveEffect(CampaignState state, string id) => state with { Timeline = state.Timeline! with { Effects = (state.Timeline.Effects ?? []).Where(e => e.Id != id).ToArray() } };
     private static Result<CampaignState> ProcessEffect(CampaignState state, TimedResourceEffect effect, bool authorized)
     {
-        var now = state.Timeline!.Seconds; var sheet = state.Characters.Single(c => c.Id == effect.CharacterId).Sheet!;
+        var now = state.Timeline!.Seconds;
+        if (effect.Kind == TimedEffectKind.PropertyExpiry)
+        {
+            var before = state.Characters.FirstOrDefault(c => c.Id == effect.CharacterId)?.Sheet;
+            var restored = PropertyRules.Change(state, effect.PropertyId!, PropertyAction.Erase, null, null, true);
+            if (!restored.IsSuccess) return restored;
+            var after = restored.Value!.Characters.FirstOrDefault(c => c.Id == effect.CharacterId)?.Sheet;
+            if (!authorized && before?.CurrentHp > 0 && after?.CurrentHp == 0) return Result<CampaignState>.Fail("time_decision_required");
+            return restored;
+        }
+        var sheet = state.Characters.Single(c => c.Id == effect.CharacterId).Sheet!;
         if (!authorized && effect.Dangerous) return Result<CampaignState>.Fail("time_decision_required");
         if (effect.Kind == TimedEffectKind.Decision) return authorized ? Result<CampaignState>.Success(RemoveEffect(state, effect.Id)) : Result<CampaignState>.Fail("time_decision_required");
         if (effect.Kind == TimedEffectKind.ModifierExpiry)

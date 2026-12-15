@@ -21,7 +21,8 @@ public static class SheetRules
         if (effects.Length > 1 || effects.Length == 1 && sheet.Secrets.Potential != 1) throw new InvalidOperationException("potential_policy_pending");
         return effects.Length == 0 ? sheet.Secrets.Potential : effects[0].BudgetPotential!.Value;
     }
-    public static CharacterClass Class(SheetState sheet) => sheet.Secrets.Access is { } a && (a.Innate || a.Relic || a.OtherSupernatural) ? CharacterClass.Supernatural : CharacterClass.Martial;
+    public static CharacterClass Class(SheetState sheet) => (sheet.ManagedAccess?.Innate ?? sheet.Secrets.Access?.Innate ?? false)
+        || (sheet.ManagedAccess?.Relic ?? sheet.Secrets.Access?.Relic ?? false) || sheet.Secrets.Access?.OtherSupernatural == true ? CharacterClass.Supernatural : CharacterClass.Martial;
     public static int Cap(SheetState sheet)
     {
         var unlocked = sheet.Secrets.Access is { } a && (a.FirstEcho || a.Avatar);
@@ -46,8 +47,12 @@ public static class SheetRules
                     return overrides.Length == 0 ? value : overrides[0].Value;
                 }
                 var basis = Layer(checked(allocation.NaturalValue + allocation.InvestedPoints), ModifierLayer.Permanent);
+                var property = (sheet.PropertyOverlays ?? []).SingleOrDefault(p => p.Binding == (PropertyBinding)((int)allocation.Kind + 1));
+                if (property?.Unavailable == true) { output.Add(new(allocation.Kind, 0, 0, 0, false)); continue; }
+                if (property?.WrittenValue is { } written) basis = written;
                 var passive = (sheet.Resources?.Passive ?? []).Where(a => a.Attribute == allocation.Kind).Sum(a => a.Amount);
                 var effective = Layer(checked(basis + passive), ModifierLayer.Temporary);
+                if (property?.WrittenValue is { } effectiveWrite) effective = effectiveWrite;
                 if (basis <= 0 || effective <= 0) return Result<AttributeDerived[]>.Fail("invalid_attribute_domain");
                 output.Add(new(allocation.Kind, basis, effective, Numbers.AttributeModifier(new(effective))));
             }
@@ -100,7 +105,7 @@ public static class SheetRules
     {
         var pending = new List<string> { "talent_catalog_P01", "mastery_experience_curve_P14" };
         if (gm && sheet.Level >= Cap(sheet)) pending.Add("level_cap_experience_P14");
-        return new(sheet.Profile, sheet.Level, sheet.Experience, Budget(sheet.Level, Potential(sheet)), Spent(sheet), Derive(sheet).Value!,
+        return new(sheet.Profile with { WeightKg = PropertyRules.EffectiveWeight(sheet) }, sheet.Level, sheet.Experience, Budget(sheet.Level, Potential(sheet)), Spent(sheet), Derive(sheet).Value!,
             sheet.Skills, sheet.Masteries, sheet.Talents, HpMaximum(sheet), sheet.CurrentHp, sheet.CurrentEnergy,
             sheet.AllocationPending, sheet.AllocationLocked, CanEnterEncounter(sheet), pending.ToArray(), sheet.History ?? [],
             sheet.Attributes.Select(a => new AttributeInvestment(a.Kind, a.InvestedPoints)).ToArray(),

@@ -12,8 +12,9 @@ public static class EnergyRules
         try
         {
             decimal Base(AttributeKind kind) => attributes.Value!.Single(a => a.Kind == kind).Base;
-            var will = Numbers.AttributeModifier(new(Base(AttributeKind.Will)));
-            var con = Numbers.AttributeModifier(new(Base(AttributeKind.Constitution)));
+            decimal Mod(AttributeKind kind) => Numbers.AttributeModifier(new(attributes.Value!.Single(a => a.Kind == kind).Available ? Base(kind) : null));
+            var will = Mod(AttributeKind.Will);
+            var con = Mod(AttributeKind.Constitution);
             var manipulation = sheet.Skills.Single(s => s.Id == "manipulation");
             var rate = Numbers.Clamp(.10m + .07m * (sheet.Level - 1) + .01m * checked(manipulation.Points + manipulation.ExternalBonus) + .005m * will, .05m, .95m);
             var protectedAmount = Numbers.Ceil(.05m * stock);

@@ -11,6 +11,17 @@ public static class CampaignEndpoints
     private static IResult Missing() => Results.Json(new { error = "not_found" }, statusCode: 404);
     public static void MapCampaigns(this WebApplication app)
     {
+        app.MapPost("/api/campaigns/{campaign:guid}/asset-preview", async (Guid campaign, CampaignCommand command, ClaimsPrincipal user, CampaignService service, CancellationToken ct) =>
+        {
+            var result = await service.PreviewAssets(campaign, SessionIdentity.User(user), command, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : Results.Json(new { error = result.Error }, statusCode: result.Error switch
+            {
+                "not_found" => 404,
+                "forbidden" => 403,
+                "stale_revision" => 409,
+                _ => 400
+            });
+        });
         app.MapPost("/api/campaigns/{campaign:guid}/resource-preview", async (Guid campaign, CampaignCommand command, ClaimsPrincipal user, CampaignService service, CancellationToken ct) =>
         {
             var result = await service.PreviewResources(campaign, SessionIdentity.User(user), command, ct);

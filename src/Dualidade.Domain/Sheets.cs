@@ -14,7 +14,7 @@ public sealed record AttributeInvestment(AttributeKind Kind, int InvestedPoints)
 public sealed record SkillInvestment(string Id, int Points);
 public sealed record AttributeModifier(string Id, AttributeKind Attribute, ModifierLayer Layer, ModifierOperation Operation,
     decimal Value, int Priority = 0, bool Active = true);
-public sealed record AttributeDerived(AttributeKind Kind, decimal Base, decimal Effective, decimal Modifier);
+public sealed record AttributeDerived(AttributeKind Kind, decimal Base, decimal Effective, decimal Modifier, bool Available = true);
 public sealed record SkillAllocation(string Id, int Points, int ExternalBonus = 0);
 public sealed record MasteryProgress(string GroupId, int Rank, long Experience, int PurchasedPoints = 0);
 public sealed record MasteryDefinition(string Id, string Name, bool Conventional, bool Shared = true, string Source = "01_REGRAS_NORMATIVAS + 04_CATALOGO_E_IMPORTACAO", bool Public = false);
@@ -31,7 +31,8 @@ public sealed record SheetSecrets(string RealRace = "", string Nature = "", stri
 public sealed record SheetState(SheetProfile Profile, SheetSecrets Secrets, int Level, long Experience,
     AttributeAllocation[] Attributes, SkillAllocation[] Skills, MasteryProgress[] Masteries, TalentAcquisition[] Talents,
     AttributeModifier[] Modifiers, decimal? CurrentHp, decimal? CurrentEnergy, bool AllocationPending, bool AllocationLocked,
-    string? PendingEncounterOverride = null, SheetHistoryEntry[]? History = null, ResourceState? Resources = null);
+    string? PendingEncounterOverride = null, SheetHistoryEntry[]? History = null, ResourceState? Resources = null,
+    PhysicalPropertyOverlay[]? PropertyOverlays = null, ManagedTechniqueAccess? ManagedAccess = null);
 public sealed record SheetHistoryEntry(Guid CommandId, string Action, int PreviousLevel, int NewLevel, long GrantedExperience, DateTimeOffset At);
 public sealed record SheetBudget(int Attributes, int Skills, int Masteries, int Talents);
 public sealed record SheetSpent(int Attributes, int Skills, int Masteries, int Talents);
