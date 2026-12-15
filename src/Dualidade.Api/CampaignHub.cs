@@ -12,25 +12,27 @@ namespace Dualidade.Api;
 public sealed class CampaignHub(ProjectionDelivery delivery) : Hub
 {
     public Task Subscribe(Guid campaignId) => delivery.Subscribe(Context.ConnectionId, Context.User!, campaignId, Context.Abort, Context.ConnectionAborted);
+    public Task SubscribeStream(Guid campaignId) => delivery.Subscribe(Context.ConnectionId, Context.User!, campaignId, Context.Abort, Context.ConnectionAborted, true);
     public override Task OnDisconnectedAsync(Exception? exception) { delivery.Remove(Context.ConnectionId); return base.OnDisconnectedAsync(exception); }
 }
 public sealed class ProjectionDelivery(CampaignStore store, AccountStore accounts, IHubContext<CampaignHub> hub) : BackgroundService
 {
-    private sealed class Subscription(Guid actor, string session, Guid campaign, Action abort)
+    private sealed class Subscription(Guid actor, string session, Guid campaign, Action abort, bool sequenced)
     {
         public Guid Actor { get; } = actor;
         public string Session { get; } = session;
         public Guid Campaign { get; } = campaign;
         public Action Abort { get; } = abort;
         public string? Last { get; set; }
+        public ProjectionStream? Stream { get; } = sequenced ? new(Guid.NewGuid().ToString("N")) : null;
         public SemaphoreSlim Gate { get; } = new(1);
     }
     private readonly ConcurrentDictionary<string, Subscription> subscriptions = new();
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    public async Task Subscribe(string connection, ClaimsPrincipal principal, Guid campaign, Action abort, CancellationToken ct)
+    public async Task Subscribe(string connection, ClaimsPrincipal principal, Guid campaign, Action abort, CancellationToken ct, bool sequenced = false)
     {
         var actor = SessionIdentity.User(principal);
-        var subscription = new Subscription(actor.Id, principal.FindFirstValue(SessionIdentity.SessionClaim)!, campaign, abort);
+        var subscription = new Subscription(actor.Id, principal.FindFirstValue(SessionIdentity.SessionClaim)!, campaign, abort, sequenced);
         var available = await Emit(connection, subscription, ct);
         if (!available) throw new HubException("not_found");
         subscriptions[connection] = subscription;
@@ -59,7 +61,11 @@ public sealed class ProjectionDelivery(CampaignStore store, AccountStore account
                 var json = JsonSerializer.Serialize(projection, Json);
                 if (json != subscription.Last)
                 {
-                    await hub.Clients.Client(connection).SendAsync("Projection", projection, ct);
+                    if (subscription.Stream is { } stream)
+                    {
+                        if (stream.Next(projection) is { } packet) await hub.Clients.Client(connection).SendAsync("SessionProjection", packet, ct);
+                    }
+                    else await hub.Clients.Client(connection).SendAsync("Projection", projection, ct);
                     subscription.Last = json;
                 }
                 return true;

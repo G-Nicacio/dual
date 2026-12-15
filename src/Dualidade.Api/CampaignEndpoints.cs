@@ -11,6 +11,16 @@ public static class CampaignEndpoints
     private static IResult Missing() => Results.Json(new { error = "not_found" }, statusCode: 404);
     public static void MapCampaigns(this WebApplication app)
     {
+        app.MapPost("/api/campaigns/{campaign:guid}/table-preview", async (Guid campaign, CampaignCommand command, ClaimsPrincipal user, CampaignService service, CancellationToken ct) =>
+        {
+            var result = await service.PreviewTable(campaign, SessionIdentity.User(user), command, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : Results.Json(new { error = result.Error }, statusCode: result.Error switch { "not_found" => 404, "forbidden" => 403, "stale_revision" => 409, _ => 400 });
+        });
+        app.MapGet("/api/campaigns/{campaign:guid}/table-checkpoints", async (Guid campaign, ClaimsPrincipal user, CampaignService service, CancellationToken ct) =>
+        {
+            var result = await service.TableCheckpoints(campaign, SessionIdentity.User(user), ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : Results.Json(new { error = result.Error }, statusCode: result.Error == "forbidden" ? 403 : 404);
+        });
         app.MapPost("/api/campaigns/{campaign:guid}/arena-preview", async (Guid campaign, CampaignCommand command, ClaimsPrincipal user, CampaignService service, CancellationToken ct) =>
         {
             var result = await service.PreviewArena(campaign, SessionIdentity.User(user), command, ct);

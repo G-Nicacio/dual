@@ -10,14 +10,14 @@ public enum CampaignAction
 {
     CreateCharacter, EditCharacter, AssignCharacter, GrantVisibility, RevokeCharacter,
     RemoveMember, CreateEntry, GrantKnowledge, RevokeKnowledge, CreateInvite, AcceptInvite, RenameCampaign, RevokeInvite, EditEntry,
-    ChangeSheet, ImportTalents, SetMasteryCosts, ImportMasteries, Resources, Assets, Combat, Arena
+    ChangeSheet, ImportTalents, SetMasteryCosts, ImportMasteries, Resources, Assets, Combat, Arena, Table
 }
 public sealed record CampaignCommand(Guid CommandId, long ExpectedRevision, CampaignAction Action,
     Guid? TargetId = null, Guid? UserId = null, string? Name = null, string? PublicNotes = null,
     string? PlayerNotes = null, string? GmNotes = null, bool? CampaignVisible = null,
     Guid? ShortcutId = null, EntrySurface Surface = EntrySurface.Help, string? Body = null,
     string? Email = null, string? InviteCode = null, bool ClearShortcut = false, SheetChange? SheetChange = null,
-    TalentDefinition[]? TalentCatalog = null, int[]? MasteryRankCosts = null, string? Reason = null, MasteryDefinition[]? MasteryCatalog = null, ResourceChange? ResourceChange = null, AssetChange? AssetChange = null, CombatChange? CombatChange = null, ArenaChange? ArenaChange = null);
+    TalentDefinition[]? TalentCatalog = null, int[]? MasteryRankCosts = null, string? Reason = null, MasteryDefinition[]? MasteryCatalog = null, ResourceChange? ResourceChange = null, AssetChange? AssetChange = null, CombatChange? CombatChange = null, ArenaChange? ArenaChange = null, TableChange? TableChange = null);
 public sealed record CampaignAck(Guid CommandId, Guid? CreatedId = null, string? ProtectedInviteCode = null);
 public sealed record CampaignReceipt(string Fingerprint, CampaignAck Ack);
 public sealed record CombatPreview(CampaignView View, string Summary, CombatCost? ActionCost, decimal EnergyCost, decimal MovementCost, bool SpendsReaction);
@@ -30,6 +30,10 @@ public interface ICampaignTransaction : IAsyncDisposable
 {
     CampaignState State { get; }
     Task<CampaignReceipt?> FindReceipt(Guid actor, Guid commandId, CancellationToken ct);
+    Task SaveCheckpoint(CampaignState state, TableCheckpoint metadata, CancellationToken ct);
+    Task<CampaignState?> ReadCheckpoint(long revision, CancellationToken ct);
+    Task<TableCheckpoint[]> Checkpoints(CancellationToken ct);
+    Task<Guid[]> CommandsAfter(long revision, CancellationToken ct);
     Task Commit(CampaignState state, Guid actor, CampaignCommand command, CampaignReceipt receipt, CancellationToken ct);
 }
 public interface ICampaignStore
@@ -74,6 +78,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
     {
         await using var tx = await store.Begin(campaign, ct); var error = CombatPermission(tx.State, actor.Id, command);
         if (error is not null) return Result<CombatPreview>.Fail(error);
+        var paused = PauseGuard(tx.State, actor.Id, command); if (paused is not null) return Result<CombatPreview>.Fail(paused);
         if (command.ExpectedRevision != CombatProjection.Revision(tx.State, actor.Id, command.CombatChange!.EncounterId)) return Result<CombatPreview>.Fail("stale_revision");
         var valid = CombatEngine.Validate(tx.State, command.CombatChange!);
         if (!valid.IsSuccess) return Result<CombatPreview>.Fail(valid.Error!);
@@ -122,6 +127,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
     {
         await using var tx = await store.Begin(campaign, ct); var error = AssetPermission(tx.State, actor.Id, command);
         if (error is not null) return Result<CampaignView>.Fail(error);
+        var paused = PauseGuard(tx.State, actor.Id, command); if (paused is not null) return Result<CampaignView>.Fail(paused);
         var revision = AccessPolicy.IsGameMaster(tx.State, actor.Id) ? tx.State.Revision : tx.State.Characters.Single(c => c.Id == command.TargetId).Revision;
         if (command.ExpectedRevision != revision) return Result<CampaignView>.Fail("stale_revision");
         var result = AssetEngine.Apply(tx.State, command.CommandId, command.AssetChange!);
@@ -149,6 +155,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
     {
         await using var tx = await store.Begin(campaign, ct); var permission = ResourcePermission(tx.State, actor.Id, command);
         if (permission is not null) return Result<CampaignView>.Fail(permission);
+        var paused = PauseGuard(tx.State, actor.Id, command); if (paused is not null) return Result<CampaignView>.Fail(paused);
         var gm = AccessPolicy.IsGameMaster(tx.State, actor.Id);
         var expected = gm ? tx.State.Revision : tx.State.Characters.Single(c => c.Id == command.TargetId).Revision;
         if (command.ExpectedRevision != expected) return Result<CampaignView>.Fail("stale_revision");
@@ -174,6 +181,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         await using var tx = await store.Begin(campaign, ct);
         var error = SheetPermission(tx.State, actor.Id, command.TargetId);
         if (error is not null) return Result<SheetView>.Fail(error);
+        var paused = PauseGuard(tx.State, actor.Id, command); if (paused is not null) return Result<SheetView>.Fail(paused);
         var gm = AccessPolicy.IsGameMaster(tx.State, actor.Id); var character = tx.State.Characters.Find(c => c.Id == command.TargetId)!;
         if (command.ExpectedRevision != (gm ? tx.State.Revision : character.Revision)) return Result<SheetView>.Fail("stale_revision");
         if (command.SheetChange is null) return Result<SheetView>.Fail("invalid_command");
@@ -201,7 +209,11 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         var character = state.Characters.Find(c => c.Id == command.TargetId);
         var accepting = command.Action == CampaignAction.AcceptInvite;
         if (!accepting && !AccessPolicy.IsMember(state, actor.Id)) return Result<CampaignAck>.Fail("not_found");
-        if (command.Action == CampaignAction.Arena)
+        if (command.Action == CampaignAction.Table)
+        {
+            var permission = TablePermission(state, actor.Id, command); if (permission is not null) return Result<CampaignAck>.Fail(permission);
+        }
+        else if (command.Action == CampaignAction.Arena)
         {
             var permission = ArenaPermission(state, actor.Id, command); if (permission is not null) return Result<CampaignAck>.Fail(permission);
         }
@@ -244,6 +256,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         var receipt = await tx.FindReceipt(actor.Id, command.CommandId, ct);
         if (receipt is not null)
             return receipt.Fingerprint == fingerprint ? Result<CampaignAck>.Success(receipt.Ack) : Result<CampaignAck>.Fail("idempotency_conflict");
+        var paused = PauseGuard(state, actor.Id, command); if (paused is not null) return Result<CampaignAck>.Fail(paused);
         var expected = command.Action == CampaignAction.Arena ? ArenaProjection.Revision(state, actor.Id) : command.Action == CampaignAction.Combat ? CombatProjection.Revision(state, actor.Id, command.CombatChange!.EncounterId)
             : command.Action is (CampaignAction.EditCharacter or CampaignAction.ChangeSheet or CampaignAction.Resources or CampaignAction.Assets) && !gm ? character!.Revision : state.Revision;
         if (!accepting && command.ExpectedRevision != expected) return Result<CampaignAck>.Fail("stale_revision");
@@ -251,6 +264,19 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         var now = clock.GetUtcNow();
         switch (command.Action)
         {
+            case CampaignAction.Table:
+                var prepared = await PrepareTable(tx, state, command.CommandId, command.TableChange!, ct);
+                if (!prepared.IsSuccess) return Result<CampaignAck>.Fail(prepared.Error!);
+                if (command.TableChange!.Approval != prepared.Value!.Preview.Approval) return Result<CampaignAck>.Fail("table_preview_required");
+                state = prepared.Value.State;
+                foreach (var old in previous.Characters)
+                {
+                    var index = state.Characters.FindIndex(c => c.Id == old.Id); var next = state.Characters[index];
+                    if (AssetProjection.CharacterFingerprint(previous, old.Id) != AssetProjection.CharacterFingerprint(state, old.Id)
+                        || JsonSerializer.Serialize(old.Sheet is null ? null : SheetRules.Project(old.Sheet, false, previous.Timeline?.Seconds ?? 0)) != JsonSerializer.Serialize(next.Sheet is null ? null : SheetRules.Project(next.Sheet, false, state.Timeline?.Seconds ?? 0)))
+                        state.Characters[index] = next with { Revision = checked(old.Revision + 1) };
+                }
+                break;
             case CampaignAction.Arena:
                 var arenaResult = ApplyArena(state, actor.Id, command); if (!arenaResult.IsSuccess) return Result<CampaignAck>.Fail(arenaResult.Error!); state = arenaResult.Value!;
                 foreach (var old in previous.Characters)
@@ -416,8 +442,10 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         state = CombatProjection.Refresh(previous, state);
         state = ArenaProjection.Refresh(previous, state);
         state = state with { Revision = checked(state.Revision + 1) };
-        state.Audit.Add(new(Guid.NewGuid(), state.Revision, actor.Id, command.Action.ToString(), auditTarget ?? created, now, command.UserId, command.ArenaChange?.Reason ?? command.CombatChange?.Reason ?? command.AssetChange?.Reason ?? command.ResourceChange?.Reason ?? command.SheetChange?.Reason ?? command.Reason));
+        state.Audit.Add(new(Guid.NewGuid(), state.Revision, actor.Id, command.Action == CampaignAction.Table ? "Table." + command.TableChange!.Action : command.Action.ToString(), auditTarget ?? created, now, command.UserId, command.TableChange?.Reason ?? command.ArenaChange?.Reason ?? command.CombatChange?.Reason ?? command.AssetChange?.Reason ?? command.ResourceChange?.Reason ?? command.SheetChange?.Reason ?? command.Reason));
         var ack = new CampaignAck(command.CommandId, created, protectedCode);
+        if (TableRules.SafeBoundary(previous) && (Undoable(command.Action.ToString()) || command.TableChange?.Action == TableAction.Correct))
+            await tx.SaveCheckpoint(previous, new(previous.Revision, command.Action.ToString(), actor.Id, now), ct);
         await tx.Commit(state, actor.Id, command, new(fingerprint, ack), ct);
         return Result<CampaignAck>.Success(ack);
     }

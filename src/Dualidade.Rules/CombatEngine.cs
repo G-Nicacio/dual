@@ -15,6 +15,7 @@ public static class CombatEngine
     private static Result<bool> ValidateCore(CampaignState state, CombatChange change)
     {
         if (!Enum.IsDefined(change.Action) || change.Reason?.Length > 1000 || !Enum.IsDefined(change.Defense)) return Result<bool>.Fail("invalid_combat_command");
+        if (state.Table?.Paused == true && !TableRules.CombatArbitration(change.Action)) return Result<bool>.Fail("session_paused");
         if (change.Action == CombatAction.Create)
         {
             if (!AssetCatalogRules.Text(change.Name, 100) || !AssetCatalogRules.Text(change.Reason) || (state.Encounters ?? []).Any(e => !e.Ended)) return Result<bool>.Fail("encounter_already_active");

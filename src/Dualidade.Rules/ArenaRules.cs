@@ -80,6 +80,7 @@ public static class ArenaRules
     {
         try
         {
+            if (state.Table?.Paused == true) return Result<SpatialPlan>.Fail("session_paused");
             var map = state.Arena?.Instance; var e = CombatEngine.Find(state, map?.EncounterId);
             if (map is null || e is null || !e.Started || e.Ended) return Result<SpatialPlan>.Fail("spatial_map_unavailable");
             if (c.ActorId is not { } actor || e.Turn?.CharacterId != actor || !map.Profiles.Any(p => p.CharacterId == actor)) return Result<SpatialPlan>.Fail("not_your_turn");

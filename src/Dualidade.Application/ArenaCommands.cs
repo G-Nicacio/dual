@@ -31,6 +31,7 @@ public sealed partial class CampaignService
     {
         await using var tx = await store.Begin(campaign, ct); var s = tx.State;
         var permission = ArenaPermission(s, actor.Id, command); if (permission is not null) return Result<ArenaPreview>.Fail(permission);
+        var paused = PauseGuard(s, actor.Id, command); if (paused is not null) return Result<ArenaPreview>.Fail(paused);
         if (command.ExpectedRevision != ArenaProjection.Revision(s, actor.Id)) return Result<ArenaPreview>.Fail("stale_revision");
         var c = command.ArenaChange!;
         if (c.Action is ArenaAction.SaveMap or ArenaAction.OpenMap or ArenaAction.UpsertEntity or ArenaAction.RemoveEntity or ArenaAction.PlaceToken)

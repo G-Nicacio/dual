@@ -74,6 +74,29 @@ public sealed class CampaignStore(NpgsqlDataSource source) : ICampaignStore
     private sealed class Transaction(NpgsqlConnection connection, NpgsqlTransaction tx, CampaignState state) : ICampaignTransaction
     {
         public CampaignState State => state;
+        public async Task SaveCheckpoint(CampaignState saved, TableCheckpoint metadata, CancellationToken ct)
+        {
+            await using var query = new NpgsqlCommand("INSERT INTO campaign_checkpoints VALUES ($1,$2,$3::jsonb,$4::jsonb) ON CONFLICT DO NOTHING", connection, tx);
+            query.Parameters.AddWithValue(state.Id); query.Parameters.AddWithValue(saved.Revision); query.Parameters.AddWithValue(PostgresStore.Json(metadata)); query.Parameters.AddWithValue(PostgresStore.Json(saved));
+            await query.ExecuteNonQueryAsync(ct);
+        }
+        public async Task<CampaignState?> ReadCheckpoint(long revision, CancellationToken ct)
+        {
+            await using var query = new NpgsqlCommand("SELECT state::text FROM campaign_checkpoints WHERE campaign_id=$1 AND revision=$2", connection, tx);
+            query.Parameters.AddWithValue(state.Id); query.Parameters.AddWithValue(revision); var value = await query.ExecuteScalarAsync(ct); return value is null ? null : PostgresStore.Parse<CampaignState>(value);
+        }
+        public async Task<TableCheckpoint[]> Checkpoints(CancellationToken ct)
+        {
+            await using var query = new NpgsqlCommand("SELECT metadata::text FROM campaign_checkpoints WHERE campaign_id=$1 ORDER BY revision DESC LIMIT 50", connection, tx);
+            query.Parameters.AddWithValue(state.Id); var rows = new List<TableCheckpoint>(); await using var reader = await query.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct)) rows.Add(PostgresStore.Parse<TableCheckpoint>(reader.GetString(0))); return rows.ToArray();
+        }
+        public async Task<Guid[]> CommandsAfter(long revision, CancellationToken ct)
+        {
+            await using var query = new NpgsqlCommand("SELECT command_id FROM campaign_events WHERE campaign_id=$1 AND sequence>$2 AND sequence<=$3 AND event->>'Action' IN ('Combat','Arena','Resources','Assets','ChangeSheet') ORDER BY sequence", connection, tx);
+            query.Parameters.AddWithValue(state.Id); query.Parameters.AddWithValue(revision); query.Parameters.AddWithValue(state.Revision);
+            var ids = new List<Guid>(); await using var reader = await query.ExecuteReaderAsync(ct); while (await reader.ReadAsync(ct)) ids.Add(reader.GetGuid(0)); return ids.ToArray();
+        }
         public async Task<CampaignReceipt?> FindReceipt(Guid actor, Guid commandId, CancellationToken ct)
         {
             await using var command = new NpgsqlCommand("SELECT receipt::text FROM campaign_receipts WHERE campaign_id=$1 AND actor_id=$2 AND command_id=$3", connection, tx);
@@ -93,7 +116,7 @@ public sealed class CampaignStore(NpgsqlDataSource source) : ICampaignStore
             command.Parameters.AddWithValue("actor", actor); command.Parameters.AddWithValue("command", input.CommandId);
             command.Parameters.AddWithValue("receipt", PostgresStore.Json(receipt)); command.Parameters.AddWithValue("event", evt.Id);
             command.Parameters.AddWithValue("sequence", evt.Sequence); command.Parameters.AddWithValue("audit", PostgresStore.Json(evt));
-            command.Parameters.AddWithValue("rules", input.Action == CampaignAction.Arena ? Dualidade.Rules.ArenaRules.Version : input.Action == CampaignAction.Combat ? Dualidade.Rules.CombatEngine.Version : input.Action == CampaignAction.Assets ? Dualidade.Rules.AssetEngine.Version : input.Action == CampaignAction.Resources ? Dualidade.Rules.ResourceEngine.Version : input.Action is CampaignAction.ChangeSheet or CampaignAction.ImportTalents or CampaignAction.SetMasteryCosts or CampaignAction.ImportMasteries ? Dualidade.Rules.SheetRules.Version : "identity-1");
+            command.Parameters.AddWithValue("rules", input.Action == CampaignAction.Table ? Dualidade.Rules.TableRules.Version : input.Action == CampaignAction.Arena ? Dualidade.Rules.ArenaRules.Version : input.Action == CampaignAction.Combat ? Dualidade.Rules.CombatEngine.Version : input.Action == CampaignAction.Assets ? Dualidade.Rules.AssetEngine.Version : input.Action == CampaignAction.Resources ? Dualidade.Rules.ResourceEngine.Version : input.Action is CampaignAction.ChangeSheet or CampaignAction.ImportTalents or CampaignAction.SetMasteryCosts or CampaignAction.ImportMasteries ? Dualidade.Rules.SheetRules.Version : "identity-1");
             command.Parameters.AddWithValue("gameTime", next.Timeline?.Seconds ?? 0);
             await command.ExecuteNonQueryAsync(ct); await tx.CommitAsync(ct);
         }

@@ -15,6 +15,7 @@ public static class ResourceEngine
         {
             if (IsGlobal(change.Action))
             {
+                if (state.Table?.Paused == true) return Result<CampaignState>.Fail("session_paused");
                 var advanced = ResourceTime.Apply(state, commandId, change);
                 if (!advanced.IsSuccess) return advanced;
                 foreach (var c in advanced.Value!.Characters.Where(c => c.Sheet?.Resources is not null))
