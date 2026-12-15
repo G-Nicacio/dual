@@ -1,5 +1,82 @@
 # Progresso
 
+## Fase 06 — arena, navegação e trajetórias
+
+15/12/2026 (America/Sao_Paulo). O diretor aceitou a fase 05/correção do escudo e autorizou **somente a fase 06**. **Arena concluída e verificada localmente: 153 .NET + 26 Chromium, zero falhas/pulados. Parado para QA.** Fase 07 não iniciada, sem push/deploy. As seções antigas abaixo preservam o histórico anterior de aceite/autorização.
+
+### Entrega e decisões
+
+- Estado opcional de arena, definições imutáveis por revisão e instância vinculada ao encontro, com obstáculos dinâmicos. Migração **007** acrescenta somente `Arena:null`; não cria mapa/dimensões/capacidades para legado. Readiness exige 001–007.
+- Geometria autoritativa headless: AABB em metros, X/Y centrais e Z de base, corpo/obstáculo separados da arte, colisão por segmento, limites, linha de visão/efeito independente e cobertura declarada +2/+5. Caminhar exige chão/apoio; voo respeita volume/teto; escalar/nadar exigem modo e volume pertinentes. Aliados podem ser atravessados sem destino sobreposto; inimigos bloqueiam.
+- A* e Dijkstra em malha invisível, resolução/tolerância/orçamento configuráveis. Custo integra distância XYZ e terreno por trechos; quinas são protegidas e segmento final é validado. Ataque procura conjunto de posições legais em alcance/trajetória, caminho zero quando já possível. Insuficiência não gasta ataque; parcial exige opção/confirmação explícitas.
+- Comparação de resolução realizada em fixture sintética: 0,5 m encontrou custo 12,192388 / 136 nós, contra 1 m com custo 12,899495 / 44 nós. Tempos observados aproximadamente 3–8 ms / 1,2 ms. Rascunho propõe 0,5 m e 100.000 nós, confirmados pelo mestre; não são regra de tamanho/alcance nem garantia de produção.
+- Cache limitado por conteúdo de cena percebida, perfil e consulta. Alterações geométricas ou de perfil invalidam a chave. Fonte/metadados/obstáculos ocultos não alteram a prévia autorizada nem denunciam revisão global de geometria.
+- Planejamento no mapa percebido, execução na cena autoritativa. Ficha pública não torna posição pública. Conhecimento espacial/visão ordinária são explícitos; cegueira/inconsciência impedem essa visão. Instâncias de dano/condição e fontes reservadas permanecem filtradas. Dois controladores equivalentes recebem mesmo plano.
+- Movimento segmentado pausa na fronteira de oportunidade, armadilha ou área. Reação usa capacidade/recursos e regras da 05; ataque impossível por parede não abre oportunidade. Janela/trajeto sobrevivem à recarga. Após reação/efeito, continuação é replanejada da situação atual e novamente confirmada. Imobilização/0 HP cancela o resto; alvo deslocado não recebe ataque inválido ou perde principal.
+- Teleporte genérico depende de capacidade, alcance, custos e políticas explicitamente aprovados, com destino validado e sem oportunidade; áreas no destino ainda podem agir. Não participa do A*. Intangibilidade ignora somente obstáculos autorizados para passagem. Salto/Przeskok e poderes não foram inventados.
+- `CampaignAction.Arena=21` reutiliza autorização/CSRF, revisão por espectador, recibo e snapshot/evento/outbox atômicos. Ataque/movimento diretos do combate são recusados com arena também no motor headless. Custos conhecidos/recursos/equipamentos invalidam prévias; ataque declarado guarda custo autorizado e recusa mudança antes de rolar/cobrar. Políticas fixadas por versão continuam protegidas.
+- UI React/SVG nativo sem dependência nova: pan/zoom, controles por teclado, seleção e coordenadas, régua, altitude, terreno/cobertura, barras autorizadas, alcance, caminho na confirmação, região alcançável, parcial, reação/continuação e edição de muralhas/posicionamento pelo mestre. SVG só apresenta a projeção. Acesso revogado retira controles e prévias abertas.
+
+Decisões e limites P18: [ADR 0008](decisions/0008-spatial-navigation.md). Como preparar/executar, dados e endpoints: [guia da arena](arena-guide.md). Correção de escudos da 05, integridade vigente da 04, Hartowanie genérico e pendências preservados; pacote autoral reservado continua fora dos commits.
+
+### Arquivos alterados
+
+| Área | Arquivos |
+|---|---|
+| Contratos | `src/Dualidade.Domain/Spatial.cs`, `Access.cs`, `Combat.cs` (aprovação opcional de custo em declaração) |
+| Geometria/planejamento | `src/Dualidade.Rules/SpatialService.cs`, `NavigationService.cs`, `PerceptionService.cs`, `ArenaRules.cs`, `SpatialCombat.cs`, `SpatialExecution.cs` |
+| Integração do motor | `CombatEngine.cs`, `CombatValidation.cs`, `CombatAttackResolution.cs`, `CombatManeuvers.cs` |
+| Aplicação/projeção | `src/Dualidade.Application/ArenaCommands.cs`, `ArenaProjection.cs`, `Campaigns.cs`, `AccessPolicy.cs`, `CombatProjection.cs` |
+| API/banco | `src/Dualidade.Api/CampaignEndpoints.cs`, `Program.cs`; `src/Dualidade.Infrastructure/CampaignStore.cs`, `PostgresStore.cs`, `Migrations/007_arena.sql` |
+| Interface | `src/Dualidade.Web/src/ArenaPanel.tsx`, `arena.ts`, `CampaignPanel.tsx`, `CombatPanel.tsx`, `Portal.tsx`, `mesa.ts`, `combat.ts`, `components.tsx`, `api.ts`, `styles.css` |
+| .NET | `src/Dualidade.Tests/SpatialTests.cs`, `ArenaExecutionTests.cs`, `ArenaBoundaryTests.cs`, `ArenaConsentTests.cs`, `ArenaTransactionTests.cs` |
+| Chromium | `src/Dualidade.Web/tests/arena.spec.ts`, `arena-fixture.ts`, `access.spec.ts` (ações mutáveis 0–21) |
+| Engenharia | `AGENTS.md`, README, este relatório, guia e ADR 0008 |
+
+### Evidências de teste
+
+Executados: testes .NET espaciais focados, integração PostgreSQL, suíte .NET inteira, lint/build web, quatro fluxos E2E focados e `./scripts/verify.ps1 -RequireDatabase -EndToEnd`. Banco descartável UTF-8 `dualidade_phase06_acceptance`, criado nesta rodada e usado nos focados/aceite; migrações 001–007 e seed só com contas/campanhas sintéticas. Nenhuma campanha real/produção utilizada. PostgreSQL portátil 18.7, .NET 10.0.405, Node 24.21.0, navegador Chromium do Playwright local.
+
+| Check | Resultado |
+|---|---|
+| Restore/build .NET | Exit 0, 0 warnings / 0 errors |
+| C# format | `--verify-no-changes --no-restore`, exit 0 |
+| .NET completo com PostgreSQL | **153 passed, 0 failed, 0 skipped**; 125 regressões anteriores + 28 casos desta fase |
+| Migração/seed | Exit 0; 001–007 preservadas/verificadas |
+| npm/ESLint/TypeScript/Vite | Exit 0 |
+| Quatro fluxos de arena no Chromium | Passed na rodada focada, incluindo criação/retirada de muralha |
+| Chromium completo final | **26 passed, 0 failed, 0 skipped**, 2,3 min; aceite completo exit 0 |
+| Concorrência | 10 confirmações iguais executam um movimento/custo/revisão; replay após revogação é recusado |
+| Rollback | Falha injetada no outbox conserva snapshot, posição, recursos, RNG e eventos; recibo não fica aplicado parcialmente |
+| Consentimento | Custo alterado invalida a revisão e o ataque pendente; cobrança nova não ocorre silenciosamente |
+| UI/teclado/móvel | Escape sem mutação, confirmar por Enter, reconexão durante trajetória, revisão após reação, revogação fecha prévia, 390 px sem overflow horizontal |
+
+Rastreabilidade:
+
+| Aceite | Testes |
+|---|---|
+| N001/N002 | `SpatialTests`: alcance zero, adaga/lança, contorno de muralha, destino fora do token do alvo; `ArenaExecutionTests`: aproximação + ataque aguarda reação |
+| N003 | Diagonal de quina recusada, trânsito aliado com destino sobreposto recusado |
+| N004 | 4 m normal + 3 m difícil = 10 m; desvio de menor custo escolhido |
+| N005 | Voo usa Z/altura/teto, modo ausente recusado; caminhada precisa de apoio; escalada/natação dependem de volume e custam distância dupla |
+| N006 | Insuficiência conserva principal, parcial explicitamente confirmado não ataca |
+| N007/N008 | Oportunidade na fronteira, inclusive coincidência com nó; continuidade sem repetir a mesma fronteira; imobilização cancela e conserva dano |
+| N009 | Alvo deslocado durante reação pede nova aprovação; nenhum ataque inválido é gasto |
+| N010 | Parede oculta não altera plano/percepção/revisão do jogador; execução interrompe sem identidade; hub/exportação filtrados; dois controladores recebem planos iguais |
+| N011 | Criar/retirar muralha atualiza rota e invalida aprovação anterior; edição de revisão fixa recusada |
+| Extras | Teleporte aprovado, intangibilidade seletiva, visão/efeito separados, cegueira, impossibilidade de contornar planejador, consentimento de custos, 0 HP, rollback/replay/revogação |
+
+Log final: `.tools/phase06-verify-final.log`; primeira rodada completa em `.tools/phase06-verify.log`. Captura sintética local ignorada: `.tools/phase06-arena-mobile.png`, inspecionada. A primeira rodada completa teve **25 Chromium aprovados e 1 falha** no teste novo de retirada da muralha: a consulta ocorreu enquanto a confirmação estava em andamento e recebeu revisão antiga. Corrigida a espera pelo estado confirmado, mantendo a validação de revisão; quatro E2E focados passaram depois. Avisos `NO_COLOR/FORCE_COLOR` são do runner e não modificam resultados.
+
+### Limites e pendências
+
+- P18 permanece parametrizado: volumes AABB, tolerância/resolução aprovadas, raio de visão/efeito entre centros. Sem física contínua, gravidade/dano de queda automáticos ou formas curvas com colisão própria. Não há tamanho/visão canônicos presumidos.
+- P01/P03/P06/P09/P14/P15/P16/P23/P24 preservadas. Saltos/Przeskok sem política, conceitos narrativos e percepção excepcional exigem arbitragem. Não foram cadastradas manifestações da fase 08, IA, gerador ou analytics futuros.
+- Política energética é imutável/fixada; o teste de mudança usa controle permitido. Declarações novas guardam aprovação de custo; declarações legadas sem esse campo não recebem aprovação histórica inventada.
+- Docker e CI remoto **não verificados**. Evidência é local Windows/.NET/PostgreSQL/Chromium. Sem push/deploy; **não iniciar fase 07 sem novo aceite**.
+
+Commits periódicos em português já registrados: `e35604d` (geometria/navegação) `f522c41` (integração transacional/percepção/trajetórias) e `8390d21` (interface e consentimento de custos). Documentação em commit separado.
+
 ## Correção da fase 05 — disponibilidade do escudo
 
 15/12/2026. Correção solicitada no QA do diretor. **Bloqueio Mestre e desgaste do escudo corrigidos. Aceite local: 125 .NET + 22 Chromium, zero falhas/pulados; aguardando novo QA. Fase 06 continua sem autorização. Sem push/deploy.**
@@ -166,7 +243,7 @@ Commits de implementação: `bb78f13` — **Corrige cópias de equipamento e uni
 - Definições de manifestação com origem/acesso/requisitos/conhecimento/elegibilidade/maestria separados, ativação/recitação/interrupção/falha, custos/manutenção/recursos, alvo/alcance/área/linhas, resolução/CD/defesas, efeitos ordenados por resultado, duração/ticks/término/acúmulo e apresentação. Herança/overrides explícitos, sem scripts; ciclos, payloads inválidos e exposição de pai reservado recusados.
 - Janela fixa revisão para instâncias ativas e próximos usos. Registro manual guarda custos efetivamente pagos pelo motor da fase03, alvos/contexto, revisão, dependências e fonte. Mestre escolhe resultado arbitrado; somente seu ramo e etapas comuns podem ser aplicados, em ordem e sem reaplicação. Consequências suportadas usam dano/cura/energia/anatomia/propriedade/integridade existentes; demais operações ficam como reconhecimento manual explícito.
 - `CampaignAction.Assets` e `/asset-preview` usam autorização/revisão/CSRF, idempotência, evento `assets-1`, snapshot e outbox transacionais. Controlador só move/consome suas próprias cópias. Projeção única de HTTP/exportação/hub filtra lore, almas originais, titularidades, histórico reservado e dados mecânicos de outros personagens. Prévia aberta desaparece ao revogar controle.
-- Painéis PT-BR de Inventário/Catálogos/Técnicas e Relíquias/Propriedades/Manifestações, prévia/confirmacão, teclado, erros, ajuda e layout móvel. Modelos de importação e instruções não canônicas em [formato do catálogo](catalog-format.md).
+- Painéis PT-BR de Inventário/Catálogos/Técnicas e Relíquias/Propriedades/Manifestações, prévia/confirmação, teclado, erros, ajuda e layout móvel. Modelos de importação e instruções não canônicas em [formato do catálogo](catalog-format.md).
 
 Decisões e limites detalhados: [ADR 0005](decisions/0005-assets-properties.md).
 
@@ -188,7 +265,7 @@ Aceite: `./scripts/verify.ps1 -RequireDatabase -EndToEnd`, com variáveis de ban
 | Integridade reservada | Desgaste100→95 dentro da faixa “intacto” não muda a projeção/revisão do jogador |
 | Evento SQL | Consumo registrado como `assets-1`, uma confirmação persistida |
 | Navegador/API/hub | Consumo, duplicação/reabertura, propriedades, etapa de dano fixada e perda de técnica após Retomada passaram |
-| Teclado/móvel | Prévia/confirmacão/restauração por teclado; captura390px inspecionada e sem overflow horizontal |
+| Teclado/móvel | Prévia/confirmação/restauração por teclado; captura390px inspecionada e sem overflow horizontal |
 | Assets/Git | Nenhum marcador reservado das fixtures no bundle; `git diff --check` sem erro |
 
 **86 testes passaram** no aceite final. Log local ignorado pelo Git: `.tools/phase04-verify.log`; captura: `.tools/phase04-properties-mobile.png`. A suíte de falha SQL continua serializada na coleção PostgreSQL, mantendo concorrência de comandos testada explicitamente.
@@ -322,7 +399,7 @@ Comando de aceite: `./scripts/verify.ps1 -RequireDatabase -EndToEnd`, com `DUALI
 
 ### Entrega e decisões
 
-- `SheetState` opcional por personagem independente; legado permanece sem stats até inicialização explícita, com prévia/confirmacão. Perfil, atributos, perícias, maestrias, talentos, XP, nível, natureza/NA reservados, janela/pendência e snapshots de recursos tipados.
+- `SheetState` opcional por personagem independente; legado permanece sem stats até inicialização explícita, com prévia/confirmação. Perfil, atributos, perícias, maestrias, talentos, XP, nível, natureza/NA reservados, janela/pendência e snapshots de recursos tipados.
 - Motor puro com orçamento/derivados normativos, custo natural independente do valor congênito, investimento distinto de modificadores, camadas permanentes/temporárias, prioridade explícita e expiração manual. Empate/overflow/domínio inválido recusados.
 - Progressão sem reposição: orçamento deriva do nível menos gasto persistido; subir não concede total novamente nem muda HP atual, saldo ou usos restantes. Perder Relíquia/acesso mantém nível histórico e maestrias; novo avanço respeita o teto atual.
 - Prévia sem DB/RNG/mutação de estado, seguida de confirmação com acesso/revisão revalidados no pipeline transacional de recibo/evento/outbox. Evento de ficha usa versão `sheets-1`; fontes/motivos de concessão ficam na auditoria do mestre.

@@ -1,8 +1,18 @@
 # Dualidade
 
-Mesa web para mestrar o RPG autoral Dualidade. **Fases 00–04 aprovadas; fase 05 implementada e verificada localmente**, aguardando QA. Fase 06 não iniciada. Sem push ou deploy.
+Mesa web para mestrar o RPG autoral Dualidade. **Fases 00–05 aprovadas; fase 06 implementada e verificada localmente**, aguardando QA. Fase 07 não iniciada. Sem push ou deploy.
 
-O pacote original reservado está em [Dualidade_Codex](Dualidade_Codex/README.md), preservado localmente fora dos commits. O conteúdo e a lore pertencem ao autor. A plataforma tem login, campanhas, fichas, Energy/tempo/saúde, patrimônio e duelo headless com conhecimento filtrado. Arena e manifestações canônicas continuam nas fases futuras.
+O pacote original reservado está em [Dualidade_Codex](Dualidade_Codex/README.md), preservado localmente fora dos commits. O conteúdo e a lore pertencem ao autor. A plataforma tem login, campanhas, fichas, Energy/tempo/saúde, patrimônio, duelo headless e arena com navegação autoritativa e conhecimento filtrado. Manifestações canônicas continuam nas fases correspondentes.
+
+## Usar a fase 06
+
+Execute `./scripts/dev.ps1 migrate` para aplicar a migração 007. Em **Combate**, prepare o encontro; em **Arena**, o mestre salva um mapa/revisão, confirma dimensões, modos e percepção dos participantes e abre a instância. Sem mapa, o duelo da fase 05 continua disponível. Com mapa vinculado, movimento/ataque usam o planejador compartilhado da arena.
+
+A arena oferece pan/zoom e controles por teclado, régua XYZ, altitude, terreno/volumes, alcance, região alcançável e prévia de rota. O servidor calcula A*/Dijkstra usando o mapa percebido, valida os segmentos e só executa após confirmação. Aproximação parcial é explícita e não gasta ataque. Oportunidade/efeito pausa o trajeto; reconexão conserva a janela e a continuação exige nova revisão. Muralhas dinâmicas atualizam a navegação.
+
+Dimensões e capacidades exigem aprovação do mestre. Arte não define colisão. Saltos/Przeskok sem política aprovada continuam manuais; não foram inventados poderes ou tamanhos canônicos. A correção de escudos, integridade vigente, limites genéricos de dano e pendências das fases anteriores permanecem.
+
+Preparação e contrato: [guia da arena](docs/arena-guide.md). Geometria, benchmark, sigilo e limites: [ADR 0008](docs/decisions/0008-spatial-navigation.md). Resultados e rastreabilidade: [progresso](docs/progress.md). Aceite local: **153 testes .NET + 26 Chromium**, sem falhas/pulados; build, lint e migração aprovados. Docker/CI remoto não verificados. Pare para QA antes de iniciar a fase 07.
 
 ## Usar a fase 05
 
@@ -12,7 +22,7 @@ Cada ação tem prévia sem mutação/rolagem e confirmação revalidada. Ataque
 
 HP único, parcelas de dano, condições, anatomia, integridade e XP usam as regras existentes. Cura exige seleção explícita das parcelas pelo mestre (P06). A duração da Postura e compatibilidade de manobras exigem aprovação explícita; não foram inventadas decisões pendentes. Encerramento com XP não recarrega HP ou saldo.
 
-Consulte o [guia de preparação e contratos](docs/combat-guide.md), [ADR 0007](docs/decisions/0007-headless-combat.md) e [relatório de aceite](docs/progress.md). Aceite local: **125 testes .NET + 22 Chromium**, incluindo a correção de disponibilidade do escudo, todos aprovados; sem Docker/CI remoto verificados. Pare aqui para QA antes de qualquer fase 06.
+Consulte o [guia de preparação e contratos](docs/combat-guide.md), [ADR 0007](docs/decisions/0007-headless-combat.md) e [relatório de aceite](docs/progress.md). Aceite da fase 05 com correção de escudo: **125 testes .NET + 22 Chromium**, todos aprovados. O diretor autorizou a fase 06 após esse aceite. Docker/CI remoto permanecem não verificados.
 
 ## Usar a fase 04
 
@@ -34,7 +44,7 @@ Tela, carga e ações usam a **integridade vigente**. Base30 → escrita80 → d
 
 ## Usar a fase 03
 
-Com PostgreSQL ativo, execute `./scripts/dev.ps1 migrate` para aplicar as migrações atuais (001–006). A migração 004 acrescenta apenas metadados opcionais de tempo: não preenche HP, estoque ou saldo nas fichas existentes.
+Com PostgreSQL ativo, execute `./scripts/dev.ps1 migrate` para aplicar as migrações atuais (001–007). A migração 004 acrescenta apenas metadados opcionais de tempo: não preenche HP, estoque ou saldo nas fichas existentes.
 
 1. Na ficha, o mestre registra o estoque verdadeiro nos dados reservados. Se necessário, registra HP/saldo iniciais antes de ativar recursos. Abra **Energy e saúde → Prévia: inicializar recursos** e confirme. HP não informado permanece não informado; saldo não informado começa em zero, sem receber a reserva inteira.
 2. Em **Configuração energética do mestre**, registre políticas tipadas com fonte e versão, controle/exceções explícitas e contadores aprovados. Não há catálogo de poderes inventado. O jogador seleciona IDs conhecidos para pagar; o servidor resolve custo, sobretaxa, limite e saldo. Prévia não cobra nem rola. A fundação de pagamento Strahl permite a exceção de limite e o déficit vital autorizado, sem implementar a manifestação da fase 08.
@@ -71,7 +81,7 @@ Contrato e limites: [ADR 0003](docs/decisions/0003-sheets-progression.md). Resul
 
 ## Usar a fase 01
 
-Prepare `.env`, suba PostgreSQL e execute os comandos de desenvolvimento abaixo. Quem já tinha o `.env` da fase 00 deve adicionar `Development__SeedPassword` conforme `.env.example`, sem sobrescrever as outras configurações. `./scripts/dev.ps1 migrate` aplica as migrações 001–006 e provisiona as fixtures locais:
+Prepare `.env`, suba PostgreSQL e execute os comandos de desenvolvimento abaixo. Quem já tinha o `.env` da fase 00 deve adicionar `Development__SeedPassword` conforme `.env.example`, sem sobrescrever as outras configurações. `./scripts/dev.ps1 migrate` aplica as migrações 001–007 e provisiona as fixtures locais:
 
 | Conta fictícia | Visão inicial |
 |---|---|
