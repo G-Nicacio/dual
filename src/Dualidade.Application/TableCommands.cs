@@ -17,7 +17,7 @@ public sealed partial class CampaignService
         return c.Action switch
         {
             CampaignAction.Combat => gm && c.CombatChange is { } combat && TableRules.CombatArbitration(combat.Action) ? null : "session_paused",
-            CampaignAction.Arena => gm && c.ArenaChange?.Action is ArenaAction.SaveMap or ArenaAction.OpenMap or ArenaAction.UpsertEntity or ArenaAction.RemoveEntity or ArenaAction.PlaceToken ? null : "session_paused",
+            CampaignAction.Arena => gm && c.ArenaChange?.Action is ArenaAction.SaveMap or ArenaAction.OpenMap or ArenaAction.UpsertEntity or ArenaAction.RemoveEntity or ArenaAction.PlaceToken or ArenaAction.Cancel ? null : "session_paused",
             CampaignAction.Resources => gm && c.ResourceChange is { } resources && !ResourceEngine.IsGlobal(resources.Action) ? null : "session_paused",
             CampaignAction.Assets or CampaignAction.ChangeSheet => gm ? null : "session_paused",
             _ => null
@@ -36,7 +36,7 @@ public sealed partial class CampaignService
             if (after.Any(a => !Undoable(a.Action) && a.Action is not ("Table.Pause" or "Table.Resume"))
                 || !saved.Characters.Select(c => c.Id).Order().SequenceEqual(current.Characters.Select(c => c.Id).Order())) return Result<PreparedTable>.Fail("correction_barrier");
             // Inclui explicitamente ações dependentes de outros participantes; recibos/eventos não são apagados.
-            dependents.AddRange(after.Select(a => $"{a.Sequence}: {current.Members.FirstOrDefault(m => m.UserId == a.ActorId)?.DisplayName ?? "Participante"} · {a.Action}"));
+            dependents.AddRange(after.Select(a => $"{a.Sequence}: {current.Members.FirstOrDefault(m => m.UserId == a.ActorId)?.DisplayName ?? "Participante"} · {a.Action}{(a.Detail is null ? "" : "." + a.Detail)}{(a.TargetId is { } target ? " · " + current.Characters.FirstOrDefault(c => c.Id == target)?.Name : "")}"));
             var commandIds = await tx.CommandsAfter(saved.Revision, ct);
             result = TableRules.Restore(current, saved, command, commandIds, c.Reason);
             changes.Add($"Restaurar estado de jogo da revisão {saved.Revision}; manter permissões, auditoria e recibos atuais. Rolagens consumidas não serão reutilizadas.");
@@ -45,20 +45,53 @@ public sealed partial class CampaignService
         else
         {
             var applied = TableRules.Apply(current, command, c); if (!applied.IsSuccess) return Result<PreparedTable>.Fail(applied.Error!); result = applied.Value!;
-            changes.Add(c.Action switch { TableAction.Pause => "Pausar ações voluntárias; conservar reação e trajetória pendentes.", TableAction.Resume => "Retomar da mesma janela, posição e recursos.",
+            changes.Add(c.Action switch
+            {
+                TableAction.Pause => "Pausar ações voluntárias; conservar reação e trajetória pendentes.",
+                TableAction.Resume => "Retomar da mesma janela, posição e recursos.",
                 TableAction.MigrateEncounter => "Aplicar perfis e revisões escolhidos aos próximos usos; conservar HP, saldos, integridade, iniciativa, posição, custos gastos e manifestações já ativas.",
-                TableAction.SetTeams => "Atualizar alianças táticas e invalidar prévias anteriores.", _ => "Atualizar controle desta ficha; revalidar projeções e conexões abertas." });
+                TableAction.SetTeams => "Atualizar alianças táticas e invalidar prévias anteriores.",
+                _ => "Atualizar controle desta ficha; revalidar projeções e conexões abertas."
+            });
+            if (c.Action == TableAction.SetController) changes.Add($"{(c.Control ? "Atribuir" : "Revogar")} controle de {current.Characters.Single(ch => ch.Id == c.CharacterId).Name} para {current.Members.Single(m => m.UserId == c.UserId).DisplayName}.");
+            foreach (var team in c.Action == TableAction.SetTeams ? c.Teams! : []) changes.Add($"{current.Characters.Single(ch => ch.Id == team.CharacterId).Name}: aliança {team.Team ?? "sem aliança"}.");
             if (c.Action == TableAction.MigrateEncounter)
             {
+                changes.Add("Versão executável do encontro: " + c.RuleVersion);
                 var old = CombatEngine.Find(current, c.EncounterId)!; var next = CombatEngine.Find(result, c.EncounterId)!;
-                foreach (var p in old.Participants) changes.Add($"{current.Characters.Single(ch => ch.Id == p.Profile.CharacterId).Name}: perfis {NavigationService.Fingerprint(p.Profile)[..12]} → {NavigationService.Fingerprint(next.Participants.Single(n => n.Profile.CharacterId == p.Profile.CharacterId).Profile)[..12]}");
+                foreach (var p in old.Participants)
+                    foreach (var field in typeof(CombatProfile).GetProperties())
+                    {
+                        var before = JsonSerializer.Serialize(field.GetValue(p.Profile)); var after = JsonSerializer.Serialize(field.GetValue(next.Participants.Single(n => n.Profile.CharacterId == p.Profile.CharacterId).Profile));
+                        if (before != after) changes.Add($"{current.Characters.Single(ch => ch.Id == p.Profile.CharacterId).Name} · {field.Name}: {before} → {after}");
+                    }
                 foreach (var pin in c.Pins ?? []) changes.Add($"Próximos usos de {pin.Id}: revisão {pin.Version}; instâncias ativas conservadas.");
             }
         }
         foreach (var before in current.Characters)
         {
             var next = result.Characters.Single(c => c.Id == before.Id);
-            if (JsonSerializer.Serialize(before.Sheet) != JsonSerializer.Serialize(next.Sheet)) changes.Add($"{before.Name}: HP {before.Sheet?.CurrentHp} → {next.Sheet?.CurrentHp}; Energy {before.Sheet?.CurrentEnergy} → {next.Sheet?.CurrentEnergy}.");
+            if (JsonSerializer.Serialize(before.Sheet) != JsonSerializer.Serialize(next.Sheet)) changes.Add($"{before.Name}: HP {before.Sheet?.CurrentHp} → {next.Sheet?.CurrentHp}; Energy {before.Sheet?.CurrentEnergy} → {next.Sheet?.CurrentEnergy}; nível {before.Sheet?.Level} → {next.Sheet?.Level}. Alocações, políticas e demais dados da ficha retornam ao estado escolhido.");
+        }
+        if (c.Action == TableAction.Correct)
+        {
+            foreach (var encounter in result.Encounters ?? [])
+                foreach (var p in encounter.Participants)
+                {
+                    var old = (current.Encounters ?? []).FirstOrDefault(e => e.Id == encounter.Id)?.Participants.FirstOrDefault(n => n.Profile.CharacterId == p.Profile.CharacterId);
+                    if (old is null) continue;
+                    var name = current.Characters.Single(ch => ch.Id == p.Profile.CharacterId).Name;
+                    if (old.Profile.Position != p.Profile.Position) changes.Add($"{name}: posição {old.Profile.Position} → {p.Profile.Position}.");
+                    if (JsonSerializer.Serialize(old.Conditions) != JsonSerializer.Serialize(p.Conditions)) changes.Add($"{name}: condições [{string.Join(", ", (old.Conditions ?? []).Select(n => n.DefinitionId))}] → [{string.Join(", ", (p.Conditions ?? []).Select(n => n.DefinitionId))}].");
+                    if (old.ReactionsUsed != p.ReactionsUsed) changes.Add($"{name}: reações usadas {old.ReactionsUsed} → {p.ReactionsUsed}.");
+                }
+            var oldTurn = CombatEngine.Find(current, null)?.Turn; var nextTurn = CombatEngine.Find(result, null)?.Turn;
+            if (JsonSerializer.Serialize(oldTurn) != JsonSerializer.Serialize(nextTurn)) changes.Add($"Turno: principal disponível {oldTurn?.MainAvailable} → {nextTurn?.MainAvailable}; bônus {oldTurn?.BonusAvailable} → {nextTurn?.BonusAvailable}; movimento gasto {oldTurn?.MovementSpent} → {nextTurn?.MovementSpent}.");
+            foreach (var id in (current.Assets?.Items ?? []).Select(i => i.Id).Union((result.Assets?.Items ?? []).Select(i => i.Id)))
+            {
+                var old = (current.Assets?.Items ?? []).FirstOrDefault(i => i.Id == id); var next = (result.Assets?.Items ?? []).FirstOrDefault(i => i.Id == id);
+                if (JsonSerializer.Serialize(old) != JsonSerializer.Serialize(next)) changes.Add($"Item {next?.Name ?? old!.Name}: unidades {old?.Quantity ?? 0} → {next?.Quantity ?? 0}; integridade vigente {(old is null ? null : InventoryRules.EffectiveIntegrity(old))} → {(next is null ? null : InventoryRules.EffectiveIntegrity(next))}.");
+            }
         }
         var approval = NavigationService.Fingerprint(new { current.Revision, Change = c with { Approval = null } });
         return Result<PreparedTable>.Success(new(result, new("Confira os efeitos e as ações dependentes antes de confirmar. Motivo registrado: " + c.Reason, approval, changes.ToArray(), dependents.ToArray())));

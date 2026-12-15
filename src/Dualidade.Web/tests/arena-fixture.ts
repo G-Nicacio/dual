@@ -2,7 +2,7 @@ import { expect, type Browser, type APIRequestContext } from '@playwright/test';
 import { login, post } from './helpers';
 import type { Mesa } from '../src/mesa';
 
-export async function arenaFixture(browser: Browser, reaction = false, hiddenWall = false, differentReaches = false, movement?: 'partial' | 'dragging') {
+export async function arenaFixture(browser: Browser, reaction = false, hiddenWall = false, differentReaches = false, movement?: 'partial' | 'dragging', start = true) {
   const gm = await browser.newContext(); const a = await browser.newContext(); const b = await browser.newContext();
   await login(gm.request); const userA = await login(a.request, 'a@dualidade.test'); const userB = await login(b.request, 'b@dualidade.test');
   const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `Arena ${crypto.randomUUID()}` });
@@ -35,11 +35,11 @@ export async function arenaFixture(browser: Browser, reaction = false, hiddenWal
   await command(21, { arenaChange: { action: 0, reason: 'Fixture', definition } });
   await command(21, { arenaChange: { action: 1, reason: 'Fixture', mapId: definition.id, mapVersion: definition.version, encounterId: encounter.id,
     profiles: [owned, other].map(characterId => ({ characterId, body: { width: movement === 'dragging' && characterId === other ? 1.5 : .5, depth: movement === 'dragging' && characterId === other ? 1.5 : .5, height: 1 }, modes: [0, 1], source: 'ARENA_PRIVATE_PROFILE', publicPosition: true, publicThreatRange: 2 })) } });
-  await command(20, { combatChange: { action: 1, reason: 'Fixture', physicalRolls: [owned, other].sort().map(characterId => ({ sides: 20, value: characterId === owned ? 20 : 1 })) } });
+  if (start) await command(20, { combatChange: { action: 1, reason: 'Fixture', physicalRolls: [owned, other].sort().map(characterId => ({ sides: 20, value: characterId === owned ? 20 : 1 })) } });
   async function preview(change: Record<string, unknown>, request: APIRequestContext = a.request) {
     const v = await view(request); const payload = { commandId: crypto.randomUUID(), expectedRevision: request === gm.request ? v.revision : v.arena!.revision, action: 21, targetId: owned, arenaChange: { actorId: owned, ...change } };
     return { response: await post(request, `${path}/arena-preview`, payload), payload };
   }
-  return { gm, a, b, id, path, owned, other, userA, view, command, preview,
+  return { gm, a, b, id, path, owned, other, userA, userB, view, command, preview,
     close: async () => { await Promise.all([gm.close(), a.close(), b.close()]); } };
 }

@@ -1,11 +1,11 @@
-export type CombatAttack = { id: string; name: string; cost: number; reachMetres?: number; energyPolicyIds?: string[]; knownToController: boolean };
-export type CombatProfile = { characterId: string; attacks: CombatAttack[]; heals?: { id: string; name: string }[] };
+export type CombatAttack = { id: string; name: string; cost: number; reachMetres?: number; energyPolicyIds?: string[]; knownToController: boolean; version?: string };
+export type CombatProfile = { characterId: string; attacks: CombatAttack[]; heals?: { id: string; name: string }[]; team?: string | null };
 export type CombatView = { id: string; name: string; round: number; started: boolean; ended: boolean; activeCharacterId: string | null; revision: number;
   participants: { characterId: string; position: { x: number; y: number; z: number }; initiative: number | null; reactionsRemaining: number | null;
     conditions: { id: string; definitionId: string; remaining: number }[] | null; anatomy: { id: string; name: string; functional: boolean; severity: number }[] | null }[];
   turn: { characterId: string; mainAvailable: boolean; bonusAvailable: boolean; movementRemaining: number; extra: boolean } | null;
-  reaction: { reactorId: string; actorId: string | null; kind: string; choices: number[]; eligibleAttackIds?: string[] | null } | null;
-  events: { sequence: number; kind: string; actorId: string | null; targetId: string | null; message: string; natural: number | null; attackTotal: number | null; hit: boolean; critical: boolean; echo: boolean; effective: number | null }[];
+  reaction: { id?: string; reactorId: string; actorId: string | null; kind: string; choices: number[]; eligibleAttackIds?: string[] | null } | null;
+  events: { sequence: number; kind: string; actorId: string | null; targetId: string | null; message: string; natural: number | null; attackTotal: number | null; hit: boolean; critical: boolean; echo: boolean; effective: number | null; corrected?: boolean }[];
   profiles: CombatProfile[]; recoveries: { id: string; characterId: string; amount: number }[];
   private: { roundDue: boolean; pending: unknown; events: unknown[] } | null };
 export const defenseNames = ['Sem reação', 'Esquiva', 'Bloqueio', 'Aparo', 'Meio bloqueio', 'Força', 'Velocidade', 'Precisão', 'Oportunidade'];

@@ -51,7 +51,7 @@ test('S001–S003: objetos, campos, enumeração, busca, exportação e toda aç
     const exported = await f.a.request.get(`${f.path}/export`);
     expect(await exported.text()).not.toMatch(/UNSEEN|ONLY_GM_MARKER/);
     expect((await f.a.request.get(`${f.path}/audit`)).status()).toBe(403);
-    for (let action = 0; action <= 21; action++) {
+    for (let action = 0; action <= 22; action++) {
       const result = await post(f.a.request, `${f.path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: 0, action, targetId: f.other, userId: f.playerB.id, name: 'forjado', sheetChange: action === 14 ? { action: 0 } : undefined, resourceChange: action === 18 ? { action: 2, policyIds: ['fixture'] } : undefined, assetChange: action === 19 ? { action: 0 } : undefined, combatChange: action === 20 ? { action: 0 } : undefined, arenaChange: action === 21 ? { action: 0 } : undefined });
       expect(result.status(), `action ${action}`).toBe(action === 10 ? 404 : 403);
     }

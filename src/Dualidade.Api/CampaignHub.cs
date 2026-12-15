@@ -61,11 +61,13 @@ public sealed class ProjectionDelivery(CampaignStore store, AccountStore account
                 var json = JsonSerializer.Serialize(projection, Json);
                 if (json != subscription.Last)
                 {
+                    using var deliveryTimeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    deliveryTimeout.CancelAfter(TimeSpan.FromSeconds(5));
                     if (subscription.Stream is { } stream)
                     {
-                        if (stream.Next(projection) is { } packet) await hub.Clients.Client(connection).SendAsync("SessionProjection", packet, ct);
+                        if (stream.Next(projection) is { } packet) await hub.Clients.Client(connection).SendAsync("SessionProjection", packet, deliveryTimeout.Token);
                     }
-                    else await hub.Clients.Client(connection).SendAsync("Projection", projection, ct);
+                    else await hub.Clients.Client(connection).SendAsync("Projection", projection, deliveryTimeout.Token);
                     subscription.Last = json;
                 }
                 return true;

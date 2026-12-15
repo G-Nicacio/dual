@@ -260,7 +260,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         var expected = command.Action == CampaignAction.Arena ? ArenaProjection.Revision(state, actor.Id) : command.Action == CampaignAction.Combat ? CombatProjection.Revision(state, actor.Id, command.CombatChange!.EncounterId)
             : command.Action is (CampaignAction.EditCharacter or CampaignAction.ChangeSheet or CampaignAction.Resources or CampaignAction.Assets) && !gm ? character!.Revision : state.Revision;
         if (!accepting && command.ExpectedRevision != expected) return Result<CampaignAck>.Fail("stale_revision");
-        Guid? created = null; Guid? auditTarget = command.TargetId; string? protectedCode = null;
+        Guid? created = null; Guid? auditTarget = command.TargetId; string? protectedCode = null; string? auditDetail = null;
         var now = clock.GetUtcNow();
         switch (command.Action)
         {
@@ -269,6 +269,8 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 if (!prepared.IsSuccess) return Result<CampaignAck>.Fail(prepared.Error!);
                 if (command.TableChange!.Approval != prepared.Value!.Preview.Approval) return Result<CampaignAck>.Fail("table_preview_required");
                 state = prepared.Value.State;
+                auditTarget = command.TableChange.CharacterId ?? auditTarget;
+                auditDetail = string.Join("\n", prepared.Value.Preview.Changes);
                 foreach (var old in previous.Characters)
                 {
                     var index = state.Characters.FindIndex(c => c.Id == old.Id); var next = state.Characters[index];
@@ -442,7 +444,8 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         state = CombatProjection.Refresh(previous, state);
         state = ArenaProjection.Refresh(previous, state);
         state = state with { Revision = checked(state.Revision + 1) };
-        state.Audit.Add(new(Guid.NewGuid(), state.Revision, actor.Id, command.Action == CampaignAction.Table ? "Table." + command.TableChange!.Action : command.Action.ToString(), auditTarget ?? created, now, command.UserId, command.TableChange?.Reason ?? command.ArenaChange?.Reason ?? command.CombatChange?.Reason ?? command.AssetChange?.Reason ?? command.ResourceChange?.Reason ?? command.SheetChange?.Reason ?? command.Reason));
+        state.Audit.Add(new(Guid.NewGuid(), state.Revision, actor.Id, command.Action == CampaignAction.Table ? "Table." + command.TableChange!.Action : command.Action.ToString(), auditTarget ?? created, now, command.TableChange?.UserId ?? command.UserId, command.TableChange?.Reason ?? command.ArenaChange?.Reason ?? command.CombatChange?.Reason ?? command.AssetChange?.Reason ?? command.ResourceChange?.Reason ?? command.SheetChange?.Reason ?? command.Reason,
+            auditDetail ?? command.ArenaChange?.Action.ToString() ?? command.CombatChange?.Action.ToString() ?? command.AssetChange?.Action.ToString() ?? command.ResourceChange?.Action.ToString() ?? command.SheetChange?.Action.ToString()));
         var ack = new CampaignAck(command.CommandId, created, protectedCode);
         if (TableRules.SafeBoundary(previous) && (Undoable(command.Action.ToString()) || command.TableChange?.Action == TableAction.Correct))
             await tx.SaveCheckpoint(previous, new(previous.Revision, command.Action.ToString(), actor.Id, now), ct);

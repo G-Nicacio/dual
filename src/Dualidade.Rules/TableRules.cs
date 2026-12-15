@@ -22,15 +22,18 @@ public static class TableRules
                 return !table.Paused ? Result<CampaignState>.Fail("session_not_paused") : Result<CampaignState>.Success(state with { Table = table with { Paused = false } });
             case TableAction.SetController:
                 if (!state.Characters.Any(c => c.Id == change.CharacterId) || !state.Members.Any(m => m.UserId == change.UserId && m.Role == CampaignRole.Player)) return Result<CampaignState>.Fail("invalid_controller");
-                return Result<CampaignState>.Success(state with { Access = [.. state.Access.Where(a => a.UserId != change.UserId || a.CharacterId != change.CharacterId),
-                    .. change.Control ? new[] { new CharacterAccess(change.CharacterId!.Value, change.UserId!.Value, true) } : []] });
+                return Result<CampaignState>.Success(state with
+                {
+                    Access = [.. state.Access.Where(a => a.UserId != change.UserId || a.CharacterId != change.CharacterId),
+                    .. change.Control ? new[] { new CharacterAccess(change.CharacterId!.Value, change.UserId!.Value, true) } : []]
+                });
             case TableAction.SetTeams:
             case TableAction.MigrateEncounter:
                 var e = CombatEngine.Find(state, change.EncounterId); if (e is null || e.Ended) return Result<CampaignState>.Fail("encounter_unavailable");
                 if (change.Action == TableAction.SetTeams)
                 {
                     if (e.Started && (!table.Paused || !SafeBoundary(state))) return Result<CampaignState>.Fail("pause_at_safe_boundary");
-                    if (change.Teams is null || change.Teams.Length != e.Participants.Length || change.Teams.Select(t => t.CharacterId).Distinct().Count() != change.Teams.Length
+                    if (change.Teams is null || change.Teams.Any(t => t is null) || change.Teams.Length != e.Participants.Length || change.Teams.Select(t => t.CharacterId).Distinct().Count() != change.Teams.Length
                         || change.Teams.Any(t => !e.Participants.Any(p => p.Profile.CharacterId == t.CharacterId) || t.Team?.Length > 80)) return Result<CampaignState>.Fail("invalid_teams");
                     e = e with { Participants = e.Participants.Select(p => p with { Profile = p.Profile with { Team = change.Teams.Single(t => t.CharacterId == p.Profile.CharacterId).Team } }).ToArray() };
                 }
@@ -45,7 +48,7 @@ public static class TableRules
                     e = e with { RuleVersion = change.RuleVersion, Participants = e.Participants.Select(p => p with { Profile = profiles.Single(n => n.CharacterId == p.Profile.CharacterId) with { Position = p.Profile.Position } }).ToArray() };
                     if (change.Pins is { } pins)
                     {
-                        if (pins.Select(p => p.Id).Distinct().Count() != pins.Length || pins.Any(p => !(state.Assets?.Catalog?.Manifestations ?? []).Any(d => d.Id == p.Id && d.Version == p.Version && d.Verified))) return Result<CampaignState>.Fail("invalid_catalog_pin");
+                        if (pins.Length > 1000 || pins.Any(p => p is null) || pins.Select(p => p.Id).Distinct().Count() != pins.Length || pins.Any(p => !(state.Assets?.Catalog?.Manifestations ?? []).Any(d => d.Id == p.Id && d.Version == p.Version && d.Verified))) return Result<CampaignState>.Fail("invalid_catalog_pin");
                         if (e.ScopeId is null || !(state.Assets?.Scopes ?? []).Any(s => s.Id == e.ScopeId && s.End is null)) return Result<CampaignState>.Fail("catalog_scope_unavailable");
                         state = state with { Assets = state.Assets! with { Scopes = state.Assets!.Scopes!.Select(s => s.Id == e.ScopeId ? s with { Pins = pins } : s).ToArray() } };
                     }
@@ -60,7 +63,9 @@ public static class TableRules
         var restored = current with
         {
             Characters = current.Characters.Select(c => c with { Sheet = saved.Characters.Single(old => old.Id == c.Id).Sheet }).ToList(),
-            Assets = saved.Assets, Timeline = saved.Timeline, Arena = saved.Arena,
+            Assets = saved.Assets,
+            Timeline = saved.Timeline,
+            Arena = saved.Arena,
             Encounters = (saved.Encounters ?? []).Select(old =>
             {
                 var live = (current.Encounters ?? []).FirstOrDefault(e => e.Id == old.Id);
@@ -70,7 +75,9 @@ public static class TableRules
         };
         foreach (var e in restored.Encounters ?? [])
         {
-            var session = new CombatSession(restored, e, command, null); session.Event("correction", message: "Estado corrigido pelo mestre em fronteira segura."); restored = session.Finish();
+            var session = new CombatSession(restored, e, command, null);
+            foreach (var participant in e.Participants) session.Event("correction", target: participant.Profile.CharacterId, message: "Estado corrigido pelo mestre em fronteira segura.");
+            restored = session.Finish();
         }
         // Revisões de autorização e conteúdo nunca voltam junto com um snapshot antigo.
         return restored with { Arena = restored.Arena is null ? null : restored.Arena with { Revisions = current.Arena?.Revisions } };

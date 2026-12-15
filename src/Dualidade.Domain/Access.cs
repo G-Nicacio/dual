@@ -11,7 +11,7 @@ public sealed record CharacterRecord(Guid Id, string Name, string PublicNotes, s
     string GmNotes, bool CampaignVisible, Guid? ShortcutId, long Revision = 0, SheetState? Sheet = null);
 public sealed record ProtectedEntry(Guid Id, EntrySurface Surface, string Title, string Body, bool CampaignVisible);
 public sealed record Notification(Guid Id, Guid RecipientId, Guid? CharacterId, string Message);
-public sealed record AuditEntry(Guid Id, long Sequence, Guid ActorId, string Action, Guid? TargetId, DateTimeOffset At, Guid? SubjectUserId = null, string? Reason = null);
+public sealed record AuditEntry(Guid Id, long Sequence, Guid ActorId, string Action, Guid? TargetId, DateTimeOffset At, Guid? SubjectUserId = null, string? Reason = null, string? Detail = null);
 public sealed record CampaignInvite(Guid Id, string Email, string TokenHash, DateTimeOffset ExpiresAt, bool Used);
 public sealed record CampaignState(Guid Id, string Name, long Revision, List<Membership> Members,
     List<CharacterRecord> Characters, List<CharacterAccess> Access, List<VisibilityGrant> Grants,

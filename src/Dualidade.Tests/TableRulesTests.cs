@@ -9,6 +9,31 @@ namespace Dualidade.Tests;
 
 public sealed class TableRulesTests
 {
+    [Fact]
+    public void M005_CatalogImportKeepsEncounterPinsUntilMigrationAndActiveInstancesKeepTheirVersion()
+    {
+        ManifestationDefinition Definition(string version) => new("effect", version, "Efeito sintético", "Descrição", "Mecânica sintética", ManifestationCategory.Special,
+            new(EntityKind.Character), new([], Eligible: true, Known: true), new(ActivationKind.Active), new(), new(), [], "fixture", true);
+        var s = SetupArena(); var scope = s.Assets!.Scopes!.Single(); var one = Definition("fixture-1");
+        var active = new ManifestationInstance("active", one.Id, one.Version, A, null, [B], "fixture", "fixture", 0, 0, 0, 0, null, InstanceStatus.Active, [], [], "fixture", "Arbitrado");
+        s = s with { Assets = s.Assets with { Catalog = new(Manifestations: [one]), Scopes = [scope with { Pins = [new(one.Id, one.Version)] }], Instances = [active] } };
+        var imported = AssetEngine.Apply(s, Guid.NewGuid(), new(AssetAction.ImportCatalog, Catalog: new(Manifestations: [Definition("fixture-2")]), Reason: "Nova revisão sintética")); Assert.True(imported.IsSuccess, imported.Error); s = imported.Value!;
+        Assert.Equal("fixture-1", s.Assets!.Scopes!.Single().Pins.Single().Version); Assert.Equal("fixture-1", s.Assets.Instances!.Single().DefinitionVersion);
+        s = Table(s, TableAction.Pause); var c = new TableChange(TableAction.MigrateEncounter, "Migração excepcional aprovada", EncounterId: Encounter(s).Id, RuleVersion: CombatEngine.Version,
+            Profiles: Encounter(s).Participants.Select(p => p.Profile).ToArray(), Pins: [new(one.Id, "fixture-2")]);
+        var result = TableRules.Apply(s, Guid.NewGuid(), c); Assert.True(result.IsSuccess, result.Error);
+        Assert.Equal("fixture-2", result.Value!.Assets!.Scopes!.Single().Pins.Single().Version); Assert.Equal(active, result.Value.Assets.Instances!.Single());
+        Assert.Equal(JsonSerializer.Serialize(s.Characters), JsonSerializer.Serialize(result.Value.Characters));
+    }
+    [Fact]
+    public void TeamChangesNeedPauseAfterStartAndMalformedAssignmentsAreRejectedWithoutMutation()
+    {
+        var s = SetupArena(); var c = new TableChange(TableAction.SetTeams, "Aliança sintética", EncounterId: Encounter(s).Id, Teams: [new(A, "allies"), new(B, "allies")]);
+        Assert.Equal("pause_at_safe_boundary", TableRules.Apply(s, Guid.NewGuid(), c).Error); s = Table(s, TableAction.Pause); var frozen = JsonSerializer.Serialize(s);
+        Assert.Equal("invalid_teams", TableRules.Apply(s, Guid.NewGuid(), c with { Teams = [null!, new(B, "allies")] }).Error);
+        Assert.Equal(frozen, JsonSerializer.Serialize(s)); var changed = TableRules.Apply(s, Guid.NewGuid(), c); Assert.True(changed.IsSuccess, changed.Error);
+        Assert.All(Encounter(changed.Value!).Participants, p => Assert.Equal("allies", p.Profile.Team));
+    }
     private static CampaignState Table(CampaignState s, TableAction action) { var result = TableRules.Apply(s, Guid.NewGuid(), new(action, "Fixture")); Assert.True(result.IsSuccess, result.Error); return result.Value!; }
     [Fact]
     public void PausePreservesPendingAttackAndBlocksCostsClockAndNavigationUntilResume()
@@ -61,7 +86,9 @@ public sealed class TableRulesTests
         Assert.Empty(fixedState.Access); Assert.Equal(50, fixedState.Revision); Assert.Equal(live.Audit, fixedState.Audit); Assert.True(fixedState.Table!.Paused);
         Assert.Equal(70, Character(fixedState, B).CurrentHp); Assert.True(Encounter(fixedState).Turn!.MainAvailable); Assert.Equal(0, Encounter(fixedState).Turn!.MovementSpent);
         Assert.Equal(saved.Encounters![0].Participants[0].Profile.Position, Encounter(fixedState).Participants[0].Profile.Position);
-        Assert.Equal(cursor, Encounter(fixedState).RandomCursor); Assert.Equal(eventCount + 1, Encounter(fixedState).Events!.Length); Assert.Single(fixedState.Table.Corrections!);
+        Assert.Equal(cursor, Encounter(fixedState).RandomCursor); Assert.Equal(eventCount + Encounter(fixedState).Participants.Length, Encounter(fixedState).Events!.Length); Assert.Single(fixedState.Table.Corrections!);
+        Assert.DoesNotContain(CombatProjection.Project(fixedState, B).Single().Events, e => e.Kind == "correction");
+        Assert.Contains(CombatProjection.Project(fixedState, A).Single().Events, e => e.Kind == "correction");
         Assert.Null(AccessPolicy.Project(fixedState, B)!.Table!.Corrections);
     }
 }

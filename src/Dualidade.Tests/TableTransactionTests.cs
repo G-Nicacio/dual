@@ -48,13 +48,28 @@ public sealed class TableTransactionTests
         var correct = await Table(new(TableAction.Correct, "Restaurar movimento e ataque de fixture", CheckpointRevision: 0));
         Assert.Equal("forbidden", (await service.PreviewTable(id, player, correct)).Error); Assert.Equal("forbidden", (await service.TableCheckpoints(id, player)).Error);
         var preview = await service.PreviewTable(id, gm, correct); Assert.Contains(preview.Value!.DependentActions, d => d.Contains("Jogador"));
-        var beforeCorrect = await Read(); var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => service.Execute(id, gm, correct))); Assert.All(results, r => Assert.True(r.IsSuccess, r.Error));
+        var beforeCorrect = await Read(); Assert.Equal("table_preview_required", (await service.Execute(id, gm, correct with { CommandId = Guid.NewGuid(), TableChange = correct.TableChange! with { Approval = "forjado" } })).Error);
+        Assert.Equal(JsonSerializer.Serialize(beforeCorrect), JsonSerializer.Serialize(await Read()));
+        var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => service.Execute(id, gm, correct))); Assert.All(results, r => Assert.True(r.IsSuccess, r.Error));
         var after = await Read(); Assert.Equal(beforeCorrect.Revision + 1, after.Revision); Assert.Single(after.Table!.Corrections!);
         Assert.Contains(move.CommandId, after.Table.Corrections![0].InvalidatedCommands); Assert.Contains(react.CommandId, after.Table.Corrections![0].InvalidatedCommands);
+        Assert.Contains(CombatProjection.Project(after, player.Id).Single().Events, e => e.Corrected);
         Assert.Equal(70, Character(after, B).CurrentHp); Assert.Equal(0, Encounter(after).Turn!.MovementSpent); Assert.True(Encounter(after).Turn!.MainAvailable);
         Assert.Equal(Encounter(beforeCorrect).RandomCursor, Encounter(after).RandomCursor); Assert.True(CombatProjection.Revision(after, player.Id, Encounter(after).Id) > CombatProjection.Revision(beforeCorrect, player.Id, Encounter(beforeCorrect).Id));
+        resume = await Table(new(TableAction.Resume, "Preparar teste da revisão conhecida")); Assert.True((await service.Execute(id, gm, resume)).IsSuccess);
+        var staleAttack = await Arena(new(ArenaAction.MoveAndAttack, ActorId: A, TargetId: B, AttackId: "hit"));
+        pause = await Table(new(TableAction.Pause, "Migrar revisão conhecida")); Assert.True((await service.Execute(id, gm, pause)).IsSuccess);
+        var beforeMigration = await Read(); var profiles = Encounter(beforeMigration).Participants.Select(p => p.Profile.CharacterId == A ? p.Profile with { Attacks = [Attack() with { Version = "fixture-2", FixedDamage = [new(DamageType.Physical, 5)] }] } : p.Profile).ToArray();
+        var migration = await Table(new(TableAction.MigrateEncounter, "Nova revisão explícita", EncounterId: Encounter(beforeMigration).Id, RuleVersion: CombatEngine.Version, Profiles: profiles));
+        Assert.True((await service.Execute(id, gm, migration)).IsSuccess);
+        Assert.True(ArenaProjection.Revision(await Read(), player.Id) > ArenaProjection.Revision(beforeMigration, player.Id));
+        resume = await Table(new(TableAction.Resume, "Retomar depois da migração")); Assert.True((await service.Execute(id, gm, resume)).IsSuccess);
+        Assert.Equal("stale_revision", (await service.Execute(id, player, staleAttack)).Error);
+        pause = await Table(new(TableAction.Pause, "Teste da barreira de permissão")); Assert.True((await service.Execute(id, gm, pause)).IsSuccess);
         var revoke = await Table(new(TableAction.SetController, "Revogação sintética", CharacterId: A, UserId: player.Id, Control: false)); Assert.True((await service.Execute(id, gm, revoke)).IsSuccess);
+        Assert.Equal(A, (await Read()).Audit[^1].TargetId); Assert.Equal(player.Id, (await Read()).Audit[^1].SubjectUserId);
         Assert.Equal("forbidden", (await service.Execute(id, player, move)).Error); Assert.Empty((await service.TableCheckpoints(id, gm)).Value!);
+        Assert.Equal("correction_barrier", (await service.PreviewTable(id, gm, new(Guid.NewGuid(), (await Read()).Revision, CampaignAction.Table, TableChange: new(TableAction.Correct, "Não ultrapassar revogação", CheckpointRevision: 0)))).Error);
     }
     [PostgresFact]
     public async Task CheckpointAndGameplayRollbackTogetherWhenOutboxFails()

@@ -83,3 +83,7 @@ dialog::backdrop { background: #000a; }
 .arena dialog ol { max-height: 240px; overflow: auto; }
 
 .arena-preview-map { width: 100%; height: 200px; border: 1px solid var(--border); border-radius: 6px; }
+.table-status, .reaction-notice { border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-block: 12px; }
+.reaction-popup { position: fixed; right: 20px; bottom: 20px; width: min(520px, calc(100vw - 40px)); max-height: 78vh; overflow: auto; background: var(--surface); color: var(--text); border: 2px solid var(--border); border-radius: 12px; padding: 20px; z-index: 10; box-shadow: 0 12px 40px #0008; }
+.reaction-popup .panel { margin: 0; padding: 14px; }
+.table-review { max-height: 38vh; overflow: auto; overflow-wrap: anywhere; }

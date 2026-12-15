@@ -4,6 +4,7 @@ import { api, ApiError } from './api';
 import { FoundationApp } from './Foundation';
 import { CampaignPanel } from './CampaignPanel';
 import type { User, Mesa, Command } from './mesa';
+import { ProjectionInbox, type ProjectionPacket } from './projection-stream';
 type Summary = { id: string; name: string };
 const message = (e: unknown) => e instanceof Error ? e.message : 'Não foi possível concluir.';
 export function Portal() {
@@ -19,6 +20,7 @@ export function Portal() {
   const [diagnostic, setDiagnostic] = useState(location.hash === '#diagnostic');
   const [inviteLink, setInviteLink] = useState('');
   const [epoch, setEpoch] = useState(0);
+  const [sync, setSync] = useState('Conectando');
   const pending = useRef<{ fingerprint: string; id: string; payload: Command & { expectedRevision: number } } | null>(null);
   const creation = useRef<{ name: string; id: string } | null>(null);
   async function list() { setCampaigns(await api<Summary[]>('/api/campaigns')); }
@@ -35,12 +37,24 @@ export function Portal() {
     if (!selected || !user) return;
     let active = true;
     const connection = new HubConnectionBuilder().withUrl('/hubs/campaigns').configureLogging(LogLevel.None).withAutomaticReconnect().build();
-    connection.on('Projection', (view: Mesa) => { if (active) { setMesa(view); setError(''); setCampaigns(previous => previous.map(c => c.id === view.id ? { id: c.id, name: view.name } : c)); } });
-    connection.on('AccessRevoked', () => { if (active) { setMesa(null); setCampaigns(previous => previous.filter(c => c.id !== selected)); setError('Não encontramos este recurso.'); } });
-    connection.onreconnecting(() => { if (active) { setMesa(null); setError('Reconectando à mesa…'); } });
-    connection.onreconnected(() => { void connection.invoke('Subscribe', selected).catch(() => { if (active) setError('Não encontramos este recurso.'); }); });
+    const inbox = new ProjectionInbox(selected); let resyncing = false; let resyncAgain = false;
+    async function subscribe() {
+      if (!active) return; if (resyncing) { resyncAgain = true; return; } resyncing = true; setSync('Ressincronizando');
+      try { await connection.invoke('SubscribeStream', selected); }
+      catch { if (active) { setMesa(null); setError('Não encontramos este recurso.'); } }
+      finally { resyncing = false; if (resyncAgain && active) { resyncAgain = false; void subscribe(); } }
+    }
+    connection.on('SessionProjection', (packet: ProjectionPacket) => {
+      if (!active) return; const accepted = inbox.accept(packet);
+      if (accepted === 'gap') { setMesa(null); setSync('Ressincronizando'); void subscribe(); return; }
+      if (accepted === 'ignore') return;
+      const view = packet.snapshot; setMesa(view); setSync('Sincronizada'); setError(''); setCampaigns(previous => previous.map(c => c.id === view.id ? { id: c.id, name: view.name } : c));
+    });
+    connection.on('AccessRevoked', () => { if (active) { setMesa(null); pending.current = null; setSync('Acesso encerrado'); setCampaigns(previous => previous.filter(c => c.id !== selected)); setError('Não encontramos este recurso.'); } });
+    connection.onreconnecting(() => { if (active) { setMesa(null); setSync('Reconectando'); setError('Reconectando à mesa…'); } });
+    connection.onreconnected(() => { void subscribe(); });
     connection.onclose(() => { if (active) { setMesa(null); setError('Conexão encerrada. Entre novamente ou reconecte.'); } });
-    void connection.start().then(() => active ? connection.invoke('Subscribe', selected) : undefined)
+    void connection.start().then(() => active ? subscribe() : undefined)
       .catch(() => { if (active) { setMesa(null); setError('Não encontramos este recurso.'); } });
     return () => { active = false; void connection.stop(); };
   }, [selected, user, epoch]);
@@ -96,7 +110,7 @@ export function Portal() {
         if (creation.current?.name !== name) creation.current = { name, id: crypto.randomUUID() };
         void api<{ id: string }>('/api/campaigns', { commandId: creation.current.id, name }).then(async result => { creation.current = null; await list(); select(result.id); }).catch(e => setError(message(e))).finally(() => setBusy(false));
       }}><label>Nome da campanha<input name="name" required maxLength={100} /></label><button disabled={busy}>Criar</button></form></details>
-      <button onClick={() => setDiagnostic(true)}>Diagnóstico local</button><p className="phase">Fase 06 · Arena tática</p></aside>
+      <button onClick={() => setDiagnostic(true)}>Diagnóstico local</button><p className="phase">Fase 07 · Mesa multiplayer</p>{selected && <p aria-label="Sincronização da mesa">{sync}</p>}</aside>
       <main id="main" tabIndex={-1}>
         {join && <section className="panel"><h2>Você recebeu um convite</h2><p>Aceite com a conta para a qual ele foi emitido.</p><button disabled={busy} className="primary" onClick={() => {
           void command({ action: 10, inviteCode: join[2] }, 0, join[1]).then(async ok => { if (ok) { location.hash = ''; await list(); select(join[1]); } });

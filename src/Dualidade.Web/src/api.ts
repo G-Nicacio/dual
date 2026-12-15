@@ -2,6 +2,14 @@ export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 const errors: Record<string, string> = {
+  session_paused: 'A mesa está pausada. Sua janela e seus recursos foram conservados; aguarde a retomada.',
+  session_already_paused: 'A mesa já está pausada.', session_not_paused: 'Pause a mesa antes desta intervenção.',
+  pause_at_safe_boundary: 'Pause e resolva ou cancele a reação, o trajeto, a recuperação ou o descanso pendente antes desta intervenção.',
+  correction_barrier: 'Há uma mudança de acesso, conteúdo ou uma correção anterior neste trecho. Escolha uma fronteira posterior.',
+  checkpoint_unavailable: 'Esta fronteira de correção não está disponível. Atualize a lista.',
+  table_preview_required: 'Revise a intervenção e confirme novamente.', invalid_table_command: 'Confira a intervenção na mesa.',
+  unsupported_rules_version: 'A versão escolhida não está instalada neste motor.', migration_participants_changed: 'A migração precisa conservar os participantes do encontro.',
+  invalid_catalog_pin: 'Escolha revisões aprovadas e existentes para os próximos usos.', invalid_teams: 'Confira as alianças de todos os participantes.', invalid_controller: 'Escolha uma ficha e um jogador desta campanha.',
   combat_cost_changed: 'O custo mudou depois da aprovação. O mestre precisa cancelar a resolução pendente para o ator revisar e confirmar o novo custo.',
   use_arena_planner: 'Este encontro tem arena. Planeje e confirme movimento ou ataque na seção Arena.',
   invalid_arena_command: 'Confira a ação e os campos da arena.',

@@ -7,6 +7,7 @@ import { RestPanel, RestResults } from './RestPanel';
 import { AssetPanel } from './AssetPanel';
 import { CombatPanel } from './CombatPanel';
 import { ArenaPanel } from './ArenaPanel';
+import { TablePanel, PersistentReaction } from './TablePanel';
 function form(event: FormEvent<HTMLFormElement>) { event.preventDefault(); return new FormData(event.currentTarget); }
 function val(data: FormData, name: string) { return String(data.get(name) ?? ''); }
 export function CampaignPanel({ mesa, busy, command, inviteLink, initialCharacter }: {
@@ -18,7 +19,9 @@ export function CampaignPanel({ mesa, busy, command, inviteLink, initialCharacte
   const character = mesa.characters.find(c => c.id === selected);
   return <>
     <div className="intro"><p className="eyebrow">{mesa.isGameMaster ? 'VISÃO DO MESTRE' : 'VISÃO DO JOGADOR'}</p><h1>{mesa.name}</h1></div>
-    <nav className="tabs" aria-label="Seções da campanha">{['Fichas', 'Arena', 'Combate', 'Inventário e catálogos', 'Registros', 'Ajuda', ...(mesa.isGameMaster ? ['Tempo e descanso', 'Administração'] : [])].map(item => <button aria-current={tab === item ? 'page' : undefined} key={item} onClick={() => { setTab(item); setSelected(''); }}>{item}</button>)}<a href={`/api/campaigns/${mesa.id}/export`} download>Exportar minha visão</a></nav>
+    <nav className="tabs" aria-label="Seções da campanha">{['Mesa', 'Fichas', 'Arena', 'Combate', 'Inventário e catálogos', 'Registros', 'Ajuda', ...(mesa.isGameMaster ? ['Tempo e descanso', 'Administração'] : [])].map(item => <button aria-current={tab === item ? 'page' : undefined} key={item} onClick={() => { setTab(item); setSelected(''); }}>{item}</button>)}<a href={`/api/campaigns/${mesa.id}/export`} download>Exportar minha visão</a></nav>
+    {mesa.table?.paused && <p className="table-status">Mesa pausada · reações e planos conservados.</p>}
+    <PersistentReaction mesa={mesa} busy={busy} command={command} inline={['Mesa', 'Arena', 'Combate'].includes(tab)} />
     <label>Buscar no conteúdo disponível<input type="search" value={query} onChange={e => setQuery(e.target.value)} /></label>
     {tab === 'Fichas' && <>
       {!selected ? <div className="cards">{mesa.characters.filter(c => c.name.toLowerCase().includes(query.toLowerCase())).map(c => <button key={c.id} className="panel character-card" onClick={() => setSelected(c.id)}><h2>{c.name}</h2><p>{c.canControl ? 'Disponível para controle' : 'Leitura'}</p></button>)}
@@ -47,6 +50,7 @@ export function CampaignPanel({ mesa, busy, command, inviteLink, initialCharacte
     {tab === 'Tempo e descanso' && mesa.isGameMaster && <RestPanel mesa={mesa} busy={busy} command={command} />}
     {tab === 'Inventário e catálogos' && <AssetPanel mesa={mesa} busy={busy} command={command} />}
     {tab === 'Arena' && <ArenaPanel mesa={mesa} busy={busy} command={command} />}
+    {tab === 'Mesa' && <TablePanel mesa={mesa} busy={busy} command={command} navigate={(section, character) => { setTab(section); setSelected(character ?? ''); }} />}
     {tab === 'Combate' && <CombatPanel mesa={mesa} busy={busy} command={command} />}
     {tab === 'Administração' && mesa.isGameMaster && <>
       <SheetCatalogEditor mesa={mesa} busy={busy} command={command} />

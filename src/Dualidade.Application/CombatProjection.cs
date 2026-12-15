@@ -9,6 +9,7 @@ public static class CombatProjection
     public static string ControlledStateFingerprint(CampaignState state, Guid actor, string? encounterId)
     {
         var e = CombatEngine.Find(state, encounterId); if (e is null) return "[]";
+        var profiles = Project(state, actor).FirstOrDefault(v => v.Id == e.Id)?.Profiles ?? [];
         var owned = state.Characters.Where(c => c.Sheet is not null && e.Participants.Any(p => p.Profile.CharacterId == c.Id) && AccessPolicy.CanControl(state, actor, c.Id)).OrderBy(c => c.Id).Select(c =>
         {
             var sheet = c.Sheet!; var derived = sheet.Resources is null ? null : EnergyRules.Derive(sheet).Value;
@@ -17,7 +18,7 @@ public static class CombatProjection
                 decimal? cost; try { cost = derived is null ? null : EnergyRules.Cost(p, derived, sheet.Resources!.Overload); } catch (OverflowException) { cost = null; }
                 return new { p.Id, Cost = cost };
             }).ToArray();
-            return new { c.Id, Sheet = SheetRules.Project(sheet, false, state.Timeline?.Seconds ?? 0), Costs = costs, Inventory = AssetProjection.CharacterFingerprint(state, c.Id) };
+            return new { c.Id, Sheet = SheetRules.Project(sheet, false, state.Timeline?.Seconds ?? 0), Costs = costs, Inventory = AssetProjection.CharacterFingerprint(state, c.Id), Profile = profiles.FirstOrDefault(p => p.CharacterId == c.Id) };
         }).ToArray();
         return JsonSerializer.Serialize(owned);
     }
@@ -64,11 +65,12 @@ public static class CombatProjection
                 && (evt.ActorId is { } a && Control(a) || evt.TargetId is { } t && Control(t))).Select((evt, index) => new CombatEventView(gm ? evt.Sequence : index + 1,
                     evt.Kind, evt.ActorId, evt.TargetId, gm ? evt.Message : evt.Kind,
                     gm || evt.ActorId is { } a && Control(a) ? evt.Natural : null, gm || evt.ActorId is { } origin && Control(origin) ? evt.AttackTotal : null,
-                    evt.Hit, evt.Critical, evt.Echo, gm || evt.TargetId is { } target && Control(target) ? evt.Effective : null)).ToArray();
+                    evt.Hit, evt.Critical, evt.Echo, gm || evt.TargetId is { } target && Control(target) ? evt.Effective : null,
+                    (state.Table?.Corrections ?? []).Any(c => c.InvalidatedCommands.Contains(evt.CommandId)))).ToArray();
             views.Add(new(e.Id, gm ? e.Name : "Encontro autorizado", e.Round, e.Started, e.Ended,
                 e.Turn is { } turn && (gm || Visible(turn.CharacterId)) ? turn.CharacterId : null, Revision(state, actor, e.Id),
                 participants.Select(p => new CombatParticipantView(p.Profile.CharacterId, p.Profile.Position, gm || Control(p.Profile.CharacterId) ? p.Initiative : null,
-                    gm || Control(p.Profile.CharacterId) ? p.Profile.ReactionCapacity - p.ReactionsUsed : null,
+                    gm || Control(p.Profile.CharacterId) ? Math.Max(0, p.Profile.ReactionCapacity - p.ReactionsUsed) : null,
                     gm ? p.Conditions ?? [] : Control(p.Profile.CharacterId) ? (p.Conditions ?? []).Where(c => c.KnownToController).Select(c => c with { Source = "", SourceCharacter = c.SourceCharacter is { } id && Visible(id) ? id : null }).ToArray() : null,
                     gm || Control(p.Profile.CharacterId) ? p.Anatomy ?? [] : null)).ToArray(),
                 e.Turn is { } own && (gm || Control(own.CharacterId)) ? own with { MovementRemaining = CombatMovement.Remaining(state, e) } : null, window, events, profiles,
@@ -88,7 +90,8 @@ public static class CombatProjection
                     var oldView = Project(before, member.UserId).FirstOrDefault(v => v.Id == e.Id);
                     var newView = Project(after, member.UserId).FirstOrDefault(v => v.Id == e.Id);
                     var prior = (e.Revisions ?? []).FirstOrDefault(r => r.ActorId == member.UserId)?.Revision ?? 0;
-                    var changed = JsonSerializer.Serialize(oldView is null ? null : oldView with { Revision = 0 }) != JsonSerializer.Serialize(newView is null ? null : newView with { Revision = 0 })
+                    var changed = (before.Table?.Paused ?? false) != (after.Table?.Paused ?? false)
+                        || JsonSerializer.Serialize(oldView is null ? null : oldView with { Revision = 0 }) != JsonSerializer.Serialize(newView is null ? null : newView with { Revision = 0 })
                         || ControlledStateFingerprint(before, member.UserId, e.Id) != ControlledStateFingerprint(after, member.UserId, e.Id);
                     revisions.Add(new(member.UserId, checked(prior + (changed ? 1 : 0))));
                 }
