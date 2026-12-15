@@ -83,7 +83,7 @@ public static class SpatialExecution
         while (Map(s).Trajectory is { } trajectory)
         {
             var actor = trajectory.ActorId; var p = s.Participant(actor);
-            if (!CombatValidation.Living(s.Sheet(actor)) || CombatValidation.Restricted(p, ActionRestriction.Body | ActionRestriction.Movement)) { Interrupt(s, actor); return; }
+            if (!CombatValidation.Living(s.Sheet(actor))) { Interrupt(s, actor); return; }
             if (trajectory.Index >= trajectory.Path.Length)
             {
                 Trajectory(s, null);
@@ -100,20 +100,21 @@ public static class SpatialExecution
                 else s.Event("spatial_movement", actor);
                 return;
             }
+            if (CombatValidation.Restricted(p, ActionRestriction.Body | ActionRestriction.Movement)) { Interrupt(s, actor); return; }
             var scene = PerceptionService.Scene(s.State, s.Encounter); var profile = Map(s).Profiles.Single(n => n.CharacterId == actor);
             var from = p.Profile.Position; var to = trajectory.Path[trajectory.Index];
             if (!SpatialService.ModeValid(scene, profile, from, to, trajectory.Mode) || !Draggable(s, scene, actor, to)) { Interrupt(s, actor); return; }
             var factor = NavigationService.ActorFactor(s.Encounter, actor); var cost = SpatialService.Cost(scene, profile, from, to, trajectory.Mode, factor);
             if (cost > CombatMovement.Remaining(s.State, s.Encounter)) { Interrupt(s, actor); return; }
-            var triggers = new List<(decimal T, int Order, Guid? Reactor, SpatialEntity? Hazard, string Key)>();
+            var triggers = new List<(decimal T, int Order, Guid? Reactor, SpatialEntity? Hazard, string Key, string? AttackId)>();
             var mover = scene.Tokens.Single(t => t.CharacterId == actor);
             foreach (var obstacle in scene.Entities.Where(en => SpatialService.Enabled(en) && en.BlocksMovement && !(profile.IntangibleObstacleIds ?? []).Contains(en.Id)))
                 if (SpatialService.Interval(from, to, SpatialService.Expanded(obstacle, profile.Body, -scene.Settings.Tolerance)) is { } span && span.Exit - span.Enter > scene.Settings.Tolerance)
-                    triggers.Add((Math.Max(0, span.Enter - scene.Settings.Tolerance), -1, null, null, "collision"));
+                    triggers.Add((Math.Max(0, span.Enter - scene.Settings.Tolerance), -1, null, null, "collision", null));
             foreach (var token in scene.Tokens.Where(t => t.CharacterId != actor && (mover.Team is null || mover.Team != t.Team)))
                 if (SpatialService.Interval(from, to, SpatialService.Expanded(new("token", "token", token.Position, token.Body), profile.Body, -scene.Settings.Tolerance)) is { } span && span.Exit - span.Enter > scene.Settings.Tolerance)
-                    triggers.Add((Math.Max(0, span.Enter - scene.Settings.Tolerance), -1, null, null, "collision"));
-            if (!SpatialService.Segment(scene, profile, from, to) && !triggers.Any(t => t.Key == "collision")) triggers.Add((0, -1, null, null, "collision"));
+                    triggers.Add((Math.Max(0, span.Enter - scene.Settings.Tolerance), -1, null, null, "collision", null));
+            if (!SpatialService.Segment(scene, profile, from, to) && !triggers.Any(t => t.Key == "collision")) triggers.Add((0, -1, null, null, "collision", null));
             if (!s.Encounter.Turn!.Disengaging)
                 foreach (var enemyId in s.Encounter.Order.Where(id => id != actor))
                 {
@@ -127,7 +128,7 @@ public static class SpatialExecution
                                 && !(t <= scene.Settings.Tolerance && trajectory.ResolvedTriggers.Contains($"boundary:{enemyId}:{entry}")))
                             {
                                 var check = new ActionPlan("opportunity-check", enemyId, actor, attack.Id, OpportunityPosition: SpatialService.Lerp(from, to, t));
-                                if (CombatValidation.Attack(s.State, s.Encounter, check, true).IsSuccess) triggers.Add((t, Array.IndexOf(s.Encounter.Order, enemyId), enemyId, null, key));
+                                if (CombatValidation.Attack(s.State, s.Encounter, check, true).IsSuccess) triggers.Add((t, Array.IndexOf(s.Encounter.Order, enemyId), enemyId, null, key, attack.Id));
                             }
                         }
                 }
@@ -136,7 +137,7 @@ public static class SpatialExecution
                 var key = "hazard:" + hazard.Id;
                 if (!trajectory.ResolvedTriggers.Contains(key) && !SpatialService.Overlap(SpatialService.Box(from, profile.Body), SpatialService.Box(hazard.Position, hazard.Body), scene.Settings.Tolerance)
                     && SpatialService.Interval(from, to, SpatialService.Expanded(hazard, profile.Body)) is { } interval)
-                    triggers.Add((interval.Enter, int.MaxValue, null, hazard, key));
+                    triggers.Add((interval.Enter, int.MaxValue, null, hazard, key, null));
             }
             var trigger = triggers.OrderBy(t => t.T).ThenBy(t => t.Order).ThenBy(t => t.Key, StringComparer.Ordinal).FirstOrDefault();
             if (trigger.Key is not null)
@@ -156,7 +157,11 @@ public static class SpatialExecution
                 Trajectory(s, trajectory with { ResolvedTriggers = [.. trajectory.ResolvedTriggers, trigger.Key, boundary], NeedsConfirmation = true });
                 if (trigger.Reactor is { } reactor)
                 {
-                    s.Encounter = s.Encounter with { Pending = new(new(s.CommandId.ToString("N") + ":spatial", actor, reactor, Destination: to), reactor, "arena-movement") };
+                    var boundaryPoint = SpatialService.Lerp(from, to, trigger.T);
+                    var eligible = triggers.Where(t => t.Reactor == reactor && t.Key == trigger.Key && t.AttackId is not null
+                        && CombatMath.Distance(SpatialService.Lerp(from, to, t.T), boundaryPoint) <= scene.Settings.Tolerance)
+                        .Select(t => t.AttackId!).Distinct().Order(StringComparer.Ordinal).ToArray();
+                    s.Encounter = s.Encounter with { Pending = new(new(s.CommandId.ToString("N") + ":spatial", actor, reactor, Destination: to), reactor, "arena-movement", EligibleAttackIds: eligible) };
                     s.Event("spatial_reaction", actor, reactor, "Movimento pausado na fronteira de reação."); return;
                 }
                 ApplyHazard(s, actor, trigger.Hazard!);
@@ -193,6 +198,7 @@ public static class SpatialExecution
         if (state.Arena?.Instance?.Trajectory is null) return Result<bool>.Fail("reaction_window_unavailable");
         if (c.Defense == DefenseChoice.None) return Result<bool>.Success(true);
         if (c.Defense != DefenseChoice.Opportunity) return Result<bool>.Fail("invalid_combat_defense");
+        if (!(pending.EligibleAttackIds ?? []).Contains(c.AttackId)) return Result<bool>.Fail("combat_attack_unavailable");
         var session = new CombatSession(state, e, Guid.Empty, null); var p = session.Participant(pending.ReactorId);
         if (!CombatAttackResolution.CanReact(session, p)) return Result<bool>.Fail("combat_reaction_unavailable");
         var attack = p.Profile.Attacks.FirstOrDefault(a => a.Id == c.AttackId && a.Melee); if (attack is null) return Result<bool>.Fail("combat_attack_unavailable");

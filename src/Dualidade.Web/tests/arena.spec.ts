@@ -51,6 +51,31 @@ test('arena: oportunidade na fronteira persiste na reconexão e retomada requer 
     expect((await f.view()).arena!.trajectory).toBeNull(); expect((await f.view()).encounters![0].turn!.mainAvailable).toBe(true);
   } finally { await f.close(); }
 });
+test('arena: janela restaurada oferece somente a arma que cruzou o próprio alcance', async ({ browser }) => {
+  const f = await arenaFixture(browser, true, false, true);
+  try {
+    await f.command(21, { arenaChange: { action: 4, actorId: f.owned, destination: { x: 2, y: 5, z: 0 }, reason: 'Fixture' } });
+    const preview = await f.preview({ action: 5, destination: { x: 1, y: 5, z: 0 } });
+    expect(preview.response.status()).toBe(200); const plan = await preview.response.json() as ArenaPreview;
+    expect((await post(f.a.request, `${f.path}/commands`, { ...preview.payload, arenaChange: { ...preview.payload.arenaChange, planFingerprint: plan.plan!.fingerprint } })).status()).toBe(200);
+    const before = await f.view(); expect(before.encounters![0].reaction, JSON.stringify({ tokens: before.arena!.tokens, trajectory: before.arena!.trajectory, events: before.encounters![0].events })).not.toBeNull();
+    expect(before.encounters![0].reaction!.eligibleAttackIds).toEqual(['hit']);
+    const gm = await f.gm.newPage(); await gm.goto(`/#campaign/${f.id}`); await gm.getByRole('button', { name: 'Arena', exact: true }).click();
+    await gm.reload(); await gm.getByRole('button', { name: 'Arena', exact: true }).click();
+    await expect(gm.getByRole('group', { name: 'Reação pendente de Token B' })).toBeVisible();
+    const choices = gm.getByRole('combobox', { name: /^Ataque de oportunidade/ });
+    await expect(choices.locator('option')).toHaveText(['Adaga sintética']);
+    const invalid = await post(f.gm.request, `${f.path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: before.revision, action: 20,
+      targetId: f.other, combatChange: { action: 3, actorId: f.other, defense: 8, attackId: 'spear', reason: 'Fixture' } });
+    expect(invalid.status()).toBe(400); expect(await f.view()).toEqual(before);
+    await gm.getByLabel('Motivo da ação', { exact: true }).fill('Fixture: oportunidade com adaga');
+    await gm.getByRole('combobox', { name: /^Defesa/ }).selectOption('8');
+    await gm.getByRole('button', { name: 'Revisar reação', exact: true }).click(); await gm.getByRole('button', { name: 'Confirmar ação', exact: true }).click();
+    await expect.poll(async () => (await f.view()).encounters![0].reaction).toBeNull();
+    expect((await f.view()).encounters![0].participants.find(p => p.characterId === f.other)!.reactionsRemaining).toBe(0);
+    expect((await f.view()).arena!.trajectory!.needsConfirmation).toBe(true);
+  } finally { await f.close(); }
+});
 test('arena: dois controladores recebem o mesmo plano e parede oculta não aparece em prévia, hub ou exportação', async ({ browser }) => {
   const f = await arenaFixture(browser, false, true);
   try {

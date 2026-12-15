@@ -57,16 +57,43 @@ public sealed class ArenaBoundaryTests
         Assert.True(SpatialService.Segment(scene with { Tokens = [scene.Tokens[0]] }, profile, new(1, 5), new(9, 5)));
         Assert.False(SpatialService.Ray(scene, scene.Tokens[0], scene.Tokens[1]));
     }
-    [Fact]
-    public void ApprovedMentalAttackAlreadyInRangeDoesNotRequireMovementWhileGrappled()
+    [Theory]
+    [InlineData("grappled")]
+    [InlineData("paralyzed")]
+    public void ApprovedMentalAttackAlreadyInRangeResolvesWithoutMovementWhileRestricted(string condition)
     {
         var s = SetupArena(); var e = Encounter(s);
         s = s with
         {
             Encounters = [e with { Participants = e.Participants.Select(p => p.Profile.CharacterId == A ? p with { Profile = p.Profile with {
-            Attacks = [Attack() with { RequiresBody = false, Attribute = AttributeKind.Intelligence, ReachMetres = 20 }] }, Conditions = [CombatConditions.Normalize(new("hold", "grappled", "fixture", B, Remaining: 2))] } : p).ToArray() }]
+            Attacks = [Attack() with { RequiresBody = false, Attribute = AttributeKind.Intelligence, ReachMetres = 20 }] }, Conditions = [CombatConditions.Normalize(new("hold", condition, "fixture", B, Remaining: 2))] } : p).ToArray() }]
         };
-        var plan = Plan(s, new(ArenaAction.MoveAndAttack, ActorId: A, TargetId: B, AttackId: "hit")); Assert.Single(plan.Path); Assert.Equal(0, plan.Cost);
+        var change = new ArenaChange(ArenaAction.MoveAndAttack, ActorId: A, TargetId: B, AttackId: "hit");
+        var plan = Plan(s, change); Assert.Single(plan.Path); Assert.Equal(0, plan.Cost);
+        var position = CombatValidation.Participant(Encounter(s), A).Profile.Position;
+        s = Execute(s, change); Assert.Equal("attack", Encounter(s).Pending?.Kind); Assert.Null(s.Arena!.Instance!.Trajectory);
+        Assert.True(Encounter(s).Turn!.MainAvailable); Assert.Equal(70, Character(s, B).CurrentHp);
+        s = Do(s, new(CombatAction.React, ActorId: B, PhysicalRolls: [new(20, 12)]));
+        Assert.Null(Encounter(s).Pending); Assert.False(Encounter(s).Turn!.MainAvailable); Assert.Equal(30, Character(s, B).CurrentHp);
+        Assert.Equal(0, Encounter(s).Turn!.MovementSpent); Assert.Equal(position, CombatValidation.Participant(Encounter(s), A).Profile.Position);
+        Assert.DoesNotContain(Encounter(s).Events!, ev => ev.Kind == "spatial_interrupted");
+    }
+    [Fact]
+    public void ZeroMovementFixDoesNotAuthorizeRestrictedMovementOrPhysicalAttack()
+    {
+        foreach (var requiresBody in new[] { false, true })
+        {
+            var s = SetupArena(); var e = Encounter(s);
+            s = s with
+            {
+                Encounters = [e with { Participants = e.Participants.Select(p => p.Profile.CharacterId == A ? p with {
+                Profile = p.Profile with { Attacks = [Attack() with { RequiresBody = requiresBody, ReachMetres = requiresBody ? 20 : 1 }] },
+                Conditions = [CombatConditions.Normalize(new("hold", requiresBody ? "paralyzed" : "grappled", "fixture", B, Remaining: 2))] } : p).ToArray() }]
+            };
+            var frozen = JsonSerializer.Serialize(s);
+            Assert.Equal("combat_action_impossible", ArenaRules.Plan(s, new(ArenaAction.MoveAndAttack, ActorId: A, TargetId: B, AttackId: "hit"), ArenaProjection.Scene(s, A)).Error);
+            Assert.Equal(frozen, JsonSerializer.Serialize(s));
+        }
     }
     [Fact]
     public void SecretMetadataChangesDoNotAdvanceObserverRevisionOrChangePlans()

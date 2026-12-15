@@ -50,12 +50,15 @@ public static class CombatProjection
             ReactionWindow? window = null;
             if (e.Pending is { } pending && (gm || Control(pending.ReactorId)))
             {
+                var eligible = pending.Kind == "arena-movement" ? (pending.EligibleAttackIds ?? []).Where(id =>
+                    profiles.Any(p => p.CharacterId == pending.ReactorId && p.Attacks.Any(a => a.Id == id))
+                    && SpatialExecution.ValidateResponse(state, e, pending, new(CombatAction.React, ActorId: pending.ReactorId, Defense: DefenseChoice.Opportunity, AttackId: id)).IsSuccess).ToArray() : null;
                 var choices = pending.Kind == "attack" ? new[] { DefenseChoice.None, DefenseChoice.Dodge, DefenseChoice.Block, DefenseChoice.Parry, DefenseChoice.HalfBlock }
                     .Where(choice => CombatAttackResolution.ValidateDefense(state, e, pending, choice).IsSuccess).ToArray()
                     : pending.Kind == "maneuver" ? new[] { DefenseChoice.None, DefenseChoice.Strength, DefenseChoice.Speed, DefenseChoice.Precision }.Where(choice => CombatManeuvers.ValidateDefense(state, e, pending.Plan, choice).IsSuccess).ToArray()
-                    : new[] { DefenseChoice.None, DefenseChoice.Opportunity };
+                    : eligible is { Length: 0 } ? new[] { DefenseChoice.None } : new[] { DefenseChoice.None, DefenseChoice.Opportunity };
                 window = new(pending.Plan.Id, pending.ReactorId, gm || Visible(pending.Plan.ActorId) ? pending.Plan.ActorId : null,
-                    pending.Plan.TargetId is { } target && (gm || Visible(target)) ? target : null, pending.Kind, choices);
+                    pending.Plan.TargetId is { } target && (gm || Visible(target)) ? target : null, pending.Kind, choices, eligible);
             }
             var events = (e.Events ?? []).Where(evt => gm || (evt.ActorId is null || Visible(evt.ActorId.Value)) && (evt.TargetId is null || Visible(evt.TargetId.Value))
                 && (evt.ActorId is { } a && Control(a) || evt.TargetId is { } t && Control(t))).Select((evt, index) => new CombatEventView(gm ? evt.Sequence : index + 1,

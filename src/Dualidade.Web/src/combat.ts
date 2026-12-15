@@ -4,7 +4,7 @@ export type CombatView = { id: string; name: string; round: number; started: boo
   participants: { characterId: string; position: { x: number; y: number; z: number }; initiative: number | null; reactionsRemaining: number | null;
     conditions: { id: string; definitionId: string; remaining: number }[] | null; anatomy: { id: string; name: string; functional: boolean; severity: number }[] | null }[];
   turn: { characterId: string; mainAvailable: boolean; bonusAvailable: boolean; movementRemaining: number; extra: boolean } | null;
-  reaction: { reactorId: string; actorId: string | null; kind: string; choices: number[] } | null;
+  reaction: { reactorId: string; actorId: string | null; kind: string; choices: number[]; eligibleAttackIds?: string[] | null } | null;
   events: { sequence: number; kind: string; actorId: string | null; targetId: string | null; message: string; natural: number | null; attackTotal: number | null; hit: boolean; critical: boolean; echo: boolean; effective: number | null }[];
   profiles: CombatProfile[]; recoveries: { id: string; characterId: string; amount: number }[];
   private: { roundDue: boolean; pending: unknown; events: unknown[] } | null };

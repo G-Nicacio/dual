@@ -2,7 +2,7 @@ import { expect, type Browser, type APIRequestContext } from '@playwright/test';
 import { login, post } from './helpers';
 import type { Mesa } from '../src/mesa';
 
-export async function arenaFixture(browser: Browser, reaction = false, hiddenWall = false) {
+export async function arenaFixture(browser: Browser, reaction = false, hiddenWall = false, differentReaches = false) {
   const gm = await browser.newContext(); const a = await browser.newContext(); const b = await browser.newContext();
   await login(gm.request); const userA = await login(a.request, 'a@dualidade.test'); const userB = await login(b.request, 'b@dualidade.test');
   const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `Arena ${crypto.randomUUID()}` });
@@ -26,7 +26,8 @@ export async function arenaFixture(browser: Browser, reaction = false, hiddenWal
   }
   await command(2, { targetId: owned, userId: userA.id }); await command(2, { targetId: owned, userId: userB.id });
   await command(20, { combatChange: { action: 0, name: 'Arena sintética', reason: 'Fixture', profiles: [owned, other].map((characterId, i) => ({ characterId, position: { x: i === 0 ? 1 : reaction ? 4 : 10, y: 5, z: 0 }, source: 'ARENA_PRIVATE_PROFILE', pendingAllocationApproval: 'P01 fixture', manualGeometryApproved: true,
-    attacks: [{ id: 'hit', name: 'Golpe sintético', source: 'fixture', version: 'test-1', attribute: 0, dice: [], fixedDamage: [{ type: 0, amount: 1 }], knownToController: true, reachMetres: 2 }] })) } });
+    attacks: (differentReaches && i === 1 ? [{ id: 'hit', name: 'Adaga sintética', reachMetres: 2 }, { id: 'spear', name: 'Lança sintética', reachMetres: 4 }] : [{ id: 'hit', name: 'Golpe sintético', reachMetres: 2 }])
+      .map(attack => ({ ...attack, source: 'fixture', version: 'test-1', attribute: 0, dice: [], fixedDamage: [{ type: 0, amount: 1 }], knownToController: true })) })) } });
   const encounter = (await view()).encounters![0];
   const definition = { id: 'test-map', version: 'test-1', name: 'Mapa de teste', source: 'ARENA_PRIVATE_SOURCE', bounds: { minimum: { x: 0, y: 0, z: 0 }, maximum: { x: 12, y: 12, z: 8 } }, settings: { resolution: .5, tolerance: .00001, maximumNodes: 100000 }, entities: hiddenWall ? [
     { id: 'ARENA_HIDDEN_WALL', name: 'ARENA_HIDDEN_NAME', source: 'ARENA_PRIVATE_SOURCE', position: { x: 4, y: 5, z: 0 }, body: { width: 1, depth: 6, height: 3 }, public: false }
