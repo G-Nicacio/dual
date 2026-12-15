@@ -68,7 +68,7 @@ public sealed partial class CampaignService
         var scene = ArenaProjection.Scene(s, actor.Id);
         var participant = CombatValidation.Participant(e, character);
         var available = CombatValidation.Living(CombatValidation.Sheet(s, character)) && !CombatValidation.Restricted(participant, ActionRestriction.Body | ActionRestriction.Movement) ? CombatMovement.Remaining(s, e) : 0;
-        return NavigationService.Reachable(scene, profile, mode, available, NavigationService.ActorFactor(e, character));
+        return NavigationService.Reachable(scene, profile, mode, available, NavigationService.ActorFactor(e, character), SpatialMovement.Dragged(s, e, character, scene));
     }
     private static Result<CampaignState> ApplyArena(CampaignState state, Guid actor, CampaignCommand command)
     {

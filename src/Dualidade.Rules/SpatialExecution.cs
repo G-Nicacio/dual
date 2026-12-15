@@ -8,8 +8,20 @@ public static class SpatialExecution
     private static void SetMap(CombatSession s, Func<MapInstance, MapInstance> update) => s.State = s.State with { Arena = s.State.Arena! with { Instance = update(Map(s)) } };
     private static void Trajectory(CombatSession s, SpatialTrajectory? trajectory) => SetMap(s, m => m with { Trajectory = trajectory });
     private static void Interrupt(CombatSession s, Guid actor)
-    { Trajectory(s, null); s.Encounter = s.Encounter with { Pending = null }; s.Event("spatial_interrupted", actor, message: "Ação interrompida pelo estado atual da cena. Reveja a situação antes de planejar outra ação."); }
-    private static void CommitStep(CombatSession s, Guid actor, Position3 point, decimal cost)
+    {
+        if (Map(s).Trajectory is { LastLegalPosition: { } safe } trajectory)
+        {
+            var scene = PerceptionService.Scene(s.State, s.Encounter); var profile = Map(s).Profiles.Single(p => p.CharacterId == actor);
+            var dragged = SpatialMovement.Dragged(s.State, s.Encounter, actor, scene);
+            if (!SpatialMovement.Destination(scene, profile, s.Participant(actor).Profile.Position, dragged))
+            {
+                SetPosition(s, actor, safe);
+                s.Encounter = s.Encounter with { Turn = s.Encounter.Turn! with { MovementSpent = trajectory.LastLegalMovementSpent } };
+            }
+        }
+        Trajectory(s, null); s.Encounter = s.Encounter with { Pending = null }; s.Event("spatial_interrupted", actor, message: "Ação interrompida pelo estado atual da cena. Reveja a situação antes de planejar outra ação.");
+    }
+    private static void SetPosition(CombatSession s, Guid actor, Position3 point)
     {
         var from = s.Participant(actor).Profile.Position;
         foreach (var dragged in s.Encounter.Participants.Where(p => (p.Conditions ?? []).Any(c => c.DefinitionId == "grappled" && c.SourceCharacter == actor)).ToArray())
@@ -17,18 +29,11 @@ public static class SpatialExecution
             var p = dragged.Profile.Position; s.SetParticipant(dragged.Profile.CharacterId, old => old with { Profile = old.Profile with { Position = new(p.X + point.X - from.X, p.Y + point.Y - from.Y, p.Z + point.Z - from.Z) } });
         }
         s.SetParticipant(actor, old => old with { Profile = old.Profile with { Position = point } });
-        s.Spend(CombatCost.Free); s.Encounter = s.Encounter with { Turn = s.Encounter.Turn! with { MovementSpent = checked(s.Encounter.Turn.MovementSpent + cost) } };
     }
-    private static bool Draggable(CombatSession s, SpatialScene scene, Guid actor, Position3 to)
+    private static void CommitStep(CombatSession s, Guid actor, Position3 point, decimal cost)
     {
-        var from = s.Participant(actor).Profile.Position;
-        foreach (var p in s.Encounter.Participants.Where(p => (p.Conditions ?? []).Any(c => c.DefinitionId == "grappled" && c.SourceCharacter == actor)))
-        {
-            var old = p.Profile.Position; var destination = new Position3(old.X + to.X - from.X, old.Y + to.Y - from.Y, old.Z + to.Z - from.Z);
-            var profile = Map(s).Profiles.Single(n => n.CharacterId == p.Profile.CharacterId);
-            if (!SpatialService.Segment(scene with { Tokens = scene.Tokens.Where(t => t.CharacterId != actor).ToArray() }, profile, old, destination)) return false;
-        }
-        return true;
+        SetPosition(s, actor, point);
+        s.Spend(CombatCost.Free); s.Encounter = s.Encounter with { Turn = s.Encounter.Turn! with { MovementSpent = checked(s.Encounter.Turn.MovementSpent + cost) } };
     }
     public static Result<CampaignState> Apply(CampaignState state, Guid commandId, ArenaChange change, SpatialPlan plan, string perceptionFingerprint)
     {
@@ -102,8 +107,9 @@ public static class SpatialExecution
             }
             if (CombatValidation.Restricted(p, ActionRestriction.Body | ActionRestriction.Movement)) { Interrupt(s, actor); return; }
             var scene = PerceptionService.Scene(s.State, s.Encounter); var profile = Map(s).Profiles.Single(n => n.CharacterId == actor);
+            var dragged = SpatialMovement.Dragged(s.State, s.Encounter, actor, scene); var movementScene = SpatialMovement.ForActor(scene, profile, dragged);
             var from = p.Profile.Position; var to = trajectory.Path[trajectory.Index];
-            if (!SpatialService.ModeValid(scene, profile, from, to, trajectory.Mode) || !Draggable(s, scene, actor, to)) { Interrupt(s, actor); return; }
+            if (!SpatialService.ModeValid(scene, profile, from, to, trajectory.Mode) || !SpatialMovement.DraggedSegments(scene, profile, from, to, dragged)) { Interrupt(s, actor); return; }
             var factor = NavigationService.ActorFactor(s.Encounter, actor); var cost = SpatialService.Cost(scene, profile, from, to, trajectory.Mode, factor);
             if (cost > CombatMovement.Remaining(s.State, s.Encounter)) { Interrupt(s, actor); return; }
             var triggers = new List<(decimal T, int Order, Guid? Reactor, SpatialEntity? Hazard, string Key, string? AttackId)>();
@@ -111,12 +117,12 @@ public static class SpatialExecution
             foreach (var obstacle in scene.Entities.Where(en => SpatialService.Enabled(en) && en.BlocksMovement && !(profile.IntangibleObstacleIds ?? []).Contains(en.Id)))
                 if (SpatialService.Interval(from, to, SpatialService.Expanded(obstacle, profile.Body, -scene.Settings.Tolerance)) is { } span && span.Exit - span.Enter > scene.Settings.Tolerance)
                     triggers.Add((Math.Max(0, span.Enter - scene.Settings.Tolerance), -1, null, null, "collision", null));
-            foreach (var token in scene.Tokens.Where(t => t.CharacterId != actor && (mover.Team is null || mover.Team != t.Team)))
+            foreach (var token in movementScene.Tokens.Where(t => t.CharacterId != actor && (mover.Team is null || mover.Team != t.Team)))
                 if (SpatialService.Interval(from, to, SpatialService.Expanded(new("token", "token", token.Position, token.Body), profile.Body, -scene.Settings.Tolerance)) is { } span && span.Exit - span.Enter > scene.Settings.Tolerance)
                     triggers.Add((Math.Max(0, span.Enter - scene.Settings.Tolerance), -1, null, null, "collision", null));
-            if (!SpatialService.Segment(scene, profile, from, to) && !triggers.Any(t => t.Key == "collision")) triggers.Add((0, -1, null, null, "collision", null));
+            if (!SpatialService.Segment(movementScene, profile, from, to) && !triggers.Any(t => t.Key == "collision")) triggers.Add((0, -1, null, null, "collision", null));
             if (!s.Encounter.Turn!.Disengaging)
-                foreach (var enemyId in s.Encounter.Order.Where(id => id != actor))
+                foreach (var enemyId in s.Encounter.Order.Where(id => id != actor && !dragged.Any(d => d.CharacterId == id)))
                 {
                     var enemy = s.Participant(enemyId); if (p.Profile.Team is not null && p.Profile.Team == enemy.Profile.Team || !CombatAttackResolution.CanReact(s, enemy)) continue;
                     var token = scene.Tokens.Single(t => t.CharacterId == enemyId);
@@ -144,11 +150,9 @@ public static class SpatialExecution
             {
                 var point = SpatialService.Lerp(from, to, trigger.T);
                 // Ocupação final legal; se necessário aguarda imediatamente antes da fronteira.
-                if (!SpatialService.Destination(scene, profile, point)) point = SpatialService.Lerp(from, to, Math.Max(0, trigger.T - scene.Settings.Tolerance));
-                if (!SpatialService.Destination(scene, profile, point))
+                if (!SpatialMovement.Destination(scene, profile, point, dragged)) point = SpatialService.Lerp(from, to, Math.Max(0, trigger.T - scene.Settings.Tolerance));
+                if (!SpatialMovement.Destination(scene, profile, point, dragged))
                 {
-                    if (trajectory.LastLegalPosition is { } safe) s.SetParticipant(actor, old => old with { Profile = old.Profile with { Position = safe } });
-                    s.Encounter = s.Encounter with { Turn = s.Encounter.Turn! with { MovementSpent = trajectory.LastLegalMovementSpent } };
                     Interrupt(s, actor); return;
                 }
                 CommitStep(s, actor, point, SpatialService.Cost(scene, profile, from, point, trajectory.Mode, factor));
@@ -168,9 +172,9 @@ public static class SpatialExecution
                 if (!CombatValidation.Living(s.Sheet(actor)) || CombatMovement.Maximum(s.State, s.Encounter, actor) == 0) Interrupt(s, actor);
                 return;
             }
-            if (trajectory.Index == trajectory.Path.Length - 1 && !SpatialService.Destination(scene, profile, to)) { Interrupt(s, actor); return; }
+            if (trajectory.Index == trajectory.Path.Length - 1 && !SpatialMovement.Destination(scene, profile, to, dragged)) { Interrupt(s, actor); return; }
             CommitStep(s, actor, to, cost);
-            var legal = SpatialService.Destination(scene, profile, to);
+            var legal = SpatialMovement.Destination(scene, profile, to, dragged);
             Trajectory(s, trajectory with
             {
                 Index = trajectory.Index + 1,

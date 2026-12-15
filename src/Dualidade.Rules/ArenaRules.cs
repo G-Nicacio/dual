@@ -111,7 +111,8 @@ public static class ArenaRules
                 var risks = perceived.Entities.Where(en => SpatialService.Enabled(en) && en.Trigger is not null && SpatialService.Overlap(SpatialService.Box(destination, profile.Body), SpatialService.Box(en.Position, en.Body))).Select(en => en.Name).ToArray();
                 return Result<SpatialPlan>.Success(new(actor, mode, [participant.Profile.Position, destination], cost, CombatMovement.Remaining(state, e), true, false, null, null, risks, hash));
             }
-            var result = NavigationService.Plan(perceived, profile, mode, destination, CombatMovement.Remaining(state, e), NavigationService.ActorFactor(e, actor), target, attack, c.AllowPartial);
+            var result = NavigationService.Plan(perceived, profile, mode, destination, CombatMovement.Remaining(state, e), NavigationService.ActorFactor(e, actor), target, attack, c.AllowPartial,
+                SpatialMovement.Dragged(state, e, actor, perceived));
             if (result.IsSuccess && (result.Value!.Cost > 0 || target is null) && (CombatValidation.Restricted(participant, ActionRestriction.Body | ActionRestriction.Movement) || CombatMovement.Maximum(state, e, actor) <= 0)) return Result<SpatialPlan>.Fail("combat_action_impossible");
             return result;
         }

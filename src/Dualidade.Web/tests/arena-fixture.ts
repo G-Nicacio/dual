@@ -2,7 +2,7 @@ import { expect, type Browser, type APIRequestContext } from '@playwright/test';
 import { login, post } from './helpers';
 import type { Mesa } from '../src/mesa';
 
-export async function arenaFixture(browser: Browser, reaction = false, hiddenWall = false, differentReaches = false) {
+export async function arenaFixture(browser: Browser, reaction = false, hiddenWall = false, differentReaches = false, movement?: 'partial' | 'dragging') {
   const gm = await browser.newContext(); const a = await browser.newContext(); const b = await browser.newContext();
   await login(gm.request); const userA = await login(a.request, 'a@dualidade.test'); const userB = await login(b.request, 'b@dualidade.test');
   const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `Arena ${crypto.randomUUID()}` });
@@ -25,7 +25,7 @@ export async function arenaFixture(browser: Browser, reaction = false, hiddenWal
     await command(18, { targetId, resourceChange: { action: 0, configuration: { controlOverride: 1 }, reason: 'Fixture' } });
   }
   await command(2, { targetId: owned, userId: userA.id }); await command(2, { targetId: owned, userId: userB.id });
-  await command(20, { combatChange: { action: 0, name: 'Arena sintética', reason: 'Fixture', profiles: [owned, other].map((characterId, i) => ({ characterId, position: { x: i === 0 ? 1 : reaction ? 4 : 10, y: 5, z: 0 }, source: 'ARENA_PRIVATE_PROFILE', pendingAllocationApproval: 'P01 fixture', manualGeometryApproved: true,
+  await command(20, { combatChange: { action: 0, name: 'Arena sintética', reason: 'Fixture', profiles: [owned, other].map((characterId, i) => ({ characterId, position: { x: i === 0 || movement === 'dragging' ? 1 : reaction ? 4 : 10, y: i === 1 && movement === 'dragging' ? 6 : 5, z: 0 }, ...(movement === 'partial' ? { team: 'allies' } : {}), source: 'ARENA_PRIVATE_PROFILE', pendingAllocationApproval: 'P01 fixture', manualGeometryApproved: true,
     attacks: (differentReaches && i === 1 ? [{ id: 'hit', name: 'Adaga sintética', reachMetres: 2 }, { id: 'spear', name: 'Lança sintética', reachMetres: 4 }] : [{ id: 'hit', name: 'Golpe sintético', reachMetres: 2 }])
       .map(attack => ({ ...attack, source: 'fixture', version: 'test-1', attribute: 0, dice: [], fixedDamage: [{ type: 0, amount: 1 }], knownToController: true })) })) } });
   const encounter = (await view()).encounters![0];
@@ -34,7 +34,7 @@ export async function arenaFixture(browser: Browser, reaction = false, hiddenWal
   ] : [] };
   await command(21, { arenaChange: { action: 0, reason: 'Fixture', definition } });
   await command(21, { arenaChange: { action: 1, reason: 'Fixture', mapId: definition.id, mapVersion: definition.version, encounterId: encounter.id,
-    profiles: [owned, other].map(characterId => ({ characterId, body: { width: .5, depth: .5, height: 1 }, modes: [0, 1], source: 'ARENA_PRIVATE_PROFILE', publicPosition: true, publicThreatRange: 2 })) } });
+    profiles: [owned, other].map(characterId => ({ characterId, body: { width: movement === 'dragging' && characterId === other ? 1.5 : .5, depth: movement === 'dragging' && characterId === other ? 1.5 : .5, height: 1 }, modes: [0, 1], source: 'ARENA_PRIVATE_PROFILE', publicPosition: true, publicThreatRange: 2 })) } });
   await command(20, { combatChange: { action: 1, reason: 'Fixture', physicalRolls: [owned, other].sort().map(characterId => ({ sides: 20, value: characterId === owned ? 20 : 1 })) } });
   async function preview(change: Record<string, unknown>, request: APIRequestContext = a.request) {
     const v = await view(request); const payload = { commandId: crypto.randomUUID(), expectedRevision: request === gm.request ? v.revision : v.arena!.revision, action: 21, targetId: owned, arenaChange: { actorId: owned, ...change } };
