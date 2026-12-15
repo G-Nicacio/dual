@@ -38,7 +38,7 @@ public static class AssetCatalogRules
         && d.Access.Requirements.All(r => Text(r, 1000)) && d.Activation is not null && Enum.IsDefined(d.Activation.Kind)
         && d.Targeting is not null && Enum.IsDefined(d.Targeting.Resolution) && d.Targeting.RangeMetres is not < 0 && (d.Targeting.Attribute is null || Enum.IsDefined(d.Targeting.Attribute.Value))
         && d.Duration is not null && d.Duration.Seconds is not < 0 && new[] { "seconds", "targetTurn", "globalRound", "event", "sustained", "manual" }.Contains(d.Duration.Unit)
-        && d.Effects is { Length: <= 100 } && d.Effects.All(e => e is not null && e.Order >= 0 && Enum.IsDefined(e.Operation) && Text(e.Description, 10000) && Text(e.OnResult, 100)
+        && d.Effects is { Length: <= 100 } && d.Effects.All(e => e is not null && e.Order >= 0 && Enum.IsDefined(e.Operation) && Text(e.Description, 10000) && ManifestationEffects.ValidOutcome(e.OnResult)
             && (e.DamageKind is null || Enum.IsDefined(e.DamageKind.Value)) && Enum.IsDefined(e.HealingMethod) && ((int)e.Restrictions & ~7) == 0
             && (e.PropertyAction is null || Enum.IsDefined(e.PropertyAction.Value))
             && (!d.Verified || (e.Operation is not (EffectOperation.Damage or EffectOperation.Heal) || e.Amount > 0)
@@ -65,7 +65,10 @@ public static class AssetCatalogRules
     {
         try
         {
-            var items = incoming.Items ?? []; var definitions = incoming.Manifestations ?? []; var properties = incoming.Properties ?? [];
+            var rawItems = incoming.Items ?? [];
+            if (rawItems.Any(i => i is null || i.Rarity is < 0 or > 4 || i.MaximumIntegrity < 0)) return Result<AssetCatalog>.Fail("invalid_asset_catalog");
+            var items = rawItems.Select(i => i.MaximumIntegrity == 0 ? i with { MaximumIntegrity = 100 * (1 << i.Rarity) } : i).ToArray();
+            var definitions = incoming.Manifestations ?? []; var properties = incoming.Properties ?? [];
             if (items.Length + definitions.Length + properties.Length > 10000 || items.Any(i => i is null || !ValidItem(i))
                 || properties.Any(p => p is null || !ValidProperty(p)) || definitions.Any(d => d is null)) return Result<AssetCatalog>.Fail("invalid_asset_catalog");
             if (items.Select(i => (i.Id, i.Version)).Distinct().Count() != items.Length || definitions.Select(d => (d.Id, d.Version)).Distinct().Count() != definitions.Length

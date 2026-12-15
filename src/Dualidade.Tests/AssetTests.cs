@@ -199,4 +199,36 @@ public sealed class AssetTests
         state = Apply(state, new(AssetAction.EndManifestation, Id: "instance")); state = Apply(state, new(AssetAction.SetConsent, Id: "bond", Consent: false));
         Assert.False(state.Assets!.Bonds!.Single().Consent);
     }
+    [Fact]
+    public void RarityChangesAccuracyAndDefaultIntegrityButNeverWeaponDice()
+    {
+        var model = Model() with { Rarity = 4, MaximumIntegrity = 0, Weapon = new("long-blades", [new(2, 6)], [AttributeKind.Strength], 2, 2) };
+        var state = Apply(Fixture(), new(AssetAction.ImportCatalog, Catalog: new(Items: [model])));
+        state = Apply(state, new(AssetAction.CreateItem, Id: "legendary-fixture", ModelId: "weapon", ModelVersion: "test-1", CharacterId: A));
+        Assert.Equal(1600, state.Assets!.Items!.Single().Integrity); Assert.Equal(new[] { new DiceTerm(2, 6) }, state.Assets.Catalog!.Items!.Single().Weapon!.Dice);
+        Assert.Equal(4, AccessPolicy.Project(state, Player)!.Assets!.Items.Single().AccuracyBonus);
+    }
+    [Fact]
+    public void RegistryNormalizesCharacterIdsAndInventoryOverflowRejectsWithoutMutation()
+    {
+        var state = Apply(Fixture(), new(AssetAction.ImportCatalog, Catalog: new(Items: [Model() with { WeightKg = decimal.MaxValue }], Properties: [Property()])));
+        state = Apply(state, new(AssetAction.RegisterProperty, Property: new("upper-id", A.ToString().ToUpperInvariant(), EntityKind.Character, "strength", "test-1", PropertyBinding.Strength)));
+        Assert.Equal(10, PropertyRules.Read(state, state.Assets!.Properties!.Single())!.Number);
+        var frozen = JsonSerializer.Serialize(state);
+        var result = AssetEngine.Apply(state, Guid.NewGuid(), new(AssetAction.CreateItem, ModelId: "weapon", ModelVersion: "test-1", CharacterId: A, Quantity: 2, Reason: "Fixture"));
+        Assert.Equal("numeric_overflow", result.Error); Assert.Equal(frozen, JsonSerializer.Serialize(state));
+        var huge = Sheet() with { Resources = null }; huge = huge with { Attributes = huge.Attributes.Select(a => a.Kind == AttributeKind.Strength ? a with { NaturalValue = decimal.MaxValue } : a).ToArray() };
+        var load = InventoryRules.Load(A, huge, []); Assert.True(load.Incomplete); Assert.Null(load.LiftKg);
+    }
+    [Fact]
+    public void ConsequencesSelectOnlyTheManuallyDeclaredOutcomeBranch()
+    {
+        var definition = Definition() with { Effects = [new(0, EffectOperation.Damage, "success", "Dano em sucesso", 10), new(1, EffectOperation.Damage, "failure", "Dano em falha", 2)] };
+        var state = Apply(Fixture(), new(AssetAction.ImportCatalog, Catalog: new(Manifestations: [definition])));
+        state = Apply(state, new(AssetAction.StartScope, Id: "scope"));
+        state = Apply(state, new(AssetAction.RecordManifestation, Id: "instance", ScopeId: "scope", DefinitionId: "effect", CharacterId: A, ResolutionOutcome: "failure"));
+        Assert.Equal("manifestation_effect_order", AssetEngine.Apply(state, Guid.NewGuid(), new(AssetAction.ApplyManifestationEffect, Id: "instance", EffectOrder: 0, Reason: "Fixture")).Error);
+        state = Apply(state, new(AssetAction.ApplyManifestationEffect, Id: "instance", EffectOrder: 1)); Assert.Equal(21, state.Characters[0].Sheet!.CurrentHp);
+        Assert.Equal(new[] { 1 }, state.Assets!.Instances!.Single().AppliedEffectOrders);
+    }
 }

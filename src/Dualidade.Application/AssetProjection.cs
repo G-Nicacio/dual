@@ -45,20 +45,13 @@ public static class AssetProjection
             .Select(p => (Property: p, Definition: (catalog.Properties ?? []).Single(d => d.Key == p.DefinitionKey && d.Version == p.DefinitionVersion)))
             .Where(pair => gm || Visible(pair.Definition.Visibility, true)).ToArray();
         var instances = (a.Instances ?? []).Where(i => gm || Control(i.CasterId) && definitions.Any(d => d.Id == i.DefinitionId && d.Version == i.DefinitionVersion)).ToArray();
-        var loads = state.Characters.Where(c => c.Sheet is not null && (gm || Control(c.Id))).Select(c =>
-        {
-            var inventory = (a.Items ?? []).Where(i => i.OwnerCharacterId == c.Id && i.Quantity > 0 && i.Integrity > 0).ToArray();
-            var incomplete = inventory.Any(i => PropertyRules.ItemWeight(i) is null);
-            var strength = SheetRules.Derive(c.Sheet!).Value!.Single(v => v.Kind == AttributeKind.Strength);
-            var weight = inventory.Sum(i => (PropertyRules.ItemWeight(i) ?? 0) * i.Quantity);
-            return new LoadView(c.Id, incomplete ? null : weight, strength.Effective * 2, strength.Effective * 5, strength.Effective * 10, incomplete,
-                !strength.Available ? "FOR indisponível: transporte convencional exige arbitragem" : incomplete ? "Peso incompleto (P03)" : weight > strength.Effective * 5 ? "Não transportável convencionalmente" : weight > strength.Effective * 2 ? "Meio movimento" : "Confortável");
-        }).ToArray();
+        var loads = state.Characters.Where(c => c.Sheet is not null && (gm || Control(c.Id))).Select(c => InventoryRules.Load(c.Id, c.Sheet!, a.Items ?? [])).ToArray();
         return new(models, definitions, (catalog.Properties ?? []).Where(d => gm || properties.Any(p => p.Definition.Key == d.Key && p.Definition.Version == d.Version)).ToArray(),
             items.Select(i => new ItemView(i.Id, i.Name, models.Any(m => m.Id == i.ModelId && m.Version == i.ModelVersion) ? i.ModelId : "",
                 models.Any(m => m.Id == i.ModelId && m.Version == i.ModelVersion) ? i.ModelVersion : "", i.OwnerCharacterId, i.Position, i.Slot,
                 AssetEngine.IntegrityBand(PropertyRules.Integrity(i.Integrity, i.Overlays), catalog.Items!.Single(m => m.Id == i.ModelId && m.Version == i.ModelVersion).MaximumIntegrity),
-                i.Quantity, i.Ammunition, PropertyRules.ItemWeight(i), gm ? i.Integrity : null)).ToArray(), techniques, relics,
+                i.Quantity, i.Ammunition, PropertyRules.ItemWeight(i), gm ? i.Integrity : null,
+                catalog.Items!.Single(m => m.Id == i.ModelId && m.Version == i.ModelVersion) is { Kind: ItemKind.Weapon } weaponModel ? weaponModel.Rarity : null)).ToArray(), techniques, relics,
             properties.Select(p => new PropertyView(p.Property.Id, p.Property.EntityId, p.Property.EntityKind, p.Definition.Name, p.Definition.Unit,
                 PropertyRules.Read(state, p.Property), PropertyRules.Read(state, p.Property) is null, p.Property.ManualConsequence)).ToArray(),
             instances.Select(i => new ManifestationView(i.Id, i.DefinitionId, i.DefinitionVersion, i.CasterId, i.Status, i.Start, i.End)).ToArray(), loads, gm ? a : null);

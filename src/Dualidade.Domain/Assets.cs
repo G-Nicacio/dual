@@ -25,7 +25,7 @@ public sealed record DefenseDefinition(string Category, decimal PassiveBonus, de
     decimal MitigationFraction, string Restrictions = "");
 public sealed record ItemModel(string Id, string Version, string Name, ItemKind Kind, string Source, bool Verified = false,
     AssetVisibility Visibility = AssetVisibility.MasterOnly, decimal? WeightKg = null, decimal? Price = null,
-    decimal MaximumIntegrity = 100, int Rarity = 0, WeaponDefinition? Weapon = null, DefenseDefinition? Defense = null,
+    decimal MaximumIntegrity = 0, int Rarity = 0, WeaponDefinition? Weapon = null, DefenseDefinition? Defense = null,
     string Interaction = "", string Description = "");
 public sealed record ItemInstance(string Id, string ModelId, string ModelVersion, string Name, Guid OwnerCharacterId,
     string Position, string? Slot, decimal Integrity, int Quantity = 1, int Ammunition = 0, decimal? WeightKg = null,
@@ -77,7 +77,7 @@ public sealed record CatalogScope(string Id, decimal Start, decimal? End, Defini
 public sealed record ManifestationInstance(string Id, string DefinitionId, string DefinitionVersion, Guid CasterId,
     string? BondId, Guid[] Targets, string Space, string Parameters, decimal OwnCostPaid, decimal AmbientCostPaid,
     decimal VitalCostPaid, decimal Start, decimal? End, InstanceStatus Status, string[] Dependencies, StructuredEffect[] Effects,
-    string DefinitionSource, string Arbitration, int[]? AppliedEffectOrders = null);
+    string DefinitionSource, string Arbitration, int[]? AppliedEffectOrders = null, string ResolutionOutcome = "manual");
 public sealed record ConqueredProperty(string Id, string SoulId, string PropertyId, string AuthorizedException, decimal At);
 public sealed record OwnershipTransfer(string TechniqueId, string? PreviousSoulId, string NewSoulId);
 public sealed record AssetHistory(Guid CommandId, string Action, string EntityId, decimal At, string Reason, OwnershipTransfer? Transfer = null);
@@ -94,15 +94,15 @@ public sealed record AssetChange(AssetAction Action, string? Id = null, string? 
     GenericEntity? Entity = null, EntityProperty? Property = null, PropertyAction PropertyAction = PropertyAction.Erase,
     PropertyValue? Value = null, decimal? ExpiresAt = null, string? DefinitionId = null, string? DefinitionVersion = null,
     string? BondId = null, Guid[]? Targets = null, string? Space = null, string? Parameters = null, string? ScopeId = null,
-    int? EffectOrder = null, string[]? HealingParcelIds = null, bool ManualAcknowledgement = false);
+    int? EffectOrder = null, string[]? HealingParcelIds = null, bool ManualAcknowledgement = false, string? ResolutionOutcome = null);
 public sealed record ItemView(string Id, string Name, string ModelId, string ModelVersion, Guid OwnerCharacterId, string Position,
-    string? Slot, string IntegrityBand, int Quantity, int Ammunition, decimal? WeightKg, decimal? ExactIntegrity = null);
+    string? Slot, string IntegrityBand, int Quantity, int Ammunition, decimal? WeightKg, decimal? ExactIntegrity = null, int? AccuracyBonus = null);
 public sealed record TechniqueView(string Id, string Name, string Concept, string Description, string Limitations, Guid[] AccessibleBy);
 public sealed record RelicView(string Id, string Name, string Form, string IntegrityBand, string? BondId, Guid? BearerId, bool Consent, bool Release, string? TechniqueId);
 public sealed record PropertyView(string Id, string EntityId, EntityKind EntityKind, string Name, string Unit, PropertyValue? Value,
     bool Unavailable, bool ManualConsequence);
 public sealed record ManifestationView(string Id, string DefinitionId, string DefinitionVersion, Guid CasterId, InstanceStatus Status, decimal Start, decimal? End);
-public sealed record LoadView(Guid CharacterId, decimal? WeightKg, decimal ComfortableKg, decimal TransportKg, decimal LiftKg,
+public sealed record LoadView(Guid CharacterId, decimal? WeightKg, decimal? ComfortableKg, decimal? TransportKg, decimal? LiftKg,
     bool Incomplete, string State);
 public sealed record AssetView(ItemModel[] Models, ManifestationDefinition[] Definitions, PropertyDefinition[] PropertyDefinitions,
     ItemView[] Items, TechniqueView[] Techniques, RelicView[] Relics, PropertyView[] Properties, ManifestationView[] Instances,

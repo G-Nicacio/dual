@@ -5,6 +5,8 @@ namespace Dualidade.Rules;
 // Despacho de consequências já existentes, selecionadas pelo mestre. Não resolve acerto, defesa ou poderes.
 public static class ManifestationEffects
 {
+    public static bool ValidOutcome(string? value) => value is "always" or "manual" or "success" or "failure" or "critical";
+    public static bool Matches(StructuredEffect effect, string outcome) => effect.OnResult is "always" or "manual" || effect.OnResult == outcome || outcome == "critical" && effect.OnResult == "success";
     public static Result<CampaignState> Apply(CampaignState state, Guid commandId, ManifestationInstance instance, StructuredEffect effect, AssetChange change)
     {
         if (effect.Operation is EffectOperation.Damage or EffectOperation.Heal or EffectOperation.Energy or EffectOperation.Anatomy)

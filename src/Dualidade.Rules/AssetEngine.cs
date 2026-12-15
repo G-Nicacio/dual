@@ -21,6 +21,10 @@ public static class AssetEngine
     private static Result<bool> ValidateRelations(CampaignState state)
     {
         var a = state.Assets!; var souls = a.Souls ?? []; var relics = a.Relics ?? []; var owners = a.Ownership ?? [];
+        foreach (var inventory in (a.Items ?? []).GroupBy(i => i.OwnerCharacterId))
+        {
+            var weight = InventoryRules.TotalWeight(inventory.ToArray()); if (!weight.IsSuccess) return Result<bool>.Fail(weight.Error!);
+        }
         if (souls.Any(s => !AssetCatalogRules.Text(s.Id, 100) || !AssetCatalogRules.Text(s.Name, 100) || s.CharacterId is { } id && !state.Characters.Any(c => c.Id == id))
             || souls.Where(s => s.CharacterId is not null).GroupBy(s => s.CharacterId).Any(g => g.Count() > 1)
             || owners.Any(o => !(a.Techniques ?? []).Any(t => t.Id == o.TechniqueId) || !souls.Any(s => s.Id == o.SoulId))
@@ -164,6 +168,7 @@ public static class AssetEngine
                     a = a with { Entities = Upsert(a.Entities, entity, e => e.Id) }; id = entity.Id; break;
                 case AssetAction.RegisterProperty:
                     if (change.Property is not { } property || (a.Properties ?? []).Any(p => p.Id == property.Id)) return Result<CampaignState>.Fail("invalid_property_reference");
+                    if (property.EntityKind == EntityKind.Character && Guid.TryParse(property.EntityId, out var characterId)) property = property with { EntityId = characterId.ToString() };
                     var validReference = PropertyRules.ValidateReference(state, property); if (!validReference.IsSuccess) return Result<CampaignState>.Fail(validReference.Error!);
                     a = a with { Properties = [.. a.Properties ?? [], property] }; id = property.Id; break;
                 case AssetAction.ChangeProperty:
@@ -179,6 +184,7 @@ public static class AssetEngine
                     if (!(a.Scopes ?? []).Any(s => s.Id == id && s.End is null)) return Result<CampaignState>.Fail("catalog_scope_unavailable");
                     a = a with { Scopes = a.Scopes!.Select(s => s.Id == id ? s with { End = now } : s).ToArray() }; break;
                 case AssetAction.RecordManifestation:
+                    if (!ManifestationEffects.ValidOutcome(change.ResolutionOutcome ?? "manual")) return Result<CampaignState>.Fail("invalid_manifestation_outcome");
                     var scope = (a.Scopes ?? []).FirstOrDefault(s => s.Id == change.ScopeId && s.End is null);
                     if (scope is null) return Result<CampaignState>.Fail("catalog_scope_unavailable");
                     var pin = scope.Pins.FirstOrDefault(p => p.Id == change.DefinitionId);
@@ -205,7 +211,7 @@ public static class AssetEngine
                     {
                         Instances = [.. a.Instances ?? [], new(id, definition.Id, definition.Version, caster.Id, change.BondId,
                         change.Targets ?? [], change.Space ?? "manual", change.Parameters ?? "", ownCost, ambientCost, vitalCost, now, null, InstanceStatus.Active,
-                        new[] { definition.Origin.TechniqueId, change.BondId }.Where(s => s is not null).Select(s => s!).ToArray(), definition.Effects.OrderBy(e => e.Order).ToArray(), definition.Source, change.Reason!)]
+                        new[] { definition.Origin.TechniqueId, change.BondId }.Where(s => s is not null).Select(s => s!).ToArray(), definition.Effects.OrderBy(e => e.Order).ToArray(), definition.Source, change.Reason!, ResolutionOutcome: change.ResolutionOutcome ?? "manual")]
                     }; break;
                 case AssetAction.EndManifestation:
                     if (!(a.Instances ?? []).Any(i => i.Id == id && i.Status == InstanceStatus.Active)) return Result<CampaignState>.Fail("manifestation_unavailable");
@@ -218,7 +224,7 @@ public static class AssetEngine
                     var instance = (a.Instances ?? []).FirstOrDefault(i => i.Id == id && i.Status == InstanceStatus.Active);
                     if (instance is null) return Result<CampaignState>.Fail("manifestation_unavailable");
                     var applied = instance.AppliedEffectOrders ?? [];
-                    var nextEffect = instance.Effects.OrderBy(e => e.Order).FirstOrDefault(e => !applied.Contains(e.Order));
+                    var nextEffect = instance.Effects.OrderBy(e => e.Order).FirstOrDefault(e => !applied.Contains(e.Order) && ManifestationEffects.Matches(e, instance.ResolutionOutcome));
                     if (nextEffect is null || change.EffectOrder != nextEffect.Order) return Result<CampaignState>.Fail("manifestation_effect_order");
                     var consequences = ManifestationEffects.Apply(state, commandId, instance, nextEffect, change);
                     if (!consequences.IsSuccess) return consequences;

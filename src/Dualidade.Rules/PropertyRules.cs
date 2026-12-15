@@ -60,7 +60,7 @@ public static class PropertyRules
         if (property.Binding == PropertyBinding.Independent) return property.Written ?? (property.Erased ? null : property.Value);
         if (property.EntityKind == EntityKind.Character)
         {
-            var sheet = state.Characters.Single(c => c.Id.ToString() == property.EntityId).Sheet!;
+            var sheet = state.Characters.Single(c => c.Id == Guid.Parse(property.EntityId)).Sheet!;
             if (property.Binding == PropertyBinding.Weight) return EffectiveWeight(sheet) is { } weight ? new(Number: weight) : null;
             var attribute = SheetRules.Derive(sheet).Value!.Single(a => (int)a.Kind + 1 == (int)property.Binding);
             return attribute.Available ? new(Number: attribute.Effective) : null;
@@ -105,7 +105,7 @@ public static class PropertyRules
         {
             if (original.EntityKind == EntityKind.Character)
             {
-                state = state with { Characters = state.Characters.ToList() }; var c = state.Characters.Single(c => c.Id.ToString() == original.EntityId); var before = c.Sheet!;
+                state = state with { Characters = state.Characters.ToList() }; var c = state.Characters.Single(c => c.Id == Guid.Parse(original.EntityId)); var before = c.Sheet!;
                 var after = before with { PropertyOverlays = ApplyOverlay(before.PropertyOverlays) };
                 var derived = SheetRules.Derive(after); if (!derived.IsSuccess) return Result<CampaignState>.Fail(derived.Error!);
                 var reconciled = EnergyRules.Reconcile(before, after, original.Binding == PropertyBinding.Constitution);
