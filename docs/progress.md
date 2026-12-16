@@ -1,5 +1,14 @@
 # Progresso
 
+## Correção após QA da R16 — Strahl letal avulso
+
+16/12/2026. QA suspendeu o aceite da entrega30822d5: o pagamento genérico podia matar sem disparar. Pedido do diretor autoriza somente o bloqueio retroativo. Implementação3962b5d recusa sacrifício acima doHP antes de qualquer débito, sem criar executor. Prévia/confirmação/repetição pelo comando de Recursos preservamHP400/Energy4.000/vida/snapshot, sem evento/recibo; lote sequencial também não persiste pagamento parcial.
+
+[Relatório e logs](correcao-r16-strahl.md), [ADR0012](decisions/0012-bloqueio-strahl-letal-avulso.md). Reprodução:2falhas esperadas antes;21focados passaram depois. Verificação padrão:232 .NET/PG+5Chromium,33E2E pulados por escopo,exit0. **Aceite integrado local:232 .NET/PostgreSQL+38Chromium, zero falhas/pulos,exit0 observado.** Código congelado durante execução; sem migração, catálogo ou regra nova. Helper/PG temporários conferidos e encerrados. Docker/CI remoto não executados.
+
+Parado para nova QA, sem declarar aceite daR16. Sem Fase08(inclusiveL00/L01), push ou deploy. Seções seguintes são históricas; a morte isolada registrada na primeiraR16 foi substituída pelo bloqueio do pagamento letal avulso.
+
+
 ## Reconciliação R16 — concluída e parada para QA
 
 16/12/2026. Autorização do diretor via04_PROMPT_CODEX.md; base30683c8, branchcodex/fase-07. Implementação final2496ebd. Nível por marcoGM, XP geral histórico inativo, tetos naturais preservados; controle discreto/Eco único e legado explícito; retirada de consentimento preserva Liberação ativa; periódicos não danificam caído e fundaçãoStrahl respeitaFrozen/sacrifício letal. Nenhum executor novo da08.
