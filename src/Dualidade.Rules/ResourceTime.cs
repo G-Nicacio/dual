@@ -193,7 +193,7 @@ public static class ResourceTime
                 next = Math.Min(next, effect.ExpiresAt);
                 if (effect.NextMaintenanceAt is { } at && at < effect.ExpiresAt) next = Math.Min(next, at);
             }
-            var needsRound = state.Characters.Any(c => c.Sheet?.Resources is { } r && (r.Overload > 0 || r.PaidThisRound || r.ActedThisRound || r.PassiveWindowRound is not null));
+            var needsRound = state.Characters.Any(c => c.Sheet?.Resources is { } r && ((r.ManifestationOverloads ?? []).Any(o => o.Accumulations > 0 || o.UsedThisRound) || r.ActedThisRound || r.PassiveWindowRound is not null));
             var round = needsRound ? checked((Numbers.Floor(now / 10) + 1) * 10) : end;
             if (needsRound) next = Math.Min(next, round);
             var rest = Active(state);
@@ -224,7 +224,7 @@ public static class ResourceTime
             if (needsRound && next == round)
                 foreach (var character in state.Characters.ToArray())
                     if (character.Sheet?.Resources is { } resources)
-                        SetSheet(state, character.Id, character.Sheet with { Resources = resources with { Overload = resources.PaidThisRound ? resources.Overload : Math.Max(0, resources.Overload - 1), PaidThisRound = false, ActedThisRound = false, PassiveWindowRound = null } });
+                        SetSheet(state, character.Id, character.Sheet with { Resources = EnergyRules.NextRound(resources) });
             var due = (state.Timeline.Effects ?? []).Where(e => e.ExpiresAt <= next || e.NextMaintenanceAt <= next).OrderBy(e => e.ExpiresAt <= next ? 0 : 1).ThenBy(e => e.Id, StringComparer.Ordinal).ToArray();
             // Fronteira atômica: nenhuma cobrança ganha prioridade implícita se outra falhar no mesmo instante.
             var frontier = state with { Characters = state.Characters.ToList() };

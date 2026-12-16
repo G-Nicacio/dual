@@ -2,6 +2,12 @@ export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 const errors: Record<string, string> = {
+  historical_class_resolution_required: 'O mestre precisa confirmar a classe histórica antes de autorizar progressão geral deste registro legado.',
+  historical_class_cannot_regress: 'A classe histórica Sobrenatural não pode ser rebaixada ao perder acesso.',
+  manifestation_overload_resolution_required: 'A sobrecarga deste registro legado precisa de reconciliação explícita do mestre.',
+  manifestation_identity_immutable: 'A identidade de uma política já usada deve ser preservada entre revisões.',
+  invalid_overload_resolution: 'Confira a distribuição aprovada: preserve os contextos já registrados e use somente identidades conhecidas.',
+  legacy_overload_resolution_unavailable: 'Não há sobrecarga global legada disponível para esta reconciliação.',
   session_paused: 'A mesa está pausada. Sua janela e seus recursos foram conservados; aguarde a retomada.',
   session_already_paused: 'A mesa já está pausada.', session_not_paused: 'Pause a mesa antes desta intervenção.',
   pause_at_safe_boundary: 'Pause e resolva ou cancele a reação, o trajeto, a recuperação ou o descanso pendente antes desta intervenção.',

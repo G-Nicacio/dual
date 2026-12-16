@@ -41,7 +41,7 @@ public sealed class ResourceTests
         sheet = sheet with { Skills = sheet.Skills.Select(s => s.Id == "manipulation" ? s with { Points = 10 } : s).ToArray(), Resources = sheet.Resources! with { ControlOverride = .8m } };
         var vox = Policy(1300, surcharge: true) with { Category = EnergyCategory.Vox };
         Assert.Equal(1625, EnergyRules.Cost(vox, EnergyRules.Derive(sheet).Value!, 0)); Assert.Equal(2032, EnergyRules.Cost(vox, EnergyRules.Derive(sheet).Value!, 1));
-        Assert.True(EnergyRules.Pay(sheet, [vox], false, 0).IsSuccess); Assert.Equal("energy_limit_exceeded", EnergyRules.Pay(sheet with { Resources = sheet.Resources with { Overload = 1 } }, [vox], false, 0).Error);
+        Assert.True(EnergyRules.Pay(sheet, [vox], false, 0).IsSuccess); Assert.Equal("energy_limit_exceeded", EnergyRules.Pay(sheet with { Resources = sheet.Resources with { ManifestationOverloads = [new(vox.Id, 1)] } }, [vox], false, 0).Error);
         var conventional = Fixture(100000, 4000) with { Resources = Fixture().Resources! with { LimitAdjustment = .05m } };
         Assert.Equal(1500, EnergyRules.Derive(conventional).Value!.Limit); Assert.Equal(2000, EnergyRules.Pay(conventional, [Policy(1000), Policy(1000)], false, 0).Value!.Sheet.CurrentEnergy);
         Assert.Equal("energy_limit_exceeded", EnergyRules.Pay(conventional, [Policy(1000), Policy(1000)], true, 0).Error);
@@ -154,10 +154,10 @@ public sealed class ResourceTests
     {
         var sheet = Fixture(100000, 1000); sheet = sheet with { Resources = sheet.Resources! with { Policies = [Policy(10, surcharge: true)] } };
         var state = Apply(Campaign(sheet), new(ResourceAction.OpenPassiveWindow, Reason: "Mestre confirmou janela")); state = Apply(state, new(ResourceAction.AllocatePassive, Passive: [new(AttributeKind.Strength, 5)]));
-        Assert.Equal(15, SheetRules.Derive(Sheet(state)).Value![0].Effective); state = Apply(state, new(ResourceAction.Pay, PolicyIds: ["fixture"])); Assert.Equal(1, Sheet(state).Resources!.Overload);
+        Assert.Equal(15, SheetRules.Derive(Sheet(state)).Value![0].Effective); state = Apply(state, new(ResourceAction.Pay, PolicyIds: ["fixture"])); Assert.Equal(1, EnergyRules.OverloadFor(Sheet(state).Resources!, Policy(10)));
         Assert.False(ResourceEngine.Apply(state, Guid.NewGuid(), Character, new(ResourceAction.AllocatePassive, Passive: [])).IsSuccess);
-        state = Apply(state, new(ResourceAction.AdvanceTime, Seconds: 10, Reason: "Rodada global")); Assert.Equal(1, Sheet(state).Resources!.Overload);
-        state = Apply(state, new(ResourceAction.AdvanceTime, Seconds: 10, Reason: "Rodada global sem uso")); Assert.Equal(0, Sheet(state).Resources!.Overload);
+        state = Apply(state, new(ResourceAction.AdvanceTime, Seconds: 10, Reason: "Rodada global")); Assert.Equal(1, EnergyRules.OverloadFor(Sheet(state).Resources!, Policy(10)));
+        state = Apply(state, new(ResourceAction.AdvanceTime, Seconds: 10, Reason: "Rodada global sem uso")); Assert.Equal(0, EnergyRules.OverloadFor(Sheet(state).Resources!, Policy(10)));
     }
     [Fact]
     public void CeilingChangesNeverFillEnergyAndFractionalExcessIsDiscarded()

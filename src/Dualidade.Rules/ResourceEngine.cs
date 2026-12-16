@@ -4,7 +4,7 @@ namespace Dualidade.Rules;
 
 public static class ResourceEngine
 {
-    public const string Version = "resources-1";
+    public const string Version = "resources-2";
     public static bool IsGlobal(ResourceAction action) => action is ResourceAction.AdvanceTime or ResourceAction.Rest or ResourceAction.ContinueRest
         or ResourceAction.CancelRest or ResourceAction.ResolveDecision or ResourceAction.ApproveRestUses;
     public static Result<CampaignState> Apply(CampaignState original, Guid commandId, Guid? targetId, ResourceChange change)
@@ -27,6 +27,8 @@ public static class ResourceEngine
             var character = state.Characters.Find(c => c.Id == targetId);
             if (character?.Sheet is not { } sheet) return Result<CampaignState>.Fail("sheet_not_initialized");
             var before = sheet; var time = state.Timeline.Seconds;
+            if (state.Table?.Paused == true && change.Action is ResourceAction.Pay or ResourceAction.AllocatePassive && string.IsNullOrWhiteSpace(change.Reason))
+                return Result<CampaignState>.Fail("session_paused");
             if (change.Action is not ResourceAction.Pay and not ResourceAction.AllocatePassive && string.IsNullOrWhiteSpace(change.Reason)) return Result<CampaignState>.Fail("reason_required");
             if (change.Action != ResourceAction.Initialize && sheet.Resources is null) return Result<CampaignState>.Fail("resources_not_initialized");
             switch (change.Action)
@@ -35,12 +37,15 @@ public static class ResourceEngine
                 case ResourceAction.Configure:
                     if (change.Action == ResourceAction.Initialize && sheet.Resources is not null) return Result<CampaignState>.Fail("resources_already_initialized");
                     var input = change.Configuration ?? new();
-                    if (input.Health is not null || input.Overload != 0 || input.RecoveryRemainder != 0 || input.PaidThisRound || input.ActedThisRound || input.PassiveWindowRound is not null || (input.Passive?.Length ?? 0) != 0)
+                    if (input.Health is not null || input.Overload != 0 || input.RecoveryRemainder != 0 || input.PaidThisRound || input.ActedThisRound || input.PassiveWindowRound is not null || (input.Passive?.Length ?? 0) != 0 || input.ManifestationOverloads is not null || input.PolicyBindings is not null)
                         return Result<CampaignState>.Fail("invalid_resource_configuration");
                     var current = sheet.Resources ?? new(Health: HealthRules.Initialize(sheet));
                     if (input.Policies?.Any(p => p is null) == true) return Result<CampaignState>.Fail("invalid_energy_policy");
                     if ((current.Policies ?? []).Any(old => (input.Policies ?? []).Any(next => next.Id == old.Id && next.Version == old.Version
                         && System.Text.Json.JsonSerializer.Serialize(next with { KnownToController = old.KnownToController }) != System.Text.Json.JsonSerializer.Serialize(old)))) return Result<CampaignState>.Fail("catalog_revision_conflict");
+                    if ((current.Policies ?? []).Any(old => (input.Policies ?? []).Any(next => next.Id == old.Id && EnergyRules.Manifestation(next) != EnergyRules.Manifestation(old))))
+                        return Result<CampaignState>.Fail("manifestation_identity_immutable");
+                    if ((input.Policies ?? []).Any(next => !EnergyRules.IdentityMatches(current, next))) return Result<CampaignState>.Fail("manifestation_identity_immutable");
                     if (sheet.AllocationLocked && System.Text.Json.JsonSerializer.Serialize(input.Policies ?? []) != System.Text.Json.JsonSerializer.Serialize(current.Policies ?? [])) return Result<CampaignState>.Fail("energy_policy_revision_locked");
                     sheet = sheet with
                     {
@@ -50,6 +55,7 @@ public static class ResourceEngine
                             LimitAdjustment = input.LimitAdjustment,
                             VitalPaymentEligible = input.VitalPaymentEligible,
                             Policies = input.Policies ?? [],
+                            PolicyBindings = EnergyRules.BindPolicies(current, [.. current.Policies ?? [], .. input.Policies ?? []]),
                             Counters = input.Counters ?? []
                         },
                         CurrentEnergy = sheet.CurrentEnergy ?? 0
@@ -84,6 +90,16 @@ public static class ResourceEngine
                     var available = EnergyRules.Derive(sheet);
                     if (!available.IsSuccess || change.Balance is null || change.Balance < 0 || change.Balance > available.Value!.Reserve) return Result<CampaignState>.Fail("invalid_energy_balance");
                     sheet = sheet with { CurrentEnergy = change.Balance, Resources = sheet.Resources! with { RecoveryRemainder = 0 } }; break;
+                case ResourceAction.ResolveOverloads:
+                    if (!EnergyRules.NeedsOverloadResolution(sheet.Resources!) || change.Overloads is null || change.Overloads.Length > 1000)
+                        return Result<CampaignState>.Fail("legacy_overload_resolution_unavailable");
+                    // Explicit GM reconstruction only; never copy the global count to every manifestation.
+                    var knownContexts = (sheet.Resources!.Policies ?? []).Select(EnergyRules.Manifestation)
+                        .Concat((sheet.Resources.ManifestationOverloads ?? []).Select(c => c.ManifestationId)).ToHashSet();
+                    if (change.Overloads.Any(c => c is null || !knownContexts.Contains(c.ManifestationId))
+                        || (sheet.Resources.ManifestationOverloads ?? []).Any(c => !change.Overloads.Contains(c)))
+                        return Result<CampaignState>.Fail("invalid_overload_resolution");
+                    sheet = sheet with { Resources = sheet.Resources with { Overload = 0, PaidThisRound = false, ManifestationOverloads = change.Overloads } }; break;
                 case ResourceAction.RegisterTimedEffect:
                     if (change.Effect is not { } effect || effect.CharacterId != character.Id || string.IsNullOrWhiteSpace(effect.Id) || string.IsNullOrWhiteSpace(effect.Source)
                         || !Enum.IsDefined(effect.Kind) || effect.Kind == TimedEffectKind.PropertyExpiry || effect.PropertyId is not null || effect.ExpiresAt < time || effect.NextMaintenanceAt < time || effect.IntervalSeconds <= 0

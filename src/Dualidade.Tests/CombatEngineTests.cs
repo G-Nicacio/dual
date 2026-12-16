@@ -68,7 +68,7 @@ public sealed class CombatEngineTests
         s = Do(s, new(CombatAction.Attack, ActorId: A, TargetId: B, AttackId: "hit"));
         s = Do(s, new(CombatAction.React, ActorId: B, PhysicalRolls: [new(20, 20), new(4, 4)]));
         var attack = Encounter(s).Events!.Single(e => e.Kind == "attack"); Assert.True(attack.Echo); Assert.Equal(4, attack.EchoDie); Assert.Equal(2000, attack.Damage!.Final);
-        Assert.Equal(975, Character(s, A).CurrentEnergy); Assert.Equal(1, Character(s, A).Resources!.Overload);
+        Assert.Equal(975, Character(s, A).CurrentEnergy); Assert.Empty(Character(s, A).Resources!.ManifestationOverloads ?? []);
         Assert.Equal(3, Encounter(s).Participants.Single(p => p.Profile.CharacterId == A).CrimsonRounds); Assert.Single(Encounter(s).Recoveries!);
     }
     [Fact]

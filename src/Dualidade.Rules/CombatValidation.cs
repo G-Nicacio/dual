@@ -9,7 +9,7 @@ public static class CombatValidation
         var paid = Payment(sheet, attack.EnergyPolicyIds, crimson); if (!paid.IsSuccess) return "unavailable";
         var derived = EnergyRules.Derive(sheet).Value!;
         var ambient = (attack.EnergyPolicyIds ?? []).Select(id => sheet.Resources!.Policies!.Single(p => p.Id == id)).Where(p => p.Origin == EnergyOrigin.Ambient)
-            .Sum(p => EnergyRules.Cost(p, derived, sheet.Resources!.Overload));
+            .Sum(p => EnergyRules.Cost(p, derived, EnergyRules.OverloadFor(sheet.Resources!, p)));
         return System.Text.Json.JsonSerializer.Serialize(new { attack.Cost, Own = sheet.CurrentEnergy - paid.Value!.CurrentEnergy, Ambient = ambient });
     }
     public static SheetState Sheet(CampaignState state, Guid character) => state.Characters.Single(c => c.Id == character).Sheet!;

@@ -145,7 +145,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         if (!gm)
         {
             if (change.Action is not (ResourceAction.Pay or ResourceAction.AllocatePassive) || change.Configuration is not null || change.Health is not null
-                || change.Effect is not null || change.Rest is not null || change.Approvals is not null || change.Seconds != 0 || change.Reason is not null || change.Balance is not null) return "forbidden";
+                || change.Effect is not null || change.Rest is not null || change.Approvals is not null || change.Seconds != 0 || change.Reason is not null || change.Balance is not null || change.Overloads is not null) return "forbidden";
             var policies = state.Characters.Single(c => c.Id == command.TargetId).Sheet?.Resources?.Policies ?? [];
             if (change.PolicyIds?.Any(id => !policies.Any(p => p.Id == id && p.KnownToController)) == true) return "energy_policy_unavailable";
         }

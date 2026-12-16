@@ -105,3 +105,30 @@ test('recursos: proprietário não forja custos, saúde, relógio, saldo ou pol�
     const sheet = (await f.view(f.a.request)).characters.find(c => c.id === f.owned)!.sheet!; expect(sheet.currentEnergy).toBe(90); expect(sheet.currentHp).toBe(23);
   } finally { await f.close(); }
 });
+test('reconciliação: sobrecarga por manifestação conserva prévia, cancelamento e recarga da página', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    expect((await f.resource({ action: 1, configuration: { controlOverride: 1, policies: ['a', 'b'].map(id => ({
+      id, name: `Uso ${id.toUpperCase()}`, version: 'fixture-1', category: 0, referenceCost: 100,
+      knownToController: true, surchargeApplies: true, source: 'fixture' })) }, reason: 'Fixture de identidades independentes' })).status()).toBe(200);
+    expect((await f.resource({ action: 15, balance: 500, reason: 'Saldo de fixture' })).status()).toBe(200);
+    const page = await f.a.newPage(); await page.goto(`/#campaign/${f.id}/character/${f.owned}`);
+    const panel = page.getByRole('region', { name: 'Energy e saúde' });
+    await expect(panel.getByLabel(/Uso A/)).toBeVisible(); await panel.getByLabel(/Uso A/).check();
+    const before = JSON.stringify(await f.view());
+    await panel.getByRole('button', { name: 'Prévia do pagamento', exact: true }).click();
+    await expect(page.getByRole('dialog')).toContainText('500 → 400');
+    await page.keyboard.press('Escape'); expect(JSON.stringify(await f.view())).toBe(before);
+    await panel.getByRole('button', { name: 'Prévia do pagamento', exact: true }).click();
+    await page.getByRole('button', { name: 'Confirmar recursos', exact: true }).click();
+    await expect(panel).toContainText('Uso A · referência 100 · acúmulos 1 · custo 125');
+    await panel.getByLabel(/Uso A/).uncheck(); await panel.getByLabel(/Uso B/).check();
+    await panel.getByRole('button', { name: 'Prévia do pagamento', exact: true }).click();
+    await expect(page.getByRole('dialog')).toContainText('400 → 300');
+    await page.getByRole('button', { name: 'Confirmar recursos', exact: true }).click();
+    await page.reload(); await expect(panel).toContainText('Uso A · referência 100 · acúmulos 1 · custo 125');
+    await expect(panel).toContainText('Uso B · referência 100 · acúmulos 1 · custo 125');
+    const state = await f.view(f.a.request); expect(state.characters.find(c => c.id === f.owned)!.sheet!.currentEnergy).toBe(300);
+    expect(JSON.stringify(state)).not.toContain('REST_HIDDEN_POLICY');
+  } finally { await f.close(); }
+});

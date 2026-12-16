@@ -16,12 +16,14 @@ public enum RestStatus { Active, Paused, Completed, Cancelled }
 public enum ResourceAction
 {
     Initialize, Configure, Pay, AllocatePassive, OpenPassiveWindow, ClosePassiveWindow,
-    Health, RegisterTimedEffect, CancelTimedEffect, AdvanceTime, Rest, ContinueRest, CancelRest, ResolveDecision, ApproveRestUses, SetBalance
+    Health, RegisterTimedEffect, CancelTimedEffect, AdvanceTime, Rest, ContinueRest, CancelRest, ResolveDecision, ApproveRestUses, SetBalance, ResolveOverloads
 }
 public sealed record EnergyPolicy(string Id, string Name, string Version, EnergyCategory Category, decimal ReferenceCost,
     bool KnownToController = false, EnergyOrigin Origin = EnergyOrigin.Own, decimal? ControlOverride = null,
     bool SurchargeApplies = true, bool Maintenance = false, bool IgnoreLimit = false, bool VitalPayment = false,
-    bool EcoEligible = false, bool AmbientApproved = false, string Source = "");
+    bool EcoEligible = false, bool AmbientApproved = false, string Source = "", string? ManifestationId = null);
+public sealed record ManifestationOverload(string ManifestationId, int Accumulations = 0, bool UsedThisRound = false);
+public sealed record EnergyPolicyBinding(string PolicyId, string ManifestationId);
 public sealed record PassiveAllocation(AttributeKind Attribute, decimal Amount);
 public sealed record RestUseCounter(string Id, string Name, int Value, int Maximum, RechargeKind Recharge,
     CounterReset Reset = CounterReset.Maximum, bool KnownToController = false);
@@ -33,7 +35,8 @@ public sealed record HealthState(LifeState Life = LifeState.Unrecorded, decimal 
 public sealed record ResourceState(decimal? ControlOverride = null, decimal LimitAdjustment = 0, bool VitalPaymentEligible = false,
     int Overload = 0, bool PaidThisRound = false, bool ActedThisRound = false, decimal RecoveryRemainder = 0,
     decimal? PassiveWindowRound = null, PassiveAllocation[]? Passive = null, EnergyPolicy[]? Policies = null,
-    RestUseCounter[]? Counters = null, HealthState? Health = null);
+    RestUseCounter[]? Counters = null, HealthState? Health = null, ManifestationOverload[]? ManifestationOverloads = null,
+    EnergyPolicyBinding[]? PolicyBindings = null);
 public sealed record EnergyDerived(decimal Stock, decimal Protected, decimal Reserve, decimal Limit, decimal Control, decimal PassivePool);
 public sealed record EnergyUseOutcome(SheetState Sheet, decimal OwnCost, decimal AmbientCost, decimal VitalCost);
 public sealed record HealthCommand(HealthAction Action, decimal Amount = 0, HealthParcelKind Kind = HealthParcelKind.Conventional,
@@ -60,10 +63,14 @@ public sealed record CampaignTimeline(decimal Seconds = 0, TimedResourceEffect[]
 public sealed record ResourceChange(ResourceAction Action, ResourceState? Configuration = null, string[]? PolicyIds = null,
     bool Simultaneous = false, PassiveAllocation[]? Passive = null, HealthCommand? Health = null,
     TimedResourceEffect? Effect = null, string? EffectId = null, decimal Seconds = 0, RestRequest? Rest = null,
-    Guid? RestId = null, RestApproval[]? Approvals = null, bool Approve = false, string? Reason = null, decimal? Balance = null);
-public sealed record EnergyPolicyView(string Id, string Name, decimal ReferenceCost, bool Maintenance);
+    Guid? RestId = null, RestApproval[]? Approvals = null, bool Approve = false, string? Reason = null, decimal? Balance = null,
+    ManifestationOverload[]? Overloads = null);
+public sealed record EnergyPolicyView(string Id, string Name, decimal ReferenceCost, bool Maintenance, string? ManifestationId = null,
+    int? Overload = null, decimal? EffectiveCost = null);
 public sealed record ResourcePrivateView(decimal Stock, decimal Protected, HealthState Health, EnergyPolicy[] Policies,
-    decimal? ControlOverride = null, decimal LimitAdjustment = 0, bool VitalPaymentEligible = false);
+    decimal? ControlOverride = null, decimal LimitAdjustment = 0, bool VitalPaymentEligible = false,
+    ManifestationOverload[]? ManifestationOverloads = null, bool OverloadResolutionRequired = false,
+    int LegacyOverload = 0, bool LegacyPaidThisRound = false);
 public sealed record ResourceView(decimal Reserve, decimal Limit, decimal Control, int Overload, decimal Balance,
     PassiveAllocation[] Passive, decimal PassivePool, bool PassiveWindowOpen, LifeState Life, EnergyPolicyView[] Policies,
     RestUseCounter[] Counters, ResourcePrivateView? Private);

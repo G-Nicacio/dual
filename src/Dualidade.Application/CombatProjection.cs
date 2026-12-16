@@ -15,7 +15,7 @@ public static class CombatProjection
             var sheet = c.Sheet!; var derived = sheet.Resources is null ? null : EnergyRules.Derive(sheet).Value;
             var costs = (sheet.Resources?.Policies ?? []).Where(p => p.KnownToController).Select(p =>
             {
-                decimal? cost; try { cost = derived is null ? null : EnergyRules.Cost(p, derived, sheet.Resources!.Overload); } catch (OverflowException) { cost = null; }
+                decimal? cost = derived is null ? null : EnergyRules.KnownCost(sheet, p);
                 return new { p.Id, Cost = cost };
             }).ToArray();
             return new { c.Id, Sheet = SheetRules.Project(sheet, false, state.Timeline?.Seconds ?? 0), Costs = costs, Inventory = AssetProjection.CharacterFingerprint(state, c.Id), Profile = profiles.FirstOrDefault(p => p.CharacterId == c.Id) };

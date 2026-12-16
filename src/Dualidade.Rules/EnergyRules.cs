@@ -5,6 +5,29 @@ namespace Dualidade.Rules;
 public static class EnergyRules
 {
     public const decimal RecoveryDenominator = 3_600_000m;
+    // A policy ID is the stable context of legacy/manual policies; explicit links join activation/upkeep.
+    // Neither policy version nor instance/UI identity participates in this key.
+    public static string Manifestation(EnergyPolicy policy) => policy.ManifestationId ?? policy.Id;
+    public static bool NeedsOverloadResolution(ResourceState state) => state.Overload != 0 || state.PaidThisRound;
+    public static int OverloadFor(ResourceState state, EnergyPolicy policy) =>
+        (state.ManifestationOverloads ?? []).FirstOrDefault(c => c.ManifestationId == Manifestation(policy))?.Accumulations ?? 0;
+    public static bool IdentityMatches(ResourceState state, EnergyPolicy policy) =>
+        !(state.PolicyBindings ?? []).Any(b => b.PolicyId == policy.Id && b.ManifestationId != Manifestation(policy));
+    public static EnergyPolicyBinding[] BindPolicies(ResourceState state, EnergyPolicy[] policies) =>
+        [.. (state.PolicyBindings ?? []).Concat(policies.Select(p => new EnergyPolicyBinding(p.Id, Manifestation(p)))).Distinct()];
+    public static decimal? KnownCost(SheetState sheet, EnergyPolicy policy)
+    {
+        if (sheet.Resources is not { } resources || !IdentityMatches(resources, policy) || NeedsOverloadResolution(resources) && policy.SurchargeApplies && policy.ReferenceCost > 0) return null;
+        var derived = Derive(sheet); if (!derived.IsSuccess) return null;
+        try { return Cost(policy, derived.Value!, OverloadFor(resources, policy)); } catch (OverflowException) { return null; }
+    }
+    public static ResourceState NextRound(ResourceState state) => state with
+    {
+        ManifestationOverloads = (state.ManifestationOverloads ?? []).Select(c => c with
+        { Accumulations = c.UsedThisRound ? c.Accumulations : Math.Max(0, c.Accumulations - 1), UsedThisRound = false }).ToArray(),
+        ActedThisRound = false,
+        PassiveWindowRound = null
+    };
     public static Result<EnergyDerived> Derive(SheetState sheet)
     {
         if (sheet.Secrets.EnergyStock is not { } stock || stock < 0) return Result<EnergyDerived>.Fail("energy_stock_not_recorded");
@@ -35,7 +58,8 @@ public static class EnergyRules
             || policy.Category == EnergyCategory.Vox && (policy.IgnoreLimit || policy.VitalPayment || policy.EcoEligible)
             || policy.VitalPayment && policy.Category != EnergyCategory.Strahl
             || policy.Category == EnergyCategory.Strahl && (!policy.IgnoreLimit || policy.EcoEligible || policy.Maintenance || policy.Origin != EnergyOrigin.Own)
-            || policy.Origin == EnergyOrigin.Ambient && (policy.VitalPayment || policy.EcoEligible)) return Result<bool>.Fail("invalid_energy_policy");
+            || policy.Origin == EnergyOrigin.Ambient && (policy.VitalPayment || policy.EcoEligible)
+            || policy.ManifestationId is not null && (string.IsNullOrWhiteSpace(policy.ManifestationId) || policy.ManifestationId.Length > 100)) return Result<bool>.Fail("invalid_energy_policy");
         return Result<bool>.Success(true);
     }
     public static decimal Cost(EnergyPolicy policy, EnergyDerived derived, int overload) =>
@@ -44,21 +68,23 @@ public static class EnergyRules
     {
         if (original.Resources is null || original.CurrentEnergy is null || policies.Length == 0 || policies.Length > 100) return Result<EnergyUseOutcome>.Fail("resources_not_initialized");
         if (policies.Any(p => p is null || !ValidatePolicy(p).IsSuccess)) return Result<EnergyUseOutcome>.Fail("invalid_energy_policy");
+        if (policies.Any(p => !IdentityMatches(original.Resources, p)) || policies.GroupBy(p => p.Id).Any(g => g.Select(Manifestation).Distinct().Count() > 1)) return Result<EnergyUseOutcome>.Fail("manifestation_identity_immutable");
+        if (NeedsOverloadResolution(original.Resources) && policies.Any(p => p.SurchargeApplies && p.ReferenceCost > 0))
+            return Result<EnergyUseOutcome>.Fail("manifestation_overload_resolution_required");
         try
         {
-            var sheet = original; decimal own = 0, ambient = 0, vital = 0;
+            var sheet = original with { Resources = original.Resources with { PolicyBindings = BindPolicies(original.Resources, policies) } }; decimal own = 0, ambient = 0, vital = 0;
             var derived = Derive(sheet); if (!derived.IsSuccess) return Result<EnergyUseOutcome>.Fail(derived.Error!);
             if (simultaneous)
             {
-                var limitDemand = policies.Where(p => p.Origin == EnergyOrigin.Own && !p.IgnoreLimit).Sum(p => Cost(p, derived.Value!, sheet.Resources!.Overload));
+                var limitDemand = policies.Where(p => p.Origin == EnergyOrigin.Own && !p.IgnoreLimit).Sum(p => Cost(p, derived.Value!, OverloadFor(sheet.Resources!, p)));
                 if (limitDemand > derived.Value!.Limit) return Result<EnergyUseOutcome>.Fail("energy_limit_exceeded");
             }
-            var startingOverload = original.Resources.Overload;
             foreach (var policy in policies)
             {
                 if (!policy.Maintenance && sheet.Resources!.Health!.Life is LifeState.Dead or LifeState.Dying or LifeState.Unrecorded) return Result<EnergyUseOutcome>.Fail("health_state_blocks_use");
                 var valid = ValidatePolicy(policy); if (!valid.IsSuccess) return Result<EnergyUseOutcome>.Fail(valid.Error!);
-                var cost = Cost(policy, derived.Value!, simultaneous ? startingOverload : sheet.Resources!.Overload);
+                var cost = Cost(policy, derived.Value!, OverloadFor(simultaneous ? original.Resources : sheet.Resources!, policy));
                 if (policy.Origin == EnergyOrigin.Ambient)
                 {
                     if (!policy.AmbientApproved) return Result<EnergyUseOutcome>.Fail("ambient_payment_requires_approval");
@@ -75,15 +101,15 @@ public static class EnergyRules
                     CurrentEnergy = sheet.CurrentEnergy - debit,
                     Resources = sheet.Resources! with
                     {
-                        Overload = checked(sheet.Resources!.Overload + (cost > 0 && !policy.Maintenance ? 1 : 0)),
-                        PaidThisRound = sheet.Resources.PaidThisRound || cost > 0 && !policy.Maintenance,
+                        ManifestationOverloads = cost > 0 && !policy.Maintenance && policy.SurchargeApplies
+                            ? UpdateOverload(sheet.Resources!, policy) : sheet.Resources!.ManifestationOverloads,
                         ActedThisRound = sheet.Resources.ActedThisRound || !policy.Maintenance,
                         PassiveWindowRound = policy.Maintenance ? sheet.Resources.PassiveWindowRound : null
                     }
                 };
                 if (hpCost > 0)
                 {
-                    var health = HealthRules.Damage(sheet, new(HealthAction.Damage, hpCost, HealthParcelKind.VitalCost, "Pagamento vital autorizado", HealingRestriction.None), $"vital-{time}-{sheet.Resources.Overload}-{vital}", time);
+                    var health = HealthRules.Damage(sheet, new(HealthAction.Damage, hpCost, HealthParcelKind.VitalCost, "Pagamento vital autorizado", HealingRestriction.None), $"vital-{time}-{Manifestation(policy)}-{vital}", time);
                     if (!health.IsSuccess) return Result<EnergyUseOutcome>.Fail(health.Error!);
                     sheet = health.Value!;
                 }
@@ -92,6 +118,11 @@ public static class EnergyRules
             return Result<EnergyUseOutcome>.Success(new(sheet, own, ambient, vital));
         }
         catch (OverflowException) { return Result<EnergyUseOutcome>.Fail("numeric_overflow"); }
+    }
+    private static ManifestationOverload[] UpdateOverload(ResourceState resources, EnergyPolicy policy)
+    {
+        var id = Manifestation(policy); var prior = (resources.ManifestationOverloads ?? []).FirstOrDefault(c => c.ManifestationId == id);
+        return [.. (resources.ManifestationOverloads ?? []).Where(c => c.ManifestationId != id), new(id, checked((prior?.Accumulations ?? 0) + 1), true)];
     }
     public static Result<SheetState> Reconcile(SheetState before, SheetState after, bool temporaryConstitution)
     {
@@ -120,6 +151,11 @@ public static class EnergyRules
             || (state.Passive ?? []).Sum(a => a.Amount) > derived.Value.PassivePool
             || (state.Policies ?? []).Any(p => p is null || !ValidatePolicy(p).IsSuccess)
             || (state.Policies ?? []).Select(p => p.Id).Distinct().Count() != (state.Policies ?? []).Length
+            || (state.ManifestationOverloads ?? []).Any(c => c is null || string.IsNullOrWhiteSpace(c.ManifestationId) || c.ManifestationId.Length > 100 || c.Accumulations < 0)
+            || (state.ManifestationOverloads ?? []).Select(c => c.ManifestationId).Distinct().Count() != (state.ManifestationOverloads ?? []).Length
+            || (state.PolicyBindings ?? []).Any(b => b is null || string.IsNullOrWhiteSpace(b.PolicyId) || b.PolicyId.Length > 100 || string.IsNullOrWhiteSpace(b.ManifestationId) || b.ManifestationId.Length > 100)
+            || (state.PolicyBindings ?? []).Select(b => b.PolicyId).Distinct().Count() != (state.PolicyBindings ?? []).Length
+            || (state.Policies ?? []).Any(p => !IdentityMatches(state, p))
             || (state.Counters ?? []).Any(c => c is null || string.IsNullOrWhiteSpace(c.Id) || c.Value < 0 || c.Maximum < 0 || c.Value > c.Maximum || !Enum.IsDefined(c.Recharge) || !Enum.IsDefined(c.Reset))
             || (state.Counters ?? []).Select(c => c.Id).Distinct().Count() != (state.Counters ?? []).Length) return Result<bool>.Fail("invalid_resource_state");
         return HealthRules.Validate(sheet);
@@ -127,10 +163,12 @@ public static class EnergyRules
     public static ResourceView Project(SheetState sheet, bool gm, decimal time = 0)
     {
         var derived = Derive(sheet).Value!; var state = sheet.Resources!;
-        return new(derived.Reserve, derived.Limit, derived.Control, state.Overload, sheet.CurrentEnergy ?? 0,
+        return new(derived.Reserve, derived.Limit, derived.Control, 0, sheet.CurrentEnergy ?? 0,
             state.Passive ?? [], derived.PassivePool, state.PassiveWindowRound == decimal.Floor(time / 10) && !state.ActedThisRound,
-            state.Health!.Life, (state.Policies ?? []).Where(p => gm || p.KnownToController).Select(p => new EnergyPolicyView(p.Id, p.Name, p.ReferenceCost, p.Maintenance)).ToArray(),
+            state.Health!.Life, (state.Policies ?? []).Where(p => gm || p.KnownToController).Select(p => new EnergyPolicyView(p.Id, p.Name, p.ReferenceCost, p.Maintenance,
+                gm ? Manifestation(p) : null, NeedsOverloadResolution(state) && p.SurchargeApplies && p.ReferenceCost > 0 ? null : OverloadFor(state, p), KnownCost(sheet, p))).ToArray(),
             (state.Counters ?? []).Where(c => gm || c.KnownToController).ToArray(),
-            gm ? new(derived.Stock, derived.Protected, state.Health, state.Policies ?? [], state.ControlOverride, state.LimitAdjustment, state.VitalPaymentEligible) : null);
+            gm ? new(derived.Stock, derived.Protected, state.Health, state.Policies ?? [], state.ControlOverride, state.LimitAdjustment, state.VitalPaymentEligible,
+                state.ManifestationOverloads ?? [], NeedsOverloadResolution(state), state.Overload, state.PaidThisRound) : null);
     }
 }

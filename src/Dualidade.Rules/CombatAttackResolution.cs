@@ -67,7 +67,7 @@ public static class CombatAttackResolution
         {
             var derived = EnergyRules.Derive(before).Value!;
             var paid = before.CurrentEnergy!.Value - payment.Value!.CurrentEnergy!.Value;
-            var recalculated = ownPolicies.Sum(p => EnergyRules.Cost(p with { ControlOverride = 1 }, derived, before.Resources!.Overload));
+            var recalculated = ownPolicies.Sum(p => EnergyRules.Cost(p with { ControlOverride = 1 }, derived, EnergyRules.OverloadFor(before.Resources!, p)));
             var updated = s.Sheet(plan.ActorId);
             updated = updated with
             {
