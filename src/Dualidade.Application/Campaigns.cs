@@ -170,6 +170,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
     }
     private static Result<SheetState> ApplySheet(CharacterRecord character, SheetChange change, bool gm, CampaignState state)
     {
+        if (change.LevelExperience != 0) return Result<SheetState>.Fail(gm ? "general_experience_retired" : "forbidden");
         if (change.Action == SheetAction.Initialize)
             return !gm ? Result<SheetState>.Fail("forbidden") : character.Sheet is not null ? Result<SheetState>.Fail("sheet_already_initialized")
                 : Result<SheetState>.Success(SheetRules.Create());

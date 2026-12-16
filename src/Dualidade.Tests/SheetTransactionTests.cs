@@ -25,6 +25,10 @@ public sealed class SheetTransactionTests
         async Task<CampaignState> Read() { await using var tx = await store.Begin(campaign, default); return tx.State; }
         CampaignCommand Command(long revision, SheetChange change) => new(Guid.NewGuid(), revision, CampaignAction.ChangeSheet, TargetId: character, SheetChange: change);
         var initial = Command(1, new(SheetAction.Initialize));
+        var obsoleteInitialization = initial with { SheetChange = new(SheetAction.Initialize, LevelExperience: 1000) };
+        Assert.Equal("general_experience_retired", (await service.PreviewSheet(campaign, user, obsoleteInitialization)).Error);
+        Assert.Equal("general_experience_retired", (await service.Execute(campaign, user, obsoleteInitialization)).Error);
+        Assert.Equal(1, (await Read()).Revision);
         Assert.True((await service.PreviewSheet(campaign, user, initial)).IsSuccess);
         Assert.Null((await Read()).Characters.Single().Sheet); Assert.Equal(1, (await Read()).Revision);
         Assert.True((await service.Execute(campaign, user, initial)).IsSuccess);
