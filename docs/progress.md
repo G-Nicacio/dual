@@ -1,5 +1,11 @@
 # Progresso
 
+## Fase 08 — L00.1: inventário documental (checkpoint intermediário)
+
+16/12/2026. Após GO do diretor para L00 e baseline local reproduzida no Windows (232 .NET/PostgreSQL + 38 Chromium, exit 0, bancos UTF-8), primeira entrega de Leo: auditoria estática e utilitário Node de inventário documental. **10 testes Node passaram**, execução sobre histórico C e índice atual confirma 195 talentos/107 Vox e 15 talentos com requisitos não-ID. Nenhuma definição foi importada ou habilitada. As oito condições do catálogo §9 permanecem distintas; D01 adiado.
+
+Arquivos, comandos, resultados, falha inicial e limites em [L00.1](l00-inventario.md). Sem alterações de C#/frontend/schema, sem execução pós-patch da suíte .NET/E2E no ambiente de Leo. L00.2 e aceite de L00 pendentes; L01 e posteriores sem GO. Sem push/deploy. Os registros seguintes são históricos.
+
 ## Correção após QA da R16 — Strahl letal avulso
 
 16/12/2026. QA suspendeu o aceite da entrega30822d5: o pagamento genérico podia matar sem disparar. Pedido do diretor autoriza somente o bloqueio retroativo. Implementação3962b5d recusa sacrifício acima doHP antes de qualquer débito, sem criar executor. Prévia/confirmação/repetição pelo comando de Recursos preservamHP400/Energy4.000/vida/snapshot, sem evento/recibo; lote sequencial também não persiste pagamento parcial.
