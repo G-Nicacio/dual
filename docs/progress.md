@@ -1,5 +1,9 @@
 # Progresso
 
+## Fase 08 — L00.2a: avaliação interna dos gates (aguardando testes C#)
+
+16/12/2026. Diretor aplicou L00.1 no Windows, 10/10 testes Node e diff sem erros. Subentrega de engenharia: inventário interno de definições atuais e avaliação dos oito gates por identidade/revisão/campanha/conteúdo/contexto, sem fonte de aprovação automática. Nenhuma mudança em execução, contratos HTTP, persistência ou habilitação. Testes Node repetidos no ambiente Leo:10/10. Os 14 casos C# propostos ainda não foram compilados/executados; aguardar testes focados e aceite integrado Windows. [Escopo e limites](l00-gates.md). L00 permanece aberto, D01 adiado e L01 sem GO.
+
 ## Fase 08 — L00.1: inventário documental (checkpoint intermediário)
 
 16/12/2026. Após GO do diretor para L00 e baseline local reproduzida no Windows (232 .NET/PostgreSQL + 38 Chromium, exit 0, bancos UTF-8), primeira entrega de Leo: auditoria estática e utilitário Node de inventário documental. **10 testes Node passaram**, execução sobre histórico C e índice atual confirma 195 talentos/107 Vox e 15 talentos com requisitos não-ID. Nenhuma definição foi importada ou habilitada. As oito condições do catálogo §9 permanecem distintas; D01 adiado.
