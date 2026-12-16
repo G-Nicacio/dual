@@ -51,18 +51,44 @@ public sealed class ResourceTests
     [Fact]
     public void StrahlFoundationPaysDeficitWithoutTouchingProtectedEnergy()
     {
-        var sheet = Fixture(100000, 4000, con: 320) with { CurrentHp = 400 };
+        var sheet = Fixture(100000, 4000, con: 320) with { CurrentHp = 500 };
         sheet = sheet with { Resources = sheet.Resources! with { ControlOverride = .8m, LimitAdjustment = -.025m, VitalPaymentEligible = true, Health = HealthRules.Initialize(sheet) } };
         Assert.Equal(1500, EnergyRules.Derive(sheet).Value!.Limit);
         var strahl = Policy(5000) with { Category = EnergyCategory.Strahl, IgnoreLimit = true, VitalPayment = true }; var result = EnergyRules.Pay(sheet, [strahl], false, 0);
-        Assert.True(result.IsSuccess, result.Error); Assert.Equal(4000, result.Value!.OwnCost); Assert.Equal(450, result.Value.VitalCost); Assert.Equal(0, result.Value.Sheet.CurrentEnergy); Assert.Equal(0, result.Value.Sheet.CurrentHp);
-        Assert.Equal(LifeState.Dead, result.Value.Sheet.Resources!.Health!.Life); Assert.Equal(HealthParcelKind.VitalCost, result.Value.Sheet.Resources.Health.Parcels!.Single().Kind);
-        Assert.Equal(400, result.Value.Sheet.Resources.Health.Parcels!.Single().Applied); Assert.Equal(100000, result.Value.Sheet.Secrets.EnergyStock);
+        Assert.True(result.IsSuccess, result.Error); Assert.Equal(4000, result.Value!.OwnCost); Assert.Equal(450, result.Value.VitalCost); Assert.Equal(0, result.Value.Sheet.CurrentEnergy); Assert.Equal(50, result.Value.Sheet.CurrentHp);
+        Assert.Equal(LifeState.Alive, result.Value.Sheet.Resources!.Health!.Life); Assert.Equal(HealthParcelKind.VitalCost, result.Value.Sheet.Resources.Health.Parcels!.Single().Kind);
+        Assert.Equal(450, result.Value.Sheet.Resources.Health.Parcels!.Single().Applied); Assert.Equal(100000, result.Value.Sheet.Secrets.EnergyStock);
         Assert.False(EnergyRules.Pay(sheet, [strahl with { Category = EnergyCategory.Vox }], false, 0).IsSuccess);
         var frozen = sheet with { CurrentEnergy = 10000, Resources = sheet.Resources with { Health = sheet.Resources.Health! with { Frozen = true } } };
         Assert.Equal("strahl_blocked_while_frozen", EnergyRules.Pay(frozen, [strahl with { VitalPayment = false }], false, 0).Error);
         var exact = sheet with { CurrentHp = 450 };
         Assert.Equal("vital_payment_boundary_pending", EnergyRules.Pay(exact, [strahl], false, 0).Error);
+    }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LethalStandaloneStrahlResourceCommandRejectsWithoutChangingAnyState(bool precedingPayment)
+    {
+        var strahl = Policy(5000, "strahl") with { Category = EnergyCategory.Strahl, IgnoreLimit = true, VitalPayment = true };
+        var sheet = Fixture(100000, 4000, con: 320) with { CurrentHp = 400 };
+        sheet = sheet with
+        {
+            Resources = sheet.Resources! with
+            {
+                ControlLevel = 2,
+                VitalPaymentEligible = true,
+                Health = HealthRules.Initialize(sheet),
+                Policies = [Policy(50, "other"), strahl]
+            }
+        };
+        var state = Campaign(sheet); var before = JsonSerializer.Serialize(state);
+        var result = ResourceEngine.Apply(state, Guid.NewGuid(), Character,
+            new(ResourceAction.Pay, PolicyIds: precedingPayment ? ["other", "strahl"] : ["strahl"]));
+        Assert.False(result.IsSuccess);
+        Assert.Equal("lethal_strahl_requires_joint_resolution", result.Error);
+        Assert.Equal(before, JsonSerializer.Serialize(state));
+        Assert.Equal(400, Sheet(state).CurrentHp); Assert.Equal(4000, Sheet(state).CurrentEnergy);
+        Assert.Equal(LifeState.Alive, Sheet(state).Resources!.Health!.Life);
     }
     [Theory]
     [InlineData(28800, ActivityKind.Sleep, 1000)]

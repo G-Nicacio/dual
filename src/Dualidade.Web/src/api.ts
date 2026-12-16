@@ -143,6 +143,7 @@ const errors: Record<string, string> = {
   pending_allocation: 'Distribuição pendente: o próximo encontro exige conclusão ou ressalva explícita do mestre.',
   control_resolution_required: 'Controle especial ou legado sem categoria comprovada. O mestre deve revisar a política e o nível permanente.',
   strahl_blocked_while_frozen: 'Strahl não pode ser usado durante o congelamento de Trwanie.',
+  lethal_strahl_requires_joint_resolution: 'Pagamento letal avulso bloqueado: o disparo e a morte precisam ser resolvidos juntos. Nenhum recurso foi gasto.',
   vital_payment_boundary_pending: 'Custo vital exatamente igual ao HP depende de decisão autoral. Nenhum pagamento foi aplicado.',
   general_experience_retired: 'XP geral é apenas histórico. O mestre avança níveis por marco.',
   level_cap_reached: 'O teto natural da classe já foi atingido.',

@@ -115,7 +115,8 @@ public static class EnergyRules
                 var hpCost = deficit > 0 ? Numbers.Ceil(deficit / policy.ReferenceCost * SheetRules.HpMaximum(sheet)) : 0;
                 if (hpCost > 0 && (sheet.CurrentHp is null || sheet.Resources!.Health?.Life is not LifeState.Alive)) return Result<EnergyUseOutcome>.Fail("vital_payment_unavailable");
                 if (hpCost > 0 && hpCost == sheet.CurrentHp) return Result<EnergyUseOutcome>.Fail("vital_payment_boundary_pending");
-                var lethalSacrifice = hpCost > sheet.CurrentHp;
+                // Standalone payment cannot guarantee the required shot-before-death resolution.
+                if (hpCost > sheet.CurrentHp) return Result<EnergyUseOutcome>.Fail("lethal_strahl_requires_joint_resolution");
                 sheet = sheet with
                 {
                     CurrentEnergy = sheet.CurrentEnergy - debit,
@@ -132,7 +133,6 @@ public static class EnergyRules
                     var health = HealthRules.Damage(sheet, new(HealthAction.Damage, hpCost, HealthParcelKind.VitalCost, "Pagamento vital autorizado", HealingRestriction.None), $"vital-{time}-{Manifestation(policy)}-{vital}", time);
                     if (!health.IsSuccess) return Result<EnergyUseOutcome>.Fail(health.Error!);
                     sheet = health.Value!;
-                    if (lethalSacrifice) sheet = sheet with { Resources = sheet.Resources! with { Health = sheet.Resources.Health! with { Life = LifeState.Dead } } };
                 }
                 own += debit; vital += hpCost;
             }
