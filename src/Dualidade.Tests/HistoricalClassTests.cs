@@ -15,7 +15,7 @@ public sealed class HistoricalClassTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void LosingAndRestoringAccessKeepsClassDevelopmentAndCircumstantialCap(bool avatar)
+    public void LosingAndRestoringAccessKeepsClassDevelopmentAndNaturalCap(bool avatar)
     {
         var sheet = Configure(SheetRules.Create(), new(Relic: true, FirstEcho: !avatar, Avatar: avatar)) with
         {
@@ -27,12 +27,12 @@ public sealed class HistoricalClassTests
         };
         var before = sheet;
         sheet = Configure(sheet, new(FirstEcho: !avatar, Avatar: avatar));
-        Assert.Equal(CharacterClass.Supernatural, SheetRules.Class(sheet)); Assert.Equal(6, SheetRules.Cap(sheet));
+        Assert.Equal(CharacterClass.Supernatural, SheetRules.Class(sheet)); Assert.Equal(10, SheetRules.Cap(sheet));
         Assert.Equal(before.Level, sheet.Level); Assert.Equal(before.Attributes, sheet.Attributes); Assert.Equal(before.Masteries, sheet.Masteries);
         Assert.Equal(before.CurrentHp, sheet.CurrentHp); Assert.Equal(before.CurrentEnergy, sheet.CurrentEnergy);
-        Assert.Equal("xp_cap_policy_pending", SheetRules.Change(sheet, new(SheetAction.GrantExperience, LevelExperience: 1, Reason: "Teste"), true, [], null).Error);
+        Assert.Equal("general_experience_retired", SheetRules.Change(sheet, new(SheetAction.GrantExperience, LevelExperience: 1, Reason: "Teste"), true, [], null).Error);
         sheet = JsonSerializer.Deserialize<SheetState>(JsonSerializer.Serialize(sheet))!;
-        Assert.Equal(CharacterClass.Supernatural, SheetRules.Class(sheet)); Assert.Equal(6, SheetRules.Cap(sheet));
+        Assert.Equal(CharacterClass.Supernatural, SheetRules.Class(sheet)); Assert.Equal(10, SheetRules.Cap(sheet));
         sheet = Configure(sheet, new(Relic: true, FirstEcho: !avatar, Avatar: avatar));
         Assert.Equal(10, SheetRules.Cap(sheet)); Assert.Equal(8, sheet.Level); Assert.Equal(before.Experience, sheet.Experience);
     }
@@ -44,7 +44,7 @@ public sealed class HistoricalClassTests
         sheet = Configure(sheet, new(OtherSupernatural: true, FirstEcho: true)) with { ManagedAccess = new(false, false) };
         Assert.Equal(10, SheetRules.Cap(sheet));
         sheet = Configure(sheet, new(FirstEcho: true));
-        Assert.Equal(CharacterClass.Supernatural, SheetRules.Class(sheet)); Assert.Equal(6, SheetRules.Cap(sheet));
+        Assert.Equal(CharacterClass.Supernatural, SheetRules.Class(sheet)); Assert.Equal(10, SheetRules.Cap(sheet));
         Assert.Equal("historical_class_cannot_regress", SheetRules.Change(sheet, new(SheetAction.Configure, Secrets: sheet.Secrets,
             HistoricalClass: CharacterClass.Martial, Reason: "Tentativa"), true, [], null).Error);
     }
@@ -54,8 +54,7 @@ public sealed class HistoricalClassTests
         var sheet = SheetRules.Create() with { HistoricalClass = null, AllocationPending = false };
         Assert.Null(SheetRules.Class(sheet)); Assert.Null(SheetRules.Cap(sheet)); Assert.True(SheetRules.CanEnterEncounter(sheet));
         Assert.True(SheetRules.Validate(sheet).IsSuccess);
-        Assert.Equal("historical_class_resolution_required", SheetRules.Change(sheet, new(SheetAction.GrantExperience,
-            LevelExperience: 1000, Reason: "Teste"), true, [], null).Error);
+        Assert.Equal("historical_class_resolution_required", SheetRules.Change(sheet, new(SheetAction.AdvanceLevel, Reason: "Teste"), true, [], null).Error);
         var gm = SheetRules.Project(sheet, true); Assert.True(gm.Private!.ClassResolutionRequired); Assert.Null(gm.Private.LevelCap);
         var player = SheetRules.Project(sheet, false); Assert.Null(player.Private);
         Assert.DoesNotContain("historical_class_resolution_required", player.PendingRules);
@@ -91,7 +90,7 @@ public sealed class HistoricalClassTests
         var saved = Persisted(Snapshot(acquired, 10));
         var lost = Configure(acquired, new(FirstEcho: true));
         var current = saved with { Revision = 20, Characters = [saved.Characters.Single() with { Sheet = lost }] };
-        Assert.Equal(6, SheetRules.Cap(lost));
+        Assert.Equal(10, SheetRules.Cap(lost));
         var correction = Guid.NewGuid(); var invalidated = Guid.NewGuid();
         var restored = TableRules.Restore(current, saved, correction, [invalidated], "Desfazer perda de acesso sintética");
         var sheet = restored.Characters.Single().Sheet!;
@@ -127,8 +126,7 @@ public sealed class HistoricalClassTests
         Assert.Null(sheet.HistoricalClass); Assert.Null(SheetRules.Class(sheet)); Assert.Null(SheetRules.Cap(sheet));
         Assert.True(SheetRules.CanEnterEncounter(sheet)); Assert.True(SheetRules.Validate(sheet).IsSuccess);
         Assert.True(SheetRules.Project(sheet, true).Private!.ClassResolutionRequired);
-        Assert.Equal("historical_class_resolution_required", SheetRules.Change(sheet, new(SheetAction.GrantExperience,
-            LevelExperience: 1000, Reason: "Teste"), true, [], null).Error);
+        Assert.Equal("historical_class_resolution_required", SheetRules.Change(sheet, new(SheetAction.AdvanceLevel, Reason: "Teste"), true, [], null).Error);
         Assert.Equal(1, sheet.Level); Assert.Equal(0, sheet.Experience); Assert.Equal(27, sheet.CurrentHp); Assert.Equal(11, sheet.CurrentEnergy);
         Assert.Null(SheetRules.Project(sheet, false).Private);
     }

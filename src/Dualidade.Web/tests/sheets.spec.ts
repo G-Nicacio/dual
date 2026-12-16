@@ -33,21 +33,21 @@ test('reconciliação: classe histórica e desenvolvimento permanecem ao perder 
     expect((await f.change({ action: 0 })).status()).toBe(200);
     const secret = (await f.sheet()).sheet!.private!.secrets;
     expect((await f.change({ action: 2, secrets: { ...secret, access: { relic: true, firstEcho: true } }, reason: 'Aquisição sintética' })).status()).toBe(200);
-    expect((await f.change({ action: 6, levelExperience: 127000, reason: 'Progressão sintética até N8' })).status()).toBe(200);
+    for (let level = 1; level < 8; level++) expect((await f.change({ action: 13, reason: 'Marco sintético' })).status()).toBe(200);
     expect((await f.change({ action: 2, secrets: { ...secret, access: { firstEcho: true } }, reason: 'Perda de acesso, preservando história' })).status()).toBe(200);
-    const lost = (await f.sheet()).sheet!; expect(lost.level).toBe(8); expect(lost.private!.historicalClass).toBe(1); expect(lost.private!.levelCap).toBe(6);
+    const lost = (await f.sheet()).sheet!; expect(lost.level).toBe(8); expect(lost.private!.historicalClass).toBe(1); expect(lost.private!.levelCap).toBe(10);
     expect((await f.change({ action: 6, levelExperience: 1, reason: 'Tentativa acima do teto circunstancial' })).status()).toBe(400);
     const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}/character/${f.character}`);
     await page.getByText('Dados reservados e concessões do mestre', { exact: true }).click();
-    await expect(page.getByRole('region', { name: 'Ficha mecânica' })).toContainText('Classe histórica: Sobrenatural. Teto circunstancial: 6.');
+    await expect(page.getByRole('region', { name: 'Ficha mecânica' })).toContainText('Classe histórica: Sobrenatural. Teto natural: 10.');
     expect((await f.sheet(f.player.request)).sheet!.private).toBeNull();
     expect((await f.change({ action: 2, secrets: { ...secret, access: { otherSupernatural: true, firstEcho: true } }, reason: 'Outra fonte válida' })).status()).toBe(200);
-    await expect(page.getByRole('region', { name: 'Ficha mecânica' })).toContainText('Teto circunstancial: 10.');
+    await expect(page.getByRole('region', { name: 'Ficha mecânica' })).toContainText('Teto natural: 10.');
     expect((await f.sheet()).sheet!.level).toBe(8);
   } finally { await f.close(); }
 });
 
-test('ficha: prévia pura, XP idempotente, dados secretos e comandos maliciosos', async ({ browser }) => {
+test('ficha: prévia pura, marco idempotente, dados secretos e comandos maliciosos', async ({ browser }) => {
   const f = await fixture(browser);
   try {
     const before = await f.view(); expect((await f.sheet()).sheet).toBeNull();
@@ -60,13 +60,13 @@ test('ficha: prévia pura, XP idempotente, dados secretos e comandos maliciosos'
     expect((await f.change({ action: 2, secrets: { ...secrets, realRace: 'SHEET_PRIVATE_RACE', nature: 'SHEET_PRIVATE_NATURE', threat: 'SHEET_PRIVATE_NA', energyStock: 2000001 }, reason: 'Fixture reservada' })).status()).toBe(200);
     expect(JSON.stringify((await f.sheet(f.player.request)).sheet)).toBe(original);
     expect((await f.change({ action: 12, currentHp: 23, currentEnergy: 17, reason: 'Snapshot parcial fictício' })).status()).toBe(200);
-    const xp = { commandId: crypto.randomUUID(), expectedRevision: (await f.view()).revision, action: 14, targetId: f.character, sheetChange: { action: 6, levelExperience: 1000, reason: 'Fixture XP' } };
+    const xp = { commandId: crypto.randomUUID(), expectedRevision: (await f.view()).revision, action: 14, targetId: f.character, sheetChange: { action: 13, reason: 'Fixture XP' } };
     expect((await post(f.gm.request, `${f.path}/commands`, xp)).status()).toBe(200);
     expect((await post(f.gm.request, `${f.path}/commands`, xp)).status()).toBe(200);
     let current = (await f.sheet(f.player.request)).sheet!;
-    expect(current.level).toBe(2); expect(current.experience).toBe(1000); expect(current.currentHp).toBe(23); expect(current.currentEnergy).toBe(17); expect(current.budget.attributes).toBe(180);
+    expect(current.level).toBe(2); expect(current).not.toHaveProperty('experience'); expect(current.currentHp).toBe(23); expect(current.currentEnergy).toBe(17); expect(current.budget.attributes).toBe(180);
     const noMutation = JSON.stringify(current);
-    expect((await f.change({ action: 6, levelExperience: 1000, reason: 'Somente prévia' }, undefined, true)).status()).toBe(200);
+    expect((await f.change({ action: 13, reason: 'Somente prévia' }, undefined, true)).status()).toBe(200);
     expect(JSON.stringify((await f.sheet(f.player.request)).sheet)).toBe(noMutation);
     const investments = current.investments.map(a => ({ ...a, investedPoints: a.kind === 0 ? 10 : 0 }));
     expect((await f.change({ action: 3, investments, currentHp: 999 }, f.player.request)).status()).toBe(403);
@@ -80,7 +80,7 @@ test('ficha: prévia pura, XP idempotente, dados secretos e comandos maliciosos'
     expect(JSON.stringify(current)).not.toMatch(/SHEET_PRIVATE_|2000001/);
     expect((await f.change({ action: 11, locked: true, reason: 'Fixture de encontro' })).status()).toBe(200);
     expect((await f.change({ action: 3, investments }, f.player.request)).status()).toBe(400);
-    expect((await f.change({ action: 6, levelExperience: 2000, reason: 'Nível em encontro fictício' })).status()).toBe(200);
+    expect((await f.change({ action: 13, reason: 'Nível em encontro fictício' })).status()).toBe(200);
     current = (await f.sheet(f.player.request)).sheet!;
     expect(current.level).toBe(3); expect(current.currentHp).toBe(23); expect(current.currentEnergy).toBe(17); expect(current.canEnterEncounter).toBe(false);
     expect((await f.change({ action: 11, locked: false })).status()).toBe(200);
@@ -117,7 +117,7 @@ test('ficha: alocação com confirmação por teclado, hub e revogação sem vaz
     expect((await f.sheet(f.player.request)).sheet!.spent.attributes).toBe(70);
     const privateData = (await f.sheet()).sheet!.private!.secrets;
     expect((await f.change({ action: 2, secrets: { ...privateData, realRace: 'LIVE_PRIVATE_RACE', energyStock: 2000001 }, reason: 'Fixture secreta' })).status()).toBe(200);
-    expect((await f.change({ action: 6, levelExperience: 1000, reason: 'Barreira visível' })).status()).toBe(200);
+    expect((await f.change({ action: 13, reason: 'Barreira visível' })).status()).toBe(200);
     await expect.poll(() => frames.join('')).toContain('"level":2');
     expect(frames.join('')).not.toMatch(/LIVE_PRIVATE_RACE|2000001/);
     await expect(page.locator('.resource-summary')).toContainText('23'); await expect(page.locator('.resource-summary')).toContainText('17');

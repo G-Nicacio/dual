@@ -7,7 +7,7 @@ public enum CharacterClass { Martial, Supernatural }
 public enum SheetAction
 {
     Initialize, EditProfile, Configure, Allocate, AddModifier, ExpireModifier, GrantExperience,
-    BuyMastery, GrantMastery, AcquireTalent, FinishAllocation, SetAllocationLock, SetResourceSnapshot
+    BuyMastery, GrantMastery, AcquireTalent, FinishAllocation, SetAllocationLock, SetResourceSnapshot, AdvanceLevel
 }
 public sealed record AttributeAllocation(AttributeKind Kind, decimal NaturalValue, int NaturalBudgetCost, int InvestedPoints);
 public sealed record AttributeInvestment(AttributeKind Kind, int InvestedPoints);
@@ -38,8 +38,8 @@ public sealed record SheetHistoryEntry(Guid CommandId, string Action, int Previo
 public sealed record SheetBudget(int Attributes, int Skills, int Masteries, int Talents);
 public sealed record SheetSpent(int Attributes, int Skills, int Masteries, int Talents);
 public sealed record SheetPrivateView(SheetSecrets Secrets, AttributeAllocation[] NaturalAllocations, AttributeModifier[] Modifiers,
-    CharacterClass? HistoricalClass = null, int? LevelCap = null, bool ClassResolutionRequired = false);
-public sealed record SheetView(SheetProfile Profile, int Level, long Experience, SheetBudget Budget, SheetSpent Spent,
+    CharacterClass? HistoricalClass = null, int? LevelCap = null, bool ClassResolutionRequired = false, long HistoricalExperience = 0);
+public sealed record SheetView(SheetProfile Profile, int Level, SheetBudget Budget, SheetSpent Spent,
     AttributeDerived[] Attributes, SkillAllocation[] Skills, MasteryProgress[] Masteries, TalentAcquisition[] Talents,
     decimal HpMaximum, decimal? CurrentHp, decimal? CurrentEnergy, bool AllocationPending, bool AllocationLocked,
     bool CanEnterEncounter, string[] PendingRules, SheetHistoryEntry[] History, AttributeInvestment[] Investments, SheetPrivateView? Private, ResourceView? Resources = null);

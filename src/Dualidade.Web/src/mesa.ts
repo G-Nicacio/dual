@@ -16,10 +16,10 @@ export type Allocation = { kind: number; naturalValue: number; naturalBudgetCost
 export type Profile = { titles: string; portrait: string; biography: string; apparentRace: string; age: number | null; heightMetres: number | null; weightKg: number | null };
 export type Secrets = { realRace: string; nature: string; threat: string; avatarAspect: string; potential: number; energyStock: number | null;
   access: { innate: boolean; relic: boolean; otherSupernatural: boolean; firstEcho: boolean; avatar: boolean } | null };
-export type Sheet = { profile: Profile; level: number; experience: number; budget: { attributes: number; skills: number; masteries: number; talents: number };
+export type Sheet = { profile: Profile; level: number; budget: { attributes: number; skills: number; masteries: number; talents: number };
   spent: { attributes: number; skills: number; masteries: number; talents: number }; attributes: { kind: number; base: number; effective: number; modifier: number; available?: boolean }[];
   investments: { kind: number; investedPoints: number }[]; skills: { id: string; points: number; externalBonus: number }[];
   masteries: { groupId: string; rank: number; experience: number; purchasedPoints: number }[]; talents: { definitionId: string; version: string; cost: number; budgetPotential: number | null; maxUses: number | null; remainingUses: number | null }[];
   hpMaximum: number; currentHp: number | null; currentEnergy: number | null; allocationPending: boolean; allocationLocked: boolean; canEnterEncounter: boolean; pendingRules: string[];
   history: { commandId: string; action: string; previousLevel: number; newLevel: number; grantedExperience: number; at: string }[];
-  private: { secrets: Secrets; naturalAllocations: Allocation[]; modifiers: { id: string; attribute: number; layer: number; operation: number; value: number; priority: number; active: boolean }[]; historicalClass?: number | null; levelCap?: number | null; classResolutionRequired?: boolean } | null; resources?: import('./resources').Resources | null };
+  private: { secrets: Secrets; naturalAllocations: Allocation[]; modifiers: { id: string; attribute: number; layer: number; operation: number; value: number; priority: number; active: boolean }[]; historicalClass?: number | null; levelCap?: number | null; classResolutionRequired?: boolean; historicalExperience?: number } | null; resources?: import('./resources').Resources | null };

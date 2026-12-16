@@ -51,11 +51,11 @@ public sealed class SheetTests
     {
         var sheet = SheetRules.Create();
         sheet = Apply(sheet, new(SheetAction.Configure, Secrets: sheet.Secrets with { Access = new(Relic: true, FirstEcho: true) }, Reason: "Fixture"));
-        sheet = Apply(sheet, new(SheetAction.GrantExperience, LevelExperience: SheetRules.ExperienceToReach(8), Reason: "Fixture"));
+        for (var level = 1; level < 8; level++) sheet = Apply(sheet, new(SheetAction.AdvanceLevel, Reason: "Marco sintético"));
         sheet = Apply(sheet, new(SheetAction.GrantMastery, MasteryId: "long-blades", Rank: 4, Reason: "Treino narrativo fictício"));
         sheet = Apply(sheet, new(SheetAction.Configure, Secrets: sheet.Secrets with { Access = new(FirstEcho: true) }, Reason: "Perda de acesso fictícia"));
-        Assert.Equal(8, sheet.Level); Assert.Equal(CharacterClass.Supernatural, SheetRules.Class(sheet)); Assert.Equal(6, SheetRules.Cap(sheet)); Assert.Equal(4, sheet.Masteries.Single().Rank);
-        Assert.Equal("xp_cap_policy_pending", SheetRules.Change(sheet, new(SheetAction.GrantExperience, LevelExperience: 1, Reason: "Teste"), true, [], null).Error);
+        Assert.Equal(8, sheet.Level); Assert.Equal(CharacterClass.Supernatural, SheetRules.Class(sheet)); Assert.Equal(10, SheetRules.Cap(sheet)); Assert.Equal(4, sheet.Masteries.Single().Rank);
+        Assert.Equal("general_experience_retired", SheetRules.Change(sheet, new(SheetAction.GrantExperience, LevelExperience: 1, Reason: "Teste"), true, [], null).Error);
     }
     [Fact]
     public void A008_LevelReadPreviewAndPendingAllocationDoNotRefillResources()
@@ -66,7 +66,7 @@ public sealed class SheetTests
         _ = SheetRules.Project(sheet, false); _ = SheetRules.Project(sheet, true);
         Assert.Equal(serialized, JsonSerializer.Serialize(sheet));
         sheet = Apply(sheet, new(SheetAction.SetAllocationLock, Locked: true, Reason: "Fixture: mestre autoriza pendência"));
-        sheet = Apply(sheet, new(SheetAction.GrantExperience, LevelExperience: 1000, Reason: "Concessão fictícia"));
+        sheet = Apply(sheet, new(SheetAction.AdvanceLevel, Reason: "Concessão fictícia"));
         Assert.Equal(2, sheet.Level); Assert.Equal(23, sheet.CurrentHp); Assert.Equal(17, sheet.CurrentEnergy);
         Assert.Equal(60, SheetRules.Budget(2).Attributes - before.Attributes); Assert.Equal(spent, SheetRules.Spent(sheet));
         Assert.True(sheet.AllocationPending); Assert.False(SheetRules.CanEnterEncounter(sheet));
@@ -144,7 +144,7 @@ public sealed class SheetTests
         sheet = sheet with { Talents = [sheet.Talents.Single() with { RemainingUses = 1 }] };
         _ = SheetRules.Project(sheet, false); Assert.Equal(1, sheet.Talents.Single().RemainingUses);
         var partial = SheetRules.Create() with { Talents = sheet.Talents, CurrentHp = 23, CurrentEnergy = 17 };
-        partial = Apply(partial, new(SheetAction.GrantExperience, LevelExperience: 1000, Reason: "Fixture"), talents: [node]);
+        partial = Apply(partial, new(SheetAction.AdvanceLevel, Reason: "Fixture"), talents: [node]);
         Assert.Equal(1, partial.Talents.Single().RemainingUses); Assert.Equal(23, partial.CurrentHp); Assert.Equal(17, partial.CurrentEnergy);
     }
 }

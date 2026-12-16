@@ -29,11 +29,11 @@ public sealed class SheetTransactionTests
         Assert.Null((await Read()).Characters.Single().Sheet); Assert.Equal(1, (await Read()).Revision);
         Assert.True((await service.Execute(campaign, user, initial)).IsSuccess);
         Assert.True((await service.Execute(campaign, user, Command(2, new(SheetAction.SetResourceSnapshot, CurrentHp: 23, CurrentEnergy: 17, Reason: "Fixture parcial")))).IsSuccess);
-        var xp = Command(3, new(SheetAction.GrantExperience, LevelExperience: 1000, Reason: "Fixture XP"));
+        var xp = Command(3, new(SheetAction.AdvanceLevel, Reason: "Fixture XP"));
         var attempts = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => service.Execute(campaign, user, xp)));
         Assert.All(attempts, a => Assert.True(a.IsSuccess));
         var state = await Read(); var sheet = state.Characters.Single().Sheet!;
-        Assert.Equal(4, state.Revision); Assert.Equal(2, sheet.Level); Assert.Equal(1000, sheet.Experience);
+        Assert.Equal(4, state.Revision); Assert.Equal(2, sheet.Level); Assert.Equal(0, sheet.Experience);
         Assert.Equal(23, sheet.CurrentHp); Assert.Equal(17, sheet.CurrentEnergy);
         var frozen = JsonSerializer.Serialize(state);
         Assert.Equal("stale_revision", (await service.Execute(campaign, user, xp with { CommandId = Guid.NewGuid() })).Error);
@@ -41,12 +41,12 @@ public sealed class SheetTransactionTests
         await using (var fail = db.CreateCommand("ALTER TABLE campaign_outbox ADD CONSTRAINT fixture_sheet_reject CHECK(false) NOT VALID")) await fail.ExecuteNonQueryAsync();
         try
         {
-            await Assert.ThrowsAsync<PostgresException>(() => service.Execute(campaign, user, Command(4, new(SheetAction.GrantExperience, LevelExperience: 2000, Reason: "Falha injetada"))));
+            await Assert.ThrowsAsync<PostgresException>(() => service.Execute(campaign, user, Command(4, new(SheetAction.AdvanceLevel, Reason: "Falha injetada"))));
             Assert.Equal(frozen, JsonSerializer.Serialize(await Read()));
         }
         finally { await using var remove = db.CreateCommand("ALTER TABLE campaign_outbox DROP CONSTRAINT fixture_sheet_reject"); await remove.ExecuteNonQueryAsync(); }
         await using var version = db.CreateCommand("SELECT rule_version FROM campaign_events WHERE campaign_id=$1 AND command_id=$2");
         version.Parameters.AddWithValue(campaign); version.Parameters.AddWithValue(xp.CommandId);
-        Assert.Equal("sheets-2", await version.ExecuteScalarAsync());
+        Assert.Equal(Dualidade.Rules.SheetRules.Version, await version.ExecuteScalarAsync());
     }
 }

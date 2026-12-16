@@ -4,7 +4,7 @@ namespace Dualidade.Rules;
 
 public static class SheetRules
 {
-    public const string Version = "sheets-2";
+    public const string Version = "sheets-3-milestones";
     public static SheetState Create() => new(new(), new(), 1, 0,
         Enum.GetValues<AttributeKind>().Select(a => new AttributeAllocation(a, 10, 10, 0)).ToArray(),
         SheetCatalog.Skills.Select(id => new SkillAllocation(id, 0)).ToArray(), [], [], [], null, null, true, false,
@@ -33,7 +33,7 @@ public static class SheetRules
         return Class(sheet) switch
         {
             CharacterClass.Martial => unlocked ? 6 : 4,
-            CharacterClass.Supernatural => unlocked && HasSupernaturalAccess(sheet) ? 10 : 6,
+            CharacterClass.Supernatural => unlocked ? 10 : 6,
             _ => null
         };
     }
@@ -80,7 +80,7 @@ public static class SheetRules
     {
         try
         {
-            if (sheet.Level is < 1 or > 10 || sheet.Experience < ExperienceToReach(sheet.Level) || sheet.Secrets.Potential <= 0
+            if (sheet.Level is < 1 or > 10 || sheet.Experience < 0 || sheet.Secrets.Potential <= 0
                 || sheet.Secrets.EnergyStock < 0 || sheet.CurrentHp < 0 || sheet.CurrentEnergy < 0
                 || sheet.HistoricalClass is { } historicalClass && !Enum.IsDefined(historicalClass)
                 || sheet.Attributes.Length != 6 || sheet.Attributes.Select(a => a.Kind).Distinct().Count() != 6
@@ -115,12 +115,11 @@ public static class SheetRules
     {
         var pending = new List<string> { "talent_catalog_import_pending", "mastery_experience_curve_P14" };
         if (gm && Class(sheet) is null) pending.Add("historical_class_resolution_required");
-        if (gm && sheet.Level >= Cap(sheet)) pending.Add("level_cap_experience_P14");
-        return new(sheet.Profile with { WeightKg = PropertyRules.EffectiveWeight(sheet) }, sheet.Level, sheet.Experience, Budget(sheet.Level, Potential(sheet)), Spent(sheet), Derive(sheet).Value!,
+        return new(sheet.Profile with { WeightKg = PropertyRules.EffectiveWeight(sheet) }, sheet.Level, Budget(sheet.Level, Potential(sheet)), Spent(sheet), Derive(sheet).Value!,
             sheet.Skills, sheet.Masteries, sheet.Talents, HpMaximum(sheet), sheet.CurrentHp, sheet.CurrentEnergy,
             sheet.AllocationPending, sheet.AllocationLocked, CanEnterEncounter(sheet), pending.ToArray(), sheet.History ?? [],
             sheet.Attributes.Select(a => new AttributeInvestment(a.Kind, a.InvestedPoints)).ToArray(),
-            gm ? new(sheet.Secrets, sheet.Attributes, sheet.Modifiers, Class(sheet), Cap(sheet), Class(sheet) is null) : null, sheet.Resources is not null ? EnergyRules.Project(sheet, gm, time) : null);
+            gm ? new(sheet.Secrets, sheet.Attributes, sheet.Modifiers, Class(sheet), Cap(sheet), Class(sheet) is null, sheet.Experience) : null, sheet.Resources is not null ? EnergyRules.Project(sheet, gm, time) : null);
     }
     public static Result<SheetState> Change(SheetState original, SheetChange change, bool gm, TalentDefinition[] talents, int[]? masteryCosts, MasteryDefinition[]? definitions = null)
     {
@@ -135,6 +134,7 @@ public static class SheetRules
         if (!gm && (change.Secrets is not null || change.Profile is not null || change.Modifier is not null || change.ModifierId is not null
             || change.CurrentHp is not null || change.CurrentEnergy is not null || change.LevelExperience != 0 || change.MasteryExperience != 0
             || change.RelevantMasteries is not null || change.Locked || change.Reason is not null || change.HistoricalClass is not null)) return Result<SheetState>.Fail("forbidden");
+        if (change.LevelExperience != 0) return Result<SheetState>.Fail("general_experience_retired");
         if (change.HistoricalClass is { } requestedClass && (!Enum.IsDefined(requestedClass) || change.Action != SheetAction.Configure)) return Result<SheetState>.Fail("invalid_historical_class");
         var sheet = PreserveClass(original);
         var masteryDefinitions = definitions ?? SheetCatalog.Masteries;
@@ -188,20 +188,21 @@ public static class SheetRules
                     if (!sheet.Modifiers.Any(m => m.Id == change.ModifierId)) return Result<SheetState>.Fail("invalid_modifier");
                     sheet = sheet with { Modifiers = sheet.Modifiers.Select(m => m.Id == change.ModifierId ? m with { Active = false } : m).ToArray() }; break;
                 case SheetAction.GrantExperience:
-                    if (change.LevelExperience > 0 && Class(sheet) is null) return Result<SheetState>.Fail("historical_class_resolution_required");
-                    if (change.LevelExperience < 0 || change.MasteryExperience < 0 || string.IsNullOrWhiteSpace(change.Reason)) return Result<SheetState>.Fail("invalid_experience");
+                    if (change.MasteryExperience < 0 || string.IsNullOrWhiteSpace(change.Reason)) return Result<SheetState>.Fail("invalid_experience");
                     var groups = change.RelevantMasteries ?? [];
                     if (groups.Distinct().Count() != groups.Length || groups.Any(id => !masteryDefinitions.Any(m => m.Id == id))) return Result<SheetState>.Fail("invalid_mastery");
                     if (change.MasteryExperience > 0 && groups.Length == 0) return Result<SheetState>.Fail("invalid_mastery");
-                    var xp = checked(sheet.Experience + change.LevelExperience);
-                    var cap = Cap(sheet) ?? sheet.Level;
-                    if (change.LevelExperience > 0 && (sheet.Level >= cap || cap < 10 && xp >= ExperienceToReach(cap + 1))) return Result<SheetState>.Fail("xp_cap_policy_pending");
-                    sheet = sheet with { Experience = xp };
                     foreach (var id in groups)
                     {
                         var old = sheet.Masteries.FirstOrDefault(m => m.GroupId == id) ?? new(id, 0, 0);
                         sheet = sheet with { Masteries = [.. sheet.Masteries.Where(m => m.GroupId != id), old with { Experience = checked(old.Experience + change.MasteryExperience) }] };
                     }
+                    break;
+                case SheetAction.AdvanceLevel:
+                    if (string.IsNullOrWhiteSpace(change.Reason)) return Result<SheetState>.Fail("reason_required");
+                    if (Class(sheet) is null) return Result<SheetState>.Fail("historical_class_resolution_required");
+                    if (sheet.Level >= Cap(sheet)) return Result<SheetState>.Fail("level_cap_reached");
+                    sheet = sheet with { Level = checked(sheet.Level + 1), AllocationPending = true, PendingEncounterOverride = null };
                     break;
                 case SheetAction.BuyMastery:
                     if (sheet.AllocationLocked) return Result<SheetState>.Fail("allocation_locked");
@@ -240,14 +241,6 @@ public static class SheetRules
                     sheet = sheet with { CurrentHp = change.CurrentHp, CurrentEnergy = change.CurrentEnergy }; break;
                 default: return Result<SheetState>.Fail("invalid_command");
             }
-            var level = sheet.Level;
-            while (level < Cap(sheet) && level < 10 && sheet.Experience >= ExperienceToReach(level + 1)) level++;
-            sheet = sheet with
-            {
-                Level = level,
-                AllocationPending = sheet.AllocationPending || level > original.Level,
-                PendingEncounterOverride = level > original.Level ? null : sheet.PendingEncounterOverride
-            };
             var temporaryCon = change.Action == SheetAction.AddModifier && change.Modifier is { Attribute: AttributeKind.Constitution, Layer: ModifierLayer.Temporary }
                 || change.Action == SheetAction.ExpireModifier && original.Modifiers.Any(m => m.Id == change.ModifierId && m.Attribute == AttributeKind.Constitution && m.Layer == ModifierLayer.Temporary);
             var reconciled = EnergyRules.Reconcile(original, sheet, temporaryCon);

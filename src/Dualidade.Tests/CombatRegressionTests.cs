@@ -102,8 +102,9 @@ public sealed class CombatRegressionTests
     public void EndingEncounterAwardsExplicitXpWithoutReloadingBalancesOrHp()
     {
         var s = Setup(); var hp = Character(s, A).CurrentHp; var energy = Character(s, A).CurrentEnergy;
-        s = Do(s, new(CombatAction.End, LevelExperience: 400, Reason: "XP autorizado"));
-        Assert.True(Encounter(s).Ended); Assert.Equal(400, Character(s, A).Experience);
+        Assert.Equal("general_experience_retired", CombatEngine.Apply(s, Guid.NewGuid(), new(CombatAction.End, LevelExperience: 400, Reason: "Cliente antigo")).Error);
+        s = Do(s, new(CombatAction.End, MasteryExperience: 400, RelevantMasteries: ["long-blades"], Reason: "Aprendizagem autorizada"));
+        Assert.True(Encounter(s).Ended); Assert.Equal(0, Character(s, A).Experience); Assert.Equal(400, Character(s, A).Masteries.Single().Experience);
         Assert.Equal(hp, Character(s, A).CurrentHp); Assert.Equal(energy, Character(s, A).CurrentEnergy); Assert.False(Character(s, A).AllocationLocked);
     }
 }

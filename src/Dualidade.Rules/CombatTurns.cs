@@ -146,9 +146,9 @@ public static class CombatTurns
         foreach (var participant in s.Encounter.Participants)
         {
             var id = participant.Profile.CharacterId; var sheet = s.Sheet(id) with { AllocationLocked = false };
-            if (c.LevelExperience != 0 || c.MasteryExperience != 0)
+            if (c.MasteryExperience != 0)
             {
-                var xp = SheetRules.Change(sheet, new(SheetAction.GrantExperience, LevelExperience: c.LevelExperience, MasteryExperience: c.MasteryExperience, RelevantMasteries: c.RelevantMasteries, Reason: c.Reason), true,
+                var xp = SheetRules.Change(sheet, new(SheetAction.GrantExperience, MasteryExperience: c.MasteryExperience, RelevantMasteries: c.RelevantMasteries, Reason: c.Reason), true,
                     s.State.TalentCatalog ?? [], s.State.MasteryRankCosts, [.. SheetCatalog.Masteries, .. s.State.MasteryCatalog ?? []]);
                 if (!xp.IsSuccess) throw new InvalidOperationException(xp.Error); sheet = xp.Value!;
             }

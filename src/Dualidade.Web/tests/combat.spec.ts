@@ -110,7 +110,7 @@ test('combate: jogador não forja dados, custo, capacidades, estado administrati
   } finally { await f.close(); }
 });
 
-test('combate: mestre confirma dado físico, rejeita faces excedentes e encerra com XP sem recarga', async ({ browser }) => {
+test('combate: mestre confirma dado físico, rejeita faces excedentes e encerra sem XP geral ou recarga', async ({ browser }) => {
   const f = await fixture(browser);
   try {
     expect((await f.combat({ action: 2, targetId: f.target, attackId: 'hit' })).status()).toBe(200);
