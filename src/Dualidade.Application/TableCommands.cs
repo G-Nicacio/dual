@@ -87,6 +87,26 @@ public sealed partial class CampaignService
                 }
             var oldTurn = CombatEngine.Find(current, null)?.Turn; var nextTurn = CombatEngine.Find(result, null)?.Turn;
             if (JsonSerializer.Serialize(oldTurn) != JsonSerializer.Serialize(nextTurn)) changes.Add($"Turno: principal disponível {oldTurn?.MainAvailable} → {nextTurn?.MainAvailable}; bônus {oldTurn?.BonusAvailable} → {nextTurn?.BonusAvailable}; movimento gasto {oldTurn?.MovementSpent} → {nextTurn?.MovementSpent}.");
+            // A prévia é reservada ao mestre. Restaurar uma instância também restaura
+            // sua proveniência, efeitos aplicados e agenda, não apenas o saldo da ficha.
+            static string Status(ManifestationInstance? instance) => instance is null ? "ausente" : instance.Status == InstanceStatus.Active ? "ativa" : "encerrada";
+            foreach (var id in (current.Assets?.Instances ?? []).Select(i => i.Id).Union((result.Assets?.Instances ?? []).Select(i => i.Id)))
+            {
+                var old = (current.Assets?.Instances ?? []).FirstOrDefault(i => i.Id == id);
+                var next = (result.Assets?.Instances ?? []).FirstOrDefault(i => i.Id == id);
+                if (JsonSerializer.Serialize(old) != JsonSerializer.Serialize(next))
+                    changes.Add($"Manifestação {id}: {Status(old)} → {Status(next)}; instância, efeitos e proveniência retornam ao checkpoint.");
+            }
+            static string Time(decimal? seconds) => seconds?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "—";
+            var oldSchedules = (current.Timeline?.Effects ?? []).Where(e => e.ManifestationInstanceId is not null).ToArray();
+            var nextSchedules = (result.Timeline?.Effects ?? []).Where(e => e.ManifestationInstanceId is not null).ToArray();
+            foreach (var id in oldSchedules.Select(e => e.Id).Union(nextSchedules.Select(e => e.Id)))
+            {
+                var old = oldSchedules.FirstOrDefault(e => e.Id == id);
+                var next = nextSchedules.FirstOrDefault(e => e.Id == id);
+                if (JsonSerializer.Serialize(old) != JsonSerializer.Serialize(next))
+                    changes.Add($"Agenda {id}: próxima manutenção {Time(old?.NextMaintenanceAt)} → {Time(next?.NextMaintenanceAt)}; expiração {Time(old?.ExpiresAt)} → {Time(next?.ExpiresAt)} segundos; política fixada restaurada.");
+            }
             foreach (var id in (current.Assets?.Items ?? []).Select(i => i.Id).Union((result.Assets?.Items ?? []).Select(i => i.Id)))
             {
                 var old = (current.Assets?.Items ?? []).FirstOrDefault(i => i.Id == id); var next = (result.Assets?.Items ?? []).FirstOrDefault(i => i.Id == id);

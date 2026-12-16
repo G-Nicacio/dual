@@ -9,7 +9,7 @@ using Npgsql;
 namespace Dualidade.Tests;
 
 [Collection("PostgreSQL")]
-public sealed class ManifestationTransactionTests
+public sealed partial class ManifestationTransactionTests
 {
     private sealed class Codec : IInviteCodec
     {

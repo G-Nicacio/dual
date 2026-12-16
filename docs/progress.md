@@ -1,5 +1,9 @@
 # Progresso
 
+## L01.5 — Correção, projeção e retomada (aguardando testes)
+
+16/12/2026. Diretor informou sucesso de L01.4b, sem saída detalhada. [Regressões e limites](l01-correcao-projecao.md): prévia GM explicita restauração de instâncias/agendas; dois casos PostgreSQL preparados para correção, recibo preservado, projeção reservada e decisão temporal pendente. Execução Windows pendente. Sem L02, push ou deploy.
+
 ## L01.4b — Resolução imediata composta (aguardando testes)
 
 16/12/2026. Diretor informou sucesso de L01.4a. [Contrato e regressões](l01-transacao-composta.md): comando explícito de arbitragem GM no fluxo Assets existente; pagamento e efeitos fixos num candidato e transação, alvos reservados, compatibilidade de recibo legado por omissão de campo nulo. Três casos C# preparados, execução Windows pendente. Sem ativação automática, adaptador racial, L02, push ou deploy.
