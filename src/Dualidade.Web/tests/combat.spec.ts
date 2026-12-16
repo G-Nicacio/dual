@@ -133,7 +133,7 @@ test('combate: mestre confirma dado físico, rejeita faces excedentes e encerra 
     expect(resolved.encounters![0].events.find(e => e.kind === 'attack')?.critical).toBe(true);
     expect(resolved.characters.find(c => c.id === f.target)!.sheet!.currentHp).toBe(63);
     await page.getByText('Arbitragem e encerramento', { exact: true }).click();
-    await page.getByLabel('XP geral por participante').fill('400');
+    await expect(page.getByLabel('XP geral por participante')).toHaveCount(0);
     await page.getByRole('button', { name: 'Revisar encerramento', exact: true }).click();
     await page.getByRole('button', { name: 'Confirmar ação', exact: true }).click();
     await expect.poll(async () => (await f.view()).encounters![0].ended).toBe(true);
@@ -141,7 +141,7 @@ test('combate: mestre confirma dado físico, rejeita faces excedentes e encerra 
     for (const previous of resolved.characters) {
       const next = end.characters.find(c => c.id === previous.id)!;
       expect(next.sheet!.currentHp).toBe(previous.sheet!.currentHp); expect(next.sheet!.currentEnergy).toBe(previous.sheet!.currentEnergy);
-      expect(next.sheet!.experience).toBe(400); expect(next.sheet!.allocationLocked).toBe(false);
+      expect(next.sheet!).not.toHaveProperty('experience'); expect(next.sheet!.level).toBe(previous.sheet!.level); expect(next.sheet!.allocationLocked).toBe(false);
     }
   } finally { await f.close(); }
 });

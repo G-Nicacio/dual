@@ -141,6 +141,7 @@ const errors: Record<string, string> = {
   allocation_locked: 'A distribuição está travada durante o encontro. O mestre precisa abrir a janela após encerrá-lo.',
   allocation_incomplete: 'Ainda há pontos ou escolhas pendentes. Conteúdo ausente não será inventado para concluir a ficha.',
   pending_allocation: 'Distribuição pendente: o próximo encontro exige conclusão ou ressalva explícita do mestre.',
+  control_resolution_required: 'Controle especial ou legado sem categoria comprovada. O mestre deve revisar a política e o nível permanente.',
   general_experience_retired: 'XP geral é apenas histórico. O mestre avança níveis por marco.',
   level_cap_reached: 'O teto natural da classe já foi atingido.',
   mastery_cost_policy_pending: 'O custo de compra de rank depende de uma decisão registrada pelo mestre.',

@@ -4,7 +4,7 @@ export type ManifestationOverload = { manifestationId: string; accumulations: nu
 export type Parcel = { id: string; kind: number; origin: string; applied: number; remaining: number; restrictions: number; gameTime: number };
 export type Health = { life: number; lastMaximum: number; unattributedDeficit: number; requiresArbitration: boolean; frozen: boolean; deathFailures: number;
   parcels: Parcel[] | null; injuries: { id: string; region: string; condition: string; neurological: boolean }[] | null };
-export type Resources = { reserve: number; limit: number; control: number; overload: number; balance: number; passivePool: number; passiveWindowOpen: boolean; life: number;
+export type Resources = { reserve: number; limit: number; control: number; controlLevel: number | null; controlResolutionRequired: boolean; overload: number; balance: number; passivePool: number; passiveWindowOpen: boolean; life: number;
   passive: { attribute: number; amount: number }[]; policies: { id: string; name: string; referenceCost: number; maintenance: boolean; manifestationId?: string | null; overload?: number | null; effectiveCost?: number | null }[];
   counters: { id: string; name: string; value: number; maximum: number; recharge: number; reset: number; knownToController: boolean }[];
   private: { stock: number; protected: number; health: Health; policies: Policy[]; controlOverride: number | null; limitAdjustment: number; vitalPaymentEligible: boolean;

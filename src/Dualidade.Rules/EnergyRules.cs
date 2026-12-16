@@ -4,6 +4,16 @@ namespace Dualidade.Rules;
 
 public static class EnergyRules
 {
+    // Legacy percentages remain evidence. Only exact historical categories can be interpreted.
+    public static int? LegacyControl(decimal value) => value switch { 0 => 0, .5m => 1, .8m => 2, .95m => 3, 1 => 4, _ => null };
+    public static int? ControlLevel(SheetState sheet) => sheet.Resources?.ControlLevel
+        ?? (sheet.Resources?.ControlOverride is { } legacy ? LegacyControl(legacy) : sheet.Secrets.Access?.FirstEcho == true ? 2 : 1);
+    public static decimal ControlMultiplier(int? level) => level switch { 1 => .5m, 2 => .8m, 3 => .95m, 4 => 1, _ => 0 };
+    public static SheetState FirstEchoControl(SheetState sheet)
+    {
+        var level = ControlLevel(sheet);
+        return sheet with { Resources = sheet.Resources! with { ControlLevel = level is > 0 ? Math.Min(4, level.Value + 1) : level } };
+    }
     public const decimal RecoveryDenominator = 3_600_000m;
     // A policy ID is the stable context of legacy/manual policies; explicit links join activation/upkeep.
     // Neither policy version nor instance/UI identity participates in this key.
@@ -19,7 +29,9 @@ public static class EnergyRules
     {
         if (sheet.Resources is not { } resources || !IdentityMatches(resources, policy) || NeedsOverloadResolution(resources) && policy.SurchargeApplies && policy.ReferenceCost > 0) return null;
         var derived = Derive(sheet); if (!derived.IsSuccess) return null;
-        try { return Cost(policy, derived.Value!, OverloadFor(resources, policy)); } catch (OverflowException) { return null; }
+        try { return Cost(policy, derived.Value!, OverloadFor(resources, policy)); }
+        catch (OverflowException) { return null; }
+        catch (InvalidOperationException) { return null; }
     }
     public static ResourceState NextRound(ResourceState state) => state with
     {
@@ -44,8 +56,7 @@ public static class EnergyRules
             var reserve = Math.Max(0, Math.Min(stock - protectedAmount, Numbers.Floor(stock * rate)));
             var limit = Numbers.Floor(reserve * Numbers.Clamp(.10m + .005m * Math.Max(con, will) + (sheet.Resources?.LimitAdjustment ?? 0), .01m, 1));
             var passive = Math.Min(protectedAmount, Numbers.Floor(.15m * (Base(AttributeKind.Strength) + Base(AttributeKind.Speed) + Base(AttributeKind.Constitution) + Base(AttributeKind.Precision))));
-            var control = sheet.Resources?.ControlOverride ?? (sheet.Secrets.Access?.FirstEcho == true ? .8m : .5m);
-            if (control is <= 0 or > 1) return Result<EnergyDerived>.Fail("invalid_control");
+            var control = ControlMultiplier(ControlLevel(sheet));
             return Result<EnergyDerived>.Success(new(stock, protectedAmount, reserve, limit, control, passive));
         }
         catch (OverflowException) { return Result<EnergyDerived>.Fail("numeric_overflow"); }
@@ -62,8 +73,13 @@ public static class EnergyRules
             || policy.ManifestationId is not null && (string.IsNullOrWhiteSpace(policy.ManifestationId) || policy.ManifestationId.Length > 100)) return Result<bool>.Fail("invalid_energy_policy");
         return Result<bool>.Success(true);
     }
-    public static decimal Cost(EnergyPolicy policy, EnergyDerived derived, int overload) =>
-        checked(Numbers.Ceil(policy.ReferenceCost * (1 + (policy.SurchargeApplies ? .25m * overload : 0)) / (policy.ControlOverride ?? derived.Control)));
+    public static decimal Cost(EnergyPolicy policy, EnergyDerived derived, int overload)
+    {
+        if (policy.ReferenceCost == 0) return 0;
+        var control = policy.ControlOverride is { } legacy ? ControlMultiplier(LegacyControl(legacy)) : derived.Control;
+        if (control <= 0) throw new InvalidOperationException("control_resolution_required");
+        return checked(Numbers.Ceil(policy.ReferenceCost * (1 + (policy.SurchargeApplies ? .25m * overload : 0)) / control));
+    }
     public static Result<EnergyUseOutcome> Pay(SheetState original, EnergyPolicy[] policies, bool simultaneous, decimal time)
     {
         if (original.Resources is null || original.CurrentEnergy is null || policies.Length == 0 || policies.Length > 100) return Result<EnergyUseOutcome>.Fail("resources_not_initialized");
@@ -118,6 +134,7 @@ public static class EnergyRules
             return Result<EnergyUseOutcome>.Success(new(sheet, own, ambient, vital));
         }
         catch (OverflowException) { return Result<EnergyUseOutcome>.Fail("numeric_overflow"); }
+        catch (InvalidOperationException error) { return Result<EnergyUseOutcome>.Fail(error.Message); }
     }
     private static ManifestationOverload[] UpdateOverload(ResourceState resources, EnergyPolicy policy)
     {
@@ -144,7 +161,8 @@ public static class EnergyRules
     {
         if (sheet.Resources is not { } state) return Result<bool>.Success(true);
         var derived = Derive(sheet); if (!derived.IsSuccess) return Result<bool>.Fail(derived.Error!);
-        if (sheet.CurrentEnergy is null || sheet.CurrentEnergy < 0 || sheet.CurrentEnergy > derived.Value!.Reserve || state.Overload < 0
+        if (state.ControlLevel is < 0 or > 4 || state.ControlOverride is < 0 or > 1
+            || sheet.CurrentEnergy is null || sheet.CurrentEnergy < 0 || sheet.CurrentEnergy > derived.Value!.Reserve || state.Overload < 0
             || state.RecoveryRemainder < 0 || state.RecoveryRemainder >= RecoveryDenominator || state.Health is null
             || (state.Passive ?? []).Any(a => a is null || a.Attribute is < AttributeKind.Strength or > AttributeKind.Precision || a.Amount < 0)
             || (state.Passive ?? []).Select(a => a.Attribute).Distinct().Count() != (state.Passive ?? []).Length
@@ -169,6 +187,7 @@ public static class EnergyRules
                 gm ? Manifestation(p) : null, NeedsOverloadResolution(state) && p.SurchargeApplies && p.ReferenceCost > 0 ? null : OverloadFor(state, p), KnownCost(sheet, p))).ToArray(),
             (state.Counters ?? []).Where(c => gm || c.KnownToController).ToArray(),
             gm ? new(derived.Stock, derived.Protected, state.Health, state.Policies ?? [], state.ControlOverride, state.LimitAdjustment, state.VitalPaymentEligible,
-                state.ManifestationOverloads ?? [], NeedsOverloadResolution(state), state.Overload, state.PaidThisRound) : null);
+                state.ManifestationOverloads ?? [], NeedsOverloadResolution(state), state.Overload, state.PaidThisRound) : null,
+            ControlLevel(sheet), ControlLevel(sheet) is null);
     }
 }

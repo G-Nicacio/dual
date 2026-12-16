@@ -4,7 +4,7 @@ namespace Dualidade.Rules;
 
 public static class ResourceEngine
 {
-    public const string Version = "resources-2";
+    public const string Version = "resources-3-control";
     public static bool IsGlobal(ResourceAction action) => action is ResourceAction.AdvanceTime or ResourceAction.Rest or ResourceAction.ContinueRest
         or ResourceAction.CancelRest or ResourceAction.ResolveDecision or ResourceAction.ApproveRestUses;
     public static Result<CampaignState> Apply(CampaignState original, Guid commandId, Guid? targetId, ResourceChange change)
@@ -40,6 +40,8 @@ public static class ResourceEngine
                     if (input.Health is not null || input.Overload != 0 || input.RecoveryRemainder != 0 || input.PaidThisRound || input.ActedThisRound || input.PassiveWindowRound is not null || (input.Passive?.Length ?? 0) != 0 || input.ManifestationOverloads is not null || input.PolicyBindings is not null)
                         return Result<CampaignState>.Fail("invalid_resource_configuration");
                     var current = sheet.Resources ?? new(Health: HealthRules.Initialize(sheet));
+                    if (input.ControlLevel is < 0 or > 4 || input.ControlOverride is { } requestedControl && requestedControl != current.ControlOverride && EnergyRules.LegacyControl(requestedControl) is null)
+                        return Result<CampaignState>.Fail("invalid_control");
                     if (input.Policies?.Any(p => p is null) == true) return Result<CampaignState>.Fail("invalid_energy_policy");
                     if ((current.Policies ?? []).Any(old => (input.Policies ?? []).Any(next => next.Id == old.Id && next.Version == old.Version
                         && System.Text.Json.JsonSerializer.Serialize(next with { KnownToController = old.KnownToController }) != System.Text.Json.JsonSerializer.Serialize(old)))) return Result<CampaignState>.Fail("catalog_revision_conflict");
@@ -51,7 +53,8 @@ public static class ResourceEngine
                     {
                         Resources = current with
                         {
-                            ControlOverride = input.ControlOverride,
+                            ControlOverride = input.ControlOverride ?? current.ControlOverride,
+                            ControlLevel = input.ControlLevel ?? (input.ControlOverride is { } changed && changed != current.ControlOverride ? EnergyRules.LegacyControl(changed) : current.ControlLevel),
                             LimitAdjustment = input.LimitAdjustment,
                             VitalPaymentEligible = input.VitalPaymentEligible,
                             Policies = input.Policies ?? [],

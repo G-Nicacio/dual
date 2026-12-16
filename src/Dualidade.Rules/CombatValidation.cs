@@ -90,6 +90,8 @@ public static class CombatValidation
         if ((ids?.Length ?? 0) == 0) return Result<SheetState>.Success(sheet);
         var policies = ids!.Select(id => (sheet.Resources?.Policies ?? []).FirstOrDefault(p => p.Id == id)).ToArray();
         if (ids!.Distinct().Count() != ids!.Length || policies.Any(p => p is null || p.Maintenance || p.Category is EnergyCategory.Strahl)) return Result<SheetState>.Fail("combat_energy_policy_unavailable");
+        if (policies.Any(p => p!.ReferenceCost > 0 && (p.ControlOverride is { } legacy ? EnergyRules.LegacyControl(legacy) is null or 0 : EnergyRules.ControlLevel(sheet) is null or 0)))
+            return Result<SheetState>.Fail("control_resolution_required");
         var paid = EnergyRules.Pay(sheet, policies.Select(p => crimson && p!.Origin == EnergyOrigin.Own ? p! with { ControlOverride = Math.Max(p!.ControlOverride ?? EnergyRules.Derive(sheet).Value!.Control, .95m) } : p!).ToArray(), true, 0);
         return paid.IsSuccess ? Result<SheetState>.Success(paid.Value!.Sheet) : Result<SheetState>.Fail(paid.Error!);
     }

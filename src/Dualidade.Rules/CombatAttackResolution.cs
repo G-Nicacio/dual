@@ -69,13 +69,13 @@ public static class CombatAttackResolution
             var paid = before.CurrentEnergy!.Value - payment.Value!.CurrentEnergy!.Value;
             var recalculated = ownPolicies.Sum(p => EnergyRules.Cost(p with { ControlOverride = 1 }, derived, EnergyRules.OverloadFor(before.Resources!, p)));
             var updated = s.Sheet(plan.ActorId);
+            // Read the category before recording the first Echo; legacy baseline must not advance twice.
+            if (first) updated = EnergyRules.FirstEchoControl(updated);
             updated = updated with
             {
                 CurrentEnergy = Math.Min(derived.Reserve, updated.CurrentEnergy!.Value + Math.Max(0, paid - recalculated)),
                 Secrets = updated.Secrets with { Access = (updated.Secrets.Access ?? new()) with { FirstEcho = true } }
             };
-            if (first && updated.Resources!.ControlOverride is { } control && control < .8m)
-                updated = updated with { Resources = updated.Resources with { ControlOverride = .8m } };
             s.SetSheet(plan.ActorId, updated); s.SetParticipant(plan.ActorId, p => p with { CrimsonRounds = 3 });
             if (!updated.Resources!.Health!.Frozen)
                 s.Encounter = s.Encounter with

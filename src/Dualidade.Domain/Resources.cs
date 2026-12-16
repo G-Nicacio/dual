@@ -36,7 +36,7 @@ public sealed record ResourceState(decimal? ControlOverride = null, decimal Limi
     int Overload = 0, bool PaidThisRound = false, bool ActedThisRound = false, decimal RecoveryRemainder = 0,
     decimal? PassiveWindowRound = null, PassiveAllocation[]? Passive = null, EnergyPolicy[]? Policies = null,
     RestUseCounter[]? Counters = null, HealthState? Health = null, ManifestationOverload[]? ManifestationOverloads = null,
-    EnergyPolicyBinding[]? PolicyBindings = null);
+    EnergyPolicyBinding[]? PolicyBindings = null, int? ControlLevel = null);
 public sealed record EnergyDerived(decimal Stock, decimal Protected, decimal Reserve, decimal Limit, decimal Control, decimal PassivePool);
 public sealed record EnergyUseOutcome(SheetState Sheet, decimal OwnCost, decimal AmbientCost, decimal VitalCost);
 public sealed record HealthCommand(HealthAction Action, decimal Amount = 0, HealthParcelKind Kind = HealthParcelKind.Conventional,
@@ -73,7 +73,7 @@ public sealed record ResourcePrivateView(decimal Stock, decimal Protected, Healt
     int LegacyOverload = 0, bool LegacyPaidThisRound = false);
 public sealed record ResourceView(decimal Reserve, decimal Limit, decimal Control, int Overload, decimal Balance,
     PassiveAllocation[] Passive, decimal PassivePool, bool PassiveWindowOpen, LifeState Life, EnergyPolicyView[] Policies,
-    RestUseCounter[] Counters, ResourcePrivateView? Private);
+    RestUseCounter[] Counters, ResourcePrivateView? Private, int? ControlLevel = null, bool ControlResolutionRequired = false);
 public sealed record RestResultView(Guid RestId, decimal Start, decimal TargetEnd, RestStatus Status, RestParticipantResult[] Results);
 public sealed record TimelinePrivateView(TimedResourceEffect[] Effects, PendingTimeDecision? Decision, RestRecord[] Rests);
 public sealed record TimelineView(decimal Seconds, RestResultView[] Rests, TimelinePrivateView? Private);
