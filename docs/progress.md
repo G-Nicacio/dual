@@ -1,5 +1,17 @@
 # Progresso
 
+## Reconciliação autorizada das fases00–07 — preparação documental da08
+
+Iniciada em15/12/2026 e encerrada em16/12/2026. O diretor autorizou normas e correções retroativas A–D, sem implementar08 ou importar/habilitar os catálogos. Base `afa7efe`; plano histórico `3a2bb8a` preservado. Correções implementadas: classe histórica/acesso/teto, sobrecarga por manifestação com legado explícito, consentimento comum por vínculo e regras documentais de slots/recitação de Vox.
+
+Documentos atuais: [relatório consolidado](reconciliacao-normativa-relatorio.md), [ADR0010](decisions/0010-reconciliacao-recuperada.md), [plano L00–L11 com classes A/B/C](planejamento-fase-08.md), [pauta D01–D13](decisoes-remanescentes-reconciliacao.md) e [checkpoint](checkpoint-reconciliacao.md). P01–P25 e Q08-01–22 reconciliadas individualmente. Fonte recuperada não implica executor ou habilitação automática.
+
+Migração SQL nova não necessária: campos JSON opcionais preservam legados e snapshots; migrações001–008/checksums intactos. Classe/acúmulos/uso comum sem prova não são inventados. Ambiguidades exigem decisão explícita do mestre no comportamento afetado. P07/P14, revogação ativa e demais pendências autorais continuam limitadas à pauta.
+
+Validação final registrada no log: **202 .NET/PostgreSQL +36 Chromium aprovados, zero falhas/pulos**. Build, lints e migração/seed sintético concluídos. Verificação padrão anterior exit0 com5 Chromium e31 E2E pulados por escopo. O código de saída da sessão final não pôde ser recuperado após retomada; o relatório distingue essa limitação dos resultados completos do log. Helper/serviços temporários já não estavam ativos em16/12. Docker/CI remoto não executados. **Parado para QA da Dot e do Leozão; sem push/deploy.**
+
+Commits até o início do aceite final: `6cdd553` (normas/plano), `9e4c022` (classe/consentimento), `9924627` (sobrecarga/legado), `969c609` (sincronização de teste). Seções abaixo permanecem como registro histórico das fases; não representam autorização nova de implementação da08.
+
 ## Fase 07 — mesa multiplayer e ferramentas do mestre
 
 15/12/2026 (America/Sao_Paulo). O diretor aprovou a fase 06 e autorizou **somente a fase 07**. **Mesa implementada e verificada localmente: 178 .NET + 34 Chromium, zero falhas/pulados. Parado para QA.** Fase 08 não iniciada; sem push/deploy. As seções anteriores abaixo permanecem como histórico de autorização/aceite.
