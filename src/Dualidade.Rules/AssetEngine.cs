@@ -120,9 +120,6 @@ public static class AssetEngine
                 case AssetAction.SetRelease:
                     var bond = (a.Bonds ?? []).FirstOrDefault(b => b.Id == id && b.End is null);
                     if (bond is null) return Result<CampaignState>.Fail("relic_bond_unavailable");
-                    if (change.Action == AssetAction.SetConsent && !change.Consent && (bond.Release || (a.Instances ?? []).Any(i => i.BondId == bond.Id && i.Status == InstanceStatus.Active
-                        && (a.Catalog?.Manifestations ?? []).Single(d => d.Id == i.DefinitionId && d.Version == i.DefinitionVersion) is { } activeDefinition
-                        && (NeedsRelease(activeDefinition) || !activeDefinition.Duration.SurvivesAccessLoss && !Learned(a, bond, activeDefinition))))) return Result<CampaignState>.Fail("bond_release_resolution_required");
                     if (change.Action == AssetAction.SetRelease && change.Release && !bond.Consent) return Result<CampaignState>.Fail("relic_consent_required");
                     var nextBond = change.Action == AssetAction.EndBond ? bond with { End = now, Release = false }
                         : change.Action == AssetAction.SetConsent ? bond with { Consent = change.Consent } : bond with { Release = change.Release };

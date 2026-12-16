@@ -46,11 +46,15 @@ public sealed class RelicConsentReconciliationTests
         Assert.Equal("relic_consent_required", AssetEngine.Apply(state, Guid.NewGuid(), new(AssetAction.SetRelease, Id: "bond", Release: true, Reason: "Fixture")).Error);
     }
     [Fact]
-    public void ReleaseAndReleaseDependentManifestationsNeverBecomeIndependentFromConsent()
+    public void WithdrawalPreservesActiveReleaseButEveryNewActivationRequiresConsent()
     {
         var state = Apply(Fixture(), new(AssetAction.SetRelease, Id: "bond", Release: true));
         state = Apply(state, Use("first-release", "release"));
-        Assert.Equal("bond_release_resolution_required", AssetEngine.Apply(state, Guid.NewGuid(), new(AssetAction.SetConsent, Id: "bond", Reason: "Fixture")).Error);
+        state = Apply(state, new(AssetAction.SetConsent, Id: "bond", Consent: false));
+        Assert.True(state.Assets!.Bonds!.Single().Release);
+        Assert.Equal(InstanceStatus.Active, state.Assets.Instances!.Single().Status);
+        Assert.Equal("relic_consent_required", AssetEngine.Apply(state, Guid.NewGuid(), Use("new-release", "release")).Error);
+        state = Apply(state, new(AssetAction.SetConsent, Id: "bond", Consent: true));
         state = Apply(state, new(AssetAction.EndManifestation, Id: "first-release"));
         state = Apply(state, Use("dependent", "release-dependent"));
         state = Apply(state, new(AssetAction.EndManifestation, Id: "dependent"));
@@ -132,7 +136,7 @@ public sealed class RelicConsentReconciliationTests
         Assert.Equal("relic_consent_required", AssetEngine.Apply(state, Guid.NewGuid(), Use("invalid", "untied-independent") with { ScopeId = "scope2" }).Error);
     }
     [Fact]
-    public void IndependentReleaseStillBlocksConsentRevocationWhileItsInstanceRemainsActive()
+    public void IndependentReleaseAllowsWithdrawalWhileItsInstanceRemainsActive()
     {
         var state = Fixture();
         var independent = Definition("independent-release") with { Category = ManifestationCategory.Release, Duration = new(SurvivesAccessLoss: true) };
@@ -143,11 +147,28 @@ public sealed class RelicConsentReconciliationTests
         state = Apply(state, Use("active", "independent-release") with { ScopeId = "scope2" });
         state = Apply(state, new(AssetAction.SetRelease, Id: "bond", Release: false));
         Assert.Equal(InstanceStatus.Active, state.Assets!.Instances!.Single().Status);
-        var before = JsonSerializer.Serialize(state);
-        Assert.Equal("bond_release_resolution_required", AssetEngine.Apply(state, Guid.NewGuid(), new(AssetAction.SetConsent, Id: "bond", Reason: "Fixture")).Error);
-        Assert.Equal(before, JsonSerializer.Serialize(state));
+        state = Apply(state, new(AssetAction.SetConsent, Id: "bond", Consent: false));
+        Assert.Equal(InstanceStatus.Active, state.Assets!.Instances!.Single().Status);
+        Assert.False(state.Assets.Bonds!.Single().Consent);
         state = Apply(state, new(AssetAction.EndManifestation, Id: "active"));
         state = Apply(state, new(AssetAction.SetConsent, Id: "bond", Consent: false));
         Assert.False(state.Assets!.Bonds!.Single().Consent);
+    }
+    [Fact]
+    public void RebindingKeepsOnlyTheBearersOwnMasteryWithoutCopyingProofOrOtherTechniques()
+    {
+        var state = Fixture();
+        var progress = new MasteryProgress("synthetic-tech", 3, 123, 2);
+        state = state with { Characters = state.Characters.Select(c => c.Id == Bearer ? c with { Sheet = c.Sheet! with { Masteries = [progress] } } : c).ToList() };
+        state = Apply(state, Use("first")); state = Apply(state, new(AssetAction.EndBond, Id: "bond"));
+        state = Apply(state, new(AssetAction.BindRelic, Id: "other", RelicId: "relic", CharacterId: Other, Consent: true));
+        Assert.Empty(state.Characters.Single(c => c.Id == Other).Sheet!.Masteries);
+        state = Apply(state, new(AssetAction.EndBond, Id: "other"));
+        state = Apply(state, new(AssetAction.BindRelic, Id: "back", RelicId: "relic", CharacterId: Bearer));
+        state = JsonSerializer.Deserialize<CampaignState>(JsonSerializer.Serialize(state))!;
+        Assert.Equal(progress, Assert.Single(state.Characters.Single(c => c.Id == Bearer).Sheet!.Masteries));
+        Assert.DoesNotContain(state.Characters.Single(c => c.Id == Bearer).Sheet!.Masteries, m => m.GroupId == "different-tech");
+        Assert.Null(state.Assets!.Bonds!.Single(b => b.Id == "back").LearnedManifestations);
+        Assert.Equal("relic_consent_required", AssetEngine.Apply(state, Guid.NewGuid(), Use("unproven-back", bond: "back")).Error);
     }
 }

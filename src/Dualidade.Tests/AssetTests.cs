@@ -188,7 +188,7 @@ public sealed class AssetTests
         state = Apply(state, new(AssetAction.RestoreProperty, Id: "constitution")); Assert.Equal(70, SheetRules.HpMaximum(state.Characters[0].Sheet!)); Assert.Equal(0, state.Characters[0].Sheet!.CurrentHp);
     }
     [Fact]
-    public void ConsentRevocationRequiresExplicitResolutionOfDependentManifestation()
+    public void ConsentWithdrawalDoesNotEndActiveDependentManifestation()
     {
         var state = Apply(Techniques(), new(AssetAction.BindRelic, Id: "bond", RelicId: "relic", CharacterId: A, Consent: true));
         var definition = Definition() with { Category = ManifestationCategory.Release, Origin = new(EntityKind.Relic, RelicId: "relic") };
@@ -196,7 +196,9 @@ public sealed class AssetTests
         state = Apply(state, new(AssetAction.StartScope, Id: "scope"));
         state = Apply(state, new(AssetAction.SetRelease, Id: "bond", Release: true));
         state = Apply(state, new(AssetAction.RecordManifestation, Id: "instance", ScopeId: "scope", DefinitionId: "effect", BondId: "bond", CharacterId: A));
-        Assert.Equal("bond_release_resolution_required", AssetEngine.Apply(state, Guid.NewGuid(), new(AssetAction.SetConsent, Id: "bond", Consent: false, Reason: "Fixture")).Error);
+        state = Apply(state, new(AssetAction.SetConsent, Id: "bond", Consent: false));
+        Assert.Equal(InstanceStatus.Active, state.Assets!.Instances!.Single().Status);
+        Assert.True(state.Assets.Bonds!.Single().Release);
         state = Apply(state, new(AssetAction.EndManifestation, Id: "instance")); state = Apply(state, new(AssetAction.SetRelease, Id: "bond", Release: false));
         state = Apply(state, new(AssetAction.SetConsent, Id: "bond", Consent: false));
         Assert.False(state.Assets!.Bonds!.Single().Consent);

@@ -70,6 +70,28 @@ public sealed class CombatRegressionTests
         s = Do(s, new(CombatAction.EndTurn, ActorId: A)); Assert.Equal(67, Character(s, A).CurrentHp);
         s = Do(s, new(CombatAction.EndTurn, ActorId: A)); Assert.Equal(67, Character(s, A).CurrentHp);
     }
+    [Theory]
+    [InlineData(DamageType.Physical)]
+    [InlineData(DamageType.Cursed)]
+    public void DownedPeriodicDamageExpiresWithoutDeathFailuresOrBacklog(DamageType type)
+    {
+        var state = Setup();
+        state = Do(state, new(CombatAction.AddCondition, TargetId: A, Condition: new("dot", "synthetic", "fixture", Remaining: 3, PeriodicHpFraction: .1m, PeriodicType: type)));
+        var sheet = Character(state, A); sheet = HealthRules.Damage(sheet, new(HealthAction.Damage, 100, Origin: "Queda sintética"), "fall", 0).Value!;
+        state = state with { Characters = state.Characters.Select(c => c.Id == A ? c with { Sheet = sheet } : c).ToList() };
+        var session = new CombatSession(state, Encounter(state), Guid.NewGuid(), null);
+        var ledger = JsonSerializer.Serialize(sheet.Resources!.Health);
+        CombatTurns.Tick(session, TickUnit.TargetTurn, A);
+        Assert.Equal(ledger, JsonSerializer.Serialize(session.Sheet(A).Resources!.Health)); Assert.Equal(0, session.Sheet(A).CurrentHp);
+        Assert.Equal(2, session.Participant(A).Conditions!.Single().Remaining);
+        session.SetSheet(A, sheet with { CurrentHp = 20, Resources = sheet.Resources with { Health = sheet.Resources.Health! with { Life = LifeState.Alive } } });
+        CombatTurns.Tick(session, TickUnit.TargetTurn, A);
+        Assert.Equal(13, session.Sheet(A).CurrentHp); Assert.Equal(1, session.Participant(A).Conditions!.Single().Remaining);
+        session.SetSheet(A, sheet);
+        CombatTurns.Tick(session, TickUnit.TargetTurn, A); Assert.Empty(session.Participant(A).Conditions!);
+        session.SetSheet(A, sheet with { CurrentHp = 20, Resources = sheet.Resources with { Health = sheet.Resources.Health! with { Life = LifeState.Alive } } });
+        CombatTurns.Tick(session, TickUnit.TargetTurn, A); Assert.Equal(20, session.Sheet(A).CurrentHp);
+    }
     [Fact]
     public void C014_ActualConquestMakesAllDefenseModesZero()
     {
