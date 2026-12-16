@@ -1,5 +1,9 @@
 # Progresso
 
+## L00.2b.2 — Evidências e vínculos reservados (aguardando testes)
+
+16/12/2026. L00.2b.1: diretor confirmou formatação exit 0, 40 testes focados sem falhas/pulos, ESLint e build frontend aprovados. L00.2b.2 adiciona diagnóstico interno de evidências estáticas por revisão e vínculos explícitos entre requisito de aprendizado e definição de manifestação, sem inferir aprendizado ou conceder acesso. P01 e D01 preservados. [Escopo e limites](l00-evidencias.md). Política LF para novos checkouts dos tipos de texto, sem renormalização em massa. Testes C# novos preparados, ainda não executados. Sem L01, catálogo em massa, push ou deploy.
+
 ## L00.2b.1 — Contrato reservado de requisitos não-ID
 
 16/12/2026. L00.2a validado pelo diretor em `ead1de1`: 14 testes focados, formatação exit 0. Próximo recorte representa requisitos tipados em rascunhos reservados, sem habilitar aquisição/publicação; classe diagnóstica usa histórico, capacidade sem vínculo autoritativo permanece desconhecida. Grafo ID, legado, sigilo e revisão preservados. [Contrato e limites](l00-requisitos-tipados.md). Testes C# novos preparados, execução pendente no Windows; não declarar aceite L00. Sem L01, importação em massa, push ou deploy.
