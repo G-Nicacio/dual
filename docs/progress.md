@@ -1,5 +1,9 @@
 # Progresso
 
+## L01.2 — Pagamento e candidato de consequências imediatas (aguardando testes)
+
+16/12/2026. Diretor informou sucesso de L01.1; contagens detalhadas ainda pendentes. Centraliza pagamento existente e permite compor internamente consequências manuais fixas de dano/energia em candidato puro, descartado integralmente em falha. [Contrato, limites e benchmark](l01-compromisso.md). Cinco casos C# preparados; execução pendente Windows. Sem endpoint novo, autorização, automatização de conteúdo, ação/rolagem, agenda ou mudança do guard letal de Strahl. L00 log final e proposta de sete ajustes dos ramos continuam pendentes de conferência/decisão. Sem L02, push ou deploy.
+
 ## L01.1 — Rastreabilidade de ativação (aguardando testes)
 
 16/12/2026. Diretor confirmou interpretação de aprendizado e conservação dos talentos, pediu miniárvores independentes e autorizou continuidade. Auditoria dos ramos recuperados documentada sem alterar catálogo. L01.1 captura proveniência reservada da ativação manual já existente, com revisão/escopo/comando, fingerprint da definição e políticas efetivamente utilizadas. [ADR0013](decisions/0013-manifestation-activation-trace.md). L00: sucesso informado pelo diretor, contagens integradas completas ainda a receber. Sem novos poderes, custos, ações, efeitos, migração ou permissão. Testes C# preparados; execução local Windows pendente.

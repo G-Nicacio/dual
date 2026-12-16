@@ -240,19 +240,16 @@ public static class AssetEngine
                             || !NeedsRelease(definition) && !manifestationBond.Consent && !Learned(a, manifestationBond, definition)) return Result<CampaignState>.Fail("relic_consent_required");
                     }
                     if ((change.Targets ?? []).Any(t => !state.Characters.Any(c => c.Id == t))) return Result<CampaignState>.Fail("invalid_manifestation_target");
-                    var caster = state.Characters.Single(c => c.Id == change.CharacterId); var policies = definition.EnergyPolicyIds ?? [];
-                    decimal ownCost = 0, ambientCost = 0, vitalCost = 0;
-                    EnergyPolicy[] paidPolicies = [];
-                    if (policies.Length > 0)
-                    {
-                        var paymentPolicies = policies.Select(p => (caster.Sheet!.Resources?.Policies ?? []).FirstOrDefault(policy => policy.Id == p)).ToArray();
-                        if (paymentPolicies.Any(p => p is null)) return Result<CampaignState>.Fail("energy_policy_unavailable");
-                        paidPolicies = paymentPolicies.Select(p => p!).ToArray();
-                        var payment = EnergyRules.Pay(caster.Sheet!, paidPolicies, true, now);
-                        if (!payment.IsSuccess) return Result<CampaignState>.Fail(payment.Error!);
-                        ownCost = payment.Value!.OwnCost; ambientCost = payment.Value.AmbientCost; vitalCost = payment.Value.VitalCost;
-                        state.Characters[state.Characters.IndexOf(caster)] = caster with { Sheet = payment.Value.Sheet };
-                    }
+                    var caster = state.Characters.Single(c => c.Id == change.CharacterId);
+                    var paymentPlan = ManifestationPaymentRules.Prepare(caster.Sheet!, definition, now);
+                    if (!paymentPlan.IsSuccess) return Result<CampaignState>.Fail(paymentPlan.Error!);
+                    var paid = paymentPlan.Value!;
+                    var ownCost = paid.Outcome.OwnCost;
+                    var ambientCost = paid.Outcome.AmbientCost;
+                    var vitalCost = paid.Outcome.VitalCost;
+                    var paidPolicies = paid.Policies;
+                    if (paidPolicies.Length > 0)
+                        state.Characters[state.Characters.IndexOf(caster)] = caster with { Sheet = paid.Outcome.Sheet };
                     a = a with
                     {
                         Instances = [.. a.Instances ?? [], new(id, definition.Id, definition.Version, caster.Id, change.BondId,
