@@ -11,7 +11,7 @@ public enum HealthParcelKind { Conventional, Solar, Cursed, Other, VitalCost }
 [Flags] public enum HealingRestriction { None = 0, NoRegeneration = 1, NoCure = 2, MasterDecision = 4 }
 public enum HealingMethod { Cure, Regeneration }
 public enum HealthAction { Initialize, Damage, Heal, RegisterPriorWound, ReconcileLedger, MarkDead, RecordInjury }
-public enum TimedEffectKind { Maintenance, ModifierExpiry, Decision, PropertyExpiry }
+public enum TimedEffectKind { Maintenance, ModifierExpiry, Decision, PropertyExpiry, ManifestationExpiry }
 public enum RestStatus { Active, Paused, Completed, Cancelled }
 public enum ResourceAction
 {
@@ -45,7 +45,7 @@ public sealed record HealthCommand(HealthAction Action, decimal Amount = 0, Heal
     decimal? UnattributedDeficit = null, InjuryRecord? Injury = null, bool Critical = false);
 public sealed record TimedResourceEffect(string Id, Guid CharacterId, TimedEffectKind Kind, decimal ExpiresAt,
     decimal? NextMaintenanceAt = null, decimal IntervalSeconds = 10, string? PolicyId = null, string? ModifierId = null,
-    bool Dangerous = false, string Source = "", EnergyPolicy? PinnedPolicy = null, string? PropertyId = null);
+    bool Dangerous = false, string Source = "", EnergyPolicy? PinnedPolicy = null, string? PropertyId = null, string? ManifestationInstanceId = null);
 public sealed record ActivityInterval(decimal StartOffset, decimal EndOffset, ActivityKind Activity, ActivityKind? WatchAs = null);
 public sealed record RestParticipantPlan(Guid CharacterId, ActivityInterval[] Activities, decimal RecoveryMultiplier = 1,
     RestEligibility Eligibility = RestEligibility.Undecided, bool Interrupted = false, string Conditions = "",

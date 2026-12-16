@@ -82,7 +82,7 @@ public static class ResourceTime
             case ResourceAction.AdvanceTime:
                 if (timeline.ActiveRestId is not null) return Result<CampaignState>.Fail("rest_in_progress");
                 if (change.Seconds <= 0) return Result<CampaignState>.Fail("invalid_game_time");
-                return Advance(state, checked(timeline.Seconds + change.Seconds));
+                return Advance(state, checked(timeline.Seconds + change.Seconds), commandId);
             case ResourceAction.Rest:
                 if (timeline.ActiveRestId is not null || timeline.Decision is not null) return Result<CampaignState>.Fail("time_decision_pending");
                 if (change.Rest is null) return Result<CampaignState>.Fail("invalid_rest_plan");
@@ -97,12 +97,12 @@ public static class ResourceTime
                 }
                 var rest = new RestRecord(commandId, timeline.Seconds, checked(timeline.Seconds + change.Rest.DurationSeconds), RestStatus.Active, change.Rest.Participants, results.ToArray());
                 state = ReplaceRest(state, rest); state = state with { Timeline = state.Timeline! with { ActiveRestId = commandId } };
-                return Advance(state, rest.TargetEnd);
+                return Advance(state, rest.TargetEnd, commandId);
             case ResourceAction.ContinueRest:
                 var active = Active(state);
                 if (active is null || change.RestId != active.Id) return Result<CampaignState>.Fail("rest_not_active");
                 if (timeline.Decision is not null) return Result<CampaignState>.Fail("time_decision_pending");
-                return Advance(ReplaceRest(state, active with { Status = RestStatus.Active }), active.TargetEnd);
+                return Advance(ReplaceRest(state, active with { Status = RestStatus.Active }), active.TargetEnd, commandId);
             case ResourceAction.CancelRest:
                 var cancelled = Active(state);
                 if (cancelled is null || cancelled.Id != change.RestId) return Result<CampaignState>.Fail("rest_not_active");
@@ -115,9 +115,13 @@ public static class ResourceTime
                 if (effect is null) return Result<CampaignState>.Fail("invalid_timed_effect");
                 if (change.Approve)
                 {
-                    var processed = ProcessEffect(state, effect, true); if (!processed.IsSuccess) return processed; state = processed.Value!;
+                    var processed = ProcessEffect(state, effect, true, commandId); if (!processed.IsSuccess) return processed; state = processed.Value!;
                 }
-                else state = RemoveEffect(state, effect.Id);
+                else
+                {
+                    if (effect.ManifestationInstanceId is not null) return Result<CampaignState>.Fail("manifestation_end_required");
+                    state = RemoveEffect(state, effect.Id);
+                }
                 return Result<CampaignState>.Success(state with { Timeline = state.Timeline! with { Decision = null } });
             case ResourceAction.ApproveRestUses:
                 var completed = (timeline.Rests ?? []).FirstOrDefault(r => r.Id == change.RestId && r.Status == RestStatus.Completed);
@@ -145,9 +149,16 @@ public static class ResourceTime
         return UsesAt(state, r with { AfterEnergy = sheet.CurrentEnergy ?? 0, AfterHp = sheet.CurrentHp });
     }).ToArray();
     private static CampaignState RemoveEffect(CampaignState state, string id) => state with { Timeline = state.Timeline! with { Effects = (state.Timeline.Effects ?? []).Where(e => e.Id != id).ToArray() } };
-    private static Result<CampaignState> ProcessEffect(CampaignState state, TimedResourceEffect effect, bool authorized)
+    private static Result<CampaignState> ProcessEffect(CampaignState state, TimedResourceEffect effect, bool authorized, Guid commandId)
     {
         var now = state.Timeline!.Seconds;
+        if (effect.ManifestationInstanceId is not null || effect.Kind == TimedEffectKind.ManifestationExpiry)
+        {
+            if (!ManifestationScheduleRules.Matches(state, effect)) return Result<CampaignState>.Fail("invalid_manifestation_schedule");
+            if (now >= effect.ExpiresAt)
+                return AssetEngine.Apply(state, commandId, new(AssetAction.EndManifestation, Id: effect.ManifestationInstanceId,
+                    Reason: "Expiração da agenda fixada"));
+        }
         if (effect.Kind == TimedEffectKind.PropertyExpiry)
         {
             var before = state.Characters.FirstOrDefault(c => c.Id == effect.CharacterId)?.Sheet;
@@ -178,7 +189,7 @@ public static class ResourceTime
         state = state with { Timeline = state.Timeline with { Effects = (state.Timeline.Effects ?? []).Select(e => e.Id == effect.Id ? e with { NextMaintenanceAt = checked(now + e.IntervalSeconds) } : e).ToArray() } };
         return Result<CampaignState>.Success(state);
     }
-    public static Result<CampaignState> Advance(CampaignState state, decimal end)
+    public static Result<CampaignState> Advance(CampaignState state, decimal end, Guid commandId)
     {
         state = state with { Characters = state.Characters.ToList() };
         if (state.Timeline!.Decision is not null) return Result<CampaignState>.Fail("time_decision_pending");
@@ -230,7 +241,7 @@ public static class ResourceTime
             var frontier = state with { Characters = state.Characters.ToList() };
             foreach (var effect in due)
             {
-                var changed = ProcessEffect(frontier, effect, false);
+                var changed = ProcessEffect(frontier, effect, false, commandId);
                 if (!changed.IsSuccess) return Pause(state, effect, changed.Error!);
                 frontier = changed.Value!;
             }

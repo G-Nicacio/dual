@@ -105,7 +105,7 @@ public static class ResourceEngine
                     sheet = sheet with { Resources = sheet.Resources with { Overload = 0, PaidThisRound = false, ManifestationOverloads = change.Overloads } }; break;
                 case ResourceAction.RegisterTimedEffect:
                     if (change.Effect is not { } effect || effect.CharacterId != character.Id || string.IsNullOrWhiteSpace(effect.Id) || string.IsNullOrWhiteSpace(effect.Source)
-                        || !Enum.IsDefined(effect.Kind) || effect.Kind == TimedEffectKind.PropertyExpiry || effect.PropertyId is not null || effect.ExpiresAt < time || effect.NextMaintenanceAt < time || effect.IntervalSeconds <= 0
+                        || !Enum.IsDefined(effect.Kind) || effect.Kind is TimedEffectKind.PropertyExpiry or TimedEffectKind.ManifestationExpiry || effect.ManifestationInstanceId is not null || effect.PropertyId is not null || effect.ExpiresAt < time || effect.NextMaintenanceAt < time || effect.IntervalSeconds <= 0
                         || (state.Timeline.Effects ?? []).Any(e => e.Id == effect.Id)) return Result<CampaignState>.Fail("invalid_timed_effect");
                     if (effect.Kind == TimedEffectKind.Maintenance && (effect.NextMaintenanceAt is null || !(sheet.Resources!.Policies ?? []).Any(p => p.Id == effect.PolicyId && p.Maintenance))) return Result<CampaignState>.Fail("invalid_timed_effect");
                     if (effect.Kind == TimedEffectKind.ModifierExpiry && !sheet.Modifiers.Any(m => m.Id == effect.ModifierId && m.Layer == ModifierLayer.Temporary && m.Active)) return Result<CampaignState>.Fail("invalid_timed_effect");
@@ -113,7 +113,7 @@ public static class ResourceEngine
                     var pinned = effect.Kind == TimedEffectKind.Maintenance ? (sheet.Resources!.Policies ?? []).Single(p => p.Id == effect.PolicyId) : null;
                     state = state with { Timeline = state.Timeline with { Effects = [.. state.Timeline.Effects ?? [], effect with { PinnedPolicy = pinned }] } }; break;
                 case ResourceAction.CancelTimedEffect:
-                    if (!(state.Timeline.Effects ?? []).Any(e => e.Id == change.EffectId && e.CharacterId == character.Id)) return Result<CampaignState>.Fail("invalid_timed_effect");
+                    if (!(state.Timeline.Effects ?? []).Any(e => e.Id == change.EffectId && e.CharacterId == character.Id && e.ManifestationInstanceId is null)) return Result<CampaignState>.Fail("invalid_timed_effect");
                     state = state with
                     {
                         Timeline = state.Timeline with

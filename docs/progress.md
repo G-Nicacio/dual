@@ -1,5 +1,9 @@
 # Progresso
 
+## L01.3b — Agenda vinculada em segundos (aguardando testes)
+
+16/12/2026. Diretor informou sucesso dos comandos L01.2 serial e L01.3a, sem saída detalhada. [Agenda explícita](l01-agenda-segundos.md): candidato interno com plano conservado e vínculo no relógio existente, expiração e manutenção de fixture, encerramento limpa agenda; recusa registro/cancelamento avulso. 15 casos C# preparados, execução Windows pendente. Sem endpoint, regra autoral nova, adaptador racial, L02, push ou deploy.
+
 ## L01.3a — Preparação do ciclo (entrega condicionada ao aceite serial L01.2)
 
 16/12/2026. Benchmark experimental com quatro workers reprovado (34/38, exit1, 188,97s; 429 e sockets10055). Diretor dispensou mais workers; configuração serial permanece. [Contrato de preparação do ciclo](l01-ciclo-planejamento.md): plano interno vinculado ao candidato de ativação e revisão, políticas de manutenção separadas e referência de duração, sem cobrança, agenda, mudança de fluxo ou regra autoral. Testes C# preparados, execução Windows pendente. Confirmar L01.2 serial antes de aplicar; sem L02, push ou deploy.

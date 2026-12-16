@@ -79,10 +79,13 @@ public sealed record CatalogScope(string Id, decimal Start, decimal? End, Defini
 public sealed record ManifestationActivationTrace(Guid CampaignId, long BaseRevision, Guid CommandId, string ScopeId,
     string RuleVersion, ManifestationOrigin Origin, string? ValidatedBondId, string DefinitionFingerprint,
     EnergyPolicy[] PaymentPolicies, int FingerprintVersion = 1);
+// Agenda explícita de um adaptador autorizado; não inferida de texto livre.
+public sealed record ManifestationSchedule(string EffectId, decimal ExpiresAt, decimal? FirstMaintenanceAt,
+    decimal? IntervalSeconds, EnergyPolicy? MaintenancePolicy);
 public sealed record ManifestationInstance(string Id, string DefinitionId, string DefinitionVersion, Guid CasterId,
     string? BondId, Guid[] Targets, string Space, string Parameters, decimal OwnCostPaid, decimal AmbientCostPaid,
     decimal VitalCostPaid, decimal Start, decimal? End, InstanceStatus Status, string[] Dependencies, StructuredEffect[] Effects,
-    string DefinitionSource, string Arbitration, int[]? AppliedEffectOrders = null, string ResolutionOutcome = "manual", ManifestationActivationTrace? ActivationTrace = null);
+    string DefinitionSource, string Arbitration, int[]? AppliedEffectOrders = null, string ResolutionOutcome = "manual", ManifestationActivationTrace? ActivationTrace = null, ManifestationSchedule? Schedule = null);
 public sealed record ConqueredProperty(string Id, string SoulId, string PropertyId, string AuthorizedException, decimal At);
 public sealed record OwnershipTransfer(string TechniqueId, string? PreviousSoulId, string NewSoulId);
 public sealed record AssetHistory(Guid CommandId, string Action, string EntityId, decimal At, string Reason, OwnershipTransfer? Transfer = null);

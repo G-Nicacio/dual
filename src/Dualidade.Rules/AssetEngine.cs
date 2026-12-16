@@ -72,7 +72,7 @@ public static class AssetEngine
                     && (!(definition.Access.RequiresRelease || definition.Category == ManifestationCategory.Release) || bond.Release));
             return lost && !definition.Duration.SurvivesAccessLoss ? i with { End = state.Timeline?.Seconds ?? 0, Status = InstanceStatus.Ended } : i;
         }).ToArray();
-        return state with { Assets = a with { Instances = instances } };
+        return ManifestationScheduleRules.RemoveEndedSchedules(state with { Assets = a with { Instances = instances } });
     }
     public static Result<CampaignState> Apply(CampaignState original, Guid commandId, AssetChange change)
     {
