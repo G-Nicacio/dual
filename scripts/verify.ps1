@@ -15,6 +15,7 @@ try {
     Check 'build .NET' { & $dotnet build Dualidade.sln --no-restore }
     Check 'lint C#' { & $dotnet format Dualidade.sln --verify-no-changes --no-restore }
     Check 'testes .NET' { & $dotnet test Dualidade.sln --no-build --no-restore }
+    Check 'testes inventário documental' { node --test scripts/catalog-inventory.test.mjs }
     if ($EndToEnd) {
         if (!$env:ConnectionStrings__Dualidade -or !$env:Development__SeedPassword) { throw 'E2E exige ConnectionStrings__Dualidade fictícia e Development__SeedPassword.' }
         $env:ASPNETCORE_ENVIRONMENT = 'Development'

@@ -1,5 +1,13 @@
 # Progresso
 
+## L00 — Checkpoint de fechamento (aguardando conferência final e GO L01)
+
+16/12/2026. Diretor informou sucesso da verificação L00.3, incluindo 38 Chromium aprovados. Revisão Leo e 10 testes Node repetidos sem falhas. Contagens finais .NET/Node e exit do aceite integrado ainda a conferir no log local. [Auditoria, esclarecimento autoral provisório e paralelismo](l00-checkpoint.md). Nenhuma regra alterada, conteúdo habilitado ou mudança na política de execução dos testes. L01 aguarda aceite técnico final e autorização nominal; sem push/deploy.
+
+## L00.3 — Integração e regressões (aguardando aceite)
+
+16/12/2026. Diretor informou L00.2b.2 sem problemas, logs detalhados ainda não recebidos. Inspeção recusa divergência entre manifestação armazenada e herança resolvida, sem alterar o snapshot. Dois casos C# novos (um PostgreSQL) e inclusão da suíte Node no verificador padrão. [Rastreabilidade, limites e critérios](l00-integracao.md). D01/P01 preservados; sem importação em massa, habilitação, L01, push ou deploy. Execução C# e aceite integrado pendentes no Windows.
+
 ## L00.2b.2 — Evidências e vínculos reservados (aguardando testes)
 
 16/12/2026. L00.2b.1: diretor confirmou formatação exit 0, 40 testes focados sem falhas/pulos, ESLint e build frontend aprovados. L00.2b.2 adiciona diagnóstico interno de evidências estáticas por revisão e vínculos explícitos entre requisito de aprendizado e definição de manifestação, sem inferir aprendizado ou conceder acesso. P01 e D01 preservados. [Escopo e limites](l00-evidencias.md). Política LF para novos checkouts dos tipos de texto, sem renormalização em massa. Testes C# novos preparados, ainda não executados. Sem L01, catálogo em massa, push ou deploy.

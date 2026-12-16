@@ -63,7 +63,8 @@ public static class CatalogGateRules
         if (!validAssets.IsSuccess) return Result<CatalogGateAssessment[]>.Fail(validAssets.Error!);
         // A importação pode normalizar valores; o inventário não deve considerar essa normalização aplicada ao snapshot.
         if ((catalog.Items ?? []).Any(i => !AssetCatalogRules.ValidItem(i))
-            || (catalog.Manifestations ?? []).Any(m => !AssetCatalogRules.ValidManifestation(m)))
+            || (catalog.Manifestations ?? []).Any(m => !AssetCatalogRules.ValidManifestation(m))
+            || JsonSerializer.Serialize(catalog.Manifestations ?? []) != JsonSerializer.Serialize(validAssets.Value!.Manifestations ?? []))
             return Result<CatalogGateAssessment[]>.Fail("invalid_asset_catalog");
         CatalogDefinitionKey KeyFor<T>(CatalogDefinitionKind kind, string id, string? version, T definition) =>
             new(kind, id, version, state.Id, Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(definition))));
