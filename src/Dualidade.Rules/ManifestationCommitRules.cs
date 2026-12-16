@@ -2,8 +2,6 @@ using Dualidade.Domain;
 
 namespace Dualidade.Rules;
 
-public sealed record ImmediateEffectTarget(int Order, Guid CharacterId);
-
 // Composição interna de consequências manuais já resolvidas. Não é um comando HTTP,
 // autorização de acesso, ataque automático ou substituto da transação da campanha.
 public static class ManifestationCommitRules
@@ -36,6 +34,12 @@ public static class ManifestationCommitRules
             if (!applied.IsSuccess) return applied;
             candidate = applied.Value!;
         }
-        return Result<CampaignState>.Success(candidate);
+        // A transação grava o snapshot e o recibo, não o payload do comando. Conservar
+        // os alvos efetivamente resolvidos no próprio registro reservado da instância.
+        var assets = candidate.Assets!;
+        return Result<CampaignState>.Success(candidate with
+        {
+            Assets = assets with { Instances = assets.Instances!.Select(i => i.Id == id ? i with { ImmediateTargets = targets.ToArray() } : i).ToArray() }
+        });
     }
 }

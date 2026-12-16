@@ -59,7 +59,7 @@ public sealed class ManifestationTransactionTests
     private static EnergyPolicy Policy(string id, decimal cost, bool maintenance = false) => new(id, id, "test-1",
         EnergyCategory.Conventional, cost, SurchargeApplies: false, Maintenance: maintenance, Source: "RESERVED_L01_FIXTURE", ManifestationId: "fixture");
 
-    private static async Task<Fixture> Create(NpgsqlDataSource db)
+    private static async Task<Fixture> Create(NpgsqlDataSource db, StructuredEffect[]? effects = null)
     {
         await new PostgresStore(db).Migrate();
         var accounts = new AccountStore(db, new PasswordHasher<UserIdentity>(), TimeProvider.System);
@@ -81,7 +81,7 @@ public sealed class ManifestationTransactionTests
             Configuration: new(ControlLevel: 4, Policies: [Policy("activate", 20), Policy("upkeep", 10, true)]), Reason: "Fixture"));
         var definition = new ManifestationDefinition("fixture", "test-1", "Fixture", "Fixture", "Fixture", ManifestationCategory.Special,
             new(EntityKind.Character), new([], Eligible: true, Known: true), new(ActivationKind.Active), new(), new(Seconds: 20, Unit: "seconds"),
-            [], "RESERVED_L01_FIXTURE", true, EnergyPolicyIds: ["activate"], MaintenancePolicyIds: ["upkeep"]);
+            effects ?? [], "RESERVED_L01_FIXTURE", true, EnergyPolicyIds: ["activate"], MaintenancePolicyIds: ["upkeep"]);
         await f.Execute(CampaignAction.Assets, asset: new(AssetAction.ImportCatalog, Catalog: new(Manifestations: [definition]), Reason: "Fixture"));
         await f.Execute(CampaignAction.Assets, asset: new(AssetAction.StartScope, Id: "scope", Reason: "Fixture"));
         return f;
@@ -215,5 +215,107 @@ public sealed class ManifestationTransactionTests
         Assert.Null(player.Timeline!.Private);
         Assert.Null(player.Assets!.Private);
         Assert.DoesNotContain("RESERVED_L01_FIXTURE", JsonSerializer.Serialize(player));
+    }
+
+    [Fact]
+    public void OptionalImmediateTargetsDoNotChangeLegacyCommandFingerprintShape()
+    {
+        var legacy = new AssetChange(AssetAction.RecordManifestation, Id: "legacy", Reason: "Fixture");
+        var json = JsonSerializer.Serialize(legacy);
+        Assert.DoesNotContain("ImmediateTargets", json);
+        Assert.Equal(json, JsonSerializer.Serialize(JsonSerializer.Deserialize<AssetChange>(json)));
+        Assert.Equal(json, JsonSerializer.Serialize(legacy with { ImmediateTargets = null }));
+        Assert.NotEqual(json, JsonSerializer.Serialize(legacy with { ImmediateTargets = [] }));
+    }
+
+    [PostgresFact]
+    public async Task ExplicitImmediateResolutionCommitsPaymentAndEffectsOnceAcrossCharacters()
+    {
+        await using var db = NpgsqlDataSource.Create(Environment.GetEnvironmentVariable("DUALIDADE_TEST_DB")!);
+        var f = await Create(db, [new(0, EffectOperation.Damage, "always", "Fixture", 3), new(1, EffectOperation.Energy, "always", "Fixture", -5)]);
+        var target = (await f.Execute(CampaignAction.CreateCharacter)).CreatedId!.Value;
+        await f.Execute(CampaignAction.AssignCharacter, target, f.Player.Id);
+        await f.Execute(CampaignAction.ChangeSheet, target, sheet: new(SheetAction.Initialize));
+        await f.Execute(CampaignAction.ChangeSheet, target, sheet: new(SheetAction.Configure, Secrets: new(EnergyStock: 10000), Reason: "Fixture"));
+        await f.Execute(CampaignAction.ChangeSheet, target, sheet: new(SheetAction.SetResourceSnapshot, CurrentHp: 23, CurrentEnergy: 100, Reason: "Fixture"));
+        await f.Execute(CampaignAction.Resources, target, resource: new(ResourceAction.Initialize,
+            Configuration: new(ControlLevel: 4), Reason: "Fixture"));
+        var initial = await f.Read();
+        var before = Snapshot(initial);
+        var change = f.Activation("composed") with
+        {
+            Action = AssetAction.ResolveManifestationImmediate,
+            Targets = [target],
+            ImmediateTargets = [new(0, target), new(1, target)]
+        };
+        var input = new CampaignCommand(Guid.NewGuid(), initial.Revision, CampaignAction.Assets, TargetId: f.Caster, AssetChange: change);
+        var preview = await f.Service.PreviewAssets(f.Campaign, f.Master, input);
+        Assert.True(preview.IsSuccess, preview.Error);
+        Assert.Equal(80m, preview.Value!.Characters.Single(c => c.Id == f.Caster).Sheet!.CurrentEnergy);
+        Assert.Equal(20m, preview.Value!.Characters.Single(c => c.Id == target).Sheet!.CurrentHp);
+        Assert.Equal(95m, preview.Value!.Characters.Single(c => c.Id == target).Sheet!.CurrentEnergy);
+        Assert.Equal(before, Snapshot(await f.Read()));
+        Assert.Equal("forbidden", (await f.Service.PreviewAssets(f.Campaign, f.Player, input)).Error);
+        Assert.Equal("forbidden", (await f.Service.Execute(f.Campaign, f.Player, input)).Error);
+        var wrongCaster = input with { TargetId = target };
+        Assert.Equal("invalid_asset_command", (await f.Service.PreviewAssets(f.Campaign, f.Master, wrongCaster)).Error);
+        Assert.Equal("invalid_asset_command", (await f.Service.Execute(f.Campaign, f.Master, wrongCaster)).Error);
+        var forged = input with { AssetChange = change with { Amount = 999 } };
+        Assert.Equal("invalid_manifestation_commit", (await f.Service.PreviewAssets(f.Campaign, f.Master, forged)).Error);
+        Assert.Equal("invalid_manifestation_commit", (await f.Service.Execute(f.Campaign, f.Master, forged)).Error);
+        await RejectOutbox(f, input, before);
+        var competing = input with { CommandId = Guid.NewGuid(), AssetChange = change with { Id = "competitor" } };
+        var race = await Task.WhenAll(f.Service.Execute(f.Campaign, f.Master, input), f.Service.Execute(f.Campaign, f.Master, competing));
+        Assert.Single(race, r => r.IsSuccess);
+        Assert.Single(race, r => r.Error == "stale_revision");
+        var winner = race[0].IsSuccess ? input : competing;
+        var loser = race[0].IsSuccess ? competing : input;
+        var replays = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => f.Service.Execute(f.Campaign, f.Master, winner)));
+        Assert.All(replays, r => Assert.True(r.IsSuccess, r.Error));
+        var after = await f.Read();
+        Assert.Equal(initial.Revision + 1, after.Revision);
+        Assert.Equal(80m, after.Characters.Single(c => c.Id == f.Caster).Sheet!.CurrentEnergy);
+        Assert.Equal(20m, after.Characters.Single(c => c.Id == target).Sheet!.CurrentHp);
+        Assert.Equal(95m, after.Characters.Single(c => c.Id == target).Sheet!.CurrentEnergy);
+        foreach (var old in initial.Characters)
+            Assert.Equal(old.Revision + 1, after.Characters.Single(c => c.Id == old.Id).Revision);
+        var instance = Instance(after);
+        Assert.Equal(winner.CommandId, instance.ActivationTrace!.CommandId);
+        Assert.Equal(new[] { 0, 1 }, instance.AppliedEffectOrders);
+        Assert.Equal(change.ImmediateTargets, instance.ImmediateTargets);
+        Assert.Equal(3, after.Assets!.History!.Count(h => h.CommandId == winner.CommandId));
+        Assert.Equal("ResolveManifestationImmediate", after.Audit.Last().Detail);
+        await f.AssertRecords(winner.CommandId, 1);
+        await f.AssertRecords(loser.CommandId, 0);
+        Assert.Equal("idempotency_conflict", (await f.Service.Execute(f.Campaign, f.Master,
+            winner with { AssetChange = winner.AssetChange! with { ImmediateTargets = [new(0, f.Caster), new(1, target)] } })).Error);
+        Assert.Equal(Snapshot(after), Snapshot(await f.Read()));
+        var player = await f.Store.WithProjection(f.Campaign, f.Player.Id, v => Task.FromResult(v), default);
+        Assert.NotNull(player);
+        Assert.Null(player.Assets!.Private);
+        Assert.Empty(player.Assets.Instances);
+        Assert.DoesNotContain("RESERVED_L01_FIXTURE", JsonSerializer.Serialize(player));
+        Assert.DoesNotContain("ImmediateTargets", JsonSerializer.Serialize(player));
+    }
+
+    [PostgresFact]
+    public async Task LateEffectFailureRejectsPreviewAndConfirmationWithoutPaymentDamageOrReceipt()
+    {
+        await using var db = NpgsqlDataSource.Create(Environment.GetEnvironmentVariable("DUALIDADE_TEST_DB")!);
+        var f = await Create(db, [new(0, EffectOperation.Damage, "always", "Fixture", 3), new(1, EffectOperation.Energy, "always", "Fixture", -81)]);
+        var initial = await f.Read();
+        var before = Snapshot(initial);
+        var change = f.Activation("late-failure") with
+        {
+            Action = AssetAction.ResolveManifestationImmediate,
+            ImmediateTargets = [new(0, f.Caster), new(1, f.Caster)]
+        };
+        var input = new CampaignCommand(Guid.NewGuid(), initial.Revision, CampaignAction.Assets, TargetId: f.Caster, AssetChange: change);
+        Assert.Equal("insufficient_energy", (await f.Service.PreviewAssets(f.Campaign, f.Master, input)).Error);
+        Assert.Equal("insufficient_energy", (await f.Service.Execute(f.Campaign, f.Master, input)).Error);
+        Assert.Equal("invalid_asset_command", (await f.Service.Execute(f.Campaign, f.Master,
+            input with { AssetChange = change with { Action = AssetAction.RecordManifestation } })).Error);
+        Assert.Equal(before, Snapshot(await f.Read()));
+        await f.AssertRecords(input.CommandId, 0);
     }
 }

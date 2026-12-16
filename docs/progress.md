@@ -1,5 +1,9 @@
 # Progresso
 
+## L01.4b — Resolução imediata composta (aguardando testes)
+
+16/12/2026. Diretor informou sucesso de L01.4a. [Contrato e regressões](l01-transacao-composta.md): comando explícito de arbitragem GM no fluxo Assets existente; pagamento e efeitos fixos num candidato e transação, alvos reservados, compatibilidade de recibo legado por omissão de campo nulo. Três casos C# preparados, execução Windows pendente. Sem ativação automática, adaptador racial, L02, push ou deploy.
+
 ## L01.4a — Regressões de transação e concorrência (aguardando testes)
 
 16/12/2026. Diretor informou sucesso de L01.3b. [Contrato e testes](l01-transacoes.md): dois casos PostgreSQL para ativação manual e relógio com agenda sintética persistida; prévia pura, falha no outbox, revisão, replay, cobrança única e projeção filtrada. Fixture de agenda não é comando de produção. Sem nova capacidade, sem mudanças de motor ou API; execução Windows pendente. Sem L02, push ou deploy.

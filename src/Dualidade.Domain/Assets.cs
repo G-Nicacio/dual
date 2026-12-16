@@ -15,7 +15,7 @@ public enum AssetAction
 {
     ImportCatalog, SaveSoul, SaveTechnique, AssignTechnique, SaveRelic, BindRelic, EndBond, SetConsent,
     Retake, CreateItem, MoveItem, WearItem, RepairItem, ConsumeItem, SaveEntity, RegisterProperty, ChangeProperty,
-    RestoreProperty, StartScope, EndScope, RecordManifestation, EndManifestation, RecordConquest, SetRelease, ApplyManifestationEffect, SeparateEquipment
+    RestoreProperty, StartScope, EndScope, RecordManifestation, EndManifestation, RecordConquest, SetRelease, ApplyManifestationEffect, SeparateEquipment, ResolveManifestationImmediate
 }
 public enum PropertyAction { Erase, Write, EraseAndWrite }
 public sealed record DiceTerm(int Count, int Sides);
@@ -85,7 +85,8 @@ public sealed record ManifestationSchedule(string EffectId, decimal ExpiresAt, d
 public sealed record ManifestationInstance(string Id, string DefinitionId, string DefinitionVersion, Guid CasterId,
     string? BondId, Guid[] Targets, string Space, string Parameters, decimal OwnCostPaid, decimal AmbientCostPaid,
     decimal VitalCostPaid, decimal Start, decimal? End, InstanceStatus Status, string[] Dependencies, StructuredEffect[] Effects,
-    string DefinitionSource, string Arbitration, int[]? AppliedEffectOrders = null, string ResolutionOutcome = "manual", ManifestationActivationTrace? ActivationTrace = null, ManifestationSchedule? Schedule = null);
+    string DefinitionSource, string Arbitration, int[]? AppliedEffectOrders = null, string ResolutionOutcome = "manual", ManifestationActivationTrace? ActivationTrace = null, ManifestationSchedule? Schedule = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ImmediateEffectTarget[]? ImmediateTargets = null);
 public sealed record ConqueredProperty(string Id, string SoulId, string PropertyId, string AuthorizedException, decimal At);
 public sealed record OwnershipTransfer(string TechniqueId, string? PreviousSoulId, string NewSoulId);
 public sealed record AssetHistory(Guid CommandId, string Action, string EntityId, decimal At, string Reason, OwnershipTransfer? Transfer = null);
@@ -94,6 +95,7 @@ public sealed record AssetState(AssetCatalog? Catalog = null, SoulRecord[]? Soul
     TechniqueOwnership[]? Ownership = null, Relic[]? Relics = null, RelicBond[]? Bonds = null, ItemInstance[]? Items = null,
     GenericEntity[]? Entities = null, EntityProperty[]? Properties = null, ManifestationInstance[]? Instances = null,
     CatalogScope[]? Scopes = null, ConqueredProperty[]? Conquests = null, AssetHistory[]? History = null);
+public sealed record ImmediateEffectTarget(int Order, Guid CharacterId);
 public sealed record AssetChange(AssetAction Action, string? Id = null, string? Reason = null, AssetCatalog? Catalog = null,
     SoulRecord? Soul = null, Technique? Technique = null, string? SoulId = null, string? TechniqueId = null, Relic? Relic = null,
     string? RelicId = null, Guid? CharacterId = null, string? Form = null, string[]? ManifestationIds = null, bool Consent = false,
@@ -102,7 +104,8 @@ public sealed record AssetChange(AssetAction Action, string? Id = null, string? 
     GenericEntity? Entity = null, EntityProperty? Property = null, PropertyAction PropertyAction = PropertyAction.Erase,
     PropertyValue? Value = null, decimal? ExpiresAt = null, string? DefinitionId = null, string? DefinitionVersion = null,
     string? BondId = null, Guid[]? Targets = null, string? Space = null, string? Parameters = null, string? ScopeId = null,
-    int? EffectOrder = null, string[]? HealingParcelIds = null, bool ManualAcknowledgement = false, string? ResolutionOutcome = null);
+    int? EffectOrder = null, string[]? HealingParcelIds = null, bool ManualAcknowledgement = false, string? ResolutionOutcome = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ImmediateEffectTarget[]? ImmediateTargets = null);
 public sealed record ItemView(string Id, string Name, string ModelId, string ModelVersion, Guid OwnerCharacterId, string Position,
     string? Slot, string IntegrityBand, int Quantity, int Ammunition, decimal? WeightKg, decimal? ExactIntegrity = null, int? AccuracyBonus = null,
     bool Destroyed = false, bool NeedsSeparation = false, decimal? BaseIntegrity = null);

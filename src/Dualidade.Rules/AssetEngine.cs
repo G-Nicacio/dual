@@ -77,6 +77,22 @@ public static class AssetEngine
     public static Result<CampaignState> Apply(CampaignState original, Guid commandId, AssetChange change)
     {
         if (!Enum.IsDefined(change.Action) || !AssetCatalogRules.Text(change.Reason)) return Result<CampaignState>.Fail("reason_required");
+        // A composição é uma arbitragem explícita do mestre, autorizada no serviço de campanha.
+        // Não inferir execução automática de uma definição nem aceitar parâmetros de outros comandos.
+        if (change.Action == AssetAction.ResolveManifestationImmediate)
+        {
+            var targets = change.ImmediateTargets;
+            if (targets is not { Length: > 0 and <= 100 })
+                return Result<CampaignState>.Fail("invalid_manifestation_commit");
+            var activation = new AssetChange(AssetAction.RecordManifestation, Id: change.Id, Reason: change.Reason,
+                CharacterId: change.CharacterId, DefinitionId: change.DefinitionId, DefinitionVersion: change.DefinitionVersion,
+                BondId: change.BondId, Targets: change.Targets, Space: change.Space, Parameters: change.Parameters,
+                ScopeId: change.ScopeId, ResolutionOutcome: change.ResolutionOutcome);
+            if (change != (activation with { Action = change.Action, ImmediateTargets = change.ImmediateTargets }))
+                return Result<CampaignState>.Fail("invalid_manifestation_commit");
+            return ManifestationCommitRules.ResolveImmediate(original, original.Revision, commandId, activation, targets);
+        }
+        if (change.ImmediateTargets is not null) return Result<CampaignState>.Fail("invalid_asset_command");
         var state = original with { Characters = original.Characters.ToList(), Assets = original.Assets ?? new() };
         var a = state.Assets!; var now = state.Timeline?.Seconds ?? 0; var id = change.Id ?? commandId.ToString("N");
         try
