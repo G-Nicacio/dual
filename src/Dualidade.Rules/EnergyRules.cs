@@ -84,6 +84,8 @@ public static class EnergyRules
     {
         if (original.Resources is null || original.CurrentEnergy is null || policies.Length == 0 || policies.Length > 100) return Result<EnergyUseOutcome>.Fail("resources_not_initialized");
         if (policies.Any(p => p is null || !ValidatePolicy(p).IsSuccess)) return Result<EnergyUseOutcome>.Fail("invalid_energy_policy");
+        if (original.Resources.Health?.Frozen == true && policies.Any(p => p.Category == EnergyCategory.Strahl))
+            return Result<EnergyUseOutcome>.Fail("strahl_blocked_while_frozen");
         if (policies.Any(p => !IdentityMatches(original.Resources, p)) || policies.GroupBy(p => p.Id).Any(g => g.Select(Manifestation).Distinct().Count() > 1)) return Result<EnergyUseOutcome>.Fail("manifestation_identity_immutable");
         if (NeedsOverloadResolution(original.Resources) && policies.Any(p => p.SurchargeApplies && p.ReferenceCost > 0))
             return Result<EnergyUseOutcome>.Fail("manifestation_overload_resolution_required");
@@ -112,6 +114,8 @@ public static class EnergyRules
                 var debit = Math.Min(cost, sheet.CurrentEnergy!.Value);
                 var hpCost = deficit > 0 ? Numbers.Ceil(deficit / policy.ReferenceCost * SheetRules.HpMaximum(sheet)) : 0;
                 if (hpCost > 0 && (sheet.CurrentHp is null || sheet.Resources!.Health?.Life is not LifeState.Alive)) return Result<EnergyUseOutcome>.Fail("vital_payment_unavailable");
+                if (hpCost > 0 && hpCost == sheet.CurrentHp) return Result<EnergyUseOutcome>.Fail("vital_payment_boundary_pending");
+                var lethalSacrifice = hpCost > sheet.CurrentHp;
                 sheet = sheet with
                 {
                     CurrentEnergy = sheet.CurrentEnergy - debit,
@@ -128,6 +132,7 @@ public static class EnergyRules
                     var health = HealthRules.Damage(sheet, new(HealthAction.Damage, hpCost, HealthParcelKind.VitalCost, "Pagamento vital autorizado", HealingRestriction.None), $"vital-{time}-{Manifestation(policy)}-{vital}", time);
                     if (!health.IsSuccess) return Result<EnergyUseOutcome>.Fail(health.Error!);
                     sheet = health.Value!;
+                    if (lethalSacrifice) sheet = sheet with { Resources = sheet.Resources! with { Health = sheet.Resources.Health! with { Life = LifeState.Dead } } };
                 }
                 own += debit; vital += hpCost;
             }

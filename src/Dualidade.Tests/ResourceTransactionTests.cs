@@ -55,7 +55,7 @@ public sealed class ResourceTransactionTests
         finally { await using var remove = db.CreateCommand("ALTER TABLE campaign_outbox DROP CONSTRAINT fixture_resource_reject"); await remove.ExecuteNonQueryAsync(); }
         await using var audit = db.CreateCommand("SELECT rule_version,game_time_seconds FROM campaign_events WHERE campaign_id=$1 AND command_id=$2");
         audit.Parameters.AddWithValue(campaign); audit.Parameters.AddWithValue(rest.CommandId);
-        await using var reader = await audit.ExecuteReaderAsync(); Assert.True(await reader.ReadAsync()); Assert.Equal("resources-2", reader.GetString(0)); Assert.Equal(28800, reader.GetDecimal(1));
+        await using var reader = await audit.ExecuteReaderAsync(); Assert.True(await reader.ReadAsync()); Assert.Equal("resources-3-control", reader.GetString(0)); Assert.Equal(28800, reader.GetDecimal(1));
         Assert.False(await reader.ReadAsync());
     }
 }

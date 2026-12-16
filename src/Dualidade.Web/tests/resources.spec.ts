@@ -33,6 +33,27 @@ async function fixture(browser: Browser) {
   };
   return { gm, a, b, id, path, owned, secret, actor, view, command, resource, close: async () => { await Promise.all([gm.close(), a.close(), b.close()]); } };
 }
+
+test('R16: controle por categoria mantém prévia, custo, HUD e sigilo após reconexão', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}/character/${f.owned}`);
+    const panel = page.getByRole('region', { name: 'Energy e saúde', exact: true });
+    await panel.getByText('Configuração energética do mestre', { exact: true }).click();
+    await panel.getByLabel('Nível permanente de controle (0 especial; 1–4)').fill('3');
+    const configuration = panel.locator('form').filter({ has: page.getByRole('button', { name: 'Prévia da configuração energética' }) });
+    await configuration.getByLabel('Fonte / motivo', { exact: true }).fill('Categoria R16 sintética');
+    await panel.getByRole('button', { name: 'Prévia da configuração energética' }).click();
+    expect((await f.view()).characters.find(c => c.id === f.owned)!.sheet!.resources!.controlLevel).toBe(4);
+    await page.getByRole('button', { name: 'Confirmar recursos', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(panel).toContainText('Nível 3 · 95%'); await expect(panel).toContainText('custo 11');
+    await page.reload(); await expect(panel).toContainText('Nível 3 · 95%');
+    const player = (await f.view(f.a.request)).characters.find(c => c.id === f.owned)!.sheet!.resources!;
+    expect(player.controlLevel).toBe(3); expect(player.private).toBeNull(); expect(player.policies).toHaveLength(1);
+    expect(JSON.stringify(await f.view(f.a.request))).not.toMatch(/REST_HIDDEN_POLICY|REST_HIDDEN_SOURCE|REST_HIDDEN_RACE/);
+  } finally { await f.close(); }
+});
 test('E009/E010: descanso individual, prévia pura, replay, popup e revogação sem revelar participantes', async ({ browser }) => {
   const f = await fixture(browser);
   try {

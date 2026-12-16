@@ -27,6 +27,31 @@ async function fixture(browser: Browser) {
     close: async () => { await Promise.all([gm.close(), player.close(), other.close()]); } };
 }
 
+test('R16: marco do mestre com prévia, confirmação, reconexão e três visões', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    expect((await f.change({ action: 0 })).status()).toBe(200);
+    expect((await f.change({ action: 12, currentHp: 23, currentEnergy: 17, reason: 'Saldo parcial sintético' })).status()).toBe(200);
+    expect((await f.change({ action: 13, reason: 'Forjado' }, f.player.request)).status()).toBe(403);
+    expect((await post(f.other.request, `${f.path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: 0, action: 14, targetId: f.character, sheetChange: { action: 13, reason: 'Forjado' } })).status()).toBe(404);
+    const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}/character/${f.character}`);
+    const panel = page.getByRole('region', { name: 'Ficha mecânica', exact: true });
+    await panel.getByText('Progressão por marco', { exact: true }).click();
+    await panel.getByLabel('Motivo do marco').fill('Marco sintético R16');
+    await panel.getByRole('button', { name: 'Prévia de subir um nível' }).click();
+    await expect(page.getByRole('dialog')).toContainText('1 → 2'); expect((await f.sheet()).sheet!.level).toBe(1);
+    await page.getByRole('button', { name: 'Confirmar ficha', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect.poll(async () => (await f.sheet(f.player.request)).sheet!.level).toBe(2);
+    await page.reload(); await expect(panel).toContainText('Nível 2');
+    const next = (await f.sheet()).sheet!; expect(next.currentHp).toBe(23); expect(next.currentEnergy).toBe(17);
+    expect(next.private!.historicalExperience).toBe(0); expect(next).not.toHaveProperty('experience');
+    expect((await f.sheet(f.player.request)).sheet!.private).toBeNull(); expect((await f.other.request.get(f.path)).status()).toBe(404);
+    await f.command(4, { targetId: f.character, userId: f.actor.id });
+    expect((await f.change({ action: 13, reason: 'Revogado' }, f.player.request)).status()).toBe(403);
+  } finally { await f.close(); }
+});
+
 test('reconciliação: classe histórica e desenvolvimento permanecem ao perder e recuperar acesso', async ({ browser }) => {
   const f = await fixture(browser);
   try {
