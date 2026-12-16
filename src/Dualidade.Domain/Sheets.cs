@@ -32,11 +32,13 @@ public sealed record SheetState(SheetProfile Profile, SheetSecrets Secrets, int 
     AttributeAllocation[] Attributes, SkillAllocation[] Skills, MasteryProgress[] Masteries, TalentAcquisition[] Talents,
     AttributeModifier[] Modifiers, decimal? CurrentHp, decimal? CurrentEnergy, bool AllocationPending, bool AllocationLocked,
     string? PendingEncounterOverride = null, SheetHistoryEntry[]? History = null, ResourceState? Resources = null,
-    PhysicalPropertyOverlay[]? PropertyOverlays = null, ManagedTechniqueAccess? ManagedAccess = null);
+    PhysicalPropertyOverlay[]? PropertyOverlays = null, ManagedTechniqueAccess? ManagedAccess = null,
+    CharacterClass? HistoricalClass = null);
 public sealed record SheetHistoryEntry(Guid CommandId, string Action, int PreviousLevel, int NewLevel, long GrantedExperience, DateTimeOffset At);
 public sealed record SheetBudget(int Attributes, int Skills, int Masteries, int Talents);
 public sealed record SheetSpent(int Attributes, int Skills, int Masteries, int Talents);
-public sealed record SheetPrivateView(SheetSecrets Secrets, AttributeAllocation[] NaturalAllocations, AttributeModifier[] Modifiers);
+public sealed record SheetPrivateView(SheetSecrets Secrets, AttributeAllocation[] NaturalAllocations, AttributeModifier[] Modifiers,
+    CharacterClass? HistoricalClass = null, int? LevelCap = null, bool ClassResolutionRequired = false);
 public sealed record SheetView(SheetProfile Profile, int Level, long Experience, SheetBudget Budget, SheetSpent Spent,
     AttributeDerived[] Attributes, SkillAllocation[] Skills, MasteryProgress[] Masteries, TalentAcquisition[] Talents,
     decimal HpMaximum, decimal? CurrentHp, decimal? CurrentEnergy, bool AllocationPending, bool AllocationLocked,
@@ -45,4 +47,5 @@ public sealed record SheetChange(SheetAction Action, SheetProfile? Profile = nul
     AttributeAllocation[]? Attributes = null, SkillAllocation[]? Skills = null, AttributeModifier? Modifier = null,
     string? ModifierId = null, long LevelExperience = 0, long MasteryExperience = 0, string[]? RelevantMasteries = null,
     string? MasteryId = null, int Rank = 0, string? TalentId = null, string? Reason = null, bool Locked = false,
-    decimal? CurrentHp = null, decimal? CurrentEnergy = null, AttributeInvestment[]? Investments = null, SkillInvestment[]? SkillPoints = null);
+    decimal? CurrentHp = null, decimal? CurrentEnergy = null, AttributeInvestment[]? Investments = null, SkillInvestment[]? SkillPoints = null,
+    CharacterClass? HistoricalClass = null);

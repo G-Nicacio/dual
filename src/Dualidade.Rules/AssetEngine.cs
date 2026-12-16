@@ -5,7 +5,7 @@ namespace Dualidade.Rules;
 
 public static class AssetEngine
 {
-    public const string Version = "assets-2";
+    public const string Version = "assets-3";
     private static T[] Upsert<T>(T[]? items, T item, Func<T, string> id) => [.. (items ?? []).Where(i => id(i) != id(item)), item];
     public static string IntegrityBand(decimal? integrity, decimal maximum) => integrity is null ? "indisponível" : integrity <= 0 ? "destruído"
         : integrity / maximum >= .9m ? "intacto" : integrity / maximum > .6m ? "desgastado" : integrity / maximum > .3m ? "danificado"
@@ -17,6 +17,19 @@ public static class AssetEngine
         if ((assets.Souls ?? []).Any(s => s.Id == owner.SoulId && s.CharacterId == characterId)) return true;
         return (assets.Bonds ?? []).Any(b => b.BearerId == characterId && b.End is null
             && (assets.Relics ?? []).Any(r => r.Id == b.RelicId && r.OriginalSoulId == owner.SoulId && r.Integrity > 0));
+    }
+    private static bool NeedsRelease(ManifestationDefinition definition) => definition.Access.RequiresRelease || definition.Category == ManifestationCategory.Release;
+    // Aprendizado vale apenas neste vínculo. Revisões comuns conservam identidade, não concedem acesso novo.
+    private static bool Learned(AssetState assets, RelicBond bond, ManifestationDefinition definition)
+    {
+        if (NeedsRelease(definition) || definition.Origin.RelicId != bond.RelicId) return false;
+        bool Matches(ManifestationDefinition prior) => !NeedsRelease(prior) && prior.Id == definition.Id
+            && prior.Origin.RelicId == bond.RelicId && prior.Origin.TechniqueId == definition.Origin.TechniqueId;
+        return (assets.Instances ?? []).Any(instance => instance.BondId == bond.Id && instance.CasterId == bond.BearerId && instance.Start >= bond.Start
+            && (assets.Catalog?.Manifestations ?? []).Any(prior => prior.Id == instance.DefinitionId && prior.Version == instance.DefinitionVersion
+                && Matches(prior) && (prior.Access.Known || bond.ManifestationIds.Contains(prior.Id)
+                    || (bond.LearnedManifestations ?? []).Any(l => l.InstanceId == instance.Id && l.DefinitionId == prior.Id
+                        && l.DefinitionVersion == prior.Version && l.TechniqueId == prior.Origin.TechniqueId))));
     }
     private static Result<bool> ValidateRelations(CampaignState state)
     {
@@ -46,13 +59,14 @@ public static class AssetEngine
                 : (a.Ownership ?? []).Any(o => o.SoulId == soul.Id && (a.Techniques ?? []).Any(t => t.Id == o.TechniqueId && !t.Sealed));
             var relic = !managedRelic ? sheet.ManagedAccess?.Relic ?? sheet.Secrets.Access?.Relic ?? false
                 : (a.Bonds ?? []).Any(b => b.BearerId == c.Id && b.End is null && (a.Relics ?? []).Any(r => r.Id == b.RelicId && r.Integrity > 0));
-            state.Characters[state.Characters.IndexOf(c)] = c with { Sheet = sheet with { ManagedAccess = new(innate, relic) } };
+            state.Characters[state.Characters.IndexOf(c)] = c with { Sheet = SheetRules.PreserveClass(SheetRules.PreserveClass(sheet) with { ManagedAccess = new(innate, relic) }) };
         }
         var instances = (a.Instances ?? []).Select(i =>
         {
             if (i.Status != InstanceStatus.Active) return i;
             var definition = a.Catalog!.Manifestations!.Single(d => d.Id == i.DefinitionId && d.Version == i.DefinitionVersion);
             var lost = definition.Origin.TechniqueId is { } t && !TechniqueAccess(a, t, i.CasterId)
+                || definition.Origin.RelicId is { } sourceRelic && !(a.Relics ?? []).Any(r => r.Id == sourceRelic && r.Integrity > 0)
                 || i.BondId is { } b && !(a.Bonds ?? []).Any(bond => bond.Id == b && bond.End is null
                     && (!(definition.Access.RequiresRelease || definition.Category == ManifestationCategory.Release) || bond.Release));
             return lost && !definition.Duration.SurvivesAccessLoss ? i with { End = state.Timeline?.Seconds ?? 0, Status = InstanceStatus.Ended } : i;
@@ -107,7 +121,8 @@ public static class AssetEngine
                     var bond = (a.Bonds ?? []).FirstOrDefault(b => b.Id == id && b.End is null);
                     if (bond is null) return Result<CampaignState>.Fail("relic_bond_unavailable");
                     if (change.Action == AssetAction.SetConsent && !change.Consent && (bond.Release || (a.Instances ?? []).Any(i => i.BondId == bond.Id && i.Status == InstanceStatus.Active
-                        && !(a.Catalog?.Manifestations ?? []).Single(d => d.Id == i.DefinitionId && d.Version == i.DefinitionVersion).Duration.SurvivesAccessLoss))) return Result<CampaignState>.Fail("bond_release_resolution_required");
+                        && (a.Catalog?.Manifestations ?? []).Single(d => d.Id == i.DefinitionId && d.Version == i.DefinitionVersion) is { } activeDefinition
+                        && (NeedsRelease(activeDefinition) || !activeDefinition.Duration.SurvivesAccessLoss && !Learned(a, bond, activeDefinition))))) return Result<CampaignState>.Fail("bond_release_resolution_required");
                     if (change.Action == AssetAction.SetRelease && change.Release && !bond.Consent) return Result<CampaignState>.Fail("relic_consent_required");
                     var nextBond = change.Action == AssetAction.EndBond ? bond with { End = now, Release = false }
                         : change.Action == AssetAction.SetConsent ? bond with { Consent = change.Consent } : bond with { Release = change.Release };
@@ -218,8 +233,14 @@ public static class AssetEngine
                     if (definition is null || !definition.Verified || !definition.Access.Eligible || !definition.ManualOnly || (a.Instances ?? []).Any(i => i.Id == id)
                         || !state.Characters.Any(c => c.Id == change.CharacterId && c.Sheet is not null)) return Result<CampaignState>.Fail("manifestation_unavailable");
                     if (definition.Origin.TechniqueId is { } tech && !TechniqueAccess(a, tech, change.CharacterId!.Value)) return Result<CampaignState>.Fail("manifestation_access_denied");
-                    if (definition.Origin.RelicId is { } sourceRelic && !(a.Bonds ?? []).Any(b => b.Id == change.BondId && b.RelicId == sourceRelic && b.End is null && b.BearerId == change.CharacterId && b.Consent
-                        && (!(definition.Access.RequiresRelease || definition.Category == ManifestationCategory.Release) || b.Release))) return Result<CampaignState>.Fail("relic_consent_required");
+                    RelicBond? manifestationBond = null;
+                    if (definition.Origin.RelicId is { } sourceRelic)
+                    {
+                        manifestationBond = (a.Bonds ?? []).FirstOrDefault(b => b.Id == change.BondId && b.RelicId == sourceRelic && b.End is null && b.BearerId == change.CharacterId);
+                        if (manifestationBond is null || !(a.Relics ?? []).Any(r => r.Id == sourceRelic && r.Integrity > 0)
+                            || NeedsRelease(definition) && (!manifestationBond.Consent || !manifestationBond.Release)
+                            || !NeedsRelease(definition) && !manifestationBond.Consent && !Learned(a, manifestationBond, definition)) return Result<CampaignState>.Fail("relic_consent_required");
+                    }
                     if ((change.Targets ?? []).Any(t => !state.Characters.Any(c => c.Id == t))) return Result<CampaignState>.Fail("invalid_manifestation_target");
                     var caster = state.Characters.Single(c => c.Id == change.CharacterId); var policies = definition.EnergyPolicyIds ?? [];
                     decimal ownCost = 0, ambientCost = 0, vitalCost = 0;
@@ -237,7 +258,15 @@ public static class AssetEngine
                         Instances = [.. a.Instances ?? [], new(id, definition.Id, definition.Version, caster.Id, change.BondId,
                         change.Targets ?? [], change.Space ?? "manual", change.Parameters ?? "", ownCost, ambientCost, vitalCost, now, null, InstanceStatus.Active,
                         new[] { definition.Origin.TechniqueId, change.BondId }.Where(s => s is not null).Select(s => s!).ToArray(), definition.Effects.OrderBy(e => e.Order).ToArray(), definition.Source, change.Reason!, ResolutionOutcome: change.ResolutionOutcome ?? "manual")]
-                    }; break;
+                    };
+                    if (manifestationBond is not null && !NeedsRelease(definition)
+                        && (definition.Access.Known || manifestationBond.ManifestationIds.Contains(definition.Id)))
+                    {
+                        var learned = manifestationBond.LearnedManifestations ?? [];
+                        if (!learned.Any(l => l.DefinitionId == definition.Id && l.TechniqueId == definition.Origin.TechniqueId))
+                            a = a with { Bonds = Upsert(a.Bonds, manifestationBond with { LearnedManifestations = [.. learned, new(definition.Id, definition.Version, definition.Origin.TechniqueId, id)] }, b => b.Id) };
+                    }
+                    break;
                 case AssetAction.EndManifestation:
                     if (!(a.Instances ?? []).Any(i => i.Id == id && i.Status == InstanceStatus.Active)) return Result<CampaignState>.Fail("manifestation_unavailable");
                     a = a with { Instances = a.Instances!.Select(i => i.Id == id ? i with { End = now, Status = InstanceStatus.Ended } : i).ToArray() }; break;

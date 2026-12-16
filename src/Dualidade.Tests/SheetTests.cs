@@ -54,7 +54,7 @@ public sealed class SheetTests
         sheet = Apply(sheet, new(SheetAction.GrantExperience, LevelExperience: SheetRules.ExperienceToReach(8), Reason: "Fixture"));
         sheet = Apply(sheet, new(SheetAction.GrantMastery, MasteryId: "long-blades", Rank: 4, Reason: "Treino narrativo fictício"));
         sheet = Apply(sheet, new(SheetAction.Configure, Secrets: sheet.Secrets with { Access = new(FirstEcho: true) }, Reason: "Perda de acesso fictícia"));
-        Assert.Equal(8, sheet.Level); Assert.Equal(CharacterClass.Martial, SheetRules.Class(sheet)); Assert.Equal(6, SheetRules.Cap(sheet)); Assert.Equal(4, sheet.Masteries.Single().Rank);
+        Assert.Equal(8, sheet.Level); Assert.Equal(CharacterClass.Supernatural, SheetRules.Class(sheet)); Assert.Equal(6, SheetRules.Cap(sheet)); Assert.Equal(4, sheet.Masteries.Single().Rank);
         Assert.Equal("xp_cap_policy_pending", SheetRules.Change(sheet, new(SheetAction.GrantExperience, LevelExperience: 1, Reason: "Teste"), true, [], null).Error);
     }
     [Fact]

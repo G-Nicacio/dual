@@ -37,8 +37,9 @@ public sealed record TechniqueOwnership(string TechniqueId, string SoulId);
 public sealed record Relic(string Id, string Name, string OriginalSoulId, string Personality, string History, string InnerWorld,
     string Form, decimal Integrity, decimal MaximumIntegrity, string NarrativeReserve = "", AssetVisibility Visibility = AssetVisibility.MasterOnly,
     PhysicalPropertyOverlay[]? Overlays = null);
+public sealed record RelicManifestationLearning(string DefinitionId, string DefinitionVersion, string? TechniqueId, string InstanceId);
 public sealed record RelicBond(string Id, string RelicId, Guid BearerId, decimal Start, decimal? End, string PersonalizedForm,
-    string[] ManifestationIds, bool Consent, bool Release = false, string Notes = "");
+    string[] ManifestationIds, bool Consent, bool Release = false, string Notes = "", RelicManifestationLearning[]? LearnedManifestations = null);
 public sealed record GenericEntity(string Id, string Name, EntityKind Kind, Guid? ControllerCharacterId = null,
     AssetVisibility Visibility = AssetVisibility.MasterOnly);
 public sealed record PropertyValue(decimal? Number = null, string? Text = null, bool? Boolean = null);

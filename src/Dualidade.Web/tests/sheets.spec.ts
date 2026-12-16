@@ -27,6 +27,26 @@ async function fixture(browser: Browser) {
     close: async () => { await Promise.all([gm.close(), player.close(), other.close()]); } };
 }
 
+test('reconciliação: classe histórica e desenvolvimento permanecem ao perder e recuperar acesso', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    expect((await f.change({ action: 0 })).status()).toBe(200);
+    const secret = (await f.sheet()).sheet!.private!.secrets;
+    expect((await f.change({ action: 2, secrets: { ...secret, access: { relic: true, firstEcho: true } }, reason: 'Aquisição sintética' })).status()).toBe(200);
+    expect((await f.change({ action: 6, levelExperience: 127000, reason: 'Progressão sintética até N8' })).status()).toBe(200);
+    expect((await f.change({ action: 2, secrets: { ...secret, access: { firstEcho: true } }, reason: 'Perda de acesso, preservando história' })).status()).toBe(200);
+    const lost = (await f.sheet()).sheet!; expect(lost.level).toBe(8); expect(lost.private!.historicalClass).toBe(1); expect(lost.private!.levelCap).toBe(6);
+    expect((await f.change({ action: 6, levelExperience: 1, reason: 'Tentativa acima do teto circunstancial' })).status()).toBe(400);
+    const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}/character/${f.character}`);
+    await page.getByText('Dados reservados e concessões do mestre', { exact: true }).click();
+    await expect(page.getByRole('region', { name: 'Ficha mecânica' })).toContainText('Classe histórica: Sobrenatural. Teto circunstancial: 6.');
+    expect((await f.sheet(f.player.request)).sheet!.private).toBeNull();
+    expect((await f.change({ action: 2, secrets: { ...secret, access: { otherSupernatural: true, firstEcho: true } }, reason: 'Outra fonte válida' })).status()).toBe(200);
+    await expect(page.getByRole('region', { name: 'Ficha mecânica' })).toContainText('Teto circunstancial: 10.');
+    expect((await f.sheet()).sheet!.level).toBe(8);
+  } finally { await f.close(); }
+});
+
 test('ficha: prévia pura, XP idempotente, dados secretos e comandos maliciosos', async ({ browser }) => {
   const f = await fixture(browser);
   try {

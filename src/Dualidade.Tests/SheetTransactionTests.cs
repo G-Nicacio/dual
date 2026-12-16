@@ -47,6 +47,6 @@ public sealed class SheetTransactionTests
         finally { await using var remove = db.CreateCommand("ALTER TABLE campaign_outbox DROP CONSTRAINT fixture_sheet_reject"); await remove.ExecuteNonQueryAsync(); }
         await using var version = db.CreateCommand("SELECT rule_version FROM campaign_events WHERE campaign_id=$1 AND command_id=$2");
         version.Parameters.AddWithValue(campaign); version.Parameters.AddWithValue(xp.CommandId);
-        Assert.Equal("sheets-1", await version.ExecuteScalarAsync());
+        Assert.Equal("sheets-2", await version.ExecuteScalarAsync());
     }
 }

@@ -87,7 +87,7 @@ public sealed class AssetTests
         Assert.Equal(2, state.Assets.Techniques!.Length); Assert.Equal(InstanceStatus.Ended, state.Assets.Instances!.Single().Status);
         Assert.Equal(new OwnershipTransfer("ordinary-tech", "ordinary", "exception"), state.Assets.History!.Last().Transfer);
         Assert.Equal("retake_ineligible", AssetEngine.Apply(state, Guid.NewGuid(), new(AssetAction.Retake, TechniqueId: "relic-tech", SoulId: "exception", Reason: "Fixture")).Error);
-        Assert.Equal(CharacterClass.Martial, SheetRules.Class(state.Characters[0].Sheet!)); Assert.Equal(CharacterClass.Supernatural, SheetRules.Class(state.Characters[1].Sheet!));
+        Assert.Equal(CharacterClass.Supernatural, SheetRules.Class(state.Characters[0].Sheet!)); Assert.Equal(CharacterClass.Supernatural, SheetRules.Class(state.Characters[1].Sheet!));
     }
     [Fact]
     public void BondTransferPreservesRelicSoulIdentityAndHistoryWithoutCopyingTechnique()
@@ -191,12 +191,14 @@ public sealed class AssetTests
     public void ConsentRevocationRequiresExplicitResolutionOfDependentManifestation()
     {
         var state = Apply(Techniques(), new(AssetAction.BindRelic, Id: "bond", RelicId: "relic", CharacterId: A, Consent: true));
-        var definition = Definition() with { Category = ManifestationCategory.Relic, Origin = new(EntityKind.Relic, RelicId: "relic") };
+        var definition = Definition() with { Category = ManifestationCategory.Release, Origin = new(EntityKind.Relic, RelicId: "relic") };
         state = Apply(state, new(AssetAction.ImportCatalog, Catalog: new(Manifestations: [definition])));
         state = Apply(state, new(AssetAction.StartScope, Id: "scope"));
+        state = Apply(state, new(AssetAction.SetRelease, Id: "bond", Release: true));
         state = Apply(state, new(AssetAction.RecordManifestation, Id: "instance", ScopeId: "scope", DefinitionId: "effect", BondId: "bond", CharacterId: A));
         Assert.Equal("bond_release_resolution_required", AssetEngine.Apply(state, Guid.NewGuid(), new(AssetAction.SetConsent, Id: "bond", Consent: false, Reason: "Fixture")).Error);
-        state = Apply(state, new(AssetAction.EndManifestation, Id: "instance")); state = Apply(state, new(AssetAction.SetConsent, Id: "bond", Consent: false));
+        state = Apply(state, new(AssetAction.EndManifestation, Id: "instance")); state = Apply(state, new(AssetAction.SetRelease, Id: "bond", Release: false));
+        state = Apply(state, new(AssetAction.SetConsent, Id: "bond", Consent: false));
         Assert.False(state.Assets!.Bonds!.Single().Consent);
     }
     [Fact]

@@ -83,6 +83,6 @@ public sealed class AssetTransactionTests
         Assert.Equal("not_found", (await service.Execute(campaign, player, input)).Error);
         Assert.Empty(AccessPolicy.Project(await Read(), player.Id)!.Assets!.Items);
         await using var audit = db.CreateCommand("SELECT rule_version FROM campaign_events WHERE campaign_id=$1 AND command_id=$2");
-        audit.Parameters.AddWithValue(campaign); audit.Parameters.AddWithValue(input.CommandId); Assert.Equal("assets-2", await audit.ExecuteScalarAsync());
+        audit.Parameters.AddWithValue(campaign); audit.Parameters.AddWithValue(input.CommandId); Assert.Equal("assets-3", await audit.ExecuteScalarAsync());
     }
 }
