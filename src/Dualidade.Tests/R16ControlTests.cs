@@ -26,7 +26,6 @@ public sealed class R16ControlTests
     [InlineData(.8, 2)]
     [InlineData(.95, 3)]
     [InlineData(1, 4)]
-    [InlineData(0, 0)]
     public void ExactLegacyValuesAreInterpretedWithoutRewritingEvidence(double value, int level)
     {
         var sheet = Sheet(); sheet = sheet with { Resources = sheet.Resources! with { ControlOverride = (decimal)value } };
@@ -74,5 +73,14 @@ public sealed class R16ControlTests
         Assert.Equal("control_resolution_required", EnergyRules.Pay(a, [Policy(1)], false, 0).Error);
         Assert.Equal(0, EnergyRules.ControlLevel(EnergyRules.FirstEchoControl(a)));
         Assert.True(EnergyRules.Pay(a, [Policy(1) with { ControlOverride = 1 }], false, 0).IsSuccess);
+    }
+    [Fact]
+    public void LegacyZeroPercentDoesNotProveTheSpecialCategory()
+    {
+        var a = Sheet(); a = a with { Resources = a.Resources! with { ControlOverride = 0 } };
+        Assert.Null(EnergyRules.ControlLevel(a)); Assert.True(EnergyRules.Project(a, true).ControlResolutionRequired);
+        Assert.Equal("control_resolution_required", EnergyRules.Pay(a, [Policy(1)], false, 0).Error);
+        Assert.Null(EnergyRules.ControlLevel(EnergyRules.FirstEchoControl(a)));
+        Assert.Equal(0, a.Resources.ControlOverride);
     }
 }

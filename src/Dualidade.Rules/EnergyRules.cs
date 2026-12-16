@@ -5,7 +5,7 @@ namespace Dualidade.Rules;
 public static class EnergyRules
 {
     // Legacy percentages remain evidence. Only exact historical categories can be interpreted.
-    public static int? LegacyControl(decimal value) => value switch { 0 => 0, .5m => 1, .8m => 2, .95m => 3, 1 => 4, _ => null };
+    public static int? LegacyControl(decimal value) => value switch { .5m => 1, .8m => 2, .95m => 3, 1 => 4, _ => null };
     public static int? ControlLevel(SheetState sheet) => sheet.Resources?.ControlLevel
         ?? (sheet.Resources?.ControlOverride is { } legacy ? LegacyControl(legacy) : sheet.Secrets.Access?.FirstEcho == true ? 2 : 1);
     public static decimal ControlMultiplier(int? level) => level switch { 1 => .5m, 2 => .8m, 3 => .95m, 4 => 1, _ => 0 };
