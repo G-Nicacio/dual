@@ -1,0 +1,148 @@
+# Matriz de testes acumulativa — QA / Dot
+
+Resultados esperados, não testes já executados. Transformar em unidade, integração, E2E e replay conforme fase. Fixtures não são personagens canônicos. Todos os testes anteriores continuam rodando em fases posteriores.
+
+| ID | Fase | Entrada / ação | Resultado esperado |
+|---|---:|---|---|
+| F001 |00| repetir commandId | 1 mutação; resultado original |
+| F002 |00| revisão obsoleta | rejeita sem débito/RNG |
+| F003 |00| roundAway(−2,5) | −3; +2,5→3 |
+| F004 |00| log de atributo indisponível | contribuição omitida/zero, sem NaN |
+| S001 |01| jogador A consulta ficha B sem permissão | negado; sem campos secretos |
+| S002 |01| Myrka secreta vs UUID inexistente | 404 indistinguível; sem contador, busca, log ou evento |
+| S003 |01| adulterar campaignId/ator no comando | rejeita; nenhum acesso cruzado |
+| S004 |01| revogar grant em hub conectado | novas mensagens não contêm recurso |
+| S005 |01| Sofia→Helena | ficha separada, sem link Myrka; troca não recarrega recurso automaticamente |
+| A001 |02| N1,N10 | 120 e 4613 de orçamento |
+| A002 |02| N10, potencial1,5 | 6920 |
+| A003 |02| VON natural5000 custo0 | não reduz orçamento convencional |
+| A004 |02| N10 | perícias45, maestrias21, talentos40 |
+| A005 |02| FOR base100, permanente +50×2, temporário +20 | 320; ao expirar 300 |
+| A006 |02| permanente override, temporário expira | retorna override, sem novo investimento |
+| A007 |02| Sobrenatural N8 com Eco perde única Relíquia | Sobrenatural N8 histórico preservado, teto circunstancial6, sem progressão/acesso |
+| A008 |02| subir nível com HP/Energy parcial | não cura, diferenças de orçamento uma vez |
+| A009 |02| 300 XP de combate, duas maestrias relevantes | 300 cada, inclusive hardcap de nível |
+| E001 |03| estoque E=10000,N10,Manip10,CON/VON400 | MOD16; R9100, L1638 |
+| E002 |03| Vox grau9 ref1300, controle80%, s0/s1, L1638 | 1625 válido; 2032 inválido |
+| E003 |03| L1500, saldo4000, usos sequenciais 1000+1000 | válidos se demais regras permitem; simultâneos 2000 não |
+| E004 |03| saldo25, custo40, potencial Eco25 | rejeita antes do sorteio |
+| E005 |03| 8h sono desde0 | 100% R; 10h não ultrapassa |
+| E006 |03| 4h meditação | 32% R |
+| E007 |03| 2h cotidiano+2h repouso | 14% R |
+| E008 |03| 1h vs 60×1min | mesma recuperação, frações preservadas |
+| E009 |03| grupo 8h, sono8 vs sono4+vigília4 | 100% vs 58% se vigília cotidiano, antes do teto; relógio+8h uma vez |
+| E010 |03| descanso duplicado, reconnect | não recupera novamente |
+| E011 |03| 550/1000 HP, teto400, volta1000 | 0 Moribundo, continua0; sem falha por novo dano |
+| E012 |03| longo com braço perdido e lesão neurológica | não regenera ambos automaticamente |
+| E013 |03| manutenção acaba em 1h; avanço 8h | não cobra após fim |
+| E014 |03| reserva cheia, frações adicionais | descartar excedente, não guardar para gasto futuro |
+| P001 |04| duas cópias da mesma arma; uma destruída | outra intacta, modelo inalterado |
+| P002 |04| apagar FOR | indisponível, investimento preservado, contribuição retirada |
+| P003 |04| apagar dimensão4 | padrão3; escrita 3→2 válida |
+| P004 |04| escrever peso=morto | inválido, sem mutação |
+| P005 |04| editar peso/FOR por propriedade | fonte de verdade única |
+| P006 |04| Retomada elegível comum | titular Frederick, mesmo ID, anterior perde acesso |
+| P007 |04| Retomada de técnica de Relíquia | bloqueada, sem cópia |
+| P008 |04| edição de manifestação após ativação | efeito e próximo uso no encontro usam revisão fixada |
+| C001 |05| CA passiva25, bloqueio27, acerto24, dano40 | bloqueio17; sem reação erra |
+| C002 |05| bloqueio27, acerto27/28, dano40 | 20/40 |
+| C003 |05| 20 físico+80 solar imune, margem10 | 0 |
+| C004 |05| resistência+vulnerabilidade 100 | 100; com imunidade0 |
+| C005 |05| dano-base1000, N4 Eco | 2000, não3000 |
+| C006 |05| 20 natural vs Esquiva/Aparo | acerta crítico; bloqueio pode mitigar |
+| C007 |05| Aparo bem sucedido | contra-ataque sem nova reação do alvo |
+| C008 |05| VEL1200 CON300, sem bônus | CA32/28/25/25, pesada Bloqueio40 |
+| C009 |05| dano1000, HP200 | 200 efetivos, 800 excesso; lesão usa dano pós mitigação antes do clamp |
+| C010 |05| condição de proteção anatômica válida | redireciona lesão, HP inalterado, sem reação |
+| C011 |05| 0HP, nat20 ou terceiro sucesso | HP exatamente1, derrubado |
+| C012 |05| contra-ataque contra alvo com reação | nenhuma janela reativa nova |
+| C013 |05| duas parcelas bloqueáveis | margem uma vez; soma preservada |
+| C014 |05| direito de Conquista de CA | CA efetiva 0 inclusive reação; nat1 ainda erra |
+| N001 |06| alvo já no alcance | movimento0 |
+| N002 |06| muralha entre atacante/alvo | contorna, não entra na célula alvo |
+| N003 |06| diagonal corta quina | rota rejeitada |
+| N004 |06| 4m normal+3m difícil | custo10m |
+| N005 |06| voo sobre volume com altura livre | válido; teto/obstáculo alto impede |
+| N006 |06| movimento insuficiente | ataque não consome ação; aproximação só confirmada |
+| N007 |06| oportunidade no meio do caminho | pausa antes de completar segmento relevante |
+| N008 |06| imobilizado na reação | cancela resto do trajeto |
+| N009 |06| alvo deslocado durante reação | revalida alcance, sem ataque inválido |
+| N010 |06| obstáculo secreto | prévia não denuncia; execução resolve |
+| N011 |06| muralha dinâmica criada/destruída | cache de rota invalidado |
+| M001 |07| mestre+2 jogadores, ataque confirmado | todos recebem projeções corretas e sequência |
+| M002 |07| reconnect durante reação | janela pendente restaurada |
+| M003 |07| duas abas confirmam mesma poção | uma execução |
+| M004 |07| cancelar antes de confirmar | nada gasto/rolado |
+| M005 |07| editar catálogo em luta | vigora próxima luta, salvo migração confirmada |
+| M006 |07| undo de ação | estado e métricas consistentes, correção auditada |
+| R001 |08| Strahl ref5000, controle80%, saldo4000, L1500 | custo6250, falta2250, 45% HPmax; dispara antes da queda |
+| R002 |08| Vox mesmo custo/saldo/limite | rejeitado |
+| R003 |08| Strahl crítico | não sorteia Eco |
+| R004 |08| Clarividência ambiente puro, crítico | sem Eco, sem sobretaxa |
+| R005 |08| Trwanie HP600/1000; teto1500→1000; dano200 solar, cura100 | HP600 congelado, termina400/1000, sem cura guardada |
+| R006 |08| após R005, 400 ferimentos convencionais+200 solares, regen500 | recupera no máximo400 convencional |
+| R007 |08| HP atual congelado e teto cai abaixo | não clampa HP durante Trwanie |
+| R008 |08| sol drena saldo300→0 | sem dano HP nesse tick; próximo tick zero causa dano |
+| R009 |08| deusa pura recebe100 maldito | residual45 em3 ticks, sem recursão |
+| R010 |08| híbrido divino ascendido recebe100 maldito | residual22,5 antes de política de arredondamento; assimilado/forma humana0 |
+| R011 |08| recitação 8s vs janela3s | não completa a tempo |
+| R012 |08| alternar Ascensão repetidamente | não renova orçamento de tempo |
+| R013 |08| consentimento Liberação negado | não ativa; confirmar negação antes de efetivar |
+| R014 |08| lesão de Domínio tratada | contador/cooldown não resetam |
+| R015 |08| Hartowanie Leigo, dano direto1000 | recebe850 |
+| R016 |08| Hartowanie Mestre, HPmax5000, dano direto400 | reduz para240 e anula integralmente |
+| R017 |08| Hartowanie Mestre, HPmax5000, dano direto500 | recebe300; limiar não atingido |
+| R018 |08| Hartowanie Mestre, HPmax6000, dano direto500 | recebe300; igualdade com limiar não anula |
+| R019 |08| Hartowanie Mestre, HPmax5000, parcelas pós-mitigação150 físico+150 maldito no mesmo impacto | recebe300; não avaliar limiar por parcela |
+| R020 |08| Hartowanie Mestre, HPmax5000, dois impactos independentes de150 pós-mitigação | ambos anulados |
+| R021 |08| Hartowanie anula integralmente impacto maldito | sem perda de HP, ferimento decorrente do dano ou Corrosão Maldita |
+| R022 |08| Hartowanie ativa durante sangramento ou Corrosão Maldita residual | não mitiga nem anula esses danos |
+| R023 |08| Hartowanie Expert, manutenção ref75, controle80%, sem outros modificadores | custo efetivo94 |
+| R024 |08| Trwanie e Hartowanie simultâneos, dano restante300 após todas as defesas | armazena300; não mitiga novamente ao terminar Trwanie |
+| R025 |08| Hartowanie Mestre anula dano de ataque com condição independente do dano | dano0; condição segue sua própria regra |
+| R026 |08| Hartowanie Mestre, dano1000, armadura mitiga25%, HPmax5000 | recebe450; reduções multiplicativas |
+| R027 |08| Hartowanie anula ataque completamente | estatísticas registram dano prevenido, sem contabilizar perda de HP |
+| G001 |09| mesma seed e versões | mesmo conteúdo de lote, IDs podem diferir |
+| G002 |09| 50 NPCs | todos passam validador normal |
+| G003 |09| template editado | NPCs gerados inalterados |
+| G004 |09| demônio puro/Relíquia secreta aleatória | não gera Vox incompatível nem exceção não autorizada |
+| B001 |10| NPC sem opções válidas | encerra turno, sem loop |
+| B002 |10| alvo morto | replaneja |
+| B003 |10| NPC desesperado e Strahl elegível | considera sacrifício mesmo com L baixo; não cria variante |
+| B004 |10| NPC desconhece alvo oculto | não usa posição/atributo secreto |
+| B005 |10| mestre toma controle | bot não emite próximo comando |
+| B006 |10| preset em lote e edição | compartilhado, versão por encontro |
+| T001 |11| 1000 dano vs HP200 | 200 efetivos/800 excesso |
+| T002 |11| Trwanie entrada diferida+aplicação | conta uma vez, origem preservada |
+| T003 |11| sacrifício vital | custo, não dano inimigo |
+| T004 |11| undo/reconnect | totais não duplicam |
+| T005 |11| simulação mesma seed/config | resultado reproduzível, campanha intocada |
+| T006 |11| manifestação secreta em relatório | não revela via nome, gráfico ou agregado |
+| U001 |12| clicar ? e navegar teclado | abre explicação autorizada, foco correto |
+| U002 |12| tutorial treino | sem XP, dano ou consumo de campanha |
+| U003 |12| backup/restore em staging | estado e versões recuperáveis |
+
+Casos P05/P06/P07/P08/P09/P14 de pendências precisam de decisão antes de afirmar resultado exato. Não escrever teste que cristaliza uma proposta não aprovada. Testar ainda fronteiras 0, mínimos, máximos, valores negativos, estoque 2 milhões+, tipos mistos e concorrência. O CI deve reportar execução real e falhas, não apenas quantidade de testes escritos.
+
+## Reconciliação retroativa — critérios esperados, não resultados executados
+
+A007 substitui a antiga expectativa de conversão Marcial (C19565–19570/C19880–19897). Nenhuma mudança retroativa de XP. Fontes de B: C22872–22898; C: C6731–6737/C7303–7314; D: C34107–34124.
+
+| ID | Escopo | Entrada / ação | Resultado esperado |
+|---|---|---|---|
+| RC-A01 |02/04| Sobrenatural perde única fonte | Classe/nível/investimentos/maestrias preservados, uso bloqueado, teto circunstancial6 |
+| RC-A02 |02/04| Outra fonte válida ou acesso recuperado com Eco/Avatar | Fonte alternativa preserva teto aplicável; recuperação restaura teto10 sem refill/XP retroativo |
+| RC-A03 |02| Legado de classe não reconstruível | Evidência preservada, decisão explícita, sem inventar classe histórica |
+| RC-B01 |03/05| A com2 acúmulos, B com0; ref100, controle80% | A custa188, B125; usarB não incrementaA |
+| RC-B02 |03| Rodada global com usoA e sem usoB | A não dissipa pelo uso; B dissipa1 até0; turno extra não avança rodada |
+| RC-B03 |03| Manutenção com acúmulo existente | Não incrementa; aplica ou isenta sobretaxa conforme política, não por simples flag manutenção |
+| RC-B04 |03/07| Revisão/aba/reconexão e reenvio concorrente | Identidade estável, sem reset/duplo gasto; prévia/cancelamento sem mutação |
+| RC-B05 |03| Legado global sem identidade inequívoca | Valor preservado, distribuição bloqueada até resolução explícita |
+| RC-B06 |01/07| Poder secreto muda acúmulo | Não vaza estado/nome/custo em projeção, sequência ou erro não autorizado |
+| RC-C01 |04| Comum revelada já usada no mesmo vínculo, consentimento retirado | Novo uso permitido se acesso/vínculo/integridade válidos |
+| RC-C02 |04| Nova Liberação após anterior com consentimento negado | Recusa antes de custo/efeito; uso comum anterior não remove requisito |
+| RC-C03 |04| Outro portador/vínculo/Relíquia ou legado ambíguo | Não herda prova de uso sem fonte inequívoca; respeita conhecimento/restrição |
+| RC-X01 |00–07| Pausa, correção segura, outbox falha, reconexão, duas abas | Estados novos restaurados atomicamente, RNG/permissões/histórico preservados e recibo aplicado uma vez |
+| RC-D01 |doc/08 futura| Truque aprendido porN1 | Ocupa1 dos5 slots, custo0/semamp; recitação não acrescenta custo; não implementado L03 nesta rodada |
+
+Execução real e nomes dos testes correspondentes pertencem ao relatório consolidado e logs; critérios de08 permanecem expectativas futuras.
