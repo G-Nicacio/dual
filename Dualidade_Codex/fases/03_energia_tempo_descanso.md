@@ -25,3 +25,5 @@ Painel mestre com lista de participantes, configurações padrão copiáveis e o
 
 Fontes e critérios atualizados em normas §9 e matriz RC; não constitui GO da08. Preservar dados legados ambíguos e exigir resolução explícita; detalhes operacionais/execuções no relatório consolidado.
 Sobrecarga individual por identidade persistente de manifestação (C22872–22898): usosA não incrementamB; rodada global sem uso daquela manifestação dissipa1; não usar turno extra como rodada. Revisão, tela e reconexão não reiniciam contador. Manutenção não gera acúmulo, mas pode sofrer o existente conforme política. Identidade e contadores legados não reconstruíveis exigem decisão explícita, sem rateio arbitrário. Testar RC-B01–B06 e RC-X01, simultâneos, prévia, Eco e correção segura. Sem reforço ativo.
+
+R16/D08 retroativo: controle permanente0especial,1=.5,2=.8,3=.95,4=1; legado intermediário preservado até decisão explícita. Primeiro Eco+1único; golpe100,Estado95,100legítimo preservado; Dosk futuro+1 temporário e Estado+Dosk100. Sobrecarga por manifestação preservada; nenhum executor racial antecipado.

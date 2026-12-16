@@ -19,7 +19,7 @@ Resultados esperados, não testes já executados. Transformar em unidade, integr
 | A004 |02| N10 | perícias45, maestrias21, talentos40 |
 | A005 |02| FOR base100, permanente +50×2, temporário +20 | 320; ao expirar 300 |
 | A006 |02| permanente override, temporário expira | retorna override, sem novo investimento |
-| A007 |02| Sobrenatural N8 com Eco perde única Relíquia | Sobrenatural N8 histórico preservado, teto circunstancial6, sem progressão/acesso |
+| A007 |02| SobrenaturalN8 perde última Relíquia, comEco/Avatar | Classe/nível/teto10/investimentos/maestrias preservados; capacidades exigem acesso; marcoGM+1 continua até teto, sem refill |
 | A008 |02| subir nível com HP/Energy parcial | não cura, diferenças de orçamento uma vez |
 | A009 |02| 300 XP de combate, duas maestrias relevantes | 300 cada, inclusive hardcap de nível |
 | E001 |03| estoque E=10000,N10,Manip10,CON/VON400 | MOD16; R9100, L1638 |
@@ -88,7 +88,7 @@ Resultados esperados, não testes já executados. Transformar em unidade, integr
 | R011 |08| recitação 8s vs janela3s | não completa a tempo |
 | R012 |08| alternar Ascensão repetidamente | não renova orçamento de tempo |
 | R013 |08| consentimento Liberação negado | não ativa; confirmar negação antes de efetivar |
-| R014 |08| lesão de Domínio tratada | contador/cooldown não resetam |
+| R014 |08| lesão de Domínio tratada | Remove bloqueio e cooldown; contador/risco preservados; rolagem de lesão antes de abrir e lesionado não abre |
 | R015 |08| Hartowanie Leigo, dano direto1000 | recebe850 |
 | R016 |08| Hartowanie Mestre, HPmax5000, dano direto400 | reduz para240 e anula integralmente |
 | R017 |08| Hartowanie Mestre, HPmax5000, dano direto500 | recebe300; limiar não atingido |
@@ -122,7 +122,7 @@ Resultados esperados, não testes já executados. Transformar em unidade, integr
 | U002 |12| tutorial treino | sem XP, dano ou consumo de campanha |
 | U003 |12| backup/restore em staging | estado e versões recuperáveis |
 
-Casos P05/P06/P07/P08/P09/P14 de pendências precisam de decisão antes de afirmar resultado exato. Não escrever teste que cristaliza uma proposta não aprovada. Testar ainda fronteiras 0, mínimos, máximos, valores negativos, estoque 2 milhões+, tipos mistos e concorrência. O CI deve reportar execução real e falhas, não apenas quantidade de testes escritos.
+Somente casos residuais de P05/P06/P07/P08/P09/P14 exigem decisão: núcleos resolvidos por R16 não voltam a bloquear. Não escrever teste que cristaliza uma proposta não aprovada. Testar ainda fronteiras 0, mínimos, máximos, valores negativos, estoque 2 milhões+, tipos mistos e concorrência. O CI deve reportar execução real e falhas, não apenas quantidade de testes escritos.
 
 ## Reconciliação retroativa — critérios esperados, não resultados executados
 
@@ -130,8 +130,8 @@ A007 substitui a antiga expectativa de conversão Marcial (C19565–19570/C19880
 
 | ID | Escopo | Entrada / ação | Resultado esperado |
 |---|---|---|---|
-| RC-A01 |02/04| Sobrenatural perde única fonte | Classe/nível/investimentos/maestrias preservados, uso bloqueado, teto circunstancial6 |
-| RC-A02 |02/04| Outra fonte válida ou acesso recuperado com Eco/Avatar | Fonte alternativa preserva teto aplicável; recuperação restaura teto10 sem refill/XP retroativo |
+| RC-A01 |02/04| Sobrenatural perde única fonte | Classe/nível/investimentos/maestrias e teto natural preservados (6/10); capacidades sem acesso bloqueadas |
+| RC-A02 |02/04| Outra fonte válida ou acesso recuperado com Eco/Avatar | Só acesso muda; teto10 permanece; sem refill, XP ativo ou avanço automático |
 | RC-A03 |02| Legado de classe não reconstruível | Evidência preservada, decisão explícita, sem inventar classe histórica |
 | RC-B01 |03/05| A com2 acúmulos, B com0; ref100, controle80% | A custa188, B125; usarB não incrementaA |
 | RC-B02 |03| Rodada global com usoA e sem usoB | A não dissipa pelo uso; B dissipa1 até0; turno extra não avança rodada |
@@ -146,3 +146,52 @@ A007 substitui a antiga expectativa de conversão Marcial (C19565–19570/C19880
 | RC-D01 |doc/08 futura| Truque aprendido porN1 | Ocupa1 dos5 slots, custo0/semamp; recitação não acrescenta custo; não implementado L03 nesta rodada |
 
 Execução real e nomes dos testes correspondentes pertencem ao relatório consolidado e logs; critérios de08 permanecem expectativas futuras.
+
+## R16 — classificação atual dos critérios
+
+Revisões anteriores preservadas no Git30683c8. Esta tabela classifica expectativas, não atesta execução. Fonte: pacoteR16/02§7; evidência real em `docs/relatorio-reconciliacao-r16.md`.
+
+| Critérios | Classe/alcance atual | Rastreabilidade |
+|---|---|---|
+| R001–R004 | F: adaptadores Strahl/Vox/exceção ainda ausentes; fundação de custo não prova executor | L03/L04/L10; D02/D04 |
+| R005–R007 | F: D07 fecha piso máximo e agregado; D05 fecha elegibilidade; persistência do piso/tabela/regra mista B | L06/L07 |
+| R008–R010 | F: D06 fecha agenda global/base pré-clamp/caído; frações e fontes concorrentes B | L07 |
+| R011 | F:8s em3s inválido também com cronômetro real D02 | L03 |
+| R012 | F: global/extra/inconsciente fechados; primeira fração B | L02/D03 |
+| R013 | R guard existente testado; F execução completa de Liberação | R3/L08/D09 |
+| R014 | F: removeCD e bloqueio sem contador; lesão antes de abrir. Consumo da falha B | L08/D10 |
+| R015–R020 | R somente infraestrutura genérica já testada; F ativação/acesso/manutenção racial | L05/D08 |
+| R021–R022 | F integração Hart/corrosão; R suspensão de periódico no caído já existente | L05/L07/D06/D08 |
+| R023 | R cálculo genérico; F upkeep racial e composição | L05/L09/D08 |
+| R024–R026 | F Trwanie/Hart/condição racial; genéricos não atestam capacidade inteira | L05/L06 |
+| R027 | F proveniência de capacidade; semAnalytics agora | L05/futuro11/D13 |
+| RC-A01–A03 | R atualizados para teto natural/marcos; ambiguidade histórica B local | R1/REV01–10 |
+| RC-B01–B06 | R regressões preservadas: identidade/sobrecarga/sigilo/legado | R2/REV15/18 |
+| RC-C01–C03 | R guard/prova e maestria preservados; execução completa F | R3/REV16–17 |
+| RC-D01 | F slots/truques/português confirmados sem executor | L03/D02 |
+| RC-X01 e X08-01–15 | R nas fundações existentes; F por cada novo executor; B apenas caso residual. Plano traz cada critério | plano§Regressões |
+
+### REV — aceite retroativo e limites futuros
+
+| ID | Resultado verificável | Teste/camada ou limite |
+|---|---|---|
+| REV-01 | Mestre+1, orçamento correto, sem refill | SheetTests.A008; R16MilestoneTests; SheetTransactionTests; navegador sheets |
+| REV-02 | Permissão/revogação/stale/retry/rollback negam duplicação | SheetTransactionTests; sheets R16; regressõesAccess/Table |
+| REV-03 | XP antigo/Eco/Avatar/combate/edição nunca avançam | R16MilestoneTests; CombatRegressionTests; sheets/combat |
+| REV-04 | Tetos4/6 e6/10 preservados | R16MilestoneTests.NaturalCaps; HistoricalClassTests |
+| REV-05 | N8 perde/recupera acesso, teto10 permanece | HistoricalClassTests; SheetTests.A007; sheets |
+| REV-06 | Legado desconhecido exige decisão só para avanço | HistoricalClassTests; maestria/jogo continuam |
+| REV-07 | Restore não reativa XP/RNG/permissões antigas | R16MilestoneTests; HistoricalClassTests; TableRules/Access regressões |
+| REV-08 | Referência R(N) e fórmula normalizada | F/B: composição não existe; manter manual auditado, não implementar10pp propostos |
+| REV-09 | FatoresINT/rank/relacionados | F/B: composição/unidade sem fonte final; nenhum executor automático pré-existente |
+| REV-10 | Aprendizagem no teto, compra reseta, sem cópia | SheetTests.A009; RelicConsentReconciliationTests |
+| REV-11 | Categorias0–4, ref1000→2000/1250/1053/1000 | R16ControlTests; resources navegador |
+| REV-12 | PrimeiroEco+1 único, golpe100%, Estado95%, sem reduzir100 | R16ControlTests; CombatEngineTests.C005 |
+| REV-13 | Tentativa exige saldo/limite antes de RNG/refund | CombatEngine/ResourceTests; regressões |
+| REV-14 | Dosk temporário/ativação anterior/Estado combinado | F L09, sem executor criado |
+| REV-15 | Identidade/sobrecarga sem reset | ManifestationOverloadTests/ResourceTests; resources navegador |
+| REV-16 | Comum sem novo veto; ativa persiste; nova exige consentimento | RelicConsentReconciliationTests; AssetTests |
+| REV-17 | Mesmo portador/técnica preserva maestria, outro não copia | RelicConsentReconciliationTests.Rebinding |
+| REV-18 | Pausa/reconexão/correção/três visões | Table/Access/Arena e navegador; relógios raciais continuamF |
+
+F08-01–16 e AN-01–07 do pacote02§7 são critérios FUTUROS mapeados no plano e mapa de telemetria; não criar testes executáveis para capacidades inexistentes. Nenhum lote08 nemAnalytics autorizado.

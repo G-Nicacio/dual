@@ -27,8 +27,10 @@ Condições binárias/gradativas/periódicas, duração e fonte; múltiplas inst
 Agarrar, derrubar, empurrar/puxar, desarmar, fintar, imobilizar, escapar e arremessar: dados/disputas/perícias e restrições conforme catálogo preliminar. Principal convencional: atacar, Postura, dash, desengajar, ajudar e manobra; bônus conforme capacidade; movimento divisível, levantar metade; não inventar ataque grátis. Detalhes e números em base de teste (regras normativas).
 
 ## Aceite
-Executar duelo headless, com iniciativa, turnos, reações, crítico, Eco, cura, 0 HP, morte e XP. Caso Dot 20 físico+80 solar imune, margem 10→0. Resistência+vulnerabilidade→1. Contra-ataque sem nova reação; 20 natural bloqueável. Testar dano misto, overkill, recuperação restrita, restauração do teto, desarmamento, armadura e reação indisponível. Comandos inválidos não avançam RNG/recursos. Repetir seed/estado reproduz resultados e eventos relevantes.
+Executar duelo headless, com iniciativa, turnos, reações, crítico, Eco, cura, 0 HP, morte e aprendizagem de maestria; nível apenas por marcoGM. Caso Dot 20 físico+80 solar imune, margem 10→0. Resistência+vulnerabilidade→1. Contra-ataque sem nova reação; 20 natural bloqueável. Testar dano misto, overkill, recuperação restrita, restauração do teto, desarmamento, armadura e reação indisponível. Comandos inválidos não avançam RNG/recursos. Repetir seed/estado reproduz resultados e eventos relevantes.
 
 ## Reconciliação retroativa — 15/12/2026
 
 A validação e cobrança usam acúmulos da identidade persistente da manifestação, não contador global de ficha; alternar ataques/políticas não deve transferir/resetar acúmulo. Custo/Eco/reembolso preservam a política e o contexto do uso confirmado. Manutenção não gerar acúmulo não implica isenção. Prévia sem RNG/mutação; revisão, autorização e saldo revalidados ao confirmar. Legado ambíguo requer resolução explícita, sem inventar rateio. RC-B/RC-X complementam a regressão do pipeline, escudos, dano/curas e reações já consolidados. Nenhum adaptador sobrenatural08 foi autorizado.
+
+R16/D06: periódicos convencionais no moribundo não causam falhas de morte; duração corre sem dano acumulado. Exposição solar é exceção futura, não inferida pelo tipo genéricoSolar.
