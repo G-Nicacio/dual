@@ -126,6 +126,8 @@ test('reconciliação: sobrecarga por manifestação conserva prévia, cancelame
     await panel.getByRole('button', { name: 'Prévia do pagamento', exact: true }).click();
     await expect(page.getByRole('dialog')).toContainText('400 → 300');
     await page.getByRole('button', { name: 'Confirmar recursos', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(panel).toContainText('Uso B · referência 100 · acúmulos 1 · custo 125');
     await page.reload(); await expect(panel).toContainText('Uso A · referência 100 · acúmulos 1 · custo 125');
     await expect(panel).toContainText('Uso B · referência 100 · acúmulos 1 · custo 125');
     const state = await f.view(f.a.request); expect(state.characters.find(c => c.id === f.owned)!.sheet!.currentEnergy).toBe(300);
