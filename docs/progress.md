@@ -1,8 +1,12 @@
 # Progresso
 
-## L00 — Checkpoint de fechamento (aguardando conferência final e GO L01)
+## L01.1 — Rastreabilidade de ativação (aguardando testes)
 
-16/12/2026. Diretor informou sucesso da verificação L00.3, incluindo 38 Chromium aprovados. Revisão Leo e 10 testes Node repetidos sem falhas. Contagens finais .NET/Node e exit do aceite integrado ainda a conferir no log local. [Auditoria, esclarecimento autoral provisório e paralelismo](l00-checkpoint.md). Nenhuma regra alterada, conteúdo habilitado ou mudança na política de execução dos testes. L01 aguarda aceite técnico final e autorização nominal; sem push/deploy.
+16/12/2026. Diretor confirmou interpretação de aprendizado e conservação dos talentos, pediu miniárvores independentes e autorizou continuidade. Auditoria dos ramos recuperados documentada sem alterar catálogo. L01.1 captura proveniência reservada da ativação manual já existente, com revisão/escopo/comando, fingerprint da definição e políticas efetivamente utilizadas. [ADR0013](decisions/0013-manifestation-activation-trace.md). L00: sucesso informado pelo diretor, contagens integradas completas ainda a receber. Sem novos poderes, custos, ações, efeitos, migração ou permissão. Testes C# preparados; execução local Windows pendente.
+
+## L00 — Checkpoint de fechamento (GO L01 recebido; log final pendente)
+
+16/12/2026. Diretor informou sucesso da verificação L00.3, incluindo 38 Chromium aprovados. Revisão Leo e 10 testes Node repetidos sem falhas. Contagens finais .NET/Node e exit do aceite integrado ainda a conferir no log local. [Auditoria, esclarecimento autoral provisório e paralelismo](l00-checkpoint.md). Nenhuma regra alterada, conteúdo habilitado ou mudança na política de execução dos testes. Diretor informou sucesso e autorizou L01 em mensagem posterior; log final completo ainda pendente. Sem push/deploy.
 
 ## L00.3 — Integração e regressões (aguardando aceite)
 

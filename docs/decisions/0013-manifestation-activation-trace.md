@@ -1,0 +1,11 @@
+# ADR 0013 — Rastreabilidade reservada da ativação de manifestação (L01.1)
+
+16/12/2026. Primeiro recorte de L01, continuidade autorizada pelo diretor. Fontes: contrato geral, catálogo §9, fase08 e planejamento L01. Reutiliza `ManifestationInstance`, `AssetEngine` e o snapshot existente; sem novo motor nem endpoint.
+
+- `ActivationTrace` opcional registra campanha, revisão de entrada, comando, escopo fixado, versão do motor, origem da definição, vínculo realmente validado (quando existe), fingerprint SHA-256 da definição resolvida e cópia das políticas efetivamente usadas na cobrança. Custos reais, caster, alvos, início e resultado continuam nos campos originais da instância; não há segunda fonte de verdade.
+- Fingerprint v1 usa a serialização JSON .NET atual, como o inventário L00. É evidência de conteúdo, não assinatura, credencial, nem promessa de estabilidade entre futuros esquemas. Políticas são registros imutáveis; array novo pertence à ativação. Não inferir políticas de manutenção a partir das de ativação.
+- O servidor preenche o registro após a validação e cobrança existentes. Prévia usa o mesmo motor sem persistir; confirmação permanece sob autorização/revisão/recibo/transação da aplicação. Não aceitar proveniência no payload de comando. Campo reservado não integra `ManifestationView`; GM já dispõe do snapshot privado autorizado. Sem telemetria pública.
+- Instâncias antigas deserializam com `ActivationTrace=null`; não retropreencher origem, custo ou vínculo sem evidência. Sem migração relacional: estado é JSONB. Não modificar versões fixadas, resultados de arbitragem, consentimento, sobrecarga, guard de Strahl letal ou semântica de encerramento.
+- Este recorte não é executor automático: registro manual existente continua em duas etapas. Cobrança + efeito automático atômico, janelas, agenda, efeitos posteriores, dano elemental/natureza/origem, correção e replay integrado serão tratados em recortes L01 seguintes. Não habilitar conteúdo ou adaptar poderes específicos aqui.
+
+Aceite focado: `ManifestationTraceTests` (origem/revisão/política, imutabilidade, recusa, legado, sigilo). Testes C# ainda não executados pelo Leo; rodar no Windows e preservar suíte integrada. A confirmação da interpretação de talentos foi registrada no checkpoint L00, sem mudança do grafo recuperado.

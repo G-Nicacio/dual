@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using Dualidade.Domain;
 
@@ -241,11 +242,13 @@ public static class AssetEngine
                     if ((change.Targets ?? []).Any(t => !state.Characters.Any(c => c.Id == t))) return Result<CampaignState>.Fail("invalid_manifestation_target");
                     var caster = state.Characters.Single(c => c.Id == change.CharacterId); var policies = definition.EnergyPolicyIds ?? [];
                     decimal ownCost = 0, ambientCost = 0, vitalCost = 0;
+                    EnergyPolicy[] paidPolicies = [];
                     if (policies.Length > 0)
                     {
                         var paymentPolicies = policies.Select(p => (caster.Sheet!.Resources?.Policies ?? []).FirstOrDefault(policy => policy.Id == p)).ToArray();
                         if (paymentPolicies.Any(p => p is null)) return Result<CampaignState>.Fail("energy_policy_unavailable");
-                        var payment = EnergyRules.Pay(caster.Sheet!, paymentPolicies.Select(p => p!).ToArray(), true, now);
+                        paidPolicies = paymentPolicies.Select(p => p!).ToArray();
+                        var payment = EnergyRules.Pay(caster.Sheet!, paidPolicies, true, now);
                         if (!payment.IsSuccess) return Result<CampaignState>.Fail(payment.Error!);
                         ownCost = payment.Value!.OwnCost; ambientCost = payment.Value.AmbientCost; vitalCost = payment.Value.VitalCost;
                         state.Characters[state.Characters.IndexOf(caster)] = caster with { Sheet = payment.Value.Sheet };
@@ -254,7 +257,9 @@ public static class AssetEngine
                     {
                         Instances = [.. a.Instances ?? [], new(id, definition.Id, definition.Version, caster.Id, change.BondId,
                         change.Targets ?? [], change.Space ?? "manual", change.Parameters ?? "", ownCost, ambientCost, vitalCost, now, null, InstanceStatus.Active,
-                        new[] { definition.Origin.TechniqueId, change.BondId }.Where(s => s is not null).Select(s => s!).ToArray(), definition.Effects.OrderBy(e => e.Order).ToArray(), definition.Source, change.Reason!, ResolutionOutcome: change.ResolutionOutcome ?? "manual")]
+                        new[] { definition.Origin.TechniqueId, change.BondId }.Where(s => s is not null).Select(s => s!).ToArray(), definition.Effects.OrderBy(e => e.Order).ToArray(), definition.Source, change.Reason!, ResolutionOutcome: change.ResolutionOutcome ?? "manual",
+                        ActivationTrace: new(state.Id, original.Revision, commandId, scope.Id, Version, definition.Origin, manifestationBond?.Id,
+                            Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(definition))), paidPolicies))]
                     };
                     if (manifestationBond is not null && !NeedsRelease(definition)
                         && (definition.Access.Known || manifestationBond.ManifestationIds.Contains(definition.Id)))

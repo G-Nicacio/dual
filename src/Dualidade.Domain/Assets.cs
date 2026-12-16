@@ -75,10 +75,14 @@ public sealed record ManifestationDefinition(string Id, string Version, string N
     string ResourceCosts = "", string Presentation = "", string? InheritsId = null, string? InheritsVersion = null, string[]? ExplicitOverrides = null);
 public sealed record DefinitionPin(string Id, string Version);
 public sealed record CatalogScope(string Id, decimal Start, decimal? End, DefinitionPin[] Pins);
+// Evidência reservada da ativação efetivamente resolvida pelo servidor. Não é autorização de uso.
+public sealed record ManifestationActivationTrace(Guid CampaignId, long BaseRevision, Guid CommandId, string ScopeId,
+    string RuleVersion, ManifestationOrigin Origin, string? ValidatedBondId, string DefinitionFingerprint,
+    EnergyPolicy[] PaymentPolicies, int FingerprintVersion = 1);
 public sealed record ManifestationInstance(string Id, string DefinitionId, string DefinitionVersion, Guid CasterId,
     string? BondId, Guid[] Targets, string Space, string Parameters, decimal OwnCostPaid, decimal AmbientCostPaid,
     decimal VitalCostPaid, decimal Start, decimal? End, InstanceStatus Status, string[] Dependencies, StructuredEffect[] Effects,
-    string DefinitionSource, string Arbitration, int[]? AppliedEffectOrders = null, string ResolutionOutcome = "manual");
+    string DefinitionSource, string Arbitration, int[]? AppliedEffectOrders = null, string ResolutionOutcome = "manual", ManifestationActivationTrace? ActivationTrace = null);
 public sealed record ConqueredProperty(string Id, string SoulId, string PropertyId, string AuthorizedException, decimal At);
 public sealed record OwnershipTransfer(string TechniqueId, string? PreviousSoulId, string NewSoulId);
 public sealed record AssetHistory(Guid CommandId, string Action, string EntityId, decimal At, string Reason, OwnershipTransfer? Transfer = null);

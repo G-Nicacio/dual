@@ -35,3 +35,9 @@ A coleção xUnit `PostgreSQL` é serial deliberadamente (`DatabaseCollection.cs
 ## Próximo checkpoint
 
 Conferir o resumo do log e exit do aceite integrado local, registrar commit específico dos arquivos L00.3 e deste checkpoint. Aceite técnico final e GO nominal L01 são distintos. Após GO, iniciar contrato/ciclo de manifestação genérica e proveniência, preservar autoridade, atomicidade, revisão, custos, idempotência, sigilo e rollback; não executar adaptadores raciais, Strahl letal, Vox, Hartowanie, Trwanie, Relíquias ou geração antes de respectivos lotes. Não modificar regras normativas nem iniciar L01 por esta documentação. Sem push/deploy.
+
+## Continuidade — confirmação autoral de 16/12/2026
+
+O diretor confirmou a interpretação integral: requisito de capacidade significa aprendizado/desbloqueio; perda temporária de acesso não impede aquisição de talento cujo aprendizado já ocorreu, não remove talento adquirido e suspende apenas o benefício que depende de uso/acesso. O diretor também determinou que uma técnica aprendível não deve bloquear talentos alheios a ela; prefere miniárvores de especialização por capacidade. A auditoria encontrou dependências cruzadas no rascunho recuperado; ver [auditoria de ramos](l00-ramos-talentos.md). Não reescrever o grafo ou publicar conteúdo sem fechar as arestas específicas. D01/P01 mantêm seleção e importação adiadas.
+
+Diretor informou novamente que está tudo certo e pediu continuidade. L01 autorizado como lote de engenharia, sem autorização de adaptadores raciais. Os totais completos do log final de L00 ainda não foram recebidos; manter distinção entre sucesso informado e verificação independente.
