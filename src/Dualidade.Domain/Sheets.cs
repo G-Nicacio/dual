@@ -20,8 +20,13 @@ public sealed record MasteryProgress(string GroupId, int Rank, long Experience, 
 public sealed record MasteryDefinition(string Id, string Name, bool Conventional, bool Shared = true, string Source = "01_REGRAS_NORMATIVAS + 04_CATALOGO_E_IMPORTACAO", bool Public = false);
 public enum TalentEffectKind { Manual, AttributeBudgetPotential }
 public sealed record TalentEffect(TalentEffectKind Kind, string Description, decimal? Value = null);
+public enum TalentRequirementKind { CharacterClass, LearnedCapability, UnspecifiedCapability }
+public sealed record TalentRequirement(TalentRequirementKind Kind, string SourceText, string Source,
+    CharacterClass? RequiredClass = null, string? CapabilityName = null);
 public sealed record TalentDefinition(string Id, string Name, string Category, int Cost, int MinimumLevel,
-    string[] Prerequisites, string Description, string Source, string Version, bool Verified, bool Public, int? MaxUses = null, TalentEffect[]? Effects = null, RechargeKind RestRecharge = RechargeKind.None);
+    string[] Prerequisites, string Description, string Source, string Version, bool Verified, bool Public, int? MaxUses = null, TalentEffect[]? Effects = null, RechargeKind RestRecharge = RechargeKind.None,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    TalentRequirement[]? TypedPrerequisites = null);
 public sealed record TalentAcquisition(string DefinitionId, string Version, int Cost, decimal? BudgetPotential = null, int? MaxUses = null, int? RemainingUses = null, RechargeKind RestRecharge = RechargeKind.None);
 public sealed record SheetProfile(string Titles = "", string Portrait = "", string Biography = "", string ApparentRace = "",
     decimal? Age = null, decimal? HeightMetres = null, decimal? WeightKg = null);

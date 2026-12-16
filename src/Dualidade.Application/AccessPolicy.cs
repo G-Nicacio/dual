@@ -30,7 +30,7 @@ public static class AccessPolicy
             state.Notifications.Where(n => n.RecipientId == actor && (n.CharacterId is null || visible.Any(c => c.Id == n.CharacterId))).ToArray(),
             gm ? state.Members.Select(m => new MemberView(m.UserId, m.Role, m.DisplayName)).ToArray() : [],
             gm ? state.Invites.Select(i => new InviteView(i.Id, i.Email, i.ExpiresAt, i.Used)).ToArray() : [],
-            (state.TalentCatalog ?? []).Where(t => gm || t.Public && t.Verified).ToArray(), state.MasteryRankCosts,
+            (state.TalentCatalog ?? []).Where(t => gm || SheetCatalog.IsPublishedTalent(t)).ToArray(), state.MasteryRankCosts,
             [.. SheetCatalog.Masteries, .. (state.MasteryCatalog ?? []).Where(m => m.Public)], ResourceTime.Project(state, actor, gm), AssetProjection.Project(state, actor, gm), CombatProjection.Project(state, actor), ArenaProjection.Project(state, actor),
             new(state.Table?.Paused ?? false, gm ? TableRules.SafeBoundary(state) : null, gm ? state.Table?.Corrections ?? [] : null));
     }

@@ -1,5 +1,9 @@
 # Progresso
 
+## L00.2b.1 — Contrato reservado de requisitos não-ID
+
+16/12/2026. L00.2a validado pelo diretor em `ead1de1`: 14 testes focados, formatação exit 0. Próximo recorte representa requisitos tipados em rascunhos reservados, sem habilitar aquisição/publicação; classe diagnóstica usa histórico, capacidade sem vínculo autoritativo permanece desconhecida. Grafo ID, legado, sigilo e revisão preservados. [Contrato e limites](l00-requisitos-tipados.md). Testes C# novos preparados, execução pendente no Windows; não declarar aceite L00. Sem L01, importação em massa, push ou deploy.
+
 ## Fase 08 — L00.2a: avaliação interna dos gates (aguardando testes C#)
 
 16/12/2026. Diretor aplicou L00.1 no Windows, 10/10 testes Node e diff sem erros. Subentrega de engenharia: inventário interno de definições atuais e avaliação dos oito gates por identidade/revisão/campanha/conteúdo/contexto, sem fonte de aprovação automática. Nenhuma mudança em execução, contratos HTTP, persistência ou habilitação. Testes Node repetidos no ambiente Leo:10/10. Os 14 casos C# propostos ainda não foram compilados/executados; aguardar testes focados e aceite integrado Windows. [Escopo e limites](l00-gates.md). L00 permanece aberto, D01 adiado e L01 sem GO.

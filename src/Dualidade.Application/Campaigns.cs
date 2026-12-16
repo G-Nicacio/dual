@@ -356,7 +356,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 if (!catalog.IsSuccess) return Result<CampaignAck>.Fail(catalog.Error!);
                 if ((state.TalentCatalog ?? []).Any(old => old.Verified && command.TalentCatalog.Any(next => next.Id == old.Id && next.Version == old.Version
                     && JsonSerializer.Serialize(next) != JsonSerializer.Serialize(old)))) return Result<CampaignAck>.Fail("catalog_revision_conflict");
-                if (state.Characters.Any(c => c.Sheet?.Talents.Any(t => !command.TalentCatalog.Any(n => n.Id == t.DefinitionId && n.Version == t.Version && n.Cost == t.Cost && n.Public && n.Verified)) == true))
+                if (state.Characters.Any(c => c.Sheet?.Talents.Any(t => !command.TalentCatalog.Any(n => n.Id == t.DefinitionId && n.Version == t.Version && n.Cost == t.Cost && SheetCatalog.IsPublishedTalent(n))) == true))
                     return Result<CampaignAck>.Fail("acquired_catalog_revision_pinned");
                 state = state with { TalentCatalog = command.TalentCatalog }; break;
             case CampaignAction.SetMasteryCosts:
