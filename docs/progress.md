@@ -1,5 +1,16 @@
 # Progresso
 
+## Reconciliação R16 — concluída e parada para QA
+
+16/12/2026. Autorização do diretor via04_PROMPT_CODEX.md; base30683c8, branchcodex/fase-07. Implementação final2496ebd. Nível por marcoGM, XP geral histórico inativo, tetos naturais preservados; controle discreto/Eco único e legado explícito; retirada de consentimento preserva Liberação ativa; periódicos não danificam caído e fundaçãoStrahl respeitaFrozen/sacrifício letal. Nenhum executor novo da08.
+
+**Aceite integrado local:229 .NET/PostgreSQL+38 Chromium, zero falhas/pulos, exit0 observado e salvo.** Verificação padrão:229 .NET/PG+5 Chromium,33 E2E pulados por escopo, exit0. Código congelado durante a rodada final; logs anteriores de falha e rodada contaminada por ediçãoUI preservados. Build/lints/migração/seed sintéticos passaram. Docker/CI remoto não executados. Helper/PG temporários conferidos e encerrados, dados sintéticos preservados.
+
+[Relatório completo](relatorio-reconciliacao-r16.md), [matrizD e fontes](reconciliacao-r16.md), [ADR0011](decisions/0011-reconciliacao-r16.md), [planoL00–L11 semGO](planejamento-fase-08.md), [pauta residual atual](decisoes-remanescentes-reconciliacao.md), [telemetria futura](telemetria-r16.md). P01–P25/Q08-01–22 revisadas individualmente; D01 adiado; tabelas conflitantes de regeneração/composição de aprendizagem e fronteiras residuais continuam localizadas. Nenhuma conversão deXP, migraçãoSQL ou alteração de001–008/ADR0010/relatórios históricos.
+
+Commits locais em português por etapas:8d588fc,af568ce,23f25f1,d46c14b,d545620,260b7e1,a743dc4,2496ebd e fechamento documental. Sem push/deploy, campanha real ou importação geral. **Parar para Dot/Leozão e aceite Gustavo. Nenhum lote08, inclusiveL00/L01, autorizado.** Seções seguintes são históricas e não restabelecem pendências superadas porR16.
+
+
 ## Reconciliação autorizada das fases00–07 — preparação documental da08
 
 Iniciada em15/12/2026 e encerrada em16/12/2026. O diretor autorizou normas e correções retroativas A–D, sem implementar08 ou importar/habilitar os catálogos. Base `afa7efe`; plano histórico `3a2bb8a` preservado. Correções implementadas: classe histórica/acesso/teto, sobrecarga por manifestação com legado explícito, consentimento comum por vínculo e regras documentais de slots/recitação de Vox.

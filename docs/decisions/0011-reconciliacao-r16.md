@@ -14,7 +14,7 @@
 
 Sem mudança SQL: estado éJSON e novo campo opcional, coberto por round-trip/snapshots. Migrações001–008/checksums, eventos e checkpoints não reescritos. Não há conversão deXP. `ExperienceToReach` permanece helper legado para evidência histórica em testes, sem caminho ativo.
 
-Clientes antigos comXP geral recebem `general_experience_retired`, inclusive campo escondido em outra açãoGM. Remoção deXP da projeção exige frontend coordenado, entregue junto. Novos eventos usam `sheets-3-milestones` e `resources-3-control`; antigos conservam versão. Rollback para binário antigo reativariaXP/ignoraria categoria: requer correção adiante/compatibilidade em fronteira auditada, preservando dados, nunca reset destrutivo.
+Clientes antigos comXP geral recebem `general_experience_retired`, inclusive campo escondido em outra açãoGM. Remoção deXP da projeção exige frontend coordenado, entregue junto. Novos comandos de ficha/recursos usam `sheets-3-milestones` e `resources-3-control`; antigos conservam versão. Rollback para binário antigo reativariaXP/ignoraria categoria: requer correção adiante/compatibilidade em fronteira auditada, preservando dados, nunca reset destrutivo.
 
 Categoria explícita prevalece sobre percentual legado preservado. Configuração auditada resolve um registro, sem criar política excepcional universal. Fórmula de aprendizagem/tabelas conflitantes/poderes ausentes permanecem bloqueios localizados.
 
