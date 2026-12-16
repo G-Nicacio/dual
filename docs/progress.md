@@ -1,5 +1,9 @@
 # Progresso
 
+## L01.4a — Regressões de transação e concorrência (aguardando testes)
+
+16/12/2026. Diretor informou sucesso de L01.3b. [Contrato e testes](l01-transacoes.md): dois casos PostgreSQL para ativação manual e relógio com agenda sintética persistida; prévia pura, falha no outbox, revisão, replay, cobrança única e projeção filtrada. Fixture de agenda não é comando de produção. Sem nova capacidade, sem mudanças de motor ou API; execução Windows pendente. Sem L02, push ou deploy.
+
 ## L01.3b — Agenda vinculada em segundos (aguardando testes)
 
 16/12/2026. Diretor informou sucesso dos comandos L01.2 serial e L01.3a, sem saída detalhada. [Agenda explícita](l01-agenda-segundos.md): candidato interno com plano conservado e vínculo no relógio existente, expiração e manutenção de fixture, encerramento limpa agenda; recusa registro/cancelamento avulso. 15 casos C# preparados, execução Windows pendente. Sem endpoint, regra autoral nova, adaptador racial, L02, push ou deploy.

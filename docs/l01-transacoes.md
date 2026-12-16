@@ -1,0 +1,9 @@
+# L01.4a — Regressões transacionais de manifestações
+
+16/12/2026. Diretor informou sucesso de L01.3b, sem log detalhado. Contrato L01 e ADR0013; sem mudança de regra ou de autorização.
+
+- `ManifestationTransactionTests.ManualActivationPreviewRollbackAndConcurrentConfirmationPersistExactlyOneTraceAndCharge`: usa `CampaignService` e PostgreSQL reais para ativação manual existente; prévia pura, proibição do jogador, falha no outbox com rollback de snapshot/recibo/evento, duas confirmações da mesma revisão (uma vence), dez replays, conflito de chave, proveniência e projeção reservada.
+- `PersistedSyntheticScheduleUsesExistingClockTransactionWithoutDoubleMaintenanceOrExpiry`: cria candidato puro de agenda sintética e grava o snapshot apenas como fixture em banco descartável. Depois usa a prévia e o comando de tempo reais; injeção de falha no outbox, replays concorrentes, revisão obsoleta, manutenção e expiração sem cobrança duplicada, recarga via store e projeção filtrada. A ativação sintética não é um comando de produção e não se apresenta como teste da sua autorização ou recibo de ativação.
+- A coleção PostgreSQL segue serial. As constraints temporárias seguem o padrão dos testes existentes e são retiradas em `finally`. Não executar contra campanha real. Sem alteração de API, motor, regras, migrações ou configuração de workers.
+- Dois casos de teste C# preparados; execução .NET/PostgreSQL e formatação pendentes no Windows. A checagem de patch e a suíte Node são independentes e não substituem a execução dos novos testes.
+- L01.4 ainda não fecha a composição automática de efeitos na aplicação; L01.5 precisa validar correção/reconexão dos candidatos persistidos e o sigilo integral. Não habilitar conteúdo real ou avançar L02 antes do aceite. A proposta de sete ajustes nos ramos continua pendente de aprovação.
