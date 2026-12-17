@@ -89,6 +89,16 @@ public sealed class RacialEligibilityTests
     }
 
     [Fact]
+    public void DemonicAssimilationPreservesVoxCompatibilityWithoutGrantingKnowledge()
+    {
+        var identity = Identity(RacialOrigin.Hybrid, HybridStage.Assimilation, RacialEnergyNature.Demonic);
+        Assert.Equal(RacialEligibility.Eligible, RacialEligibilityRules.ConventionalVox(identity));
+        Assert.Equal(RacialEligibility.Eligible, RacialEligibilityRules.ConventionalVox(identity, false));
+        Assert.Equal(RacialEligibility.Eligible, RacialEligibilityRules.ConventionalVox(identity, true));
+        Assert.Equal(RacialEligibility.Ineligible, RacialEligibilityRules.ConventionalVox(Identity(RacialOrigin.PureDemon)));
+    }
+
+    [Fact]
     public void PureOriginsHaveOnlyTheirCorrespondingRacialWeakness()
     {
         var demon = Identity(RacialOrigin.PureDemon);

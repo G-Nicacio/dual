@@ -1,6 +1,14 @@
 # Progresso
 
-## L02.10 — Suscetibilidade racial reservada (aguardando testes)
+## L02.12 — Retomada autorizada e compatibilidade de Vox (aguardando teste)
+
+Diretor confirmou as decisões de 17/12 e autorizou a retomada com Dot. [Registro das decisões](decisions/0014-l02-retomada-17-12.md). Compatibilidade racial de Vox para Assimilação demoníaca confirmada; um fato novo, sem concessão ou executor. L03 bloqueado.
+
+## L02.11 — Verificação integrada (resultado reportado)
+
+Dot informou exit 0, 392 .NET/PostgreSQL, 39 Chromium e 10 Node, total 441, zero falhas/pulos, build e diff aprovados, HEAD `2e3a5ad`. Parada respeitada até respostas do diretor.
+
+## L02.10 — Suscetibilidade racial reservada (113 focados aprovados, resultado reportado)
 
 D03/D06: diagnóstico de fraqueza solar/corrosão, incluindo exclusão por Assimilação; forma híbrida efetiva precisa de evidência autoritativa. Sem executor de dano, concessão, agenda ou alteração de recursos. Quatro fatos preparados. [Contrato](l02-elegibilidade.md). L03 e L07 bloqueados.
 

@@ -71,6 +71,9 @@ public static class RacialEligibilityRules
         if (identity?.Origin is RacialOrigin.Human or RacialOrigin.PureGoddess)
             return demonicMaskActive == true ? RacialEligibility.Unknown : RacialEligibility.Eligible;
         if (identity is not { Origin: RacialOrigin.Hybrid }) return RacialEligibility.Unknown;
+        // Decisão do diretor em 17/12: Assimilação demoníaca mantém compatibilidade racial com Vox.
+        if (identity is { Stage: HybridStage.Assimilation, Nature: RacialEnergyNature.Demonic })
+            return RacialEligibility.Eligible;
         if (demonicMaskActive == true) return RacialEligibility.Ineligible;
         // Ausência de Máscara não prova forma humana em Assimilação ou estágio desconhecido.
         if (demonicMaskActive == false && identity.Stage is (HybridStage.Unawareness or HybridStage.Conflict
