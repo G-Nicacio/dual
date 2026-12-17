@@ -42,6 +42,11 @@ public sealed partial class CampaignService
                 return ch.Sheet?.AvatarAcquisition != old?.AvatarAcquisition
                     || (ch.Sheet?.Secrets.Access?.Avatar == true) != (old?.Secrets.Access?.Avatar == true);
             })) return Result<PreparedTable>.Fail("avatar_correction_barrier");
+            // Não apagar uma escolha fixa da Aceitação por restauração genérica de snapshot.
+            if (current.Characters.Any(ch => ch.Sheet?.AcceptanceCapacities is { } choices
+                && (saved.Characters.Single(s => s.Id == ch.Id).Sheet?.AcceptanceCapacities is not { } previous
+                    || !choices.SequenceEqual(previous))))
+                return Result<PreparedTable>.Fail("acceptance_correction_barrier");
             // Inclui explicitamente ações dependentes de outros participantes; recibos/eventos não são apagados.
             dependents.AddRange(after.Select(a => $"{a.Sequence}: {current.Members.FirstOrDefault(m => m.UserId == a.ActorId)?.DisplayName ?? "Participante"} · {a.Action}{(a.Detail is null ? "" : "." + a.Detail)}{(a.TargetId is { } target ? " · " + current.Characters.FirstOrDefault(c => c.Id == target)?.Name : "")}"));
             var commandIds = await tx.CommandsAfter(saved.Revision, ct);

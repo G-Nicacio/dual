@@ -48,7 +48,9 @@ public sealed record SheetState(SheetProfile Profile, SheetSecrets Secrets, int 
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     bool? ConventionalAscensionActive = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    AscensionRoundUse? AscensionRound = null);
+    AscensionRoundUse? AscensionRound = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    AcceptanceCapacity[]? AcceptanceCapacities = null);
 public sealed record SheetHistoryEntry(Guid CommandId, string Action, int PreviousLevel, int NewLevel, long GrantedExperience, DateTimeOffset At);
 public sealed record SheetBudget(int Attributes, int Skills, int Masteries, int Talents);
 public sealed record SheetSpent(int Attributes, int Skills, int Masteries, int Talents);
@@ -63,7 +65,9 @@ public sealed record SheetPrivateView(SheetSecrets Secrets, AttributeAllocation[
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     bool? ConventionalAscensionActive = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    AscensionRoundUse? AscensionRound = null);
+    AscensionRoundUse? AscensionRound = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    AcceptanceCapacity[]? AcceptanceCapacities = null);
 public sealed record SheetView(SheetProfile Profile, int Level, SheetBudget Budget, SheetSpent Spent,
     AttributeDerived[] Attributes, SkillAllocation[] Skills, MasteryProgress[] Masteries, TalentAcquisition[] Talents,
     decimal HpMaximum, decimal? CurrentHp, decimal? CurrentEnergy, bool AllocationPending, bool AllocationLocked,
@@ -81,4 +85,6 @@ public sealed record SheetChange(SheetAction Action, SheetProfile? Profile = nul
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     string? AvatarMoment = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    HybridStage? TargetHybridStage = null);
+    HybridStage? TargetHybridStage = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    AcceptanceCapacity[]? AcceptanceCapacities = null);

@@ -425,3 +425,48 @@ test('ficha: catálogo tipado, pré-requisitos, grupos individuais e aquisição
     expect(unknown.status()).toBe(404);
   } finally { await f.close(); }
 });
+
+test('Aceitação: escolhas fixas reservadas e orçamento preservado', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    expect((await f.change({ action: 0 })).status()).toBe(200);
+    expect((await f.change({ action: 12, currentHp: 23, currentEnergy: 17, reason: 'Fixture' })).status()).toBe(200);
+    expect((await f.change({ action: 14, reason: 'Fixture', racialIdentity: { origin: 1, nature: 2, stage: 2, source: 'Fixture' } })).status()).toBe(200);
+    expect((await f.change({ action: 15, reason: 'Fixture', ascensionUsage: { spentRounds: 4 } })).status()).toBe(200);
+    const playerBefore = JSON.stringify(await f.sheet(f.player.request));
+    const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}/character/${f.character}`);
+    const panel = page.getByRole('region', { name: 'Ficha mecânica', exact: true });
+    const section = panel.locator('details').filter({ has: page.getByText('Identidade racial (reservada)', { exact: true }) });
+    await section.getByText('Identidade racial (reservada)', { exact: true }).click();
+    await section.getByLabel('Capacidade 1', { exact: true }).fill('Hartowanie');
+    await section.getByLabel('Fonte da capacidade 1', { exact: true }).fill('ACCEPTANCE_PRIVATE_SOURCE');
+    await section.getByLabel('Referência fixa 1', { exact: true }).fill('200');
+    await section.getByLabel('Capacidade 2', { exact: true }).fill('Odbicie');
+    await section.getByLabel('Fonte da capacidade 2', { exact: true }).fill('Catálogo §6');
+    await section.getByLabel('Referência variável 2', { exact: true }).check();
+    await section.getByLabel('Motivo da evolução racial').fill('Aceitação confirmada');
+    const button = section.getByRole('button', { name: 'Prévia da evolução para Aceitação' });
+    await button.click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Coexistência → Aceitação');
+    await expect(dialog).toContainText('Hartowanie'); await expect(dialog).toContainText('Referência variável, até 500 por utilização');
+    await expect(dialog.locator('dt').filter({ hasText: /^Rodadas restantes$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('6');
+    expect((await f.sheet()).sheet!.private!.acceptanceCapacities).toBeUndefined();
+    await page.keyboard.press('Escape'); await expect(dialog).toHaveCount(0);
+    await button.click(); await expect(dialog).toBeVisible();
+    await page.getByRole('button', { name: 'Confirmar ficha', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(async () => (await f.sheet()).sheet!.private!.racialIdentity!.stage).toBe(3);
+    const saved = (await f.sheet()).sheet!;
+    expect(saved.private!.acceptanceCapacities).toEqual([
+      { name: 'Hartowanie', source: 'ACCEPTANCE_PRIVATE_SOURCE', fixedReferenceCost: 200, variableReference: false },
+      { name: 'Odbicie', source: 'Catálogo §6', fixedReferenceCost: null, variableReference: true },
+    ]);
+    expect(saved.private!.ascensionUsage).toEqual({ spentRounds: 4 });
+    expect(saved.currentHp).toBe(23); expect(saved.currentEnergy).toBe(17);
+    expect(JSON.stringify(await f.sheet(f.player.request))).toBe(playerBefore);
+    await page.reload(); await section.getByText('Identidade racial (reservada)', { exact: true }).click();
+    await expect(section).toContainText('Hartowanie'); await expect(button).toHaveCount(0);
+    expect(await (await f.player.request.get(`${f.path}/export`)).text()).not.toMatch(/acceptanceCapacities|ACCEPTANCE_PRIVATE_SOURCE/);
+  } finally { await f.close(); }
+});

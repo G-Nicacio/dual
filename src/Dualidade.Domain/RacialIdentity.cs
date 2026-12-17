@@ -18,3 +18,6 @@ public sealed record AscensionUsage(int SpentRounds);
 
 // Marcador reservado da rodada global em que a forma convencional esteve ativa.
 public sealed record AscensionRoundUse(string EncounterId, int Round, bool Debited = false);
+
+// Escolha narrativa reservada, com evidência do mestre; não é aprendizado nem uma definição executável.
+public sealed record AcceptanceCapacity(string Name, string Source, decimal? FixedReferenceCost = null, bool VariableReference = false);

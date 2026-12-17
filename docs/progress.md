@@ -1,6 +1,10 @@
 # Progresso
 
-## L02.29 — Ascensão pela interface de combate (aguardando teste)
+## L02.30 — Aceitação com escolhas reservadas (aguardando testes)
+
+Evolução Coexistência → Aceitação via comando e formulário existentes, com seleção explícita de até duas capacidades, fonte, referência fixa ou variável e limite 500. Conserva gasto/recursos; escolha reservada não concede aprendizagem ou execução. Diretor informou sucesso de L02.29 sem contagem detalhada. [Contrato](l02-orcamento-ascensao.md). Testes focados e cenário Chromium preparados; integração completa no próximo marco. Sem GO L03.
+
+## L02.29 — Ascensão pela interface de combate (teste aprovado, informado pelo diretor)
 
 Painel GM reutiliza comandos de L02.28, com prévia/confirmação, indicação de forma/saldo e rótulos de eventos. Um cenário Chromium preparado. Diretor informou sucesso dos testes focados L02.28, sem contagem detalhada; não declarar nova baseline integrada. Sem comandos de jogador ou capacidades raciais. [Contrato](l02-orcamento-ascensao.md). L03 bloqueado.
 

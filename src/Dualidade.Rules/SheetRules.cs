@@ -105,6 +105,7 @@ public static class SheetRules
             var derived = Derive(sheet); if (!derived.IsSuccess) return Result<bool>.Fail(derived.Error!);
             if (sheet.Resources?.Health?.Frozen != true && sheet.CurrentHp > HpMaximum(sheet)) return Result<bool>.Fail("resource_reconciliation_required");
             var identity = RacialIdentityRules.Validate(sheet.RacialIdentity); if (!identity.IsSuccess) return identity;
+            var acceptance = AcceptanceCapacityRules.Validate(sheet); if (!acceptance.IsSuccess) return acceptance;
             var avatar = AvatarAcquisitionRules.Validate(sheet); if (!avatar.IsSuccess) return avatar;
             var ascension = AscensionBudgetRules.Validate(sheet); if (!ascension.IsSuccess) return ascension;
             var resources = EnergyRules.Validate(sheet); if (!resources.IsSuccess) return resources;
@@ -122,7 +123,7 @@ public static class SheetRules
             sheet.Skills, sheet.Masteries, sheet.Talents, HpMaximum(sheet), sheet.CurrentHp, sheet.CurrentEnergy,
             sheet.AllocationPending, sheet.AllocationLocked, CanEnterEncounter(sheet), pending.ToArray(), sheet.History ?? [],
             sheet.Attributes.Select(a => new AttributeInvestment(a.Kind, a.InvestedPoints)).ToArray(),
-            gm ? new(sheet.Secrets, sheet.Attributes, sheet.Modifiers, Class(sheet), Cap(sheet), Class(sheet) is null, sheet.Experience, sheet.RacialIdentity, sheet.AvatarAcquisition, sheet.AscensionUsage, sheet.ConventionalAscensionActive, sheet.AscensionRound) : null, sheet.Resources is not null ? EnergyRules.Project(sheet, gm, time) : null);
+            gm ? new(sheet.Secrets, sheet.Attributes, sheet.Modifiers, Class(sheet), Cap(sheet), Class(sheet) is null, sheet.Experience, sheet.RacialIdentity, sheet.AvatarAcquisition, sheet.AscensionUsage, sheet.ConventionalAscensionActive, sheet.AscensionRound, sheet.AcceptanceCapacities) : null, sheet.Resources is not null ? EnergyRules.Project(sheet, gm, time) : null);
     }
     public static Result<SheetState> Change(SheetState original, SheetChange change, bool gm, TalentDefinition[] talents, int[]? masteryCosts, MasteryDefinition[]? definitions = null)
     {
@@ -141,15 +142,15 @@ public static class SheetRules
         if (change.HistoricalClass is { } requestedClass && (!Enum.IsDefined(requestedClass) || change.Action != SheetAction.Configure)) return Result<SheetState>.Fail("invalid_historical_class");
         if (change.AvatarMoment is not null || change.Action == SheetAction.AcquireAvatar)
             return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
-        if (change.TargetHybridStage is not null && change.Action != SheetAction.AdvanceHybridStage)
+        if ((change.TargetHybridStage is not null || change.AcceptanceCapacities is not null) && change.Action != SheetAction.AdvanceHybridStage)
             return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
         if (change.Action == SheetAction.AdvanceHybridStage)
         {
             if (!gm) return Result<SheetState>.Fail("forbidden");
             if (change.TargetHybridStage is null || string.IsNullOrWhiteSpace(change.Reason)
-                || change != new SheetChange(SheetAction.AdvanceHybridStage, Reason: change.Reason, TargetHybridStage: change.TargetHybridStage))
+                || change != new SheetChange(SheetAction.AdvanceHybridStage, Reason: change.Reason, TargetHybridStage: change.TargetHybridStage, AcceptanceCapacities: change.AcceptanceCapacities))
                 return Result<SheetState>.Fail("invalid_hybrid_stage_change");
-            return RacialIdentityRules.PrepareStageAdvance(original, change.TargetHybridStage.Value, definitions);
+            return RacialIdentityRules.PrepareStageAdvance(original, change.TargetHybridStage.Value, definitions, change.AcceptanceCapacities);
         }
         if (change.AscensionUsage is not null && change.Action != SheetAction.RecordAscensionUsage)
             return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
