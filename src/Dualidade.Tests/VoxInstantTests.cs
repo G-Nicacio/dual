@@ -17,12 +17,12 @@ public sealed class VoxInstantTests
         RacialIdentity = new(RacialOrigin.Human, RacialEnergyNature.Human, null, "fixture"),
         VoxKnowledge = new(known ? [new(d.Id, d.Version)] : [])
     };
-    private static CampaignState Fixture(ManifestationDefinition d, SheetState? sheet = null, bool combat = false)
+    private static CampaignState Fixture(ManifestationDefinition d, SheetState? sheet = null, bool combat = false, ManifestationDefinition? other = null)
     {
         var state = new CampaignState(Guid.NewGuid(), "Fixture", 7, [],
             [new(A, "A", "", "", "", true, null, Sheet: sheet ?? Sheet(d)), new(B, "B", "", "", "", true, null, Sheet: CombatEngineTests.Sheet())],
             [], [], [], [], [], [], [], Timeline: new());
-        state = Apply(state, new(AssetAction.ImportCatalog, Reason: "Fixture", Catalog: new(Manifestations: [d])));
+        state = Apply(state, new(AssetAction.ImportCatalog, Reason: "Fixture", Catalog: new(Manifestations: other is null ? [d] : [d, other])));
         if (!combat) return Apply(state, new(AssetAction.StartScope, Id: "scope", Reason: "Fixture"));
         var created = CombatEngine.Apply(state, Guid.NewGuid(), new(CombatAction.Create, Name: "Duelo", Reason: "Fixture",
             Profiles: [CombatEngineTests.Profile(A), CombatEngineTests.Profile(B, x: 1)]), "fixture-seed");
@@ -151,6 +151,99 @@ public sealed class VoxInstantTests
         var sheet = Sheet(d);
         if (acquired) sheet = sheet with { Talents = [new("CJ05", "v1", 1)] };
         return Fixture(d, sheet, combat: true) with { TalentCatalog = [talent] };
+    }
+
+    private static CampaignState Polyphonic(ManifestationDefinition first, ManifestationDefinition second,
+        bool acquired = true, bool published = true, bool prerequisite = true, bool known = true, decimal energy = 1000)
+    {
+        var cj05 = new TalentDefinition("CJ05", "Conjurador Itinerante", "Conjuração", 1, 1, [], "Fixture", "fixture", "v1", true, true);
+        var poly = new TalentDefinition(VoxRecitationRules.PolyphonicTalentId, "Conjurador Polifônico", "Conjuração", 1, 1,
+            prerequisite ? ["CJ05"] : [], "Fixture", "fixture", "v1", true, published);
+        var sheet = Sheet(first, energy) with
+        {
+            VoxKnowledge = new(known ? [new(first.Id, first.Version), new(second.Id, second.Version)] : [new(first.Id, first.Version)]),
+            Talents = acquired ? [new("CJ05", "v1", 1), new(poly.Id, poly.Version, poly.Cost)] : [new("CJ05", "v1", 1)]
+        };
+        return Fixture(first, sheet, combat: true, other: second) with { TalentCatalog = [cj05, poly] };
+    }
+
+    [Fact]
+    public void PolyphonicRequiresAcquiredPublishedTalentAndDeclaredPrerequisite()
+    {
+        var first = Definition(); var second = Definition(id: "second-vox");
+        foreach (var state in new[] { Polyphonic(first, second, acquired: false), Polyphonic(first, second, published: false),
+            Polyphonic(first, second, prerequisite: false) })
+        {
+            var pending = Apply(state, Begin(state, first) with { VoxUseMovement = true });
+            Reject(pending, Cast(pending, second), "vox_recitation_in_progress");
+        }
+        var missing = Polyphonic(first, second);
+        var begun = Apply(missing, Begin(missing, first));
+        var character = begun.Characters.Single(c => c.Id == A);
+        begun = begun with
+        {
+            Characters = begun.Characters.Select(c => c.Id == A ? c with
+            {
+                Sheet = character.Sheet! with { Talents = [new(VoxRecitationRules.PolyphonicTalentId, "v1", 1)] }
+            } : c).ToList()
+        };
+        Reject(begun, Cast(begun, second), "vox_recitation_in_progress");
+    }
+
+    [Fact]
+    public void PolyphonicPaysSeparateInstantCastAndPreservesPendingClockAndProgress()
+    {
+        var first = Definition(); var second = Definition(id: "second-vox");
+        var state = Polyphonic(first, second);
+        state = Apply(state, Begin(state, first) with { VoxUseMovement = true });
+        state = ClockCommand(state, AssetAction.StartVoxRecitationClock, 0);
+        state = ClockCommand(state, AssetAction.PauseVoxRecitationClock, 5);
+        var pending = Assert.Single(state.Assets!.Recitations!);
+        var next = Apply(state, Cast(state, second));
+        Assert.Equal(pending, Assert.Single(next.Assets!.Recitations!));
+        Assert.False(CombatEngineTests.Encounter(next).Turn!.MainAvailable);
+        Assert.Equal(0m, CombatEngineTests.Encounter(next).Turn!.MovementRemaining);
+        Assert.Equal(900m, CombatEngineTests.Character(next, A).CurrentEnergy);
+        var instant = Assert.Single(next.Assets!.Instances!);
+        Assert.Equal(second.Id, instant.DefinitionId);
+        Assert.Null(instant.Recitation);
+        next = Apply(next, Resolve(0));
+        Assert.Empty(next.Assets!.Recitations!);
+        Assert.Equal(800m, CombatEngineTests.Character(next, A).CurrentEnergy);
+        Assert.Equal(2, next.Assets!.Instances!.Length);
+        Assert.Equal(2, CombatEngineTests.Character(next, A).Resources!.ManifestationOverloads!.Length);
+        Assert.All(CombatEngineTests.Character(next, A).Resources!.ManifestationOverloads!, o => Assert.Equal(1, o.Accumulations));
+        Assert.True(next.Assets!.Instances!.Single(i => i.DefinitionId == first.Id).Recitation!.Amplified);
+    }
+
+    [Fact]
+    public void PolyphonicDoesNotGrantActionOrKnowledgeOrSecondRecitation()
+    {
+        var first = Definition(); var second = Definition(id: "second-vox");
+        var state = Polyphonic(first, second);
+        var standard = Apply(state, Begin(state, first));
+        Reject(standard, Cast(standard, second), "combat_action_unavailable");
+        var movement = Apply(state, Begin(state, first) with { VoxUseMovement = true });
+        Reject(movement, Begin(movement, second, "second-recitation") with { VoxUseMovement = true }, "vox_recitation_in_progress");
+        Reject(movement, Cast(movement, first), "vox_recitation_in_progress");
+        Reject(movement, Cast(movement, second, "recitation"), "manifestation_unavailable");
+        var next = Apply(movement, Cast(movement, second));
+        Reject(next, Cast(next, second, "extra"), "combat_action_unavailable");
+        var unknown = Polyphonic(first, second, known: false);
+        unknown = Apply(unknown, Begin(unknown, first) with { VoxUseMovement = true });
+        Reject(unknown, Cast(unknown, second), "vox_recitation_required");
+    }
+
+    [Fact]
+    public void PolyphonicFailedPaymentLeavesActionAndRecitationUntouched()
+    {
+        var first = Definition(); var second = Definition(id: "second-vox");
+        var state = Polyphonic(first, second, energy: 1);
+        state = Apply(state, Begin(state, first) with { VoxUseMovement = true });
+        Reject(state, Cast(state, second), "insufficient_energy");
+        Assert.True(CombatEngineTests.Encounter(state).Turn!.MainAvailable);
+        Assert.Single(state.Assets!.Recitations!);
+        Assert.Equal(1m, CombatEngineTests.Character(state, A).CurrentEnergy);
     }
 
     [Fact]

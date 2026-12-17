@@ -5,8 +5,9 @@ namespace Dualidade.Rules;
 // Recorte B1: conjuração convencional manual, ação principal, dentro de encontro.
 // Tempo real aferido pelo relógio do servidor em segmentos confirmados pelo mestre.
 // Fallback manual apenas em tentativas que nunca iniciaram cronômetro.
-// CJ05 troca a principal por uma unidade inteira de movimento; não permite outra conjuração.
-// Não habilita reações recitadas, conjuração simultânea, efeitos automáticos ou manutenção.
+// CJ05 troca a principal por uma unidade inteira de movimento.
+// CJ-POLIFONICO admite outro Vox conhecido instantâneo, sem nova recitação.
+// Não habilita reações recitadas, efeitos automáticos ou manutenção.
 public static class VoxRecitationRules
 {
     public static bool IsAction(AssetAction action) => action is AssetAction.BeginVoxRecitation
@@ -26,6 +27,23 @@ public static class VoxRecitationRules
     private static bool HasItinerant(CampaignState state, SheetState sheet) =>
         sheet.Talents.Any(t => t.DefinitionId == "CJ05" && (state.TalentCatalog ?? []).Any(n =>
             n.Id == t.DefinitionId && n.Version == t.Version && n.Cost == t.Cost && SheetCatalog.IsPublishedTalent(n)));
+
+    // Identidade reservada para o novo talento; a publicação/aquisição continua explícita.
+    public const string PolyphonicTalentId = "CJ-POLIFONICO";
+
+    internal static bool AllowsConcurrentCast(CampaignState state, SheetState sheet, VoxRecitation pending,
+        ManifestationDefinition definition)
+    {
+        if (!HasItinerant(state, sheet) || definition.Id == pending.Definition.Id
+            || !sheet.Talents.Any(t => t.DefinitionId == PolyphonicTalentId && (state.TalentCatalog ?? []).Any(n =>
+                n.Id == t.DefinitionId && n.Version == t.Version && n.Cost == t.Cost && SheetCatalog.IsPublishedTalent(n)
+                && n.Prerequisites.Contains("CJ05") && n.Prerequisites.All(id => sheet.Talents.Any(a => a.DefinitionId == id))
+                && n.MaxUses is null && n.RestRecharge == RechargeKind.None))) return false;
+        // A exceção é de conjuração instantânea na própria janela comprometida, não de ação extra.
+        return (state.Encounters ?? []).SingleOrDefault(e => e.Id == pending.EncounterId) is { Turn: { Extra: false } turn } encounter
+            && turn.CharacterId == pending.CasterId && encounter.Round == pending.LastCommittedRound
+            && CanContinue(state, encounter, pending);
+    }
 
     internal static Result<decimal> PrepareMovementCost(CampaignState state, Encounter encounter, Guid actor)
     {

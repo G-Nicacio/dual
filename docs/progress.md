@@ -1,5 +1,9 @@
 # Progresso
 
+## L03-B2b.2 — Conjurador Polifônico (preparado)
+
+Diretor autorizou continuidade após B2b.1; interpretado como GO para a proposta de conjuração simultânea, sem homologar nome, custo ou nível do nó. Identidade técnica reservada `CJ-POLIFONICO`; exige CJ05 e aquisição de revisão publicada, pré-requisitos satisfeitos e nó sem limite de uso próprio. Não publica automaticamente o catálogo. Outro Vox convencional conhecido e instantâneo, distinto da recitação corrente, pode consumir a principal disponível na janela normal já comprometida. Não altera cronômetro, progresso, amplificação ou custo do encantamento pendente; pagamento e sobrecarga seguem o executor existente. Não abre nova recitação, não concede ação nem permite cast reativo/turno extra neste recorte. Reações e exceção de ação bônus de Mestre aguardam adaptadores próprios. Testes .NET preparados; sem push/deploy.
+
 ## L03-B2b.1 — Conjurador Itinerante (CJ05)
 
 Diretor confirmou B2a com hotfix de nomes, sem contagem detalhada. O histórico recuperado C47509–48277 registra CJ05: recitar com ação de movimento em vez da principal. Adaptador exige aquisição da revisão publicada, usa uma unidade inteira da capacidade de movimento por rodada global (como Ascensão), fixa a escolha por tentativa, preserva cronômetro e custo na conclusão. Não libera outro Vox durante a fala nem reações recitadas. A publicação do talento no catálogo continua explícita pelo mestre; nenhum nó experimental é importado automaticamente. Testes preparados, execução .NET/Chromium no DEV. Sem push/deploy.

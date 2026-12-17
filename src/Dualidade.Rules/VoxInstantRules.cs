@@ -26,7 +26,11 @@ public static class VoxInstantRules
             return Result<CampaignState>.Fail("invalid_vox_cast_command");
         if (!Supported(definition)) return Result<CampaignState>.Fail("vox_cast_requires_adapter");
         var sheet = state.Characters.Single(c => c.Id == casterId).Sheet!;
-        if (VoxRecitationRules.Pending(state, casterId) is not null) return Result<CampaignState>.Fail("vox_recitation_in_progress");
+        if (VoxRecitationRules.Pending(state, casterId) is { } pending
+            && (recite || !VoxRecitationRules.AllowsConcurrentCast(state, sheet, pending, definition)))
+            return Result<CampaignState>.Fail("vox_recitation_in_progress");
+        if (!recite && (state.Assets?.Recitations ?? []).Any(r => r.Id == (change.Id ?? commandId.ToString("N"))))
+            return Result<CampaignState>.Fail("manifestation_unavailable");
         var preparation = VoxRules.PrepareCast(sheet, sheet.VoxKnowledge, definition, recite);
         if (!preparation.IsSuccess) return Result<CampaignState>.Fail(preparation.Error!);
         if (!CombatValidation.Living(sheet) || sheet.Resources?.Health?.Frozen != false
