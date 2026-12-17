@@ -16,9 +16,9 @@ public static class VoxInstantRules
         && (d.MaintenancePolicyIds ?? []).Length == 0 && d.MaximumUses is null && d.CooldownSeconds is null
         && d.Effects.All(e => e.Operation == EffectOperation.Manual);
 
-    internal static Result<CampaignState> PrepareAction(CampaignState state, Guid commandId, AssetChange change, ManifestationDefinition definition, bool recite = false)
+    internal static Result<CampaignState> PrepareAction(CampaignState state, Guid commandId, AssetChange change, ManifestationDefinition definition, bool recite = false, bool useMovement = false)
     {
-        if (commandId == Guid.Empty || change.CharacterId is not { } casterId || change.DefinitionVersion != definition.Version
+        if ((useMovement && !recite) || commandId == Guid.Empty || change.CharacterId is not { } casterId || change.DefinitionVersion != definition.Version
             || change != new AssetChange(AssetAction.CastKnownVox, Id: change.Id, Reason: change.Reason,
                 CharacterId: casterId, DefinitionId: change.DefinitionId, DefinitionVersion: change.DefinitionVersion,
                 Targets: change.Targets, Space: change.Space, Parameters: change.Parameters, ScopeId: change.ScopeId)
@@ -42,7 +42,23 @@ public static class VoxInstantRules
             return Result<CampaignState>.Fail("catalog_scope_unavailable");
         if ((change.Targets ?? []).Any(id => !active[0].Participants.Any(p => p.Profile.CharacterId == id)))
             return Result<CampaignState>.Fail("invalid_manifestation_target");
-        return CombatActionRules.PrepareTurnAction(state, state.Revision, active[0].Id, casterId, CombatCost.Main, requiresSpeech: recite);
+        if (!useMovement)
+            return CombatActionRules.PrepareTurnAction(state, state.Revision, active[0].Id, casterId, CombatCost.Main, requiresSpeech: recite);
+        var movement = VoxRecitationRules.PrepareMovementCost(state, active[0], casterId);
+        if (!movement.IsSuccess) return Result<CampaignState>.Fail(movement.Error!);
+        var candidate = CombatActionRules.PrepareTurnAction(state, state.Revision, active[0].Id, casterId, CombatCost.Free, requiresSpeech: true);
+        if (!candidate.IsSuccess) return candidate;
+        return Result<CampaignState>.Success(candidate.Value! with
+        {
+            Encounters = candidate.Value!.Encounters!.Select(e => e.Id == active[0].Id ? e with
+            {
+                Turn = e.Turn! with
+                {
+                    MovementSpent = checked(e.Turn!.MovementSpent + movement.Value),
+                    MovementRemaining = CombatMovement.Remaining(candidate.Value!, e) - movement.Value
+                }
+            } : e).ToArray()
+        });
     }
 
     internal static Result<ManifestationPaymentPlan> PreparePayment(SheetState sheet, ManifestationDefinition definition, decimal time)

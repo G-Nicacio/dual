@@ -116,7 +116,9 @@ public sealed record AssetChange(AssetAction Action, string? Id = null, string? 
     string? BondId = null, Guid[]? Targets = null, string? Space = null, string? Parameters = null, string? ScopeId = null,
     int? EffectOrder = null, string[]? HealingParcelIds = null, bool ManualAcknowledgement = false, string? ResolutionOutcome = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ImmediateEffectTarget[]? ImmediateTargets = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ManifestationScheduleRequest? ScheduleRequest = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ManifestationScheduleRequest? ScheduleRequest = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    bool VoxUseMovement = false);
 public sealed record ItemView(string Id, string Name, string ModelId, string ModelVersion, Guid OwnerCharacterId, string Position,
     string? Slot, string IntegrityBand, int Quantity, int Ammunition, decimal? WeightKg, decimal? ExactIntegrity = null, int? AccuracyBonus = null,
     bool Destroyed = false, bool NeedsSeparation = false, decimal? BaseIntegrity = null);

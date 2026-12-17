@@ -1,5 +1,9 @@
 # Progresso
 
+## L03-B2b.1 — Conjurador Itinerante (CJ05)
+
+Diretor confirmou B2a com hotfix de nomes, sem contagem detalhada. O histórico recuperado C47509–48277 registra CJ05: recitar com ação de movimento em vez da principal. Adaptador exige aquisição da revisão publicada, usa uma unidade inteira da capacidade de movimento por rodada global (como Ascensão), fixa a escolha por tentativa, preserva cronômetro e custo na conclusão. Não libera outro Vox durante a fala nem reações recitadas. A publicação do talento no catálogo continua explícita pelo mestre; nenhum nó experimental é importado automaticamente. Testes preparados, execução .NET/Chromium no DEV. Sem push/deploy.
+
 ## L03-B2a — Cronômetro persistente de recitação (preparado)
 
 Diretor confirmou B1 revisado sem contagem detalhada. Medição reservada por segmentos iniciados e pausados explicitamente pelo mestre, timestamps do servidor na confirmação, estado persistido por tentativa; pausa da mesa ou saída da janela do turno congela a medição no comando confirmado. Retomada explícita, sem cobrança por relógio, sem avanço automático de rodada nem conclusão por timeout. Aferição manual continua disponível apenas antes de iniciar o cronômetro. Seis testes .NET preparados. A estimativa visual usa relógio do cliente; resultado usa somente os segmentos confirmados no servidor. Reações recitadas, CJ05 e talento de conjuração simultânea ainda bloqueados; não inventar semântica ou pré-requisitos. Sem push/deploy.

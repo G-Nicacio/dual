@@ -144,6 +144,83 @@ public sealed class VoxInstantTests
         return CombatEngineTests.Do(state, new(CombatAction.EndTurn, ActorId: B));
     }
 
+    private static CampaignState Itinerant(ManifestationDefinition d, bool acquired = true, bool published = true)
+    {
+        var talent = new TalentDefinition("CJ05", "Conjurador Itinerante", "Conjuração", 1, 1, [],
+            "Permite recitar encantamentos utilizando a ação de movimento em vez da principal.", "fixture", "v1", true, published);
+        var sheet = Sheet(d);
+        if (acquired) sheet = sheet with { Talents = [new("CJ05", "v1", 1)] };
+        return Fixture(d, sheet, combat: true) with { TalentCatalog = [talent] };
+    }
+
+    [Fact]
+    public void ItinerantRequiresAcquiredPublishedTalentAndCannotModifyInstantCast()
+    {
+        var d = Definition();
+        foreach (var state in new[] { Fixture(d, combat: true), Itinerant(d, acquired: false), Itinerant(d, published: false) })
+            Reject(state, Begin(state, d) with { VoxUseMovement = true }, "vox_itinerant_talent_required");
+        var allowed = Itinerant(d);
+        Reject(allowed, Cast(allowed, d) with { VoxUseMovement = true }, "invalid_vox_cast_command");
+    }
+
+    [Fact]
+    public void ItinerantCommitsMovementAcrossRoundsAndPreservesMainAndClock()
+    {
+        var d = Definition(); var state = Itinerant(d);
+        var maximum = CombatEngineTests.Encounter(state).Turn!.MovementRemaining;
+        Assert.True(maximum > 0);
+        state = Apply(state, Begin(state, d) with { VoxUseMovement = true });
+        Assert.True(CombatEngineTests.Encounter(state).Turn!.MainAvailable);
+        Assert.Equal(maximum, CombatEngineTests.Encounter(state).Turn!.MovementSpent);
+        Assert.Equal(0m, CombatEngineTests.Encounter(state).Turn!.MovementRemaining);
+        Assert.True(Assert.Single(state.Assets!.Recitations!).UseMovement);
+        state = ClockCommand(state, AssetAction.StartVoxRecitationClock, 0);
+        state = ClockCommand(state, AssetAction.PauseVoxRecitationClock, 10);
+        Reject(state, Cast(state, d, "other"), "vox_recitation_in_progress");
+        state = NextRound(state);
+        Assert.True(CombatEngineTests.Encounter(state).Turn!.MainAvailable);
+        Assert.Equal(0m, CombatEngineTests.Encounter(state).Turn!.MovementRemaining);
+        Assert.Equal(2, Assert.Single(state.Assets!.Recitations!).CommittedActions);
+        state = ClockCommand(state, AssetAction.StartVoxRecitationClock, 20);
+        state = ClockCommand(state, AssetAction.PauseVoxRecitationClock, 23);
+        var before = CombatEngineTests.Character(state, A).CurrentEnergy;
+        var next = Apply(state, Resolve(0));
+        Assert.True(CombatEngineTests.Encounter(next).Turn!.MainAvailable);
+        Assert.Equal(0m, CombatEngineTests.Encounter(next).Turn!.MovementRemaining);
+        Assert.Equal(before - 100m, CombatEngineTests.Character(next, A).CurrentEnergy);
+        Assert.True(Assert.Single(next.Assets!.Instances!).Recitation!.UseMovement);
+        Assert.Equal(13m, Assert.Single(next.Assets.Instances!).Recitation!.ElapsedSeconds);
+    }
+
+    [Fact]
+    public void ItinerantCannotSpendPartialMovementOrRefundOnCancellation()
+    {
+        var d = Definition(); var state = Itinerant(d);
+        var e = CombatEngineTests.Encounter(state);
+        var partial = state with { Encounters = [e with { Turn = e.Turn! with { MovementSpent = 1 } }] };
+        Reject(partial, Begin(partial, d) with { VoxUseMovement = true }, "insufficient_movement");
+        state = Apply(state, Begin(state, d) with { VoxUseMovement = true });
+        var next = Apply(state, new(AssetAction.CancelVoxRecitation, Id: "recitation", Reason: "Fixture", CharacterId: A));
+        Assert.True(CombatEngineTests.Encounter(next).Turn!.MainAvailable);
+        Assert.Equal(0m, CombatEngineTests.Encounter(next).Turn!.MovementRemaining);
+        Assert.Empty(next.Assets!.Recitations!);
+        Assert.Equal(1000m, CombatEngineTests.Character(next, A).CurrentEnergy);
+    }
+
+    [Fact]
+    public void ItinerantCanChooseNormalRecitationAndMovementRestrictionEndsOnlyMovementMode()
+    {
+        var d = Definition(); var original = Itinerant(d);
+        var standard = Apply(original, Begin(original, d));
+        Assert.False(CombatEngineTests.Encounter(standard).Turn!.MainAvailable);
+        Assert.False(Assert.Single(standard.Assets!.Recitations!).UseMovement);
+        var movement = Apply(original, Begin(original, d) with { VoxUseMovement = true });
+        var immobilize = new CombatChange(CombatAction.AddCondition, TargetId: A,
+            Condition: new("immobilized-fixture", "immobilized", "Fixture", Remaining: 3, Restrictions: ActionRestriction.Movement));
+        Assert.Single(CombatEngineTests.Do(standard, immobilize).Assets!.Recitations!);
+        Assert.Empty(CombatEngineTests.Do(movement, immobilize).Assets!.Recitations!);
+    }
+
     [Fact]
     public void RecitedKnownVoxReservesThreeActionsForTwentyThreeSecondsAndPaysOnlyOnCompletion()
     {
