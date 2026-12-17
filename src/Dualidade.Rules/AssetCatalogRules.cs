@@ -45,6 +45,8 @@ public static class AssetCatalogRules
             && (e.PropertyAction is null || Enum.IsDefined(e.PropertyAction.Value))
             && (e.Operation == EffectOperation.SealCapability
                 ? d.VoxOriginalCreatorId is not null && CapabilitySealRules.ValidEffect(e) : e.CapabilitySeal is null)
+            && (e.TargetProperty is null || d.VoxOriginalCreatorId is not null && e.Operation == EffectOperation.Property
+                && e.ReferenceId is null && Text(e.TargetProperty.DefinitionKey, 100) && Text(e.TargetProperty.DefinitionVersion, 100))
             && (e.PropertyDurationSeconds is null || d.VoxOriginalCreatorId is not null
                 && e.Operation == EffectOperation.Property && e.PropertyDurationSeconds > 0)
             && (d.VoxOriginalCreatorId is null || e.Operation != EffectOperation.Property || !d.Verified
@@ -52,7 +54,7 @@ public static class AssetCatalogRules
             && (!d.Verified || (e.Operation is not (EffectOperation.Damage or EffectOperation.Heal) || e.Amount > 0)
                 && (e.Operation != EffectOperation.Energy || e.Amount is not null)
                 && (e.Operation != EffectOperation.Integrity || e.Amount is not null and not 0 && Text(e.ReferenceId, 100))
-                && (e.Operation != EffectOperation.Property || e.PropertyAction is not null && Text(e.ReferenceId, 100))))
+                && (e.Operation != EffectOperation.Property || e.PropertyAction is not null && (Text(e.ReferenceId, 100) || e.TargetProperty is not null))))
         && d.Effects.Select(e => e.Order).Distinct().Count() == d.Effects.Length && d.MaximumUses is not < 0 && d.CooldownSeconds is not < 0
         && (d.EnergyPolicyIds ?? []).All(id => Text(id, 100)) && (d.MaintenancePolicyIds ?? []).All(id => Text(id, 100));
     private static T[] Merge<T>(T[] previous, T[] incoming, Func<T, string> key)

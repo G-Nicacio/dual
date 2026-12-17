@@ -64,9 +64,14 @@ public sealed record ManifestationTargeting(string Targets = "manual", decimal? 
 public sealed record ManifestationDuration(decimal? Seconds = null, string Unit = "seconds", string Tick = "",
     string Termination = "manual", string Stacking = "manual", bool SurvivesAccessLoss = false);
 // Identidade estável de uma capacidade, não de toda a Técnica ou Relíquia.
-public sealed record CapabilitySealSpec(Guid CharacterId, string DefinitionId, decimal? DurationSeconds = null);
+public sealed record CapabilitySealSpec(Guid CharacterId, string DefinitionId, decimal? DurationSeconds = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? DestructionAnchorItemId = null);
 public sealed record CapabilitySeal(string Id, Guid CharacterId, string DefinitionId, string SourceInstanceId,
-    int EffectOrder, decimal Start, decimal? ExpiresAt, decimal? ReleasedAt = null);
+    int EffectOrder, decimal Start, decimal? ExpiresAt, decimal? ReleasedAt = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? DestructionAnchorItemId = null);
+public sealed record TargetPropertySelector(string DefinitionKey, string DefinitionVersion);
 public sealed record StructuredEffect(int Order, EffectOperation Operation, string OnResult, string Description,
     decimal? Amount = null, string? ReferenceId = null, HealthParcelKind? DamageKind = null,
     HealingRestriction Restrictions = HealingRestriction.None, HealingMethod HealingMethod = HealingMethod.Cure,
@@ -74,7 +79,9 @@ public sealed record StructuredEffect(int Order, EffectOperation Operation, stri
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     decimal? PropertyDurationSeconds = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    CapabilitySealSpec? CapabilitySeal = null);
+    CapabilitySealSpec? CapabilitySeal = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    TargetPropertySelector? TargetProperty = null);
 public sealed record ManifestationDefinition(string Id, string Version, string Name, string PublicDescription, string Mechanics,
     ManifestationCategory Category, ManifestationOrigin Origin, ManifestationAccess Access, ManifestationActivation Activation,
     ManifestationTargeting Targeting, ManifestationDuration Duration, StructuredEffect[] Effects, string Source,

@@ -17,6 +17,7 @@ public static class CapabilitySealRules
     internal static bool ValidEffect(StructuredEffect effect) => effect.CapabilitySeal is { } spec
         && spec.CharacterId != Guid.Empty && AssetCatalogRules.Text(spec.DefinitionId, 100)
         && spec.DurationSeconds is not <= 0 && effect.ReferenceId is null && effect.Amount is null
+        && (spec.DestructionAnchorItemId is null || spec.DurationSeconds is null && AssetCatalogRules.Text(spec.DestructionAnchorItemId, 100))
         && effect.PropertyAction is null && effect.PropertyValue is null && effect.PropertyDurationSeconds is null
         && effect.OnResult is "always" or "manual";
 
@@ -28,6 +29,14 @@ public static class CapabilitySealRules
             || !(state.Assets?.Catalog?.Manifestations ?? []).Any(d => d.Id == spec.DefinitionId && d.Verified))
             return Result<Guid>.Fail("capability_seal_reference_unavailable");
         if (spec.CharacterId != caster && !targets.Contains(spec.CharacterId)) return Result<Guid>.Fail("invalid_manifestation_target");
+        if (spec.DestructionAnchorItemId is { } anchorId)
+        {
+            var anchor = (state.Assets?.Items ?? []).SingleOrDefault(i => i.Id == anchorId);
+            var model = (state.Assets?.Catalog?.Items ?? []).SingleOrDefault(m => anchor != null && m.Id == anchor.ModelId && m.Version == anchor.ModelVersion);
+            if (anchor is null || model is null || InventoryRules.CanStack(model.Kind) || anchor.Quantity != 1 || InventoryRules.IsDestroyed(anchor)
+                || anchor.OwnerCharacterId != caster && !targets.Contains(anchor.OwnerCharacterId))
+                return Result<Guid>.Fail("capability_seal_anchor_unavailable");
+        }
         if (Blocked(state, spec.CharacterId, spec.DefinitionId)) return Result<Guid>.Fail("capability_already_sealed");
         if (spec.DurationSeconds is { } duration)
         {
@@ -52,7 +61,7 @@ public static class CapabilitySealRules
         var id = instance.Id + ":seal:" + effect.Order;
         if ((assets.CapabilitySeals ?? []).Any(s => s.Id == id)) return Result<CampaignState>.Fail("capability_seal_conflict");
         var seal = new CapabilitySeal(id, spec.CharacterId, spec.DefinitionId, instance.Id, effect.Order, now,
-            spec.DurationSeconds is { } duration ? now + duration : null);
+            spec.DurationSeconds is { } duration ? now + duration : null, DestructionAnchorItemId: spec.DestructionAnchorItemId);
         return Result<CampaignState>.Success(state with { Assets = assets with { CapabilitySeals = [.. assets.CapabilitySeals ?? [], seal] } });
     }
 
@@ -64,6 +73,9 @@ public static class CapabilitySealRules
         var assets = state.Assets!;
         var seal = (assets.CapabilitySeals ?? []).SingleOrDefault(s => s.Id == change.Id && Active(s, now));
         if (seal is null) return Result<CampaignState>.Fail("capability_seal_unavailable");
+        if (seal.DestructionAnchorItemId is { } anchorId
+            && !(assets.Items ?? []).Any(i => i.Id == anchorId && InventoryRules.IsDestroyed(i)))
+            return Result<CampaignState>.Fail("capability_seal_anchor_intact");
         return Result<CampaignState>.Success(state with
         {
             Assets = assets with { CapabilitySeals = assets.CapabilitySeals!.Select(s => s.Id == seal.Id ? s with { ReleasedAt = now } : s).ToArray() }

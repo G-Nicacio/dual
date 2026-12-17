@@ -301,9 +301,13 @@ public static class AssetEngine
                     var originalVox = change.Action == AssetAction.CastOriginalVox;
                     if (!vox && !originalVox && (definition.VoxGrade is not null || definition.Category == ManifestationCategory.VoxZero))
                         return Result<CampaignState>.Fail("vox_executor_pending");
+                    var instanceEffects = definition.Effects;
                     if (originalVox)
                     {
-                        var prepared = VoxOriginalExecutionRules.Prepare(state, commandId, change, definition);
+                        var pinnedEffects = VoxOriginalEffectRules.PinTargets(state, change.Targets ?? [], instanceEffects);
+                        if (!pinnedEffects.IsSuccess) return Result<CampaignState>.Fail(pinnedEffects.Error!);
+                        instanceEffects = pinnedEffects.Value!;
+                        var prepared = VoxOriginalExecutionRules.Prepare(state, commandId, change, definition with { Effects = instanceEffects });
                         if (!prepared.IsSuccess) return prepared;
                         state = prepared.Value!;
                     }
@@ -352,7 +356,7 @@ public static class AssetEngine
                     {
                         Instances = [.. a.Instances ?? [], new(id, definition.Id, definition.Version, caster.Id, change.BondId,
                         change.Targets ?? [], change.Space ?? "manual", change.Parameters ?? "", ownCost, ambientCost, vitalCost, now, null, InstanceStatus.Active,
-                        new[] { definition.Origin.TechniqueId, change.BondId }.Where(s => s is not null).Select(s => s!).ToArray(), definition.Effects.OrderBy(e => e.Order).ToArray(), definition.Source, change.Reason!, ResolutionOutcome: change.ResolutionOutcome ?? "manual",
+                        new[] { definition.Origin.TechniqueId, change.BondId }.Where(s => s is not null).Select(s => s!).ToArray(), instanceEffects.OrderBy(e => e.Order).ToArray(), definition.Source, change.Reason!, ResolutionOutcome: change.ResolutionOutcome ?? "manual",
                         ActivationTrace: new(state.Id, original.Revision, commandId, scope.Id, Version, definition.Origin, manifestationBond?.Id,
                             Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(definition))), paidPolicies), Recitation: recitation, VoxReaction: change.VoxReaction,
                         VoxOriginalMasteryRank: originalVox ? CombatMath.Mastery(caster.Sheet!, definition.Access.MasteryId) : null)]

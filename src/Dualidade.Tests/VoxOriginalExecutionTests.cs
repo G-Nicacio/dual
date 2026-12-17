@@ -315,4 +315,92 @@ public sealed class VoxOriginalExecutionTests
         Reject(state, Cast(state), "capability_seal_reference_unavailable");
     }
 
+    [Fact]
+    public void RelativePropertyPinsExactlyOneDeclaredCharacterBeforePayment()
+    {
+        var effect = EraseDimension(10) with { ReferenceId = null, TargetProperty = new("dimensionality", "v1") };
+        var state = WithProperty(effect);
+        state = Apply(state, new(AssetAction.RegisterProperty, Reason: "Fixture", Property: new("dimension-a", A.ToString(),
+            EntityKind.Character, "dimensionality", "v1", Value: new(Number: 5))));
+        Reject(state, Cast(state) with { Targets = [] }, "vox_original_single_target_required");
+        Reject(state, Cast(state) with { Targets = [A, B] }, "vox_original_single_target_required");
+        var cast = Apply(state, Cast(state));
+        var pinned = Assert.Single(Assert.Single(cast.Assets!.Instances!).Effects);
+        Assert.Equal("dimension-b", pinned.ReferenceId);
+        Assert.Null(pinned.TargetProperty);
+        Assert.Equal(effect, Assert.Single(cast.Assets!.Catalog!.Manifestations!.Single(d => d.Id == Id).Effects));
+        Reject(cast, Consequence() with { CharacterId = A }, "invalid_manifestation_target");
+        cast = Apply(cast, Consequence());
+        Assert.Equal(3m, PropertyRules.Read(cast, cast.Assets!.Properties!.Single(p => p.Id == "dimension-b"))!.Number);
+        Assert.Equal(5m, PropertyRules.Read(cast, cast.Assets!.Properties!.Single(p => p.Id == "dimension-a"))!.Number);
+        var alternate = Apply(state, Cast(state) with { Targets = [A] });
+        alternate = Apply(alternate, Consequence());
+        Assert.Equal(3m, PropertyRules.Read(alternate, alternate.Assets!.Properties!.Single(p => p.Id == "dimension-a"))!.Number);
+        Assert.Equal(4m, PropertyRules.Read(alternate, alternate.Assets!.Properties!.Single(p => p.Id == "dimension-b"))!.Number);
+    }
+
+    [Fact]
+    public void RelativePropertyRejectsMissingOrAmbiguousReferenceWithoutPayment()
+    {
+        var effect = EraseDimension() with { ReferenceId = null, TargetProperty = new("dimensionality", "v1") };
+        Assert.False(AssetCatalogRules.ValidManifestation(Definition() with { Effects = [effect with { ReferenceId = "dimension-b" }] }));
+        var state = WithProperty(effect);
+        Reject(state, Cast(state) with { Targets = [A] }, "vox_original_target_property_unavailable");
+        state = Apply(state, new(AssetAction.RegisterProperty, Reason: "Fixture", Property: new("duplicate-b", B.ToString(),
+            EntityKind.Character, "dimensionality", "v1", Value: new(Number: 4))));
+        Reject(state, Cast(state), "vox_original_target_property_unavailable");
+        Assert.Equal(1000m, CombatEngineTests.Character(state, A).CurrentEnergy);
+    }
+
+    private static StructuredEffect AnchoredSeal() => Seal() with { CapabilitySeal = new(B, "write", DestructionAnchorItemId: "key-b") };
+
+    private static CampaignState WithAnchor(CampaignState state)
+    {
+        var model = new ItemModel("key", "v1", "Key", ItemKind.Accessory, "Fixture", true, WeightKg: 1);
+        state = Apply(state, new(AssetAction.ImportCatalog, Reason: "Fixture", Catalog: new(Items: [model])));
+        foreach (var id in new[] { "key-b", "other-key" })
+            state = Apply(state, new(AssetAction.CreateItem, Id: id, Reason: "Fixture", CharacterId: B, ModelId: model.Id, ModelVersion: model.Version));
+        return state;
+    }
+
+    [Fact]
+    public void AnchoredSealRequiresActualDestructionOfPinnedCopyAndExplicitRelease()
+    {
+        var state = WithAnchor(SealFixture(AnchoredSeal()));
+        state = Apply(state, Cast(state));
+        state = Apply(state, Consequence());
+        var seal = Assert.Single(state.Assets!.CapabilitySeals!);
+        Assert.Equal("key-b", seal.DestructionAnchorItemId);
+        var release = new AssetChange(AssetAction.ReleaseCapabilitySeal, Id: seal.Id, Reason: "Fixture");
+        Reject(state, release, "capability_seal_anchor_intact");
+        state = Apply(state, new(AssetAction.WearItem, Id: "other-key", Amount: 100, Reason: "Fixture"));
+        Reject(state, release, "capability_seal_anchor_intact");
+        state = Apply(state, new(AssetAction.WearItem, Id: "key-b", Amount: 99, Reason: "Fixture"));
+        Reject(state, release, "capability_seal_anchor_intact");
+        state = Apply(state, new(AssetAction.WearItem, Id: "key-b", Amount: 1, Reason: "Fixture"));
+        Assert.True(CapabilitySealRules.Blocked(state, B, "write"));
+        state = Apply(state, release);
+        Assert.False(CapabilitySealRules.Blocked(state, B, "write"));
+        Assert.Equal("key-b", Assert.Single(state.Assets!.CapabilitySeals!).DestructionAnchorItemId);
+        Assert.NotNull(Assert.Single(state.Assets!.CapabilitySeals!).ReleasedAt);
+        Reject(state, release, "capability_seal_unavailable");
+    }
+
+    [Fact]
+    public void AnchorCannotBeAlreadyDestroyedMissingOrCombinedWithTimedExpiry()
+    {
+        var effect = AnchoredSeal();
+        Assert.False(AssetCatalogRules.ValidManifestation(Definition() with
+        {
+            Effects = [effect with { CapabilitySeal = new(B, "write", 10, "key-b") }]
+        }));
+        var state = SealFixture(effect);
+        Reject(state, Cast(state), "capability_seal_anchor_unavailable");
+        state = WithAnchor(state);
+        var cast = Apply(state, Cast(state));
+        cast = Apply(cast, new(AssetAction.WearItem, Id: "key-b", Amount: 100, Reason: "Fixture"));
+        Reject(cast, Consequence(), "capability_seal_anchor_unavailable");
+        Reject(cast, Cast(cast, "other"), "capability_seal_anchor_unavailable");
+        Assert.Empty(cast.Assets!.CapabilitySeals ?? []);
+    }
 }

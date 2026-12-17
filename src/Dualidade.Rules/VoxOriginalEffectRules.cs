@@ -15,6 +15,28 @@ internal static class VoxOriginalEffectRules
         _ => false
     };
 
+    // Seleciona exatamente uma propriedade de um único alvo declarado; a instância
+    // conserva a referência concreta para que a confirmação não possa redirecioná-la.
+    internal static Result<StructuredEffect[]> PinTargets(CampaignState state, Guid[] targets, StructuredEffect[] effects)
+    {
+        var pinned = new List<StructuredEffect>();
+        foreach (var effect in effects)
+        {
+            if (effect.TargetProperty is not { } selector)
+            {
+                pinned.Add(effect);
+                continue;
+            }
+            if (targets.Length != 1) return Result<StructuredEffect[]>.Fail("vox_original_single_target_required");
+            var matches = (state.Assets?.Properties ?? []).Where(p => p.EntityKind == EntityKind.Character
+                && Guid.TryParse(p.EntityId, out var owner) && owner == targets[0]
+                && p.DefinitionKey == selector.DefinitionKey && p.DefinitionVersion == selector.DefinitionVersion).ToArray();
+            if (matches.Length != 1) return Result<StructuredEffect[]>.Fail("vox_original_target_property_unavailable");
+            pinned.Add(effect with { ReferenceId = matches[0].Id, TargetProperty = null });
+        }
+        return Result<StructuredEffect[]>.Success(pinned.ToArray());
+    }
+
     internal static Result<Guid> ValidateReference(CampaignState state, Guid casterId, Guid[] targets, StructuredEffect effect)
     {
         if (effect.Operation == EffectOperation.SealCapability)
