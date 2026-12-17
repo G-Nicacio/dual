@@ -8,9 +8,14 @@ namespace Dualidade.Rules;
 // é arbitrada pelo mestre; não interpreta texto, não rola dano, Eco ou resistência.
 public static class VoxInstantRules
 {
-    internal static bool Supported(ManifestationDefinition d) => VoxLearningRules.Published(d)
+    internal static bool Supported(ManifestationDefinition d) => SupportedManual(d) && d.Activation.ActionCost == "main";
+
+    internal static bool SupportedReaction(ManifestationDefinition d) => SupportedManual(d)
+        && d.Activation.ActionCost == "reaction" && d.Activation.Trigger == "incoming-attack";
+
+    private static bool SupportedManual(ManifestationDefinition d) => VoxLearningRules.Published(d)
         && d.ManualOnly && d.Access.Eligible && !d.Access.RequiresRelease && d.Access.Requirements.Length == 0
-        && d.Activation.Kind == ActivationKind.Active && d.Activation.ActionCost == "main"
+        && d.Activation.Kind == ActivationKind.Active
         && d.Targeting.Resolution == ResolutionKind.Manual && d.Duration.Seconds is null
         && (d.Duration.Unit is "manual" or "seconds")
         && (d.MaintenancePolicyIds ?? []).Length == 0 && d.MaximumUses is null && d.CooldownSeconds is null
@@ -81,7 +86,7 @@ public static class VoxInstantRules
 
     internal static Result<ManifestationPaymentPlan> PreparePayment(SheetState sheet, ManifestationDefinition definition, decimal time)
     {
-        if (!Supported(definition)) return Result<ManifestationPaymentPlan>.Fail("vox_cast_requires_adapter");
+        if (!Supported(definition) && !SupportedReaction(definition)) return Result<ManifestationPaymentPlan>.Fail("vox_cast_requires_adapter");
         var baseline = VoxRules.Baseline(definition.VoxGrade!.Value).Value!;
         var ids = definition.EnergyPolicyIds ?? [];
         EnergyPolicy policy;

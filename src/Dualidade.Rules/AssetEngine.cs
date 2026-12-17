@@ -92,6 +92,8 @@ public static class AssetEngine
             return Result<CampaignState>.Fail("invalid_asset_command");
         if (change.VoxUseMasterBonus && change.Action is not (AssetAction.BeginVoxRecitation or AssetAction.CastKnownVox))
             return Result<CampaignState>.Fail("invalid_asset_command");
+        if ((change.Action == AssetAction.CastReactiveVox) != (change.VoxReaction is not null))
+            return Result<CampaignState>.Fail("invalid_vox_reaction_command");
         // A composição é uma arbitragem explícita do mestre, autorizada no serviço de campanha.
         // Não inferir execução automática de uma definição nem aceitar parâmetros de outros comandos.
         if (change.Action == AssetAction.RecordScheduledManifestation)
@@ -273,6 +275,7 @@ public static class AssetEngine
                 case AssetAction.EndScope:
                     if (!(a.Scopes ?? []).Any(s => s.Id == id && s.End is null)) return Result<CampaignState>.Fail("catalog_scope_unavailable");
                     a = a with { Scopes = a.Scopes!.Select(s => s.Id == id ? s with { End = now } : s).ToArray() }; break;
+                case AssetAction.CastReactiveVox:
                 case AssetAction.CastKnownVox:
                 case AssetAction.RecordManifestation:
                     if (!ManifestationEffects.ValidOutcome(change.ResolutionOutcome ?? "manual")) return Result<CampaignState>.Fail("invalid_manifestation_outcome");
@@ -285,10 +288,21 @@ public static class AssetEngine
                         || !state.Characters.Any(c => c.Id == change.CharacterId && c.Sheet is not null)) return Result<CampaignState>.Fail("manifestation_unavailable");
                     // O catálogo tipado de Vox ainda não possui adaptador de execução/autoridade.
                     // O caminho manual genérico não pode contornar conhecimento, recitação ou autoria.
-                    var vox = change.Action == AssetAction.CastKnownVox;
+                    var reactiveVox = change.Action == AssetAction.CastReactiveVox;
+                    var vox = reactiveVox || change.Action == AssetAction.CastKnownVox;
                     if (!vox && (definition.VoxGrade is not null || definition.VoxOriginalCreatorId is not null))
                         return Result<CampaignState>.Fail("vox_executor_pending");
-                    if (vox && recitation is null)
+                    if (reactiveVox)
+                    {
+                        var response = VoxReactionRules.Prepare(state, commandId, change, definition);
+                        if (!response.IsSuccess) return Result<CampaignState>.Fail(response.Error!);
+                        var candidate = response.Value!;
+                        state = candidate.State;
+                        recitation = candidate.Trace;
+                        if (candidate.Failure is { } failure)
+                            return VoxReactionRules.RecordFailure(state, commandId, change, failure);
+                    }
+                    else if (vox && recitation is null)
                     {
                         var prepared = VoxInstantRules.PrepareAction(state, commandId, change, definition);
                         if (!prepared.IsSuccess) return prepared;
@@ -307,7 +321,10 @@ public static class AssetEngine
                     var caster = state.Characters.Single(c => c.Id == change.CharacterId);
                     var paymentPlan = vox ? VoxInstantRules.PreparePayment(caster.Sheet!, definition, now)
                         : ManifestationPaymentRules.Prepare(caster.Sheet!, definition, now);
-                    if (!paymentPlan.IsSuccess) return Result<CampaignState>.Fail(paymentPlan.Error!);
+                    if (!paymentPlan.IsSuccess)
+                        return reactiveVox && recitation is not null
+                            ? VoxReactionRules.RecordFailure(state, commandId, change, paymentPlan.Error!)
+                            : Result<CampaignState>.Fail(paymentPlan.Error!);
                     var paid = paymentPlan.Value!;
                     var ownCost = paid.Outcome.OwnCost;
                     var ambientCost = paid.Outcome.AmbientCost;
@@ -321,7 +338,7 @@ public static class AssetEngine
                         change.Targets ?? [], change.Space ?? "manual", change.Parameters ?? "", ownCost, ambientCost, vitalCost, now, null, InstanceStatus.Active,
                         new[] { definition.Origin.TechniqueId, change.BondId }.Where(s => s is not null).Select(s => s!).ToArray(), definition.Effects.OrderBy(e => e.Order).ToArray(), definition.Source, change.Reason!, ResolutionOutcome: change.ResolutionOutcome ?? "manual",
                         ActivationTrace: new(state.Id, original.Revision, commandId, scope.Id, Version, definition.Origin, manifestationBond?.Id,
-                            Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(definition))), paidPolicies), Recitation: recitation)]
+                            Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(definition))), paidPolicies), Recitation: recitation, VoxReaction: change.VoxReaction)]
                     };
                     if (manifestationBond is not null && !NeedsRelease(definition)
                         && (definition.Access.Known || manifestationBond.ManifestationIds.Contains(definition.Id)))
@@ -354,7 +371,7 @@ public static class AssetEngine
             }
             OwnershipTransfer? transfer = change.Action is AssetAction.Retake or AssetAction.AssignTechnique ? new(change.TechniqueId!,
                 (original.Assets?.Ownership ?? []).FirstOrDefault(o => o.TechniqueId == change.TechniqueId)?.SoulId, change.SoulId!) : null;
-            state = state with { Assets = a with { History = [.. a.History ?? [], new(commandId, recitation is null ? change.Action.ToString() : "CastRecitedVox", id, now, change.Reason!, transfer)] } };
+            state = state with { Assets = a with { History = [.. a.History ?? [], new(commandId, recitation is null || change.Action == AssetAction.CastReactiveVox ? change.Action.ToString() : "CastRecitedVox", id, now, change.Reason!, transfer)] } };
             var valid = ValidateRelations(state); if (!valid.IsSuccess) return Result<CampaignState>.Fail(valid.Error!);
             return Result<CampaignState>.Success(VoxRecitationRules.InterruptInvalid(Synchronize(state), commandId));
         }

@@ -23,3 +23,6 @@ public sealed record VoxRecitationTrace(decimal ElapsedSeconds, int CommittedAct
     bool UseMovement = false,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     bool UseMasterBonus = false);
+
+// Aferição e janela ficcional declaradas pelo mestre, não pelo relógio de turno.
+public sealed record VoxReactionRequest(string WindowId, decimal? ElapsedSeconds = null, decimal? WindowSeconds = null, bool? Correct = null);

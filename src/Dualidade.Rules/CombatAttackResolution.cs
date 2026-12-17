@@ -9,6 +9,7 @@ public static class CombatAttackResolution
     public static Result<bool> ValidateDefense(CampaignState state, Encounter e, PendingResolution pending, DefenseChoice choice)
     {
         if (choice == DefenseChoice.None) return Result<bool>.Success(true);
+        if (pending.VoxReactionUsed) return Result<bool>.Fail("combat_reaction_unavailable");
         var p = CombatValidation.Participant(e, pending.ReactorId); var sheet = CombatValidation.Sheet(state, pending.ReactorId);
         if (!CombatValidation.Living(sheet) || CombatValidation.Restricted(p, ActionRestriction.Reaction | ActionRestriction.Body) || p.ReactionsUsed >= p.Profile.ReactionCapacity) return Result<bool>.Fail("combat_reaction_unavailable");
         var attack = CombatValidation.Participant(e, pending.Plan.ActorId).Profile.Attacks.Single(a => a.Id == pending.Plan.AttackId);

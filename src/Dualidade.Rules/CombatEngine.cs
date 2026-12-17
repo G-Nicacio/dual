@@ -83,6 +83,7 @@ public static class CombatEngine
             if (e.Pending is not { } pending || pending.ReactorId != change.ActorId) return Result<bool>.Fail("reaction_window_unavailable");
             if (pending.Kind == "attack")
             {
+                if (VoxReactionRules.HasUnresolvedEffects(state, pending.Plan.Id)) return Result<bool>.Fail("vox_reaction_effects_pending");
                 var valid = CombatValidation.Attack(state, e, pending.Plan); if (!valid.IsSuccess) return valid;
                 return CombatAttackResolution.ValidateDefense(state, e, pending, change.Defense);
             }

@@ -1,5 +1,9 @@
 # Progresso
 
+## L03-B2b.3b — Vox reativo (preparado)
+
+Diretor confirmou B2b.3a sem contagem detalhada. Adaptador GM reservado ao alvo da janela de ataque real, ID fixado, definição convencional verificada com ação `reaction` e gatilho tipado `incoming-attack`. Uma resposta por janela, sem principal/bônus ou RNG, custo e sobrecarga pelo motor existente. Recitação reativa aferida manualmente com segundos disponíveis aprovados (até 10, não presumidos); erro, excesso de tempo ou falha de pagamento após recitação perde reação sem débito/efeito. Não conclui nem cancela automaticamente o ataque; efeitos manuais pendentes devem ser reconhecidos antes de resolver, arbitragem/cancelamento explícito continuam disponíveis. Não concede contra-magia, reações de terceiros, oportunidades, manutenção, conjuração reativa concorrente ou defesa numérica; tais gatilhos precisam de adaptadores. Interface e regressões preparadas, execução C# e navegador no DEV. Sem push/deploy.
+
 ## L03-B2b.3a — Maestria Mestre de Vox e recarga (preparado)
 
 Diretor informou aprovação do B2b.2 revisado, sem contagem detalhada. Benefício de Mestre (rank 5): uma tentativa de Vox convencional até grau 3 com ação bônus por descanso curto/longo aprovado. Seleção explícita na prévia; não dispensa aprendizado/recitação, compatibilidade, ação, Energy, Vazão ou sobrecarga. Em recitação, opção fixa por tentativa e compromisso de bônus por rodada global; consumo do uso ao iniciar, sem devolução em erro/cancelamento; não combina CJ05 na mesma tentativa. Instantâneo rejeitado não consome uso/ação/energia. Ficha persistente e projeção autorizada, relatório de descanso e barreira de correção genérica. Reações aguardam adaptador próprio: não atravessar a fronteira de resolução pendente nem supor que menos de 10s cabe na janela. Nove casos de teste preparados; .NET e navegador ainda não executados neste ambiente. Sem push/deploy.
