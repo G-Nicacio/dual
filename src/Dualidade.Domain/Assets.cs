@@ -66,7 +66,9 @@ public sealed record ManifestationDuration(decimal? Seconds = null, string Unit 
 public sealed record StructuredEffect(int Order, EffectOperation Operation, string OnResult, string Description,
     decimal? Amount = null, string? ReferenceId = null, HealthParcelKind? DamageKind = null,
     HealingRestriction Restrictions = HealingRestriction.None, HealingMethod HealingMethod = HealingMethod.Cure,
-    PropertyAction? PropertyAction = null, PropertyValue? PropertyValue = null);
+    PropertyAction? PropertyAction = null, PropertyValue? PropertyValue = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    decimal? PropertyDurationSeconds = null);
 public sealed record ManifestationDefinition(string Id, string Version, string Name, string PublicDescription, string Mechanics,
     ManifestationCategory Category, ManifestationOrigin Origin, ManifestationAccess Access, ManifestationActivation Activation,
     ManifestationTargeting Targeting, ManifestationDuration Duration, StructuredEffect[] Effects, string Source,

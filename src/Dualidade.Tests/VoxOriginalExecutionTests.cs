@@ -144,4 +144,83 @@ public sealed class VoxOriginalExecutionTests
         Assert.Equal("forbidden", VoxLearningRules.Prepare(state, A, change, false).Error);
         Assert.Equal("vox_original_revision_unavailable", VoxLearningRules.Prepare(state, B, change, true).Error);
     }
+
+    private static CampaignState WithProperty(StructuredEffect effect)
+    {
+        var state = Fixture(Definition() with { Effects = [effect] });
+        var property = new PropertyDefinition("dimensionality", "v1", "Dimensionalidade", PropertyType.Number,
+            "", [EntityKind.Character], EraseBehavior.DefaultValue, "Fixture", DefaultValue: new(Number: 3));
+        state = Apply(state, new(AssetAction.ImportCatalog, Reason: "Fixture", Catalog: new(Properties: [property])));
+        return Apply(state, new(AssetAction.RegisterProperty, Reason: "Fixture", Property: new("dimension-b", B.ToString(),
+            EntityKind.Character, property.Key, property.Version, Value: new(Number: 4))));
+    }
+
+    private static StructuredEffect EraseDimension(decimal? seconds = null) => new(0, EffectOperation.Property, "always",
+        "Fixture", ReferenceId: "dimension-b", PropertyAction: PropertyAction.Erase, PropertyDurationSeconds: seconds);
+
+    private static AssetChange Consequence() => new(AssetAction.ApplyManifestationEffect, Id: "cast", Reason: "Fixture", EffectOrder: 0);
+
+    [Fact]
+    public void OriginalPropertyUsesPinnedReferenceAndCampaignTimeThenRestores()
+    {
+        var state = WithProperty(EraseDimension(10));
+        Reject(state, Cast(state) with { Targets = [] }, "invalid_manifestation_target");
+        state = Apply(state, Cast(state));
+        Assert.Equal(4m, PropertyRules.Read(state, state.Assets!.Properties!.Single())!.Number);
+        Reject(state, Consequence() with { ExpiresAt = 999 }, "invalid_vox_original_effect_command");
+        Reject(state, Consequence() with { CharacterId = A }, "invalid_manifestation_target");
+        state = Apply(state, Consequence());
+        Assert.Equal(3m, PropertyRules.Read(state, state.Assets!.Properties!.Single())!.Number);
+        Assert.Equal(10m, state.Assets!.Properties!.Single().ExpiresAt);
+        Assert.Equal(900m, CombatEngineTests.Character(state, A).CurrentEnergy);
+        Reject(state, Consequence(), "manifestation_effect_order");
+        var advanced = ResourceEngine.Apply(state, Guid.NewGuid(), null, new(ResourceAction.AdvanceTime, Seconds: 10, Reason: "Fixture"));
+        Assert.True(advanced.IsSuccess, advanced.Error);
+        var next = advanced.Value!;
+        Assert.Equal(4m, PropertyRules.Read(next, next.Assets!.Properties!.Single())!.Number);
+        Assert.Null(next.Assets!.Properties!.Single().ExpiresAt);
+    }
+
+    [Fact]
+    public void OriginalPropertyDoesNotReplaceExistingModificationAndCanBeRestoredManually()
+    {
+        var state = WithProperty(EraseDimension() with { PropertyAction = PropertyAction.EraseAndWrite, PropertyValue = new(Number: 2) });
+        state = Apply(state, Cast(state));
+        var altered = Apply(state, new(AssetAction.ChangeProperty, Id: "dimension-b", Reason: "Fixture",
+            PropertyAction: PropertyAction.Write, Value: new(Number: 5)));
+        Reject(altered, Consequence(), "vox_original_property_already_modified");
+        Reject(altered, Cast(altered, "other"), "vox_original_property_already_modified");
+        state = Apply(state, Consequence());
+        Assert.Equal(2m, PropertyRules.Read(state, state.Assets!.Properties!.Single())!.Number);
+        Assert.Null(state.Assets!.Properties!.Single().ExpiresAt);
+        state = Apply(state, new(AssetAction.RestoreProperty, Id: "dimension-b", Reason: "Fixture"));
+        Assert.Equal(4m, PropertyRules.Read(state, state.Assets!.Properties!.Single())!.Number);
+    }
+
+    [Fact]
+    public void OriginalPropertyRejectsMalformedDefinitionAndWrongValueType()
+    {
+        Assert.False(AssetCatalogRules.ValidManifestation(Definition() with { Effects = [EraseDimension(0)] }));
+        Assert.False(AssetCatalogRules.ValidManifestation(Definition() with { Effects = [EraseDimension() with { PropertyValue = new(Number: 2) }] }));
+        var state = WithProperty(EraseDimension() with { PropertyAction = PropertyAction.Write, PropertyValue = new(Text: "wrong") });
+        Reject(state, Cast(state), "invalid_property_value");
+    }
+
+    [Fact]
+    public void OriginalIntegrityAffectsOnlyPinnedItemAndCannotBeRetargeted()
+    {
+        var effect = new StructuredEffect(0, EffectOperation.Integrity, "always", "Fixture", Amount: 25, ReferenceId: "copy-b");
+        var state = Fixture(Definition() with { Effects = [effect] });
+        var model = new ItemModel("fixture-item", "v1", "Fixture", ItemKind.Weapon, "Fixture", true, WeightKg: 1);
+        state = Apply(state, new(AssetAction.ImportCatalog, Reason: "Fixture", Catalog: new(Items: [model])));
+        state = Apply(state, new(AssetAction.CreateItem, Id: "copy-b", Reason: "Fixture", CharacterId: B, ModelId: model.Id, ModelVersion: model.Version));
+        state = Apply(state, new(AssetAction.CreateItem, Id: "other", Reason: "Fixture", CharacterId: B, ModelId: model.Id, ModelVersion: model.Version));
+        Reject(state, Cast(state) with { Targets = [] }, "invalid_manifestation_target");
+        state = Apply(state, Cast(state));
+        Reject(state, Consequence() with { Amount = 100 }, "invalid_vox_original_effect_command");
+        state = Apply(state, Consequence());
+        Assert.Equal(75m, state.Assets!.Items!.Single(i => i.Id == "copy-b").Integrity);
+        Assert.Equal(100m, state.Assets!.Items!.Single(i => i.Id == "other").Integrity);
+        Reject(state, Consequence(), "manifestation_effect_order");
+    }
 }

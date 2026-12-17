@@ -40,6 +40,15 @@ public static class ManifestationEffects
 
     public static Result<CampaignState> Apply(CampaignState state, Guid commandId, ManifestationInstance instance, StructuredEffect effect, AssetChange change)
     {
+        if (instance.VoxOriginalMasteryRank is not null && VoxOriginalEffectRules.FixedReference(effect))
+        {
+            var reference = VoxOriginalEffectRules.ValidateReference(state, instance.CasterId, instance.Targets, effect);
+            if (!reference.IsSuccess) return Result<CampaignState>.Fail(reference.Error!);
+            if (change.CharacterId is { } selected && selected != reference.Value)
+                return Result<CampaignState>.Fail("invalid_manifestation_target");
+            if (change.ExpiresAt is not null || change.Value is not null || change.Amount != 0)
+                return Result<CampaignState>.Fail("invalid_vox_original_effect_command");
+        }
         if (effect.Operation is EffectOperation.Damage or EffectOperation.Heal or EffectOperation.Energy or EffectOperation.Anatomy)
         {
             var target = change.CharacterId ?? instance.CasterId;
@@ -91,7 +100,10 @@ public static class ManifestationEffects
         if (effect.Operation == EffectOperation.Property)
         {
             if (effect.ReferenceId is null || effect.PropertyAction is null) return Result<CampaignState>.Fail("invalid_manifestation_effect");
-            return PropertyRules.Change(state, effect.ReferenceId, effect.PropertyAction.Value, effect.PropertyValue, change.ExpiresAt);
+            var expiration = instance.VoxOriginalMasteryRank is not null
+                ? effect.PropertyDurationSeconds is { } seconds ? checked((state.Timeline?.Seconds ?? 0) + seconds) : (decimal?)null
+                : change.ExpiresAt;
+            return PropertyRules.Change(state, effect.ReferenceId, effect.PropertyAction.Value, effect.PropertyValue, expiration);
         }
         if (effect.Operation == EffectOperation.Integrity)
         {

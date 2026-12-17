@@ -16,7 +16,7 @@ public static class VoxOriginalExecutionRules
         && (d.MaintenancePolicyIds ?? []).Length == 0 && d.MaximumUses is null && d.CooldownSeconds is null
         && d.Effects.All(e => (e.OnResult is "always" or "manual")
             && (e.Operation is EffectOperation.Manual or EffectOperation.Damage or EffectOperation.Heal
-                or EffectOperation.Energy or EffectOperation.Anatomy))
+                or EffectOperation.Energy or EffectOperation.Anatomy or EffectOperation.Property or EffectOperation.Integrity))
         && (d.EnergyPolicyIds ?? []).Length == 1;
 
     internal static Result<CampaignState> Prepare(CampaignState state, Guid commandId, AssetChange change, ManifestationDefinition d)
@@ -40,6 +40,11 @@ public static class VoxOriginalExecutionRules
         if (!CombatValidation.Living(sheet) || sheet.Resources?.Health?.Frozen != false
             || sheet.Resurgence is { AwaitingAwakening: true } or { RemainingIntegrity: > 0 })
             return Result<CampaignState>.Fail("combat_action_impossible");
+        foreach (var effect in d.Effects.Where(VoxOriginalEffectRules.FixedReference))
+        {
+            var reference = VoxOriginalEffectRules.ValidateReference(state, casterId, change.Targets ?? [], effect);
+            if (!reference.IsSuccess) return Result<CampaignState>.Fail(reference.Error!);
+        }
         if (state.Table?.Paused == true) return Result<CampaignState>.Fail("session_paused");
         if (!TableRules.SafeBoundary(state)) return Result<CampaignState>.Fail("combat_resolution_pending");
         var active = (state.Encounters ?? []).Where(e => e.Started && !e.Ended).ToArray();
