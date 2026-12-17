@@ -179,6 +179,14 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         if (change.LevelExperience != 0) return Result<SheetState>.Fail(gm ? "general_experience_retired" : "forbidden");
         if (change.RacialIdentity is not null && change.Action != SheetAction.RecordRacialIdentity)
             return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
+        if (change.AscensionUsage is not null && change.Action != SheetAction.RecordAscensionUsage)
+            return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
+        if (change.Action == SheetAction.RecordAscensionUsage)
+        {
+            if (!gm) return Result<SheetState>.Fail("forbidden");
+            if (InCombat(state, character.Id) || !TableRules.SafeBoundary(state))
+                return Result<SheetState>.Fail("ascension_usage_record_unavailable");
+        }
         if (change.Action == SheetAction.RecordRacialIdentity)
         {
             if (!gm) return Result<SheetState>.Fail("forbidden");

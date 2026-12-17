@@ -1,6 +1,10 @@
 # Progresso
 
-## L02.6 — Registro inicial reservado de identidade (aguardando testes)
+## L02.7 — Registro inicial de uso de Ascensão (aguardando testes)
+
+GM registra somente uso inteiro conhecido, sem substituição ou inferência, na fronteira segura do registro racial. Uma regressão pura e ampliação da transação existente; não ativa forma nem agenda. Dot informou L02.6: 101 aprovados, sem falhas/pulos; commit anterior `b3dfe9d`. L03 bloqueado.
+
+## L02.6 — Registro inicial reservado de identidade (101 testes focados aprovados, resultado reportado)
 
 [Contrato](l02-registro-identidade.md): operação GM de registro inicial com fonte e motivo, candidato sem alteração pública, sem inferência ou substituição de identidade. Reutiliza revisão, recibo, checkpoint e outbox da ficha. Não concede Avatar nem habilita Ascensão. Dois fatos puros e um PostgreSQL preparados; execução Windows pendente. L03 bloqueado.
 

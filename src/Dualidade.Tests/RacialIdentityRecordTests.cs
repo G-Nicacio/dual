@@ -38,6 +38,26 @@ public sealed class RacialIdentityRecordTests
         Assert.Equal("invalid_command", SheetRules.Change(original, new(SheetAction.EditProfile, RacialIdentity: Identity), true, [], null).Error);
         Assert.Null(original.RacialIdentity);
     }
+
+    [Fact]
+    public void InitialUsageRequiresExplicitKnownFiniteBudgetAndDoesNotChangePublicSheet()
+    {
+        var original = SheetRules.Create() with { RacialIdentity = Identity, CurrentHp = 23, CurrentEnergy = 17 };
+        var change = new SheetChange(SheetAction.RecordAscensionUsage, Reason: "Uso confirmado", AscensionUsage: new(2));
+        var result = SheetRules.Change(original, change, true, [], null);
+        Assert.True(result.IsSuccess, result.Error);
+        Assert.Equal(original with { AscensionUsage = new(2) }, result.Value);
+        Assert.Equal(1, AscensionBudgetRules.Describe(result.Value!).RemainingRounds);
+        Assert.Equal(JsonSerializer.Serialize(SheetRules.Project(original, false)), JsonSerializer.Serialize(SheetRules.Project(result.Value!, false)));
+        Assert.Equal("forbidden", SheetRules.Change(original, change, false, [], null).Error);
+        Assert.Equal("invalid_ascension_usage_record", SheetRules.Change(original, change with { Reason = null }, true, [], null).Error);
+        Assert.Equal("invalid_ascension_usage_record", SheetRules.Change(original, change with { CurrentHp = 1 }, true, [], null).Error);
+        Assert.Equal("invalid_ascension_usage", SheetRules.Change(original, change with { AscensionUsage = new(4) }, true, [], null).Error);
+        Assert.Equal("invalid_ascension_usage", SheetRules.Change(original with { RacialIdentity = null }, change, true, [], null).Error);
+        Assert.Equal("ascension_usage_already_recorded", SheetRules.Change(result.Value!, change with { AscensionUsage = new(0) }, true, [], null).Error);
+        Assert.Equal("invalid_command", SheetRules.Change(original, new(SheetAction.EditProfile, AscensionUsage: new(0)), true, [], null).Error);
+        Assert.DoesNotContain("AscensionUsage", JsonSerializer.Serialize(new SheetChange(SheetAction.Initialize)));
+    }
 }
 
 public sealed partial class ManifestationTransactionTests
@@ -84,5 +104,23 @@ public sealed partial class ManifestationTransactionTests
         Assert.Equal("stale_revision", (await f.Service.Execute(f.Campaign, f.Master, input with { CommandId = Guid.NewGuid() })).Error);
         await f.AssertRecords(input.CommandId, 1);
         Assert.Equal(Snapshot(after), Snapshot(await f.Read()));
+
+        var usage = new CampaignCommand(Guid.NewGuid(), after.Revision, CampaignAction.ChangeSheet, TargetId: f.Caster,
+            SheetChange: new(SheetAction.RecordAscensionUsage, Reason: "Uso confirmado", AscensionUsage: new(2)));
+        var usagePreview = await f.Service.PreviewSheet(f.Campaign, f.Master, usage);
+        Assert.True(usagePreview.IsSuccess, usagePreview.Error);
+        Assert.Equal(new AscensionUsage(2), usagePreview.Value!.Private!.AscensionUsage);
+        Assert.Equal("forbidden", (await f.Service.Execute(f.Campaign, f.Player, usage with { ExpectedRevision = character.Revision })).Error);
+        Assert.Equal(Snapshot(after), Snapshot(await f.Read()));
+        await RejectOutbox(f, usage, Snapshot(after));
+        var recorded = await f.Service.Execute(f.Campaign, f.Master, usage);
+        Assert.True(recorded.IsSuccess, recorded.Error);
+        Assert.True((await f.Service.Execute(f.Campaign, f.Master, usage)).IsSuccess);
+        var final = await f.Read();
+        Assert.Equal(after.Revision + 1, final.Revision);
+        Assert.Equal(character.Revision, Assert.Single(final.Characters).Revision);
+        Assert.Equal(new AscensionUsage(2), Assert.Single(final.Characters).Sheet!.AscensionUsage);
+        Assert.Null(stream.Next(await ReadView(f, f.Player.Id)));
+        await f.AssertRecords(usage.CommandId, 1);
     }
 }
