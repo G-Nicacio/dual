@@ -21,3 +21,7 @@ Início e retomada de descanso encerram forma convencional confirmada sem recarr
 ## L02.14 — Marca da rodada global (ADR 0014)
 
 Dot informou L02.13: 116 focados aprovados, zero falhas/pulos, formatação e diff verdes, HEAD anterior `97313dc`. Marca reservada por encontro/rodada, pendente até o débito. Encerrar a forma não apaga a marca; repetir a mesma virada não debita novamente. Estado opcional compatível com legado; sem campo em SheetChange. Quatro fatos preparados. O adaptador ainda deve marcar ativação e continuidade, chamar uma vez na virada autoritativa, tratar fim de encontro, dependências, descanso e colisões; nenhuma dessas políticas adicionais é criada por este candidato. Caminho histórico sem marcador não pode debitar estado com marcador. Nenhuma transformação ou capacidade habilitada.
+
+## L02.15 — Ligação ao relógio de combate
+
+Dot informou 120 focados aprovados em L02.14, zero falhas/pulos, formatação e diff verdes, HEAD anterior `947ccfa`. Após decisão temporal resolvida e tick global existente, o candidato de combate debita a marca correspondente e, se a forma continua ativa, marca a próxima rodada. Não publica eventos raciais nem cria marca por suposição. Marca ausente ou divergente em forma ativa/uso pendente rejeita o candidato. Três regressões de motor com marca sintética: turno extra e esgotamento, pausa/retomada com forma encerrada, falha sem mutação. A ordem com efeitos raciais futuros, fim do encontro, inconsciência e descanso pendente não está certificada; não habilitar ativação por este recorte.

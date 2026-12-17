@@ -104,11 +104,37 @@ public static class CombatTurns
             if (s.State.Timeline?.Decision is not null)
             { s.Event("round_paused", message: "Relógio pausado na fronteira; resolva a decisão e continue sem repetir o turno."); return; }
             Tick(s, TickUnit.GlobalRound);
+            DebitAscensionRounds(s, e.Round);
             s.Encounter = s.Encounter with { Round = checked(e.Round + 1), NextIndex = 0, RoundDue = false, RoundTargetTime = null, Participants = s.Encounter.Participants.Select(p => p with { ReactionsUsed = 0, CrimsonRounds = Math.Max(0, p.CrimsonRounds - 1) }).ToArray() };
             s.Event("round_started", message: "Rodada global: +10 segundos, reações renovadas uma vez.");
         }
         var index = s.Encounter.NextIndex; var next = s.Encounter.Order[index]; s.Encounter = s.Encounter with { NextIndex = index + 1 };
         BeginTurn(s, next, false);
+    }
+    // Apenas na virada concluída, depois de eventual decisão do relógio.
+    private static void DebitAscensionRounds(CombatSession s, int round)
+    {
+        foreach (var participant in s.Encounter.Participants)
+        {
+            var id = participant.Profile.CharacterId;
+            var sheet = s.Sheet(id);
+            if (sheet.AscensionRound is not { } use || use.EncounterId != s.Encounter.Id || use.Round != round)
+            {
+                if (sheet.ConventionalAscensionActive == true || sheet.AscensionRound is { Debited: false })
+                    throw new InvalidOperationException("ascension_round_not_recorded");
+                continue;
+            }
+            var debited = AscensionBudgetRules.DebitRecordedRound(sheet, s.Encounter.Id, round);
+            if (!debited.IsSuccess) throw new InvalidOperationException(debited.Error);
+            sheet = debited.Value!;
+            if (sheet.ConventionalAscensionActive == true)
+            {
+                var marked = AscensionBudgetRules.RecordActiveRound(sheet, s.Encounter.Id, checked(round + 1));
+                if (!marked.IsSuccess) throw new InvalidOperationException(marked.Error);
+                sheet = marked.Value!;
+            }
+            s.SetSheet(id, sheet);
+        }
     }
     public static void ContinueRound(CombatSession s) => Next(s);
     public static void Delay(CombatSession s)

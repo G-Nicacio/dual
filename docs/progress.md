@@ -1,6 +1,10 @@
 # Progresso
 
-## L02.14 — Marca e débito de rodada global (aguardando teste)
+## L02.15 — Ligação ao relógio de combate (aguardando teste)
+
+Virada global concluída debita a marca e registra continuidade da forma, sem cobrar turno extra ou fronteira pausada. Três fatos de motor preparados, sem escritor de ativação. Fim de encontro, inconsciência e colisões com efeitos/descanso ainda exigem integração. L03 bloqueado.
+
+## L02.14 — Marca e débito de rodada global (120 focados aprovados, resultado reportado)
 
 ADR 0014: marca reservada registra uso mesmo com desligamento na mesma rodada; débito único por encontro/rodada, sem mutação de recursos. Quatro fatos preparados. Candidato puro, sem escritor de ativação, ligação ao relógio ou política de fim de encontro. L03 bloqueado.
 
