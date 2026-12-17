@@ -139,6 +139,18 @@ public static class SheetRules
             || change.RelevantMasteries is not null || change.Locked || change.Reason is not null || change.HistoricalClass is not null)) return Result<SheetState>.Fail("forbidden");
         if (change.LevelExperience != 0) return Result<SheetState>.Fail("general_experience_retired");
         if (change.HistoricalClass is { } requestedClass && (!Enum.IsDefined(requestedClass) || change.Action != SheetAction.Configure)) return Result<SheetState>.Fail("invalid_historical_class");
+        if (change.Action == SheetAction.RecordRacialIdentity)
+        {
+            if (!gm) return Result<SheetState>.Fail("forbidden");
+            if (change.RacialIdentity is null || string.IsNullOrWhiteSpace(change.Reason)
+                || change != new SheetChange(SheetAction.RecordRacialIdentity, Reason: change.Reason, RacialIdentity: change.RacialIdentity))
+                return Result<SheetState>.Fail("invalid_racial_identity_record");
+            if (original.RacialIdentity is not null) return Result<SheetState>.Fail("racial_identity_already_recorded");
+            var candidate = original with { RacialIdentity = change.RacialIdentity };
+            var validation = Validate(candidate, definitions);
+            return validation.IsSuccess ? Result<SheetState>.Success(candidate) : Result<SheetState>.Fail(validation.Error!);
+        }
+        if (change.RacialIdentity is not null) return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
         var sheet = PreserveClass(original);
         var masteryDefinitions = definitions ?? SheetCatalog.Masteries;
         try

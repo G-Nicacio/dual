@@ -1,6 +1,10 @@
 # Progresso
 
-## L02.5 — Descanso e orçamento de Ascensão (aguardando testes)
+## L02.6 — Registro inicial reservado de identidade (aguardando testes)
+
+[Contrato](l02-registro-identidade.md): operação GM de registro inicial com fonte e motivo, candidato sem alteração pública, sem inferência ou substituição de identidade. Reutiliza revisão, recibo, checkpoint e outbox da ficha. Não concede Avatar nem habilita Ascensão. Dois fatos puros e um PostgreSQL preparados; execução Windows pendente. L03 bloqueado.
+
+## L02.5 — Descanso e orçamento de Ascensão (98 testes focados aprovados, resultado reportado)
 
 Integra `RestoreApprovedRest` aos dois caminhos de restauração individual existentes em `ResourceTime`. Sem recarga por mera passagem de tempo, inferência de legado ou mudança de política de elegibilidade. Três regressões em `ResourceTests`; sem registro de forma ativa, débito automático, novas concessões ou L03. D03/R16 e P05; frações e colisões pendentes. Execução Windows necessária.
 

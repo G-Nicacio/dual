@@ -7,7 +7,7 @@ public enum CharacterClass { Martial, Supernatural }
 public enum SheetAction
 {
     Initialize, EditProfile, Configure, Allocate, AddModifier, ExpireModifier, GrantExperience,
-    BuyMastery, GrantMastery, AcquireTalent, FinishAllocation, SetAllocationLock, SetResourceSnapshot, AdvanceLevel
+    BuyMastery, GrantMastery, AcquireTalent, FinishAllocation, SetAllocationLock, SetResourceSnapshot, AdvanceLevel, RecordRacialIdentity
 }
 public sealed record AttributeAllocation(AttributeKind Kind, decimal NaturalValue, int NaturalBudgetCost, int InvestedPoints);
 public sealed record AttributeInvestment(AttributeKind Kind, int InvestedPoints);
@@ -65,4 +65,6 @@ public sealed record SheetChange(SheetAction Action, SheetProfile? Profile = nul
     string? ModifierId = null, long LevelExperience = 0, long MasteryExperience = 0, string[]? RelevantMasteries = null,
     string? MasteryId = null, int Rank = 0, string? TalentId = null, string? Reason = null, bool Locked = false,
     decimal? CurrentHp = null, decimal? CurrentEnergy = null, AttributeInvestment[]? Investments = null, SkillInvestment[]? SkillPoints = null,
-    CharacterClass? HistoricalClass = null);
+    CharacterClass? HistoricalClass = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    RacialIdentity? RacialIdentity = null);

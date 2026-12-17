@@ -177,6 +177,14 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
     private static Result<SheetState> ApplySheet(CharacterRecord character, SheetChange change, bool gm, CampaignState state)
     {
         if (change.LevelExperience != 0) return Result<SheetState>.Fail(gm ? "general_experience_retired" : "forbidden");
+        if (change.RacialIdentity is not null && change.Action != SheetAction.RecordRacialIdentity)
+            return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
+        if (change.Action == SheetAction.RecordRacialIdentity)
+        {
+            if (!gm) return Result<SheetState>.Fail("forbidden");
+            if (InCombat(state, character.Id) || !TableRules.SafeBoundary(state))
+                return Result<SheetState>.Fail("racial_identity_record_unavailable");
+        }
         if (change.Action == SheetAction.Initialize)
             return !gm ? Result<SheetState>.Fail("forbidden") : character.Sheet is not null ? Result<SheetState>.Fail("sheet_already_initialized")
                 : Result<SheetState>.Success(SheetRules.Create());

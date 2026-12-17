@@ -7,3 +7,5 @@ Fonte: D03 A/R16 D03.1–3, C46370–46634, plano L02/R012/Q08-06. Limites exper
 ## Validação e integração L02.5
 
 Dot informou L02.4 com 95 aprovados, zero falhas/pulos, commit anterior `87e104a`. A restauração de uso conhecido agora participa da conclusão aprovada ou aprovação posterior do descanso existente, dentro do candidato de `ResourceEngine`. Sem nova regra de elegibilidade (P05), sem nova projeção, sem reset de uso desconhecido. Não resolve uso ativo ou novos gastos entre descanso e aprovação tardia: reavaliar essas fronteiras antes de habilitar Ascensão. Três testes de motor preparados; persistência/HTTP e relógio racial ainda não validados neste recorte.
+
+Dot informou L02.5: 98 aprovados, zero falhas/pulos, SHA, formatação e diff aprovados; commit anterior `eaed196`.
