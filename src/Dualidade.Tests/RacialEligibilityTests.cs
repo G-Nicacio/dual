@@ -88,6 +88,72 @@ public sealed class RacialEligibilityTests
         Assert.Equal(RacialEligibility.Unknown, RacialEligibilityRules.ConventionalVox(Identity(RacialOrigin.Hybrid, HybridStage.Assimilation), false));
     }
 
+    [Fact]
+    public void PureOriginsHaveOnlyTheirCorrespondingRacialWeakness()
+    {
+        var demon = Identity(RacialOrigin.PureDemon);
+        var goddess = Identity(RacialOrigin.PureGoddess);
+        var human = Identity(RacialOrigin.Human);
+        Assert.Equal(RacialEligibility.Eligible, RacialEligibilityRules.SolarWeakness(demon));
+        Assert.Equal(RacialEligibility.Ineligible, RacialEligibilityRules.CursedCorrosionWeakness(demon));
+        Assert.Equal(RacialEligibility.Ineligible, RacialEligibilityRules.SolarWeakness(goddess));
+        Assert.Equal(RacialEligibility.Eligible, RacialEligibilityRules.CursedCorrosionWeakness(goddess));
+        Assert.Equal(RacialEligibility.Ineligible, RacialEligibilityRules.SolarWeakness(human));
+        Assert.Equal(RacialEligibility.Ineligible, RacialEligibilityRules.CursedCorrosionWeakness(human));
+    }
+
+    [Fact]
+    public void PartialHybridWeaknessRequiresEffectiveFormRatherThanRecordedNature()
+    {
+        foreach (var stage in new[] { HybridStage.Unawareness, HybridStage.Conflict, HybridStage.Coexistence, HybridStage.Acceptance })
+        {
+            var identity = Identity(RacialOrigin.Hybrid, stage, RacialEnergyNature.Demonic);
+            Assert.Equal(RacialEligibility.Unknown, RacialEligibilityRules.SolarWeakness(identity));
+            Assert.Equal(RacialEligibility.Unknown, RacialEligibilityRules.CursedCorrosionWeakness(identity));
+            foreach (var nature in Enum.GetValues<RacialEnergyNature>())
+            {
+                Assert.Equal(nature == RacialEnergyNature.Demonic ? RacialEligibility.Eligible : RacialEligibility.Ineligible,
+                    RacialEligibilityRules.SolarWeakness(identity, nature));
+                Assert.Equal(nature == RacialEnergyNature.Divine ? RacialEligibility.Eligible : RacialEligibility.Ineligible,
+                    RacialEligibilityRules.CursedCorrosionWeakness(identity, nature));
+            }
+        }
+    }
+
+    [Fact]
+    public void AssimilationExcludesPartialFormWeaknessesWithoutGrantingResourcesOrHealing()
+    {
+        foreach (var nature in Enum.GetValues<RacialEnergyNature>())
+        {
+            var sheet = SheetRules.Create() with
+            {
+                RacialIdentity = Identity(RacialOrigin.Hybrid, HybridStage.Assimilation, nature),
+                CurrentHp = 23,
+                CurrentEnergy = 17
+            };
+            var before = System.Text.Json.JsonSerializer.Serialize(sheet);
+            Assert.Equal(RacialEligibility.Ineligible, RacialEligibilityRules.SolarWeakness(sheet.RacialIdentity));
+            Assert.Equal(RacialEligibility.Ineligible, RacialEligibilityRules.CursedCorrosionWeakness(sheet.RacialIdentity));
+            Assert.Equal(RacialEligibility.Ineligible, RacialEligibilityRules.SolarWeakness(sheet.RacialIdentity, nature));
+            Assert.Equal(RacialEligibility.Ineligible, RacialEligibilityRules.CursedCorrosionWeakness(sheet.RacialIdentity, nature));
+            Assert.Equal(before, System.Text.Json.JsonSerializer.Serialize(sheet));
+        }
+    }
+
+    [Fact]
+    public void MissingInvalidAndExceptionalEvidenceDoesNotDecideRacialWeakness()
+    {
+        RacialIdentity?[] unknown = [null, Identity(RacialOrigin.Profane), Identity(RacialOrigin.Hybrid), Identity((RacialOrigin)999)];
+        foreach (var identity in unknown)
+        {
+            Assert.Equal(RacialEligibility.Unknown, RacialEligibilityRules.SolarWeakness(identity, RacialEnergyNature.Demonic));
+            Assert.Equal(RacialEligibility.Unknown, RacialEligibilityRules.CursedCorrosionWeakness(identity, RacialEnergyNature.Divine));
+        }
+        var partial = Identity(RacialOrigin.Hybrid, HybridStage.Conflict);
+        Assert.Equal(RacialEligibility.Unknown, RacialEligibilityRules.SolarWeakness(partial, (RacialEnergyNature)999));
+        Assert.Equal(RacialEligibility.Unknown, RacialEligibilityRules.CursedCorrosionWeakness(partial, (RacialEnergyNature)999));
+    }
+
     private static SheetState ResurgenceCandidate(HybridStage? stage, LifeState life) => SheetRules.Create() with
     {
         RacialIdentity = Identity(RacialOrigin.Hybrid, stage, RacialEnergyNature.Demonic),

@@ -1,6 +1,12 @@
 # Progresso
 
-## L02.9 — Estado convencional finito (aguardando testes)
+## L02.10 — Suscetibilidade racial reservada (aguardando testes)
+
+D03/D06: diagnóstico de fraqueza solar/corrosão, incluindo exclusão por Assimilação; forma híbrida efetiva precisa de evidência autoritativa. Sem executor de dano, concessão, agenda ou alteração de recursos. Quatro fatos preparados. [Contrato](l02-elegibilidade.md). L03 e L07 bloqueados.
+
+## L02.9 — Estado convencional finito (109 focados aprovados, resultado reportado)
+
+Dot informou 109 aprovados, zero falhas/pulos, formatação e diff limpos; commit anterior `bdcbf5b`.
 
 [Contrato](l02-orcamento-ascensao.md): candidato de estado reservado, encerramento ao esgotar uma rodada inteira comprovada ou por inconsciência comprovada, sem recarga ou alteração de recursos. Sem escritor ou relógio automático; forma ativa em descanso, primeira fração, dependências e colisões bloqueiam habilitação. Quatro fatos puros preparados. L03 bloqueado.
 

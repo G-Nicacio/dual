@@ -40,6 +40,28 @@ public static class RacialEligibilityRules
         };
     }
 
+    // D03/D06: suscetibilidade racial, não resistência ao tipo de dano nem autorização de um tick.
+    // A natureza efetiva do híbrido parcial exige evidência externa autoritativa da forma atual.
+    public static RacialEligibility SolarWeakness(RacialIdentity? identity, RacialEnergyNature? confirmedEffectiveNature = null) =>
+        PartialFormWeakness(identity, confirmedEffectiveNature, RacialEnergyNature.Demonic, RacialOrigin.PureDemon);
+
+    public static RacialEligibility CursedCorrosionWeakness(RacialIdentity? identity, RacialEnergyNature? confirmedEffectiveNature = null) =>
+        PartialFormWeakness(identity, confirmedEffectiveNature, RacialEnergyNature.Divine, RacialOrigin.PureGoddess);
+
+    private static RacialEligibility PartialFormWeakness(RacialIdentity? identity, RacialEnergyNature? effectiveNature,
+        RacialEnergyNature susceptibleNature, RacialOrigin susceptibleOrigin)
+    {
+        if (!RacialIdentityRules.Validate(identity).IsSuccess || identity?.Origin is null)
+            return RacialEligibility.Unknown;
+        if (identity.Origin == RacialOrigin.Profane) return RacialEligibility.Unknown;
+        if (identity.Origin != RacialOrigin.Hybrid)
+            return identity.Origin == susceptibleOrigin ? RacialEligibility.Eligible : RacialEligibility.Ineligible;
+        if (identity.Stage == HybridStage.Assimilation) return RacialEligibility.Ineligible;
+        if (identity.Stage is null || effectiveNature is null || !Enum.IsDefined(effectiveNature.Value))
+            return RacialEligibility.Unknown;
+        return effectiveNature == susceptibleNature ? RacialEligibility.Eligible : RacialEligibility.Ineligible;
+    }
+
     // A evidência de Máscara deve vir do estado autoritativo, não do cliente, aparência ou natureza registrada.
     // Sem integração ao estado ativo neste lote; null significa que essa evidência não existe.
     public static RacialEligibility ConventionalVox(RacialIdentity? identity, bool? demonicMaskActive = null)

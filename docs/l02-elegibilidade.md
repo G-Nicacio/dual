@@ -14,3 +14,7 @@ Dot informou formatação e diff aprovados, 83 testes focados, zero falhas/pulos
 ## L02.8 — Requisitos de Ressurgimento Instintivo
 
 D03 A/R16 D03.1–3, F08-02: somente morte verdadeira de híbrido em Conflito, Coexistência ou Aceitação satisfaz este requisito. `InstinctiveResurgence` consulta o estado de vida registrado, não infere morte a partir de HP zero. Identidade/vida desconhecida, estado inválido ou congelado sem arbitragem não autorizam; esta última restrição é técnica, não decisão sobre Trwanie. O diagnóstico não é concessão, evento ou ressurreição, não restaura HP/Energy nem rodadas e não modifica projeções. Três fatos puros preparados. Ainda exige concessão/segredo GM, proveniência do episódio de morte, política de integração e testes antes da restauração efetiva; não decide colisões nem concede acesso por esgotamento do orçamento. L03 bloqueado.
+
+## L02.10 — Requisitos raciais de fraqueza (D03/D06)
+
+D03/R16 D03.1–3 e D06: Assimilação exclui fraquezas solar e corrosão da forma parcial; demônio puro e deusa pura têm as respectivas suscetibilidades. Diagnóstico reservado de origem/estágio e natureza efetiva comprovada pelo futuro adaptador, não natureza registrada. Sem evidência de forma, o híbrido parcial fica indeterminado; Profano e identidade incompleta não são classificados por suposição. Não autoriza dano, não aplica resistência a tipos de dano, não cura feridas antigas, não define agenda, exposição ou coeficientes. L07 continua bloqueado. Quatro fatos preparados; .NET pendente no Windows.
