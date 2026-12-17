@@ -50,7 +50,8 @@ public static class CombatTurns
                 {
                     var amount = Numbers.Floor(SheetRules.HpMaximum(s.Sheet(id)) * c.PeriodicHpFraction);
                     var damage = CombatMath.Damage([new(c.PeriodicType, amount, false, false)], p.Profile.Traits ?? [], p.Profile.Mitigations ?? [], SheetRules.HpMaximum(s.Sheet(id))).Value!;
-                    var applied = CombatAttackResolution.ApplyDamage(s, id, damage, $"{c.Id}:{unit}:{s.Encounter.Events?.Length}");
+                    var applied = CombatAttackResolution.ApplyDamage(s, id, damage, $"{c.Id}:{unit}:{s.Encounter.Events?.Length}",
+                        source: c.SourceCharacter is { } origin && origin != Guid.Empty ? new(CharacterId: origin) : null);
                     s.Event("condition_tick", c.SourceCharacter, id, c.Source, new(0, s.CommandId, s.Time, "condition_tick", Damage: damage, Effective: applied.Applied, Overkill: applied.Excess));
                 }
                 if (c.Remaining > 1) keep.Add(c with { Remaining = c.Remaining - 1 });

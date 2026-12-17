@@ -2,11 +2,6 @@ using Dualidade.Domain;
 
 namespace Dualidade.Rules;
 
-// Metadados internos explícitos: tipo de dano não determina natureza da fonte.
-// Unspecified não equivale a uma origem convencional comprovada.
-public enum DamageSourceNature { Unspecified, Divine, Demonic }
-public sealed record DamageComponentSource(Guid? CharacterId = null, string? InstanceId = null,
-    string? DefinitionId = null, string? DefinitionVersion = null, DamageSourceNature Nature = DamageSourceNature.Unspecified);
 public sealed record AppliedImpactComponent(DamageComponent Resolved, decimal Applied, DamageComponentSource? Source)
 {
     public decimal Overkill => Resolved.Amount - Applied;
@@ -18,7 +13,7 @@ public static class CombatImpactRules
 {
     // Somente resolução já mitigada pelo motor. Não rola dados, não autoriza,
     // não cobra vitalidade e não aplica novamente imunidade/bloqueio/mitigação.
-    // Metadados adicionais ficam no candidato reservado, não em contratos de rede.
+    // Parcelas aplicadas conservam metadados reservados; não são parâmetros de rede.
     public static Result<CombatImpactCandidate> ApplyResolved(SheetState sheet, DamageResolution damage, string id,
         decimal time, bool critical = false, DamageComponentSource?[]? sources = null)
     {
@@ -41,7 +36,8 @@ public static class CombatImpactRules
             var applied = Math.Min(before, damage.Final);
             var allocated = CombatMath.Allocate(damage.Components, applied);
             var parcels = allocated.Select((c, i) => new HealthParcel(id + ":" + i, c.Type switch { DamageType.Solar => HealthParcelKind.Solar, DamageType.Cursed => HealthParcelKind.Cursed, _ => HealthParcelKind.Conventional },
-                "Combate " + id + ":" + c.Type, c.Amount, c.Amount, c.Restrictions | (c.Type == DamageType.Solar ? HealingRestriction.NoRegeneration : HealingRestriction.None), time)).Where(p => p.Applied > 0).ToArray();
+                "Combate " + id + ":" + c.Type, c.Amount, c.Amount, c.Restrictions | (c.Type == DamageType.Solar ? HealingRestriction.NoRegeneration : HealingRestriction.None), time,
+                new(id, c.Type, c.Direct, sources?[i]))).Where(p => p.Applied > 0).ToArray();
             var next = result.Value!;
             next = next with { Resources = next.Resources! with { Health = next.Resources!.Health! with { Parcels = [.. originalParcels, .. parcels] } } };
             if (next.Resources!.Health!.Life == LifeState.Dying && next.Resources.Health.DeathFailures >= 3 + Math.Max(0, Numbers.Floor(CombatMath.Mod(next, AttributeKind.Will) / 3)))

@@ -32,11 +32,30 @@ public static class ManifestationEffects
                     "Manifestação " + instance.Id + ", efeito " + effect.Order, effect.Restrictions)
                     : new(HealthAction.Heal, effect.Amount.Value, Method: effect.HealingMethod, ParcelIds: change.HealingParcelIds);
             }
-            var result = HealthRules.Apply(sheet, health, instance.Id + ":effect:" + effect.Order, time);
+            var effectId = instance.Id + ":effect:" + effect.Order;
+            var result = HealthRules.Apply(sheet, health, effectId, time);
             if (!result.IsSuccess) return Result<CampaignState>.Fail(result.Error!);
-            var valid = EnergyRules.Validate(result.Value!); if (!valid.IsSuccess) return Result<CampaignState>.Fail(valid.Error!);
+            var next = result.Value!;
+            if (effect.Operation == EffectOperation.Damage && next.CurrentHp < sheet.CurrentHp)
+            {
+                // Arbitragem legada não informa tipo elemental, natureza ou dano direto/residual.
+                // Conservar apenas o que a instância já prova, sem mudar a resolução de HP.
+                var ledger = next.Resources!.Health!;
+                var trace = new ImpactParcelTrace(effectId, Source: new(instance.CasterId, instance.Id, instance.DefinitionId, instance.DefinitionVersion));
+                next = next with
+                {
+                    Resources = next.Resources! with
+                    {
+                        Health = ledger with
+                        {
+                            Parcels = (ledger.Parcels ?? []).Select(p => p.Id == effectId ? p with { Impact = trace } : p).ToArray()
+                        }
+                    }
+                };
+            }
+            var valid = EnergyRules.Validate(next); if (!valid.IsSuccess) return Result<CampaignState>.Fail(valid.Error!);
             state = state with { Characters = state.Characters.ToList() };
-            state.Characters[state.Characters.IndexOf(character)] = character with { Sheet = result.Value! }; return Result<CampaignState>.Success(state);
+            state.Characters[state.Characters.IndexOf(character)] = character with { Sheet = next }; return Result<CampaignState>.Success(state);
         }
         if (effect.Operation == EffectOperation.Property)
         {

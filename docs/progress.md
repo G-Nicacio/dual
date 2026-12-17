@@ -1,5 +1,9 @@
 # Progresso
 
+## L01.6e — Proveniência persistida das parcelas (aguardando testes)
+
+16/12/2026. Diretor informou sucesso de L01.6d. [Contrato](l01-proveniencia-parcelas.md): origem tipada e metadados nas feridas efetivas; arbitragem fixa conserva vínculo de origem sem inferir elemento/natureza. Quatro casos C# preparados, execução Windows pendente. Sem novos poderes, sem L02, push ou deploy.
+
 ## L01.6d — Impacto comum (aguardando testes)
 
 16/12/2026. Diretor informou sucesso de L01.6c. [Contrato](l01-impacto-comum.md): aplicação pura de dano resolvido compartilhada pelo combate, sete casos preparados; tipo e fonte explícita distintos no candidato, sem persistência adicional ou regra nova. Execução Windows pendente; composição, proveniência persistida e aceite de L01 permanecem abertos.

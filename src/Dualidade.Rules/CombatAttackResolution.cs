@@ -116,7 +116,7 @@ public static class CombatAttackResolution
                 }
                 Injury(s, targetId, region, resolved.Final, plan.RegionId is not null);
             }
-            (applied, excess) = ApplyDamage(s, targetId, resolved, plan.Id, critical);
+            (applied, excess) = ApplyDamage(s, targetId, resolved, plan.Id, critical, new(CharacterId: plan.ActorId));
             foreach (var condition in attack.OnHitConditions ?? []) s.AddCondition(targetId, condition with { Id = plan.Id + ":" + condition.Id, SourceCharacter = plan.ActorId });
         }
         s.SetParticipant(plan.ActorId, p => p with { HelpedBy = null }); s.SetParticipant(targetId, p => p with { FeintedBy = p.FeintedBy == plan.ActorId ? null : p.FeintedBy });
@@ -147,10 +147,11 @@ public static class CombatAttackResolution
         var result = HealthRules.Apply(s.Sheet(target), new(HealthAction.RecordInjury, Injury: new("combat:" + region, region, severity == 3 ? "destruída" : severity == 2 ? "incapacitada" : "comprometida")), "injury", s.Time);
         if (!result.IsSuccess) throw new InvalidOperationException(result.Error); s.SetSheet(target, result.Value!);
     }
-    public static (decimal Applied, decimal Excess) ApplyDamage(CombatSession s, Guid target, DamageResolution damage, string id, bool critical = false)
+    public static (decimal Applied, decimal Excess) ApplyDamage(CombatSession s, Guid target, DamageResolution damage, string id, bool critical = false, DamageComponentSource? source = null)
     {
         if (damage.Final <= 0) return (0, 0);
-        var result = CombatImpactRules.ApplyResolved(s.Sheet(target), damage, id, s.Time, critical);
+        var sources = source is null ? null : damage.Components.Select(_ => (DamageComponentSource?)source).ToArray();
+        var result = CombatImpactRules.ApplyResolved(s.Sheet(target), damage, id, s.Time, critical, sources);
         if (!result.IsSuccess) throw new InvalidOperationException(result.Error);
         var candidate = result.Value!;
         s.SetSheet(target, candidate.Sheet);

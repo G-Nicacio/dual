@@ -27,8 +27,14 @@ public sealed record EnergyPolicyBinding(string PolicyId, string ManifestationId
 public sealed record PassiveAllocation(AttributeKind Attribute, decimal Amount);
 public sealed record RestUseCounter(string Id, string Name, int Value, int Maximum, RechargeKind Recharge,
     CounterReset Reset = CounterReset.Maximum, bool KnownToController = false);
+// Proveniência reservada produzida pelo motor; ausência não prova origem convencional.
+public enum DamageSourceNature { Unspecified, Divine, Demonic }
+public sealed record DamageComponentSource(Guid? CharacterId = null, string? InstanceId = null,
+    string? DefinitionId = null, string? DefinitionVersion = null, DamageSourceNature Nature = DamageSourceNature.Unspecified);
+public sealed record ImpactParcelTrace(string ImpactId, DamageType? Type = null, bool? Direct = null, DamageComponentSource? Source = null);
 public sealed record HealthParcel(string Id, HealthParcelKind Kind, string Origin, decimal Applied, decimal Remaining,
-    HealingRestriction Restrictions, decimal GameTime);
+    HealingRestriction Restrictions, decimal GameTime,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ImpactParcelTrace? Impact = null);
 public sealed record InjuryRecord(string Id, string Region, string Condition, bool Neurological = false);
 public sealed record HealthState(LifeState Life = LifeState.Unrecorded, decimal LastMaximum = 0, decimal UnattributedDeficit = 0,
     bool RequiresArbitration = false, bool Frozen = false, int DeathFailures = 0, HealthParcel[]? Parcels = null, InjuryRecord[]? Injuries = null);
