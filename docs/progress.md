@@ -1,5 +1,9 @@
 # Progresso
 
+## L01.6d — Impacto comum (aguardando testes)
+
+16/12/2026. Diretor informou sucesso de L01.6c. [Contrato](l01-impacto-comum.md): aplicação pura de dano resolvido compartilhada pelo combate, sete casos preparados; tipo e fonte explícita distintos no candidato, sem persistência adicional ou regra nova. Execução Windows pendente; composição, proveniência persistida e aceite de L01 permanecem abertos.
+
 ## L01.6c — Candidato comum de ação (aguardando testes)
 
 16/12/2026. Diretor informou sucesso de L01.6b. [Contrato](l01-acao-comum.md): ação principal/bônus/livre compartilha a mutação de combate existente; candidato puro com validação de turno e fronteira segura, sete casos C# preparados. Sem API ou capacidade habilitada; dano/natureza/origem e aceite final continuam abertos.

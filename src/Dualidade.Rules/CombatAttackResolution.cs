@@ -150,16 +150,11 @@ public static class CombatAttackResolution
     public static (decimal Applied, decimal Excess) ApplyDamage(CombatSession s, Guid target, DamageResolution damage, string id, bool critical = false)
     {
         if (damage.Final <= 0) return (0, 0);
-        var sheet = s.Sheet(target); var before = sheet.CurrentHp!.Value; var originalParcels = sheet.Resources!.Health!.Parcels ?? [];
-        var result = HealthRules.Damage(sheet, new(HealthAction.Damage, damage.Final, Origin: "Combate " + id, Critical: critical), id, s.Time);
+        var result = CombatImpactRules.ApplyResolved(s.Sheet(target), damage, id, s.Time, critical);
         if (!result.IsSuccess) throw new InvalidOperationException(result.Error);
-        var applied = Math.Min(before, damage.Final); var allocated = CombatMath.Allocate(damage.Components, applied);
-        var parcels = allocated.Select((c, i) => new HealthParcel(id + ":" + i, c.Type switch { DamageType.Solar => HealthParcelKind.Solar, DamageType.Cursed => HealthParcelKind.Cursed, _ => HealthParcelKind.Conventional },
-            "Combate " + id + ":" + c.Type, c.Amount, c.Amount, c.Restrictions | (c.Type == DamageType.Solar ? HealingRestriction.NoRegeneration : HealingRestriction.None), s.Time)).Where(p => p.Applied > 0).ToArray();
-        var next = result.Value!; next = next with { Resources = next.Resources! with { Health = next.Resources!.Health! with { Parcels = [.. originalParcels, .. parcels] } } };
-        if (next.Resources!.Health!.Life == LifeState.Dying && next.Resources.Health.DeathFailures >= 3 + Math.Max(0, Numbers.Floor(CombatMath.Mod(next, AttributeKind.Will) / 3)))
-            next = next with { Resources = next.Resources with { Health = next.Resources.Health with { Life = LifeState.Dead } } };
-        s.SetSheet(target, next); return (applied, damage.Final - applied);
+        var candidate = result.Value!;
+        s.SetSheet(target, candidate.Sheet);
+        return (candidate.Applied, candidate.Overkill);
     }
     public static void Wear(CombatSession s, Guid owner, string? itemId, decimal amount)
     {
