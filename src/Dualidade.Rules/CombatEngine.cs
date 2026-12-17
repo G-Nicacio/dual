@@ -212,7 +212,7 @@ public sealed class CombatSession
                 p.AwakeningAssist is not null && !CombatAwakeningRules.Eligible(Sheet(p.Profile.CharacterId), p) ? p with { AwakeningAssist = null } : p).ToArray()
             };
         if (Encounter.Turn is { } turn) Encounter = Encounter with { Turn = turn with { MovementRemaining = CombatMovement.Remaining(State, Encounter) } };
-        return VoxRecitationRules.InterruptInvalid(State with { Encounters = (State.Encounters ?? []).Select(e => e.Id == Encounter.Id ? Encounter : e).ToArray() }, CommandId);
+        return VoxRecitationRules.InterruptInvalid(VoxOriginalPassiveRules.Reconcile(State with { Encounters = (State.Encounters ?? []).Select(e => e.Id == Encounter.Id ? Encounter : e).ToArray() }, CommandId), CommandId);
     }
     public void Run(CombatChange c)
     {

@@ -226,6 +226,8 @@ public static class ResourceTime
                 next = Math.Min(next, effect.ExpiresAt);
                 if (effect.NextMaintenanceAt is { } at && at < effect.ExpiresAt) next = Math.Min(next, at);
             }
+            foreach (var seal in state.Assets?.CapabilitySeals ?? [])
+                if (seal.ExpiresAt is { } expiry && expiry > now && seal.ReleasedAt is null) next = Math.Min(next, expiry);
             var needsRound = state.Characters.Any(c => c.Sheet?.Resources is { } r && ((r.ManifestationOverloads ?? []).Any(o => o.Accumulations > 0 || o.UsedThisRound) || r.ActedThisRound || r.PassiveWindowRound is not null));
             var round = needsRound ? checked((Numbers.Floor(now / 10) + 1) * 10) : end;
             if (needsRound) next = Math.Min(next, round);
@@ -267,7 +269,7 @@ public static class ResourceTime
                 if (!changed.IsSuccess) return Pause(state, effect, changed.Error!);
                 frontier = changed.Value!;
             }
-            state = frontier;
+            state = VoxOriginalPassiveRules.Reconcile(frontier, commandId);
             if (next == end && !(state.Timeline!.Effects ?? []).Any(e => e.ExpiresAt <= next || e.NextMaintenanceAt <= next)) break;
         }
         var completed = Active(state);
@@ -289,7 +291,7 @@ public static class ResourceTime
             state = ReplaceRest(state, completed with { Status = RestStatus.Completed, Results = results });
             state = state with { Timeline = state.Timeline! with { ActiveRestId = null } };
         }
-        return Result<CampaignState>.Success(state);
+        return Result<CampaignState>.Success(VoxOriginalPassiveRules.Reconcile(state, commandId));
     }
     private static Result<CampaignState> Pause(CampaignState state, TimedResourceEffect effect, string reason)
     {

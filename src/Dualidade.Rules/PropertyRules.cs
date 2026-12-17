@@ -57,7 +57,7 @@ public static class PropertyRules
     }
     public static PropertyValue? Read(CampaignState state, EntityProperty property)
     {
-        if (property.Binding == PropertyBinding.Independent) return property.Written ?? (property.Erased ? null : property.Value);
+        if (property.Binding == PropertyBinding.Independent) return VoxOriginalPassiveRules.Read(state, property) ?? property.Written ?? (property.Erased ? null : property.Value);
         if (property.EntityKind == EntityKind.Character)
         {
             var sheet = state.Characters.Single(c => c.Id == Guid.Parse(property.EntityId)).Sheet!;

@@ -129,7 +129,7 @@ public static class ResourceEngine
             sheet = reconciled.Value!;
             var valid = EnergyRules.Validate(sheet); if (!valid.IsSuccess) return Result<CampaignState>.Fail(valid.Error!);
             state.Characters[state.Characters.IndexOf(character)] = character with { Sheet = sheet };
-            return Result<CampaignState>.Success(state);
+            return Result<CampaignState>.Success(VoxOriginalPassiveRules.Reconcile(state, commandId));
         }
         catch (OverflowException) { return Result<CampaignState>.Fail("numeric_overflow"); }
     }

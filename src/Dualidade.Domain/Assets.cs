@@ -111,7 +111,9 @@ public sealed record ManifestationInstance(string Id, string DefinitionId, strin
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     VoxReactionRequest? VoxReaction = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    int? VoxOriginalMasteryRank = null);
+    int? VoxOriginalMasteryRank = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    bool VoxOriginalPassive = false);
 public sealed record ConqueredProperty(string Id, string SoulId, string PropertyId, string AuthorizedException, decimal At);
 public sealed record OwnershipTransfer(string TechniqueId, string? PreviousSoulId, string NewSoulId);
 public sealed record AssetHistory(Guid CommandId, string Action, string EntityId, decimal At, string Reason, OwnershipTransfer? Transfer = null);
@@ -158,4 +160,6 @@ public sealed record AssetView(ItemModel[] Models, ManifestationDefinition[] Def
     ItemView[] Items, TechniqueView[] Techniques, RelicView[] Relics, PropertyView[] Properties, ManifestationView[] Instances,
     LoadView[] Loads, AssetState? Private,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    DefinitionPin[]? ExecutableOriginalDefinitions = null);
+    DefinitionPin[]? ExecutableOriginalDefinitions = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    DefinitionPin[]? PassiveOriginalDefinitions = null);

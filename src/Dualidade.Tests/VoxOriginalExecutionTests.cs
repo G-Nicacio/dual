@@ -403,4 +403,117 @@ public sealed class VoxOriginalExecutionTests
         Reject(cast, Cast(cast, "other"), "capability_seal_anchor_unavailable");
         Assert.Empty(cast.Assets!.CapabilitySeals ?? []);
     }
+
+    private static ManifestationDefinition Passive(StructuredEffect[]? effects = null) => Definition() with
+    {
+        Activation = new(ActivationKind.Passive, ActionCost: "none"),
+        Targeting = new(Targets: "self"),
+        EnergyPolicyIds = [],
+        Effects = effects ?? Definition().Effects
+    };
+
+    [Fact]
+    public void RegisteredPassiveIsPresentWithoutScopeActionEnergyOrDuplicateInstance()
+    {
+        var state = Fixture(Passive(), combat: true);
+        var instance = Assert.Single(state.Assets!.Instances!);
+        Assert.True(instance.VoxOriginalPassive);
+        Assert.Equal(InstanceStatus.Active, instance.Status);
+        Assert.Equal(0m, instance.OwnCostPaid);
+        Assert.Equal(1000m, CombatEngineTests.Character(state, A).CurrentEnergy);
+        Assert.True(CombatEngineTests.Encounter(state).Turn!.MainAvailable);
+        Assert.True(CombatEngineTests.Encounter(state).Turn!.BonusAvailable);
+        Assert.Empty(CombatEngineTests.Character(state, A).Resources!.ManifestationOverloads ?? []);
+        Assert.Empty(AssetProjection.Project(state, Guid.NewGuid(), true).ExecutableOriginalDefinitions!);
+        Assert.Equal(new DefinitionPin(Id, "v1"), Assert.Single(AssetProjection.Project(state, Guid.NewGuid(), true).PassiveOriginalDefinitions!));
+        Assert.Null(AssetProjection.Project(state, Guid.NewGuid(), false).PassiveOriginalDefinitions);
+        Assert.Empty(AssetProjection.Project(state, Guid.NewGuid(), false).Instances);
+        Reject(state, Cast(state, "manual-passive"), "vox_original_requires_adapter");
+        Reject(state, new(AssetAction.EndManifestation, Id: instance.Id, Reason: "Fixture"), "vox_passive_lifecycle_managed");
+        Assert.Same(state, VoxOriginalPassiveRules.Reconcile(state, Guid.NewGuid()));
+        var outside = Fixture(Passive());
+        outside = Apply(outside, new(AssetAction.EndScope, Id: "scope", Reason: "Fixture"));
+        Assert.Equal(InstanceStatus.Active, Assert.Single(outside.Assets!.Instances!).Status);
+        Assert.Empty(Fixture(Passive(), Sheet(false)).Assets!.Instances ?? []);
+    }
+
+    private static StructuredEffect PassiveWrite(string reference = "own-property") => new(0, EffectOperation.Property,
+        "always", "Fixture", ReferenceId: reference, PropertyAction: PropertyAction.Write, PropertyValue: new(Number: 8));
+
+    private static CampaignState PassivePropertyFixture(Guid owner)
+    {
+        var state = Fixture(Passive([PassiveWrite()]));
+        Assert.Empty(state.Assets!.Instances ?? []);
+        var property = new PropertyDefinition("fixture-passive-property", "v1", "Fixture", PropertyType.Number,
+            "", [EntityKind.Character], EraseBehavior.Unavailable, "Fixture");
+        state = Apply(state, new(AssetAction.ImportCatalog, Reason: "Fixture", Catalog: new(Properties: [property])));
+        return Apply(state, new(AssetAction.RegisterProperty, Reason: "Fixture", Property: new("own-property", owner.ToString(),
+            EntityKind.Character, property.Key, property.Version, Value: new(Number: 4))));
+    }
+
+    [Fact]
+    public void PassivePropertyIsDerivedAndRestoresOnLossOfAccessWithoutMutatingBase()
+    {
+        var state = PassivePropertyFixture(A);
+        var property = Assert.Single(state.Assets!.Properties!);
+        var instance = Assert.Single(state.Assets!.Instances!);
+        Assert.Equal(8m, PropertyRules.Read(state, property)!.Number);
+        Assert.Equal(4m, property.Value!.Number);
+        Assert.Null(property.Written);
+        Assert.Equal(new[] { 0 }, instance.AppliedEffectOrders);
+        Reject(state, new(AssetAction.ApplyManifestationEffect, Id: instance.Id, Reason: "Fixture", EffectOrder: 0), "manifestation_effect_order");
+        var lost = state with
+        {
+            Characters = state.Characters.Select(c => c.Id == A ? c with
+            {
+                Sheet = c.Sheet! with { RacialIdentity = new(RacialOrigin.PureDemon, RacialEnergyNature.Demonic, null, "fixture") }
+            } : c).ToList()
+        };
+        lost = VoxOriginalPassiveRules.Reconcile(lost, Guid.NewGuid());
+        Assert.Equal(4m, PropertyRules.Read(lost, property)!.Number);
+        Assert.Equal(InstanceStatus.Ended, Assert.Single(lost.Assets!.Instances!).Status);
+        var restored = VoxOriginalPassiveRules.Reconcile(lost with { Characters = state.Characters }, Guid.NewGuid());
+        Assert.Equal(8m, PropertyRules.Read(restored, property)!.Number);
+        Assert.Single(restored.Assets!.Instances!, i => i.Status == InstanceStatus.Active);
+        Assert.Equal(1000m, CombatEngineTests.Character(restored, A).CurrentEnergy);
+        Assert.Empty(PassivePropertyFixture(B).Assets!.Instances ?? []);
+    }
+
+    [Fact]
+    public void PassiveDoesNotOverwriteExplicitPropertyManipulationAndReturnsAfterRestoration()
+    {
+        var state = PassivePropertyFixture(A);
+        state = Apply(state, new(AssetAction.ChangeProperty, Id: "own-property", Reason: "Fixture", PropertyAction: PropertyAction.Write, Value: new(Number: 6)));
+        Assert.Equal(6m, PropertyRules.Read(state, state.Assets!.Properties!.Single())!.Number);
+        Assert.Equal(InstanceStatus.Ended, Assert.Single(state.Assets!.Instances!).Status);
+        state = Apply(state, new(AssetAction.RestoreProperty, Id: "own-property", Reason: "Fixture"));
+        Assert.Equal(8m, PropertyRules.Read(state, state.Assets!.Properties!.Single())!.Number);
+        Assert.Single(state.Assets!.Instances!, i => i.Status == InstanceStatus.Active);
+    }
+
+    [Fact]
+    public void PassiveSealExpiresAtCampaignBoundaryAndNoManualRecastIsNeeded()
+    {
+        var state = PassivePropertyFixture(A);
+        var seal = new CapabilitySeal("fixture-seal", A, Id, "fixture-source", 0, 0, 3);
+        var blocked = state with { Assets = state.Assets! with { CapabilitySeals = [seal] } };
+        blocked = VoxOriginalPassiveRules.Reconcile(blocked, Guid.NewGuid());
+        Assert.Equal(4m, PropertyRules.Read(blocked, blocked.Assets!.Properties!.Single())!.Number);
+        var result = ResourceTime.Advance(blocked, 10, Guid.NewGuid());
+        Assert.True(result.IsSuccess, result.Error);
+        var after = result.Value!;
+        Assert.Equal(3m, Assert.Single(after.Assets!.Instances!, i => i.Status == InstanceStatus.Active).Start);
+        Assert.Equal(8m, PropertyRules.Read(after, after.Assets!.Properties!.Single())!.Number);
+        Assert.Equal(1000m, CombatEngineTests.Character(after, A).CurrentEnergy);
+    }
+
+    [Fact]
+    public void PassiveWithCostOrIrreversibleEffectRemainsCatalogOnly()
+    {
+        Assert.False(VoxOriginalPassiveRules.Supported(Passive() with { EnergyPolicyIds = ["original-cost"] }));
+        var damage = Passive([new(0, EffectOperation.Damage, "always", "Fixture", Amount: 10)]);
+        Assert.False(VoxOriginalPassiveRules.Supported(damage));
+        Assert.Empty(Fixture(damage).Assets!.Instances ?? []);
+    }
+
 }

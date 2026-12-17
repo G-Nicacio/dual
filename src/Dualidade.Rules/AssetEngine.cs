@@ -64,7 +64,7 @@ public static class AssetEngine
         }
         var instances = (a.Instances ?? []).Select(i =>
         {
-            if (i.Status != InstanceStatus.Active) return i;
+            if (i.Status != InstanceStatus.Active || i.VoxOriginalPassive) return i;
             var definition = a.Catalog!.Manifestations!.Single(d => d.Id == i.DefinitionId && d.Version == i.DefinitionVersion);
             var lost = CapabilitySealRules.Blocked(state, i.CasterId, i.DefinitionId)
                 || definition.Origin.TechniqueId is { } t && !TechniqueAccess(a, t, i.CasterId)
@@ -374,6 +374,8 @@ public static class AssetEngine
                     if (!released.IsSuccess) return released;
                     state = released.Value!; a = state.Assets!; break;
                 case AssetAction.EndManifestation:
+                    if ((a.Instances ?? []).Any(i => i.Id == id && i.VoxOriginalPassive && i.Status == InstanceStatus.Active))
+                        return Result<CampaignState>.Fail("vox_passive_lifecycle_managed");
                     if (!(a.Instances ?? []).Any(i => i.Id == id && i.Status == InstanceStatus.Active)) return Result<CampaignState>.Fail("manifestation_unavailable");
                     a = a with { Instances = a.Instances!.Select(i => i.Id == id ? i with { End = now, Status = InstanceStatus.Ended } : i).ToArray() }; break;
                 case AssetAction.RecordConquest:
@@ -398,7 +400,7 @@ public static class AssetEngine
                 (original.Assets?.Ownership ?? []).FirstOrDefault(o => o.TechniqueId == change.TechniqueId)?.SoulId, change.SoulId!) : null;
             state = state with { Assets = a with { History = [.. a.History ?? [], new(commandId, recitation is null || change.Action == AssetAction.CastReactiveVox ? change.Action.ToString() : "CastRecitedVox", id, now, change.Reason!, transfer)] } };
             var valid = ValidateRelations(state); if (!valid.IsSuccess) return Result<CampaignState>.Fail(valid.Error!);
-            return Result<CampaignState>.Success(VoxRecitationRules.InterruptInvalid(Synchronize(state), commandId));
+            return Result<CampaignState>.Success(VoxRecitationRules.InterruptInvalid(VoxOriginalPassiveRules.Reconcile(Synchronize(state), commandId), commandId));
         }
         catch (OverflowException) { return Result<CampaignState>.Fail("numeric_overflow"); }
         catch (InvalidOperationException) { return Result<CampaignState>.Fail("invalid_asset_reference"); }

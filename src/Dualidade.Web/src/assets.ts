@@ -10,6 +10,7 @@ export type Assets = { models: Model[]; definitions: Definition[]; propertyDefin
   instances: { id: string; definitionId: string; definitionVersion: string; casterId: string; status: number; start: number; end: number | null }[];
   loads: { characterId: string; weightKg: number | null; comfortableKg: number | null; transportKg: number | null; liftKg: number | null; incomplete: boolean; state: string }[];
   executableOriginalDefinitions?: { id: string; version: string }[] | null;
+  passiveOriginalDefinitions?: { id: string; version: string }[] | null;
   private: { catalog: { items?: Model[]; manifestations?: Definition[]; properties?: PropertyDefinition[] } | null;
     souls: { id: string; name: string; characterId: string | null; frederickException: boolean }[] | null;
     techniques: { id: string; name: string }[] | null; ownership: { techniqueId: string; soulId: string }[] | null;
@@ -18,7 +19,7 @@ export type Assets = { models: Model[]; definitions: Definition[]; propertyDefin
     entities: { id: string; name: string; kind: number }[] | null;
     properties: { id: string; entityId: string; definitionKey: string; definitionVersion: string; binding: number; erased: boolean; expiresAt: number | null }[] | null;
     scopes: { id: string; end: number | null; pins: { id: string; version: string }[] }[] | null;
-    instances: { id: string; effects: StructuredEffect[]; appliedEffectOrders: number[] | null; resolutionOutcome: string; voxOriginalMasteryRank?: number | null }[] | null;
+    instances: { id: string; effects: StructuredEffect[]; appliedEffectOrders: number[] | null; resolutionOutcome: string; voxOriginalMasteryRank?: number | null; voxOriginalPassive?: boolean }[] | null;
     recitations?: { id: string; casterId: string; definition: { id: string; version: string }; scopeId: string; encounterId: string; firstRound: number; lastCommittedRound: number; committedActions: number; useMovement?: boolean; useMasterBonus?: boolean; clock?: { elapsedSeconds: number; runningSince?: string | null } | null }[] | null;
     capabilitySeals?: { id: string; characterId: string; definitionId: string; sourceInstanceId: string; effectOrder: number; start: number; expiresAt: number | null; releasedAt: number | null; destructionAnchorItemId?: string | null }[] | null;
     history: { commandId: string; action: string; entityId: string; reason: string }[] | null } | null };

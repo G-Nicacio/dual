@@ -525,6 +525,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 state = state with { Name = command.Name.Trim() }; break;
             default: return Result<CampaignAck>.Fail("invalid_command");
         }
+        state = VoxOriginalPassiveRules.Reconcile(state, command.CommandId);
         state = VoxRecitationRules.InterruptInvalid(state, command.CommandId);
         state = VoxRecitationRules.FreezeClocksOutsideWindow(state, now);
         state = CombatProjection.Refresh(previous, state);
