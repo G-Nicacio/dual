@@ -7,6 +7,7 @@ namespace Dualidade.Rules;
 // Fallback manual apenas em tentativas que nunca iniciaram cronômetro.
 // CJ05 troca a principal por uma unidade inteira de movimento.
 // CJ-POLIFONICO admite outro Vox conhecido instantâneo, sem nova recitação.
+// Mestre de Vox: bônus em uma tentativa de grau 0–3 por descanso aprovado.
 // Não habilita reações recitadas, efeitos automáticos ou manutenção.
 public static class VoxRecitationRules
 {
@@ -68,9 +69,10 @@ public static class VoxRecitationRules
             || !CombatValidation.Living(sheet) || sheet.Resources?.Health?.Frozen != false
             || sheet.Resurgence is { AwaitingAwakening: true } or { RemainingIntegrity: > 0 }
             || CombatValidation.Restricted(participant, ActionRestriction.Speech
-                | (r.UseMovement ? ActionRestriction.Movement | ActionRestriction.Body : ActionRestriction.Main))
+                | (r.UseMovement ? ActionRestriction.Movement | ActionRestriction.Body : r.UseMasterBonus ? ActionRestriction.Bonus : ActionRestriction.Main))
             || (r.UseMovement && !HasItinerant(state, sheet))
             || Definition(state, r) is not { } definition || !VoxInstantRules.Supported(definition)) return false;
+        if (r.UseMasterBonus && (r.UseMovement || !VoxRules.IsMaster(sheet) || !sheet.VoxMasterBonusUsed || definition.VoxGrade is not (>= 0 and <= 3))) return false;
         return VoxRules.PrepareCast(sheet, sheet.VoxKnowledge, definition, true).IsSuccess;
     }
 
@@ -101,7 +103,7 @@ public static class VoxRecitationRules
     private static bool ClockWindow(CampaignState state, VoxRecitation r) => state.Table?.Paused != true
         && TableRules.SafeBoundary(state)
         && (state.Encounters ?? []).SingleOrDefault(e => e.Id == r.EncounterId) is { Started: true, Ended: false, Turn: { Extra: false } turn } encounter
-        && turn.CharacterId == r.CasterId && (r.UseMovement || !turn.MainAvailable) && encounter.Round == r.LastCommittedRound;
+        && turn.CharacterId == r.CasterId && (r.UseMovement || (r.UseMasterBonus ? !turn.BonusAvailable : !turn.MainAvailable)) && encounter.Round == r.LastCommittedRound;
 
     private static VoxRecitationClock Freeze(VoxRecitationClock clock, DateTimeOffset now) => clock.RunningSince is { } since
         ? clock with { ElapsedSeconds = clock.ElapsedSeconds + Math.Max(0m, (now - since).Ticks / (decimal)TimeSpan.TicksPerSecond), RunningSince = null }
@@ -129,13 +131,13 @@ public static class VoxRecitationRules
             || r.LastCommittedRound >= s.Encounter.Round) return;
         var movement = r.UseMovement ? PrepareMovementCost(s.State, s.Encounter, actor) : Result<decimal>.Success(0m);
         if (!CanContinue(s.State, s.Encounter, r) || !movement.IsSuccess
-            || !CombatValidation.Cost(s.Encounter.Turn!, s.Participant(actor), r.UseMovement ? CombatCost.Free : CombatCost.Main).IsSuccess
+            || !CombatValidation.Cost(s.Encounter.Turn!, s.Participant(actor), r.UseMovement ? CombatCost.Free : r.UseMasterBonus ? CombatCost.Bonus : CombatCost.Main).IsSuccess
             || r.LastCommittedRound != s.Encounter.Round - 1)
         {
             s.State = Close(s.State, s.CommandId, r, "VoxRecitationInterrupted", "Rodada sem compromisso válido; progresso encerrado.");
             return;
         }
-        s.Spend(r.UseMovement ? CombatCost.Free : CombatCost.Main);
+        s.Spend(r.UseMovement ? CombatCost.Free : r.UseMasterBonus ? CombatCost.Bonus : CombatCost.Main);
         if (r.UseMovement)
         {
             var turn = s.Encounter.Turn!;
@@ -161,7 +163,7 @@ public static class VoxRecitationRules
         {
             if (change != new AssetChange(change.Action, Id: change.Id, Reason: change.Reason, CharacterId: caster,
                 DefinitionId: change.DefinitionId, DefinitionVersion: change.DefinitionVersion, Targets: change.Targets,
-                Space: change.Space, Parameters: change.Parameters, ScopeId: change.ScopeId, VoxUseMovement: change.VoxUseMovement))
+                Space: change.Space, Parameters: change.Parameters, ScopeId: change.ScopeId, VoxUseMovement: change.VoxUseMovement, VoxUseMasterBonus: change.VoxUseMasterBonus))
                 return Result<CampaignState>.Fail("invalid_vox_recitation_command");
             if (Pending(state, caster) is not null || (assets.Recitations ?? []).Any(r => r.Id == change.Id)
                 || (assets.Instances ?? []).Any(i => i.Id == change.Id) || (assets.History ?? []).Any(h => h.EntityId == change.Id && h.Action == nameof(AssetAction.BeginVoxRecitation)))
@@ -169,7 +171,7 @@ public static class VoxRecitationRules
             if (encounter.Turn is not { Extra: false } || encounter.ScopeId != change.ScopeId || change.DefinitionId is null || change.DefinitionVersion is null)
                 return Result<CampaignState>.Fail("vox_recitation_requires_normal_turn");
             var r = new VoxRecitation(change.Id!, caster, new(change.DefinitionId, change.DefinitionVersion), change.ScopeId!, encounter.Id,
-                encounter.Round, encounter.Round, 1, change.Targets ?? [], change.Space, change.Parameters, UseMovement: change.VoxUseMovement);
+                encounter.Round, encounter.Round, 1, change.Targets ?? [], change.Space, change.Parameters, UseMovement: change.VoxUseMovement, UseMasterBonus: change.VoxUseMasterBonus);
             if (Definition(state, r) is not { } definition) return Result<CampaignState>.Fail("vox_definition_unavailable");
             if (state.Characters.SingleOrDefault(c => c.Id == caster)?.Sheet is null) return Result<CampaignState>.Fail("sheet_not_initialized");
             var candidate = VoxInstantRules.PrepareAction(state, commandId, change with { Action = AssetAction.CastKnownVox, VoxUseMovement = false }, definition, recite: true, useMovement: r.UseMovement);
@@ -210,7 +212,7 @@ public static class VoxRecitationRules
             Amount: change.Amount, ManualAcknowledgement: change.ManualAcknowledgement) || change.Amount < 0)
             return Result<CampaignState>.Fail("invalid_vox_recitation_command");
         if (!CanContinue(state, encounter, pending)) return Result<CampaignState>.Fail("vox_recitation_interrupted");
-        if (encounter.Turn is not { Extra: false } turn || turn.CharacterId != caster || (!pending.UseMovement && turn.MainAvailable) || pending.LastCommittedRound != encounter.Round)
+        if (encounter.Turn is not { Extra: false } turn || turn.CharacterId != caster || (!pending.UseMovement && (pending.UseMasterBonus ? turn.BonusAvailable : turn.MainAvailable)) || pending.LastCommittedRound != encounter.Round)
             return Result<CampaignState>.Fail("vox_recitation_requires_normal_turn");
         if (pending.Clock?.RunningSince is not null) return Result<CampaignState>.Fail("vox_clock_pause_required");
         if (pending.Clock is not null && change.Amount != 0) return Result<CampaignState>.Fail("vox_clock_manual_override_forbidden");
@@ -225,7 +227,7 @@ public static class VoxRecitationRules
         var sheet = state.Characters.Single(c => c.Id == caster).Sheet!;
         var prep = VoxRules.PrepareCast(sheet, sheet.VoxKnowledge, d, true).Value!;
         var trace = new VoxRecitationTrace(elapsed, pending.CommittedActions, prep.Known, prep.Amplified,
-            prep.MasteryRank, prep.ExtraDice, prep.AccuracyBonus, prep.MagnitudeMultiplier, pending.UseMovement);
+            prep.MasteryRank, prep.ExtraDice, prep.AccuracyBonus, prep.MagnitudeMultiplier, pending.UseMovement, pending.UseMasterBonus);
         var completed = Close(state, commandId, pending, "VoxRecitationCompleted", change.Reason!);
         var activation = new AssetChange(AssetAction.CastKnownVox, Id: pending.Id, Reason: change.Reason, CharacterId: caster,
             DefinitionId: d.Id, DefinitionVersion: d.Version, Targets: pending.Targets, Space: pending.Space,

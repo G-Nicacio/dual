@@ -65,6 +65,8 @@ public sealed partial class CampaignService
             if (current.Characters.Any(ch => !VoxLearningRules.SameKnowledge(ch.Sheet?.VoxKnowledge,
                 saved.Characters.Single(s => s.Id == ch.Id).Sheet?.VoxKnowledge)))
                 return Result<PreparedTable>.Fail("vox_knowledge_correction_barrier");
+            if (current.Characters.Any(ch => ch.Sheet?.VoxMasterBonusUsed != saved.Characters.Single(s => s.Id == ch.Id).Sheet?.VoxMasterBonusUsed))
+                return Result<PreparedTable>.Fail("vox_master_bonus_correction_barrier");
             // Não ressuscitar recitação interrompida, nem devolver ações investidas por correção genérica.
             if ((current.Assets?.Recitations?.Length ?? 0) > 0 || (saved.Assets?.Recitations?.Length ?? 0) > 0)
                 return Result<PreparedTable>.Fail("vox_recitation_correction_barrier");

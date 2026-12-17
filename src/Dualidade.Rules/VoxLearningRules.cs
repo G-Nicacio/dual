@@ -14,7 +14,7 @@ public static class VoxLearningRules
     {
         if (sheet.VoxKnowledge is not { } knowledge || !VoxRules.ValidKnowledge(knowledge)) return null;
         var slots = VoxRules.LearningSlots(sheet);
-        return slots.IsSuccess ? new(slots.Value, knowledge.Learned.ToArray()) : null;
+        return slots.IsSuccess ? new(slots.Value, knowledge.Learned.ToArray(), VoxRules.IsMaster(sheet) ? !sheet.VoxMasterBonusUsed : null) : null;
     }
 
     public static bool SameKnowledge(VoxKnowledge? a, VoxKnowledge? b) => a is null ? b is null

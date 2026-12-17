@@ -39,6 +39,8 @@ public static class VoxRules
         return ranks.Length == 0 ? 0 : ranks.Length == 1 && ranks[0].Rank is >= 0 and <= 5 ? ranks[0].Rank : null;
     }
 
+    internal static bool IsMaster(SheetState sheet) => MasteryRank(sheet) == 5;
+
     public static Result<int> LearningSlots(SheetState sheet)
     {
         var rank = MasteryRank(sheet);

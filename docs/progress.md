@@ -1,5 +1,9 @@
 # Progresso
 
+## L03-B2b.3a — Maestria Mestre de Vox e recarga (preparado)
+
+Diretor informou aprovação do B2b.2 revisado, sem contagem detalhada. Benefício de Mestre (rank 5): uma tentativa de Vox convencional até grau 3 com ação bônus por descanso curto/longo aprovado. Seleção explícita na prévia; não dispensa aprendizado/recitação, compatibilidade, ação, Energy, Vazão ou sobrecarga. Em recitação, opção fixa por tentativa e compromisso de bônus por rodada global; consumo do uso ao iniciar, sem devolução em erro/cancelamento; não combina CJ05 na mesma tentativa. Instantâneo rejeitado não consome uso/ação/energia. Ficha persistente e projeção autorizada, relatório de descanso e barreira de correção genérica. Reações aguardam adaptador próprio: não atravessar a fronteira de resolução pendente nem supor que menos de 10s cabe na janela. Nove casos de teste preparados; .NET e navegador ainda não executados neste ambiente. Sem push/deploy.
+
 ## L03-B2b.2 — Conjurador Polifônico (preparado)
 
 Diretor autorizou continuidade após B2b.1; interpretado como GO para a proposta de conjuração simultânea, sem homologar nome, custo ou nível do nó. Identidade técnica reservada `CJ-POLIFONICO`; exige CJ05 e aquisição de revisão publicada, pré-requisitos satisfeitos e nó sem limite de uso próprio. Não publica automaticamente o catálogo. Outro Vox convencional conhecido e instantâneo, distinto da recitação corrente, pode consumir a principal disponível na janela normal já comprometida. Não altera cronômetro, progresso, amplificação ou custo do encantamento pendente; pagamento e sobrecarga seguem o executor existente. Não abre nova recitação, não concede ação nem permite cast reativo/turno extra neste recorte. Reações e exceção de ação bônus de Mestre aguardam adaptadores próprios. Testes .NET preparados; sem push/deploy.

@@ -18,10 +18,11 @@ public static class VoxInstantRules
 
     internal static Result<CampaignState> PrepareAction(CampaignState state, Guid commandId, AssetChange change, ManifestationDefinition definition, bool recite = false, bool useMovement = false)
     {
-        if ((useMovement && !recite) || commandId == Guid.Empty || change.CharacterId is not { } casterId || change.DefinitionVersion != definition.Version
+        if ((useMovement && (!recite || change.VoxUseMasterBonus)) || commandId == Guid.Empty || change.CharacterId is not { } casterId || change.DefinitionVersion != definition.Version
             || change != new AssetChange(AssetAction.CastKnownVox, Id: change.Id, Reason: change.Reason,
                 CharacterId: casterId, DefinitionId: change.DefinitionId, DefinitionVersion: change.DefinitionVersion,
-                Targets: change.Targets, Space: change.Space, Parameters: change.Parameters, ScopeId: change.ScopeId)
+                Targets: change.Targets, Space: change.Space, Parameters: change.Parameters, ScopeId: change.ScopeId,
+                VoxUseMasterBonus: change.VoxUseMasterBonus)
             || (change.Targets ?? []).Distinct().Count() != (change.Targets ?? []).Length)
             return Result<CampaignState>.Fail("invalid_vox_cast_command");
         if (!Supported(definition)) return Result<CampaignState>.Fail("vox_cast_requires_adapter");
@@ -36,9 +37,13 @@ public static class VoxInstantRules
         if (!CombatValidation.Living(sheet) || sheet.Resources?.Health?.Frozen != false
             || sheet.Resurgence is { AwaitingAwakening: true } or { RemainingIntegrity: > 0 })
             return Result<CampaignState>.Fail("combat_action_impossible");
+        if (change.VoxUseMasterBonus && (!VoxRules.IsMaster(sheet) || definition.VoxGrade is not (>= 0 and <= 3) || sheet.VoxMasterBonusUsed))
+            return Result<CampaignState>.Fail("vox_master_bonus_unavailable");
         if (state.Table?.Paused == true) return Result<CampaignState>.Fail("session_paused");
         if (!TableRules.SafeBoundary(state)) return Result<CampaignState>.Fail("combat_resolution_pending");
         var active = (state.Encounters ?? []).Where(e => e.Started && !e.Ended).ToArray();
+        if (active.Length == 0 && change.VoxUseMasterBonus)
+            return Result<CampaignState>.Fail("vox_master_bonus_requires_encounter");
         if (active.Length == 0)
             return CombatAwakeningRules.CarryToEncounter(state, casterId).Length == 0
                 ? Result<CampaignState>.Success(state) : Result<CampaignState>.Fail("combat_action_impossible");
@@ -47,7 +52,16 @@ public static class VoxInstantRules
         if ((change.Targets ?? []).Any(id => !active[0].Participants.Any(p => p.Profile.CharacterId == id)))
             return Result<CampaignState>.Fail("invalid_manifestation_target");
         if (!useMovement)
-            return CombatActionRules.PrepareTurnAction(state, state.Revision, active[0].Id, casterId, CombatCost.Main, requiresSpeech: recite);
+        {
+            var spent = CombatActionRules.PrepareTurnAction(state, state.Revision, active[0].Id, casterId,
+                change.VoxUseMasterBonus ? CombatCost.Bonus : CombatCost.Main, requiresSpeech: recite);
+            if (!spent.IsSuccess || !change.VoxUseMasterBonus) return spent;
+            var next = spent.Value!;
+            return Result<CampaignState>.Success(next with
+            {
+                Characters = next.Characters.Select(c => c.Id == casterId ? c with { Sheet = c.Sheet! with { VoxMasterBonusUsed = true } } : c).ToList()
+            });
+        }
         var movement = VoxRecitationRules.PrepareMovementCost(state, active[0], casterId);
         if (!movement.IsSuccess) return Result<CampaignState>.Fail(movement.Error!);
         var candidate = CombatActionRules.PrepareTurnAction(state, state.Revision, active[0].Id, casterId, CombatCost.Free, requiresSpeech: true);

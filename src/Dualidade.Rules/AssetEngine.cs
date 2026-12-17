@@ -90,6 +90,8 @@ public static class AssetEngine
         if (!Enum.IsDefined(change.Action) || !AssetCatalogRules.Text(change.Reason)) return Result<CampaignState>.Fail("reason_required");
         if (change.VoxUseMovement && change.Action is not (AssetAction.BeginVoxRecitation or AssetAction.CastKnownVox))
             return Result<CampaignState>.Fail("invalid_asset_command");
+        if (change.VoxUseMasterBonus && change.Action is not (AssetAction.BeginVoxRecitation or AssetAction.CastKnownVox))
+            return Result<CampaignState>.Fail("invalid_asset_command");
         // A composição é uma arbitragem explícita do mestre, autorizada no serviço de campanha.
         // Não inferir execução automática de uma definição nem aceitar parâmetros de outros comandos.
         if (change.Action == AssetAction.RecordScheduledManifestation)

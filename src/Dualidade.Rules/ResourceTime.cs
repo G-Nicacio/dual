@@ -51,13 +51,15 @@ public static class ResourceTime
         bool Restore(RechargeKind kind) => kind == RechargeKind.Short || kind == RechargeKind.Long && eligibility == RestEligibility.Long;
         return AscensionBudgetRules.RestoreApprovedRest(sheet with
         {
+            VoxMasterBonusUsed = false,
             Talents = sheet.Talents.Select(t => Restore(t.RestRecharge) ? t with { RemainingUses = t.MaxUses } : t).ToArray(),
             Resources = sheet.Resources! with { Counters = (sheet.Resources!.Counters ?? []).Select(c => Restore(c.Recharge) ? c with { Value = c.Reset == CounterReset.Zero ? 0 : c.Maximum } : c).ToArray() }
         }, eligibility);
     }
     private static RestUseResult[] UseSnapshot(SheetState sheet) => [
         .. (sheet.Resources!.Counters ?? []).Select(c => new RestUseResult("counter:" + c.Id, c.Name, c.Value, c.Value, c.KnownToController)),
-        .. sheet.Talents.Where(t => t.MaxUses is not null).Select(t => new RestUseResult("talent:" + t.DefinitionId, t.DefinitionId, t.RemainingUses, t.RemainingUses, true))];
+        .. sheet.Talents.Where(t => t.MaxUses is not null).Select(t => new RestUseResult("talent:" + t.DefinitionId, t.DefinitionId, t.RemainingUses, t.RemainingUses, true)),
+        .. (VoxRules.IsMaster(sheet) || sheet.VoxMasterBonusUsed ? new[] { new RestUseResult("mastery:vox-bonus", "Vox — ação bônus de Mestre", sheet.VoxMasterBonusUsed ? 0 : 1, sheet.VoxMasterBonusUsed ? 0 : 1, true) } : Array.Empty<RestUseResult>())];
     private static RestParticipantResult UsesAt(CampaignState state, RestParticipantResult result)
     {
         var current = UseSnapshot(state.Characters.Single(c => c.Id == result.CharacterId).Sheet!);

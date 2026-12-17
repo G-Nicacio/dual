@@ -4,16 +4,22 @@ namespace Dualidade.Domain;
 // O grau zero convencional é um truque; a criação original não tem grau convencional.
 public sealed record VoxOriginal(Guid CreatorId, DefinitionPin Definition, string MasteryId, string ResearchEvidence);
 public sealed record VoxKnowledge(DefinitionPin[] Learned, VoxOriginal? Original = null);
-public sealed record VoxLearningView(int Slots, DefinitionPin[] Learned);
+public sealed record VoxLearningView(int Slots, DefinitionPin[] Learned,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    bool? MasterBonusAvailable = null);
 
 // Progresso reservado: a duração real é aferida pelo mestre, não pelo relógio da campanha.
 public sealed record VoxRecitation(string Id, Guid CasterId, DefinitionPin Definition, string ScopeId, string EncounterId,
     int FirstRound, int LastCommittedRound, int CommittedActions, Guid[] Targets, string? Space, string? Parameters,
     VoxRecitationClock? Clock = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    bool UseMovement = false);
+    bool UseMovement = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    bool UseMasterBonus = false);
 public sealed record VoxRecitationClock(decimal ElapsedSeconds, DateTimeOffset? RunningSince = null);
 public sealed record VoxRecitationTrace(decimal ElapsedSeconds, int CommittedActions, bool Known, bool Amplified,
     int MasteryRank, int ExtraDice, decimal AccuracyBonus, decimal MagnitudeMultiplier,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    bool UseMovement = false);
+    bool UseMovement = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    bool UseMasterBonus = false);
