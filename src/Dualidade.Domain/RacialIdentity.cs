@@ -1,0 +1,10 @@
+namespace Dualidade.Domain;
+
+// Classificação de origem, não uma lista de raças selecionáveis. Profano é uma exceção de origem.
+public enum RacialOrigin { Human, Hybrid, PureDemon, PureGoddess, Profane }
+public enum RacialEnergyNature { Human, Demonic, Divine }
+public enum HybridStage { Unawareness, Conflict, Coexistence, Acceptance, Assimilation }
+
+// Dados reservados e confirmados. Natureza registrada não equivale a acesso vigente ou forma ativa.
+// Campo ausente é desconhecido; não inferir valores a partir de rótulos antigos.
+public sealed record RacialIdentity(RacialOrigin? Origin, RacialEnergyNature? Nature, HybridStage? Stage, string Source);

@@ -104,6 +104,7 @@ public static class SheetRules
                 return Result<bool>.Fail("budget_exceeded");
             var derived = Derive(sheet); if (!derived.IsSuccess) return Result<bool>.Fail(derived.Error!);
             if (sheet.Resources?.Health?.Frozen != true && sheet.CurrentHp > HpMaximum(sheet)) return Result<bool>.Fail("resource_reconciliation_required");
+            var identity = RacialIdentityRules.Validate(sheet.RacialIdentity); if (!identity.IsSuccess) return identity;
             var resources = EnergyRules.Validate(sheet); if (!resources.IsSuccess) return resources;
             return Result<bool>.Success(true);
         }
@@ -119,7 +120,7 @@ public static class SheetRules
             sheet.Skills, sheet.Masteries, sheet.Talents, HpMaximum(sheet), sheet.CurrentHp, sheet.CurrentEnergy,
             sheet.AllocationPending, sheet.AllocationLocked, CanEnterEncounter(sheet), pending.ToArray(), sheet.History ?? [],
             sheet.Attributes.Select(a => new AttributeInvestment(a.Kind, a.InvestedPoints)).ToArray(),
-            gm ? new(sheet.Secrets, sheet.Attributes, sheet.Modifiers, Class(sheet), Cap(sheet), Class(sheet) is null, sheet.Experience) : null, sheet.Resources is not null ? EnergyRules.Project(sheet, gm, time) : null);
+            gm ? new(sheet.Secrets, sheet.Attributes, sheet.Modifiers, Class(sheet), Cap(sheet), Class(sheet) is null, sheet.Experience, sheet.RacialIdentity) : null, sheet.Resources is not null ? EnergyRules.Project(sheet, gm, time) : null);
     }
     public static Result<SheetState> Change(SheetState original, SheetChange change, bool gm, TalentDefinition[] talents, int[]? masteryCosts, MasteryDefinition[]? definitions = null)
     {

@@ -1,5 +1,9 @@
 # Progresso
 
+## L02.1 — Identidade racial reservada (aguardando testes)
+
+16/12/2026. Diretor deu GO para L02 após o checkpoint de L01; contagens detalhadas ainda pendentes. [Auditoria e contrato](l02-identidade.md): origem, natureza registrada e estágio híbrido tipados e opcionais na ficha, preservando legado, classe histórica, recursos e projeção reservada. Sem operação de registro público ou concessão automática. L03 e demais lotes bloqueados.
+
 ## L01 — Checkpoint técnico (sucesso informado, resumo e aceite pendentes)
 
 16/12/2026. Diretor informou sucesso integrado de L01.6i. [Checkpoint](l01-checkpoint.md): recorte genérico e limitações auditados; L01.6h original falhou, teste preservado e hotfix incluído na verificação posterior. Previsão 400 casos, conferir contagens/zero falhas/pulos/exit do log Windows. Proposta de aceite delimitado, sem habilitação de poder ou GO L02.

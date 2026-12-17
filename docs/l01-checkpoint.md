@@ -30,3 +30,7 @@ A avaliação técnica recomenda encerrar o núcleo L01 **apenas nesse recorte**
 L02 conforme plano: primeiro auditar ficha, acesso histórico e segredo existentes (`Sheets.cs`, `SheetRules`, projeções); separar identidade real/aparente, natureza e estágio racial, sem migrar dados ambíguos por suposição. Depois regras puras de elegibilidade e transições confirmadas, saldo único e invariantes; em seguida orçamento global de ascensão, extra turnos, inconsciência e descanso, com integração persistida e testes de correção/reconexão. Avatar permanece aquisição distinta de raça/classe/aspecto, sem bônus ou revelação implícita. Ressurgimento exige morte verdadeira e arbitragem reservada. A primeira fração de rodada, colisões de agenda e concessões/visibilidade não fechadas (Q08-05/06/22) ficam bloqueadas; consultar o diretor quando necessárias. Sem ataques ou importação de poderes.
 
 Sete arestas de talentos propostas em `l00-ramos-talentos.md` ainda não autorizadas; D01/P01 e demais decisões residuais preservadas. Nenhuma regra normativa, catálogo, código de produção ou permissão alterada por este checkpoint. Solicitar aceite explícito do recorte e GO nominal L02; não avançar a outros lotes. Sem push/deploy.
+
+## Continuidade autorizada
+
+16/12/2026. Diretor respondeu “bora, next” à solicitação de GO L02. Autorização limitada a L02 e ao recorte de L01 descrito acima; contagens detalhadas do verificador ainda não recebidas. Não implica aprovação de adaptadores, concessões, mudanças normativas ou outros lotes.
