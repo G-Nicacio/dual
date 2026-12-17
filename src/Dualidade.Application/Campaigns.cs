@@ -203,6 +203,12 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
             return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
         if (change.AscensionUsage is not null && change.Action != SheetAction.RecordAscensionUsage)
             return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
+        if (change.Action == SheetAction.RecordInactiveAscension)
+        {
+            if (!gm) return Result<SheetState>.Fail("forbidden");
+            if (InCombat(state, character.Id) || !TableRules.SafeBoundary(state))
+                return Result<SheetState>.Fail("ascension_form_record_unavailable");
+        }
         if (change.Action == SheetAction.RecordAscensionUsage)
         {
             if (!gm) return Result<SheetState>.Fail("forbidden");

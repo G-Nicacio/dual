@@ -153,6 +153,20 @@ public static class SheetRules
         }
         if (change.AscensionUsage is not null && change.Action != SheetAction.RecordAscensionUsage)
             return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
+        if (change.Action == SheetAction.RecordInactiveAscension)
+        {
+            if (!gm) return Result<SheetState>.Fail("forbidden");
+            if (string.IsNullOrWhiteSpace(change.Reason)
+                || change != new SheetChange(SheetAction.RecordInactiveAscension, Reason: change.Reason))
+                return Result<SheetState>.Fail("invalid_ascension_form_record");
+            if (original.ConventionalAscensionActive is not null || original.AscensionRound is not null)
+                return Result<SheetState>.Fail("ascension_form_already_recorded");
+            var before = Validate(original, definitions);
+            if (!before.IsSuccess) return Result<SheetState>.Fail(before.Error!);
+            var candidate = original with { ConventionalAscensionActive = false };
+            var validation = Validate(candidate, definitions);
+            return validation.IsSuccess ? Result<SheetState>.Success(candidate) : Result<SheetState>.Fail(validation.Error!);
+        }
         if (change.Action == SheetAction.RecordAscensionUsage)
         {
             if (!gm) return Result<SheetState>.Fail("forbidden");

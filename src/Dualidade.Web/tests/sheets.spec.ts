@@ -108,6 +108,37 @@ test('identidade racial: registro inicial reservado pela ficha, prévia e recone
   } finally { await f.close(); }
 });
 
+test('Ascensão: confirmação reservada da forma inativa sem inventar orçamento', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    expect((await f.change({ action: 0 })).status()).toBe(200);
+    expect((await f.change({ action: 14, reason: 'Identidade sintética', racialIdentity: { origin: 1, nature: 1, stage: 1, source: 'Fixture' } })).status()).toBe(200);
+    const before = JSON.stringify(await f.sheet(f.player.request));
+    const change = { action: 18, reason: 'INACTIVE_FORM_PRIVATE_REASON' };
+    expect((await f.change(change, f.player.request)).status()).toBe(403);
+    const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}/character/${f.character}`);
+    const panel = page.getByRole('region', { name: 'Ficha mecânica', exact: true });
+    const section = panel.locator('details').filter({ has: page.getByText('Orçamento de Ascensão (reservado)', { exact: true }) });
+    await section.getByText('Orçamento de Ascensão (reservado)', { exact: true }).click();
+    await expect(section).toContainText('Não confirmada');
+    await section.getByLabel('Motivo do registro da forma').fill(change.reason);
+    await section.getByRole('button', { name: 'Prévia da forma inativa' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Confirmar o registro da forma convencional inativa');
+    expect((await f.sheet()).sheet!.private!.conventionalAscensionActive).toBeUndefined();
+    await page.getByRole('button', { name: 'Confirmar ficha', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(async () => (await f.sheet()).sheet!.private!.conventionalAscensionActive).toBe(false);
+    expect((await f.sheet()).sheet!.private!.ascensionUsage).toBeUndefined();
+    expect((await f.change(change)).status()).toBe(400);
+    expect(JSON.stringify(await f.sheet(f.player.request))).toBe(before);
+    await page.reload(); await section.getByText('Orçamento de Ascensão (reservado)', { exact: true }).click();
+    await expect(section.getByText('Inativa', { exact: true })).toBeVisible();
+    await expect(section.getByRole('button', { name: 'Prévia da forma inativa' })).toHaveCount(0);
+    expect(await (await f.player.request.get(`${f.path}/export`)).text()).not.toMatch(/INACTIVE_FORM_PRIVATE_REASON|conventionalAscensionActive/);
+  } finally { await f.close(); }
+});
+
 test('Ascensão: registro inicial reservado de uso, sem recarga ou ativação', async ({ browser }) => {
   const f = await fixture(browser);
   try {

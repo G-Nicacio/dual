@@ -1,6 +1,10 @@
 # Progresso
 
-## L02.26 — Evolução inicial pela ficha (aguardando teste)
+## L02.27 — Registro inicial da forma inativa (aguardando teste)
+
+Comando GM reservado e formulário para confirmar forma convencional inicialmente inativa, sem inferir estado, recarregar ou sobrescrever. Reutiliza autorização, prévia e confirmação; exige fronteira segura. Dois fatos puros, extensão PostgreSQL e um cenário Chromium preparados. Diretor informou sucesso dos testes L02.26; total esperado naquela suíte 476. [Contrato](l02-orcamento-ascensao.md). Sem L03.
+
+## L02.26 — Evolução inicial pela ficha (testes aprovados, informado pelo diretor)
 
 Interface GM para Desconhecimento → Conflito usando o comando existente. Prévia mostra limite três e uso/saldo desconhecidos; não preenche zero, não ativa forma nem recupera recursos. Um cenário Chromium preparado, incluindo cancelamento, confirmação, persistência, duplicação e sigilo. Mantém a transição Conflito → Coexistência e fronteira segura. [Contrato](l02-orcamento-ascensao.md). L03 bloqueado.
 

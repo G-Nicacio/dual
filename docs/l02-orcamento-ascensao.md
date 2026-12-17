@@ -53,3 +53,7 @@ D03 e ADR 0014: `AdvanceHybridStage` também aceita Desconhecimento → Conflito
 ## L02.26 — Evolução inicial pela ficha reservada
 
 A interface reutiliza `AdvanceHybridStage` também para Desconhecimento → Conflito quando a origem híbrida e o estágio inicial estão explicitamente registrados. Exibe prévia do limite três, gasto não registrado e saldo desconhecido, sem inicializar forma ou recursos. O motivo e a confirmação permanecem obrigatórios; a autorização e a fronteira segura são validadas no servidor. Após confirmar, oferece apenas a transição seguinte já implementada. Um cenário Chromium preparado para sigilo, autorização, cancelamento, confirmação, duplicação, reconexão e orçamento desconhecido. Não infere estágio ausente nem habilita Aceitação, Assimilação ou transformação. Sem GO L03.
+
+## L02.27 — Registro inicial da forma inativa
+
+O mestre pode confirmar explicitamente que a forma convencional finita está inativa via `RecordInactiveAscension`, com motivo, prévia e confirmação em fronteira segura fora de combate. O comando não desativa forma ativa, não sobrescreve registro existente, não elimina marca de rodada, não altera recursos ou orçamento, inclusive desconhecido. Interface reservada mostra estado desconhecido/ativo/inativo e oferece somente registro inicial comprovado. Dois fatos puros, extensão do teste PostgreSQL existente e um cenário Chromium preparados. Não habilita transformação, não resolve movimento, fim de encontro ou evolução posterior. Sem GO L03.

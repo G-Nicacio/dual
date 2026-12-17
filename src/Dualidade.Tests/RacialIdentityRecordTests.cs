@@ -40,6 +40,38 @@ public sealed class RacialIdentityRecordTests
     }
 
     [Fact]
+    public void InitialInactiveFormPreservesKnownAndUnknownBudgetWithoutPublicDisclosure()
+    {
+        foreach (var usage in new AscensionUsage?[] { null, new(0), new(2), new(3) })
+        {
+            var original = SheetRules.Create() with { RacialIdentity = Identity, AscensionUsage = usage, CurrentHp = 23, CurrentEnergy = 17 };
+            var change = new SheetChange(SheetAction.RecordInactiveAscension, Reason: "Forma inativa confirmada");
+            var result = SheetRules.Change(original, change, true, [], null);
+            Assert.True(result.IsSuccess, result.Error);
+            Assert.Equal(original with { ConventionalAscensionActive = false }, result.Value);
+            Assert.Equal(AscensionBudgetRules.Describe(original), AscensionBudgetRules.Describe(result.Value!));
+            Assert.Equal(JsonSerializer.Serialize(SheetRules.Project(original, false)), JsonSerializer.Serialize(SheetRules.Project(result.Value!, false)));
+            Assert.False(SheetRules.Project(result.Value!, true).Private!.ConventionalAscensionActive);
+            Assert.Equal("ascension_form_already_recorded", SheetRules.Change(result.Value!, change, true, [], null).Error);
+        }
+    }
+
+    [Fact]
+    public void InactiveFormRecordRejectsUnauthorizedMixedActiveAndNonFiniteStates()
+    {
+        var original = SheetRules.Create() with { RacialIdentity = Identity, AscensionUsage = new(2) };
+        var change = new SheetChange(SheetAction.RecordInactiveAscension, Reason: "Fixture");
+        Assert.Equal("forbidden", SheetRules.Change(original, change, false, [], null).Error);
+        Assert.Equal("invalid_ascension_form_record", SheetRules.Change(original, change with { Reason = null }, true, [], null).Error);
+        Assert.Equal("invalid_ascension_form_record", SheetRules.Change(original, change with { CurrentHp = 1 }, true, [], null).Error);
+        Assert.Equal("ascension_form_already_recorded", SheetRules.Change(original with { ConventionalAscensionActive = true }, change, true, [], null).Error);
+        Assert.Equal("ascension_form_already_recorded", SheetRules.Change(original with { ConventionalAscensionActive = false, AscensionRound = new("fixture", 1) }, change, true, [], null).Error);
+        foreach (var stage in new HybridStage?[] { null, HybridStage.Unawareness, HybridStage.Assimilation })
+            Assert.Equal("invalid_conventional_ascension", SheetRules.Change(original with { RacialIdentity = Identity with { Stage = stage }, AscensionUsage = null }, change, true, [], null).Error);
+        Assert.Equal("invalid_conventional_ascension", SheetRules.Change(original with { RacialIdentity = null, AscensionUsage = null }, change, true, [], null).Error);
+    }
+
+    [Fact]
     public void InitialUsageRequiresExplicitKnownFiniteBudgetAndDoesNotChangePublicSheet()
     {
         var original = SheetRules.Create() with { RacialIdentity = Identity, CurrentHp = 23, CurrentEnergy = 17 };
@@ -122,5 +154,23 @@ public sealed partial class ManifestationTransactionTests
         Assert.Equal(new AscensionUsage(2), Assert.Single(final.Characters).Sheet!.AscensionUsage);
         Assert.Null(stream.Next(await ReadView(f, f.Player.Id)));
         await f.AssertRecords(usage.CommandId, 1);
+
+        var form = new CampaignCommand(Guid.NewGuid(), final.Revision, CampaignAction.ChangeSheet, TargetId: f.Caster,
+            SheetChange: new(SheetAction.RecordInactiveAscension, Reason: "Forma inativa confirmada"));
+        var formPreview = await f.Service.PreviewSheet(f.Campaign, f.Master, form);
+        Assert.True(formPreview.IsSuccess, formPreview.Error);
+        Assert.False(formPreview.Value!.Private!.ConventionalAscensionActive);
+        Assert.Equal("forbidden", (await f.Service.Execute(f.Campaign, f.Player, form with { ExpectedRevision = character.Revision })).Error);
+        Assert.Equal(Snapshot(final), Snapshot(await f.Read()));
+        await RejectOutbox(f, form, Snapshot(final));
+        Assert.True((await f.Service.Execute(f.Campaign, f.Master, form)).IsSuccess);
+        Assert.True((await f.Service.Execute(f.Campaign, f.Master, form)).IsSuccess);
+        var afterForm = await f.Read();
+        Assert.Equal(final.Revision + 1, afterForm.Revision);
+        var saved = Assert.Single(afterForm.Characters);
+        Assert.Equal(character.Revision, saved.Revision);
+        Assert.Equal(JsonSerializer.Serialize(Assert.Single(final.Characters).Sheet! with { ConventionalAscensionActive = false }), JsonSerializer.Serialize(saved.Sheet));
+        Assert.Null(stream.Next(await ReadView(f, f.Player.Id)));
+        await f.AssertRecords(form.CommandId, 1);
     }
 }
