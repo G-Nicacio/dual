@@ -163,3 +163,88 @@ test('regressão: escrita30→80, desgaste40, movimento e carga concordam antes 
     const repair = await post(f.gm.request, `${f.path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: after.revision, action: 19, assetChange: { action: 12, id: 'weapon-one', amount: 10, reason: 'Reparo de destruída deve falhar' } }); expect(repair.status()).toBe(400);
   } finally { await f.close(); }
 });
+
+test('L01: arbitragem composta e agenda real preservam prévia, replay e sigilo no transporte', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    const marker = 'L01_RESERVED_TRANSPORT';
+    const scheduledId = `${marker}-scheduled`;
+    const immediateId = `${marker}-immediate`;
+    const policy = (id: string, manifestationId: string, referenceCost: number, maintenance = false) => ({
+      id, name: id, version: 'test-1', category: 0, referenceCost, maintenance, manifestationId, surchargeApplies: false, source: marker,
+    });
+    await f.command(14, { targetId: f.character, sheetChange: { action: 2, secrets: { energyStock: 10000 }, reason: 'Fixture' } });
+    await f.command(14, { targetId: f.character, sheetChange: { action: 12, currentHp: 23, currentEnergy: 100, reason: 'Fixture' } });
+    await f.command(18, { targetId: f.character, resourceChange: { action: 0, configuration: { controlLevel: 4, policies: [
+      policy(`${marker}-activate`, scheduledId, 20), policy(`${marker}-upkeep`, scheduledId, 10, true), policy(`${marker}-hit`, immediateId, 10),
+    ] }, reason: 'Fixture' } });
+    const base = { version: 'test-1', publicDescription: 'Fixture', mechanics: 'Fixture', category: 8,
+      origin: { entityKind: 0 }, access: { requirements: [], eligible: true, known: true }, activation: { kind: 0 }, targeting: {},
+      source: marker, verified: true, manualOnly: true, visibility: 0 };
+    await f.command(19, { assetChange: { action: 0, reason: 'Fixture', catalog: { manifestations: [
+      { ...base, id: scheduledId, name: scheduledId, duration: { seconds: 20, unit: 'seconds' }, effects: [], energyPolicyIds: [`${marker}-activate`], maintenancePolicyIds: [`${marker}-upkeep`] },
+      { ...base, id: immediateId, name: immediateId, duration: {}, effects: [{ order: 0, operation: 1, onResult: 'manual', description: marker, amount: 3 }], energyPolicyIds: [`${marker}-hit`] },
+    ] } } });
+    await f.command(19, { assetChange: { action: 18, id: 'l01-transport-scope', reason: 'Fixture' } });
+    const page = await f.player.newPage(); const frames: string[] = [];
+    page.on('websocket', ws => ws.on('framereceived', frame => frames.push(String(frame.payload))));
+    await page.goto(`/#campaign/${f.id}/character/${f.character}`);
+    const balance = page.getByRole('region', { name: 'Energy e saúde' }).locator('dd').first();
+    await expect(balance).toHaveText(/^100 \/ /);
+    const sheet = (v: Mesa) => v.characters.find(c => c.id === f.character)!.sheet!;
+    const assertPrivate = async () => {
+      const own = await f.view(f.player.request);
+      expect(own.assets!.private).toBeNull(); expect(own.timeline!.private).toBeNull();
+      expect(sheet(own).resources!.private).toBeNull(); expect(JSON.stringify(own)).not.toContain(marker);
+      const exported = await f.player.request.get(`${f.path}/export`);
+      expect(exported.status()).toBe(200); expect(await exported.text()).not.toContain(marker);
+      expect(frames.join('')).not.toContain(marker);
+    };
+    const schedule = { commandId: crypto.randomUUID(), expectedRevision: (await f.view()).revision, action: 19, targetId: f.character,
+      assetChange: { action: 27, id: `${scheduledId}-instance`, characterId: f.character, definitionId: scheduledId, scopeId: 'l01-transport-scope', reason: 'Fixture', scheduleRequest: { firstMaintenanceAt: 5, intervalSeconds: 5 } } };
+    const before = JSON.stringify(await f.view());
+    for (const endpoint of ['asset-preview', 'commands']) {
+      expect((await post(f.player.request, `${f.path}/${endpoint}`, schedule)).status()).toBe(403);
+      expect((await post(f.outsider.request, `${f.path}/${endpoint}`, schedule)).status()).toBe(404);
+      expect((await post(f.gm.request, `${f.path}/${endpoint}`, { ...schedule, assetChange: { ...schedule.assetChange, amount: 999 } })).status()).toBe(400);
+    }
+    const preview = await post(f.gm.request, `${f.path}/asset-preview`, schedule);
+    expect(preview.status(), await preview.text()).toBe(200);
+    const candidate = await preview.json() as Mesa;
+    expect(sheet(candidate).currentEnergy).toBe(80);
+    expect(candidate.timeline!.private!.effects.find(e => e.id === `manifestation:${scheduledId}-instance`)).toMatchObject({ expiresAt: 20, nextMaintenanceAt: 5 });
+    expect(JSON.stringify(await f.view())).toBe(before);
+    expect((await post(f.gm.request, `${f.path}/commands`, schedule)).status()).toBe(200);
+    await expect(balance).toHaveText(/^80 \/ /);
+    const active = JSON.stringify(await f.view());
+    expect((await post(f.gm.request, `${f.path}/commands`, schedule)).status()).toBe(200);
+    expect((await post(f.gm.request, `${f.path}/commands`, { ...schedule, assetChange: { ...schedule.assetChange, scheduleRequest: { firstMaintenanceAt: 6, intervalSeconds: 5 } } })).status()).toBe(409);
+    expect(JSON.stringify(await f.view())).toBe(active);
+    await assertPrivate();
+    await f.command(18, { resourceChange: { action: 9, seconds: 20, reason: 'Fixture' } });
+    await expect(balance).toHaveText(/^50 \/ /);
+    const expired = await f.view();
+    expect(expired.timeline!.seconds).toBe(20); expect(expired.timeline!.private!.effects).toHaveLength(0);
+    expect(expired.assets!.instances.find(i => i.id === schedule.assetChange.id)).toMatchObject({ status: 1, end: 20 });
+    const immediate = { commandId: crypto.randomUUID(), expectedRevision: expired.revision, action: 19, targetId: f.character,
+      assetChange: { action: 26, id: `${immediateId}-instance`, characterId: f.character, definitionId: immediateId, scopeId: 'l01-transport-scope', reason: 'Fixture', targets: [f.character], immediateTargets: [{ order: 0, characterId: f.character }] } };
+    for (const endpoint of ['asset-preview', 'commands']) {
+      expect((await post(f.player.request, `${f.path}/${endpoint}`, immediate)).status()).toBe(403);
+      expect((await post(f.gm.request, `${f.path}/${endpoint}`, { ...immediate, assetChange: { ...immediate.assetChange, resolvedImpact: { gross: 999 } } })).status()).toBe(400);
+    }
+    const impactPreview = await post(f.gm.request, `${f.path}/asset-preview`, immediate);
+    expect(impactPreview.status(), await impactPreview.text()).toBe(200);
+    expect(sheet(await impactPreview.json() as Mesa)).toMatchObject({ currentHp: 20, currentEnergy: 40 });
+    expect(JSON.stringify(await f.view())).toBe(JSON.stringify(expired));
+    expect((await post(f.gm.request, `${f.path}/commands`, immediate)).status()).toBe(200);
+    await expect(balance).toHaveText(/^40 \/ /);
+    const committed = await f.view();
+    expect(sheet(committed)).toMatchObject({ currentHp: 20, currentEnergy: 40 });
+    expect((await post(f.gm.request, `${f.path}/commands`, immediate)).status()).toBe(200);
+    expect(JSON.stringify(await f.view())).toBe(JSON.stringify(committed));
+    await assertPrivate();
+    await page.reload(); await expect(balance).toHaveText(/^40 \/ /);
+    expect(sheet(await f.view(f.player.request)).currentHp).toBe(20);
+    await assertPrivate();
+  } finally { await f.close(); }
+});

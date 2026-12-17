@@ -1,5 +1,9 @@
 # Progresso
 
+## L01.6g — Transporte e regressão integrada (aguardando testes)
+
+16/12/2026. Diretor informou sucesso de L01.6f. [Contrato](l01-transporte.md): novo teste Chromium da arbitragem composta e agenda pelo transporte real, incluindo sigilo e reconexão. Sem alteração de produção. Verificação integrada prevista de 393 casos, execução Windows pendente. Não iniciar L02.
+
 ## L01.6f — Composição de ação, pagamento e impacto (aguardando testes)
 
 16/12/2026. Diretor deu continuidade após L01.6e; informou que vinha omitindo a formatação. [Contrato](l01-composicao-combate.md): candidato interno reúne ação, pagamento e impacto resolvido; seis testes preparados, execução Windows pendente. Formatar e verificar antes dos commits. Sem comando público novo, poder habilitado ou L02.
