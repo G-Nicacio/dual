@@ -8,7 +8,7 @@ namespace Dualidade.Rules;
 // é arbitrada pelo mestre; não interpreta texto, não rola dano, Eco ou resistência.
 public static class VoxInstantRules
 {
-    private static bool Supported(ManifestationDefinition d) => VoxLearningRules.Published(d)
+    internal static bool Supported(ManifestationDefinition d) => VoxLearningRules.Published(d)
         && d.ManualOnly && d.Access.Eligible && !d.Access.RequiresRelease && d.Access.Requirements.Length == 0
         && d.Activation.Kind == ActivationKind.Active && d.Activation.ActionCost == "main"
         && d.Targeting.Resolution == ResolutionKind.Manual && d.Duration.Seconds is null
@@ -16,7 +16,7 @@ public static class VoxInstantRules
         && (d.MaintenancePolicyIds ?? []).Length == 0 && d.MaximumUses is null && d.CooldownSeconds is null
         && d.Effects.All(e => e.Operation == EffectOperation.Manual);
 
-    internal static Result<CampaignState> PrepareAction(CampaignState state, Guid commandId, AssetChange change, ManifestationDefinition definition)
+    internal static Result<CampaignState> PrepareAction(CampaignState state, Guid commandId, AssetChange change, ManifestationDefinition definition, bool recite = false)
     {
         if (commandId == Guid.Empty || change.CharacterId is not { } casterId || change.DefinitionVersion != definition.Version
             || change != new AssetChange(AssetAction.CastKnownVox, Id: change.Id, Reason: change.Reason,
@@ -26,7 +26,8 @@ public static class VoxInstantRules
             return Result<CampaignState>.Fail("invalid_vox_cast_command");
         if (!Supported(definition)) return Result<CampaignState>.Fail("vox_cast_requires_adapter");
         var sheet = state.Characters.Single(c => c.Id == casterId).Sheet!;
-        var preparation = VoxRules.PrepareCast(sheet, sheet.VoxKnowledge, definition, false);
+        if (VoxRecitationRules.Pending(state, casterId) is not null) return Result<CampaignState>.Fail("vox_recitation_in_progress");
+        var preparation = VoxRules.PrepareCast(sheet, sheet.VoxKnowledge, definition, recite);
         if (!preparation.IsSuccess) return Result<CampaignState>.Fail(preparation.Error!);
         if (!CombatValidation.Living(sheet) || sheet.Resources?.Health?.Frozen != false
             || sheet.Resurgence is { AwaitingAwakening: true } or { RemainingIntegrity: > 0 })
@@ -41,7 +42,7 @@ public static class VoxInstantRules
             return Result<CampaignState>.Fail("catalog_scope_unavailable");
         if ((change.Targets ?? []).Any(id => !active[0].Participants.Any(p => p.Profile.CharacterId == id)))
             return Result<CampaignState>.Fail("invalid_manifestation_target");
-        return CombatActionRules.PrepareTurnAction(state, state.Revision, active[0].Id, casterId, CombatCost.Main);
+        return CombatActionRules.PrepareTurnAction(state, state.Revision, active[0].Id, casterId, CombatCost.Main, requiresSpeech: recite);
     }
 
     internal static Result<ManifestationPaymentPlan> PreparePayment(SheetState sheet, ManifestationDefinition definition, decimal time)

@@ -1,5 +1,9 @@
 # Progresso
 
+## L03-B1 — Ciclo persistente da recitação (preparado)
+
+Diretor confirmou A2b sem contagem detalhada. Comandos GM de iniciar, resolver e cancelar recitação em combate; texto e revisão fixados, principal comprometida no início e em cada rodada global seguinte (sem acréscimo por turno extra). Mestre informa tempo real medido sem pausas e julgamento da dicção; sucesso valida `ceil(s/10)` e paga somente na conclusão. Erro, cancelamento, perda de fala/ação/acesso, fim do encontro ou falha de pagamento descartam o progresso sem devolver ações. Registro reservado de amplificação conhecida, sem aplicar números a consequências ainda manuais. Desconhecido não recebe amplificação; truque sem custo/amp. Interface de patrimônio com prévia, confirmação e fallback de tempo manual. Cronômetro interativo, janelas reativas, recitação fora de combate, talentos CJ05/conjuração simultânea, sustentação e execução numérica permanecem bloqueados. Oito testes .NET preparados; nenhum resultado C# local presumido. Sem push/deploy.
+
 ## L03-A2b — Conjuração conhecida, ação e pagamento (preparado)
 
 Diretor informou aprovação do A2a na main, sem contagem detalhada. Novo comando GM `CastKnownVox` e formulário de manifestações: definição pública verificada, revisão fixada, conhecimento persistido, compatibilidade racial, ação principal explicitamente registrada, fronteira segura e pagamento atômico pelo motor de Energy. Curva por grau experimental, ou política particular válida; Controle, Vazão, sobrecarga por identidade, Truques gratuitos sem acúmulo, sem Eco/pagamento vital. Recorte de consequências manuais, sem duração automática, manutenção, custos alternativos de ação, dano/cura calculados ou recitação; não habilita 107 definições nem execução de jogador. Seis fatos .NET preparados; execução no DEV pendente. Sem push/deploy.

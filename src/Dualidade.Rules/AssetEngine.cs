@@ -85,7 +85,7 @@ public static class AssetEngine
             : Result<CampaignState>.Fail("invalid_manifestation_commit");
 
     private static Result<CampaignState> ApplyCore(CampaignState original, Guid commandId, AssetChange change,
-        DamageResolution? resolvedImpact = null, DamageSourceNature nature = DamageSourceNature.Unspecified)
+        DamageResolution? resolvedImpact = null, DamageSourceNature nature = DamageSourceNature.Unspecified, VoxRecitationTrace? recitation = null)
     {
         if (!Enum.IsDefined(change.Action) || !AssetCatalogRules.Text(change.Reason)) return Result<CampaignState>.Fail("reason_required");
         // A composição é uma arbitragem explícita do mestre, autorizada no serviço de campanha.
@@ -108,6 +108,9 @@ public static class AssetEngine
                 request.FirstMaintenanceAt, request.IntervalSeconds);
         }
         if (change.ScheduleRequest is not null) return Result<CampaignState>.Fail("invalid_asset_command");
+        if (VoxRecitationRules.IsAction(change.Action))
+            return VoxRecitationRules.Apply(original, commandId, change, (state, activation, trace) =>
+                ApplyCore(state, commandId, activation, recitation: trace));
         if (change.Action == AssetAction.ResolveManifestationImmediate)
         {
             var targets = change.ImmediateTargets;
@@ -281,7 +284,7 @@ public static class AssetEngine
                     var vox = change.Action == AssetAction.CastKnownVox;
                     if (!vox && (definition.VoxGrade is not null || definition.VoxOriginalCreatorId is not null))
                         return Result<CampaignState>.Fail("vox_executor_pending");
-                    if (vox)
+                    if (vox && recitation is null)
                     {
                         var prepared = VoxInstantRules.PrepareAction(state, commandId, change, definition);
                         if (!prepared.IsSuccess) return prepared;
@@ -314,7 +317,7 @@ public static class AssetEngine
                         change.Targets ?? [], change.Space ?? "manual", change.Parameters ?? "", ownCost, ambientCost, vitalCost, now, null, InstanceStatus.Active,
                         new[] { definition.Origin.TechniqueId, change.BondId }.Where(s => s is not null).Select(s => s!).ToArray(), definition.Effects.OrderBy(e => e.Order).ToArray(), definition.Source, change.Reason!, ResolutionOutcome: change.ResolutionOutcome ?? "manual",
                         ActivationTrace: new(state.Id, original.Revision, commandId, scope.Id, Version, definition.Origin, manifestationBond?.Id,
-                            Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(definition))), paidPolicies))]
+                            Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(definition))), paidPolicies), Recitation: recitation)]
                     };
                     if (manifestationBond is not null && !NeedsRelease(definition)
                         && (definition.Access.Known || manifestationBond.ManifestationIds.Contains(definition.Id)))
@@ -347,9 +350,9 @@ public static class AssetEngine
             }
             OwnershipTransfer? transfer = change.Action is AssetAction.Retake or AssetAction.AssignTechnique ? new(change.TechniqueId!,
                 (original.Assets?.Ownership ?? []).FirstOrDefault(o => o.TechniqueId == change.TechniqueId)?.SoulId, change.SoulId!) : null;
-            state = state with { Assets = a with { History = [.. a.History ?? [], new(commandId, change.Action.ToString(), id, now, change.Reason!, transfer)] } };
+            state = state with { Assets = a with { History = [.. a.History ?? [], new(commandId, recitation is null ? change.Action.ToString() : "CastRecitedVox", id, now, change.Reason!, transfer)] } };
             var valid = ValidateRelations(state); if (!valid.IsSuccess) return Result<CampaignState>.Fail(valid.Error!);
-            return Result<CampaignState>.Success(Synchronize(state));
+            return Result<CampaignState>.Success(VoxRecitationRules.InterruptInvalid(Synchronize(state), commandId));
         }
         catch (OverflowException) { return Result<CampaignState>.Fail("numeric_overflow"); }
         catch (InvalidOperationException) { return Result<CampaignState>.Fail("invalid_asset_reference"); }

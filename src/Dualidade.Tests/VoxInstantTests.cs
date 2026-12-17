@@ -133,4 +133,147 @@ public sealed class VoxInstantTests
             Reject(state, Cast(state, d), "vox_cast_requires_adapter");
         }
     }
+
+    private static AssetChange Begin(CampaignState state, ManifestationDefinition d, string id = "recitation") =>
+        Cast(state, d, id) with { Action = AssetAction.BeginVoxRecitation };
+    private static AssetChange Resolve(decimal seconds, bool correct = true) => new(AssetAction.ResolveVoxRecitation,
+        Id: "recitation", Reason: "Fixture", CharacterId: A, Amount: seconds, ManualAcknowledgement: correct);
+    private static CampaignState NextRound(CampaignState state)
+    {
+        state = CombatEngineTests.Do(state, new(CombatAction.EndTurn, ActorId: A));
+        return CombatEngineTests.Do(state, new(CombatAction.EndTurn, ActorId: B));
+    }
+
+    [Fact]
+    public void RecitedKnownVoxReservesThreeActionsForTwentyThreeSecondsAndPaysOnlyOnCompletion()
+    {
+        var d = Definition(); var original = Fixture(d, combat: true);
+        var state = Apply(original, Begin(original, d));
+        Assert.True(CombatEngineTests.Encounter(original).Turn!.MainAvailable);
+        Assert.False(CombatEngineTests.Encounter(state).Turn!.MainAvailable);
+        Assert.True(CombatEngineTests.Encounter(state).Turn!.BonusAvailable);
+        Assert.Equal(1000m, CombatEngineTests.Character(state, A).CurrentEnergy);
+        Assert.Empty(state.Assets!.Instances ?? []);
+        Reject(state, Resolve(23), "vox_recitation_rounds_insufficient");
+        state = NextRound(state);
+        Assert.Equal(2, Assert.Single(state.Assets!.Recitations!).CommittedActions);
+        Assert.False(CombatEngineTests.Encounter(state).Turn!.MainAvailable);
+        Reject(state, Resolve(23), "vox_recitation_rounds_insufficient");
+        state = NextRound(state);
+        Assert.Equal(3, Assert.Single(state.Assets!.Recitations!).CommittedActions);
+        Assert.False(CombatEngineTests.Encounter(state).Turn!.MainAvailable);
+        var balance = CombatEngineTests.Character(state, A).CurrentEnergy;
+        var next = Apply(state, Resolve(23));
+        Assert.Empty(next.Assets!.Recitations!);
+        Assert.Equal(balance - 100, CombatEngineTests.Character(next, A).CurrentEnergy);
+        var trace = Assert.Single(next.Assets.Instances!).Recitation!;
+        Assert.Equal(23m, trace.ElapsedSeconds);
+        Assert.Equal(3, trace.CommittedActions);
+        Assert.True(trace.Known);
+        Assert.True(trace.Amplified);
+        Assert.Equal(1.5m, trace.MagnitudeMultiplier);
+        Assert.Equal(3m, trace.AccuracyBonus);
+        Reject(next, Resolve(23), "vox_recitation_unavailable");
+    }
+
+    [Fact]
+    public void UnknownVoxRecitesWithoutLearningGateOrAmplification()
+    {
+        var d = Definition(2); var state = Fixture(d, Sheet(d, known: false), combat: true);
+        state = Apply(state, Begin(state, d));
+        var next = Apply(state, Resolve(8));
+        var trace = Assert.Single(next.Assets!.Instances!).Recitation!;
+        Assert.False(trace.Known);
+        Assert.False(trace.Amplified);
+        Assert.Equal(1m, trace.MagnitudeMultiplier);
+        Assert.Equal(820m, CombatEngineTests.Character(next, A).CurrentEnergy);
+        Assert.Empty(CombatEngineTests.Character(next, A).VoxKnowledge!.Learned);
+    }
+
+    [Fact]
+    public void RecitedTrickIsFreeAndHasNoAmplification()
+    {
+        var d = Definition(0); var state = Fixture(d, Sheet(d, 0), combat: true);
+        state = Apply(state, Begin(state, d));
+        var next = Apply(state, Resolve(1));
+        Assert.Equal(0m, CombatEngineTests.Character(next, A).CurrentEnergy);
+        Assert.Empty(CombatEngineTests.Character(next, A).Resources!.ManifestationOverloads ?? []);
+        Assert.False(Assert.Single(next.Assets!.Instances!).Recitation!.Amplified);
+    }
+
+    [Fact]
+    public void WrongRecitationAndVoluntaryCancellationLoseActionWithoutPaymentOrRescue()
+    {
+        var d = Definition(); var state = Fixture(d, combat: true);
+        state = Apply(state, Begin(state, d));
+        foreach (var change in new[] { Resolve(2, false), new AssetChange(AssetAction.CancelVoxRecitation, Id: "recitation", Reason: "Fixture", CharacterId: A) })
+        {
+            var next = Apply(state, change);
+            Assert.Empty(next.Assets!.Recitations!);
+            Assert.Empty(next.Assets.Instances ?? []);
+            Assert.Equal(1000m, CombatEngineTests.Character(next, A).CurrentEnergy);
+            Assert.False(CombatEngineTests.Encounter(next).Turn!.MainAvailable);
+            Reject(next, Cast(next, d, "rescue"), "combat_action_unavailable");
+            Reject(next, Resolve(2), "vox_recitation_unavailable");
+        }
+    }
+
+    [Fact]
+    public void LossOfSpeechInterruptsAndCannotResumeTheOldAttempt()
+    {
+        var d = Definition(); var state = Fixture(d, combat: true);
+        state = Apply(state, Begin(state, d));
+        state = CombatEngineTests.Do(state, new(CombatAction.AddCondition, TargetId: A,
+            Condition: new("silence", "silenced", "Fixture", Remaining: 3)));
+        Assert.Empty(state.Assets!.Recitations!);
+        Assert.Equal(1000m, CombatEngineTests.Character(state, A).CurrentEnergy);
+        Assert.False(CombatEngineTests.Encounter(state).Turn!.MainAvailable);
+        state = CombatEngineTests.Do(state, new(CombatAction.RemoveCondition, TargetId: A, ConditionId: "silence"));
+        Reject(state, Resolve(1), "vox_recitation_unavailable");
+    }
+
+    [Fact]
+    public void ExtraTurnDoesNotAdvanceRecitationOrAuthorizeSimultaneousVox()
+    {
+        var d = Definition(); var state = Fixture(d, combat: true);
+        state = Apply(state, Begin(state, d));
+        Reject(state, Cast(state, d, "other"), "vox_recitation_in_progress");
+        state = CombatEngineTests.Do(state, new(CombatAction.ExtraTurn, TargetId: A));
+        state = CombatEngineTests.Do(state, new(CombatAction.EndTurn, ActorId: A));
+        Assert.True(CombatEngineTests.Encounter(state).Turn!.Extra);
+        Assert.Equal(1, Assert.Single(state.Assets!.Recitations!).CommittedActions);
+        Reject(state, Resolve(5), "vox_recitation_requires_normal_turn");
+        Reject(state, Cast(state, d, "other"), "vox_recitation_in_progress");
+    }
+
+    [Fact]
+    public void PaymentFailureClosesRecitationAndDoesNotRefundMain()
+    {
+        var d = Definition(); var state = Fixture(d, Sheet(d, 1), combat: true);
+        state = Apply(state, Begin(state, d));
+        var next = Apply(state, Resolve(5));
+        Assert.Empty(next.Assets!.Recitations!);
+        Assert.Empty(next.Assets.Instances ?? []);
+        Assert.Equal(1m, CombatEngineTests.Character(next, A).CurrentEnergy);
+        Assert.False(CombatEngineTests.Encounter(next).Turn!.MainAvailable);
+        Assert.Equal("VoxRecitationPaymentFailed", next.Assets.History!.Last().Action);
+    }
+
+    [Fact]
+    public void EndOfEncounterAndRacialLossDiscardRecitationWithoutRestoringIt()
+    {
+        var d = Definition(); var state = Fixture(d, combat: true);
+        state = Apply(state, Begin(state, d));
+        var incompatible = state with
+        {
+            Characters = state.Characters.Select(c => c.Id == A ? c with
+            {
+                Sheet = c.Sheet! with { RacialIdentity = new(RacialOrigin.PureDemon, RacialEnergyNature.Demonic, null, "fixture") }
+            } : c).ToList()
+        };
+        Assert.Empty(VoxRecitationRules.InterruptInvalid(incompatible, Guid.NewGuid()).Assets!.Recitations!);
+        var ended = CombatEngineTests.Do(state, new(CombatAction.End));
+        Assert.Empty(ended.Assets!.Recitations!);
+        Assert.Empty(ended.Assets.Instances ?? []);
+    }
 }

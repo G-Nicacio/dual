@@ -15,7 +15,7 @@ public enum AssetAction
 {
     ImportCatalog, SaveSoul, SaveTechnique, AssignTechnique, SaveRelic, BindRelic, EndBond, SetConsent,
     Retake, CreateItem, MoveItem, WearItem, RepairItem, ConsumeItem, SaveEntity, RegisterProperty, ChangeProperty,
-    RestoreProperty, StartScope, EndScope, RecordManifestation, EndManifestation, RecordConquest, SetRelease, ApplyManifestationEffect, SeparateEquipment, ResolveManifestationImmediate, RecordScheduledManifestation, CastKnownVox
+    RestoreProperty, StartScope, EndScope, RecordManifestation, EndManifestation, RecordConquest, SetRelease, ApplyManifestationEffect, SeparateEquipment, ResolveManifestationImmediate, RecordScheduledManifestation, CastKnownVox, BeginVoxRecitation, ResolveVoxRecitation, CancelVoxRecitation
 }
 public enum PropertyAction { Erase, Write, EraseAndWrite }
 public sealed record DiceTerm(int Count, int Sides);
@@ -90,7 +90,9 @@ public sealed record ManifestationInstance(string Id, string DefinitionId, strin
     string? BondId, Guid[] Targets, string Space, string Parameters, decimal OwnCostPaid, decimal AmbientCostPaid,
     decimal VitalCostPaid, decimal Start, decimal? End, InstanceStatus Status, string[] Dependencies, StructuredEffect[] Effects,
     string DefinitionSource, string Arbitration, int[]? AppliedEffectOrders = null, string ResolutionOutcome = "manual", ManifestationActivationTrace? ActivationTrace = null, ManifestationSchedule? Schedule = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ImmediateEffectTarget[]? ImmediateTargets = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ImmediateEffectTarget[]? ImmediateTargets = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    VoxRecitationTrace? Recitation = null);
 public sealed record ConqueredProperty(string Id, string SoulId, string PropertyId, string AuthorizedException, decimal At);
 public sealed record OwnershipTransfer(string TechniqueId, string? PreviousSoulId, string NewSoulId);
 public sealed record AssetHistory(Guid CommandId, string Action, string EntityId, decimal At, string Reason, OwnershipTransfer? Transfer = null);
@@ -98,7 +100,9 @@ public sealed record AssetCatalog(ItemModel[]? Items = null, ManifestationDefini
 public sealed record AssetState(AssetCatalog? Catalog = null, SoulRecord[]? Souls = null, Technique[]? Techniques = null,
     TechniqueOwnership[]? Ownership = null, Relic[]? Relics = null, RelicBond[]? Bonds = null, ItemInstance[]? Items = null,
     GenericEntity[]? Entities = null, EntityProperty[]? Properties = null, ManifestationInstance[]? Instances = null,
-    CatalogScope[]? Scopes = null, ConqueredProperty[]? Conquests = null, AssetHistory[]? History = null);
+    CatalogScope[]? Scopes = null, ConqueredProperty[]? Conquests = null, AssetHistory[]? History = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    VoxRecitation[]? Recitations = null);
 public sealed record ImmediateEffectTarget(int Order, Guid CharacterId);
 // Entrada de arbitragem explícita; custo, expiração e vínculo são resolvidos pelo servidor.
 public sealed record ManifestationScheduleRequest(decimal? FirstMaintenanceAt = null, decimal? IntervalSeconds = null);

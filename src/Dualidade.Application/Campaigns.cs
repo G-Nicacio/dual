@@ -121,7 +121,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         if (command.Action != CampaignAction.Assets || command.AssetChange is not { } change) return "invalid_asset_command";
         if (AccessPolicy.IsGameMaster(state, actor))
         {
-            if (change.Action is (AssetAction.ResolveManifestationImmediate or AssetAction.RecordScheduledManifestation or AssetAction.CastKnownVox)
+            if (change.Action is (AssetAction.ResolveManifestationImmediate or AssetAction.RecordScheduledManifestation or AssetAction.CastKnownVox or AssetAction.BeginVoxRecitation or AssetAction.ResolveVoxRecitation or AssetAction.CancelVoxRecitation)
                 && (command.CommandId == Guid.Empty || change.CharacterId is null || command.TargetId != change.CharacterId))
                 return "invalid_asset_command";
             return null;
@@ -522,6 +522,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 state = state with { Name = command.Name.Trim() }; break;
             default: return Result<CampaignAck>.Fail("invalid_command");
         }
+        state = VoxRecitationRules.InterruptInvalid(state, command.CommandId);
         state = CombatProjection.Refresh(previous, state);
         state = ArenaProjection.Refresh(previous, state);
         state = state with { Revision = checked(state.Revision + 1) };

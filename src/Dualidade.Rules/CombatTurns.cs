@@ -36,6 +36,7 @@ public static class CombatTurns
     {
         CombatResurgenceRules.EnsureAwakeningCondition(s, actor);
         s.Encounter = s.Encounter with { Turn = new(actor, MovementRemaining: CombatMovement.Maximum(s.State, s.Encounter, actor), Extra: extra) };
+        VoxRecitationRules.CommitRound(s, actor, extra);
         s.Event(extra ? "extra_turn_started" : "turn_started", actor);
     }
     public static void Tick(CombatSession s, TickUnit unit, Guid? actor = null, bool extra = false)

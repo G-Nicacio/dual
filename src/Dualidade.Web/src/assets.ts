@@ -1,5 +1,5 @@
 export type Model = { id: string; version: string; name: string; source: string; kind: number; verified: boolean; visibility: number; weightKg: number | null; price: number | null; maximumIntegrity: number; rarity: number };
-export type Definition = { id: string; version: string; name: string; publicDescription: string; mechanics: string; source: string; manualOnly: boolean; verified: boolean; category: number; visibility: number; voxGrade?: number | null; origin?: { entityKind: number; techniqueId?: string | null; relicId?: string | null; sourceId?: string | null }; access?: { masteryId?: string | null }; inheritsId?: string | null };
+export type Definition = { id: string; version: string; name: string; publicDescription: string; mechanics: string; source: string; manualOnly: boolean; verified: boolean; category: number; visibility: number; voxGrade?: number | null; origin?: { entityKind: number; techniqueId?: string | null; relicId?: string | null; sourceId?: string | null }; access?: { masteryId?: string | null }; activation?: { recitation?: string }; inheritsId?: string | null };
 export type PropertyDefinition = { key: string; version: string; name: string; type: number; unit: string; onErase: number; source: string };
 export type Item = { id: string; name: string; modelId: string; modelVersion: string; ownerCharacterId: string; position: string; slot: string | null; integrityBand: string; quantity: number; ammunition: number; weightKg: number | null; exactIntegrity: number | null; accuracyBonus: number | null; destroyed: boolean; needsSeparation: boolean; baseIntegrity: number | null };
 export type Assets = { models: Model[]; definitions: Definition[]; propertyDefinitions: PropertyDefinition[]; items: Item[];
@@ -17,6 +17,7 @@ export type Assets = { models: Model[]; definitions: Definition[]; propertyDefin
     properties: { id: string; entityId: string; definitionKey: string; binding: number; erased: boolean; expiresAt: number | null }[] | null;
     scopes: { id: string; end: number | null; pins: { id: string; version: string }[] }[] | null;
     instances: { id: string; effects: { order: number; operation: number; description: string; amount: number | null; onResult: string }[]; appliedEffectOrders: number[] | null; resolutionOutcome: string }[] | null;
+    recitations?: { id: string; casterId: string; definition: { id: string; version: string }; scopeId: string; encounterId: string; firstRound: number; lastCommittedRound: number; committedActions: number }[] | null;
     history: { commandId: string; action: string; entityId: string; reason: string }[] | null } | null };
 export function propertyText(value: Assets['properties'][number]['value']): string {
   return value === null ? 'INDISPONÍVEL' : value.number !== null ? String(value.number) : value.text !== null ? value.text : value.boolean ? 'sim' : 'não';

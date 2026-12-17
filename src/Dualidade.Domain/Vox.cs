@@ -5,3 +5,9 @@ namespace Dualidade.Domain;
 public sealed record VoxOriginal(Guid CreatorId, DefinitionPin Definition, string MasteryId, string ResearchEvidence);
 public sealed record VoxKnowledge(DefinitionPin[] Learned, VoxOriginal? Original = null);
 public sealed record VoxLearningView(int Slots, DefinitionPin[] Learned);
+
+// Progresso reservado: a duração real é aferida pelo mestre, não pelo relógio da campanha.
+public sealed record VoxRecitation(string Id, Guid CasterId, DefinitionPin Definition, string ScopeId, string EncounterId,
+    int FirstRound, int LastCommittedRound, int CommittedActions, Guid[] Targets, string? Space, string? Parameters);
+public sealed record VoxRecitationTrace(decimal ElapsedSeconds, int CommittedActions, bool Known, bool Amplified,
+    int MasteryRank, int ExtraDice, decimal AccuracyBonus, decimal MagnitudeMultiplier);
