@@ -1,5 +1,9 @@
 # Progresso
 
+## L03-B2a — Cronômetro persistente de recitação (preparado)
+
+Diretor confirmou B1 revisado sem contagem detalhada. Medição reservada por segmentos iniciados e pausados explicitamente pelo mestre, timestamps do servidor na confirmação, estado persistido por tentativa; pausa da mesa ou saída da janela do turno congela a medição no comando confirmado. Retomada explícita, sem cobrança por relógio, sem avanço automático de rodada nem conclusão por timeout. Aferição manual continua disponível apenas antes de iniciar o cronômetro. Seis testes .NET preparados. A estimativa visual usa relógio do cliente; resultado usa somente os segmentos confirmados no servidor. Reações recitadas, CJ05 e talento de conjuração simultânea ainda bloqueados; não inventar semântica ou pré-requisitos. Sem push/deploy.
+
 ## L03-B1 — Ciclo persistente da recitação (preparado)
 
 Diretor confirmou A2b sem contagem detalhada. Comandos GM de iniciar, resolver e cancelar recitação em combate; texto e revisão fixados, principal comprometida no início e em cada rodada global seguinte (sem acréscimo por turno extra). Mestre informa tempo real medido sem pausas e julgamento da dicção; sucesso valida `ceil(s/10)` e paga somente na conclusão. Erro, cancelamento, perda de fala/ação/acesso, fim do encontro ou falha de pagamento descartam o progresso sem devolver ações. Registro reservado de amplificação conhecida, sem aplicar números a consequências ainda manuais. Desconhecido não recebe amplificação; truque sem custo/amp. Interface de patrimônio com prévia, confirmação e fallback de tempo manual. Cronômetro interativo, janelas reativas, recitação fora de combate, talentos CJ05/conjuração simultânea, sustentação e execução numérica permanecem bloqueados. Oito testes .NET preparados; nenhum resultado C# local presumido. Sem push/deploy.

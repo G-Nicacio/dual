@@ -121,7 +121,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         if (command.Action != CampaignAction.Assets || command.AssetChange is not { } change) return "invalid_asset_command";
         if (AccessPolicy.IsGameMaster(state, actor))
         {
-            if (change.Action is (AssetAction.ResolveManifestationImmediate or AssetAction.RecordScheduledManifestation or AssetAction.CastKnownVox or AssetAction.BeginVoxRecitation or AssetAction.ResolveVoxRecitation or AssetAction.CancelVoxRecitation)
+            if (change.Action is (AssetAction.ResolveManifestationImmediate or AssetAction.RecordScheduledManifestation or AssetAction.CastKnownVox or AssetAction.BeginVoxRecitation or AssetAction.ResolveVoxRecitation or AssetAction.CancelVoxRecitation or AssetAction.StartVoxRecitationClock or AssetAction.PauseVoxRecitationClock)
                 && (command.CommandId == Guid.Empty || change.CharacterId is null || command.TargetId != change.CharacterId))
                 return "invalid_asset_command";
             return null;
@@ -144,7 +144,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         var paused = PauseGuard(tx.State, actor.Id, command); if (paused is not null) return Result<CampaignView>.Fail(paused);
         var revision = AccessPolicy.IsGameMaster(tx.State, actor.Id) ? tx.State.Revision : tx.State.Characters.Single(c => c.Id == command.TargetId).Revision;
         if (command.ExpectedRevision != revision) return Result<CampaignView>.Fail("stale_revision");
-        var result = AssetEngine.Apply(tx.State, command.CommandId, command.AssetChange!);
+        var result = AssetEngine.Apply(tx.State, command.CommandId, command.AssetChange!, clock.GetUtcNow());
         return result.IsSuccess ? Result<CampaignView>.Success(AccessPolicy.Project(result.Value!, actor.Id)!) : Result<CampaignView>.Fail(result.Error!);
     }
     private static string? ResourcePermission(CampaignState state, Guid actor, CampaignCommand command)
@@ -383,7 +383,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 }
                 break;
             case CampaignAction.Assets:
-                var assets = AssetEngine.Apply(state, command.CommandId, command.AssetChange!);
+                var assets = AssetEngine.Apply(state, command.CommandId, command.AssetChange!, now);
                 if (!assets.IsSuccess) return Result<CampaignAck>.Fail(assets.Error!);
                 var nextAssets = assets.Value!;
                 foreach (var old in state.Characters)
@@ -523,6 +523,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
             default: return Result<CampaignAck>.Fail("invalid_command");
         }
         state = VoxRecitationRules.InterruptInvalid(state, command.CommandId);
+        state = VoxRecitationRules.FreezeClocksOutsideWindow(state, now);
         state = CombatProjection.Refresh(previous, state);
         state = ArenaProjection.Refresh(previous, state);
         state = state with { Revision = checked(state.Revision + 1) };

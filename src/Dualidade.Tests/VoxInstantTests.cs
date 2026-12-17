@@ -276,4 +276,102 @@ public sealed class VoxInstantTests
         Assert.Empty(ended.Assets!.Recitations!);
         Assert.Empty(ended.Assets.Instances ?? []);
     }
+    private static readonly DateTimeOffset ClockStart = new(2026, 12, 17, 12, 0, 0, TimeSpan.Zero);
+    private static AssetChange ClockAction(AssetAction action) => new(action, Id: "recitation", Reason: "Fixture", CharacterId: A);
+    private static CampaignState ClockCommand(CampaignState state, AssetAction action, int seconds)
+    {
+        var result = AssetEngine.Apply(state, Guid.NewGuid(), ClockAction(action), ClockStart.AddSeconds(seconds));
+        Assert.True(result.IsSuccess, result.Error);
+        return result.Value!;
+    }
+
+    [Fact]
+    public void ClockUsesServerSegmentsAndDoesNotCountPausedTime()
+    {
+        var d = Definition(); var state = Fixture(d, combat: true);
+        state = Apply(state, Begin(state, d));
+        state = ClockCommand(state, AssetAction.StartVoxRecitationClock, 0);
+        Assert.Equal(ClockStart, Assert.Single(state.Assets!.Recitations!).Clock!.RunningSince);
+        state = ClockCommand(state, AssetAction.PauseVoxRecitationClock, 4);
+        state = ClockCommand(state, AssetAction.StartVoxRecitationClock, 100);
+        state = ClockCommand(state, AssetAction.PauseVoxRecitationClock, 103);
+        Assert.Equal(7m, Assert.Single(state.Assets!.Recitations!).Clock!.ElapsedSeconds);
+        Reject(state, Resolve(1), "vox_clock_manual_override_forbidden");
+        var next = Apply(state, Resolve(0));
+        Assert.Equal(7m, Assert.Single(next.Assets!.Instances!).Recitation!.ElapsedSeconds);
+        Assert.Equal(900m, CombatEngineTests.Character(next, A).CurrentEnergy);
+    }
+
+    [Fact]
+    public void ClockFreezesOnTablePauseAndNeverRestartsImplicitly()
+    {
+        var d = Definition(); var state = Fixture(d, combat: true);
+        state = Apply(state, Begin(state, d));
+        state = ClockCommand(state, AssetAction.StartVoxRecitationClock, 0);
+        var paused = VoxRecitationRules.FreezeClocksOutsideWindow(state with { Table = new(true) }, ClockStart.AddSeconds(6));
+        var clock = Assert.Single(paused.Assets!.Recitations!).Clock!;
+        Assert.Null(clock.RunningSince);
+        Assert.Equal(6m, clock.ElapsedSeconds);
+        var resumed = VoxRecitationRules.FreezeClocksOutsideWindow(paused with { Table = new(false) }, ClockStart.AddHours(1));
+        Assert.Equal(clock, Assert.Single(resumed.Assets!.Recitations!).Clock);
+        Assert.Equal(6m, Assert.Single(Apply(resumed, Resolve(0)).Assets!.Instances!).Recitation!.ElapsedSeconds);
+    }
+
+    [Fact]
+    public void ClockFreezesWhenLeavingCasterTurnAndRequiresNewExplicitStart()
+    {
+        var d = Definition(); var state = Fixture(d, combat: true);
+        state = Apply(state, Begin(state, d));
+        state = ClockCommand(state, AssetAction.StartVoxRecitationClock, 0);
+        state = CombatEngineTests.Do(state, new(CombatAction.EndTurn, ActorId: A));
+        state = VoxRecitationRules.FreezeClocksOutsideWindow(state, ClockStart.AddSeconds(9));
+        var clock = Assert.Single(state.Assets!.Recitations!).Clock!;
+        Assert.Equal(9m, clock.ElapsedSeconds);
+        Assert.Null(clock.RunningSince);
+        Assert.Equal("vox_clock_window_unavailable", AssetEngine.Apply(state, Guid.NewGuid(), ClockAction(AssetAction.StartVoxRecitationClock), ClockStart.AddSeconds(20)).Error);
+        state = CombatEngineTests.Do(state, new(CombatAction.EndTurn, ActorId: B));
+        state = ClockCommand(state, AssetAction.StartVoxRecitationClock, 30);
+        state = ClockCommand(state, AssetAction.PauseVoxRecitationClock, 34);
+        var next = Apply(state, Resolve(0));
+        Assert.Equal(13m, Assert.Single(next.Assets!.Instances!).Recitation!.ElapsedSeconds);
+        Assert.Equal(2, Assert.Single(next.Assets.Instances!).Recitation!.CommittedActions);
+    }
+
+    [Fact]
+    public void ClockRejectsDuplicateStartAndCannotResolveWhileRunning()
+    {
+        var d = Definition(); var state = Fixture(d, combat: true);
+        state = Apply(state, Begin(state, d));
+        var initial = state;
+        state = ClockCommand(state, AssetAction.StartVoxRecitationClock, 0);
+        Assert.Null(Assert.Single(initial.Assets!.Recitations!).Clock);
+        Assert.Equal("vox_clock_already_running", AssetEngine.Apply(state, Guid.NewGuid(), ClockAction(AssetAction.StartVoxRecitationClock), ClockStart.AddSeconds(2)).Error);
+        Reject(state, Resolve(0), "vox_clock_pause_required");
+        state = ClockCommand(state, AssetAction.PauseVoxRecitationClock, 23);
+        Assert.Equal("vox_clock_not_running", AssetEngine.Apply(state, Guid.NewGuid(), ClockAction(AssetAction.PauseVoxRecitationClock), ClockStart.AddSeconds(30)).Error);
+        Reject(state, Resolve(0), "vox_recitation_rounds_insufficient");
+        Assert.Equal(1000m, CombatEngineTests.Character(state, A).CurrentEnergy);
+    }
+
+    [Fact]
+    public void ClockCommandsRequireServerTimeAndRejectClientSuppliedDuration()
+    {
+        var d = Definition(); var state = Fixture(d, combat: true);
+        state = Apply(state, Begin(state, d));
+        Reject(state, ClockAction(AssetAction.StartVoxRecitationClock), "invalid_vox_clock_command");
+        Assert.Equal("invalid_vox_clock_command", AssetEngine.Apply(state, Guid.NewGuid(), ClockAction(AssetAction.StartVoxRecitationClock) with { Amount = 42 }, ClockStart).Error);
+    }
+    [Fact]
+    public void ClockSurvivesSerializationAndRemainsReservedInProjection()
+    {
+        var d = Definition(); var state = Fixture(d, combat: true);
+        state = Apply(state, Begin(state, d));
+        state = ClockCommand(state, AssetAction.StartVoxRecitationClock, 0);
+        var restored = JsonSerializer.Deserialize<CampaignState>(JsonSerializer.Serialize(state))!;
+        Assert.Equal(ClockStart, Assert.Single(restored.Assets!.Recitations!).Clock!.RunningSince);
+        Assert.Null(Dualidade.Application.AssetProjection.Project(restored, Guid.NewGuid(), false).Private);
+        Assert.Equal(ClockStart, Assert.Single(Dualidade.Application.AssetProjection.Project(restored, Guid.NewGuid(), true).Private!.Recitations!).Clock!.RunningSince);
+        var next = ClockCommand(restored, AssetAction.PauseVoxRecitationClock, 5);
+        Assert.Equal(5m, Assert.Single(next.Assets!.Recitations!).Clock!.ElapsedSeconds);
+    }
 }

@@ -3,12 +3,14 @@ using Dualidade.Domain;
 namespace Dualidade.Rules;
 
 // Recorte B1: conjuração convencional manual, ação principal, dentro de encontro.
-// Tempo real informado pelo mestre (fallback), não derivado de segundos de campanha.
+// Tempo real aferido pelo relógio do servidor em segmentos confirmados pelo mestre.
+// Fallback manual apenas em tentativas que nunca iniciaram cronômetro.
 // Não habilita reações recitadas, talentos, efeitos automáticos ou manutenção.
 public static class VoxRecitationRules
 {
     public static bool IsAction(AssetAction action) => action is AssetAction.BeginVoxRecitation
-        or AssetAction.ResolveVoxRecitation or AssetAction.CancelVoxRecitation;
+        or AssetAction.ResolveVoxRecitation or AssetAction.CancelVoxRecitation
+        or AssetAction.StartVoxRecitationClock or AssetAction.PauseVoxRecitationClock;
 
     internal static VoxRecitation? Pending(CampaignState state, Guid caster) =>
         (state.Assets?.Recitations ?? []).SingleOrDefault(r => r.CasterId == caster);
@@ -54,6 +56,30 @@ public static class VoxRecitationRules
         return state;
     }
 
+    private static bool ClockWindow(CampaignState state, VoxRecitation r) => state.Table?.Paused != true
+        && TableRules.SafeBoundary(state)
+        && (state.Encounters ?? []).SingleOrDefault(e => e.Id == r.EncounterId) is { Started: true, Ended: false, Turn: { Extra: false } turn } encounter
+        && turn.CharacterId == r.CasterId && !turn.MainAvailable && encounter.Round == r.LastCommittedRound;
+
+    private static VoxRecitationClock Freeze(VoxRecitationClock clock, DateTimeOffset now) => clock.RunningSince is { } since
+        ? clock with { ElapsedSeconds = clock.ElapsedSeconds + Math.Max(0m, (now - since).Ticks / (decimal)TimeSpan.TicksPerSecond), RunningSince = null }
+        : clock;
+
+    private static CampaignState UpdateClock(CampaignState state, VoxRecitation r, VoxRecitationClock clock)
+    {
+        var assets = state.Assets!;
+        return state with { Assets = assets with { Recitations = assets.Recitations!.Select(p => p.Id == r.Id ? p with { Clock = clock } : p).ToArray() } };
+    }
+
+    // Chamado na confirmação transacional, nunca por timeout de transporte. A retomada é explícita.
+    public static CampaignState FreezeClocksOutsideWindow(CampaignState state, DateTimeOffset now)
+    {
+        foreach (var r in state.Assets?.Recitations ?? [])
+            if (r.Clock is { RunningSince: not null } clock && !ClockWindow(state, r))
+                state = UpdateClock(state, r, Freeze(clock, now));
+        return state;
+    }
+
     // Uma principal por rodada global; turno extra não acrescenta segundos nem ação de recitação.
     internal static void CommitRound(CombatSession s, Guid actor, bool extra)
     {
@@ -73,7 +99,7 @@ public static class VoxRecitationRules
     }
 
     internal static Result<CampaignState> Apply(CampaignState state, Guid commandId, AssetChange change,
-        Func<CampaignState, AssetChange, VoxRecitationTrace, Result<CampaignState>> activate)
+        Func<CampaignState, AssetChange, VoxRecitationTrace, Result<CampaignState>> activate, DateTimeOffset? now)
     {
         if (commandId == Guid.Empty || change.CharacterId is not { } caster || !AssetCatalogRules.Text(change.Id, 100))
             return Result<CampaignState>.Fail("invalid_vox_recitation_command");
@@ -111,6 +137,21 @@ public static class VoxRecitationRules
         }
         if (Pending(state, caster) is not { } pending || pending.Id != change.Id || pending.EncounterId != encounter.Id)
             return Result<CampaignState>.Fail("vox_recitation_unavailable");
+        if (change.Action is AssetAction.StartVoxRecitationClock or AssetAction.PauseVoxRecitationClock)
+        {
+            if (change != new AssetChange(change.Action, Id: change.Id, Reason: change.Reason, CharacterId: caster) || now is null)
+                return Result<CampaignState>.Fail("invalid_vox_clock_command");
+            if (!CanContinue(state, encounter, pending) || !ClockWindow(state, pending))
+                return Result<CampaignState>.Fail("vox_clock_window_unavailable");
+            var clock = pending.Clock ?? new VoxRecitationClock(0);
+            if (change.Action == AssetAction.StartVoxRecitationClock)
+            {
+                if (clock.RunningSince is not null) return Result<CampaignState>.Fail("vox_clock_already_running");
+                return Result<CampaignState>.Success(UpdateClock(state, pending, clock with { RunningSince = now }));
+            }
+            if (clock.RunningSince is null) return Result<CampaignState>.Fail("vox_clock_not_running");
+            return Result<CampaignState>.Success(UpdateClock(state, pending, Freeze(clock, now.Value)));
+        }
         if (change.Action == AssetAction.CancelVoxRecitation)
         {
             if (change != new AssetChange(change.Action, Id: change.Id, Reason: change.Reason, CharacterId: caster))
@@ -118,20 +159,24 @@ public static class VoxRecitationRules
             return Result<CampaignState>.Success(Close(state, commandId, pending, change.Action.ToString(), change.Reason!));
         }
         if (change != new AssetChange(change.Action, Id: change.Id, Reason: change.Reason, CharacterId: caster,
-            Amount: change.Amount, ManualAcknowledgement: change.ManualAcknowledgement) || change.Amount <= 0)
+            Amount: change.Amount, ManualAcknowledgement: change.ManualAcknowledgement) || change.Amount < 0)
             return Result<CampaignState>.Fail("invalid_vox_recitation_command");
         if (!CanContinue(state, encounter, pending)) return Result<CampaignState>.Fail("vox_recitation_interrupted");
         if (encounter.Turn is not { Extra: false } turn || turn.CharacterId != caster || turn.MainAvailable || pending.LastCommittedRound != encounter.Round)
             return Result<CampaignState>.Fail("vox_recitation_requires_normal_turn");
+        if (pending.Clock?.RunningSince is not null) return Result<CampaignState>.Fail("vox_clock_pause_required");
+        if (pending.Clock is not null && change.Amount != 0) return Result<CampaignState>.Fail("vox_clock_manual_override_forbidden");
+        var elapsed = pending.Clock?.ElapsedSeconds ?? change.Amount;
+        if (elapsed <= 0) return Result<CampaignState>.Fail("invalid_vox_recitation_command");
         // Erro perde tentativa mesmo antes de completar o texto; sucesso exige ações suficientes.
         if (!change.ManualAcknowledgement)
             return Result<CampaignState>.Success(Close(state, commandId, pending, "VoxRecitationFailed", change.Reason!));
-        if (decimal.Ceiling(change.Amount / 10m) > pending.CommittedActions)
+        if (decimal.Ceiling(elapsed / 10m) > pending.CommittedActions)
             return Result<CampaignState>.Fail("vox_recitation_rounds_insufficient");
         var d = Definition(state, pending)!;
         var sheet = state.Characters.Single(c => c.Id == caster).Sheet!;
         var prep = VoxRules.PrepareCast(sheet, sheet.VoxKnowledge, d, true).Value!;
-        var trace = new VoxRecitationTrace(change.Amount, pending.CommittedActions, prep.Known, prep.Amplified,
+        var trace = new VoxRecitationTrace(elapsed, pending.CommittedActions, prep.Known, prep.Amplified,
             prep.MasteryRank, prep.ExtraDice, prep.AccuracyBonus, prep.MagnitudeMultiplier);
         var completed = Close(state, commandId, pending, "VoxRecitationCompleted", change.Reason!);
         var activation = new AssetChange(AssetAction.CastKnownVox, Id: pending.Id, Reason: change.Reason, CharacterId: caster,

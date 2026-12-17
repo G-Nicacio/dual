@@ -74,8 +74,8 @@ public static class AssetEngine
         }).ToArray();
         return ManifestationScheduleRules.RemoveEndedSchedules(state with { Assets = a with { Instances = instances } });
     }
-    public static Result<CampaignState> Apply(CampaignState original, Guid commandId, AssetChange change) =>
-        ApplyCore(original, commandId, change);
+    public static Result<CampaignState> Apply(CampaignState original, Guid commandId, AssetChange change, DateTimeOffset? now = null) =>
+        ApplyCore(original, commandId, change, wallClockNow: now);
 
     // Entrada interna para um impacto já resolvido; o comando público não aceita estes dados.
     internal static Result<CampaignState> ApplyResolvedImpact(CampaignState original, Guid commandId,
@@ -85,7 +85,7 @@ public static class AssetEngine
             : Result<CampaignState>.Fail("invalid_manifestation_commit");
 
     private static Result<CampaignState> ApplyCore(CampaignState original, Guid commandId, AssetChange change,
-        DamageResolution? resolvedImpact = null, DamageSourceNature nature = DamageSourceNature.Unspecified, VoxRecitationTrace? recitation = null)
+        DamageResolution? resolvedImpact = null, DamageSourceNature nature = DamageSourceNature.Unspecified, VoxRecitationTrace? recitation = null, DateTimeOffset? wallClockNow = null)
     {
         if (!Enum.IsDefined(change.Action) || !AssetCatalogRules.Text(change.Reason)) return Result<CampaignState>.Fail("reason_required");
         // A composição é uma arbitragem explícita do mestre, autorizada no serviço de campanha.
@@ -110,7 +110,7 @@ public static class AssetEngine
         if (change.ScheduleRequest is not null) return Result<CampaignState>.Fail("invalid_asset_command");
         if (VoxRecitationRules.IsAction(change.Action))
             return VoxRecitationRules.Apply(original, commandId, change, (state, activation, trace) =>
-                ApplyCore(state, commandId, activation, recitation: trace));
+                ApplyCore(state, commandId, activation, recitation: trace), wallClockNow);
         if (change.Action == AssetAction.ResolveManifestationImmediate)
         {
             var targets = change.ImmediateTargets;
