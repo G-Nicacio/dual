@@ -1,5 +1,9 @@
 # Progresso
 
+## L01 — Checkpoint técnico (sucesso informado, resumo e aceite pendentes)
+
+16/12/2026. Diretor informou sucesso integrado de L01.6i. [Checkpoint](l01-checkpoint.md): recorte genérico e limitações auditados; L01.6h original falhou, teste preservado e hotfix incluído na verificação posterior. Previsão 400 casos, conferir contagens/zero falhas/pulos/exit do log Windows. Proposta de aceite delimitado, sem habilitação de poder ou GO L02.
+
 ## L01.6i — Conservação de bloqueio e fronteira de correção (aguardando integração)
 
 16/12/2026. Diretor informou sucesso do hotfix L01.6h; o teste original que falhou permanece na suíte. [Auditoria](l01-auditoria-final.md): três casos novos para bloqueio efetivo e limiar estrito, regressão de fronteira para consequências condicionais. Registrar L01.6h e hotfix juntos; aceite integrado previsto de 400 casos, contagem real pendente. Sem GO L02.
