@@ -1,5 +1,9 @@
 # Progresso
 
+## L01.6c — Candidato comum de ação (aguardando testes)
+
+16/12/2026. Diretor informou sucesso de L01.6b. [Contrato](l01-acao-comum.md): ação principal/bônus/livre compartilha a mutação de combate existente; candidato puro com validação de turno e fronteira segura, sete casos C# preparados. Sem API ou capacidade habilitada; dano/natureza/origem e aceite final continuam abertos.
+
 ## L01.6b — Ativação agendada por arbitragem (aguardando testes)
 
 16/12/2026. Diretor informou sucesso integrado após formatação. [Contrato e regressões](l01-agenda-comando.md): agenda em segundos invocável no fluxo Assets, GM explícito em fronteira segura fora de encontro ativo, dois casos C# preparados; execução Windows pendente. Sem automação racial, L02, push ou deploy.

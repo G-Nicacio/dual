@@ -141,8 +141,9 @@ public sealed class CombatSession
     public void Spend(CombatCost cost)
     {
         var t = Encounter.Turn!;
-        Encounter = Encounter with { Turn = t with { MainAvailable = t.MainAvailable && cost != CombatCost.Main, BonusAvailable = t.BonusAvailable && cost != CombatCost.Bonus, Acted = true } };
-        var sheet = Sheet(t.CharacterId); SetSheet(t.CharacterId, sheet with { Resources = sheet.Resources! with { ActedThisRound = true, PassiveWindowRound = null } });
+        var spent = CombatActionRules.Spend(t, Sheet(t.CharacterId), cost);
+        Encounter = Encounter with { Turn = spent.Turn };
+        SetSheet(t.CharacterId, spent.Sheet);
     }
     public void AddCondition(Guid target, ConditionInstance condition)
     {
