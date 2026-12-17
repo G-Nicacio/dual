@@ -168,6 +168,52 @@ public sealed class ResourceTests
     }
 
     [Fact]
+    public void RestEndsConventionalAscensionBeforeInterruptionWithoutRestoringUses()
+    {
+        var original = AscensionFixture(4) with { ConventionalAscensionActive = true };
+        var state = Apply(Campaign(original), new(ResourceAction.RegisterTimedEffect,
+            Effect: new("choice", Character, TimedEffectKind.Decision, 1800, Source: "Fixture"), Reason: "Fixture"));
+        state = Rest(state, 3600, eligibility: RestEligibility.Short);
+        Assert.Equal(RestStatus.Paused, state.Timeline!.Rests!.Single().Status);
+        Assert.False(Sheet(state).ConventionalAscensionActive);
+        Assert.Equal(4, Sheet(state).AscensionUsage!.SpentRounds);
+        Assert.True(original.ConventionalAscensionActive);
+        var cancelled = Apply(state, new(ResourceAction.CancelRest, RestId: state.Timeline.ActiveRestId, Reason: "Fixture"));
+        Assert.False(Sheet(cancelled).ConventionalAscensionActive);
+        Assert.Equal(4, Sheet(cancelled).AscensionUsage!.SpentRounds);
+
+        var resolved = Apply(state, new(ResourceAction.ResolveDecision, Approve: true, Reason: "Fixture"));
+        // Forma reativada durante a interrupção, apenas como fixture.
+        resolved = resolved with { Characters = resolved.Characters.Select(c => c with { Sheet = c.Sheet! with { ConventionalAscensionActive = true } }).ToList() };
+        var resumed = Apply(resolved, new(ResourceAction.ContinueRest, RestId: state.Timeline.ActiveRestId, Reason: "Fixture"));
+        Assert.False(Sheet(resumed).ConventionalAscensionActive);
+        Assert.Equal(4, Sheet(resumed).AscensionUsage!.SpentRounds);
+
+        var assimilated = AscensionFixture(null) with { RacialIdentity = original.RacialIdentity! with { Stage = HybridStage.Assimilation } };
+        var after = Sheet(Rest(Campaign(assimilated), 3600, eligibility: RestEligibility.Short));
+        Assert.Equal(assimilated.RacialIdentity, after.RacialIdentity);
+        Assert.Null(after.ConventionalAscensionActive);
+        Assert.Equal(AscensionBudgetKind.Unlimited, AscensionBudgetRules.Describe(after).Kind);
+    }
+
+    [Fact]
+    public void LateRestApprovalResetsAllUsageWithoutEndingLaterAscension()
+    {
+        var state = Rest(Campaign(AscensionFixture(2)), 3600, eligibility: RestEligibility.Undecided);
+        var restId = state.Timeline!.Rests!.Single().Id;
+        // Fixture de uso posterior: ainda não existe comando de ativação ou relógio racial.
+        var current = Sheet(state) with { AscensionUsage = new(4), ConventionalAscensionActive = true };
+        state = state with { Characters = state.Characters.Select(c => c with { Sheet = current }).ToList() };
+        var approval = new ResourceChange(ResourceAction.ApproveRestUses, RestId: restId,
+            Approvals: [new(Character, RestEligibility.Short, "Fixture")], Reason: "Fixture");
+        var after = Apply(state, approval);
+        Assert.Equal(current with { AscensionUsage = new(0) }, Sheet(after) with { Resources = current.Resources, Talents = current.Talents });
+        Assert.True(Sheet(after).ConventionalAscensionActive);
+        Assert.Equal(4, Sheet(state).AscensionUsage!.SpentRounds);
+        Assert.False(ResourceEngine.Apply(after, Guid.NewGuid(), null, approval).IsSuccess);
+    }
+
+    [Fact]
     public void GroupRestRequiresIndividualApprovalAndRejectsRepeatedApproval()
     {
         var state = Campaign(AscensionFixture(3), AscensionFixture(5));

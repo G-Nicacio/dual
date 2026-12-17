@@ -115,7 +115,7 @@ public sealed class RacialAscensionBudgetTests
         Assert.Equal(ended.Value, AscensionBudgetRules.EndConventionalAscension(ended.Value!).Value);
         Assert.Equal("conventional_ascension_not_confirmed", AscensionBudgetRules.EndConventionalAscension(Hybrid(HybridStage.Acceptance, 4)).Error);
         Assert.Equal("conventional_ascension_not_active", AscensionBudgetRules.SpendActiveCompletedGlobalRound(Hybrid(HybridStage.Acceptance, 4)).Error);
-        Assert.Equal("active_ascension_rest_requires_arbitration", AscensionBudgetRules.RestoreApprovedRest(sheet, RestEligibility.Short).Error);
+        Assert.Equal(sheet with { AscensionUsage = new(0) }, AscensionBudgetRules.RestoreApprovedRest(sheet, RestEligibility.Short).Value);
     }
 
     [Fact]

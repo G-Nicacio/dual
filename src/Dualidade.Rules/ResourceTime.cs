@@ -65,6 +65,20 @@ public static class ResourceTime
     }
     private static void SetSheet(CampaignState state, Guid id, SheetState sheet)
     { var index = state.Characters.FindIndex(c => c.Id == id); state.Characters[index] = state.Characters[index] with { Sheet = sheet }; }
+    // ADR 0014: encerrar forma convencional confirmada antes de iniciar/retomar descanso.
+    // Assimilação e forma desconhecida não são convertidas em forma convencional inativa.
+    private static Result<bool> EndAscensionsForRest(CampaignState state, RestParticipantPlan[] plans)
+    {
+        foreach (var person in plans)
+        {
+            var sheet = state.Characters.FirstOrDefault(c => c.Id == person.CharacterId)?.Sheet;
+            if (sheet?.ConventionalAscensionActive != true) continue;
+            var ended = AscensionBudgetRules.EndConventionalAscension(sheet);
+            if (!ended.IsSuccess) return Result<bool>.Fail(ended.Error!);
+            SetSheet(state, person.CharacterId, ended.Value!);
+        }
+        return Result<bool>.Success(true);
+    }
     private static RestRecord? Active(CampaignState state) => (state.Timeline!.Rests ?? []).FirstOrDefault(r => r.Id == state.Timeline.ActiveRestId);
     private static CampaignState ReplaceRest(CampaignState state, RestRecord rest) => state with
     {
@@ -95,6 +109,8 @@ public static class ResourceTime
                     if (sheet.Resources.Health!.Life == LifeState.Dead) return Result<CampaignState>.Fail("dead_cannot_rest");
                     results.Add(new(person.CharacterId, sheet.CurrentEnergy.Value, sheet.CurrentEnergy.Value, sheet.CurrentHp, sheet.CurrentHp, true, false, UseSnapshot(sheet)));
                 }
+                var ended = EndAscensionsForRest(state, change.Rest.Participants);
+                if (!ended.IsSuccess) return Result<CampaignState>.Fail(ended.Error!);
                 var rest = new RestRecord(commandId, timeline.Seconds, checked(timeline.Seconds + change.Rest.DurationSeconds), RestStatus.Active, change.Rest.Participants, results.ToArray());
                 state = ReplaceRest(state, rest); state = state with { Timeline = state.Timeline! with { ActiveRestId = commandId } };
                 return Advance(state, rest.TargetEnd, commandId);
@@ -102,6 +118,8 @@ public static class ResourceTime
                 var active = Active(state);
                 if (active is null || change.RestId != active.Id) return Result<CampaignState>.Fail("rest_not_active");
                 if (timeline.Decision is not null) return Result<CampaignState>.Fail("time_decision_pending");
+                var resumed = EndAscensionsForRest(state, active.Plans);
+                if (!resumed.IsSuccess) return Result<CampaignState>.Fail(resumed.Error!);
                 return Advance(ReplaceRest(state, active with { Status = RestStatus.Active }), active.TargetEnd, commandId);
             case ResourceAction.CancelRest:
                 var cancelled = Active(state);

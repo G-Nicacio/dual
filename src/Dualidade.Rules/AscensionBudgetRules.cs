@@ -88,9 +88,7 @@ public static class AscensionBudgetRules
             return Result<SheetState>.Fail("invalid_ascension_rest");
         if (eligibility is not (RestEligibility.Short or RestEligibility.Long) || sheet.AscensionUsage is null)
             return Result<SheetState>.Success(sheet);
-        // Fronteira ainda não definida: não apagar uso de uma forma ativa.
-        if (sheet.ConventionalAscensionActive == true)
-            return Result<SheetState>.Fail("active_ascension_rest_requires_arbitration");
+        // ADR 0014: aprovação tardia recupera todo o uso atual, sem encerrar uma forma posterior ao descanso.
         return Result<SheetState>.Success(sheet with { AscensionUsage = new(0) });
     }
 }

@@ -1,6 +1,12 @@
 # Progresso
 
-## L02.12 — Retomada autorizada e compatibilidade de Vox (aguardando teste)
+## L02.13 — Descanso e forma convencional (aguardando teste)
+
+ADR 0014: encerrar forma convencional confirmada no início/retomada do descanso; aprovação tardia restaura todo uso conhecido, sem encerrar uma forma posterior. Dois fatos de motor preparados e uma expectativa antiga atualizada. Sem relógio, ativação ou débito pendente integrado; dependências da forma devem ser tratadas antes de habilitar o executor. L03 bloqueado.
+
+## L02.12 — Retomada autorizada e compatibilidade de Vox (114 focados aprovados, resultado reportado)
+
+Dot informou 114 aprovados, zero falhas/pulos, formatação e diff verdes; commit anterior `c718097`.
 
 Diretor confirmou as decisões de 17/12 e autorizou a retomada com Dot. [Registro das decisões](decisions/0014-l02-retomada-17-12.md). Compatibilidade racial de Vox para Assimilação demoníaca confirmada; um fato novo, sem concessão ou executor. L03 bloqueado.
 
