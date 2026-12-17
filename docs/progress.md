@@ -1,5 +1,9 @@
 # Progresso
 
+## L02.34–36 — Despertar, revelação de segredos e painel reservado (preparado)
+
+Checkpoint anterior informado pelo diretor: 452 .NET/PostgreSQL + 10 Node + 48 Chromium = 510 aprovados; build e lint sem erros. Neste patch único, CD 15 convencional no fim do próprio turno, distinção da sobrevivência/CD 30, lista positiva de 14 campos reveláveis com prévia e confirmação GM, e interface reservada de Ressurgimento sem habilitar concessão. Regras e limitações em [L02](l02-elegibilidade.md); testes preparados: oito .NET e um Chromium, integração pendente no Windows. L02.33 deve ser registrado antes de aplicar. Adaptador de elegibilidade para futuros executores, auditoria de fechamento e aceite final permanecem pendentes; sem GO L03, push ou deploy.
+
 ## L02.33 revisado — Contratos de ápice e adaptador protegido (preparado)
 
 Diretor confirmou novas regras antes de aplicar L02.33: ápice temporário 6/10 otimizado para kit, estoque menos 5%, inimigos até morte verdadeira antes dos aliados, aprovação GM de ações e controle GM na recusa, limites de arsenal e retorno sem cura adicional. [ADR 0014](decisions/0014-l02-retomada-17-12.md). Substitui o patch anterior, não aplicar ambos. Concessão transacional fica explicitamente bloqueada até ficha temporária e fluxo de bot; adaptador de quebra/controle/despertar CD 30 testado com fixtures L02.32. Política pura de teto, estoque e alvos; sete testes preparados (inclui um PostgreSQL que verifica recusa sem mutação). Diretor informou conclusão do hotfix L02.32; não presumir contagem integrada de L02.31. Gerador, bot, autorização de arsenal, CD 15, UI e revelação granular pendentes. Sem GO L03.

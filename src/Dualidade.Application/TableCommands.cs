@@ -42,6 +42,10 @@ public sealed partial class CampaignService
                 return ch.Sheet?.AvatarAcquisition != old?.AvatarAcquisition
                     || (ch.Sheet?.Secrets.Access?.Avatar == true) != (old?.Secrets.Access?.Avatar == true);
             })) return Result<PreparedTable>.Fail("avatar_correction_barrier");
+            // Visibilidade é uma autorização, não deve ser reaberta por restauração genérica.
+            if (current.Characters.Any(ch => (ch.Sheet?.Disclosure ?? SheetDisclosure.None)
+                != (saved.Characters.Single(s => s.Id == ch.Id).Sheet?.Disclosure ?? SheetDisclosure.None)))
+                return Result<PreparedTable>.Fail("disclosure_correction_barrier");
             // Assimilação é irreversível, inclusive quando a identidade foi registrada inicialmente nesse estágio.
             if (current.Characters.Any(ch =>
             {

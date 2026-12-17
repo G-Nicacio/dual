@@ -82,6 +82,7 @@ public static class SheetRules
         {
             if (sheet.Level is < 1 or > 10 || sheet.Experience < 0 || sheet.Secrets.Potential <= 0
                 || sheet.Secrets.EnergyStock < 0 || sheet.CurrentHp < 0 || sheet.CurrentEnergy < 0
+                || !SheetDisclosureRules.Valid(sheet.Disclosure)
                 || sheet.HistoricalClass is { } historicalClass && !Enum.IsDefined(historicalClass)
                 || sheet.Attributes.Length != 6 || sheet.Attributes.Select(a => a.Kind).Distinct().Count() != 6
                 || sheet.Attributes.Any(a => !Enum.IsDefined(a.Kind) || a.NaturalValue < 1 || a.NaturalBudgetCost < 0 || a.InvestedPoints < 0)
@@ -124,7 +125,7 @@ public static class SheetRules
             sheet.Skills, sheet.Masteries, sheet.Talents, HpMaximum(sheet), sheet.CurrentHp, sheet.CurrentEnergy,
             sheet.AllocationPending, sheet.AllocationLocked, CanEnterEncounter(sheet), pending.ToArray(), sheet.History ?? [],
             sheet.Attributes.Select(a => new AttributeInvestment(a.Kind, a.InvestedPoints)).ToArray(),
-            gm ? new(sheet.Secrets, sheet.Attributes, sheet.Modifiers, Class(sheet), Cap(sheet), Class(sheet) is null, sheet.Experience, sheet.RacialIdentity, sheet.AvatarAcquisition, sheet.AscensionUsage, sheet.ConventionalAscensionActive, sheet.AscensionRound, sheet.AcceptanceCapacities, sheet.AssimilationHistory, sheet.Resurgence) : null, sheet.Resources is not null ? EnergyRules.Project(sheet, gm, time) : null);
+            gm ? new(sheet.Secrets, sheet.Attributes, sheet.Modifiers, Class(sheet), Cap(sheet), Class(sheet) is null, sheet.Experience, sheet.RacialIdentity, sheet.AvatarAcquisition, sheet.AscensionUsage, sheet.ConventionalAscensionActive, sheet.AscensionRound, sheet.AcceptanceCapacities, sheet.AssimilationHistory, sheet.Resurgence, sheet.Disclosure) : null, sheet.Resources is not null ? EnergyRules.Project(sheet, gm, time) : null, SheetDisclosureRules.Project(sheet));
     }
     public static Result<SheetState> Change(SheetState original, SheetChange change, bool gm, TalentDefinition[] talents, int[]? masteryCosts, MasteryDefinition[]? definitions = null)
     {
@@ -140,6 +141,18 @@ public static class SheetRules
             || change.CurrentHp is not null || change.CurrentEnergy is not null || change.LevelExperience != 0 || change.MasteryExperience != 0
             || change.RelevantMasteries is not null || change.Locked || change.Reason is not null || change.HistoricalClass is not null)) return Result<SheetState>.Fail("forbidden");
         if (change.LevelExperience != 0) return Result<SheetState>.Fail("general_experience_retired");
+        if (change.Disclosure is not null && change.Action != SheetAction.SetDisclosure)
+            return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
+        if (change.Action == SheetAction.SetDisclosure)
+        {
+            if (!gm) return Result<SheetState>.Fail("forbidden");
+            if (change.Disclosure is not { } disclosure || !SheetDisclosureRules.Valid(disclosure)
+                || string.IsNullOrWhiteSpace(change.Reason)
+                || change != new SheetChange(SheetAction.SetDisclosure, Reason: change.Reason, Disclosure: disclosure))
+                return Result<SheetState>.Fail("invalid_sheet_disclosure");
+            // Permitir ocultar informações mesmo que uma ficha legada tenha pendências mecânicas.
+            return Result<SheetState>.Success(original with { Disclosure = disclosure });
+        }
         if (change.HistoricalClass is { } requestedClass && (!Enum.IsDefined(requestedClass) || change.Action != SheetAction.Configure)) return Result<SheetState>.Fail("invalid_historical_class");
         if (change.AvatarMoment is not null || change.Action == SheetAction.AcquireAvatar)
             return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");

@@ -56,7 +56,8 @@ public static class CombatTurns
                         source: c.SourceCharacter is { } origin && origin != Guid.Empty ? new(CharacterId: origin) : null);
                     s.Event("condition_tick", c.SourceCharacter, id, c.Source, new(0, s.CommandId, s.Time, "condition_tick", Damage: damage, Effective: applied.Applied, Overkill: applied.Excess));
                 }
-                if (c.Remaining > 1) keep.Add(c with { Remaining = c.Remaining - 1 });
+                if (c.DefinitionId == "unconscious") keep.Add(c);
+                else if (c.Remaining > 1) keep.Add(c with { Remaining = c.Remaining - 1 });
                 else if (c.DefinitionId == "feint-duration")
                     foreach (var affected in s.Encounter.Participants.Where(p => p.FeintedBy == id).ToArray()) s.SetParticipant(affected.Profile.CharacterId, current => current with { FeintedBy = null });
             }
@@ -66,6 +67,8 @@ public static class CombatTurns
     public static void EndTurn(CombatSession s)
     {
         var turn = s.Encounter.Turn!; var actor = turn.CharacterId;
+        var wasLiving = CombatValidation.Living(s.Sheet(actor));
+        var wasResurgenceAwakening = s.Sheet(actor).Resurgence is { AwaitingAwakening: true };
         Tick(s, TickUnit.TargetTurn, actor, turn.Extra);
         var sheet = s.Sheet(actor); var health = sheet.Resources!.Health!;
         if (health.Life == LifeState.Dying && health.DeathFailures >= 3 + Math.Max(0, Numbers.Floor(CombatMath.Mod(sheet, AttributeKind.Will) / 3)))
@@ -88,7 +91,8 @@ public static class CombatTurns
             }
             s.Event("death_save", actor, message: "Sobrevivência resolvida; recuperação legítima não reconcilia parcelas automaticamente (P06).", details: new(0, s.CommandId, s.Time, "death_save", Natural: natural));
         }
-        CombatResurgenceRules.AwakenAtEndOfTurn(s, actor);
+        if (wasResurgenceAwakening) CombatResurgenceRules.AwakenAtEndOfTurn(s, actor);
+        else if (wasLiving) CombatAwakeningRules.AwakenAtEndOfTurn(s, actor);
         s.Event("turn_ended", actor);
         Next(s);
     }

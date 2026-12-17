@@ -519,3 +519,38 @@ test('Assimilação: evolução irreversível, orçamento ilimitado e histórico
     expect(await (await f.player.request.get(`${f.path}/export`)).text()).not.toMatch(/assimilationHistory|ASSIMILATION_PRIVATE_SOURCE/);
   } finally { await f.close(); }
 });
+
+test('revelação: condição e aspecto independentes, confirmação, hub, exportação e ocultação', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    expect((await f.change({ action: 0 })).status()).toBe(200);
+    const secrets = (await f.sheet()).sheet!.private!.secrets;
+    expect((await f.change({ action: 2, secrets: { ...secrets, avatarAspect: 'DISCLOSURE_PRIVATE_ASPECT', realRace: 'DISCLOSURE_PRIVATE_RACE' }, reason: 'Fixture' })).status()).toBe(200);
+    expect((await f.change({ action: 14, reason: 'Fixture', racialIdentity: { origin: 0, nature: 0, stage: null, source: 'DISCLOSURE_PRIVATE_SOURCE' } })).status()).toBe(200);
+    expect((await f.change({ action: 16, avatarMoment: 'Nascimento (fixture)', reason: 'Fixture' })).status()).toBe(200);
+    expect((await f.change({ action: 19, disclosure: 8, reason: 'Forjado' }, f.player.request)).status()).toBe(403);
+    const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}/character/${f.character}`);
+    const playerPage = await f.player.newPage(); await playerPage.goto(`/#campaign/${f.id}/character/${f.character}`);
+    const section = page.locator('details').filter({ has: page.getByText('Revelação de informações reservadas', { exact: true }) }).last();
+    await section.getByText('Revelação de informações reservadas', { exact: true }).click();
+    await section.getByLabel('Condição de Avatar', { exact: true }).check();
+    await section.getByLabel('Motivo da revelação ou ocultação').fill('Revelação de fixture');
+    await section.getByRole('button', { name: 'Prévia de visibilidade' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('region', { name: 'Prévia dos campos revelados' })).toContainText('Condição de Avatar');
+    expect((await f.sheet(f.player.request)).sheet!.disclosed).toBeUndefined();
+    await dialog.getByRole('button', { name: 'Confirmar ficha' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(async () => (await f.sheet(f.player.request)).sheet!.disclosed).toEqual({ avatar: true });
+    await expect(playerPage.getByRole('region', { name: 'Informações reveladas' })).toContainText('Condição de Avatar');
+    expect(await (await f.player.request.get(`${f.path}/export`)).text()).not.toMatch(/DISCLOSURE_PRIVATE_/);
+    expect((await f.change({ action: 19, disclosure: 16, reason: 'Apenas aspecto' })).status()).toBe(200);
+    await expect(playerPage.getByRole('region', { name: 'Informações reveladas' })).toContainText('DISCLOSURE_PRIVATE_ASPECT');
+    expect((await f.sheet(f.player.request)).sheet!.disclosed).toEqual({ avatarAspect: 'DISCLOSURE_PRIVATE_ASPECT' });
+    await playerPage.reload(); await expect(playerPage.getByRole('region', { name: 'Informações reveladas' })).toContainText('DISCLOSURE_PRIVATE_ASPECT');
+    expect((await f.change({ action: 19, disclosure: 0, reason: 'Ocultar' })).status()).toBe(200);
+    await expect(playerPage.getByRole('region', { name: 'Informações reveladas' })).toHaveCount(0);
+    expect(await (await f.player.request.get(`${f.path}/export`)).text()).not.toMatch(/DISCLOSURE_PRIVATE_/);
+    expect((await f.sheet()).sheet!.private!.avatarAcquisition).toBeTruthy();
+  } finally { await f.close(); }
+});
