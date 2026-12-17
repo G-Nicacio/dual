@@ -2,7 +2,7 @@ using Dualidade.Domain;
 
 namespace Dualidade.Rules;
 
-// Geometria somente dos adaptadores convencionais de alvo único. Não infere área,
+// Geometria dos adaptadores convencionais. Não infere área,
 // alcance ou percepção a partir de texto livre. Sem arena, apenas distância XYZ.
 internal static class VoxTargetingRules
 {
@@ -15,6 +15,15 @@ internal static class VoxTargetingRules
     {
         var targeting = definition.Targeting;
         if (!RequiresGeometry(targeting)) return Result<bool>.Success(true);
+        if (VoxDamageRules.Area(definition) && targets.Length > 1)
+        {
+            foreach (var targetId in targets)
+            {
+                var valid = Validate(state, casterId, [targetId], definition);
+                if (!valid.IsSuccess) return valid;
+            }
+            return Result<bool>.Success(true);
+        }
         if (targets.Length != 1) return Result<bool>.Fail("vox_geometry_single_target_required");
         var encounter = (state.Encounters ?? []).SingleOrDefault(e => e.Started && !e.Ended);
         if (encounter is null || encounter.RuleVersion != CombatEngine.Version)

@@ -1,6 +1,6 @@
 # L03 — Reconciliação de requisitos e limites dos adaptadores
 
-Estado: R1 aprovado pelo diretor (sem contagem informada); recorte R2a preparado. Não é aceite integrado nem habilitação dos 107 Vox. Fontes: ADR 0015, `Dualidade_Codex/01_REGRAS_NORMATIVAS.md` (§9–10), `04_CATALOGO_E_IMPORTACAO.md` (§3), fase 08 e `docs/planejamento-fase-08.md` (L03, R002/R011, X08-02/X08-12). O AGENTS interno referido pelo AGENTS raiz não está na cópia local; não foi reconstruído por suposição.
+Estado: R2a aprovado pelo diretor (sem contagem informada); recorte R2b.1 preparado. Não é aceite integrado nem habilitação dos 107 Vox. Fontes: ADR 0015, `Dualidade_Codex/01_REGRAS_NORMATIVAS.md` (§9–10), `04_CATALOGO_E_IMPORTACAO.md` (§3), fase 08 e `docs/planejamento-fase-08.md` (L03, R002/R011, X08-02/X08-12). O AGENTS interno referido pelo AGENTS raiz não está na cópia local; não foi reconstruído por suposição.
 
 | Requisito | Evidência de implementação/testes existentes | Limite a preservar |
 |---|---|---|
@@ -12,7 +12,7 @@ Estado: R1 aprovado pelo diretor (sem contagem informada); recorte R2a preparado
 | Vox 0 | VoxOriginalRules, VoxOriginalExecutionRules, VoxOriginalTests | Autoria única por personagem na campanha, estudo GM, rank próprio; identidade de indivíduo entre campanhas e originalidade narrativa não são provadas pelo software |
 | Editor e consequências | VoxOriginalEffectRules, ManifestationEffects, CapabilitySealRules, VoxOriginalExecutionTests | Propriedades, selo de identidade existente, âncora de uma cópia, GM; não é simulador de causalidade, nem editor universal de atributos/ações/condições compostas |
 | Modos de Vox 0 | VoxOriginalPassiveRules, VoxOriginalAutomaticRules, VoxOriginalSustainedRules, VoxOriginalExecutionTests, assets.spec.ts | Passivo sem custo, automático no turno próprio, sustentação finita, propriedade independente reservada própria; outros modos somente cadastro |
-| Cura, dano, integridade e condição convencionais | VoxHealingRules, VoxDamageRules, VoxIntegrityRules, VoxConditionRules, VoxInstantTests | Alvo único, dados físicos, geometria limitada ao alcance e linhas explícitos de R2a, sem reações numéricas/efeitos parciais/área/periodicidade; parâmetros não suportados devem permanecer desabilitados |
+| Cura, dano, integridade e condição convencionais | VoxHealingRules, VoxDamageRules, VoxIntegrityRules, VoxConditionRules, VoxInstantTests | Alvo único, exceto dano de área arbitrada R2b.1; dados físicos, alcance e linhas explícitos, sem reações numéricas/efeitos parciais/periodicidade; parâmetros não suportados devem permanecer desabilitados |
 | Sigilo e origem | AssetProjection, AssetCatalogRules, VoxLearningRules | Maelgrave é técnica de Relíquia, não Vox; lista de adaptadores para GM não é autorização por personagem |
 
 ## R1 — discrepâncias verificadas e correções
@@ -27,9 +27,15 @@ Estado: R1 aprovado pelo diretor (sem contagem informada); recorte R2a preparado
 - Revalidar na reserva inicial, conclusão e aplicação, usando a revisão fixada na instância. Fora de alcance ou barreira bloqueia antes da cobrança ou aplicação; uma conclusão de recitação recusada mantém a tentativa para decisão/cancelamento do GM, sem débito adicional. Efeito recusado após ativação não devolve custo. Sem geometria declarada, comportamento anterior permanece. Equipamento usa posição do proprietário fixado, não coordenadas próprias.
 - Sete casos .NET preparados (quatro variações de alcance, conclusão/efeito, ausência de contexto, arena); execução no DEV. Não habilita área, percepção especial, efeitos compostos, reações numéricas nem importação canônica. Não altera regras de origem de Relíquias.
 
+## R2b.1 — dano em área com alvos arbitrados e aplicação atômica
+
+- Adaptador explícito `Targeting.Area = "gm-selected"`, resolução por resistência, único efeito tipado de dano. GM declara todos os alvos (1–100, distintos, sem o conjurador, participantes do encontro); não interpreta forma, centro, raio ou seleção automática. Alcance e linhas declarados são validados de conjurador a cada alvo, não de um centro de área. Revalida todos na ativação/conclusão e aplicação.
+- Um custo e uma rolagem física compartilhada de magnitude; uma resistência por alvo, resultado binário; sem crítico de ataque/Eco. O servidor exige o conjunto exato de alvos fixados. A resolução inteira ocorre numa única transação, na janela do cast. Se qualquer alvo falhar na validação, não publica impactos parciais nem recibos. O custo anterior da ativação continua pago. Recibos e prévia individuais reservados ao GM; efeito marcado uma vez.
+- Seis regressões .NET preparadas (incluindo falha tardia e rollback); execução no DEV. Não habilita cura/condição de área, área por ataque, dano parcial, seleção automática, formas espaciais, efeitos compostos ou RNG. Política de dados compartilhados e resistência binária é recorte operacional sujeito a revisão de cada definição no L11.
+
 ## Antes de declarar aceite
 
-1. Validar R2a no DEV (build, format, testes focados Vox/Asset/Manifestation/Access/Table, lint/build web, Node).
+1. Validar R2b.1 no DEV (build, format, testes focados Vox/Asset/Manifestation/Access/Table, lint/build web, Node).
 2. Reconciliar as lacunas que exigem adaptadores adicionais versus arbitragem explicitamente autorizada. Não declarar implementação integral de passivos pagos, recitação de Vox 0, automatização geral, geometria/área, efeitos compostos, remoção/periodicidade de condições, RNG ou talentos não publicados. CJ-POLIFONICO continua ID técnico, sem publicação/nível/custo definidos.
 3. Executar `scripts/verify.ps1 -RequireDatabase -EndToEnd` com bancos descartáveis distintos. Registrar contagens efetivamente observadas, falhas/pulos e reexecuções; não somar testes repetidos como se fossem novos. Validar fronteiras de acesso, pausa, reconexão, sobrecarga e projeção em conjunto. L03 não está fechado só por passar o checkpoint focado.
 4. Catálogo canônico: importação individual exige fonte/revisão, aprovação, compatibilidade e teste específico (L11). Nenhum dos 107 foi habilitado em massa por L03; não confundir a existência de executor com aprovação de uma ficha.

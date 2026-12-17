@@ -134,7 +134,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
             || change.Value is not null || change.Soul is not null || change.Technique is not null || change.Relic is not null || change.Entity is not null
             || change.Amount != 0 || change.ModelId is not null || change.ModelVersion is not null || change.SoulId is not null || change.TechniqueId is not null
             || change.RelicId is not null || change.Consent || change.Release || change.DefinitionId is not null || change.ManifestationIds is not null
-            || change.ExpiresAt is not null || change.Targets is not null || change.ScopeId is not null || change.EffectOrder is not null || change.HealingParcelIds is not null || change.ManualAcknowledgement || change.ResolutionOutcome is not null || change.ImmediateTargets is not null || change.ScheduleRequest is not null || change.VoxReaction is not null || change.VoxRolls is not null || change.VoxResolutionRoll is not null) return "forbidden";
+            || change.ExpiresAt is not null || change.Targets is not null || change.ScopeId is not null || change.EffectOrder is not null || change.HealingParcelIds is not null || change.ManualAcknowledgement || change.ResolutionOutcome is not null || change.ImmediateTargets is not null || change.ScheduleRequest is not null || change.VoxReaction is not null || change.VoxRolls is not null || change.VoxResolutionRoll is not null || change.VoxAreaSaves is not null) return "forbidden";
         return null;
     }
     public async Task<Result<CampaignView>> PreviewAssets(Guid campaign, UserIdentity actor, CampaignCommand command, CancellationToken ct = default)

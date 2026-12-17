@@ -1,5 +1,9 @@
 # Progresso
 
+## L03-R2b.1 — Dano em área arbitrada (preparado)
+
+Diretor confirmou R2a sem contagem detalhada. Adaptador convencional `gm-selected` com resistência binária, 1–100 alvos distintos fixados na ativação; geometria declarada validada por alvo. Uma rolagem de magnitude, resistências individuais, um pagamento, aplicação conjunta atômica e recibos GM. Sem seleção por forma/centro/raio ou cura/condição de área. Seis regressões .NET preparadas, não executadas aqui. Próximo: ampliar recortes de área e reconciliar lacunas restantes, depois auditoria e Vite. Sem push/deploy.
+
 ## L03-R2a — Geometria convencional de alvo único (preparado)
 
 Diretor aprovou R1 sem contagem detalhada. Quatro adaptadores tipados aceitam alcance numérico (XYZ sem arena, volumes com arena), linha de visão e linha de efeito independentes (arena obrigatória; visão do outro alvo exige perfil e capacidade visual). Revalidação na reserva, conclusão e consequência com revisão fixada. Sem geometria explícita, preserva fluxo anterior. Não interpreta texto, não resolve área ou percepção especial; alvo de integridade usa posição do proprietário. Sete casos .NET preparados, não executados aqui. Restante das lacunas em `docs/l03-auditoria.md`. Vite após fechamento de Vox. Sem push/deploy.

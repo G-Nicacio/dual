@@ -2,8 +2,8 @@ using Dualidade.Domain;
 
 namespace Dualidade.Rules;
 
-// Recorte: ataque contra CA passiva ou resistência binária por atributo, um alvo em combate.
-// Dados físicos declarados pelo mestre. Sem Eco, reação defensiva, área ou anatomia automática.
+// Ataque contra CA passiva ou resistência binária por atributo. Área arbitrada: somente resistência.
+// Dados físicos declarados pelo mestre. Sem Eco, reação defensiva ou anatomia automática.
 internal static class VoxDamageRules
 {
     internal sealed record Candidate(CampaignState State, VoxDamageReceipt Receipt);
@@ -15,26 +15,34 @@ internal static class VoxDamageRules
         && effect.DamageKind is null && effect.Restrictions == HealingRestriction.None
         && effect.HealingMethod == HealingMethod.Cure && effect.PropertyAction is null && effect.PropertyValue is null;
 
+    // Identificador explícito de adaptador, não interpretação de geometria em texto livre.
+    internal static bool Area(ManifestationDefinition d) => d.Targeting.Area == "gm-selected" && d.Targeting.Resolution == ResolutionKind.Save;
+
     internal static bool Supported(ManifestationDefinition d) => d.Effects is { Length: 1 } && ValidDiceEffect(d.Effects[0])
-        && string.IsNullOrWhiteSpace(d.Activation.Trigger) && string.IsNullOrWhiteSpace(d.Targeting.Area)
+        && string.IsNullOrWhiteSpace(d.Activation.Trigger) && (string.IsNullOrWhiteSpace(d.Targeting.Area) || Area(d))
         && d.Targeting.Difficulty is null && string.IsNullOrWhiteSpace(d.Targeting.Defense)
         && (d.Targeting.Resolution == ResolutionKind.Attack && (d.Targeting.Attribute is null or AttributeKind.Intelligence)
             || d.Targeting.Resolution == ResolutionKind.Save && d.Targeting.Attribute is not null);
 
     internal static Result<Encounter> ValidateTarget(CampaignState state, Guid casterId, Guid[] targets, ManifestationDefinition d)
     {
-        if (!VoxHealingRules.ValidTarget(state, targets) || targets[0] == casterId)
+        if (Area(d))
+        {
+            if (targets.Length is < 1 or > 100 || targets.Distinct().Count() != targets.Length
+                || targets.Contains(casterId) || targets.Any(t => !VoxHealingRules.ValidTarget(state, [t])))
+                return Result<Encounter>.Fail("vox_area_targets_invalid");
+        }
+        else if (!VoxHealingRules.ValidTarget(state, targets) || targets[0] == casterId)
             return Result<Encounter>.Fail("vox_damage_single_target_required");
         var encounter = (state.Encounters ?? []).SingleOrDefault(e => e.Started && !e.Ended);
         if (encounter is null || encounter.RuleVersion != CombatEngine.Version
             || !encounter.Participants.Any(p => p.Profile.CharacterId == casterId)
-            || !encounter.Participants.Any(p => p.Profile.CharacterId == targets[0]))
+            || targets.Any(t => !encounter.Participants.Any(p => p.Profile.CharacterId == t)))
             return Result<Encounter>.Fail("vox_damage_requires_encounter");
         var caster = CombatValidation.Sheet(state, casterId);
-        var target = CombatValidation.Sheet(state, targets[0]);
         if (!CombatMath.Available(caster, AttributeKind.Intelligence) || CombatMath.Attribute(caster, AttributeKind.Intelligence) <= 0)
             return Result<Encounter>.Fail("vox_damage_intelligence_unavailable");
-        if (d.Targeting.Resolution == ResolutionKind.Save && d.Targeting.Attribute is { } attribute && !CombatMath.Available(target, attribute))
+        if (d.Targeting.Resolution == ResolutionKind.Save && d.Targeting.Attribute is { } attribute && targets.Any(t => !CombatMath.Available(CombatValidation.Sheet(state, t), attribute)))
             return Result<Encounter>.Fail("vox_damage_save_attribute_unavailable");
         return Result<Encounter>.Success(encounter);
     }
@@ -56,7 +64,39 @@ internal static class VoxDamageRules
         var p = preparation.Value!;
         return Result<VoxDamageCast>.Success(new(CombatMath.Attribute(sheet, AttributeKind.Intelligence), p.ExtraDice,
             p.MagnitudeMultiplier, CombatMath.Mod(sheet, AttributeKind.Intelligence) + p.AccuracyBonus, d.Targeting.Resolution,
-            d.Targeting.Resolution == ResolutionKind.Save ? d.Targeting.Attribute : null, encounter.Id, encounter.Round, turn.Extra, sheet.Level, sequence));
+            d.Targeting.Resolution == ResolutionKind.Save ? d.Targeting.Attribute : null, encounter.Id, encounter.Round, turn.Extra, sheet.Level, sequence, Area(d)));
+    }
+
+    internal sealed record AreaCandidate(CampaignState State, VoxDamageReceipt[] Receipts);
+
+    internal static Result<AreaCandidate> ResolveArea(CampaignState state, ManifestationInstance instance, StructuredEffect effect, AssetChange change)
+    {
+        if (instance.VoxDamage is not { Area: true, Resolution: ResolutionKind.Save }
+            || change.VoxAreaSaves is not { Length: > 0 and <= 100 } saves || saves.Length != instance.Targets.Length
+            || saves.Any(s => s is null || s.Natural is < 1 or > 20) || saves.Select(s => s.TargetId).Distinct().Count() != saves.Length
+            || !saves.Select(s => s.TargetId).ToHashSet().SetEquals(instance.Targets)
+            || change.VoxRolls is not { } rolls || !change.ManualAcknowledgement
+            || change != new AssetChange(AssetAction.ApplyManifestationEffect, Id: change.Id, Reason: change.Reason,
+                EffectOrder: effect.Order, ManualAcknowledgement: true, VoxRolls: rolls, VoxAreaSaves: saves))
+            return Result<AreaCandidate>.Fail("invalid_vox_area_resolution");
+        if (!TableRules.SafeBoundary(state, instance.Id)) return Result<AreaCandidate>.Fail("vox_damage_window_closed");
+        // Um único conjunto de dados de dano; resistência individual de cada alvo fixado.
+        // Nenhuma consequência é publicada se qualquer alvo do lote falhar na validação.
+        var receipts = new List<VoxDamageReceipt>();
+        foreach (var target in instance.Targets)
+        {
+            var single = instance with { Targets = [target] };
+            var resolution = Resolve(state, single, effect, change with
+            {
+                CharacterId = target,
+                VoxAreaSaves = null,
+                VoxResolutionRoll = saves.Single(s => s.TargetId == target).Natural
+            });
+            if (!resolution.IsSuccess) return Result<AreaCandidate>.Fail(resolution.Error!);
+            state = resolution.Value!.State;
+            receipts.Add(resolution.Value!.Receipt);
+        }
+        return Result<AreaCandidate>.Success(new(state, receipts.ToArray()));
     }
 
     internal static Result<Candidate> Resolve(CampaignState state, ManifestationInstance instance, StructuredEffect effect, AssetChange change)
@@ -112,7 +152,8 @@ internal static class VoxDamageRules
                 offensiveMultiplier: critical ? CombatMath.CriticalMultiplier(cast.Level, false, profile.CriticalExtraResistance) : 1);
             if (!damage.IsSuccess) return Result<Candidate>.Fail(damage.Error!);
             resolved = damage.Value!;
-            var impact = CombatImpactRules.ApplyResolved(target, resolved, instance.Id + ":effect:" + effect.Order,
+            var impactId = instance.Id + ":effect:" + effect.Order + (cast.Area ? ":" + targetId.ToString("N") : "");
+            var impact = CombatImpactRules.ApplyResolved(target, resolved, impactId,
                 state.Timeline?.Seconds ?? 0, critical, [new DamageComponentSource(instance.CasterId, instance.Id, instance.DefinitionId, instance.DefinitionVersion)]);
             if (!impact.IsSuccess) return Result<Candidate>.Fail(impact.Error!);
             var candidate = impact.Value!;

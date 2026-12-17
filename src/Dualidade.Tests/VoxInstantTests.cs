@@ -7,6 +7,7 @@ namespace Dualidade.Tests;
 public sealed class VoxInstantTests
 {
     private static readonly Guid A = CombatEngineTests.A, B = CombatEngineTests.B;
+    private static readonly Guid C = Guid.Parse("00000000-0000-4000-8000-000000000014");
     private static ManifestationDefinition Definition(int grade = 1, string id = "fixture-vox") => new(id, "v1", "Fixture Vox", "Fixture", "Fixture",
         ManifestationCategory.Vox, new(EntityKind.Character), new([], MasteryId: "vox", Eligible: true),
         new(ActivationKind.Active, ActionCost: "main", Recitation: "Fixture"), new(), new(), [], "Fixture", true,
@@ -17,17 +18,18 @@ public sealed class VoxInstantTests
         RacialIdentity = new(RacialOrigin.Human, RacialEnergyNature.Human, null, "fixture"),
         VoxKnowledge = new(known ? [new(d.Id, d.Version)] : [])
     };
-    private static CampaignState Fixture(ManifestationDefinition d, SheetState? sheet = null, bool combat = false, ManifestationDefinition? other = null)
+    private static CampaignState Fixture(ManifestationDefinition d, SheetState? sheet = null, bool combat = false, ManifestationDefinition? other = null, bool third = false)
     {
         var state = new CampaignState(Guid.NewGuid(), "Fixture", 7, [],
             [new(A, "A", "", "", "", true, null, Sheet: sheet ?? Sheet(d)), new(B, "B", "", "", "", true, null, Sheet: CombatEngineTests.Sheet())],
             [], [], [], [], [], [], [], Timeline: new());
+        if (third) state = state with { Characters = [.. state.Characters, new(C, "C", "", "", "", true, null, Sheet: CombatEngineTests.Sheet())] };
         state = Apply(state, new(AssetAction.ImportCatalog, Reason: "Fixture", Catalog: new(Manifestations: other is null ? [d] : [d, other])));
         if (!combat) return Apply(state, new(AssetAction.StartScope, Id: "scope", Reason: "Fixture"));
         var created = CombatEngine.Apply(state, Guid.NewGuid(), new(CombatAction.Create, Name: "Duelo", Reason: "Fixture",
-            Profiles: [CombatEngineTests.Profile(A), CombatEngineTests.Profile(B, x: 1)]), "fixture-seed");
+            Profiles: third ? [CombatEngineTests.Profile(A), CombatEngineTests.Profile(B, x: 1), CombatEngineTests.Profile(C, x: 2)] : [CombatEngineTests.Profile(A), CombatEngineTests.Profile(B, x: 1)]), "fixture-seed");
         Assert.True(created.IsSuccess, created.Error);
-        return CombatEngineTests.Do(created.Value!, new(CombatAction.Start, PhysicalRolls: [new(20, 20), new(20, 1)]));
+        return CombatEngineTests.Do(created.Value!, new(CombatAction.Start, PhysicalRolls: third ? [new(20, 20), new(20, 2), new(20, 1)] : [new(20, 20), new(20, 1)]));
     }
     private static CampaignState Apply(CampaignState state, AssetChange change)
     {
@@ -142,6 +144,117 @@ public sealed class VoxInstantTests
 
     private static AssetChange DamageVox(int natural, string id = "cast") => new(AssetAction.ApplyManifestationEffect,
         Id: id, Reason: "Fixture", CharacterId: B, EffectOrder: 0, ManualAcknowledgement: true, VoxRolls: [10, 10], VoxResolutionRoll: natural);
+
+    private static ManifestationDefinition AreaDamageDefinition()
+    {
+        var d = DamageDefinition(ResolutionKind.Save);
+        return d with { Targeting = d.Targeting with { Area = "gm-selected", RangeMetres = 5 } };
+    }
+
+    private static AssetChange AreaDamageVox(int b = 10, int c = 11, string id = "cast") => new(AssetAction.ApplyManifestationEffect,
+        Id: id, Reason: "Fixture área", EffectOrder: 0, ManualAcknowledgement: true, VoxRolls: [10, 10],
+        VoxAreaSaves: [new(B, b), new(C, c)]);
+
+    [Fact]
+    public void AreaDamageUsesOnePaymentSharedDiceAndIndividualSaves()
+    {
+        var d = AreaDamageDefinition();
+        var state = Fixture(d, combat: true, third: true);
+        var hpB = CombatEngineTests.Character(state, B).CurrentHp;
+        var hpC = CombatEngineTests.Character(state, C).CurrentHp;
+        state = Apply(state, Cast(state, d) with { Targets = [B, C] });
+        Assert.True(Assert.Single(state.Assets!.Instances!).VoxDamage!.Area);
+        state = Apply(state, AreaDamageVox());
+        var instance = Assert.Single(state.Assets!.Instances!);
+        var receipts = instance.VoxAreaDamageResults!;
+        Assert.Equal(new[] { B, C }, receipts.Select(r => r.TargetId));
+        Assert.True(receipts[0].Hit);
+        Assert.False(receipts[1].Hit);
+        Assert.Equal(2m, receipts[0].HpLost);
+        Assert.Equal(0m, receipts[1].HpLost);
+        Assert.Equal(hpB - 2, CombatEngineTests.Character(state, B).CurrentHp);
+        Assert.Equal(hpC, CombatEngineTests.Character(state, C).CurrentHp);
+        Assert.Equal(900m, CombatEngineTests.Character(state, A).CurrentEnergy);
+        Assert.Equal(new[] { 0 }, instance.AppliedEffectOrders);
+        Reject(state, AreaDamageVox(), "manifestation_effect_order");
+    }
+
+    [Fact]
+    public void AreaDamageRejectsDuplicateOutsideOrOutOfRangeTargetsBeforeCost()
+    {
+        var d = AreaDamageDefinition();
+        var state = Fixture(d, combat: true, third: true);
+        var cast = Cast(state, d) with { Targets = [B, C] };
+        Reject(state, cast with { Targets = [B, B] }, "invalid_vox_cast_command");
+        Reject(state, cast with { Targets = [B, A] }, "vox_area_targets_invalid");
+        Reject(At(state, C, new(6)), cast, "vox_target_out_of_range");
+        Assert.True(CombatEngineTests.Encounter(state).Turn!.MainAvailable);
+        Assert.Equal(1000m, CombatEngineTests.Character(state, A).CurrentEnergy);
+    }
+
+    [Fact]
+    public void AreaDamageRejectsMissingDuplicateForgedAndSingleTargetResolutionAtomically()
+    {
+        var d = AreaDamageDefinition();
+        var state = Fixture(d, combat: true, third: true);
+        state = Apply(state, Cast(state, d) with { Targets = [B, C] });
+        var resolution = AreaDamageVox();
+        Reject(state, resolution with { VoxAreaSaves = [new(B, 10)] }, "invalid_vox_area_resolution");
+        Reject(state, resolution with { VoxAreaSaves = [new(B, 10), new(B, 10)] }, "invalid_vox_area_resolution");
+        Reject(state, resolution with { VoxAreaSaves = [new(B, 10), new(A, 10)] }, "invalid_vox_area_resolution");
+        Reject(state, AreaDamageVox(c: 21), "invalid_vox_area_resolution");
+        Reject(state, DamageVox(10), "invalid_vox_area_resolution");
+        Reject(state, resolution with { VoxRolls = [10, 11] }, "invalid_vox_damage_resolution");
+        Reject(At(state, C, new(6)), resolution, "vox_target_out_of_range");
+        Assert.Null(Assert.Single(state.Assets!.Instances!).VoxAreaDamageResults);
+        Assert.Empty(CombatEngineTests.Character(state, B).Resources!.Health!.Parcels!);
+    }
+
+    [Fact]
+    public void AreaDamageRollsBackEarlierImpactWhenLaterTargetCannotReceiveDamage()
+    {
+        var d = AreaDamageDefinition();
+        var state = Fixture(d, combat: true, third: true);
+        state = Apply(state, Cast(state, d) with { Targets = [B, C] });
+        var sheet = CombatEngineTests.Character(state, C);
+        state = state with
+        {
+            Characters = state.Characters.Select(c => c.Id == C ? c with
+            {
+                Sheet = sheet with { Resources = sheet.Resources! with { Health = sheet.Resources!.Health! with { Frozen = true } } }
+            } : c).ToList()
+        };
+        Reject(state, AreaDamageVox(10, 10), "frozen_health_requires_phase08");
+        Assert.Empty(CombatEngineTests.Character(state, B).Resources!.Health!.Parcels!);
+        Assert.Null(Assert.Single(state.Assets!.Instances!).VoxAreaDamageResults);
+    }
+
+    [Fact]
+    public void AreaDamageRecitedPinsAmplificationForEveryTarget()
+    {
+        var d = AreaDamageDefinition();
+        var state = Fixture(d, combat: true, third: true);
+        state = Apply(state, Begin(state, d) with { Targets = [B, C] });
+        state = Apply(state, Resolve(5));
+        state = Apply(state, AreaDamageVox(10, 10, "recitation"));
+        var receipts = Assert.Single(state.Assets!.Instances!).VoxAreaDamageResults!;
+        Assert.Equal(2, receipts.Length);
+        Assert.All(receipts, r => { Assert.Equal(14m, r.Difficulty); Assert.Equal(3m, r.HpLost); });
+        Assert.Equal(900m, CombatEngineTests.Character(state, A).CurrentEnergy);
+    }
+
+    [Fact]
+    public void AreaDamageDoesNotEnableArbitraryAreaTextOrAttackArea()
+    {
+        var d = AreaDamageDefinition();
+        Assert.True(VoxInstantRules.Supported(d));
+        Assert.False(VoxInstantRules.Supported(d with { Targeting = d.Targeting with { Area = "cone de 10 metros" } }));
+        Assert.False(VoxInstantRules.Supported(d with { Targeting = d.Targeting with { Resolution = ResolutionKind.Attack } }));
+        var single = DamageDefinition();
+        var state = Fixture(single, combat: true);
+        state = Apply(state, Cast(state, single));
+        Reject(state, DamageVox(20) with { VoxAreaSaves = [new(B, 1)] }, "invalid_vox_area_resolution");
+    }
 
     [Theory]
     [InlineData(1, false, false, 0)]

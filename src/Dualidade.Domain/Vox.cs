@@ -33,9 +33,12 @@ public sealed record VoxReactionRequest(string WindowId, decimal? ElapsedSeconds
 public sealed record VoxHealingCast(decimal Intelligence, int MasteryRank, int ExtraDice, decimal MagnitudeMultiplier);
 public sealed record VoxHealingReceipt(int Order, Guid TargetId, int[] Rolls, decimal Magnitude, decimal HpRestored);
 
-// Resolução ofensiva convencional de alvo único; valores do conjurador fixados no cast.
+// Resolução ofensiva convencional; valores do conjurador fixados no cast. Área arbitrada pelo GM usa um lote atômico.
 public sealed record VoxDamageCast(decimal Intelligence, int ExtraDice, decimal MagnitudeMultiplier, decimal AccuracyBonus,
-    ResolutionKind Resolution, AttributeKind? SaveAttribute, string EncounterId, int Round, bool ExtraTurn, int Level, long TurnSequence);
+    ResolutionKind Resolution, AttributeKind? SaveAttribute, string EncounterId, int Round, bool ExtraTurn, int Level, long TurnSequence,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    bool Area = false);
+public sealed record VoxAreaSave(Guid TargetId, int Natural);
 public sealed record VoxDamageReceipt(int Order, Guid TargetId, int Natural, decimal Total, decimal Difficulty, bool Hit, bool Critical,
     int[] Rolls, decimal Magnitude, DamageResolution? Damage, decimal HpLost);
 
