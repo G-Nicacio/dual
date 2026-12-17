@@ -149,6 +149,54 @@ test('Ascensão: registro inicial reservado de uso, sem recarga ou ativação', 
   } finally { await f.close(); }
 });
 
+test('evolução racial: Conflito para Coexistência pela ficha, preservando orçamento e sigilo', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    expect((await f.change({ action: 0 })).status()).toBe(200);
+    expect((await f.change({ action: 12, currentHp: 23, currentEnergy: 17, reason: 'Saldo sintético' })).status()).toBe(200);
+    const identity = { origin: 1, nature: 1, stage: 1, source: 'STAGE_PRIVATE_IDENTITY' };
+    expect((await f.change({ action: 14, reason: 'Identidade sintética', racialIdentity: identity })).status()).toBe(200);
+    expect((await f.change({ action: 15, reason: 'Uso sintético', ascensionUsage: { spentRounds: 2 } })).status()).toBe(200);
+    const advance = { action: 17, targetHybridStage: 2, reason: 'STAGE_PRIVATE_REASON' };
+    expect((await f.change(advance, f.player.request, true)).status()).toBe(403);
+    expect((await f.change(advance, f.player.request)).status()).toBe(403);
+    const before = JSON.stringify(await f.sheet(f.player.request));
+    const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}/character/${f.character}`);
+    const panel = page.getByRole('region', { name: 'Ficha mecânica', exact: true });
+    const section = panel.locator('details').filter({ has: page.getByText('Identidade racial (reservada)', { exact: true }) });
+    await section.getByText('Identidade racial (reservada)', { exact: true }).click();
+    await section.getByLabel('Motivo da evolução racial').fill(advance.reason);
+    const button = section.getByRole('button', { name: 'Prévia da evolução para Coexistência' });
+    await button.click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Conflito → Coexistência');
+    await expect(dialog.locator('dt').filter({ hasText: /^Limite de rodadas$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('6');
+    await expect(dialog.locator('dt').filter({ hasText: /^Rodadas gastas$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('2');
+    await expect(dialog.locator('dt').filter({ hasText: /^Rodadas restantes$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('4');
+    expect((await f.sheet()).sheet!.private!.racialIdentity).toEqual(identity);
+    await page.keyboard.press('Escape'); await expect(dialog).toHaveCount(0);
+    expect((await f.sheet()).sheet!.private!.racialIdentity).toEqual(identity);
+    await button.click(); await expect(dialog).toBeVisible();
+    await page.getByRole('button', { name: 'Confirmar ficha', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(async () => (await f.sheet()).sheet!.private!.racialIdentity).toEqual({ ...identity, stage: 2 });
+    const saved = (await f.sheet()).sheet!;
+    expect(saved.private!.ascensionUsage).toEqual({ spentRounds: 2 });
+    expect(saved.currentHp).toBe(23); expect(saved.currentEnergy).toBe(17);
+    expect(JSON.stringify(await f.sheet(f.player.request))).toBe(before);
+    expect((await f.change(advance)).status()).toBe(400);
+    await page.reload(); await section.getByText('Identidade racial (reservada)', { exact: true }).click();
+    await expect(section).toContainText('Coexistência'); await expect(button).toHaveCount(0);
+    const budget = panel.locator('details').filter({ has: page.getByText('Orçamento de Ascensão (reservado)', { exact: true }) });
+    await budget.getByText('Orçamento de Ascensão (reservado)', { exact: true }).click();
+    await expect(budget.locator('dt').filter({ hasText: /^Rodadas restantes$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('4');
+    const player = await f.player.newPage(); await player.goto(`/#campaign/${f.id}/character/${f.character}`);
+    await expect(player.getByRole('region', { name: 'Ficha mecânica', exact: true })).toBeVisible();
+    await expect(player.getByText('Identidade racial (reservada)', { exact: true })).toHaveCount(0);
+    expect(await (await f.player.request.get(`${f.path}/export`)).text()).not.toMatch(/STAGE_PRIVATE_IDENTITY|STAGE_PRIVATE_REASON|racialIdentity|ascensionUsage/);
+  } finally { await f.close(); }
+});
+
 test('Avatar: concessão irreversível reservada, confirmação e reconexão', async ({ browser }) => {
   const f = await fixture(browser);
   try {

@@ -1,8 +1,12 @@
 # Progresso
 
-## L02.23 — Evolução reservada de Conflito para Coexistência (aguardando teste)
+## L02.24 — Evolução de Conflito para Coexistência pela ficha (aguardando teste)
 
-ADR 0014: comando `AdvanceHybridStage` no servidor, primeiro recorte Conflito → Coexistência, com prévia, confirmação pelo mestre e motivo. Preserva uso conhecido ou desconhecido, recursos, identidade original exceto estágio e marca debitada. Fronteira segura, fora do combate do personagem; forma ativa ou débito pendente bloqueiam a operação. Não habilita capacidades, não cria regra de salto/regressão, não implementa Aceitação ou Assimilação. Três fatos puros e um PostgreSQL preparados. Interface ainda pendente. [Contrato](l02-orcamento-ascensao.md). L03 bloqueado.
+Interface reservada para o comando `AdvanceHybridStage` existente, motivo obrigatório, prévia do novo estágio e orçamento retornado pelo servidor, confirmação sem mutação antecipada. Sem novo escritor, sem salto de estágio, sem recuperação de recursos nem exposição ao jogador. Um cenário Chromium preparado: cancelar, confirmar, persistir, preservar saldo, recusar duplicação e acesso indevido, reconectar. Restrições técnicas de L02.23 mantidas. Aceitação, Assimilação, demais transições e revelação granular pendentes. [Contrato](l02-orcamento-ascensao.md). L03 bloqueado.
+
+## L02.23 — Evolução reservada de Conflito para Coexistência (472 integrados aprovados, resultado reportado)
+
+ADR 0014: comando `AdvanceHybridStage` no servidor, primeiro recorte Conflito → Coexistência, com prévia, confirmação pelo mestre e motivo. Preserva uso conhecido ou desconhecido, recursos, identidade original exceto estágio e marca debitada. Fronteira segura, fora do combate do personagem; forma ativa ou débito pendente bloqueiam a operação. Não habilita capacidades, não cria regra de salto/regressão, não implementa Aceitação ou Assimilação. Três fatos puros e um PostgreSQL aprovados. Dot informou exit 0, 420 .NET/PostgreSQL, 42 Chromium, 10 Node, zero falhas/pulos, build, formatação e diff verdes, HEAD anterior `a336e20`, 17 referências preservadas. Interface entregue no recorte seguinte. [Contrato](l02-orcamento-ascensao.md). L03 bloqueado.
 
 ## L02.22 — Registro visual do uso inicial de Ascensão (468 integrados aprovados, resultado reportado)
 
