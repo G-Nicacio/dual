@@ -1,5 +1,9 @@
 # Progresso
 
+## L01.6h — Integridade das parcelas e auditoria de fronteira (aguardando testes)
+
+16/12/2026. Diretor informou sucesso integrado de L01.6g; contagens não recebidas. [Auditoria](l01-auditoria-final.md): correção de rateio efetivo fracionário que poderia exceder parcela resolvida; dois casos preparados, execução .NET Windows pendente. Preserva HP total, mitigação e rateio convencional válido. Sem GO L02.
+
 ## L01.6g — Transporte e regressão integrada (aguardando testes)
 
 16/12/2026. Diretor informou sucesso de L01.6f. [Contrato](l01-transporte.md): novo teste Chromium da arbitragem composta e agenda pelo transporte real, incluindo sigilo e reconexão. Sem alteração de produção. Verificação integrada prevista de 393 casos, execução Windows pendente. Não iniciar L02.
