@@ -9,13 +9,13 @@ public enum EraseBehavior { Unavailable, DefaultValue, Manual }
 public enum ManifestationCategory { Vox, VoxZero, Racial, DemonicArt, Innate, Relic, Expansion, Release, Special }
 public enum ActivationKind { Active, Passive, Automatic }
 public enum ResolutionKind { Manual, Attack, Save, Contest, Automatic }
-public enum EffectOperation { Manual, Damage, Heal, Energy, Condition, Anatomy, Property, Movement, Entity, Access, Integrity }
+public enum EffectOperation { Manual, Damage, Heal, Energy, Condition, Anatomy, Property, Movement, Entity, Access, Integrity, SealCapability }
 public enum InstanceStatus { Active, Ended }
 public enum AssetAction
 {
     ImportCatalog, SaveSoul, SaveTechnique, AssignTechnique, SaveRelic, BindRelic, EndBond, SetConsent,
     Retake, CreateItem, MoveItem, WearItem, RepairItem, ConsumeItem, SaveEntity, RegisterProperty, ChangeProperty,
-    RestoreProperty, StartScope, EndScope, RecordManifestation, EndManifestation, RecordConquest, SetRelease, ApplyManifestationEffect, SeparateEquipment, ResolveManifestationImmediate, RecordScheduledManifestation, CastKnownVox, BeginVoxRecitation, ResolveVoxRecitation, CancelVoxRecitation, StartVoxRecitationClock, PauseVoxRecitationClock, CastReactiveVox, CastOriginalVox
+    RestoreProperty, StartScope, EndScope, RecordManifestation, EndManifestation, RecordConquest, SetRelease, ApplyManifestationEffect, SeparateEquipment, ResolveManifestationImmediate, RecordScheduledManifestation, CastKnownVox, BeginVoxRecitation, ResolveVoxRecitation, CancelVoxRecitation, StartVoxRecitationClock, PauseVoxRecitationClock, CastReactiveVox, CastOriginalVox, ReleaseCapabilitySeal
 }
 public enum PropertyAction { Erase, Write, EraseAndWrite }
 public sealed record DiceTerm(int Count, int Sides);
@@ -63,12 +63,18 @@ public sealed record ManifestationTargeting(string Targets = "manual", decimal? 
     AttributeKind? Attribute = null, decimal? Difficulty = null, string Defense = "");
 public sealed record ManifestationDuration(decimal? Seconds = null, string Unit = "seconds", string Tick = "",
     string Termination = "manual", string Stacking = "manual", bool SurvivesAccessLoss = false);
+// Identidade estável de uma capacidade, não de toda a Técnica ou Relíquia.
+public sealed record CapabilitySealSpec(Guid CharacterId, string DefinitionId, decimal? DurationSeconds = null);
+public sealed record CapabilitySeal(string Id, Guid CharacterId, string DefinitionId, string SourceInstanceId,
+    int EffectOrder, decimal Start, decimal? ExpiresAt, decimal? ReleasedAt = null);
 public sealed record StructuredEffect(int Order, EffectOperation Operation, string OnResult, string Description,
     decimal? Amount = null, string? ReferenceId = null, HealthParcelKind? DamageKind = null,
     HealingRestriction Restrictions = HealingRestriction.None, HealingMethod HealingMethod = HealingMethod.Cure,
     PropertyAction? PropertyAction = null, PropertyValue? PropertyValue = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    decimal? PropertyDurationSeconds = null);
+    decimal? PropertyDurationSeconds = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    CapabilitySealSpec? CapabilitySeal = null);
 public sealed record ManifestationDefinition(string Id, string Version, string Name, string PublicDescription, string Mechanics,
     ManifestationCategory Category, ManifestationOrigin Origin, ManifestationAccess Access, ManifestationActivation Activation,
     ManifestationTargeting Targeting, ManifestationDuration Duration, StructuredEffect[] Effects, string Source,
@@ -108,7 +114,9 @@ public sealed record AssetState(AssetCatalog? Catalog = null, SoulRecord[]? Soul
     GenericEntity[]? Entities = null, EntityProperty[]? Properties = null, ManifestationInstance[]? Instances = null,
     CatalogScope[]? Scopes = null, ConqueredProperty[]? Conquests = null, AssetHistory[]? History = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    VoxRecitation[]? Recitations = null);
+    VoxRecitation[]? Recitations = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    CapabilitySeal[]? CapabilitySeals = null);
 public sealed record ImmediateEffectTarget(int Order, Guid CharacterId);
 // Entrada de arbitragem explícita; custo, expiração e vínculo são resolvidos pelo servidor.
 public sealed record ManifestationScheduleRequest(decimal? FirstMaintenanceAt = null, decimal? IntervalSeconds = null);
@@ -141,4 +149,6 @@ public sealed record LoadView(Guid CharacterId, decimal? WeightKg, decimal? Comf
     bool Incomplete, string State);
 public sealed record AssetView(ItemModel[] Models, ManifestationDefinition[] Definitions, PropertyDefinition[] PropertyDefinitions,
     ItemView[] Items, TechniqueView[] Techniques, RelicView[] Relics, PropertyView[] Properties, ManifestationView[] Instances,
-    LoadView[] Loads, AssetState? Private);
+    LoadView[] Loads, AssetState? Private,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    DefinitionPin[]? ExecutableOriginalDefinitions = null);

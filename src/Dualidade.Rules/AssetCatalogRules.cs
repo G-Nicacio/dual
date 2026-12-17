@@ -43,6 +43,8 @@ public static class AssetCatalogRules
         && d.Effects is { Length: <= 100 } && d.Effects.All(e => e is not null && e.Order >= 0 && Enum.IsDefined(e.Operation) && Text(e.Description, 10000) && ManifestationEffects.ValidOutcome(e.OnResult)
             && (e.DamageKind is null || Enum.IsDefined(e.DamageKind.Value)) && Enum.IsDefined(e.HealingMethod) && ((int)e.Restrictions & ~7) == 0
             && (e.PropertyAction is null || Enum.IsDefined(e.PropertyAction.Value))
+            && (e.Operation == EffectOperation.SealCapability
+                ? d.VoxOriginalCreatorId is not null && CapabilitySealRules.ValidEffect(e) : e.CapabilitySeal is null)
             && (e.PropertyDurationSeconds is null || d.VoxOriginalCreatorId is not null
                 && e.Operation == EffectOperation.Property && e.PropertyDurationSeconds > 0)
             && (d.VoxOriginalCreatorId is null || e.Operation != EffectOperation.Property || !d.Verified

@@ -133,6 +133,15 @@ public sealed partial class CampaignService
                     changes.Add($"Manifestação {id}: {Status(old)} → {Status(next)}; instância, efeitos e proveniência retornam ao checkpoint.");
             }
             static string Time(decimal? seconds) => seconds?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "—";
+            var oldSeals = current.Assets?.CapabilitySeals ?? [];
+            var nextSeals = result.Assets?.CapabilitySeals ?? [];
+            foreach (var id in oldSeals.Select(seal => seal.Id).Union(nextSeals.Select(seal => seal.Id)))
+            {
+                var old = oldSeals.FirstOrDefault(seal => seal.Id == id);
+                var next = nextSeals.FirstOrDefault(seal => seal.Id == id);
+                if (old != next)
+                    changes.Add($"Selo {id}: {(old is null ? "ausente" : old.DefinitionId)} → {(next is null ? "ausente" : next.DefinitionId)}; expiração {Time(old?.ExpiresAt)} → {Time(next?.ExpiresAt)}; liberação {Time(old?.ReleasedAt)} → {Time(next?.ReleasedAt)}.");
+            }
             var oldSchedules = (current.Timeline?.Effects ?? []).Where(e => e.ManifestationInstanceId is not null).ToArray();
             var nextSchedules = (result.Timeline?.Effects ?? []).Where(e => e.ManifestationInstanceId is not null).ToArray();
             foreach (var id in oldSchedules.Select(e => e.Id).Union(nextSchedules.Select(e => e.Id)))

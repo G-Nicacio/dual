@@ -223,4 +223,96 @@ public sealed class VoxOriginalExecutionTests
         Assert.Equal(100m, state.Assets!.Items!.Single(i => i.Id == "other").Integrity);
         Reject(state, Consequence(), "manifestation_effect_order");
     }
+
+    [Theory]
+    [InlineData(ActivationKind.Passive)]
+    [InlineData(ActivationKind.Automatic)]
+    public void NonActiveOriginalIsCatalogOnlyAndNeverSpendsMainOrEnergy(ActivationKind kind)
+    {
+        var state = Fixture(Definition() with { Activation = new(kind, ActionCost: "main") }, combat: true);
+        Assert.True(CombatEngineTests.Encounter(state).Turn!.MainAvailable);
+        Assert.Equal(1000m, CombatEngineTests.Character(state, A).CurrentEnergy);
+        Assert.Empty(AssetProjection.Project(state, Guid.NewGuid(), true).ExecutableOriginalDefinitions!);
+        Assert.Null(AssetProjection.Project(state, Guid.NewGuid(), false).ExecutableOriginalDefinitions);
+        Reject(state, Cast(state), "vox_original_requires_adapter");
+        Reject(state, Cast(state) with { Action = AssetAction.RecordManifestation }, "vox_executor_pending");
+        Assert.True(CombatEngineTests.Encounter(state).Turn!.MainAvailable);
+        Assert.Equal(1000m, CombatEngineTests.Character(state, A).CurrentEnergy);
+        Assert.Empty(state.Assets!.Instances ?? []);
+        Assert.Equal(new DefinitionPin(Id, "v1"), Assert.Single(AssetProjection.Project(Fixture(Definition()), Guid.NewGuid(), true).ExecutableOriginalDefinitions!));
+    }
+
+    private static StructuredEffect Seal(decimal? duration = null) => new(0, EffectOperation.SealCapability, "always", "Fixture",
+        CapabilitySeal: new(B, "write", duration));
+
+    private static CampaignState SealFixture(StructuredEffect effect)
+    {
+        var state = Fixture(Definition() with { Effects = [effect] });
+        state = Apply(state, new(AssetAction.EndScope, Id: "scope", Reason: "Fixture"));
+        var capability = new ManifestationDefinition("write", "v1", "Write", "Fixture", "Fixture", ManifestationCategory.Special,
+            new(EntityKind.Character), new([], Eligible: true), new(ActivationKind.Active), new(), new(Unit: "manual"), [], "Fixture", true);
+        state = Apply(state, new(AssetAction.ImportCatalog, Reason: "Fixture", Catalog: new(Manifestations: [capability, capability with { Id = "erase", Name = "Erase" }])));
+        return Apply(state, new(AssetAction.StartScope, Id: "seal-scope", Reason: "Fixture"));
+    }
+
+    private static AssetChange OtherCast(CampaignState state, string definition, string id, Guid? character = null) => new(AssetAction.RecordManifestation,
+        Id: id, Reason: "Fixture", CharacterId: character ?? B, DefinitionId: definition,
+        ScopeId: state.Assets!.Scopes!.Single(s => s.End is null).Id);
+
+    [Fact]
+    public void SealBlocksOnlyPinnedCapabilityAndCharacterUntilExplicitRelease()
+    {
+        var state = SealFixture(Seal());
+        Reject(state, Cast(state) with { Targets = [] }, "invalid_manifestation_target");
+        state = Apply(state, Cast(state));
+        Reject(state, Consequence() with { CharacterId = A }, "invalid_manifestation_target");
+        state = Apply(state, Consequence());
+        var seal = Assert.Single(state.Assets!.CapabilitySeals!);
+        Assert.True(CapabilitySealRules.Blocked(state, B, "write"));
+        Assert.False(CapabilitySealRules.Blocked(state, B, "erase"));
+        Reject(state, OtherCast(state, "write", "blocked"), "capability_sealed");
+        state = Apply(state, OtherCast(state, "erase", "erase-ok"));
+        state = Apply(state, OtherCast(state, "write", "other-character", A));
+        Reject(state, Consequence(), "manifestation_effect_order");
+        Reject(state, Cast(state, "duplicate"), "capability_already_sealed");
+        Assert.Null(AssetProjection.Project(state, Guid.NewGuid(), false).Private);
+        Assert.Equal(seal, Assert.Single(AssetProjection.Project(state, Guid.NewGuid(), true).Private!.CapabilitySeals!));
+        state = Apply(state, new(AssetAction.ReleaseCapabilitySeal, Id: seal.Id, Reason: "Fixture"));
+        Assert.False(CapabilitySealRules.Blocked(state, B, "write"));
+        Reject(state, new(AssetAction.ReleaseCapabilitySeal, Id: seal.Id, Reason: "Fixture"), "capability_seal_unavailable");
+        state = Apply(state, OtherCast(state, "write", "released"));
+        Assert.Contains(state.Assets!.Instances!, i => i.Id == "released");
+    }
+
+    [Fact]
+    public void SealExpiresInCampaignTimeAndSurvivesDefinitionRevision()
+    {
+        var state = SealFixture(Seal(10));
+        state = Apply(state, OtherCast(state, "write", "before-seal"));
+        state = Apply(state, Cast(state));
+        state = Apply(state, Consequence());
+        Assert.Equal(InstanceStatus.Ended, state.Assets!.Instances!.Single(i => i.Id == "before-seal").Status);
+        state = Apply(state, new(AssetAction.EndScope, Id: "seal-scope", Reason: "Fixture"));
+        var revision = state.Assets!.Catalog!.Manifestations!.Single(d => d.Id == "write") with { Version = "v2" };
+        state = Apply(state, new(AssetAction.ImportCatalog, Reason: "Fixture", Catalog: new(Manifestations: [revision])));
+        state = Apply(state, new(AssetAction.StartScope, Id: "next-scope", Reason: "Fixture"));
+        Reject(state, OtherCast(state, "write", "blocked-v2"), "capability_sealed");
+        var advanced = ResourceEngine.Apply(state, Guid.NewGuid(), null, new(ResourceAction.AdvanceTime, Seconds: 10, Reason: "Fixture"));
+        Assert.True(advanced.IsSuccess, advanced.Error);
+        state = advanced.Value!;
+        Assert.False(CapabilitySealRules.Blocked(state, B, "write"));
+        state = Apply(state, OtherCast(state, "write", "v2-ok"));
+        Assert.Equal("v2", state.Assets!.Instances!.Single(i => i.Id == "v2-ok").DefinitionVersion);
+        Assert.Equal(InstanceStatus.Ended, state.Assets!.Instances!.Single(i => i.Id == "before-seal").Status);
+    }
+
+    [Fact]
+    public void SealRejectsMalformedDefinitionAndMissingReference()
+    {
+        Assert.False(AssetCatalogRules.ValidManifestation(Definition() with { Effects = [Seal(0)] }));
+        Assert.False(AssetCatalogRules.ValidManifestation(Definition() with { Effects = [Seal() with { Amount = 1 }] }));
+        var state = SealFixture(Seal() with { CapabilitySeal = new(B, "unknown") });
+        Reject(state, Cast(state), "capability_seal_reference_unavailable");
+    }
+
 }

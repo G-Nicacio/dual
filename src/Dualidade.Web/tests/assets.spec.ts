@@ -248,3 +248,25 @@ test('L01: arbitragem composta e agenda real preservam prévia, replay e sigilo 
     await assertPrivate();
   } finally { await f.close(); }
 });
+
+test('Vox 0 passivo e automático são cadastro, sem opção de conjuração', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    const original = (id: string, kind: number) => ({ id, version: 'v1', name: id, publicDescription: 'Fixture', mechanics: 'Fixture',
+      source: 'Fixture', category: 1, origin: { entityKind: 0 }, access: { requirements: [], masteryId: `${id}-mastery`, eligible: true },
+      activation: { kind, actionCost: 'main' }, targeting: { resolution: 0 }, duration: { unit: 'manual' }, effects: [],
+      energyPolicyIds: ['fixture-cost'], verified: true, manualOnly: true, visibility: 0, voxOriginalCreatorId: f.character });
+    await f.command(19, { assetChange: { action: 0, catalog: { manifestations: [original('fixture-passive', 1), original('fixture-automatic', 2)] }, reason: 'Fixture' } });
+    await f.command(19, { assetChange: { action: 18, id: 'fixture-scope', reason: 'Fixture' } });
+    expect((await f.view()).assets!.executableOriginalDefinitions).toEqual([]);
+    const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}`);
+    await page.getByRole('button', { name: 'Inventário e catálogos', exact: true }).click();
+    await page.getByRole('button', { name: 'Manifestações', exact: true }).click();
+    await expect(page.getByText('Vox 0 passivo/automático: somente cadastro', { exact: false })).toBeVisible();
+    await expect(page.getByText('Conjurar Vox 0 — arbitragem reservada', { exact: true })).toHaveCount(0);
+    await expect(page.locator('select[name="definition"] option')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Catálogos', exact: true }).click();
+    await page.getByText('fixture-passive · v1', { exact: true }).click();
+    await expect(page.getByText('Somente cadastro: adaptador de execução indisponível.', { exact: false }).filter({ visible: true })).toBeVisible();
+  } finally { await f.close(); }
+});

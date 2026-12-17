@@ -49,6 +49,10 @@ public static class ManifestationEffects
             if (change.ExpiresAt is not null || change.Value is not null || change.Amount != 0)
                 return Result<CampaignState>.Fail("invalid_vox_original_effect_command");
         }
+        if (effect.Operation == EffectOperation.SealCapability)
+            return instance.VoxOriginalMasteryRank is not null
+                ? CapabilitySealRules.Apply(state, instance, effect, change)
+                : Result<CampaignState>.Fail("capability_seal_requires_adapter");
         if (effect.Operation is EffectOperation.Damage or EffectOperation.Heal or EffectOperation.Energy or EffectOperation.Anatomy)
         {
             var target = change.CharacterId ?? instance.CasterId;

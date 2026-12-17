@@ -6,7 +6,7 @@ namespace Dualidade.Rules;
 // manual e política de Energy explícita. Nunca deduz uma regra do texto conceitual.
 public static class VoxOriginalExecutionRules
 {
-    internal static bool Supported(ManifestationDefinition d) => d.Category == ManifestationCategory.VoxZero
+    public static bool Supported(ManifestationDefinition d) => d.Category == ManifestationCategory.VoxZero
         && d.VoxOriginalCreatorId is not null && d.VoxGrade is null && d.Verified && d.ManualOnly
         && d.Visibility == AssetVisibility.MasterOnly && d.Access.Eligible && !d.Access.RequiresRelease
         && d.Access.Requirements.Length == 0 && d.Origin == new ManifestationOrigin(EntityKind.Character)
@@ -16,7 +16,7 @@ public static class VoxOriginalExecutionRules
         && (d.MaintenancePolicyIds ?? []).Length == 0 && d.MaximumUses is null && d.CooldownSeconds is null
         && d.Effects.All(e => (e.OnResult is "always" or "manual")
             && (e.Operation is EffectOperation.Manual or EffectOperation.Damage or EffectOperation.Heal
-                or EffectOperation.Energy or EffectOperation.Anatomy or EffectOperation.Property or EffectOperation.Integrity))
+                or EffectOperation.Energy or EffectOperation.Anatomy or EffectOperation.Property or EffectOperation.Integrity or EffectOperation.SealCapability))
         && (d.EnergyPolicyIds ?? []).Length == 1;
 
     internal static Result<CampaignState> Prepare(CampaignState state, Guid commandId, AssetChange change, ManifestationDefinition d)

@@ -6,7 +6,7 @@ namespace Dualidade.Rules;
 // de resolução. Neste recorte somente personagens e seus itens podem ser afetados.
 internal static class VoxOriginalEffectRules
 {
-    internal static bool FixedReference(StructuredEffect effect) => effect.Operation is EffectOperation.Property or EffectOperation.Integrity;
+    internal static bool FixedReference(StructuredEffect effect) => effect.Operation is EffectOperation.Property or EffectOperation.Integrity or EffectOperation.SealCapability;
 
     internal static bool ValidPropertyEffect(StructuredEffect effect) => effect.PropertyAction switch
     {
@@ -17,6 +17,8 @@ internal static class VoxOriginalEffectRules
 
     internal static Result<Guid> ValidateReference(CampaignState state, Guid casterId, Guid[] targets, StructuredEffect effect)
     {
+        if (effect.Operation == EffectOperation.SealCapability)
+            return CapabilitySealRules.ValidateReference(state, casterId, targets, effect);
         var assets = state.Assets;
         Guid? owner = null;
         if (effect.Operation == EffectOperation.Property)

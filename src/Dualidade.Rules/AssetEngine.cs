@@ -66,7 +66,8 @@ public static class AssetEngine
         {
             if (i.Status != InstanceStatus.Active) return i;
             var definition = a.Catalog!.Manifestations!.Single(d => d.Id == i.DefinitionId && d.Version == i.DefinitionVersion);
-            var lost = definition.Origin.TechniqueId is { } t && !TechniqueAccess(a, t, i.CasterId)
+            var lost = CapabilitySealRules.Blocked(state, i.CasterId, i.DefinitionId)
+                || definition.Origin.TechniqueId is { } t && !TechniqueAccess(a, t, i.CasterId)
                 || definition.Origin.RelicId is { } sourceRelic && !(a.Relics ?? []).Any(r => r.Id == sourceRelic && r.Integrity > 0)
                 || i.BondId is { } b && !(a.Bonds ?? []).Any(bond => bond.Id == b && bond.End is null
                     && (!(definition.Access.RequiresRelease || definition.Category == ManifestationCategory.Release) || bond.Release));
@@ -291,6 +292,8 @@ public static class AssetEngine
                     if (change.DefinitionVersion is not null && change.DefinitionVersion != pin?.Version) return Result<CampaignState>.Fail("manifestation_revision_pinned");
                     if (definition is null || !definition.Verified || !definition.Access.Eligible || !definition.ManualOnly || (a.Instances ?? []).Any(i => i.Id == id)
                         || !state.Characters.Any(c => c.Id == change.CharacterId && c.Sheet is not null)) return Result<CampaignState>.Fail("manifestation_unavailable");
+                    if (CapabilitySealRules.Blocked(state, change.CharacterId!.Value, definition.Id))
+                        return Result<CampaignState>.Fail("capability_sealed");
                     // O catálogo tipado de Vox ainda não possui adaptador de execução/autoridade.
                     // O caminho manual genérico não pode contornar conhecimento, recitação ou autoria.
                     var reactiveVox = change.Action == AssetAction.CastReactiveVox;
@@ -362,6 +365,10 @@ public static class AssetEngine
                             a = a with { Bonds = Upsert(a.Bonds, manifestationBond with { LearnedManifestations = [.. learned, new(definition.Id, definition.Version, definition.Origin.TechniqueId, id)] }, b => b.Id) };
                     }
                     break;
+                case AssetAction.ReleaseCapabilitySeal:
+                    var released = CapabilitySealRules.Release(state, change);
+                    if (!released.IsSuccess) return released;
+                    state = released.Value!; a = state.Assets!; break;
                 case AssetAction.EndManifestation:
                     if (!(a.Instances ?? []).Any(i => i.Id == id && i.Status == InstanceStatus.Active)) return Result<CampaignState>.Fail("manifestation_unavailable");
                     a = a with { Instances = a.Instances!.Select(i => i.Id == id ? i with { End = now, Status = InstanceStatus.Ended } : i).ToArray() }; break;

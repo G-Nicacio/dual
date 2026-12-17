@@ -30,6 +30,7 @@ public static class VoxInstantRules
                 VoxUseMasterBonus: change.VoxUseMasterBonus)
             || (change.Targets ?? []).Distinct().Count() != (change.Targets ?? []).Length)
             return Result<CampaignState>.Fail("invalid_vox_cast_command");
+        if (CapabilitySealRules.Blocked(state, casterId, definition.Id)) return Result<CampaignState>.Fail("capability_sealed");
         if (!Supported(definition)) return Result<CampaignState>.Fail("vox_cast_requires_adapter");
         var sheet = state.Characters.Single(c => c.Id == casterId).Sheet!;
         if (VoxRecitationRules.Pending(state, casterId) is { } pending

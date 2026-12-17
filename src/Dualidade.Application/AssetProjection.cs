@@ -56,6 +56,7 @@ public static class AssetProjection
                 gm ? i.Integrity : null)).ToArray(), techniques, relics,
             properties.Select(p => new PropertyView(p.Property.Id, p.Property.EntityId, p.Property.EntityKind, p.Definition.Name, p.Definition.Unit,
                 PropertyRules.Read(state, p.Property), PropertyRules.Read(state, p.Property) is null, p.Property.ManualConsequence)).ToArray(),
-            instances.Select(i => new ManifestationView(i.Id, i.DefinitionId, i.DefinitionVersion, i.CasterId, i.Status, i.Start, i.End)).ToArray(), loads, gm ? a : null);
+            instances.Select(i => new ManifestationView(i.Id, i.DefinitionId, i.DefinitionVersion, i.CasterId, i.Status, i.Start, i.End)).ToArray(), loads, gm ? a : null,
+            gm ? definitions.Where(VoxOriginalExecutionRules.Supported).Select(d => new DefinitionPin(d.Id, d.Version)).ToArray() : null);
     }
 }
