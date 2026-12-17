@@ -1,8 +1,12 @@
 # Progresso
 
-## L02.22 — Registro visual do uso inicial de Ascensão (aguardando teste)
+## L02.23 — Evolução reservada de Conflito para Coexistência (aguardando teste)
 
-Interface reservada para `RecordAscensionUsage`: entrada explícita de rodadas gastas, sem zero implícito, prévia e saldo conhecido. Sem redefinir orçamento após confirmação, inicializar forma ou autorizar ativação. Um cenário Chromium preparado. [Contrato](l02-orcamento-ascensao.md). L03 bloqueado.
+ADR 0014: comando `AdvanceHybridStage` no servidor, primeiro recorte Conflito → Coexistência, com prévia, confirmação pelo mestre e motivo. Preserva uso conhecido ou desconhecido, recursos, identidade original exceto estágio e marca debitada. Fronteira segura, fora do combate do personagem; forma ativa ou débito pendente bloqueiam a operação. Não habilita capacidades, não cria regra de salto/regressão, não implementa Aceitação ou Assimilação. Três fatos puros e um PostgreSQL preparados. Interface ainda pendente. [Contrato](l02-orcamento-ascensao.md). L03 bloqueado.
+
+## L02.22 — Registro visual do uso inicial de Ascensão (468 integrados aprovados, resultado reportado)
+
+Interface reservada para `RecordAscensionUsage`: entrada explícita de rodadas gastas, sem zero implícito, prévia e saldo conhecido. Sem redefinir orçamento após confirmação, inicializar forma ou autorizar ativação. Um cenário Chromium aprovado. Dot informou exit 0, 416 .NET/PostgreSQL, 42 Chromium e 10 Node, zero falhas/pulos, build, formatação e diff verdes, HEAD anterior `67ea46d`, 17 referências preservadas. [Contrato](l02-orcamento-ascensao.md). L03 bloqueado.
 
 ## L02.21 — Registro inicial de identidade racial na ficha (467 integrados aprovados, resultado reportado)
 

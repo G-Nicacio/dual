@@ -141,6 +141,16 @@ public static class SheetRules
         if (change.HistoricalClass is { } requestedClass && (!Enum.IsDefined(requestedClass) || change.Action != SheetAction.Configure)) return Result<SheetState>.Fail("invalid_historical_class");
         if (change.AvatarMoment is not null || change.Action == SheetAction.AcquireAvatar)
             return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
+        if (change.TargetHybridStage is not null && change.Action != SheetAction.AdvanceHybridStage)
+            return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
+        if (change.Action == SheetAction.AdvanceHybridStage)
+        {
+            if (!gm) return Result<SheetState>.Fail("forbidden");
+            if (change.TargetHybridStage is null || string.IsNullOrWhiteSpace(change.Reason)
+                || change != new SheetChange(SheetAction.AdvanceHybridStage, Reason: change.Reason, TargetHybridStage: change.TargetHybridStage))
+                return Result<SheetState>.Fail("invalid_hybrid_stage_change");
+            return RacialIdentityRules.PrepareStageAdvance(original, change.TargetHybridStage.Value, definitions);
+        }
         if (change.AscensionUsage is not null && change.Action != SheetAction.RecordAscensionUsage)
             return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
         if (change.Action == SheetAction.RecordAscensionUsage)

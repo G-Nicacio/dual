@@ -179,6 +179,14 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         if (change.LevelExperience != 0) return Result<SheetState>.Fail(gm ? "general_experience_retired" : "forbidden");
         if (change.AvatarMoment is not null && change.Action != SheetAction.AcquireAvatar)
             return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
+        if (change.TargetHybridStage is not null && change.Action != SheetAction.AdvanceHybridStage)
+            return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
+        if (change.Action == SheetAction.AdvanceHybridStage)
+        {
+            if (!gm) return Result<SheetState>.Fail("forbidden");
+            if (InCombat(state, character.Id) || !TableRules.SafeBoundary(state))
+                return Result<SheetState>.Fail("hybrid_stage_transition_unavailable");
+        }
         if (change.Action == SheetAction.AcquireAvatar)
         {
             if (!gm) return Result<SheetState>.Fail("forbidden");

@@ -16,4 +16,20 @@ public static class RacialIdentityRules
             return Result<bool>.Fail("invalid_racial_identity");
         return Result<bool>.Success(true);
     }
+
+    // ADR 0014: primeiro recorte da evolução, sem seleção de capacidades nem Assimilação.
+    // Não resolve agendas ativas ou débito pendente; a aplicação exige fronteira segura.
+    public static Result<SheetState> PrepareStageAdvance(SheetState sheet, HybridStage target, MasteryDefinition[]? definitions = null)
+    {
+        var before = SheetRules.Validate(sheet, definitions);
+        if (!before.IsSuccess) return Result<SheetState>.Fail(before.Error!);
+        if (sheet.RacialIdentity is not { Origin: RacialOrigin.Hybrid, Stage: HybridStage.Conflict } identity
+            || target != HybridStage.Coexistence)
+            return Result<SheetState>.Fail("hybrid_stage_transition_unavailable");
+        if (sheet.ConventionalAscensionActive == true || sheet.AscensionRound is { Debited: false })
+            return Result<SheetState>.Fail("hybrid_stage_transition_pending_ascension");
+        var candidate = sheet with { RacialIdentity = identity with { Stage = target } };
+        var valid = SheetRules.Validate(candidate, definitions);
+        return valid.IsSuccess ? Result<SheetState>.Success(candidate) : Result<SheetState>.Fail(valid.Error!);
+    }
 }
