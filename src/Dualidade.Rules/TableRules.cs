@@ -6,9 +6,12 @@ namespace Dualidade.Rules;
 public static class TableRules
 {
     public const string Version = "table-1";
-    public static bool SafeBoundary(CampaignState s) => s.Arena?.Instance?.Trajectory is null && s.Timeline?.Decision is null && s.Timeline?.ActiveRestId is null
+    public static bool SafeBoundary(CampaignState s) => SafeBoundary(s, null);
+
+    // Ao resolver uma manifestação, sua própria etapa pendente não é um conflito.
+    internal static bool SafeBoundary(CampaignState s, string? resolvingManifestationId) => s.Arena?.Instance?.Trajectory is null && s.Timeline?.Decision is null && s.Timeline?.ActiveRestId is null
         && !(s.Encounters ?? []).Any(e => e.Pending is not null || e.RoundDue || (e.Recoveries?.Length ?? 0) > 0)
-        && !(s.Assets?.Instances ?? []).Any(i => i.Status == InstanceStatus.Active && i.Effects.Any(effect => ManifestationEffects.Matches(effect, i.ResolutionOutcome) && !(i.AppliedEffectOrders ?? []).Contains(effect.Order)));
+        && !(s.Assets?.Instances ?? []).Any(i => i.Id != resolvingManifestationId && i.Status == InstanceStatus.Active && i.Effects.Any(effect => ManifestationEffects.Matches(effect, i.ResolutionOutcome) && !(i.AppliedEffectOrders ?? []).Contains(effect.Order)));
     public static bool CombatArbitration(CombatAction action) => action is CombatAction.AddCondition or CombatAction.RemoveCondition or CombatAction.ExtraTurn or CombatAction.CancelPending or CombatAction.ResolveRecovery or CombatAction.End;
     public static Result<CampaignState> Apply(CampaignState state, Guid command, TableChange change)
     {

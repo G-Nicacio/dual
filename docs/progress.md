@@ -1,5 +1,13 @@
 # Progresso
 
+## L03-D3a — Hotfix da janela de integridade (preparado)
+
+DEV compilou, mas 4 de 264 casos focados falharam: `SafeBoundary` rejeitava a própria consequência pendente que o executor tentava resolver. Exceção limitada ao ID da instância em resolução, preservando a fronteira global e os bloqueios por outras instâncias, pausa, trajetória, decisão, descanso, resolução de combate e escopo encerrado. Regressão adicional verifica a fronteira antes/depois, pausa, conflito e escopo. Reexecução no DEV necessária. Sem alterações de fórmula, custo, regras de item, push ou deploy.
+
+## L03-D3a — Integridade convencional de equipamento (preparado)
+
+Diretor confirmou D2 sem contagem detalhada. Operação de dados tipados sobre uma cópia física selecionada na ativação e fixada na instância, desgaste/reparo explícito, um alvo proprietário declarado; validação antes da cobrança e novamente na consequência. INT e maestria fixadas na conclusão, mesma amplificação convencional; recibo reservado de faces, magnitude e integridade antes/depois; usa motor existente de equipamento, sem débito duplo ou restauração de destruído. Sem pilhas, overlays, Relíquias, ataque contra item ou RNG. Cinco casos .NET preparados, execução no DEV. Outros efeitos convencionais e reconciliação permanecem pendentes. Vite após auditoria de Vox. Sem push/deploy.
+
 ## L03-D2 — Dano convencional de alvo único (preparado)
 
 Diretor confirmou D1 sem contagem detalhada. Primeiro executor ofensivo de Vox: pool homogêneo e tipo físico/radiante/outro explicitamente aprovado no catálogo, combate, um alvo diferente do autor, sem geometria especial. Fixação de INT, dados extras, amplificação, MOD+rank(+3 quando amplificado), nível e janela no cast. Resolução pelo mestre na mesma janela, d20 físico e faces do dano (inclusive em falha); CA passiva, 1/20 natural e crítico convencional, ou CD 11+MOD+rank(+3), resistência por atributo do alvo com empate a favor da resistência e dano integral ou zero. Usa mitigação/tipos e ledger de impacto existentes, com recibo reservado; sem cobrança duplicada, sem Eco. Não suporta reações defensivas, anatomia/desgaste, área, dano solar/maldição/primordial, efeitos parciais ou RNG automático. Alcance/visibilidade especiais não habilitados: definição deste recorte não deve declarar esses campos, geometria arbitrada pelo mestre. Onze casos de teste preparados, não compilados aqui. Vite após fechamento L03; sem push/deploy.

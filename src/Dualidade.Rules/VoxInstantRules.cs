@@ -9,7 +9,7 @@ namespace Dualidade.Rules;
 public static class VoxInstantRules
 {
     internal static bool Supported(ManifestationDefinition d) => SupportedManual(d) && d.Activation.ActionCost == "main"
-        && (d.Targeting.Resolution == ResolutionKind.Manual && (d.Effects.All(e => e.Operation == EffectOperation.Manual) || VoxHealingRules.Supported(d))
+        && (d.Targeting.Resolution == ResolutionKind.Manual && (d.Effects.All(e => e.Operation == EffectOperation.Manual) || VoxHealingRules.Supported(d) || VoxIntegrityRules.Supported(d))
             || VoxDamageRules.Supported(d));
 
     internal static bool SupportedReaction(ManifestationDefinition d) => SupportedManual(d)
@@ -39,6 +39,13 @@ public static class VoxInstantRules
         {
             var eligible = VoxDamageRules.ValidateTarget(state, casterId, change.Targets ?? [], definition);
             if (!eligible.IsSuccess) return Result<CampaignState>.Fail(eligible.Error!);
+        }
+        if (VoxIntegrityRules.Supported(definition))
+        {
+            var item = VoxIntegrityRules.ValidateTarget(state, change.Targets ?? [], change.Parameters);
+            if (!item.IsSuccess) return Result<CampaignState>.Fail(item.Error!);
+            if (!CombatMath.Available(sheet, AttributeKind.Intelligence) || CombatMath.Attribute(sheet, AttributeKind.Intelligence) <= 0)
+                return Result<CampaignState>.Fail("vox_integrity_intelligence_unavailable");
         }
         if (VoxHealingRules.Supported(definition) && !VoxHealingRules.ValidTarget(state, change.Targets ?? []))
             return Result<CampaignState>.Fail("vox_healing_single_target_required");

@@ -252,6 +252,103 @@ public sealed class VoxInstantTests
         Assert.False(AssetCatalogRules.ValidManifestation(d with { Category = ManifestationCategory.Relic, VoxGrade = null }));
     }
 
+    private static ManifestationDefinition IntegrityDefinition(bool repair = false) => Definition() with
+    {
+        Effects = [new(0, EffectOperation.Integrity, "always", "Fixture integridade", VoxDice: new(2, 10), VoxIntegrityRepair: repair)]
+    };
+
+    private static CampaignState IntegrityItems(CampaignState state)
+    {
+        var model = new ItemModel("fixture-item", "v1", "Fixture", ItemKind.Tool, "Fixture", true, WeightKg: 1);
+        state = Apply(state, new(AssetAction.ImportCatalog, Reason: "Fixture", Catalog: new(Items: [model])));
+        foreach (var id in new[] { "copy-b", "other" })
+            state = Apply(state, new(AssetAction.CreateItem, Id: id, Reason: "Fixture", CharacterId: B, ModelId: model.Id, ModelVersion: model.Version));
+        return state;
+    }
+
+    private static AssetChange IntegrityRoll(string id = "cast") => new(AssetAction.ApplyManifestationEffect,
+        Id: id, Reason: "Fixture", EffectOrder: 0, ManualAcknowledgement: true, VoxRolls: [10, 10]);
+
+    [Theory]
+    [InlineData(false, 98)]
+    [InlineData(true, 100)]
+    public void DiceIntegrityUsesPinnedCopyAndCapsRepair(bool repair, int expected)
+    {
+        var d = IntegrityDefinition(repair);
+        var state = IntegrityItems(Fixture(d));
+        if (repair) state = Apply(state, new(AssetAction.WearItem, Id: "copy-b", Amount: 1, Reason: "Fixture"));
+        state = Apply(state, Cast(state, d) with { Parameters = "copy-b" });
+        state = Apply(state, IntegrityRoll());
+        var receipt = Assert.Single(state.Assets!.Instances!).VoxIntegrityResult!;
+        Assert.Equal("copy-b", receipt.ItemId);
+        Assert.Equal(2m, receipt.Magnitude);
+        Assert.Equal((decimal)expected, receipt.After);
+        Assert.Equal(100m, state.Assets!.Items!.Single(i => i.Id == "other").Integrity);
+        Assert.Equal(900m, CombatEngineTests.Character(state, A).CurrentEnergy);
+        Reject(state, IntegrityRoll(), "manifestation_effect_order");
+    }
+
+    [Fact]
+    public void DiceIntegrityRecitedKnownAmplifiesAndDestroysWithoutRepairBypass()
+    {
+        var d = IntegrityDefinition();
+        var state = IntegrityItems(Fixture(d, combat: true));
+        state = Apply(state, new(AssetAction.WearItem, Id: "copy-b", Amount: 98, Reason: "Fixture"));
+        state = Apply(state, Begin(state, d) with { Parameters = "copy-b" });
+        state = Apply(state, Resolve(5));
+        state = Apply(state, IntegrityRoll("recitation"));
+        var receipt = Assert.Single(state.Assets!.Instances!).VoxIntegrityResult!;
+        Assert.Equal(3m, receipt.Magnitude);
+        Assert.Equal(0m, receipt.After);
+        Assert.True(InventoryRules.IsDestroyed(state.Assets!.Items!.Single(i => i.Id == "copy-b")));
+        Reject(state, new(AssetAction.RepairItem, Id: "copy-b", Amount: 1, Reason: "Fixture"), "destroyed_item_no_repair");
+    }
+
+    [Fact]
+    public void DiceIntegrityRejectsWrongOwnerForgedRollAndTransferredCopy()
+    {
+        var d = IntegrityDefinition();
+        var state = IntegrityItems(Fixture(d));
+        Reject(state, Cast(state, d) with { Parameters = "missing" }, "vox_integrity_item_unavailable");
+        Reject(state, Cast(state, d) with { Parameters = "copy-b", Targets = [A] }, "vox_integrity_item_unavailable");
+        state = Apply(state, Cast(state, d) with { Parameters = "copy-b" });
+        Reject(state, IntegrityRoll() with { VoxRolls = [11, 10] }, "invalid_vox_integrity_resolution");
+        Reject(state, IntegrityRoll() with { Parameters = "other" }, "invalid_vox_integrity_resolution");
+        state = Apply(state, new(AssetAction.MoveItem, Id: "copy-b", CharacterId: A, Position: "mochila", Reason: "Fixture"));
+        Reject(state, IntegrityRoll(), "vox_integrity_item_unavailable");
+        var destroyed = Apply(state, new(AssetAction.WearItem, Id: "other", Amount: 100, Reason: "Fixture"));
+        Reject(destroyed, Cast(destroyed, d, "second") with { Parameters = "other" }, "vox_integrity_item_unavailable");
+    }
+
+    [Fact]
+    public void DiceIntegrityResolvesOwnPendingStepButPreservesOtherBoundaryGuards()
+    {
+        var d = IntegrityDefinition();
+        var state = IntegrityItems(Fixture(d));
+        state = Apply(state, Cast(state, d) with { Parameters = "copy-b" });
+        Assert.False(TableRules.SafeBoundary(state));
+        Reject(state with { Table = new(Paused: true) }, IntegrityRoll(), "vox_integrity_window_closed");
+        var assets = state.Assets!;
+        var pending = Assert.Single(assets.Instances!);
+        var conflicting = state with { Assets = assets with { Instances = [pending, pending with { Id = "other-cast" }] } };
+        Reject(conflicting, IntegrityRoll(), "vox_integrity_window_closed");
+        var closed = state with { Assets = assets with { Scopes = assets.Scopes!.Select(s => s with { End = 0 }).ToArray() } };
+        Reject(closed, IntegrityRoll(), "vox_integrity_window_closed");
+        var resolved = Apply(state, IntegrityRoll());
+        Assert.True(TableRules.SafeBoundary(resolved));
+        Assert.Equal(98m, Assert.Single(resolved.Assets!.Instances!).VoxIntegrityResult!.After);
+    }
+
+    [Fact]
+    public void DiceIntegrityCatalogRejectsAmbiguousDirectionAndFixedOrForeignReferences()
+    {
+        var d = IntegrityDefinition();
+        Assert.True(AssetCatalogRules.ValidManifestation(d));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with { Effects = [d.Effects[0] with { VoxIntegrityRepair = null }] }));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with { Effects = [d.Effects[0] with { ReferenceId = "copy-b" }] }));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with { Category = ManifestationCategory.Relic, VoxGrade = null }));
+    }
+
     private static ManifestationDefinition HealingDefinition(int grade = 1) => Definition(grade) with
     {
         Effects = [new(0, EffectOperation.Heal, "always", "Fixture cura", VoxDice: new(2, 10))]

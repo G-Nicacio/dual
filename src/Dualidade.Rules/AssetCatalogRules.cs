@@ -52,11 +52,12 @@ public static class AssetCatalogRules
             && (d.VoxOriginalCreatorId is null || e.Operation != EffectOperation.Property || !d.Verified
                 || VoxOriginalEffectRules.ValidPropertyEffect(e))
             && (e.VoxDamageType is null || e.VoxDice is not null && VoxDamageRules.ValidDiceEffect(e))
+            && (e.VoxIntegrityRepair is null || VoxIntegrityRules.ValidDiceEffect(e))
             && (e.VoxDice is null || d.Category == ManifestationCategory.Vox && d.VoxGrade is not null
-                && (VoxHealingRules.ValidDiceEffect(e) || VoxDamageRules.ValidDiceEffect(e)))
+                && (VoxHealingRules.ValidDiceEffect(e) || VoxDamageRules.ValidDiceEffect(e) || VoxIntegrityRules.ValidDiceEffect(e)))
             && (!d.Verified || (e.Operation is not (EffectOperation.Damage or EffectOperation.Heal) || e.Amount > 0 || e.VoxDice is not null)
                 && (e.Operation != EffectOperation.Energy || e.Amount is not null)
-                && (e.Operation != EffectOperation.Integrity || e.Amount is not null and not 0 && Text(e.ReferenceId, 100))
+                && (e.Operation != EffectOperation.Integrity || e.Amount is not null and not 0 && Text(e.ReferenceId, 100) || VoxIntegrityRules.ValidDiceEffect(e))
                 && (e.Operation != EffectOperation.Property || e.PropertyAction is not null && (Text(e.ReferenceId, 100) || e.TargetProperty is not null))))
         && d.Effects.Select(e => e.Order).Distinct().Count() == d.Effects.Length && d.MaximumUses is not < 0 && d.CooldownSeconds is not < 0
         && (d.EnergyPolicyIds ?? []).All(id => Text(id, 100)) && (d.MaintenancePolicyIds ?? []).All(id => Text(id, 100));

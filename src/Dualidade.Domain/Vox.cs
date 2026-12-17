@@ -38,3 +38,7 @@ public sealed record VoxDamageCast(decimal Intelligence, int ExtraDice, decimal 
     ResolutionKind Resolution, AttributeKind? SaveAttribute, string EncounterId, int Round, bool ExtraTurn, int Level, long TurnSequence);
 public sealed record VoxDamageReceipt(int Order, Guid TargetId, int Natural, decimal Total, decimal Difficulty, bool Hit, bool Critical,
     int[] Rolls, decimal Magnitude, DamageResolution? Damage, decimal HpLost);
+
+// Recibo de integridade de uma cópia física, não de Relíquia.
+public sealed record VoxIntegrityReceipt(int Order, string ItemId, Guid OwnerId, bool Repair, int[] Rolls,
+    decimal Magnitude, decimal Before, decimal After);
