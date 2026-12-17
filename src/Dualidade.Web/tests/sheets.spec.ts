@@ -72,6 +72,42 @@ test('reconciliação: classe histórica e desenvolvimento permanecem ao perder 
   } finally { await f.close(); }
 });
 
+test('identidade racial: registro inicial reservado pela ficha, prévia e reconexão', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    expect((await f.change({ action: 0 })).status()).toBe(200);
+    const before = JSON.stringify(await f.sheet(f.player.request));
+    const identity = { origin: 1, nature: 1, stage: 1, source: 'RACIAL_PRIVATE_SOURCE' };
+    expect((await f.change({ action: 14, reason: 'Forjado', racialIdentity: identity }, f.player.request)).status()).toBe(403);
+    const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}/character/${f.character}`);
+    const panel = page.getByRole('region', { name: 'Ficha mecânica', exact: true });
+    const section = panel.locator('details').filter({ has: page.getByText('Identidade racial (reservada)', { exact: true }) });
+    await section.getByText('Identidade racial (reservada)', { exact: true }).click();
+    await section.getByLabel('Origem racial').selectOption('1');
+    await section.getByLabel('Natureza energética').selectOption('1');
+    await section.getByLabel('Estágio de hibridização').selectOption('1');
+    await section.getByLabel('Fonte da identidade').fill(identity.source);
+    await section.getByLabel('Motivo do registro').fill('Registro sintético de teste');
+    await section.getByRole('button', { name: 'Prévia do registro racial' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText(identity.source);
+    await expect(dialog).toContainText('Conflito');
+    expect((await f.sheet()).sheet!.private!.racialIdentity).toBeUndefined();
+    await page.getByRole('button', { name: 'Confirmar ficha', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(async () => (await f.sheet()).sheet!.private!.racialIdentity).toEqual(identity);
+    expect(JSON.stringify(await f.sheet(f.player.request))).toBe(before);
+    expect((await f.change({ action: 14, reason: 'Duplicado', racialIdentity: identity })).status()).toBe(400);
+    await page.reload(); await section.getByText('Identidade racial (reservada)', { exact: true }).click();
+    await expect(section).toContainText(identity.source);
+    await expect(section.getByRole('button', { name: 'Prévia do registro racial' })).toHaveCount(0);
+    const player = await f.player.newPage(); await player.goto(`/#campaign/${f.id}/character/${f.character}`);
+    await expect(player.getByRole('region', { name: 'Ficha mecânica', exact: true })).toBeVisible();
+    await expect(player.getByText('Identidade racial (reservada)', { exact: true })).toHaveCount(0);
+    expect(await (await f.player.request.get(`${f.path}/export`)).text()).not.toMatch(/RACIAL_PRIVATE_SOURCE|racialIdentity/);
+  } finally { await f.close(); }
+});
+
 test('Avatar: concessão irreversível reservada, confirmação e reconexão', async ({ browser }) => {
   const f = await fixture(browser);
   try {

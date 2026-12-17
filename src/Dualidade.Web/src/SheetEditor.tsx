@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { api } from './api';
 import { Confirmation } from './components';
-import type { Character, Command, Mesa, Sheet } from './mesa';
+import type { Character, Command, Mesa, RacialIdentity, Sheet } from './mesa';
 import { ResourceEditor } from './ResourceEditor';
 
 const attributes = ['FOR', 'VEL', 'CON', 'PRE', 'INT', 'VON'];
@@ -11,6 +11,15 @@ const masteryNames = ['Lâminas curtas', 'Lâminas longas', 'Haste', 'Contundent
 const val = (d: FormData, k: string) => String(d.get(k) ?? '');
 const num = (d: FormData, k: string) => Number(val(d, k));
 const optional = (d: FormData, k: string) => val(d, k) === '' ? null : num(d, k);
+const racialOrigins = ['Humana', 'Híbrida', 'Demônio puro', 'Deusa pura', 'Profano'];
+const racialNatures = ['Humana', 'Demoníaca', 'Divina'];
+const hybridStages = ['Desconhecimento', 'Conflito', 'Coexistência', 'Aceitação', 'Assimilação'];
+function RacialIdentitySummary({ identity }: { identity: RacialIdentity }) {
+  return <dl><dt>Origem racial</dt><dd>{identity.origin == null ? 'Desconhecida' : racialOrigins[identity.origin]}</dd>
+    <dt>Natureza energética</dt><dd>{identity.nature == null ? 'Desconhecida' : racialNatures[identity.nature]}</dd>
+    <dt>Estágio de hibridização</dt><dd>{identity.stage == null ? 'Não registrado' : hybridStages[identity.stage]}</dd>
+    <dt>Fonte da identidade</dt><dd className="multiline">{identity.source}</dd></dl>;
+}
 export function SheetEditor({ mesa, character, busy, command }: { mesa: Mesa; character: Character; busy: boolean;
   command: (input: Command, revision?: number) => Promise<boolean> }) {
   const sheet = character.sheet; const gm = mesa.isGameMaster;
@@ -68,6 +77,17 @@ export function SheetEditor({ mesa, character, busy, command }: { mesa: Mesa; ch
           {(['innate', 'relic', 'other', 'echo'] as const).map((id, i) => <label className="checkbox" key={id}><input name={id} type="checkbox" defaultChecked={[sheet.private!.secrets.access?.innate, sheet.private!.secrets.access?.relic, sheet.private!.secrets.access?.otherSupernatural, sheet.private!.secrets.access?.firstEcho][i] ?? false} />{['Acesso efetivo à inata', 'Acesso efetivo à Relíquia', 'Outro acesso sobrenatural confirmado', 'Primeiro Eco confirmado'][i]}</label>)}
           {sheet.private.naturalAllocations.map(a => <div className="sheet-grid" key={a.kind}><label>Natural {attributes[a.kind]}<input name={`natural-${a.kind}`} type="number" min="1" step="any" defaultValue={a.naturalValue} required /></label><label>Custo natural {attributes[a.kind]}<input name={`cost-${a.kind}`} type="number" min="0" step="1" defaultValue={a.naturalBudgetCost} required /></label></div>)}
           <label>Motivo da concessão<input name="reason" required maxLength={1000} /></label><button disabled={disabled}>Prévia da configuração reservada</button></form></details>
+        <details><summary>Identidade racial (reservada)</summary>
+          {sheet.private.racialIdentity ? <><RacialIdentitySummary identity={sheet.private.racialIdentity} /><p>Registro inicial confirmado. Alterações posteriores dependem do fluxo de evolução ou correção autorizado.</p></> :
+            <form key={`gm-racial-${mesa.revision}`} onSubmit={e => submit(e, d => ({ action: 14, reason: val(d, 'reason'), racialIdentity: { origin: optional(d, 'origin'), nature: optional(d, 'nature'), stage: optional(d, 'stage'), source: val(d, 'source') } }))}>
+              <p>Registre somente informações confirmadas. Raça aparente e rótulos antigos não comprovam identidade. O estágio só se aplica à origem híbrida. O registro não concede poderes nem inicializa o orçamento de Ascensão.</p>
+              <label>Origem racial<select name="origin" defaultValue=""><option value="">Desconhecida</option>{racialOrigins.map((name, i) => <option key={i} value={i}>{name}</option>)}</select></label>
+              <label>Natureza energética<select name="nature" defaultValue=""><option value="">Desconhecida</option>{racialNatures.map((name, i) => <option key={i} value={i}>{name}</option>)}</select></label>
+              <label>Estágio de hibridização<select name="stage" defaultValue=""><option value="">Não registrado</option>{hybridStages.map((name, i) => <option key={i} value={i}>{name}</option>)}</select></label>
+              <label>Fonte da identidade<input name="source" required maxLength={1000} /></label><label>Motivo do registro<input name="reason" required maxLength={1000} /></label>
+              <button disabled={disabled}>Prévia do registro racial</button>
+            </form>}
+        </details>
         <details><summary>Condição de Avatar (reservada)</summary>{sheet.private.avatarAcquisition || sheet.private.secrets.access?.avatar ? <p>Condição confirmada. Aquisição irreversível.</p> : <form key={`gm-avatar-${mesa.revision}`} onSubmit={e => submit(e, d => ({ action: 16, avatarMoment: val(d, 'moment'), reason: val(d, 'reason') }))}><p>A aquisição é irreversível e exige origem mortal confirmada. Não concede níveis nem recursos.</p><label>Momento da aquisição<input name="moment" required maxLength={1000} /></label><label>Fonte / motivo<input name="reason" required maxLength={1000} /></label><button disabled={disabled}>Prévia da aquisição de Avatar</button></form>}</details>
         <details><summary>Progressão por marco</summary><form key={`gm-13-${mesa.revision}`} onSubmit={e => submit(e, d => ({ action: 13, reason: val(d, 'reason') }))}><p>Nível atual: {sheet.level}. Teto: {sheet.private.levelCap ?? 'classe histórica a resolver'}.</p><label>Motivo do marco<input name="reason" required maxLength={1000} /></label><button disabled={disabled}>Prévia de subir um nível</button></form></details>
         <details><summary>Aprendizagem e treinamento narrativo</summary><form key={`gm-6-${mesa.revision}`} onSubmit={e => submit(e, d => ({ action: 6, masteryExperience: num(d, 'masteryXp'), relevantMasteries: d.getAll('groups'), reason: val(d, 'reason') }))}>
@@ -85,6 +105,6 @@ export function SheetEditor({ mesa, character, busy, command }: { mesa: Mesa; ch
     </>}
     {preview && <Confirmation title="Confirmar alteração da ficha?" confirmLabel="Confirmar ficha" pending={busy} returnFocusTo={focus} onClose={() => setPreview(null)} onConfirm={() => {
       void command(preview.input, preview.revision).then(ok => { if (ok) setPreview(null); else setError('Não foi possível confirmar. Em falha de conexão, tentar novamente preserva esta confirmação. Se a mesa mudou, cancele e gere uma nova prévia.'); });
-    }}><p>A confirmação revalidará a revisão e o acesso.</p>{preview.sheet.private?.avatarAcquisition && !sheet?.private?.avatarAcquisition && <p role="note">Confirmar esta aquisição de Avatar é irreversível.</p>}{error && <p role="alert" className="error">{error}</p>}<dl><dt>Nível</dt><dd>{sheet?.level ?? '—'} → {preview.sheet.level}</dd><dt>HP atual</dt><dd>{sheet?.currentHp ?? 'não informado'} → {preview.sheet.currentHp ?? 'não informado'}</dd><dt>Saldo de Energy</dt><dd>{sheet?.currentEnergy ?? 'não informado'} → {preview.sheet.currentEnergy ?? 'não informado'}</dd><dt>Pontos de atributo utilizados</dt><dd>{sheet?.spent.attributes ?? 0} → {preview.sheet.spent.attributes}</dd></dl><details><summary>Comparar valores derivados</summary><table><thead><tr><th>Atributo</th><th>Antes</th><th>Depois</th></tr></thead><tbody>{preview.sheet.attributes.map(a => <tr key={a.kind}><th>{attributes[a.kind]}</th><td>{sheet?.attributes.find(old => old.kind === a.kind)?.effective ?? '—'}</td><td>{a.effective}</td></tr>)}</tbody></table><p>HP máximo: {sheet?.hpMaximum ?? '—'} → {preview.sheet.hpMaximum}.</p><p>Perícias utilizadas: {sheet?.spent.skills ?? 0} → {preview.sheet.spent.skills}. Maestrias utilizadas: {sheet?.spent.masteries ?? 0} → {preview.sheet.spent.masteries}. Talentos utilizados: {sheet?.spent.talents ?? 0} → {preview.sheet.spent.talents}.</p></details></Confirmation>}
+    }}><p>A confirmação revalidará a revisão e o acesso.</p>{gm && preview.sheet.private?.racialIdentity && !sheet?.private?.racialIdentity && <><p>Confirmar o registro inicial da identidade racial.</p><RacialIdentitySummary identity={preview.sheet.private.racialIdentity} /></>}{preview.sheet.private?.avatarAcquisition && !sheet?.private?.avatarAcquisition && <p role="note">Confirmar esta aquisição de Avatar é irreversível.</p>}{error && <p role="alert" className="error">{error}</p>}<dl><dt>Nível</dt><dd>{sheet?.level ?? '—'} → {preview.sheet.level}</dd><dt>HP atual</dt><dd>{sheet?.currentHp ?? 'não informado'} → {preview.sheet.currentHp ?? 'não informado'}</dd><dt>Saldo de Energy</dt><dd>{sheet?.currentEnergy ?? 'não informado'} → {preview.sheet.currentEnergy ?? 'não informado'}</dd><dt>Pontos de atributo utilizados</dt><dd>{sheet?.spent.attributes ?? 0} → {preview.sheet.spent.attributes}</dd></dl><details><summary>Comparar valores derivados</summary><table><thead><tr><th>Atributo</th><th>Antes</th><th>Depois</th></tr></thead><tbody>{preview.sheet.attributes.map(a => <tr key={a.kind}><th>{attributes[a.kind]}</th><td>{sheet?.attributes.find(old => old.kind === a.kind)?.effective ?? '—'}</td><td>{a.effective}</td></tr>)}</tbody></table><p>HP máximo: {sheet?.hpMaximum ?? '—'} → {preview.sheet.hpMaximum}.</p><p>Perícias utilizadas: {sheet?.spent.skills ?? 0} → {preview.sheet.spent.skills}. Maestrias utilizadas: {sheet?.spent.masteries ?? 0} → {preview.sheet.spent.masteries}. Talentos utilizados: {sheet?.spent.talents ?? 0} → {preview.sheet.spent.talents}.</p></details></Confirmation>}
   </section>;
 }

@@ -1,8 +1,12 @@
 # Progresso
 
-## L02.20 — Concessão irreversível de Avatar (aguardando teste)
+## L02.21 — Registro inicial de identidade racial na ficha (aguardando teste)
 
-ADR 0014: comando reservado `AcquireAvatar` com prévia e confirmação, origem confirmada e fronteira segura fora de combate do personagem. Identidade do comando vem do envelope, não de um campo editável. Bloqueia concessão/revogação por configuração genérica e correção que atravesse mudança de Avatar. Interface GM substitui checkbox legado por concessão irreversível; condição/aspecto continuam reservados, revelação granular pendente. Três fatos novos, incluindo PostgreSQL, e um cenário Chromium; fixtures históricas ajustadas para representar evidência legada sem usar o escritor removido. Compilação, testes .NET e navegador pendentes. [Contrato](l02-elegibilidade.md). L03 bloqueado.
+Interface reservada do mestre para o comando existente `RecordRacialIdentity`, com campos opcionais explicitamente desconhecidos, fonte, motivo, prévia com valores reais e confirmação. Exibe registro confirmado sem permitir sobrescrita. Sem inferência de rótulos legados, concessão de capacidade ou novo escritor de estado. Um cenário Chromium preparado, incluindo sigilo, recusa de duplicação e reconexão. Visibilidade granular, evolução e registro visual de orçamento permanecem pendentes. L03 bloqueado.
+
+## L02.20 — Concessão irreversível de Avatar (466 integrados aprovados, resultado reportado)
+
+ADR 0014: comando reservado `AcquireAvatar` com prévia e confirmação, origem confirmada e fronteira segura fora de combate do personagem. Identidade do comando vem do envelope, não de um campo editável. Bloqueia concessão/revogação por configuração genérica e correção que atravesse mudança de Avatar. Interface GM substitui checkbox legado por concessão irreversível; condição/aspecto continuam reservados, revelação granular pendente. Três fatos novos, incluindo PostgreSQL, e um cenário Chromium; fixtures históricas ajustadas para representar evidência legada sem usar o escritor removido. Dot informou exit 0, 416 .NET/PostgreSQL, 40 Chromium e 10 Node, zero falhas/pulos, build, formatação e diff verdes; HEAD anterior `b48cf47`. [Contrato](l02-elegibilidade.md). L03 bloqueado.
 
 ## L02.19 — Preparação de Ressurgimento Instintivo (225 focados aprovados, resultado reportado)
 
