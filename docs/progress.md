@@ -1,5 +1,9 @@
 # Progresso
 
+## L03-A2a — Conhecimento convencional persistido (preparado)
+
+Diretor confirmou A1 sem contagem. Registro inicial vazio explicitamente aprovado (legados continuam desconhecidos até confirmação), aprendizado individual e permanente pelo mestre, revisão editorial da mesma identidade/grau sem novo espaço, projeção da carteira aos controladores autorizados, interface com prévia e barreira de correção. Somente definições convencionais públicas independentes verificadas e revisão vigente no catálogo/escopo são elegíveis; não importar automaticamente os 107 rascunhos. Cinco fatos puros e um PostgreSQL preparados. Conjuração, talentos, Vox 0, recitação e cadastro de históricos excepcionais permanecem bloqueados. Sem push/deploy.
+
 ## L03-A1 — Contratos tipados de Vox e decisões do diretor (preparado)
 
 Diretor confirmou o hotfix Chromium focado de L02.40 e autorizou continuidade para Vox; verificação integrada anterior: 482 .NET/PostgreSQL + 10 Node + 49/50 Chromium, único caso corrigido aprovado isoladamente por relato. [ADR 0015](decisions/0015-l03-vox-17-12.md) registra decisões. Este recorte prepara metadados de grau/autoria, candidatos puros de aprendizagem sem troca, slots, preparação de conjuração e criação original, e fecha compatibilidade racial da Assimilação divina. Bloqueia uso das novas definições pelo executor genérico até adaptador próprio. Não persiste conhecimento, não importa 107 fichas e não concede conjuração, registro de Vox 0 ou talento. Execução .NET pendente no DEV. Sem push/deploy.

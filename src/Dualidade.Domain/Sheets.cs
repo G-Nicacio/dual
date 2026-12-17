@@ -7,7 +7,7 @@ public enum CharacterClass { Martial, Supernatural }
 public enum SheetAction
 {
     Initialize, EditProfile, Configure, Allocate, AddModifier, ExpireModifier, GrantExperience,
-    BuyMastery, GrantMastery, AcquireTalent, FinishAllocation, SetAllocationLock, SetResourceSnapshot, AdvanceLevel, RecordRacialIdentity, RecordAscensionUsage, AcquireAvatar, AdvanceHybridStage, RecordInactiveAscension, SetDisclosure
+    BuyMastery, GrantMastery, AcquireTalent, FinishAllocation, SetAllocationLock, SetResourceSnapshot, AdvanceLevel, RecordRacialIdentity, RecordAscensionUsage, AcquireAvatar, AdvanceHybridStage, RecordInactiveAscension, SetDisclosure, InitializeVoxKnowledge, LearnVox, ReviseVoxKnowledge
 }
 public sealed record AttributeAllocation(AttributeKind Kind, decimal NaturalValue, int NaturalBudgetCost, int InvestedPoints);
 public sealed record AttributeInvestment(AttributeKind Kind, int InvestedPoints);
@@ -64,7 +64,9 @@ public sealed record SheetState(SheetProfile Profile, SheetSecrets Secrets, int 
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     ResurgenceUse? Resurgence = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    SheetDisclosure Disclosure = SheetDisclosure.None);
+    SheetDisclosure Disclosure = SheetDisclosure.None,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    VoxKnowledge? VoxKnowledge = null);
 public sealed record SheetHistoryEntry(Guid CommandId, string Action, int PreviousLevel, int NewLevel, long GrantedExperience, DateTimeOffset At);
 public sealed record SheetBudget(int Attributes, int Skills, int Masteries, int Talents);
 public sealed record SheetSpent(int Attributes, int Skills, int Masteries, int Talents);
@@ -93,7 +95,9 @@ public sealed record SheetView(SheetProfile Profile, int Level, SheetBudget Budg
     decimal HpMaximum, decimal? CurrentHp, decimal? CurrentEnergy, bool AllocationPending, bool AllocationLocked,
     bool CanEnterEncounter, string[] PendingRules, SheetHistoryEntry[] History, AttributeInvestment[] Investments, SheetPrivateView? Private, ResourceView? Resources = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    Dictionary<string, object?>? Disclosed = null);
+    Dictionary<string, object?>? Disclosed = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    VoxLearningView? Vox = null);
 public sealed record SheetChange(SheetAction Action, SheetProfile? Profile = null, SheetSecrets? Secrets = null,
     AttributeAllocation[]? Attributes = null, SkillAllocation[]? Skills = null, AttributeModifier? Modifier = null,
     string? ModifierId = null, long LevelExperience = 0, long MasteryExperience = 0, string[]? RelevantMasteries = null,
@@ -111,4 +115,6 @@ public sealed record SheetChange(SheetAction Action, SheetProfile? Profile = nul
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     AcceptanceCapacity[]? AcceptanceCapacities = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    SheetDisclosure? Disclosure = null);
+    SheetDisclosure? Disclosure = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    DefinitionPin? VoxDefinition = null);

@@ -53,4 +53,39 @@ public sealed class SheetTransactionTests
         version.Parameters.AddWithValue(campaign); version.Parameters.AddWithValue(xp.CommandId);
         Assert.Equal(Dualidade.Rules.SheetRules.Version, await version.ExecuteScalarAsync());
     }
+
+    [PostgresFact]
+    public async Task VoxLearningPreviewReplayAndPersistenceAreAtomic()
+    {
+        await using var db = NpgsqlDataSource.Create(Environment.GetEnvironmentVariable("DUALIDADE_TEST_DB")!);
+        await new PostgresStore(db).Migrate();
+        var user = await new AccountStore(db, new PasswordHasher<UserIdentity>(), TimeProvider.System)
+            .Provision($"vox-{Guid.NewGuid():N}@dualidade.test", "Fixture Vox", "fixture_password_only_42!");
+        var store = new CampaignStore(db); var service = new CampaignService(store, new Codec(), TimeProvider.System);
+        var campaign = await store.Create(user.Id, Guid.NewGuid(), "Fixture Vox", default);
+        var create = await service.Execute(campaign, user, new(Guid.NewGuid(), 0, CampaignAction.CreateCharacter, Name: "Fixture"));
+        var character = create.Value!.CreatedId!.Value;
+        async Task<CampaignState> Read() { await using var tx = await store.Begin(campaign, default); return tx.State; }
+        CampaignCommand Command(long revision, SheetChange change) => new(Guid.NewGuid(), revision, CampaignAction.ChangeSheet, TargetId: character, SheetChange: change);
+        Assert.True((await service.Execute(campaign, user, Command(1, new(SheetAction.Initialize)))).IsSuccess);
+        var d = VoxLearningTests.Definition();
+        var imported = await service.Execute(campaign, user, new(Guid.NewGuid(), 2, CampaignAction.Assets,
+            AssetChange: new(AssetAction.ImportCatalog, Reason: "Fixture", Catalog: new(Manifestations: [d]))));
+        Assert.True(imported.IsSuccess, imported.Error);
+        var initial = Command(3, new(SheetAction.InitializeVoxKnowledge, Reason: "Registro confirmado"));
+        Assert.True((await service.Execute(campaign, user, initial)).IsSuccess);
+        var learn = Command(4, new(SheetAction.LearnVox, Reason: "Estudo confirmado", VoxDefinition: new(d.Id, d.Version)));
+        var before = JsonSerializer.Serialize(await Read());
+        var preview = await service.PreviewSheet(campaign, user, learn);
+        Assert.True(preview.IsSuccess, preview.Error);
+        Assert.Single(preview.Value!.Vox!.Learned);
+        Assert.Equal(before, JsonSerializer.Serialize(await Read()));
+        var attempts = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => service.Execute(campaign, user, learn)));
+        Assert.All(attempts, r => Assert.True(r.IsSuccess, r.Error));
+        var persisted = await Read();
+        Assert.Equal(5, persisted.Revision);
+        Assert.Equal(new DefinitionPin(d.Id, d.Version), Assert.Single(persisted.Characters.Single().Sheet!.VoxKnowledge!.Learned));
+        Assert.Equal("vox_already_registered", (await service.Execute(campaign, user, learn with { CommandId = Guid.NewGuid(), ExpectedRevision = 5 })).Error);
+        Assert.Equal(JsonSerializer.Serialize(persisted), JsonSerializer.Serialize(await Read()));
+    }
 }

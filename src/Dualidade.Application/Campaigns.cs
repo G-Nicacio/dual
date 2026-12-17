@@ -185,6 +185,8 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
     private static Result<SheetState> ApplySheet(CharacterRecord character, SheetChange change, bool gm, CampaignState state, Guid commandId)
     {
         if (change.LevelExperience != 0) return Result<SheetState>.Fail(gm ? "general_experience_retired" : "forbidden");
+        if (VoxLearningRules.IsAction(change.Action)) return VoxLearningRules.Prepare(state, character.Id, change, gm);
+        if (change.VoxDefinition is not null) return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
         if (change.Disclosure is not null && change.Action != SheetAction.SetDisclosure)
             return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
         if (change.AvatarMoment is not null && change.Action != SheetAction.AcquireAvatar)

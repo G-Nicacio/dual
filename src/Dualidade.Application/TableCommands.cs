@@ -61,6 +61,10 @@ public sealed partial class CampaignService
                 && (saved.Characters.Single(s => s.Id == ch.Id).Sheet?.AcceptanceCapacities is not { } previous
                     || !choices.SequenceEqual(previous))))
                 return Result<PreparedTable>.Fail("acceptance_correction_barrier");
+            // Conhecimento confirmado não pode ser apagado por correção genérica.
+            if (current.Characters.Any(ch => !VoxLearningRules.SameKnowledge(ch.Sheet?.VoxKnowledge,
+                saved.Characters.Single(s => s.Id == ch.Id).Sheet?.VoxKnowledge)))
+                return Result<PreparedTable>.Fail("vox_knowledge_correction_barrier");
             // Inclui explicitamente ações dependentes de outros participantes; recibos/eventos não são apagados.
             dependents.AddRange(after.Select(a => $"{a.Sequence}: {current.Members.FirstOrDefault(m => m.UserId == a.ActorId)?.DisplayName ?? "Participante"} · {a.Action}{(a.Detail is null ? "" : "." + a.Detail)}{(a.TargetId is { } target ? " · " + current.Characters.FirstOrDefault(c => c.Id == target)?.Name : "")}"));
             var commandIds = await tx.CommandsAfter(saved.Revision, ct);
