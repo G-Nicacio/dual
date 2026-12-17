@@ -1,6 +1,10 @@
 # Progresso
 
-## L02.18 — Preparação de ativação voluntária (aguardando teste)
+## L02.19 — Preparação de Ressurgimento Instintivo (aguardando teste)
+
+ADR 0014: candidato reservado exige prova de uso ainda disponível por personagem/campanha, morte verdadeira, estágio e natureza confirmados. Calcula integridade experimental 100 × nível (ajuste explícito do mestre), alvos de HP e reserva utilizável, CD 30 pós-Ressurgimento. Quatro fatos preparados. Sem concessão, ledger de uso, mutação de recursos, controle ou despertar efetivo. [Contrato](l02-elegibilidade.md). L03 bloqueado.
+
+## L02.18 — Preparação de ativação voluntária (221 focados aprovados, resultado reportado)
 
 Candidato puro valida saldo conhecido, forma inativa e rodada, prepara marca e identifica custo de ação de acordo com o estágio. Quatro fatos preparados; não executa custo de movimento/bônus, comando, capacidades ou efeitos. [Contrato](l02-orcamento-ascensao.md). L03 bloqueado.
 
