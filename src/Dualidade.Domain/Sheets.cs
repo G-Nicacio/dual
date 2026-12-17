@@ -42,7 +42,9 @@ public sealed record SheetState(SheetProfile Profile, SheetSecrets Secrets, int 
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     RacialIdentity? RacialIdentity = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    AvatarAcquisition? AvatarAcquisition = null);
+    AvatarAcquisition? AvatarAcquisition = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    AscensionUsage? AscensionUsage = null);
 public sealed record SheetHistoryEntry(Guid CommandId, string Action, int PreviousLevel, int NewLevel, long GrantedExperience, DateTimeOffset At);
 public sealed record SheetBudget(int Attributes, int Skills, int Masteries, int Talents);
 public sealed record SheetSpent(int Attributes, int Skills, int Masteries, int Talents);
@@ -51,7 +53,9 @@ public sealed record SheetPrivateView(SheetSecrets Secrets, AttributeAllocation[
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     RacialIdentity? RacialIdentity = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    AvatarAcquisition? AvatarAcquisition = null);
+    AvatarAcquisition? AvatarAcquisition = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    AscensionUsage? AscensionUsage = null);
 public sealed record SheetView(SheetProfile Profile, int Level, SheetBudget Budget, SheetSpent Spent,
     AttributeDerived[] Attributes, SkillAllocation[] Skills, MasteryProgress[] Masteries, TalentAcquisition[] Talents,
     decimal HpMaximum, decimal? CurrentHp, decimal? CurrentEnergy, bool AllocationPending, bool AllocationLocked,

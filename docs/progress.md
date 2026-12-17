@@ -1,6 +1,10 @@
 # Progresso
 
-## L02.3 — Candidato reservado de aquisição de Avatar (aguardando testes)
+## L02.4 — Contabilidade reservada de Ascensão (aguardando testes)
+
+[Contrato](l02-orcamento-ascensao.md): limites D03 3/6/10, uso acumulado conhecido, candidato de débito global inteiro e recuperação aprovada; sem integração automática de forma/relógio/descanso ou decisão de fração. Dot informou L02.3: 90 testes aprovados, zero falhas/pulos; commit anterior `8f178be`. L03 bloqueado.
+
+## L02.3 — Candidato reservado de aquisição de Avatar (90 testes focados aprovados, resultado reportado)
 
 [Contrato](l02-avatar-aquisicao.md): aquisição explícita separada de elegibilidade, aspecto e conhecimento; teto existente sem bônus nem mudança de classe, preservação de legado e sigilo. Sem escritor ou concessão em campanha. Dot informou L02.2 com 83 aprovados, zero falhas/pulos, commit anterior `890c94c`. L03 bloqueado.
 

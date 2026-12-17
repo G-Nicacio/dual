@@ -11,3 +11,7 @@ public sealed record RacialIdentity(RacialOrigin? Origin, RacialEnergyNature? Na
 
 // Aquisição real, independente de aspecto e conhecimento. Momento autoral explícito, não data do servidor.
 public sealed record AvatarAcquisition(Guid CommandId, string Moment, string Source);
+
+// Uso acumulado de Ascensão convencional em rodadas globais inteiras já arbitradas.
+// Ausência não prova orçamento intacto; estágio e forma ativa são informações distintas.
+public sealed record AscensionUsage(int SpentRounds);
