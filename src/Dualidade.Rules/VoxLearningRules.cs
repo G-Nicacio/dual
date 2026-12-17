@@ -20,7 +20,7 @@ public static class VoxLearningRules
     public static bool SameKnowledge(VoxKnowledge? a, VoxKnowledge? b) => a is null ? b is null
         : b is not null && a.Original == b.Original && a.Learned.SequenceEqual(b.Learned);
 
-    private static bool Published(ManifestationDefinition d) => d.Category == ManifestationCategory.Vox
+    internal static bool Published(ManifestationDefinition d) => d.Category == ManifestationCategory.Vox
         && d.VoxGrade is >= 0 and <= 9 && d.Verified && d.Visibility == AssetVisibility.Campaign
         && d.Origin.EntityKind == EntityKind.Character && d.Origin.TechniqueId is null && d.Origin.RelicId is null
         && d.Origin.SourceId is null && d.InheritsId is null && d.Access.MasteryId == "vox"

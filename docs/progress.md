@@ -1,5 +1,9 @@
 # Progresso
 
+## L03-A2b — Conjuração conhecida, ação e pagamento (preparado)
+
+Diretor informou aprovação do A2a na main, sem contagem detalhada. Novo comando GM `CastKnownVox` e formulário de manifestações: definição pública verificada, revisão fixada, conhecimento persistido, compatibilidade racial, ação principal explicitamente registrada, fronteira segura e pagamento atômico pelo motor de Energy. Curva por grau experimental, ou política particular válida; Controle, Vazão, sobrecarga por identidade, Truques gratuitos sem acúmulo, sem Eco/pagamento vital. Recorte de consequências manuais, sem duração automática, manutenção, custos alternativos de ação, dano/cura calculados ou recitação; não habilita 107 definições nem execução de jogador. Seis fatos .NET preparados; execução no DEV pendente. Sem push/deploy.
+
 ## L03-A2a — Conhecimento convencional persistido (preparado)
 
 Diretor confirmou A1 sem contagem. Registro inicial vazio explicitamente aprovado (legados continuam desconhecidos até confirmação), aprendizado individual e permanente pelo mestre, revisão editorial da mesma identidade/grau sem novo espaço, projeção da carteira aos controladores autorizados, interface com prévia e barreira de correção. Somente definições convencionais públicas independentes verificadas e revisão vigente no catálogo/escopo são elegíveis; não importar automaticamente os 107 rascunhos. Cinco fatos puros e um PostgreSQL preparados. Conjuração, talentos, Vox 0, recitação e cadastro de históricos excepcionais permanecem bloqueados. Sem push/deploy.

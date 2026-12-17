@@ -266,6 +266,7 @@ public static class AssetEngine
                 case AssetAction.EndScope:
                     if (!(a.Scopes ?? []).Any(s => s.Id == id && s.End is null)) return Result<CampaignState>.Fail("catalog_scope_unavailable");
                     a = a with { Scopes = a.Scopes!.Select(s => s.Id == id ? s with { End = now } : s).ToArray() }; break;
+                case AssetAction.CastKnownVox:
                 case AssetAction.RecordManifestation:
                     if (!ManifestationEffects.ValidOutcome(change.ResolutionOutcome ?? "manual")) return Result<CampaignState>.Fail("invalid_manifestation_outcome");
                     var scope = (a.Scopes ?? []).FirstOrDefault(s => s.Id == change.ScopeId && s.End is null);
@@ -277,8 +278,15 @@ public static class AssetEngine
                         || !state.Characters.Any(c => c.Id == change.CharacterId && c.Sheet is not null)) return Result<CampaignState>.Fail("manifestation_unavailable");
                     // O catálogo tipado de Vox ainda não possui adaptador de execução/autoridade.
                     // O caminho manual genérico não pode contornar conhecimento, recitação ou autoria.
-                    if (definition.VoxGrade is not null || definition.VoxOriginalCreatorId is not null)
+                    var vox = change.Action == AssetAction.CastKnownVox;
+                    if (!vox && (definition.VoxGrade is not null || definition.VoxOriginalCreatorId is not null))
                         return Result<CampaignState>.Fail("vox_executor_pending");
+                    if (vox)
+                    {
+                        var prepared = VoxInstantRules.PrepareAction(state, commandId, change, definition);
+                        if (!prepared.IsSuccess) return prepared;
+                        state = prepared.Value!;
+                    }
                     if (definition.Origin.TechniqueId is { } tech && !TechniqueAccess(a, tech, change.CharacterId!.Value)) return Result<CampaignState>.Fail("manifestation_access_denied");
                     RelicBond? manifestationBond = null;
                     if (definition.Origin.RelicId is { } sourceRelic)
@@ -290,7 +298,8 @@ public static class AssetEngine
                     }
                     if ((change.Targets ?? []).Any(t => !state.Characters.Any(c => c.Id == t))) return Result<CampaignState>.Fail("invalid_manifestation_target");
                     var caster = state.Characters.Single(c => c.Id == change.CharacterId);
-                    var paymentPlan = ManifestationPaymentRules.Prepare(caster.Sheet!, definition, now);
+                    var paymentPlan = vox ? VoxInstantRules.PreparePayment(caster.Sheet!, definition, now)
+                        : ManifestationPaymentRules.Prepare(caster.Sheet!, definition, now);
                     if (!paymentPlan.IsSuccess) return Result<CampaignState>.Fail(paymentPlan.Error!);
                     var paid = paymentPlan.Value!;
                     var ownCost = paid.Outcome.OwnCost;

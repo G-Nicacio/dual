@@ -121,7 +121,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         if (command.Action != CampaignAction.Assets || command.AssetChange is not { } change) return "invalid_asset_command";
         if (AccessPolicy.IsGameMaster(state, actor))
         {
-            if (change.Action is (AssetAction.ResolveManifestationImmediate or AssetAction.RecordScheduledManifestation)
+            if (change.Action is (AssetAction.ResolveManifestationImmediate or AssetAction.RecordScheduledManifestation or AssetAction.CastKnownVox)
                 && (command.CommandId == Guid.Empty || change.CharacterId is null || command.TargetId != change.CharacterId))
                 return "invalid_asset_command";
             return null;

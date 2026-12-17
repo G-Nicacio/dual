@@ -1,0 +1,74 @@
+using System.Security.Cryptography;
+using System.Text;
+using Dualidade.Domain;
+
+namespace Dualidade.Rules;
+
+// Adaptador reservado de conjuração conhecida sem recitação. A consequência ainda
+// é arbitrada pelo mestre; não interpreta texto, não rola dano, Eco ou resistência.
+public static class VoxInstantRules
+{
+    private static bool Supported(ManifestationDefinition d) => VoxLearningRules.Published(d)
+        && d.ManualOnly && d.Access.Eligible && !d.Access.RequiresRelease && d.Access.Requirements.Length == 0
+        && d.Activation.Kind == ActivationKind.Active && d.Activation.ActionCost == "main"
+        && d.Targeting.Resolution == ResolutionKind.Manual && d.Duration.Seconds is null
+        && (d.Duration.Unit is "manual" or "seconds")
+        && (d.MaintenancePolicyIds ?? []).Length == 0 && d.MaximumUses is null && d.CooldownSeconds is null
+        && d.Effects.All(e => e.Operation == EffectOperation.Manual);
+
+    internal static Result<CampaignState> PrepareAction(CampaignState state, Guid commandId, AssetChange change, ManifestationDefinition definition)
+    {
+        if (commandId == Guid.Empty || change.CharacterId is not { } casterId || change.DefinitionVersion != definition.Version
+            || change != new AssetChange(AssetAction.CastKnownVox, Id: change.Id, Reason: change.Reason,
+                CharacterId: casterId, DefinitionId: change.DefinitionId, DefinitionVersion: change.DefinitionVersion,
+                Targets: change.Targets, Space: change.Space, Parameters: change.Parameters, ScopeId: change.ScopeId)
+            || (change.Targets ?? []).Distinct().Count() != (change.Targets ?? []).Length)
+            return Result<CampaignState>.Fail("invalid_vox_cast_command");
+        if (!Supported(definition)) return Result<CampaignState>.Fail("vox_cast_requires_adapter");
+        var sheet = state.Characters.Single(c => c.Id == casterId).Sheet!;
+        var preparation = VoxRules.PrepareCast(sheet, sheet.VoxKnowledge, definition, false);
+        if (!preparation.IsSuccess) return Result<CampaignState>.Fail(preparation.Error!);
+        if (!CombatValidation.Living(sheet) || sheet.Resources?.Health?.Frozen != false
+            || sheet.Resurgence is { AwaitingAwakening: true } or { RemainingIntegrity: > 0 })
+            return Result<CampaignState>.Fail("combat_action_impossible");
+        if (state.Table?.Paused == true) return Result<CampaignState>.Fail("session_paused");
+        if (!TableRules.SafeBoundary(state)) return Result<CampaignState>.Fail("combat_resolution_pending");
+        var active = (state.Encounters ?? []).Where(e => e.Started && !e.Ended).ToArray();
+        if (active.Length == 0)
+            return CombatAwakeningRules.CarryToEncounter(state, casterId).Length == 0
+                ? Result<CampaignState>.Success(state) : Result<CampaignState>.Fail("combat_action_impossible");
+        if (active.Length != 1 || active[0].ScopeId != change.ScopeId)
+            return Result<CampaignState>.Fail("catalog_scope_unavailable");
+        if ((change.Targets ?? []).Any(id => !active[0].Participants.Any(p => p.Profile.CharacterId == id)))
+            return Result<CampaignState>.Fail("invalid_manifestation_target");
+        return CombatActionRules.PrepareTurnAction(state, state.Revision, active[0].Id, casterId, CombatCost.Main);
+    }
+
+    internal static Result<ManifestationPaymentPlan> PreparePayment(SheetState sheet, ManifestationDefinition definition, decimal time)
+    {
+        if (!Supported(definition)) return Result<ManifestationPaymentPlan>.Fail("vox_cast_requires_adapter");
+        var baseline = VoxRules.Baseline(definition.VoxGrade!.Value).Value!;
+        var ids = definition.EnergyPolicyIds ?? [];
+        EnergyPolicy policy;
+        if (ids.Length == 0)
+        {
+            // Identidade estável entre revisões, sem limite artificial pelo tamanho do ID original.
+            var key = "vox:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(definition.Id)));
+            policy = new(key, definition.Name, definition.Version, EnergyCategory.Vox, baseline.ReferenceEnergy,
+                Source: definition.Source, ManifestationId: definition.Id);
+        }
+        else
+        {
+            var matches = (sheet.Resources?.Policies ?? []).Where(p => ids.Contains(p.Id)).ToArray();
+            if (ids.Length != 1 || matches.Length != 1) return Result<ManifestationPaymentPlan>.Fail("energy_policy_unavailable");
+            policy = matches[0];
+        }
+        if (policy.Category != EnergyCategory.Vox || policy.Origin != EnergyOrigin.Own || policy.ControlOverride is not null
+            || !policy.SurchargeApplies || policy.Maintenance || policy.IgnoreLimit || policy.VitalPayment || policy.EcoEligible
+            || EnergyRules.Manifestation(policy) != definition.Id || (baseline.Grade == 0 ? policy.ReferenceCost != 0 : policy.ReferenceCost <= 0))
+            return Result<ManifestationPaymentPlan>.Fail("invalid_vox_energy_policy");
+        var result = EnergyRules.Pay(sheet, [policy], true, time);
+        return result.IsSuccess ? Result<ManifestationPaymentPlan>.Success(new(result.Value!, [policy]))
+            : Result<ManifestationPaymentPlan>.Fail(result.Error!);
+    }
+}
