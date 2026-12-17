@@ -8,11 +8,12 @@ namespace Dualidade.Rules;
 // dados declarados pelo mestre; não interpretam texto nem habilitam Eco.
 public static class VoxInstantRules
 {
-    internal static bool Supported(ManifestationDefinition d) => SupportedManual(d) && d.Activation.ActionCost == "main"
+    public static bool Supported(ManifestationDefinition d) => SupportedManual(d) && d.Activation.ActionCost == "main"
+        && string.IsNullOrWhiteSpace(d.Activation.Trigger)
         && (d.Targeting.Resolution == ResolutionKind.Manual && (d.Effects.All(e => e.Operation == EffectOperation.Manual) || VoxHealingRules.Supported(d) || VoxIntegrityRules.Supported(d))
             || VoxDamageRules.Supported(d) || VoxConditionRules.Supported(d));
 
-    internal static bool SupportedReaction(ManifestationDefinition d) => SupportedManual(d)
+    public static bool SupportedReaction(ManifestationDefinition d) => SupportedManual(d)
         && d.Targeting.Resolution == ResolutionKind.Manual && d.Activation.ActionCost == "reaction" && d.Activation.Trigger == "incoming-attack"
         && d.Effects.All(e => e.Operation == EffectOperation.Manual);
 

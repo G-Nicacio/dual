@@ -192,4 +192,8 @@ public sealed record AssetView(ItemModel[] Models, ManifestationDefinition[] Def
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     DefinitionPin[]? PassiveOriginalDefinitions = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    DefinitionPin[]? AutomaticOriginalDefinitions = null);
+    DefinitionPin[]? AutomaticOriginalDefinitions = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    DefinitionPin[]? ExecutableVoxDefinitions = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    DefinitionPin[]? ReactiveVoxDefinitions = null);

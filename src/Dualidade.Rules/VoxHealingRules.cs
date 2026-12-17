@@ -14,6 +14,9 @@ internal static class VoxHealingRules
         && effect.PropertyAction is null && effect.PropertyValue is null && effect.VoxDamageType is null;
 
     internal static bool Supported(ManifestationDefinition d) => string.IsNullOrWhiteSpace(d.Activation.Trigger)
+        && d.Targeting.Resolution == ResolutionKind.Manual && string.IsNullOrWhiteSpace(d.Targeting.Area)
+        && d.Targeting.RangeMetres is null && !d.Targeting.LineOfSight && !d.Targeting.LineOfEffect
+        && d.Targeting.Attribute is null && d.Targeting.Difficulty is null && string.IsNullOrWhiteSpace(d.Targeting.Defense)
         && d.Effects.Count(e => e.VoxDice is not null) == 1
         && d.Effects.All(e => e.Operation == EffectOperation.Manual || ValidDiceEffect(e));
 

@@ -52,10 +52,12 @@ public static class AssetCatalogRules
             && (d.VoxOriginalCreatorId is null || e.Operation != EffectOperation.Property || !d.Verified
                 || VoxOriginalEffectRules.ValidPropertyEffect(e))
             && (e.VoxCondition is null || d.Category == ManifestationCategory.Vox && d.VoxGrade is not null
-                && d.Origin.TechniqueId is null && d.Origin.RelicId is null && VoxConditionRules.ValidEffect(e))
+                && d.Origin.EntityKind == EntityKind.Character && d.Origin.TechniqueId is null && d.Origin.RelicId is null && d.Origin.SourceId is null
+                && VoxConditionRules.ValidEffect(e))
             && (e.VoxDamageType is null || e.VoxDice is not null && VoxDamageRules.ValidDiceEffect(e))
             && (e.VoxIntegrityRepair is null || VoxIntegrityRules.ValidDiceEffect(e))
             && (e.VoxDice is null || d.Category == ManifestationCategory.Vox && d.VoxGrade is not null
+                && d.Origin.EntityKind == EntityKind.Character && d.Origin.TechniqueId is null && d.Origin.RelicId is null && d.Origin.SourceId is null
                 && (VoxHealingRules.ValidDiceEffect(e) || VoxDamageRules.ValidDiceEffect(e) || VoxIntegrityRules.ValidDiceEffect(e)))
             && (!d.Verified || (e.Operation is not (EffectOperation.Damage or EffectOperation.Heal) || e.Amount > 0 || e.VoxDice is not null)
                 && (e.Operation != EffectOperation.Energy || e.Amount is not null)

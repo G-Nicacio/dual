@@ -528,6 +528,57 @@ public sealed class VoxInstantTests
         Assert.False(AssetCatalogRules.ValidManifestation(d with { Effects = [d.Effects[0] with { VoxDice = new(2, 1) }] }));
     }
 
+    [Fact]
+    public void ConventionalVoxProjectionDistinguishesAdaptersFromCatalogApproval()
+    {
+        var d = HealingDefinition();
+        var unsupported = d with { Id = "area-heal", Targeting = d.Targeting with { Area = "fixture-area" } };
+        var state = Fixture(d, other: unsupported);
+        var view = Dualidade.Application.AssetProjection.Project(state, Guid.NewGuid(), true);
+        Assert.Equal(new DefinitionPin(d.Id, d.Version), Assert.Single(view.ExecutableVoxDefinitions!));
+        Assert.Contains(view.Definitions, x => x.Id == unsupported.Id);
+        Assert.Empty(view.ReactiveVoxDefinitions!);
+        var player = Dualidade.Application.AssetProjection.Project(state, Guid.NewGuid(), false);
+        Assert.Null(player.ExecutableVoxDefinitions);
+        Assert.Null(player.ReactiveVoxDefinitions);
+        Reject(state, Cast(state, unsupported), "vox_cast_requires_adapter");
+        var reaction = Definition() with { Activation = new(ActivationKind.Active, ActionCost: "reaction", Trigger: "incoming-attack") };
+        var reactiveView = Dualidade.Application.AssetProjection.Project(Fixture(reaction), Guid.NewGuid(), true);
+        Assert.Equal(new DefinitionPin(reaction.Id, reaction.Version), Assert.Single(reactiveView.ReactiveVoxDefinitions!));
+        Assert.Empty(reactiveView.ExecutableVoxDefinitions!);
+    }
+
+    [Fact]
+    public void HealingResolvesOwnPendingStepButRejectsPausedClosedOrConflictingWindow()
+    {
+        var d = HealingDefinition();
+        var state = Wound(Fixture(d));
+        state = Apply(state, Cast(state, d));
+        Assert.False(TableRules.SafeBoundary(state));
+        Reject(state with { Table = new(Paused: true) }, Heal("cast", 10, 10), "vox_healing_window_closed");
+        var assets = state.Assets!;
+        var pending = Assert.Single(assets.Instances!);
+        var conflicting = state with { Assets = assets with { Instances = [pending, pending with { Id = "other-cast" }] } };
+        Reject(conflicting, Heal("cast", 10, 10), "vox_healing_window_closed");
+        var closed = state with { Assets = assets with { Scopes = assets.Scopes!.Select(s => s with { End = 0 }).ToArray() } };
+        Reject(closed, Heal("cast", 10, 10), "vox_healing_window_closed");
+        var resolved = Apply(state, Heal("cast", 10, 10));
+        Assert.True(TableRules.SafeBoundary(resolved));
+        Assert.Equal(2m, Assert.Single(resolved.Assets!.Instances!).VoxHealingResult!.HpRestored);
+    }
+
+    [Fact]
+    public void TypedVoxRejectsForeignOriginAndUnimplementedMainTrigger()
+    {
+        var d = HealingDefinition();
+        Assert.False(AssetCatalogRules.ValidManifestation(d with { Origin = new(EntityKind.Character, RelicId: "fixture-relic") }));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with { Origin = new(EntityKind.Character, TechniqueId: "fixture-technique") }));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with { Origin = new(EntityKind.Character, SourceId: "fixture-source") }));
+        var triggered = Definition() with { Activation = new(ActivationKind.Active, ActionCost: "main", Trigger: "fixture-trigger") };
+        var state = Fixture(triggered);
+        Reject(state, Cast(state, triggered), "vox_cast_requires_adapter");
+    }
+
     private static AssetChange Begin(CampaignState state, ManifestationDefinition d, string id = "recitation") =>
         Cast(state, d, id) with { Action = AssetAction.BeginVoxRecitation };
     private static AssetChange Resolve(decimal seconds, bool correct = true) => new(AssetAction.ResolveVoxRecitation,

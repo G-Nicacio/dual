@@ -1,5 +1,9 @@
 # Progresso
 
+## L03-R1 — Reconciliação de adaptadores convencionais (preparado)
+
+Diretor confirmou D3b sem contagem detalhada. Revisão estática em `docs/l03-auditoria.md`: distinguir cadastro, aprendizado, adaptador e autorização de uso. Projeção GM de revisões convencionais/reativas reconhecidas pelo servidor, frontend cruza escopo e desabilita prévia vazia; cura numérica rejeita geometria não implementada e resolução fora de fronteira segura/escopo vigente, preservando a exceção restrita à própria instância. Gatilho desconhecido de ação principal não habilitado; origem de efeito tipado independente de técnica/Relíquia. Três fatos .NET preparados, não executados aqui. Não fecha L03 nem importa os 107; próximos recortes/aceite devem tratar a matriz de lacunas. Vite depois de Vox. Sem push/deploy.
+
 ## L03-D3b — Condições convencionais por resistência (preparado)
 
 Diretor confirmou D3a com hotfix, sem contagem detalhada; novos patches serão baixados em Downloads/Dualidade/Patches. Efeito tipado de condição existente não periódica, duração positiva em turnos do alvo ou rodadas globais, resistência binária por atributo com CD fixada no cast (inclui +3 de recitação conhecida), faces físicas declaradas pelo mestre. Alvo único vivo em combate, sem autoconjuração, mesma janela; não empilha nem renova condição homônima já presente. Usa normalização e expiração do combate, sem novo débito, RNG ou reaplicação. Recibo reservado diferencia resistência, aplicação e condição já existente. Cinco casos de teste preparados, não executados aqui. Sem dano periódico, condições especiais de inconsciência, cura/remoção de condição, área, efeitos compostos ou importação canônica neste recorte. Vite após fechamento de Vox. Sem push/deploy.

@@ -462,6 +462,9 @@ public static class AssetEngine
                     if (nextEffect.VoxDice is not null)
                     {
                         if (resolvedImpact is not null) return Result<CampaignState>.Fail("invalid_vox_healing_resolution");
+                        if (state.Table?.Paused == true || !TableRules.SafeBoundary(state, instance.Id)
+                            || !(state.Assets?.Scopes ?? []).Any(scope => scope.Id == instance.ActivationTrace?.ScopeId && scope.End is null))
+                            return Result<CampaignState>.Fail("vox_healing_window_closed");
                         var magnitude = VoxHealingRules.Magnitude(instance, nextEffect, change);
                         if (!magnitude.IsSuccess) return Result<CampaignState>.Fail(magnitude.Error!);
                         hpBefore = state.Characters.SingleOrDefault(c => c.Id == change.CharacterId)?.Sheet?.CurrentHp;
