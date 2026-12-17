@@ -57,6 +57,11 @@ public static class VoxInstantRules
             return Result<CampaignState>.Fail("vox_healing_single_target_required");
         if (VoxHealingRules.Supported(definition) && !CombatMath.Available(sheet, AttributeKind.Intelligence))
             return Result<CampaignState>.Fail("vox_healing_intelligence_unavailable");
+        if (VoxTargetingRules.Typed(definition))
+        {
+            var geometry = VoxTargetingRules.Validate(state, casterId, change.Targets ?? [], definition);
+            if (!geometry.IsSuccess) return Result<CampaignState>.Fail(geometry.Error!);
+        }
         if (VoxRecitationRules.Pending(state, casterId) is { } pending
             && (recite || !VoxRecitationRules.AllowsConcurrentCast(state, sheet, pending, definition)))
             return Result<CampaignState>.Fail("vox_recitation_in_progress");

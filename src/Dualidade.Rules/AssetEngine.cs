@@ -340,6 +340,11 @@ public static class AssetEngine
                     }
                     if ((change.Targets ?? []).Any(t => !state.Characters.Any(c => c.Id == t))) return Result<CampaignState>.Fail("invalid_manifestation_target");
                     var caster = state.Characters.Single(c => c.Id == change.CharacterId);
+                    if (vox && VoxTargetingRules.Typed(definition))
+                    {
+                        var geometry = VoxTargetingRules.Validate(state, caster.Id, change.Targets ?? [], definition);
+                        if (!geometry.IsSuccess) return Result<CampaignState>.Fail(geometry.Error!);
+                    }
                     VoxDamageCast? damageCast = null;
                     if (vox && VoxDamageRules.Supported(definition))
                     {
@@ -421,6 +426,11 @@ public static class AssetEngine
                     var applied = instance.AppliedEffectOrders ?? [];
                     var nextEffect = instance.Effects.OrderBy(e => e.Order).FirstOrDefault(e => !applied.Contains(e.Order) && ManifestationEffects.Matches(e, instance.ResolutionOutcome));
                     if (nextEffect is null || change.EffectOrder != nextEffect.Order) return Result<CampaignState>.Fail("manifestation_effect_order");
+                    if (instance.VoxHealing is not null || instance.VoxDamage is not null || instance.VoxIntegrity is not null || instance.VoxCondition is not null)
+                    {
+                        var geometry = VoxTargetingRules.ValidateInstance(state, instance);
+                        if (!geometry.IsSuccess) return Result<CampaignState>.Fail(geometry.Error!);
+                    }
                     if (instance.VoxCondition is not null)
                     {
                         if (resolvedImpact is not null) return Result<CampaignState>.Fail("invalid_vox_condition_resolution");

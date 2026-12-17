@@ -1,5 +1,9 @@
 # Progresso
 
+## L03-R2a — Geometria convencional de alvo único (preparado)
+
+Diretor aprovou R1 sem contagem detalhada. Quatro adaptadores tipados aceitam alcance numérico (XYZ sem arena, volumes com arena), linha de visão e linha de efeito independentes (arena obrigatória; visão do outro alvo exige perfil e capacidade visual). Revalidação na reserva, conclusão e consequência com revisão fixada. Sem geometria explícita, preserva fluxo anterior. Não interpreta texto, não resolve área ou percepção especial; alvo de integridade usa posição do proprietário. Sete casos .NET preparados, não executados aqui. Restante das lacunas em `docs/l03-auditoria.md`. Vite após fechamento de Vox. Sem push/deploy.
+
 ## L03-R1 — Reconciliação de adaptadores convencionais (preparado)
 
 Diretor confirmou D3b sem contagem detalhada. Revisão estática em `docs/l03-auditoria.md`: distinguir cadastro, aprendizado, adaptador e autorização de uso. Projeção GM de revisões convencionais/reativas reconhecidas pelo servidor, frontend cruza escopo e desabilita prévia vazia; cura numérica rejeita geometria não implementada e resolução fora de fronteira segura/escopo vigente, preservando a exceção restrita à própria instância. Gatilho desconhecido de ação principal não habilitado; origem de efeito tipado independente de técnica/Relíquia. Três fatos .NET preparados, não executados aqui. Não fecha L03 nem importa os 107; próximos recortes/aceite devem tratar a matriz de lacunas. Vite depois de Vox. Sem push/deploy.

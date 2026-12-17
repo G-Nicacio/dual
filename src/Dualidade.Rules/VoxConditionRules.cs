@@ -20,8 +20,7 @@ internal static class VoxConditionRules
     internal static bool Supported(ManifestationDefinition d) => d.Effects is { Length: 1 } && ValidEffect(d.Effects[0])
         && string.IsNullOrWhiteSpace(d.Activation.Trigger) && d.Targeting.Resolution == ResolutionKind.Save
         && d.Targeting.Attribute is not null && d.Targeting.Difficulty is null && string.IsNullOrWhiteSpace(d.Targeting.Defense)
-        && string.IsNullOrWhiteSpace(d.Targeting.Area) && d.Targeting.RangeMetres is null
-        && !d.Targeting.LineOfSight && !d.Targeting.LineOfEffect;
+        && string.IsNullOrWhiteSpace(d.Targeting.Area);
 
     internal static Result<Encounter> ValidateTarget(CampaignState state, Guid casterId, Guid[] targets, ManifestationDefinition d)
     {

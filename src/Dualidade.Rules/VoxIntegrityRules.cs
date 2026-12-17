@@ -17,8 +17,8 @@ internal static class VoxIntegrityRules
 
     internal static bool Supported(ManifestationDefinition d) => d.Effects is { Length: 1 } && ValidDiceEffect(d.Effects[0])
         && string.IsNullOrWhiteSpace(d.Activation.Trigger) && d.Targeting.Resolution == ResolutionKind.Manual
-        && string.IsNullOrWhiteSpace(d.Targeting.Area) && d.Targeting.RangeMetres is null
-        && !d.Targeting.LineOfSight && !d.Targeting.LineOfEffect && d.Targeting.Attribute is null
+        && string.IsNullOrWhiteSpace(d.Targeting.Area)
+        && d.Targeting.Attribute is null
         && d.Targeting.Difficulty is null && string.IsNullOrWhiteSpace(d.Targeting.Defense);
 
     internal static Result<ItemInstance> ValidateTarget(CampaignState state, Guid[] targets, string? itemId)

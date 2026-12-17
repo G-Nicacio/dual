@@ -17,7 +17,6 @@ internal static class VoxDamageRules
 
     internal static bool Supported(ManifestationDefinition d) => d.Effects is { Length: 1 } && ValidDiceEffect(d.Effects[0])
         && string.IsNullOrWhiteSpace(d.Activation.Trigger) && string.IsNullOrWhiteSpace(d.Targeting.Area)
-        && d.Targeting.RangeMetres is null && !d.Targeting.LineOfSight && !d.Targeting.LineOfEffect
         && d.Targeting.Difficulty is null && string.IsNullOrWhiteSpace(d.Targeting.Defense)
         && (d.Targeting.Resolution == ResolutionKind.Attack && (d.Targeting.Attribute is null or AttributeKind.Intelligence)
             || d.Targeting.Resolution == ResolutionKind.Save && d.Targeting.Attribute is not null);

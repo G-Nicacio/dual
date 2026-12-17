@@ -528,6 +528,96 @@ public sealed class VoxInstantTests
         Assert.False(AssetCatalogRules.ValidManifestation(d with { Effects = [d.Effects[0] with { VoxDice = new(2, 1) }] }));
     }
 
+    private static CampaignState At(CampaignState state, Guid character, Position3 position)
+    {
+        var encounter = CombatEngineTests.Encounter(state);
+        return state with
+        {
+            Encounters = [encounter with { Participants = encounter.Participants.Select(p => p.Profile.CharacterId == character
+            ? p with { Profile = p.Profile with { Position = position } } : p).ToArray() }]
+        };
+    }
+
+    [Theory]
+    [InlineData("damage")]
+    [InlineData("heal")]
+    [InlineData("condition")]
+    [InlineData("integrity")]
+    public void TypedVoxRangeIsValidatedBeforeActionOrPayment(string kind)
+    {
+        var d = kind switch { "damage" => DamageDefinition(), "heal" => HealingDefinition(), "condition" => ConditionDefinition(), _ => IntegrityDefinition() };
+        d = d with { Targeting = d.Targeting with { RangeMetres = 1 } };
+        var state = Fixture(d, combat: true);
+        if (kind == "integrity") state = IntegrityItems(state);
+        var cast = Cast(state, d) with { Parameters = kind == "integrity" ? "copy-b" : null };
+        var far = At(state, B, new(0, 0, 2));
+        Reject(far, cast, "vox_target_out_of_range");
+        Assert.True(CombatEngineTests.Encounter(far).Turn!.MainAvailable);
+        Assert.Equal(1000m, CombatEngineTests.Character(far, A).CurrentEnergy);
+        var next = Apply(state, cast);
+        Assert.Equal(900m, CombatEngineTests.Character(next, A).CurrentEnergy);
+        Assert.False(CombatEngineTests.Encounter(next).Turn!.MainAvailable);
+    }
+
+    [Fact]
+    public void TypedVoxRechecksRangeAtRecitationCompletionAndEffectResolution()
+    {
+        var d = DamageDefinition();
+        d = d with { Targeting = d.Targeting with { RangeMetres = 1 } };
+        var state = Fixture(d, combat: true);
+        state = Apply(state, Begin(state, d));
+        Reject(At(state, B, new(2)), Resolve(5), "vox_target_out_of_range");
+        Assert.Equal(1000m, CombatEngineTests.Character(state, A).CurrentEnergy);
+        state = Apply(state, Resolve(5));
+        Reject(At(state, B, new(2)), DamageVox(20, "recitation"), "vox_target_out_of_range");
+        state = Apply(state, DamageVox(20, "recitation"));
+        Assert.True(Assert.Single(state.Assets!.Instances!).VoxDamageResult!.Hit);
+        Assert.Equal(900m, CombatEngineTests.Character(state, A).CurrentEnergy);
+    }
+
+    [Fact]
+    public void TypedVoxWithGeometryRequiresEncounterAndDeclaredLineNeedsArena()
+    {
+        var d = HealingDefinition();
+        d = d with { Targeting = d.Targeting with { RangeMetres = 5 } };
+        var outside = Fixture(d);
+        Reject(outside, Cast(outside, d), "vox_geometry_requires_encounter");
+        d = d with { Targeting = d.Targeting with { LineOfEffect = true } };
+        var combat = Fixture(d, combat: true);
+        Reject(combat, Cast(combat, d), "vox_geometry_requires_arena");
+    }
+
+    private static CampaignState VoxArena(CampaignState state, SpatialEntity[] entities, decimal? vision = 10)
+    {
+        state = At(At(state, A, new(1, 5)), B, new(9, 5));
+        var definition = new MapDefinition("vox-arena", "v1", "Fixture", "Fixture", new(new(0), new(12, 12, 8)), new(.5m), entities);
+        var profiles = new[] { new NavigationProfile(A, SpatialTests.Body, [NavigationMode.Walk], "Fixture", VisionRange: vision),
+            new NavigationProfile(B, SpatialTests.Body, [NavigationMode.Walk], "Fixture") };
+        return state with { Arena = new([definition], new(definition, CombatEngineTests.Encounter(state).Id, profiles, [])) };
+    }
+
+    [Fact]
+    public void TypedVoxArenaUsesBodyDistanceAndSeparateVisionAndEffectBarriers()
+    {
+        var d = DamageDefinition();
+        d = d with { Targeting = d.Targeting with { RangeMetres = 7.5m, LineOfSight = true, LineOfEffect = true } };
+        var baseState = Fixture(d, combat: true);
+        var glass = SpatialTests.Wall() with { BlocksVision = false };
+        var mist = SpatialTests.Wall() with { BlocksMovement = false, BlocksEffect = false };
+        var clear = VoxArena(baseState, []);
+        var throughGlass = VoxArena(baseState, [glass]);
+        Reject(throughGlass, Cast(throughGlass, d), "vox_line_of_effect_unavailable");
+        var throughMist = VoxArena(baseState, [mist]);
+        Reject(throughMist, Cast(throughMist, d), "vox_line_of_sight_unavailable");
+        var shortVision = VoxArena(baseState, [], 7);
+        Reject(shortVision, Cast(shortVision, d), "vox_line_of_sight_unavailable");
+        var cast = Apply(clear, Cast(clear, d));
+        var map = cast.Arena!.Instance!;
+        Reject(cast with { Arena = cast.Arena! with { Instance = map with { DynamicEntities = [glass] } } }, DamageVox(20), "vox_line_of_effect_unavailable");
+        var result = Apply(cast, DamageVox(20));
+        Assert.True(Assert.Single(result.Assets!.Instances!).VoxDamageResult!.Hit);
+    }
+
     [Fact]
     public void ConventionalVoxProjectionDistinguishesAdaptersFromCatalogApproval()
     {

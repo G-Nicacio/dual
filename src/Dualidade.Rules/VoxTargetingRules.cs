@@ -1,0 +1,56 @@
+using Dualidade.Domain;
+
+namespace Dualidade.Rules;
+
+// Geometria somente dos adaptadores convencionais de alvo único. Não infere área,
+// alcance ou percepção a partir de texto livre. Sem arena, apenas distância XYZ.
+internal static class VoxTargetingRules
+{
+    private static bool RequiresGeometry(ManifestationTargeting t) => t.RangeMetres is not null || t.LineOfSight || t.LineOfEffect;
+
+    internal static bool Typed(ManifestationDefinition d) => VoxHealingRules.Supported(d) || VoxDamageRules.Supported(d)
+        || VoxIntegrityRules.Supported(d) || VoxConditionRules.Supported(d);
+
+    internal static Result<bool> Validate(CampaignState state, Guid casterId, Guid[] targets, ManifestationDefinition definition)
+    {
+        var targeting = definition.Targeting;
+        if (!RequiresGeometry(targeting)) return Result<bool>.Success(true);
+        if (targets.Length != 1) return Result<bool>.Fail("vox_geometry_single_target_required");
+        var encounter = (state.Encounters ?? []).SingleOrDefault(e => e.Started && !e.Ended);
+        if (encounter is null || encounter.RuleVersion != CombatEngine.Version)
+            return Result<bool>.Fail("vox_geometry_requires_encounter");
+        var actor = encounter.Participants.SingleOrDefault(p => p.Profile.CharacterId == casterId);
+        var target = encounter.Participants.SingleOrDefault(p => p.Profile.CharacterId == targets[0]);
+        if (actor is null || target is null) return Result<bool>.Fail("vox_geometry_target_unavailable");
+        if (!ArenaRules.Attached(state, encounter))
+        {
+            if (targeting.LineOfSight || targeting.LineOfEffect) return Result<bool>.Fail("vox_geometry_requires_arena");
+            return targeting.RangeMetres is { } range && CombatMath.Distance(actor.Profile.Position, target.Profile.Position) > range
+                ? Result<bool>.Fail("vox_target_out_of_range") : Result<bool>.Success(true);
+        }
+        var map = state.Arena!.Instance!;
+        var scene = PerceptionService.Scene(state, encounter);
+        var from = scene.Tokens.Single(t => t.CharacterId == casterId);
+        var to = scene.Tokens.Single(t => t.CharacterId == targets[0]);
+        var distance = SpatialService.Distance(from.Position, from.Body, to.Position, to.Body);
+        if (targeting.RangeMetres is { } maximum && distance > maximum) return Result<bool>.Fail("vox_target_out_of_range");
+        if (targeting.LineOfSight && casterId != targets[0])
+        {
+            var vision = map.Profiles.Single(p => p.CharacterId == casterId).VisionRange;
+            if (vision is null || distance > vision.Value || (actor.Conditions ?? []).Any(c => c.DefinitionId is "blind" or "unconscious")
+                || !SpatialService.Ray(scene, from, to, true)) return Result<bool>.Fail("vox_line_of_sight_unavailable");
+        }
+        if (targeting.LineOfEffect && casterId != targets[0] && !SpatialService.Ray(scene, from, to))
+            return Result<bool>.Fail("vox_line_of_effect_unavailable");
+        return Result<bool>.Success(true);
+    }
+
+    internal static Result<bool> ValidateInstance(CampaignState state, ManifestationInstance instance)
+    {
+        var definition = (state.Assets?.Catalog?.Manifestations ?? []).SingleOrDefault(d => d.Id == instance.DefinitionId && d.Version == instance.DefinitionVersion);
+        if (definition is null || !Typed(definition)) return Result<bool>.Fail("vox_geometry_definition_unavailable");
+        if (RequiresGeometry(definition.Targeting) && !(state.Encounters ?? []).Any(e => e.Started && !e.Ended && e.ScopeId == instance.ActivationTrace?.ScopeId))
+            return Result<bool>.Fail("vox_geometry_requires_encounter");
+        return Validate(state, instance.CasterId, instance.Targets, definition);
+    }
+}
