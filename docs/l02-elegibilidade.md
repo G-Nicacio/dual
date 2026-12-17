@@ -10,3 +10,7 @@ Fontes: R16/D02, D03, D12; `Dualidade_Codex/01_REGRAS_NORMATIVAS.md` §9–10, `
 ## Validação reportada
 
 Dot informou formatação e diff aprovados, 83 testes focados, zero falhas/pulos, commit anterior `890c94c`; L02.2 sem commit naquele momento.
+
+## L02.8 — Requisitos de Ressurgimento Instintivo
+
+D03 A/R16 D03.1–3, F08-02: somente morte verdadeira de híbrido em Conflito, Coexistência ou Aceitação satisfaz este requisito. `InstinctiveResurgence` consulta o estado de vida registrado, não infere morte a partir de HP zero. Identidade/vida desconhecida, estado inválido ou congelado sem arbitragem não autorizam; esta última restrição é técnica, não decisão sobre Trwanie. O diagnóstico não é concessão, evento ou ressurreição, não restaura HP/Energy nem rodadas e não modifica projeções. Três fatos puros preparados. Ainda exige concessão/segredo GM, proveniência do episódio de morte, política de integração e testes antes da restauração efetiva; não decide colisões nem concede acesso por esgotamento do orçamento. L03 bloqueado.

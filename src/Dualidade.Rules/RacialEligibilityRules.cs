@@ -18,6 +18,28 @@ public static class RacialEligibilityRules
         };
     }
 
+    // D03/R16: apenas os requisitos de origem, estágio e morte verdadeira.
+    // Elegível não concede Ressurgimento, não restaura recursos e não consome uma concessão.
+    public static RacialEligibility InstinctiveResurgence(SheetState sheet)
+    {
+        var identity = sheet.RacialIdentity;
+        if (identity is null || identity.Origin is null || !RacialIdentityRules.Validate(identity).IsSuccess)
+            return RacialEligibility.Unknown;
+        if (identity.Origin != RacialOrigin.Hybrid) return RacialEligibility.Ineligible;
+        if (identity.Stage is null) return RacialEligibility.Unknown;
+        if (identity.Stage is HybridStage.Unawareness or HybridStage.Assimilation)
+            return RacialEligibility.Ineligible;
+        // Nunca deduzir morte verdadeira de HP zero ou de um estado congelado não arbitrado.
+        if (sheet.Resources?.Health is not { } health || health.Frozen || !HealthRules.Validate(sheet).IsSuccess)
+            return RacialEligibility.Unknown;
+        return health.Life switch
+        {
+            LifeState.Dead => RacialEligibility.Eligible,
+            LifeState.Alive or LifeState.Dying => RacialEligibility.Ineligible,
+            _ => RacialEligibility.Unknown
+        };
+    }
+
     // A evidência de Máscara deve vir do estado autoritativo, não do cliente, aparência ou natureza registrada.
     // Sem integração ao estado ativo neste lote; null significa que essa evidência não existe.
     public static RacialEligibility ConventionalVox(RacialIdentity? identity, bool? demonicMaskActive = null)

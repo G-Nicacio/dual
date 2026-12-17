@@ -87,4 +87,52 @@ public sealed class RacialEligibilityTests
         Assert.Equal(RacialEligibility.Unknown, RacialEligibilityRules.ConventionalVox(Identity(RacialOrigin.Hybrid), false));
         Assert.Equal(RacialEligibility.Unknown, RacialEligibilityRules.ConventionalVox(Identity(RacialOrigin.Hybrid, HybridStage.Assimilation), false));
     }
+
+    private static SheetState ResurgenceCandidate(HybridStage? stage, LifeState life) => SheetRules.Create() with
+    {
+        RacialIdentity = Identity(RacialOrigin.Hybrid, stage, RacialEnergyNature.Demonic),
+        CurrentHp = life == LifeState.Alive ? 1 : 0,
+        CurrentEnergy = 0,
+        Resources = new(Health: new(Life: life))
+    };
+
+    [Fact]
+    public void ResurgenceRequiresTrueDeathBetweenConflictAndAcceptance()
+    {
+        foreach (var stage in Enum.GetValues<HybridStage>())
+        {
+            var expected = stage is HybridStage.Conflict or HybridStage.Coexistence or HybridStage.Acceptance
+                ? RacialEligibility.Eligible : RacialEligibility.Ineligible;
+            Assert.Equal(expected, RacialEligibilityRules.InstinctiveResurgence(ResurgenceCandidate(stage, LifeState.Dead)));
+            Assert.Equal(RacialEligibility.Ineligible, RacialEligibilityRules.InstinctiveResurgence(ResurgenceCandidate(stage, LifeState.Dying)));
+            Assert.Equal(RacialEligibility.Ineligible, RacialEligibilityRules.InstinctiveResurgence(ResurgenceCandidate(stage, LifeState.Alive)));
+        }
+    }
+
+    [Fact]
+    public void ResurgenceNeverInfersDeathFromZeroHpOrMissingEvidence()
+    {
+        var sheet = ResurgenceCandidate(HybridStage.Conflict, LifeState.Dead);
+        Assert.Equal(RacialEligibility.Unknown, RacialEligibilityRules.InstinctiveResurgence(sheet with { Resources = null }));
+        Assert.Equal(RacialEligibility.Unknown, RacialEligibilityRules.InstinctiveResurgence(sheet with { RacialIdentity = null }));
+        Assert.Equal(RacialEligibility.Unknown, RacialEligibilityRules.InstinctiveResurgence(ResurgenceCandidate(null, LifeState.Dead)));
+        Assert.Equal(RacialEligibility.Unknown, RacialEligibilityRules.InstinctiveResurgence(ResurgenceCandidate(HybridStage.Conflict, LifeState.Unrecorded)));
+        Assert.Equal(RacialEligibility.Unknown, RacialEligibilityRules.InstinctiveResurgence(sheet with { CurrentHp = 1 }));
+        Assert.Equal(RacialEligibility.Unknown, RacialEligibilityRules.InstinctiveResurgence(sheet with { Resources = new(Health: new(LifeState.Dead, Frozen: true)) }));
+        foreach (var origin in new[] { RacialOrigin.Human, RacialOrigin.PureDemon, RacialOrigin.PureGoddess, RacialOrigin.Profane })
+            Assert.Equal(RacialEligibility.Ineligible, RacialEligibilityRules.InstinctiveResurgence(sheet with { RacialIdentity = Identity(origin) }));
+    }
+
+    [Fact]
+    public void ResurgenceEligibilityDoesNotReviveOrRestoreResources()
+    {
+        var sheet = ResurgenceCandidate(HybridStage.Acceptance, LifeState.Dead) with { AscensionUsage = new(10) };
+        var before = System.Text.Json.JsonSerializer.Serialize(sheet);
+        Assert.Equal(RacialEligibility.Eligible, RacialEligibilityRules.InstinctiveResurgence(sheet));
+        Assert.Equal(before, System.Text.Json.JsonSerializer.Serialize(sheet));
+        Assert.Equal(0m, sheet.CurrentHp);
+        Assert.Equal(0m, sheet.CurrentEnergy);
+        Assert.Equal(LifeState.Dead, sheet.Resources!.Health!.Life);
+        Assert.Equal(10, sheet.AscensionUsage!.SpentRounds);
+    }
 }

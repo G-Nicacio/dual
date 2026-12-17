@@ -1,6 +1,10 @@
 # Progresso
 
-## L02.7 — Registro inicial de uso de Ascensão (aguardando testes)
+## L02.8 — Requisito reservado de Ressurgimento Instintivo (aguardando testes)
+
+Dot informou L02.7: 102 aprovados, zero falhas/pulos, SHA, formatação e diff aprovados; commit anterior `2d64655`. D03/R16: morte verdadeira e estágio elegível verificados sem inferência de HP zero; diagnóstico puro, três testes, sem concessão ou restauração. [Contrato](l02-elegibilidade.md). Execução C# pendente. L03 bloqueado.
+
+## L02.7 — Registro inicial de uso de Ascensão (102 testes focados aprovados, resultado reportado)
 
 GM registra somente uso inteiro conhecido, sem substituição ou inferência, na fronteira segura do registro racial. Uma regressão pura e ampliação da transação existente; não ativa forma nem agenda. Dot informou L02.6: 101 aprovados, sem falhas/pulos; commit anterior `b3dfe9d`. L03 bloqueado.
 
