@@ -15,3 +15,6 @@ public sealed record AvatarAcquisition(Guid CommandId, string Moment, string Sou
 // Uso acumulado de Ascensão convencional em rodadas globais inteiras já arbitradas.
 // Ausência não prova orçamento intacto; estágio e forma ativa são informações distintas.
 public sealed record AscensionUsage(int SpentRounds);
+
+// Marcador reservado da rodada global em que a forma convencional esteve ativa.
+public sealed record AscensionRoundUse(string EncounterId, int Round, bool Debited = false);

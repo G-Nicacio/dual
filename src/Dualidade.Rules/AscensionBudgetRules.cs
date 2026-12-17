@@ -5,7 +5,7 @@ namespace Dualidade.Rules;
 public enum AscensionBudgetKind { Unknown, Manual, Finite, Unlimited }
 public sealed record AscensionBudget(AscensionBudgetKind Kind, int? MaximumRounds = null, int? RemainingRounds = null);
 
-// D03: somente contabilidade. Não autoriza ativação, não decide frações de rodada ou agenda.
+// D03/ADR 0014: contabilidade reservada. Não autoriza ativação nem integra agendas.
 public static class AscensionBudgetRules
 {
     private static int? Limit(HybridStage? stage) => stage switch
@@ -25,6 +25,11 @@ public static class AscensionBudgetRules
                 || sheet.ConventionalAscensionActive == true
                     && (sheet.AscensionUsage is not { } activeUsage || activeUsage.SpentRounds >= formMaximum)))
             return Result<bool>.Fail("invalid_conventional_ascension");
+        if (sheet.AscensionRound is { } round
+            && (!ValidRound(round.EncounterId, round.Round) || sheet.ConventionalAscensionActive is null
+                || sheet.AscensionUsage is not { } roundUsage || Limit(sheet.RacialIdentity?.Stage) is not { } roundMaximum
+                || !round.Debited && roundUsage.SpentRounds >= roundMaximum))
+            return Result<bool>.Fail("invalid_ascension_round");
         if (sheet.AscensionUsage is not { } usage) return Result<bool>.Success(true);
         if (!RacialIdentityRules.Validate(sheet.RacialIdentity).IsSuccess
             || sheet.RacialIdentity is not { Origin: RacialOrigin.Hybrid } identity
@@ -48,12 +53,19 @@ public static class AscensionBudgetRules
         });
     }
 
-    // O chamador futuro precisa comprovar uma única rodada global inteira consumida.
+    // Caminho histórico de contabilidade isolada, sem marcador de rodada.
     // Não chamar por turno extra, pausa, desconexão ou mera passagem de segundos.
     public static Result<SheetState> SpendCompletedGlobalRound(SheetState sheet)
     {
         if (sheet.ConventionalAscensionActive == false)
             return Result<SheetState>.Fail("conventional_ascension_not_active");
+        if (sheet.AscensionRound is not null)
+            return Result<SheetState>.Fail("ascension_round_requires_boundary");
+        return SpendKnownRound(sheet);
+    }
+
+    private static Result<SheetState> SpendKnownRound(SheetState sheet)
+    {
         var budget = Describe(sheet);
         if (budget.Kind != AscensionBudgetKind.Finite || budget.RemainingRounds is not { } remaining)
             return Result<SheetState>.Fail("ascension_budget_not_confirmed");
@@ -66,11 +78,46 @@ public static class AscensionBudgetRules
         });
     }
 
-    // Somente após comprovação autoritativa da rodada inteira com forma ativa.
-    // Não determina fração inicial, ordem de agendas ou autorização de ativação.
+    // Caminho histórico de fixture com forma ativa, sem marcador. Não é o adaptador de relógio.
     public static Result<SheetState> SpendActiveCompletedGlobalRound(SheetState sheet) =>
         sheet.ConventionalAscensionActive == true
             ? SpendCompletedGlobalRound(sheet) : Result<SheetState>.Fail("conventional_ascension_not_active");
+
+    private static bool ValidRound(string encounterId, int round) =>
+        !string.IsNullOrWhiteSpace(encounterId) && encounterId.Length <= 200 && round > 0;
+
+    // ADR 0014: marcar ao ativar ou entrar numa rodada com forma ativa; não debita ainda.
+    // IDs e rodada devem vir do encontro autoritativo, nunca de parâmetros livres do jogador.
+    public static Result<SheetState> RecordActiveRound(SheetState sheet, string encounterId, int round)
+    {
+        if (!ValidRound(encounterId, round) || !Validate(sheet).IsSuccess)
+            return Result<SheetState>.Fail("invalid_ascension_round");
+        if (sheet.ConventionalAscensionActive != true)
+            return Result<SheetState>.Fail("conventional_ascension_not_active");
+        if (sheet.AscensionRound is { } previous)
+        {
+            if (previous.EncounterId == encounterId && previous.Round == round)
+                return previous.Debited ? Result<SheetState>.Fail("ascension_round_already_debited") : Result<SheetState>.Success(sheet);
+            if (!previous.Debited || previous.EncounterId == encounterId && previous.Round > round)
+                return Result<SheetState>.Fail("ascension_round_out_of_order");
+        }
+        return Result<SheetState>.Success(sheet with { AscensionRound = new(encounterId, round) });
+    }
+
+    // Candidato para a virada global: usa a marca mesmo se a forma já tiver sido encerrada.
+    // Não chama relógio, não interpreta segundos e não cobra turno extra por conta própria.
+    public static Result<SheetState> DebitRecordedRound(SheetState sheet, string encounterId, int round)
+    {
+        if (!ValidRound(encounterId, round) || !Validate(sheet).IsSuccess)
+            return Result<SheetState>.Fail("invalid_ascension_round");
+        if (sheet.AscensionRound is not { } use || use.EncounterId != encounterId || use.Round != round)
+            return Result<SheetState>.Fail("ascension_round_not_recorded");
+        if (use.Debited) return Result<SheetState>.Success(sheet);
+        var spent = SpendKnownRound(sheet);
+        return spent.IsSuccess
+            ? Result<SheetState>.Success(spent.Value! with { AscensionRound = use with { Debited = true } })
+            : spent;
+    }
 
     // Candidato de encerramento após inconsciência comprovada (D03), sem recarga.
     // O chamador deve resolver dependências e a transação; não inferir inconsciência de HP.

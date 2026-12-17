@@ -17,3 +17,7 @@ D03/R16 D03.1–3: estado opcional e reservado de Ascensão convencional finita,
 ## L02.13 — Descanso após ADR 0014
 
 Início e retomada de descanso encerram forma convencional confirmada sem recarregar o orçamento. Assimilação e estado de forma desconhecido não são convertidos em forma convencional inativa. Aprovação tardia recupera todo o uso conhecido atual; não termina forma ativada depois do descanso. Cancelamento não devolve a forma encerrada. Sem débito pendente por rodada, escritor de ativação ou efeitos dependentes nesta entrega: integrar e testar essas fronteiras antes de habilitar a transformação. A política anterior de bloqueio por forma ativa foi substituída somente nesses pontos confirmados. Dois fatos de motor e atualização de regressão pura, execução Windows pendente.
+
+## L02.14 — Marca da rodada global (ADR 0014)
+
+Dot informou L02.13: 116 focados aprovados, zero falhas/pulos, formatação e diff verdes, HEAD anterior `97313dc`. Marca reservada por encontro/rodada, pendente até o débito. Encerrar a forma não apaga a marca; repetir a mesma virada não debita novamente. Estado opcional compatível com legado; sem campo em SheetChange. Quatro fatos preparados. O adaptador ainda deve marcar ativação e continuidade, chamar uma vez na virada autoritativa, tratar fim de encontro, dependências, descanso e colisões; nenhuma dessas políticas adicionais é criada por este candidato. Caminho histórico sem marcador não pode debitar estado com marcador. Nenhuma transformação ou capacidade habilitada.

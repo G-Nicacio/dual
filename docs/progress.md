@@ -1,6 +1,10 @@
 # Progresso
 
-## L02.13 — Descanso e forma convencional (aguardando teste)
+## L02.14 — Marca e débito de rodada global (aguardando teste)
+
+ADR 0014: marca reservada registra uso mesmo com desligamento na mesma rodada; débito único por encontro/rodada, sem mutação de recursos. Quatro fatos preparados. Candidato puro, sem escritor de ativação, ligação ao relógio ou política de fim de encontro. L03 bloqueado.
+
+## L02.13 — Descanso e forma convencional (116 focados aprovados, resultado reportado)
 
 ADR 0014: encerrar forma convencional confirmada no início/retomada do descanso; aprovação tardia restaura todo uso conhecido, sem encerrar uma forma posterior. Dois fatos de motor preparados e uma expectativa antiga atualizada. Sem relógio, ativação ou débito pendente integrado; dependências da forma devem ser tratadas antes de habilitar o executor. L03 bloqueado.
 

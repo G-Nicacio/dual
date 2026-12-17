@@ -146,4 +146,69 @@ public sealed class RacialAscensionBudgetTests
         Assert.DoesNotContain("ConventionalAscensionActive", JsonSerializer.Serialize(original));
         Assert.Null(JsonSerializer.Deserialize<SheetState>(JsonSerializer.Serialize(original))!.ConventionalAscensionActive);
     }
+
+    [Fact]
+    public void RecordedRoundChargesEvenAfterVoluntaryEndAndOnlyOnce()
+    {
+        var sheet = Hybrid(HybridStage.Conflict, 0) with { ConventionalAscensionActive = true };
+        var marked = AscensionBudgetRules.RecordActiveRound(sheet, "encounter", 1);
+        Assert.True(marked.IsSuccess, marked.Error);
+        Assert.Equal(0, marked.Value!.AscensionUsage!.SpentRounds);
+        Assert.Equal(marked.Value, AscensionBudgetRules.RecordActiveRound(marked.Value!, "encounter", 1).Value);
+        var ended = AscensionBudgetRules.EndConventionalAscension(marked.Value!);
+        Assert.True(ended.IsSuccess, ended.Error);
+        var debited = AscensionBudgetRules.DebitRecordedRound(ended.Value!, "encounter", 1);
+        Assert.True(debited.IsSuccess, debited.Error);
+        Assert.Equal(ended.Value! with { AscensionUsage = new(1), AscensionRound = new("encounter", 1, true) }, debited.Value);
+        Assert.Equal(debited.Value, AscensionBudgetRules.DebitRecordedRound(debited.Value!, "encounter", 1).Value);
+        Assert.True(SheetRules.Validate(debited.Value!).IsSuccess);
+    }
+
+    [Fact]
+    public void ThreeMarkedRoundsExhaustConflictAtBeginningOfFourthRound()
+    {
+        var sheet = Hybrid(HybridStage.Conflict, 0) with { ConventionalAscensionActive = true };
+        for (var round = 1; round <= 3; round++)
+        {
+            var marked = AscensionBudgetRules.RecordActiveRound(sheet, "encounter", round);
+            Assert.True(marked.IsSuccess, marked.Error);
+            Assert.Equal(4 - round, AscensionBudgetRules.Describe(marked.Value!).RemainingRounds);
+            Assert.Equal("ascension_round_requires_boundary", AscensionBudgetRules.SpendActiveCompletedGlobalRound(marked.Value!).Error);
+            var debited = AscensionBudgetRules.DebitRecordedRound(marked.Value!, "encounter", round);
+            Assert.True(debited.IsSuccess, debited.Error);
+            sheet = debited.Value!;
+            Assert.Equal(3 - round, AscensionBudgetRules.Describe(sheet).RemainingRounds);
+            Assert.Equal(round < 3, sheet.ConventionalAscensionActive);
+            Assert.True(SheetRules.Validate(sheet).IsSuccess);
+        }
+        Assert.Equal("conventional_ascension_not_active", AscensionBudgetRules.RecordActiveRound(sheet, "encounter", 4).Error);
+    }
+
+    [Fact]
+    public void PendingRoundCannotBeReplacedOrChargedByAnotherBoundary()
+    {
+        var sheet = Hybrid(HybridStage.Acceptance, 2) with { ConventionalAscensionActive = true };
+        Assert.Equal("ascension_round_not_recorded", AscensionBudgetRules.DebitRecordedRound(sheet, "encounter", 2).Error);
+        var marked = AscensionBudgetRules.RecordActiveRound(sheet, "encounter", 2).Value!;
+        Assert.Equal("ascension_round_out_of_order", AscensionBudgetRules.RecordActiveRound(marked, "encounter", 3).Error);
+        Assert.Equal("ascension_round_out_of_order", AscensionBudgetRules.RecordActiveRound(marked, "other", 2).Error);
+        Assert.Equal("ascension_round_not_recorded", AscensionBudgetRules.DebitRecordedRound(marked, "encounter", 3).Error);
+        var debited = AscensionBudgetRules.DebitRecordedRound(marked, "encounter", 2).Value!;
+        Assert.Equal("ascension_round_already_debited", AscensionBudgetRules.RecordActiveRound(debited, "encounter", 2).Error);
+        Assert.Equal("ascension_round_out_of_order", AscensionBudgetRules.RecordActiveRound(debited, "encounter", 1).Error);
+        Assert.Equal(2, marked.AscensionUsage!.SpentRounds);
+    }
+
+    [Fact]
+    public void PendingRoundSurvivesSerializationWithoutPublicDisclosure()
+    {
+        var sheet = Hybrid(HybridStage.Coexistence, 2) with { ConventionalAscensionActive = true };
+        var marked = AscensionBudgetRules.RecordActiveRound(sheet, "encounter", 1).Value!;
+        var restored = JsonSerializer.Deserialize<SheetState>(JsonSerializer.Serialize(marked))!;
+        Assert.True(SheetRules.Validate(restored).IsSuccess);
+        Assert.Equal(marked.AscensionRound, SheetRules.Project(restored, true).Private!.AscensionRound);
+        Assert.Equal(JsonSerializer.Serialize(SheetRules.Project(sheet, false)), JsonSerializer.Serialize(SheetRules.Project(restored, false)));
+        Assert.DoesNotContain("AscensionRound", JsonSerializer.Serialize(sheet));
+        Assert.Equal("invalid_ascension_round", SheetRules.Validate(marked with { AscensionRound = new("", 0) }).Error);
+    }
 }
