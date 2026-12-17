@@ -1,6 +1,12 @@
 # Progresso
 
-## L02.17 — Encerramento por inconsciência explícita (aguardando teste)
+## L02.18 — Preparação de ativação voluntária (aguardando teste)
+
+Candidato puro valida saldo conhecido, forma inativa e rodada, prepara marca e identifica custo de ação de acordo com o estágio. Quatro fatos preparados; não executa custo de movimento/bônus, comando, capacidades ou efeitos. [Contrato](l02-orcamento-ascensao.md). L03 bloqueado.
+
+## L02.17 — Encerramento por inconsciência explícita (217 focados aprovados, resultado reportado)
+
+Dot informou 217 aprovados, zero falhas/pulos, formatação e diff verdes, HEAD anterior `b371739`.
 
 A condição `unconscious` encerra forma convencional ativa no caminho comum de combate, preservando débito pendente e recursos. Não confunde Moribundo/atordoamento com inconsciência nem modifica Assimilação. Três fatos preparados; sem despertar CD 15/30, tratamento de morte, fim de encontro ou habilitação de transformação. L03 bloqueado.
 

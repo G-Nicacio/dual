@@ -211,4 +211,65 @@ public sealed class RacialAscensionBudgetTests
         Assert.DoesNotContain("AscensionRound", JsonSerializer.Serialize(sheet));
         Assert.Equal("invalid_ascension_round", SheetRules.Validate(marked with { AscensionRound = new("", 0) }).Error);
     }
+
+    [Fact]
+    public void PreparedActivationUsesStageActionWithoutSpendingResourcesOrRoundYet()
+    {
+        foreach (var (stage, cost) in new[]
+        {
+            (HybridStage.Conflict, AscensionActivationCost.Movement),
+            (HybridStage.Coexistence, AscensionActivationCost.Movement),
+            (HybridStage.Acceptance, AscensionActivationCost.Bonus)
+        })
+        {
+            var sheet = Hybrid(stage, 1) with { ConventionalAscensionActive = false };
+            var result = AscensionBudgetRules.PrepareActivation(sheet, "encounter", 2);
+            Assert.True(result.IsSuccess, result.Error);
+            Assert.Equal(cost, result.Value!.Cost);
+            Assert.Equal(sheet with { ConventionalAscensionActive = true, AscensionRound = new("encounter", 2) }, result.Value.Sheet);
+            Assert.True(SheetRules.Validate(result.Value.Sheet).IsSuccess);
+        }
+    }
+
+    [Fact]
+    public void ActivationRequiresKnownInactiveFiniteFormAndAvailableBudget()
+    {
+        foreach (var stage in new[] { HybridStage.Unawareness, HybridStage.Assimilation })
+            Assert.Equal("ascension_budget_not_confirmed", AscensionBudgetRules.PrepareActivation(Hybrid(stage), "encounter", 1).Error);
+        var unknown = Hybrid(HybridStage.Conflict, 0);
+        Assert.Equal("conventional_ascension_not_confirmed_inactive", AscensionBudgetRules.PrepareActivation(unknown, "encounter", 1).Error);
+        Assert.Equal("conventional_ascension_not_confirmed_inactive", AscensionBudgetRules.PrepareActivation(unknown with { ConventionalAscensionActive = true }, "encounter", 1).Error);
+        Assert.Equal("ascension_budget_not_confirmed", AscensionBudgetRules.PrepareActivation(Hybrid(HybridStage.Conflict) with { ConventionalAscensionActive = false }, "encounter", 1).Error);
+        var exhausted = Hybrid(HybridStage.Conflict, 3) with { ConventionalAscensionActive = false };
+        Assert.Equal("ascension_budget_exhausted", AscensionBudgetRules.PrepareActivation(exhausted, "encounter", 1).Error);
+    }
+
+    [Fact]
+    public void ReactivationInSameRoundPreservesSinglePendingDebit()
+    {
+        var sheet = Hybrid(HybridStage.Conflict, 0) with { ConventionalAscensionActive = false };
+        var active = AscensionBudgetRules.PrepareActivation(sheet, "encounter", 1).Value!.Sheet;
+        var ended = AscensionBudgetRules.EndConventionalAscension(active).Value!;
+        var again = AscensionBudgetRules.PrepareActivation(ended, "encounter", 1);
+        Assert.True(again.IsSuccess, again.Error);
+        Assert.Equal(active, again.Value!.Sheet);
+        var debited = AscensionBudgetRules.DebitRecordedRound(again.Value.Sheet, "encounter", 1).Value!;
+        Assert.Equal(1, debited.AscensionUsage!.SpentRounds);
+        Assert.Equal(debited, AscensionBudgetRules.DebitRecordedRound(debited, "encounter", 1).Value);
+    }
+
+    [Fact]
+    public void ActivationCannotOverwritePendingOrAlreadyDebitedRound()
+    {
+        var sheet = Hybrid(HybridStage.Coexistence, 0) with { ConventionalAscensionActive = false };
+        var active = AscensionBudgetRules.PrepareActivation(sheet, "encounter", 1).Value!.Sheet;
+        var ended = AscensionBudgetRules.EndConventionalAscension(active).Value!;
+        Assert.Equal("ascension_round_out_of_order", AscensionBudgetRules.PrepareActivation(ended, "encounter", 2).Error);
+        Assert.Equal("ascension_round_out_of_order", AscensionBudgetRules.PrepareActivation(ended, "other", 1).Error);
+        var debited = AscensionBudgetRules.DebitRecordedRound(ended, "encounter", 1).Value!;
+        Assert.Equal("ascension_round_already_debited", AscensionBudgetRules.PrepareActivation(debited, "encounter", 1).Error);
+        Assert.True(AscensionBudgetRules.PrepareActivation(debited, "encounter", 2).IsSuccess);
+        Assert.Equal("invalid_ascension_round", AscensionBudgetRules.PrepareActivation(sheet, "", 0).Error);
+    }
+
 }

@@ -4,6 +4,8 @@ namespace Dualidade.Rules;
 
 public enum AscensionBudgetKind { Unknown, Manual, Finite, Unlimited }
 public sealed record AscensionBudget(AscensionBudgetKind Kind, int? MaximumRounds = null, int? RemainingRounds = null);
+public enum AscensionActivationCost { Movement, Bonus }
+public sealed record AscensionActivation(SheetState Sheet, AscensionActivationCost Cost);
 
 // D03/ADR 0014: contabilidade reservada. Não autoriza ativação nem integra agendas.
 public static class AscensionBudgetRules
@@ -117,6 +119,26 @@ public static class AscensionBudgetRules
         return spent.IsSuccess
             ? Result<SheetState>.Success(spent.Value! with { AscensionRound = use with { Debited = true } })
             : spent;
+    }
+
+    // ADR 0014: candidato puro, após confirmar encontro, rodada e forma inativa.
+    // O adaptador deve validar autoridade, vida, condições, ação disponível e dependências;
+    // esta função não paga a ação, não altera a Energy e não habilita capacidades.
+    public static Result<AscensionActivation> PrepareActivation(SheetState sheet, string encounterId, int round)
+    {
+        if (!Validate(sheet).IsSuccess || !ValidRound(encounterId, round))
+            return Result<AscensionActivation>.Fail("invalid_ascension_round");
+        var budget = Describe(sheet);
+        if (budget.Kind != AscensionBudgetKind.Finite || budget.RemainingRounds is not { } remaining)
+            return Result<AscensionActivation>.Fail("ascension_budget_not_confirmed");
+        if (sheet.ConventionalAscensionActive != false)
+            return Result<AscensionActivation>.Fail("conventional_ascension_not_confirmed_inactive");
+        if (remaining == 0) return Result<AscensionActivation>.Fail("ascension_budget_exhausted");
+        var marked = RecordActiveRound(sheet with { ConventionalAscensionActive = true }, encounterId, round);
+        if (!marked.IsSuccess) return Result<AscensionActivation>.Fail(marked.Error!);
+        var cost = sheet.RacialIdentity!.Stage == HybridStage.Acceptance
+            ? AscensionActivationCost.Bonus : AscensionActivationCost.Movement;
+        return Result<AscensionActivation>.Success(new(marked.Value!, cost));
     }
 
     // Candidato de encerramento após inconsciência comprovada (D03), sem recarga.
