@@ -1,5 +1,9 @@
 # Progresso
 
+## L01.6a — Auditoria e compatibilidade de recibos (aguardando testes)
+
+16/12/2026. Diretor informou sucesso de L01.5. [Auditoria técnica](l01-auditoria.md): omissão do vínculo temporal nulo preserva fingerprints anteriores; fallback exato para recibos intermediários, sem ampliar permissões. Dois novos casos C# preparados, verificação integrada no Windows pendente. L01 ainda não concluído: agenda invocável e contratos comuns de ação/dano exigem trabalho adicional. Sem L02, push ou deploy.
+
 ## L01.5 — Correção, projeção e retomada (aguardando testes)
 
 16/12/2026. Diretor informou sucesso de L01.4b, sem saída detalhada. [Regressões e limites](l01-correcao-projecao.md): prévia GM explicita restauração de instâncias/agendas; dois casos PostgreSQL preparados para correção, recibo preservado, projeção reservada e decisão temporal pendente. Execução Windows pendente. Sem L02, push ou deploy.

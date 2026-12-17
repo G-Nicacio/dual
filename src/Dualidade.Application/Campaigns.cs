@@ -196,6 +196,24 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         return result.IsSuccess ? Result<SheetView>.Success(SheetRules.Project(result.Value!, gm)) : Result<SheetView>.Fail(result.Error!);
     }
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+    // L01.3b–L01.5 gravavam o novo vínculo nulo no JSON de comandos temporais.
+    // Aceitar também esse fingerprint exato, sem alterar recibos nem ignorar parâmetros.
+    private static readonly JsonSerializerOptions TransitionalTimedEffectJson = CreateTransitionalTimedEffectJson();
+    private static JsonSerializerOptions CreateTransitionalTimedEffectJson()
+    {
+        var resolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver();
+        resolver.Modifiers.Add(info =>
+        {
+            if (info.Type == typeof(TimedResourceEffect))
+                info.Properties.Single(p => p.Name == nameof(TimedResourceEffect.ManifestationInstanceId)).ShouldSerialize = (_, _) => true;
+        });
+        return new JsonSerializerOptions { TypeInfoResolver = resolver };
+    }
+    private static bool ReceiptMatches(CampaignReceipt receipt, CampaignCommand command, string fingerprint) =>
+        receipt.Fingerprint == fingerprint || (command.Action == CampaignAction.Resources
+            && command.ResourceChange is { Action: ResourceAction.RegisterTimedEffect, Effect: { ManifestationInstanceId: null } }
+            && receipt.Fingerprint == Hash(JsonSerializer.Serialize(command, TransitionalTimedEffectJson)));
+
     public async Task<Result<CampaignAck>> Execute(Guid campaign, UserIdentity actor, CampaignCommand command, CancellationToken ct = default)
     {
         await using var tx = await store.Begin(campaign, ct);
@@ -262,7 +280,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         var fingerprint = Hash(JsonSerializer.Serialize(command));
         var receipt = await tx.FindReceipt(actor.Id, command.CommandId, ct);
         if (receipt is not null)
-            return receipt.Fingerprint == fingerprint ? Result<CampaignAck>.Success(receipt.Ack) : Result<CampaignAck>.Fail("idempotency_conflict");
+            return ReceiptMatches(receipt, command, fingerprint) ? Result<CampaignAck>.Success(receipt.Ack) : Result<CampaignAck>.Fail("idempotency_conflict");
         var paused = PauseGuard(state, actor.Id, command); if (paused is not null) return Result<CampaignAck>.Fail(paused);
         var expected = command.Action == CampaignAction.Arena ? ArenaProjection.Revision(state, actor.Id) : command.Action == CampaignAction.Combat ? CombatProjection.Revision(state, actor.Id, command.CombatChange!.EncounterId)
             : command.Action is (CampaignAction.EditCharacter or CampaignAction.ChangeSheet or CampaignAction.Resources or CampaignAction.Assets) && !gm ? character!.Revision : state.Revision;

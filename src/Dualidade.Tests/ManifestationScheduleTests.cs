@@ -133,8 +133,11 @@ public sealed class ManifestationScheduleTests
         state = JsonSerializer.Deserialize<CampaignState>(Snapshot(state))!;
         var character = state.Characters.Single();
         var sheet = character.Sheet!;
-        state = state with { Characters = [character with { Sheet = sheet with { Resources = sheet.Resources! with
-            { Policies = [Policy("activate", 20), Policy("upkeep", 90, true) with { Version = "test-2" }] } } }] };
+        state = state with
+        {
+            Characters = [character with { Sheet = sheet with { Resources = sheet.Resources! with
+            { Policies = [Policy("activate", 20), Policy("upkeep", 90, true) with { Version = "test-2" }] } } }]
+        };
         state = Advance(state, 5);
         Assert.Equal(70m, Balance(state));
         Assert.Equal("test-1", Effect(state).PinnedPolicy!.Version);
