@@ -20,6 +20,12 @@ public static class AscensionBudgetRules
 
     public static Result<bool> Validate(SheetState sheet)
     {
+        if (sheet.AssimilationHistory is { } history
+            && (sheet.RacialIdentity is not { Origin: RacialOrigin.Hybrid, Stage: HybridStage.Assimilation }
+                || history.PreviousUsage is { SpentRounds: < 0 or > 10 }
+                || history.LastDebitedRound is { } last
+                    && (!last.Debited || !ValidRound(last.EncounterId, last.Round) || history.PreviousUsage is null)))
+            return Result<bool>.Fail("invalid_assimilation_history");
         if (sheet.ConventionalAscensionActive is not null
             && (!RacialIdentityRules.Validate(sheet.RacialIdentity).IsSuccess
                 || sheet.RacialIdentity is not { Origin: RacialOrigin.Hybrid } identityWithForm

@@ -1,6 +1,10 @@
 # Progresso
 
-## L02.30 — Aceitação com escolhas reservadas (aguardando testes)
+## L02.31 — Assimilação irreversível (aguardando testes)
+
+D03/ADR 0014: Aceitação → Assimilação no comando e ficha GM existentes. Preserva recursos, origem, escolhas e gasto anterior em histórico reservado, remove contadores da forma convencional e deriva orçamento ilimitado do estágio. Bloqueia regressão e correção genérica que desfaça Assimilação. Três fatos puros, um PostgreSQL e um Chromium preparados. Diretor informou sucesso de L02.30 sem contagem detalhada; integração completa neste marco. Sem novos poderes, sem GO L03. [Contrato](l02-orcamento-ascensao.md).
+
+## L02.30 — Aceitação com escolhas reservadas (testes aprovados, informado pelo diretor)
 
 Evolução Coexistência → Aceitação via comando e formulário existentes, com seleção explícita de até duas capacidades, fonte, referência fixa ou variável e limite 500. Conserva gasto/recursos; escolha reservada não concede aprendizagem ou execução. Diretor informou sucesso de L02.29 sem contagem detalhada. [Contrato](l02-orcamento-ascensao.md). Testes focados e cenário Chromium preparados; integração completa no próximo marco. Sem GO L03.
 

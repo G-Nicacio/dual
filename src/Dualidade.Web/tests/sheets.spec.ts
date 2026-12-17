@@ -470,3 +470,52 @@ test('Aceitação: escolhas fixas reservadas e orçamento preservado', async ({ 
     expect(await (await f.player.request.get(`${f.path}/export`)).text()).not.toMatch(/acceptanceCapacities|ACCEPTANCE_PRIVATE_SOURCE/);
   } finally { await f.close(); }
 });
+
+test('Assimilação: evolução irreversível, orçamento ilimitado e histórico reservado', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    expect((await f.change({ action: 0 })).status()).toBe(200);
+    expect((await f.change({ action: 12, currentHp: 23, currentEnergy: 17, reason: 'Fixture' })).status()).toBe(200);
+    expect((await f.change({ action: 14, reason: 'Fixture', racialIdentity: { origin: 1, nature: 1, stage: 2, source: 'Fixture' } })).status()).toBe(200);
+    expect((await f.change({ action: 15, reason: 'Fixture', ascensionUsage: { spentRounds: 4 } })).status()).toBe(200);
+    const choices = [{ name: 'Capacidade de teste', source: 'ASSIMILATION_PRIVATE_SOURCE', fixedReferenceCost: 200, variableReference: false }];
+    expect((await f.change({ action: 17, targetHybridStage: 3, reason: 'Fixture', acceptanceCapacities: choices })).status()).toBe(200);
+    expect((await f.change({ action: 18, reason: 'Fixture' })).status()).toBe(200);
+    const advance = { action: 17, targetHybridStage: 4, reason: 'Assimilação confirmada' };
+    expect((await f.change(advance, f.player.request)).status()).toBe(403);
+    const playerBefore = JSON.stringify(await f.sheet(f.player.request));
+    const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}/character/${f.character}`);
+    const panel = page.getByRole('region', { name: 'Ficha mecânica', exact: true });
+    const section = panel.locator('details').filter({ has: page.getByText('Identidade racial (reservada)', { exact: true }) });
+    await section.getByText('Identidade racial (reservada)', { exact: true }).click();
+    await section.getByLabel('Motivo da evolução racial').fill(advance.reason);
+    const button = section.getByRole('button', { name: 'Prévia da evolução para Assimilação' });
+    await button.click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Aceitação → Assimilação');
+    await expect(dialog).toContainText('Confirmar a Assimilação é irreversível.');
+    await expect(dialog).toContainText('Assimilação: sem limite de rodadas. Forma permanente.');
+    await expect(dialog.locator('dt').filter({ hasText: /^Rodadas gastas antes da Assimilação$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('4');
+    expect((await f.sheet()).sheet!.private!.racialIdentity!.stage).toBe(3);
+    await page.keyboard.press('Escape'); await expect(dialog).toHaveCount(0);
+    await button.click(); await expect(dialog).toBeVisible();
+    await page.getByRole('button', { name: 'Confirmar ficha', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(async () => (await f.sheet()).sheet!.private!.racialIdentity!.stage).toBe(4);
+    const saved = (await f.sheet()).sheet!;
+    expect(saved.private!.assimilationHistory!.previousUsage).toEqual({ spentRounds: 4 });
+    expect(saved.private!.ascensionUsage).toBeUndefined();
+    expect(saved.private!.conventionalAscensionActive).toBeUndefined();
+    expect(saved.private!.acceptanceCapacities).toEqual(choices);
+    expect(saved.currentHp).toBe(23); expect(saved.currentEnergy).toBe(17);
+    expect(JSON.stringify(await f.sheet(f.player.request))).toBe(playerBefore);
+    expect((await f.change(advance)).status()).toBe(400);
+    expect((await f.change({ ...advance, targetHybridStage: 3, acceptanceCapacities: [] })).status()).toBe(400);
+    await page.reload(); await section.getByText('Identidade racial (reservada)', { exact: true }).click();
+    await expect(section).toContainText('Histórico das escolhas da Aceitação');
+    await expect(button).toHaveCount(0);
+    await panel.getByText('Orçamento de Ascensão (reservado)', { exact: true }).click();
+    await expect(panel).toContainText('Assimilação: sem limite de rodadas. Forma permanente.');
+    expect(await (await f.player.request.get(`${f.path}/export`)).text()).not.toMatch(/assimilationHistory|ASSIMILATION_PRIVATE_SOURCE/);
+  } finally { await f.close(); }
+});

@@ -42,6 +42,13 @@ public sealed partial class CampaignService
                 return ch.Sheet?.AvatarAcquisition != old?.AvatarAcquisition
                     || (ch.Sheet?.Secrets.Access?.Avatar == true) != (old?.Secrets.Access?.Avatar == true);
             })) return Result<PreparedTable>.Fail("avatar_correction_barrier");
+            // Assimilação é irreversível, inclusive quando a identidade foi registrada inicialmente nesse estágio.
+            if (current.Characters.Any(ch =>
+            {
+                var old = saved.Characters.Single(s => s.Id == ch.Id).Sheet;
+                return ch.Sheet is { RacialIdentity.Stage: HybridStage.Assimilation } sheet
+                    && (old?.RacialIdentity != sheet.RacialIdentity || old?.AssimilationHistory != sheet.AssimilationHistory);
+            })) return Result<PreparedTable>.Fail("assimilation_correction_barrier");
             // Não apagar uma escolha fixa da Aceitação por restauração genérica de snapshot.
             if (current.Characters.Any(ch => ch.Sheet?.AcceptanceCapacities is { } choices
                 && (saved.Characters.Single(s => s.Id == ch.Id).Sheet?.AcceptanceCapacities is not { } previous
