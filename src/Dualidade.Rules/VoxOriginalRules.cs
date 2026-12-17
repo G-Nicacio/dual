@@ -22,6 +22,33 @@ public static class VoxOriginalRules
             && !definitions.Any(x => x.InheritsId == d.Id));
     }
 
+    // Não é um grupo global: somente a ficha que possui a criação pode usar esta definição.
+    internal static MasteryDefinition[] WithMastery(SheetState sheet, MasteryDefinition[] definitions) =>
+        sheet.VoxKnowledge?.Original is { } original
+        && !definitions.Any(d => d.Id == original.MasteryId)
+            ? [.. definitions, new(original.MasteryId, "Vox 0", Conventional: false, Shared: false)] : definitions;
+
+    public static bool OwnMastery(SheetState sheet, string? id) =>
+        sheet.VoxKnowledge?.Original is { } original && original.MasteryId == id;
+
+    // Revisão editorial explicitamente aprovada, sem nova criação, transferência ou reset de maestria.
+    internal static Result<SheetState> Revise(CampaignState state, Guid characterId, SheetState sheet,
+        ManifestationDefinition? definition, DefinitionPin pin)
+    {
+        if (sheet.VoxKnowledge?.Original is not { } original || original.CreatorId != characterId
+            || original.Definition.Id != pin.Id || original.Definition == pin || definition is null
+            || definition.Id != pin.Id || definition.Version != pin.Version || !definition.Verified
+            || !Independent(definition) || definition.VoxOriginalCreatorId != characterId
+            || definition.Access.MasteryId != original.MasteryId
+            || !ValidCatalog(state.Assets?.Catalog?.Manifestations ?? []))
+            return Result<SheetState>.Fail("vox_original_revision_unavailable");
+        return Result<SheetState>.Success(sheet with
+        {
+            VoxKnowledge = sheet.VoxKnowledge! with
+            { Original = original with { Definition = pin } }
+        });
+    }
+
     // Chamado exclusivamente pela operação de ficha com motivo, permissão GM e fronteira segura.
     internal static Result<SheetState> Register(CampaignState state, Guid characterId, SheetState sheet,
         ManifestationDefinition? definition, DefinitionPin pin, string research)

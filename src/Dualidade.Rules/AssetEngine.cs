@@ -279,6 +279,7 @@ public static class AssetEngine
                 case AssetAction.EndScope:
                     if (!(a.Scopes ?? []).Any(s => s.Id == id && s.End is null)) return Result<CampaignState>.Fail("catalog_scope_unavailable");
                     a = a with { Scopes = a.Scopes!.Select(s => s.Id == id ? s with { End = now } : s).ToArray() }; break;
+                case AssetAction.CastOriginalVox:
                 case AssetAction.CastReactiveVox:
                 case AssetAction.CastKnownVox:
                 case AssetAction.RecordManifestation:
@@ -294,9 +295,16 @@ public static class AssetEngine
                     // O caminho manual genérico não pode contornar conhecimento, recitação ou autoria.
                     var reactiveVox = change.Action == AssetAction.CastReactiveVox;
                     var vox = reactiveVox || change.Action == AssetAction.CastKnownVox;
-                    if (!vox && (definition.VoxGrade is not null || definition.Category == ManifestationCategory.VoxZero))
+                    var originalVox = change.Action == AssetAction.CastOriginalVox;
+                    if (!vox && !originalVox && (definition.VoxGrade is not null || definition.Category == ManifestationCategory.VoxZero))
                         return Result<CampaignState>.Fail("vox_executor_pending");
-                    if (reactiveVox)
+                    if (originalVox)
+                    {
+                        var prepared = VoxOriginalExecutionRules.Prepare(state, commandId, change, definition);
+                        if (!prepared.IsSuccess) return prepared;
+                        state = prepared.Value!;
+                    }
+                    else if (reactiveVox)
                     {
                         var response = VoxReactionRules.Prepare(state, commandId, change, definition);
                         if (!response.IsSuccess) return Result<CampaignState>.Fail(response.Error!);
@@ -324,6 +332,7 @@ public static class AssetEngine
                     if ((change.Targets ?? []).Any(t => !state.Characters.Any(c => c.Id == t))) return Result<CampaignState>.Fail("invalid_manifestation_target");
                     var caster = state.Characters.Single(c => c.Id == change.CharacterId);
                     var paymentPlan = vox ? VoxInstantRules.PreparePayment(caster.Sheet!, definition, now)
+                        : originalVox ? VoxOriginalExecutionRules.Payment(caster.Sheet!, definition, now)
                         : ManifestationPaymentRules.Prepare(caster.Sheet!, definition, now);
                     if (!paymentPlan.IsSuccess)
                         return reactiveVox && recitation is not null
@@ -342,7 +351,8 @@ public static class AssetEngine
                         change.Targets ?? [], change.Space ?? "manual", change.Parameters ?? "", ownCost, ambientCost, vitalCost, now, null, InstanceStatus.Active,
                         new[] { definition.Origin.TechniqueId, change.BondId }.Where(s => s is not null).Select(s => s!).ToArray(), definition.Effects.OrderBy(e => e.Order).ToArray(), definition.Source, change.Reason!, ResolutionOutcome: change.ResolutionOutcome ?? "manual",
                         ActivationTrace: new(state.Id, original.Revision, commandId, scope.Id, Version, definition.Origin, manifestationBond?.Id,
-                            Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(definition))), paidPolicies), Recitation: recitation, VoxReaction: change.VoxReaction)]
+                            Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(definition))), paidPolicies), Recitation: recitation, VoxReaction: change.VoxReaction,
+                        VoxOriginalMasteryRank: originalVox ? CombatMath.Mastery(caster.Sheet!, definition.Access.MasteryId) : null)]
                     };
                     if (manifestationBond is not null && !NeedsRelease(definition)
                         && (definition.Access.Known || manifestationBond.ManifestationIds.Contains(definition.Id)))

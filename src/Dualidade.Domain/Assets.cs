@@ -15,7 +15,7 @@ public enum AssetAction
 {
     ImportCatalog, SaveSoul, SaveTechnique, AssignTechnique, SaveRelic, BindRelic, EndBond, SetConsent,
     Retake, CreateItem, MoveItem, WearItem, RepairItem, ConsumeItem, SaveEntity, RegisterProperty, ChangeProperty,
-    RestoreProperty, StartScope, EndScope, RecordManifestation, EndManifestation, RecordConquest, SetRelease, ApplyManifestationEffect, SeparateEquipment, ResolveManifestationImmediate, RecordScheduledManifestation, CastKnownVox, BeginVoxRecitation, ResolveVoxRecitation, CancelVoxRecitation, StartVoxRecitationClock, PauseVoxRecitationClock, CastReactiveVox
+    RestoreProperty, StartScope, EndScope, RecordManifestation, EndManifestation, RecordConquest, SetRelease, ApplyManifestationEffect, SeparateEquipment, ResolveManifestationImmediate, RecordScheduledManifestation, CastKnownVox, BeginVoxRecitation, ResolveVoxRecitation, CancelVoxRecitation, StartVoxRecitationClock, PauseVoxRecitationClock, CastReactiveVox, CastOriginalVox
 }
 public enum PropertyAction { Erase, Write, EraseAndWrite }
 public sealed record DiceTerm(int Count, int Sides);
@@ -94,7 +94,9 @@ public sealed record ManifestationInstance(string Id, string DefinitionId, strin
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     VoxRecitationTrace? Recitation = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    VoxReactionRequest? VoxReaction = null);
+    VoxReactionRequest? VoxReaction = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? VoxOriginalMasteryRank = null);
 public sealed record ConqueredProperty(string Id, string SoulId, string PropertyId, string AuthorizedException, decimal At);
 public sealed record OwnershipTransfer(string TechniqueId, string? PreviousSoulId, string NewSoulId);
 public sealed record AssetHistory(Guid CommandId, string Action, string EntityId, decimal At, string Reason, OwnershipTransfer? Transfer = null);

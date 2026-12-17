@@ -121,7 +121,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         if (command.Action != CampaignAction.Assets || command.AssetChange is not { } change) return "invalid_asset_command";
         if (AccessPolicy.IsGameMaster(state, actor))
         {
-            if (change.Action is (AssetAction.ResolveManifestationImmediate or AssetAction.RecordScheduledManifestation or AssetAction.CastKnownVox or AssetAction.BeginVoxRecitation or AssetAction.ResolveVoxRecitation or AssetAction.CancelVoxRecitation or AssetAction.StartVoxRecitationClock or AssetAction.PauseVoxRecitationClock or AssetAction.CastReactiveVox)
+            if (change.Action is (AssetAction.ResolveManifestationImmediate or AssetAction.RecordScheduledManifestation or AssetAction.CastKnownVox or AssetAction.BeginVoxRecitation or AssetAction.ResolveVoxRecitation or AssetAction.CancelVoxRecitation or AssetAction.StartVoxRecitationClock or AssetAction.PauseVoxRecitationClock or AssetAction.CastReactiveVox or AssetAction.CastOriginalVox)
                 && (command.CommandId == Guid.Empty || change.CharacterId is null || command.TargetId != change.CharacterId))
                 return "invalid_asset_command";
             return null;
@@ -415,7 +415,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 if (definitions.Any(d => (state.Assets?.Catalog?.Manifestations ?? []).Any(v => v.VoxOriginalCreatorId is not null && v.Access.MasteryId == d.Id)
                     || state.Characters.Any(c => c.Sheet?.VoxKnowledge?.Original?.MasteryId == d.Id)))
                     return Result<CampaignAck>.Fail("invalid_vox_original_catalog");
-                if (state.Characters.Any(c => c.Sheet?.Masteries.Any(m => !SheetCatalog.Masteries.Any(d => d.Id == m.GroupId) && !definitions.Any(d => d.Id == m.GroupId)) == true)) return Result<CampaignAck>.Fail("acquired_catalog_revision_pinned");
+                if (state.Characters.Any(c => c.Sheet?.Masteries.Any(m => !SheetCatalog.Masteries.Any(d => d.Id == m.GroupId) && !definitions.Any(d => d.Id == m.GroupId) && !VoxOriginalRules.OwnMastery(c.Sheet!, m.GroupId)) == true)) return Result<CampaignAck>.Fail("acquired_catalog_revision_pinned");
                 if ((state.MasteryCatalog ?? []).Any(old => state.Characters.Any(c => c.Sheet?.Masteries.Any(m => m.GroupId == old.Id) == true)
                     && definitions.Any(next => next.Id == old.Id && JsonSerializer.Serialize(next) != JsonSerializer.Serialize(old)))) return Result<CampaignAck>.Fail("acquired_catalog_revision_pinned");
                 state = state with { MasteryCatalog = definitions }; break;

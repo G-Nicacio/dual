@@ -90,7 +90,7 @@ public static class SheetRules
                 || sheet.Skills.Length != SheetCatalog.Skills.Length || sheet.Skills.Select(s => s.Id).Distinct().Count() != sheet.Skills.Length
                 || sheet.Skills.Any(s => !SheetCatalog.Skills.Contains(s.Id) || s.Points is < 0 or > 10)
                 || sheet.Masteries.Select(m => m.GroupId).Distinct().Count() != sheet.Masteries.Length
-                || sheet.Masteries.Any(m => !(definitions ?? SheetCatalog.Masteries).Any(d => d.Id == m.GroupId) || m.Rank is < 0 or > 5 || m.Experience < 0 || m.PurchasedPoints < 0)
+                || sheet.Masteries.Any(m => (!(definitions ?? SheetCatalog.Masteries).Any(d => d.Id == m.GroupId) && !VoxOriginalRules.OwnMastery(sheet, m.GroupId)) || m.Rank is < 0 or > 5 || m.Experience < 0 || m.PurchasedPoints < 0)
                 || sheet.Talents.Select(t => t.DefinitionId).Distinct().Count() != sheet.Talents.Length
                 || sheet.Talents.Any(t => t.Cost < 1 || string.IsNullOrWhiteSpace(t.DefinitionId) || string.IsNullOrWhiteSpace(t.Version)
                     || t.BudgetPotential <= 0 || t.MaxUses < 1 || t.RemainingUses < 0 || t.RemainingUses > t.MaxUses)
@@ -123,7 +123,7 @@ public static class SheetRules
         var pending = new List<string> { "talent_catalog_import_pending", "mastery_experience_curve_P14" };
         if (gm && Class(sheet) is null) pending.Add("historical_class_resolution_required");
         return new(sheet.Profile with { WeightKg = PropertyRules.EffectiveWeight(sheet) }, sheet.Level, Budget(sheet.Level, Potential(sheet)), Spent(sheet), Derive(sheet).Value!,
-            sheet.Skills, sheet.Masteries, sheet.Talents, HpMaximum(sheet), sheet.CurrentHp, sheet.CurrentEnergy,
+            sheet.Skills, gm ? sheet.Masteries : sheet.Masteries.Where(m => !VoxOriginalRules.OwnMastery(sheet, m.GroupId)).ToArray(), sheet.Talents, HpMaximum(sheet), sheet.CurrentHp, sheet.CurrentEnergy,
             sheet.AllocationPending, sheet.AllocationLocked, CanEnterEncounter(sheet), pending.ToArray(), sheet.History ?? [],
             sheet.Attributes.Select(a => new AttributeInvestment(a.Kind, a.InvestedPoints)).ToArray(),
             gm ? new(sheet.Secrets, sheet.Attributes, sheet.Modifiers, Class(sheet), Cap(sheet), Class(sheet) is null, sheet.Experience, sheet.RacialIdentity, sheet.AvatarAcquisition, sheet.AscensionUsage, sheet.ConventionalAscensionActive, sheet.AscensionRound, sheet.AcceptanceCapacities, sheet.AssimilationHistory, sheet.Resurgence, sheet.Disclosure) : null, sheet.Resources is not null ? EnergyRules.Project(sheet, gm, time) : null, SheetDisclosureRules.Project(sheet), VoxLearningRules.Project(sheet, gm));
@@ -209,7 +209,9 @@ public static class SheetRules
         }
         if (change.RacialIdentity is not null) return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
         var sheet = PreserveClass(original);
-        var masteryDefinitions = definitions ?? SheetCatalog.Masteries;
+        if (!gm && VoxOriginalRules.OwnMastery(original, change.MasteryId))
+            return Result<SheetState>.Fail("invalid_mastery");
+        var masteryDefinitions = VoxOriginalRules.WithMastery(original, definitions ?? SheetCatalog.Masteries);
         try
         {
             switch (change.Action)

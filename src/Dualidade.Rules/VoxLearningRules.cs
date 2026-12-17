@@ -8,7 +8,7 @@ namespace Dualidade.Rules;
 public static class VoxLearningRules
 {
     public static bool IsAction(SheetAction action) => action is SheetAction.InitializeVoxKnowledge
-        or SheetAction.LearnVox or SheetAction.ReviseVoxKnowledge or SheetAction.RegisterVoxOriginal;
+        or SheetAction.LearnVox or SheetAction.ReviseVoxKnowledge or SheetAction.RegisterVoxOriginal or SheetAction.ReviseVoxOriginal;
 
     public static VoxLearningView? Project(SheetState sheet, bool gm = false)
     {
@@ -53,6 +53,8 @@ public static class VoxLearningRules
             : definitions.SingleOrDefault(d => d.Id == pin.Id && scope.Pins.Any(p => p.Id == d.Id && p.Version == d.Version));
         if (change.Action == SheetAction.RegisterVoxOriginal)
             return VoxOriginalRules.Register(state, characterId, sheet, current, pin, change.Reason!);
+        if (change.Action == SheetAction.ReviseVoxOriginal)
+            return VoxOriginalRules.Revise(state, characterId, sheet, current, pin);
         if (current is null || !Published(current) || current.Version != pin.Version)
             return Result<SheetState>.Fail("vox_definition_unavailable");
         if (change.Action == SheetAction.LearnVox)
