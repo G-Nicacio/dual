@@ -40,7 +40,7 @@ internal static class VoxDamageRules
         return Result<Encounter>.Success(encounter);
     }
 
-    private static long? TurnSequence(Encounter encounter) => (encounter.Events ?? [])
+    internal static long? TurnSequence(Encounter encounter) => (encounter.Events ?? [])
         .LastOrDefault(e => e.Kind is "turn_started" or "extra_turn_started")?.Sequence;
 
     internal static Result<VoxDamageCast> Prepare(CampaignState state, Guid casterId, Guid[] targets,

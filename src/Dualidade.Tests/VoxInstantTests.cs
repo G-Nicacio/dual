@@ -252,6 +252,94 @@ public sealed class VoxInstantTests
         Assert.False(AssetCatalogRules.ValidManifestation(d with { Category = ManifestationCategory.Relic, VoxGrade = null }));
     }
 
+    private static ManifestationDefinition ConditionDefinition() => Definition() with
+    {
+        Targeting = new(Resolution: ResolutionKind.Save, Attribute: AttributeKind.Will),
+        Effects = [new(0, EffectOperation.Condition, "always", "Fixture de silêncio", VoxCondition: new("silenced", 2))]
+    };
+    private static AssetChange ConditionRoll(int natural, string id = "cast") => new(AssetAction.ApplyManifestationEffect,
+        Id: id, Reason: "Fixture", CharacterId: B, EffectOrder: 0, ManualAcknowledgement: true, VoxResolutionRoll: natural);
+
+    [Theory]
+    [InlineData(10, false)]
+    [InlineData(11, true)]
+    public void ConditionVoxResolvesSaveAndConsumesNoSecondPayment(int natural, bool resisted)
+    {
+        var d = ConditionDefinition();
+        var state = Fixture(d, combat: true);
+        state = Apply(state, Cast(state, d));
+        state = Apply(state, ConditionRoll(natural));
+        var receipt = Assert.Single(state.Assets!.Instances!).VoxConditionResult!;
+        Assert.Equal(11m, receipt.Difficulty);
+        Assert.Equal(resisted, receipt.Resisted);
+        Assert.Equal(!resisted, receipt.Applied);
+        var conditions = CombatEngineTests.Encounter(state).Participants.Single(p => p.Profile.CharacterId == B).Conditions ?? [];
+        if (resisted) Assert.Empty(conditions);
+        else
+        {
+            var condition = Assert.Single(conditions);
+            Assert.Equal(receipt.ConditionId, condition.Id);
+            Assert.Equal(ActionRestriction.Speech, condition.Restrictions);
+            Assert.Equal(2, condition.Remaining);
+            Assert.Equal(A, condition.SourceCharacter);
+        }
+        Assert.Equal(900m, CombatEngineTests.Character(state, A).CurrentEnergy);
+        Assert.True(TableRules.SafeBoundary(state));
+        Reject(state, ConditionRoll(natural), "manifestation_effect_order");
+    }
+
+    [Fact]
+    public void ConditionVoxRecitationRaisesDifficultyAndExpiresThroughCombatTicks()
+    {
+        var d = ConditionDefinition();
+        var state = Fixture(d, combat: true);
+        state = Apply(state, Begin(state, d));
+        state = Apply(state, Resolve(5));
+        state = Apply(state, ConditionRoll(13, "recitation"));
+        Assert.Equal(14m, Assert.Single(state.Assets!.Instances!).VoxConditionResult!.Difficulty);
+        state = CombatEngineTests.Do(state, new(CombatAction.EndTurn, ActorId: A));
+        state = CombatEngineTests.Do(state, new(CombatAction.EndTurn, ActorId: B));
+        Assert.Equal(1, Assert.Single(CombatEngineTests.Encounter(state).Participants.Single(p => p.Profile.CharacterId == B).Conditions!).Remaining);
+        state = CombatEngineTests.Do(state, new(CombatAction.EndTurn, ActorId: A));
+        state = CombatEngineTests.Do(state, new(CombatAction.EndTurn, ActorId: B));
+        Assert.Empty(CombatEngineTests.Encounter(state).Participants.Single(p => p.Profile.CharacterId == B).Conditions ?? []);
+    }
+
+    [Fact]
+    public void ConditionVoxPreservesExistingConditionAndRejectsForgedResolution()
+    {
+        var d = ConditionDefinition();
+        var outside = Fixture(d);
+        Reject(outside, Cast(outside, d), "vox_condition_requires_encounter");
+        var state = Fixture(d, combat: true);
+        state = CombatEngineTests.Do(state, new(CombatAction.AddCondition, TargetId: B, Condition: new("prior", "silenced", "Fixture", Remaining: 4)));
+        state = Apply(state, Cast(state, d));
+        Reject(state, ConditionRoll(0), "invalid_vox_condition_resolution");
+        Reject(state, ConditionRoll(1) with { CharacterId = A }, "invalid_vox_condition_resolution");
+        Reject(state, ConditionRoll(1) with { Amount = 99 }, "invalid_vox_condition_resolution");
+        Reject(state with { Table = new(Paused: true) }, ConditionRoll(1), "vox_condition_window_closed");
+        var resolved = Apply(state, ConditionRoll(1));
+        var receipt = Assert.Single(resolved.Assets!.Instances!).VoxConditionResult!;
+        Assert.False(receipt.Resisted);
+        Assert.False(receipt.Applied);
+        var prior = Assert.Single(CombatEngineTests.Encounter(resolved).Participants.Single(p => p.Profile.CharacterId == B).Conditions!);
+        Assert.Equal("prior", prior.Id);
+        Assert.Equal(4, prior.Remaining);
+        state = CombatEngineTests.Do(state, new(CombatAction.EndTurn, ActorId: A));
+        Reject(state, ConditionRoll(1), "vox_condition_window_closed");
+    }
+
+    [Fact]
+    public void ConditionVoxCatalogRejectsUnsupportedPeriodicAndForeignEffects()
+    {
+        var d = ConditionDefinition();
+        Assert.True(AssetCatalogRules.ValidManifestation(d));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with { Effects = [d.Effects[0] with { VoxCondition = new("bleeding", 2) }] }));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with { Effects = [d.Effects[0] with { VoxCondition = new("silenced", 0) }] }));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with { Effects = [d.Effects[0] with { Amount = 1 }] }));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with { Category = ManifestationCategory.Relic, VoxGrade = null }));
+    }
+
     private static ManifestationDefinition IntegrityDefinition(bool repair = false) => Definition() with
     {
         Effects = [new(0, EffectOperation.Integrity, "always", "Fixture integridade", VoxDice: new(2, 10), VoxIntegrityRepair: repair)]

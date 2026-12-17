@@ -51,6 +51,8 @@ public static class AssetCatalogRules
                 && e.Operation == EffectOperation.Property && e.PropertyDurationSeconds > 0)
             && (d.VoxOriginalCreatorId is null || e.Operation != EffectOperation.Property || !d.Verified
                 || VoxOriginalEffectRules.ValidPropertyEffect(e))
+            && (e.VoxCondition is null || d.Category == ManifestationCategory.Vox && d.VoxGrade is not null
+                && d.Origin.TechniqueId is null && d.Origin.RelicId is null && VoxConditionRules.ValidEffect(e))
             && (e.VoxDamageType is null || e.VoxDice is not null && VoxDamageRules.ValidDiceEffect(e))
             && (e.VoxIntegrityRepair is null || VoxIntegrityRules.ValidDiceEffect(e))
             && (e.VoxDice is null || d.Category == ManifestationCategory.Vox && d.VoxGrade is not null

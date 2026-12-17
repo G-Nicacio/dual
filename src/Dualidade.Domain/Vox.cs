@@ -42,3 +42,9 @@ public sealed record VoxDamageReceipt(int Order, Guid TargetId, int Natural, dec
 // Recibo de integridade de uma cópia física, não de Relíquia.
 public sealed record VoxIntegrityReceipt(int Order, string ItemId, Guid OwnerId, bool Repair, int[] Rolls,
     decimal Magnitude, decimal Before, decimal After);
+
+// Condição convencional de duração finita, resistência binária e alvo único.
+public sealed record VoxConditionSpec(string DefinitionId, int Remaining, TickUnit Unit = TickUnit.TargetTurn);
+public sealed record VoxConditionCast(decimal Difficulty, AttributeKind Attribute, string EncounterId, int Round, bool ExtraTurn, long TurnSequence);
+public sealed record VoxConditionReceipt(int Order, Guid TargetId, int Natural, decimal Total, decimal Difficulty,
+    bool Resisted, bool Applied, string DefinitionId, string? ConditionId);

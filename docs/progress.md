@@ -1,5 +1,9 @@
 # Progresso
 
+## L03-D3b — Condições convencionais por resistência (preparado)
+
+Diretor confirmou D3a com hotfix, sem contagem detalhada; novos patches serão baixados em Downloads/Dualidade/Patches. Efeito tipado de condição existente não periódica, duração positiva em turnos do alvo ou rodadas globais, resistência binária por atributo com CD fixada no cast (inclui +3 de recitação conhecida), faces físicas declaradas pelo mestre. Alvo único vivo em combate, sem autoconjuração, mesma janela; não empilha nem renova condição homônima já presente. Usa normalização e expiração do combate, sem novo débito, RNG ou reaplicação. Recibo reservado diferencia resistência, aplicação e condição já existente. Cinco casos de teste preparados, não executados aqui. Sem dano periódico, condições especiais de inconsciência, cura/remoção de condição, área, efeitos compostos ou importação canônica neste recorte. Vite após fechamento de Vox. Sem push/deploy.
+
 ## L03-D3a — Hotfix da janela de integridade (preparado)
 
 DEV compilou, mas 4 de 264 casos focados falharam: `SafeBoundary` rejeitava a própria consequência pendente que o executor tentava resolver. Exceção limitada ao ID da instância em resolução, preservando a fronteira global e os bloqueios por outras instâncias, pausa, trajetória, decisão, descanso, resolução de combate e escopo encerrado. Regressão adicional verifica a fronteira antes/depois, pausa, conflito e escopo. Reexecução no DEV necessária. Sem alterações de fórmula, custo, regras de item, push ou deploy.

@@ -347,6 +347,13 @@ public static class AssetEngine
                         if (!damagePreparation.IsSuccess) return Result<CampaignState>.Fail(damagePreparation.Error!);
                         damageCast = damagePreparation.Value!;
                     }
+                    VoxConditionCast? conditionCast = null;
+                    if (vox && VoxConditionRules.Supported(definition))
+                    {
+                        var conditionPreparation = VoxConditionRules.Prepare(state, caster.Id, change.Targets ?? [], definition, recitation);
+                        if (!conditionPreparation.IsSuccess) return Result<CampaignState>.Fail(conditionPreparation.Error!);
+                        conditionCast = conditionPreparation.Value!;
+                    }
                     VoxHealingCast? integrityCast = null;
                     if (vox && VoxIntegrityRules.Supported(definition))
                     {
@@ -385,7 +392,7 @@ public static class AssetEngine
                         new[] { definition.Origin.TechniqueId, change.BondId }.Where(s => s is not null).Select(s => s!).ToArray(), instanceEffects.OrderBy(e => e.Order).ToArray(), definition.Source, change.Reason!, ResolutionOutcome: change.ResolutionOutcome ?? "manual",
                         ActivationTrace: new(state.Id, original.Revision, commandId, scope.Id, Version, definition.Origin, manifestationBond?.Id,
                             Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(definition))), paidPolicies), Recitation: recitation, VoxReaction: change.VoxReaction,
-                        VoxOriginalMasteryRank: originalVox ? CombatMath.Mastery(caster.Sheet!, definition.Access.MasteryId) : null, VoxHealing: healingCast, VoxDamage: damageCast, VoxIntegrity: integrityCast)]
+                        VoxOriginalMasteryRank: originalVox ? CombatMath.Mastery(caster.Sheet!, definition.Access.MasteryId) : null, VoxHealing: healingCast, VoxDamage: damageCast, VoxIntegrity: integrityCast, VoxCondition: conditionCast)]
                     };
                     if (manifestationBond is not null && !NeedsRelease(definition)
                         && (definition.Access.Known || manifestationBond.ManifestationIds.Contains(definition.Id)))
@@ -414,6 +421,18 @@ public static class AssetEngine
                     var applied = instance.AppliedEffectOrders ?? [];
                     var nextEffect = instance.Effects.OrderBy(e => e.Order).FirstOrDefault(e => !applied.Contains(e.Order) && ManifestationEffects.Matches(e, instance.ResolutionOutcome));
                     if (nextEffect is null || change.EffectOrder != nextEffect.Order) return Result<CampaignState>.Fail("manifestation_effect_order");
+                    if (instance.VoxCondition is not null)
+                    {
+                        if (resolvedImpact is not null) return Result<CampaignState>.Fail("invalid_vox_condition_resolution");
+                        var conditionResult = VoxConditionRules.Resolve(state, commandId, instance, nextEffect, change);
+                        if (!conditionResult.IsSuccess) return Result<CampaignState>.Fail(conditionResult.Error!);
+                        var conditionCandidate = conditionResult.Value!;
+                        state = conditionCandidate.State;
+                        a = state.Assets!;
+                        var currentInstance = a.Instances!.Single(i => i.Id == instance.Id);
+                        a = a with { Instances = Upsert(a.Instances, currentInstance with { AppliedEffectOrders = [.. applied, nextEffect.Order], VoxConditionResult = conditionCandidate.Receipt }, i => i.Id) };
+                        break;
+                    }
                     if (instance.VoxIntegrity is not null)
                     {
                         if (resolvedImpact is not null) return Result<CampaignState>.Fail("invalid_vox_integrity_resolution");
