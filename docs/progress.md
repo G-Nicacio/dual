@@ -1,12 +1,16 @@
 # Progresso
 
-## L02.1 — Identidade racial reservada (aguardando testes)
+## L02.2 — Elegibilidade racial reservada (aguardando testes)
 
-16/12/2026. Diretor deu GO para L02 após o checkpoint de L01; contagens detalhadas ainda pendentes. [Auditoria e contrato](l02-identidade.md): origem, natureza registrada e estágio híbrido tipados e opcionais na ficha, preservando legado, classe histórica, recursos e projeção reservada. Sem operação de registro público ou concessão automática. L03 e demais lotes bloqueados.
+[Contrato](l02-elegibilidade.md): diagnóstico de elegibilidade de Avatar e requisito racial de Vox convencional sem concessão, inferência de forma ou alteração de recursos. L01 integrado reportado com exit 0, 351 .NET/PostgreSQL e 39 Chromium; checkpoint `16b9656`. L02.1: 77 focados, zero falhas/pulos informados por Dot. GO permanece limitado a L02; L03 bloqueado.
 
-## L01 — Checkpoint técnico (sucesso informado, resumo e aceite pendentes)
+## L02.1 — Identidade racial reservada (77 testes focados aprovados, resultado reportado)
 
-16/12/2026. Diretor informou sucesso integrado de L01.6i. [Checkpoint](l01-checkpoint.md): recorte genérico e limitações auditados; L01.6h original falhou, teste preservado e hotfix incluído na verificação posterior. Previsão 400 casos, conferir contagens/zero falhas/pulos/exit do log Windows. Proposta de aceite delimitado, sem habilitação de poder ou GO L02.
+16/12/2026. Diretor deu GO para L02 após o checkpoint de L01; Dot informou posteriormente as contagens e exit 0. [Auditoria e contrato](l02-identidade.md): origem, natureza registrada e estágio híbrido tipados e opcionais na ficha, preservando legado, classe histórica, recursos e projeção reservada. Sem operação de registro público ou concessão automática. L03 e demais lotes bloqueados.
+
+## L01 — Checkpoint técnico (aceite delimitado, resultado integrado reportado)
+
+16/12/2026. Diretor informou sucesso integrado de L01.6i. [Checkpoint](l01-checkpoint.md): recorte genérico e limitações auditados; L01.6h original falhou, teste preservado e hotfix incluído na verificação posterior. Resultado reportado por Dot: 351 .NET/PostgreSQL, 39 Chromium, exit 0; verificador também contém dez Node. Sem inspeção independente do log completo. Aceite delimitado e GO L02 registrados depois, sem habilitação de poder.
 
 ## L01.6i — Conservação de bloqueio e fronteira de correção (aguardando integração)
 

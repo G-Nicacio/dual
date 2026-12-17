@@ -34,3 +34,7 @@ Sete arestas de talentos propostas em `l00-ramos-talentos.md` ainda não autoriz
 ## Continuidade autorizada
 
 16/12/2026. Diretor respondeu “bora, next” à solicitação de GO L02. Autorização limitada a L02 e ao recorte de L01 descrito acima; contagens detalhadas do verificador ainda não recebidas. Não implica aprovação de adaptadores, concessões, mudanças normativas ou outros lotes.
+
+## Evidência recebida na continuidade L02
+
+Dot informou verificador integrado L01 com exit 0, 351 .NET/PostgreSQL e 39 Chromium no log e checkpoint local `16b9656`. O verificador inclui os dez casos Node e interrompe em erro; o resumo Node e os detalhes de falhas/pulos do log Windows completo não foram encaminhados nesta mensagem. Registrar o resultado reportado, não alegar inspeção independente do log. Recorte aceito para continuidade L02, sem habilitar adaptadores.

@@ -13,3 +13,7 @@ Escopo autorizado: L02, precedência R16/D03/D12 e plano L02-A. A aceitação do
 ## Regressões preparadas
 
 Cinco fatos: JSON legado sem inferência; ida/volta JSON e projeção privada; nenhuma mudança de classe/teto/recursos; perfil e configuração antiga preservam identidade; rejeição de enum/fonte/estágio inválidos. Não confundir serialização de fixture com teste PostgreSQL de registro. Execução .NET pendente no Windows; contagens integradas L01 ainda não recebidas. Não avançar a L03 sem aceite e autorização.
+
+## Validação reportada
+
+Dot informou aplicação de L02-01, formatação e diff sem erros; filtro `RacialIdentityTests|Sheet|Catalog|ResourceTests`: 77 aprovados, zero falhas e zero ignorados. Sem commit L02.1 naquele momento. Contagens integradas L01 recebidas conforme adendo do checkpoint.
