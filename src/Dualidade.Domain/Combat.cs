@@ -1,6 +1,6 @@
 namespace Dualidade.Domain;
 
-public enum CombatAction { Create, Start, Attack, React, EndTurn, Move, Stance, Dash, Disengage, Help, Maneuver, Heal, AddCondition, RemoveCondition, ExtraTurn, Delay, End, CancelPending, ResolveRecovery, Interact, StandUp, AllocatePassive, ContinueRound, ActivateAscension, DeactivateAscension }
+public enum CombatAction { Create, Start, Attack, React, EndTurn, Move, Stance, Dash, Disengage, Help, Maneuver, Heal, AddCondition, RemoveCondition, ExtraTurn, Delay, End, CancelPending, ResolveRecovery, Interact, StandUp, AllocatePassive, ContinueRound, ActivateAscension, DeactivateAscension, GrantResurgence, DamageResurgenceIntegrity }
 public enum ArmorKind { None, Light, Medium, Heavy }
 public enum DefenseChoice { None, Dodge, Block, Parry, HalfBlock, Strength, Speed, Precision, Opportunity }
 public enum ManeuverKind { Grapple, Trip, Push, Pull, Disarm, Feint, Immobilize, Escape, Throw }
@@ -66,7 +66,11 @@ public sealed record CombatChange(CombatAction Action, string? Reason = null, st
     string? RegionId = null, string? HealId = null, string[]? ParcelIds = null, ConditionInstance? Condition = null,
     string? ConditionId = null, DiceRoll[]? PhysicalRolls = null, bool AuthorizeFirstEcho = false,
     long LevelExperience = 0, long MasteryExperience = 0, string[]? RelevantMasteries = null, string? RecoveryId = null,
-    string? ItemId = null, string? ItemPosition = null, string? ItemSlot = null, bool Consume = false, PassiveAllocation[]? Passive = null, AttributeKind? ManeuverAttribute = null);
+    string? ItemId = null, string? ItemPosition = null, string? ItemSlot = null, bool Consume = false, PassiveAllocation[]? Passive = null, AttributeKind? ManeuverAttribute = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    bool? ResurgenceHistoryConfirmed = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    decimal? ResurgenceIntegrity = null);
 public sealed record CombatParticipantView(Guid CharacterId, Position3? Position, decimal? Initiative, int? ReactionsRemaining,
     ConditionInstance[]? Conditions, AnatomyRegion[]? Anatomy);
 public sealed record CombatEventView(long Sequence, string Kind, Guid? ActorId, Guid? TargetId, string Message,

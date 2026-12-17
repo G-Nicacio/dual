@@ -17,6 +17,8 @@ public static class CombatAscensionRules
             return Result<CombatAscensionPlan>.Fail("not_your_turn");
         var participant = CombatValidation.Participant(encounter, actor);
         var sheet = CombatValidation.Sheet(state, actor);
+        if (sheet.Resurgence is { RemainingIntegrity: > 0 } or { AwaitingAwakening: true })
+            return Result<CombatAscensionPlan>.Fail("resurgence_blocks_conventional_ascension");
         if (!CombatValidation.Living(sheet) || sheet.Resources!.Health!.Frozen
             || CombatValidation.Restricted(participant, ActionRestriction.Body))
             return Result<CombatAscensionPlan>.Fail("combat_action_impossible");

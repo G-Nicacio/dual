@@ -59,7 +59,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         if (AccessPolicy.IsGameMaster(state, actor)) return string.IsNullOrWhiteSpace(c.Reason) ? "reason_required" : null;
         if (c.Action is CombatAction.Create or CombatAction.Start or CombatAction.End or CombatAction.CancelPending or CombatAction.ExtraTurn
             or CombatAction.AddCondition or CombatAction.RemoveCondition or CombatAction.ResolveRecovery or CombatAction.Heal or CombatAction.ContinueRound
-            or CombatAction.ActivateAscension or CombatAction.DeactivateAscension) return "forbidden";
+            or CombatAction.ActivateAscension or CombatAction.DeactivateAscension or CombatAction.GrantResurgence or CombatAction.DamageResurgenceIntegrity) return "forbidden";
         if (c.ActorId is not { } id || !state.Characters.Any(ch => ch.Id == id && AccessPolicy.CanView(state, actor, ch))) return "not_found";
         if (!AccessPolicy.CanControl(state, actor, id)) return "forbidden";
         if (command.TargetId != id || command.UserId is not null || command.Name is not null || command.GmNotes is not null || command.SheetChange is not null || command.AssetChange is not null || command.ResourceChange is not null

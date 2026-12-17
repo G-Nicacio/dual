@@ -7,8 +7,11 @@ public static class AccessPolicy
 {
     public static bool IsMember(CampaignState state, Guid actor) => state.Members.Any(m => m.UserId == actor);
     public static bool IsGameMaster(CampaignState state, Guid actor) => state.Members.Any(m => m.UserId == actor && m.Role == CampaignRole.GameMaster);
-    public static bool CanControl(CampaignState state, Guid actor, Guid character) => IsGameMaster(state, actor)
+    private static bool HasAssignedControl(CampaignState state, Guid actor, Guid character) => IsGameMaster(state, actor)
         || IsMember(state, actor) && state.Access.Any(a => a.UserId == actor && a.CharacterId == character && a.Control);
+    public static bool CanControl(CampaignState state, Guid actor, Guid character) => IsGameMaster(state, actor)
+        || HasAssignedControl(state, actor, character)
+        && state.Characters.FirstOrDefault(c => c.Id == character)?.Sheet?.Resurgence is not { RemainingIntegrity: > 0 };
     public static bool CanView(CampaignState state, Guid actor, CharacterRecord character) => IsMember(state, actor)
         && (IsGameMaster(state, actor) || character.CampaignVisible || state.Grants.Any(g => g.UserId == actor && g.CharacterId == character.Id)
             || state.Access.Any(a => a.UserId == actor && a.CharacterId == character.Id));
@@ -21,10 +24,10 @@ public static class AccessPolicy
         var gm = IsGameMaster(state, actor);
         var visible = state.Characters.Where(c => CanView(state, actor, c)).ToArray();
         var characters = visible.Select(c => new CharacterView(c.Id, c.Name, c.PublicNotes,
-            CanControl(state, actor, c.Id) ? c.PlayerNotes : null, gm ? c.GmNotes : null,
+            HasAssignedControl(state, actor, c.Id) ? c.PlayerNotes : null, gm ? c.GmNotes : null,
             c.ShortcutId is { } shortcut && visible.Any(v => v.Id == shortcut) ? shortcut : null,
-            CanControl(state, actor, c.Id) ? c.Revision : 0, CanControl(state, actor, c.Id), gm ? c.CampaignVisible : null,
-            CanControl(state, actor, c.Id) && c.Sheet is not null ? SheetRules.Project(c.Sheet, gm, state.Timeline?.Seconds ?? 0) : null)).ToArray();
+            HasAssignedControl(state, actor, c.Id) ? c.Revision : 0, CanControl(state, actor, c.Id), gm ? c.CampaignVisible : null,
+            HasAssignedControl(state, actor, c.Id) && c.Sheet is not null ? SheetRules.Project(c.Sheet, gm, state.Timeline?.Seconds ?? 0) : null)).ToArray();
         return new(state.Id, state.Name, gm, gm ? state.Revision : null, characters,
             state.Entries.Where(e => CanKnow(state, actor, e)).Select(e => new EntryView(e.Id, e.Surface, e.Title, e.Body, gm ? e.CampaignVisible : null)).ToArray(),
             state.Notifications.Where(n => n.RecipientId == actor && (n.CharacterId is null || visible.Any(c => c.Id == n.CharacterId))).ToArray(),

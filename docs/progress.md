@@ -1,5 +1,9 @@
 # Progresso
 
+## L02.33 revisado — Contratos de ápice e adaptador protegido (preparado)
+
+Diretor confirmou novas regras antes de aplicar L02.33: ápice temporário 6/10 otimizado para kit, estoque menos 5%, inimigos até morte verdadeira antes dos aliados, aprovação GM de ações e controle GM na recusa, limites de arsenal e retorno sem cura adicional. [ADR 0014](decisions/0014-l02-retomada-17-12.md). Substitui o patch anterior, não aplicar ambos. Concessão transacional fica explicitamente bloqueada até ficha temporária e fluxo de bot; adaptador de quebra/controle/despertar CD 30 testado com fixtures L02.32. Política pura de teto, estoque e alvos; sete testes preparados (inclui um PostgreSQL que verifica recusa sem mutação). Diretor informou conclusão do hotfix L02.32; não presumir contagem integrada de L02.31. Gerador, bot, autorização de arsenal, CD 15, UI e revelação granular pendentes. Sem GO L03.
+
 ## L02.32 — Ciclo de vida e registro de Ressurgimento (preparado em paralelo)
 
 Candidato de concessão, restauração única, integridade e despertar CD 30; registro privado serializável, validação, barreira de correção e quatro fatos puros. Sem comando exposto, transferência de controle ou integração de turno nesta entrega. Base local L02.31 reconstruída e comparada byte a byte com o patch anterior; executar somente após checkpoint integrado L02.31 aprovado no DEV. Nenhum resultado integrado novo presumido. [Contrato](l02-elegibilidade.md). Sem GO L03.

@@ -15,6 +15,8 @@ public static class CombatEngine
     private static Result<bool> ValidateCore(CampaignState state, CombatChange change)
     {
         if (!Enum.IsDefined(change.Action) || change.Reason?.Length > 1000 || !Enum.IsDefined(change.Defense)) return Result<bool>.Fail("invalid_combat_command");
+        if (change.Action is not (CombatAction.GrantResurgence or CombatAction.DamageResurgenceIntegrity)
+            && (change.ResurgenceHistoryConfirmed is not null || change.ResurgenceIntegrity is not null)) return Result<bool>.Fail("invalid_combat_command");
         if (change.LevelExperience != 0) return Result<bool>.Fail("general_experience_retired");
         if (state.Table?.Paused == true && !TableRules.CombatArbitration(change.Action)) return Result<bool>.Fail("session_paused");
         if (change.Action == CombatAction.Create)
@@ -41,13 +43,20 @@ public static class CombatEngine
             return Result<bool>.Success(true);
         }
         if (!e.Started) return Result<bool>.Fail("encounter_not_started");
+        if (change.Action is CombatAction.GrantResurgence or CombatAction.DamageResurgenceIntegrity)
+        {
+            var candidate = CombatResurgenceRules.Prepare(state, e, change, new Guid("00000000-0000-4000-8000-000000000001"));
+            return candidate.IsSuccess ? Result<bool>.Success(true) : Result<bool>.Fail(candidate.Error!);
+        }
         if (change.Action == CombatAction.ContinueRound) return e.RoundDue && state.Timeline?.Decision is null ? Result<bool>.Success(true) : Result<bool>.Fail("combat_clock_decision_pending");
         if (change.Action == CombatAction.End)
         {
             if (e.Pending is not null) return Result<bool>.Fail("combat_resolution_pending");
             foreach (var p in e.Participants)
             {
-                var settled = CombatAscensionRules.SettleEncounter(CombatValidation.Sheet(state, p.Profile.CharacterId), e.Id, e.Round);
+                var participantSheet = CombatValidation.Sheet(state, p.Profile.CharacterId);
+                if (participantSheet.Resurgence is { RemainingIntegrity: > 0 }) return Result<bool>.Fail("resurgence_encounter_end_requires_resolution");
+                var settled = CombatAscensionRules.SettleEncounter(participantSheet, e.Id, e.Round);
                 if (!settled.IsSuccess) return Result<bool>.Fail(settled.Error!);
             }
             return Result<bool>.Success(true);
@@ -64,6 +73,8 @@ public static class CombatEngine
         {
             if (!e.Participants.Any(p => p.Profile.CharacterId == change.TargetId)) return Result<bool>.Fail("invalid_combat_target");
             if (change.Action == CombatAction.AddCondition && (change.Condition is null || !CombatValidation.Condition(change.Condition))) return Result<bool>.Fail("invalid_combat_condition");
+            if (change.Action == CombatAction.RemoveCondition && change.ConditionId == CombatResurgenceRules.AwakeningConditionId)
+                return Result<bool>.Fail("resurgence_awakening_required");
             if (change.Action == CombatAction.ExtraTurn && !CombatValidation.Living(CombatValidation.Sheet(state, change.TargetId!.Value))) return Result<bool>.Fail("combat_action_impossible");
             return Result<bool>.Success(true);
         }
@@ -175,7 +186,7 @@ public sealed class CombatSession
         SetParticipant(target, p => p with
         {
             Conditions = condition.Independent ? [.. p.Conditions ?? [], condition]
-            : [.. (p.Conditions ?? []).Where(c => c.DefinitionId != condition.DefinitionId), condition with { Grade = Math.Max(condition.Grade, (p.Conditions ?? []).Where(c => c.DefinitionId == condition.DefinitionId).Select(c => c.Grade).DefaultIfEmpty(0).Max()) }]
+            : [.. (p.Conditions ?? []).Where(c => c.DefinitionId != condition.DefinitionId || c.Id == CombatResurgenceRules.AwakeningConditionId), condition with { Grade = Math.Max(condition.Grade, (p.Conditions ?? []).Where(c => c.DefinitionId == condition.DefinitionId).Select(c => c.Grade).DefaultIfEmpty(0).Max()) }]
         });
     }
     public static ConditionInstance BuiltIn(string id, Guid? source = null) => id switch
@@ -213,6 +224,10 @@ public sealed class CombatSession
                 else if (pending.Kind == "arena-movement") SpatialExecution.Respond(this, pending, c);
                 else CombatMovement.Respond(this, pending, c);
                 if (pending.Kind is "attack" or "maneuver") Encounter = Encounter with { Pending = null }; break;
+            case CombatAction.GrantResurgence:
+            case CombatAction.DamageResurgenceIntegrity:
+                CombatResurgenceRules.Apply(this, c);
+                break;
             case CombatAction.ActivateAscension:
             case CombatAction.DeactivateAscension:
                 var ascension = CombatAscensionRules.Prepare(State, Encounter, actor, c.Action == CombatAction.ActivateAscension);

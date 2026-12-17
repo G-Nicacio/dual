@@ -82,7 +82,7 @@ public static class CombatValidation
         }
         return Result<CombatProfile[]>.Success(pinned.ToArray());
     }
-    public static bool Condition(ConditionInstance c) => c is not null && AssetCatalogRules.Text(c.Id, 100) && AssetCatalogRules.Text(c.DefinitionId, 100)
+    public static bool Condition(ConditionInstance c) => c is not null && AssetCatalogRules.Text(c.Id, 100) && c.Id != CombatResurgenceRules.AwakeningConditionId && AssetCatalogRules.Text(c.DefinitionId, 100)
         && AssetCatalogRules.Text(c.Source) && c.Grade is >= 1 and <= 3 && c.Remaining > 0 && Enum.IsDefined(c.Unit) && ((int)c.Restrictions & ~63) == 0
         && c.MovementMultiplier is >= 0 and <= 1 && c.PeriodicHpFraction is >= 0 and <= 1 && Enum.IsDefined(c.PeriodicType);
     public static Result<SheetState> Payment(SheetState sheet, string[]? ids, bool crimson = false)

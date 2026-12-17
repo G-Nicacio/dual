@@ -29,10 +29,12 @@ public static class CombatTurns
         var order = initiative.OrderByDescending(x => x.Score).ThenByDescending(x => x.Speed).ThenByDescending(x => x.Tie).Select(x => x.Id).ToArray();
         s.ApplyAsset(new(AssetAction.StartScope, Id: "combat:" + s.Encounter.Id, Reason: "Fixação de revisões para o encontro"));
         s.Encounter = s.Encounter with { Started = true, Order = order, ScopeId = "combat:" + s.Encounter.Id, NextIndex = 1 };
+        foreach (var id in order) CombatResurgenceRules.EnsureAwakeningCondition(s, id);
         BeginTurn(s, order[0], false);
     }
     private static void BeginTurn(CombatSession s, Guid actor, bool extra)
     {
+        CombatResurgenceRules.EnsureAwakeningCondition(s, actor);
         s.Encounter = s.Encounter with { Turn = new(actor, MovementRemaining: CombatMovement.Maximum(s.State, s.Encounter, actor), Extra: extra) };
         s.Event(extra ? "extra_turn_started" : "turn_started", actor);
     }
@@ -44,7 +46,7 @@ public static class CombatTurns
             var keep = new List<ConditionInstance>();
             foreach (var c in p.Conditions ?? [])
             {
-                if (c.Unit != unit || extra && !c.TickOnExtraTurn) { keep.Add(c); continue; }
+                if (c.Id == CombatResurgenceRules.AwakeningConditionId || c.Unit != unit || extra && !c.TickOnExtraTurn) { keep.Add(c); continue; }
                 // Conventional periodic effects keep expiring while downed; suppressed ticks are never owed.
                 if (c.PeriodicHpFraction > 0 && s.Sheet(id).Resources!.Health!.Life == LifeState.Alive)
                 {
@@ -86,6 +88,7 @@ public static class CombatTurns
             }
             s.Event("death_save", actor, message: "Sobrevivência resolvida; recuperação legítima não reconcilia parcelas automaticamente (P06).", details: new(0, s.CommandId, s.Time, "death_save", Natural: natural));
         }
+        CombatResurgenceRules.AwakenAtEndOfTurn(s, actor);
         s.Event("turn_ended", actor);
         Next(s);
     }

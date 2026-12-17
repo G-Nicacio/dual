@@ -98,4 +98,50 @@ public sealed class CombatTransactionTests
         audit.Parameters.AddWithValue(campaign); audit.Parameters.AddWithValue(reaction.CommandId);
         Assert.Equal(CombatEngine.Version, await audit.ExecuteScalarAsync());
     }
+
+    [PostgresFact]
+    public async Task ResurgenceCommandsRejectPrematureGrantWithoutMutation()
+    {
+        await using var db = NpgsqlDataSource.Create(Environment.GetEnvironmentVariable("DUALIDADE_TEST_DB")!);
+        await new PostgresStore(db).Migrate();
+        var accounts = new AccountStore(db, new PasswordHasher<UserIdentity>(), TimeProvider.System);
+        var gm = await accounts.Provision($"resurgence-gm-{Guid.NewGuid():N}@dualidade.test", "Mestre", "fixture_password_only_42!");
+        var player = await accounts.Provision($"resurgence-player-{Guid.NewGuid():N}@dualidade.test", "Jogador", "fixture_password_only_42!");
+        var store = new CampaignStore(db); var service = new CampaignService(store, new Codec(), TimeProvider.System);
+        var campaign = await store.Create(gm.Id, Guid.NewGuid(), "Fixture Ressurgimento", default);
+        async Task<CampaignState> Read() { await using var tx = await store.Begin(campaign, default); return tx.State; }
+        async Task<CampaignAck> Execute(CampaignAction action, Guid? target = null, SheetChange? sheet = null, ResourceChange? resource = null, CombatChange? combat = null, Guid? subject = null)
+        {
+            var result = await service.Execute(campaign, gm, new(Guid.NewGuid(), (await Read()).Revision, action, Name: "Fixture", TargetId: target, UserId: subject, SheetChange: sheet, ResourceChange: resource, CombatChange: combat));
+            Assert.True(result.IsSuccess, result.Error); return result.Value!;
+        }
+        var a = (await Execute(CampaignAction.CreateCharacter)).CreatedId!.Value;
+        var b = (await Execute(CampaignAction.CreateCharacter)).CreatedId!.Value;
+        foreach (var id in new[] { a, b })
+        {
+            await Execute(CampaignAction.ChangeSheet, id, new(SheetAction.Initialize));
+            await Execute(CampaignAction.ChangeSheet, id, new(SheetAction.Configure, Secrets: new(EnergyStock: 100000), Reason: "Fixture"));
+            await Execute(CampaignAction.ChangeSheet, id, new(SheetAction.SetResourceSnapshot, CurrentHp: 70, CurrentEnergy: 1000, Reason: "Fixture"));
+            await Execute(CampaignAction.Resources, id, resource: new(ResourceAction.Initialize, Configuration: new(ControlOverride: 1), Reason: "Fixture"));
+        }
+        await Execute(CampaignAction.ChangeSheet, a, new(SheetAction.RecordRacialIdentity, Reason: "Fixture", RacialIdentity: new(RacialOrigin.Hybrid, RacialEnergyNature.Demonic, HybridStage.Conflict, "Fixture")));
+        var invite = await service.Execute(campaign, gm, new(Guid.NewGuid(), (await Read()).Revision, CampaignAction.CreateInvite, Email: player.Email));
+        Assert.True(invite.IsSuccess, invite.Error);
+        var join = await service.Execute(campaign, player, new(Guid.NewGuid(), 0, CampaignAction.AcceptInvite, InviteCode: invite.Value!.ProtectedInviteCode));
+        Assert.True(join.IsSuccess, join.Error);
+        await Execute(CampaignAction.AssignCharacter, a, subject: player.Id);
+        await Execute(CampaignAction.Combat, combat: new(CombatAction.Create, Name: "Duelo", Reason: "Fixture", Profiles: [CombatEngineTests.Profile(a), CombatEngineTests.Profile(b, x: 1)]));
+        await Execute(CampaignAction.Combat, combat: new(CombatAction.Start, Reason: "Fixture", PhysicalRolls: new[] { a, b }.Order().Select(id => new DiceRoll(20, id == a ? 20 : 1)).ToArray()));
+        await Execute(CampaignAction.Resources, a, resource: new(ResourceAction.Health, Health: new(HealthAction.MarkDead), Reason: "Fixture"));
+        var dead = await Read();
+        var grant = new CampaignCommand(Guid.NewGuid(), dead.Revision, CampaignAction.Combat, TargetId: a,
+            CombatChange: new(CombatAction.GrantResurgence, Reason: "Fixture", TargetId: a, ResurgenceHistoryConfirmed: true));
+        Assert.Equal("forbidden", (await service.PreviewCombat(campaign, player, grant)).Error);
+        Assert.Equal("forbidden", (await service.Execute(campaign, player, grant)).Error);
+        Assert.Equal("resurgence_peak_and_bot_required", (await service.PreviewCombat(campaign, gm, grant)).Error);
+        var results = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => service.Execute(campaign, gm, grant)));
+        Assert.All(results, r => Assert.Equal("resurgence_peak_and_bot_required", r.Error));
+        Assert.Equal(JsonSerializer.Serialize(dead), JsonSerializer.Serialize(await Read()));
+    }
+
 }
