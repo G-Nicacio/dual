@@ -1,5 +1,9 @@
 # Progresso
 
+## L01.6i — Conservação de bloqueio e fronteira de correção (aguardando integração)
+
+16/12/2026. Diretor informou sucesso do hotfix L01.6h; o teste original que falhou permanece na suíte. [Auditoria](l01-auditoria-final.md): três casos novos para bloqueio efetivo e limiar estrito, regressão de fronteira para consequências condicionais. Registrar L01.6h e hotfix juntos; aceite integrado previsto de 400 casos, contagem real pendente. Sem GO L02.
+
 ## L01.6h — Integridade das parcelas e auditoria de fronteira (aguardando testes)
 
 16/12/2026. Diretor informou sucesso integrado de L01.6g; contagens não recebidas. [Auditoria](l01-auditoria-final.md): correção de rateio efetivo fracionário que poderia exceder parcela resolvida; dois casos preparados, execução .NET Windows pendente. Preserva HP total, mitigação e rateio convencional válido. Sem GO L02.

@@ -57,8 +57,22 @@ public static class CombatMath
             // Sem redução de bloqueio, preservar os valores exatos: dividir por um
             // total como 3 e multiplicar novamente pode perder precisão antes do floor.
             var components = afterBlock == blockable ? typed
-                : typed.Select(c => c.Blockable && blockable > 0 ? c with { Amount = afterBlock * (c.Amount / blockable) } : c).ToArray();
-            var blocked = typedTotal - components.Sum(c => c.Amount);
+                : typed.Select(c => c.Blockable ? c with { Amount = c.Amount * (afterBlock / blockable) } : c).ToArray();
+            // Conservar a soma bloqueável antes das mitigações e do floor, inclusive
+            // quando a razão é uma dízima decimal. Nunca transferir para dano imune
+            // ou não bloqueável. Corrigir somente o resíduo da representação numérica.
+            var residual = afterBlock - components.Where(c => c.Blockable).Sum(c => c.Amount);
+            for (var i = components.Length - 1; i >= 0 && residual != 0; i--)
+            {
+                if (!typed[i].Blockable || typed[i].Amount == 0) continue;
+                var old = components[i].Amount;
+                var corrected = Math.Clamp(old + Math.Clamp(residual, -old, typed[i].Amount - old), 0, typed[i].Amount);
+                components[i] = components[i] with { Amount = corrected };
+                residual -= corrected - old;
+            }
+            if (components.Where(c => c.Blockable).Sum(c => c.Amount) != afterBlock)
+                return Result<DamageResolution>.Fail("numeric_overflow");
+            var blocked = blockable - afterBlock;
             foreach (var policy in mitigation)
                 components = components.Select(c => (!policy.DirectOnly || c.Direct) && (policy.Type is null || c.Type == policy.Type) ? c with { Amount = checked(c.Amount * (1 - policy.Reduction)) } : c).ToArray();
             var mitigated = components.Sum(c => c.Amount);

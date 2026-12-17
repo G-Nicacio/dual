@@ -231,8 +231,10 @@ public sealed class AssetTests
         var state = Apply(Fixture(), new(AssetAction.ImportCatalog, Catalog: new(Manifestations: [definition])));
         state = Apply(state, new(AssetAction.StartScope, Id: "scope"));
         state = Apply(state, new(AssetAction.RecordManifestation, Id: "instance", ScopeId: "scope", DefinitionId: "effect", CharacterId: A, ResolutionOutcome: "failure"));
+        Assert.False(TableRules.SafeBoundary(state));
         Assert.Equal("manifestation_effect_order", AssetEngine.Apply(state, Guid.NewGuid(), new(AssetAction.ApplyManifestationEffect, Id: "instance", EffectOrder: 0, Reason: "Fixture")).Error);
         state = Apply(state, new(AssetAction.ApplyManifestationEffect, Id: "instance", EffectOrder: 1)); Assert.Equal(21, state.Characters[0].Sheet!.CurrentHp);
         Assert.Equal(new[] { 1 }, state.Assets!.Instances!.Single().AppliedEffectOrders);
+        Assert.True(TableRules.SafeBoundary(state));
     }
 }

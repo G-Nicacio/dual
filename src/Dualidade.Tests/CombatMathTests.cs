@@ -39,6 +39,26 @@ public sealed class CombatMathTests
         Assert.Equal(1m, CombatMath.Damage(source, [], [], 70, halfBlock: true).Value!.Final);
     }
 
+    [Theory]
+    [InlineData(2, 0, true)]
+    [InlineData(4, 6, false)]
+    [InlineData(3, 3, false)]
+    public void EffectiveBlockConservesDamageBeforeStrictThreshold(int unit, int marginTwice, bool halfBlock)
+    {
+        DamageComponent[] source = [new(DamageType.Physical, unit), new(DamageType.Physical, unit),
+            new(DamageType.Physical, unit), new(DamageType.Solar, 20), new(DamageType.Cursed, 2, Blockable: false)];
+        DamageTrait[] traits = [new(DamageType.Solar, Immune: true)];
+        MitigationPolicy[] policies = [new("threshold", "fixture", Type: DamageType.Physical, NullBelowAmount: 3m)];
+        var result = CombatMath.Damage(source, traits, policies, 70, attackTotal: 20,
+            blockDefense: 20 + marginTwice / 2m, halfBlock: halfBlock);
+        Assert.True(result.IsSuccess, result.Error);
+        var damage = result.Value!;
+        Assert.Equal(3m * unit - 3m, damage.Blocked);
+        Assert.Equal(5m, damage.Mitigated);
+        Assert.Equal(5m, damage.Final);
+        Assert.Equal(new decimal[] { 1, 1, 1, 0, 2 }, damage.Components.Select(c => c.Amount));
+    }
+
     [Fact]
     public void C005_C006_C014_EchoReplacesCriticalAndNaturalTwentyStillCanBeBlocked()
     {
