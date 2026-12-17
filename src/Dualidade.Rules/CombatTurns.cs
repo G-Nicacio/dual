@@ -194,6 +194,12 @@ public static class CombatTurns
             s.SetSheet(id, sheet);
         }
         if (s.Encounter.ScopeId is { } scope) s.ApplyAsset(new(AssetAction.EndScope, Id: scope, Reason: "Encerramento do encontro: " + c.Reason));
-        s.Encounter = s.Encounter with { Ended = true, Turn = null }; s.Event("encounter_ended", message: c.Reason!);
+        s.Encounter = s.Encounter with
+        {
+            Ended = true,
+            Turn = null,
+            Participants = s.Encounter.Participants.Select(p => p with { AwakeningAssist = null }).ToArray()
+        };
+        s.Event("encounter_ended", message: c.Reason!);
     }
 }

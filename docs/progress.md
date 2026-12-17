@@ -1,5 +1,9 @@
 # Progresso
 
+## L02.38–40 — Integração de diagnóstico e checkpoint de fechamento (preparado)
+
+Diretor informou aprovação local do L02.37 (sem contagem detalhada). Este pacote prepara o diagnóstico autoritativo da forma racial para os futuros adaptadores, mantém a inconsciência convencional entre encontros e acrescenta regressões de matriz racial, ciclo de encontros e auxílio via navegador. Quinze casos .NET e um Chromium preparados, sem execução integrada neste ambiente. Ver [auditoria de fechamento L02](l02-auditoria-final.md). Aceite apenas após verificação integrada no Windows; concessão de Ressurgimento e executores dependentes de lotes futuros continuam bloqueados. Sem GO L03, push ou deploy.
+
 ## L02.37 — Despertar assistido (preparado)
 
 Diretor aprovou auxílio com d20 puro, sem modificadores do ajudante. Comando separado da Ajuda ofensiva, ação principal, alcance, dado confirmado e armazenado uma única vez, CD 15/30 no próximo fim de turno do inconsciente. Interface e prévia integradas, estado pendente reservado e sem sonda de consciência. Sete casos .NET preparados; integração pendente. Aplicar somente depois da aprovação L02.34–36. Sem GO L03.

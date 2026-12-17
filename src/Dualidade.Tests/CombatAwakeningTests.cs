@@ -175,4 +175,62 @@ public sealed class CombatAwakeningTests
         Assert.Single(Encounter(state).Events!, e => e.Kind == "death_save");
         Assert.DoesNotContain(Encounter(state).Events!, e => e.Kind == "awakening");
     }
+
+    private static CampaignState NewEncounter(CampaignState state)
+    {
+        state = Do(state, new(CombatAction.Create, Name: "Segundo encontro", Profiles: [Profile(A), Profile(B, x: 1)]));
+        return Do(state, new(CombatAction.Start, PhysicalRolls: [new(20, 20), new(20, 1)]));
+    }
+
+    [Fact]
+    public void ConventionalUnconsciousnessSurvivesEndAndNewEncounterWithoutTransferringAid()
+    {
+        var state = Do(TargetAsleep(Setup()), Aid(20));
+        var before = Character(state, B);
+        state = Do(state, new(CombatAction.End));
+        Assert.Null(CombatValidation.Participant(state.Encounters!.Last(), B).AwakeningAssist);
+        state = NewEncounter(state);
+        var participant = CombatValidation.Participant(state.Encounters!.Last(), B);
+        Assert.Single(participant.Conditions!, c => c.DefinitionId == "unconscious");
+        Assert.True(CombatValidation.Restricted(participant, ActionRestriction.Body));
+        Assert.Null(participant.AwakeningAssist);
+        Assert.Equal(before.CurrentHp, Character(state, B).CurrentHp);
+        Assert.Equal(before.CurrentEnergy, Character(state, B).CurrentEnergy);
+        state = Do(state, new(CombatAction.EndTurn, ActorId: A, PhysicalRolls: []));
+        state = Do(state, new(CombatAction.EndTurn, ActorId: B, PhysicalRolls: [new(20, 14)]));
+        Assert.False(Assert.Single(state.Encounters!.Last().Events!, e => e.Kind == "awakening").Hit);
+        Assert.True(CombatValidation.Restricted(CombatValidation.Participant(state.Encounters!.Last(), B), ActionRestriction.Body));
+    }
+
+    [Fact]
+    public void LatestEncounterSupersedesOlderUnconsciousnessAndPreservesHiddenCondition()
+    {
+        var state = Do(TargetAsleep(Setup(), false), new(CombatAction.End));
+        state = NewEncounter(state);
+        var player = Guid.NewGuid();
+        state = state with { Members = [new(player, CampaignRole.Player)], Access = [new(B, player, true)] };
+        Assert.False(Assert.Single(CombatValidation.Participant(state.Encounters!.Last(), B).Conditions!).KnownToController);
+        Assert.Empty(CombatProjection.Project(state, player).Last().Participants.Single(p => p.CharacterId == B).Conditions!);
+        state = Do(state, new(CombatAction.RemoveCondition, TargetId: B, ConditionId: "sleep"));
+        state = Do(state, new(CombatAction.End));
+        state = NewEncounter(state);
+        Assert.Empty(CombatValidation.Participant(state.Encounters!.Last(), B).Conditions ?? []);
+    }
+
+    [Fact]
+    public void CarryDoesNotCopyResurgenceConditionOrOtherEncounterEffects()
+    {
+        var state = TargetAsleep(Setup());
+        var ended = state.Encounters!.Single() with { Ended = true };
+        ended = ended with
+        {
+            Participants = ended.Participants.Select(p => p.Profile.CharacterId == B ? p with
+            {
+                Conditions = [.. p.Conditions ?? [], new(CombatResurgenceRules.AwakeningConditionId, "unconscious", "fixture"), new("prone", "prone", "fixture")]
+            } : p).ToArray()
+        };
+        var carried = CombatAwakeningRules.CarryToEncounter(state with { Encounters = [ended] }, B);
+        Assert.Equal("sleep", Assert.Single(carried).Id);
+    }
+
 }

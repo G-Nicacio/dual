@@ -59,6 +59,8 @@ Manobras: agarrar=0, derrubar=1, empurrar=2, puxar=3, desarmar=4, fintar=5, imob
 
 Condição declara `id`, `definitionId`, `source`, `grade` (1–3), `remaining`, `unit` (fim do turno do alvo=0, rodada global=1), `tickOnExtraTurn` e `knownToController`. IDs baseline reconhecidos: `prone`, `grappled`, `immobilized`, `stunned`, `unconscious`, `paralyzed`, `silenced`, `slowed`, `exhausted`, `disoriented`, `pain`, `blind`, `dazzled`, `bleeding`. Condições próprias aceitam efeitos tipados aprovados; nenhuma descrição executa código.
 
+Despertar convencional: `d20 + MOD(VON)` CD 15 no fim do turno do inconsciente. Pós-Ressurgimento: CD 30. `AssistAwakening` (27) consome ação principal de outro personagem, com alcance corporal de 2 m e linha de efeito quando houver arena; soma somente um d20 puro do ajudante à próxima tentativa, sem VON do ajudante. Não acumula, não cura, não interfere em sobrevivência. Inconsciência convencional confirmada segue para o próximo encontro, sem transportar o auxílio; mestre pode removê-la explicitamente, e o relógio fora do combate não sorteia despertar automático.
+
 Contrato técnico: `CampaignAction.Combat=20`, payload `combatChange`, revisão do encontro para jogador e da campanha para mestre; `targetId` externo é a ficha controlada/ator. Prévia: `POST /api/campaigns/{id}/combat-preview`; confirmar: endpoint comum `/commands`. Tipos completos: `src/Dualidade.Domain/Combat.cs`. Projeção é sempre filtrada; não use a seed privada fora do registro do mestre.
 
 Verificação completa: `./scripts/verify.ps1 -RequireDatabase -EndToEnd`, com `DUALIDADE_TEST_DB`, `ConnectionStrings__Dualidade` e senha de fixtures locais configurados. Nenhuma etapa exige serviço pago, produção, push ou deploy.

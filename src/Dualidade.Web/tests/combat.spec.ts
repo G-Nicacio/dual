@@ -202,3 +202,56 @@ test('combate: mestre ativa e desativa Ascensão com prévia, movimento integral
     }
   } finally { await f.close(); }
 });
+
+test('combate: auxílio ao despertar usa um d20 puro, confirma uma vez e não publica estado reservado', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    await f.command(20, { combatChange: { action: 12, targetId: f.target, reason: 'Fixture', condition: {
+      id: 'sleep', definitionId: 'unconscious', source: 'COMBAT_HIDDEN_SLEEP', knownToController: true
+    } } });
+    const page = await f.a.newPage();
+    await page.goto(`/#campaign/${f.id}`); await page.getByRole('button', { name: 'Combate', exact: true }).click();
+    const actions = page.locator('summary').filter({ hasText: /^Movimento, ajuda e manobras$/ });
+    await actions.click();
+    const button = page.getByRole('button', { name: 'Revisar tentativa de despertar', exact: true });
+    await expect(button).toBeVisible();
+    await page.getByLabel('Quem tentar acordar').selectOption(f.target);
+    const before = await f.view();
+    await button.click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Recurso de ação: principal');
+    await expect(dialog).toContainText('Energy conhecida: 0');
+    expect(await f.view()).toEqual(before);
+    await page.keyboard.press('Escape'); await expect(dialog).toHaveCount(0);
+    expect((await f.combat({ action: 27, targetId: f.target, physicalRolls: [{ sides: 20, value: 20 }] })).status()).toBe(403);
+    await button.click();
+    let sent: Record<string, unknown> | undefined;
+    page.on('request', request => { if (request.url().endsWith('/commands')) sent = request.postDataJSON() as Record<string, unknown>; });
+    await page.getByRole('button', { name: 'Confirmar ação', exact: true }).click();
+    await expect.poll(async () => (await f.view()).encounters![0].events.filter(e => e.kind === 'awakening_assist').length).toBe(1);
+    expect(sent).toBeDefined(); expect((await post(f.a.request, `${f.path}/commands`, sent)).status()).toBe(200);
+    const assisted = await f.view();
+    const event = assisted.encounters![0].events.find(e => e.kind === 'awakening_assist')!;
+    expect(event.natural).toBeGreaterThanOrEqual(1); expect(event.natural).toBeLessThanOrEqual(20);
+    expect(assisted.encounters![0].turn!.mainAvailable).toBe(false);
+    expect(assisted.encounters![0].events.filter(e => e.kind === 'awakening_assist')).toHaveLength(1);
+    for (const request of [f.a.request, f.b.request]) {
+      expect(JSON.stringify(await f.view(request))).not.toMatch(/awakeningAssist|COMBAT_HIDDEN_SLEEP/);
+      expect(await (await request.get(`${f.path}/export`)).text()).not.toMatch(/awakeningAssist|COMBAT_HIDDEN_SLEEP/);
+    }
+    await page.reload(); await page.getByRole('button', { name: 'Combate', exact: true }).click();
+    await actions.click();
+    await expect(button).toBeVisible();
+    await expect(button).toBeDisabled();
+    await f.command(20, { combatChange: { action: 4, actorId: f.owned, reason: 'Fixture', physicalRolls: [] } });
+    await f.command(20, { combatChange: { action: 4, actorId: f.target, reason: 'Fixture', physicalRolls: [{ sides: 20, value: 20 }] } });
+    const awakened = await f.view();
+    const result = awakened.encounters![0].events.find(e => e.kind === 'awakening')!;
+    expect(result.natural).toBe(20); expect(result.attackTotal).toBe(20 + event.natural!); expect(result.hit).toBe(true);
+    expect(awakened.encounters![0].participants.find(p => p.characterId === f.target)!.conditions).toEqual([]);
+    for (const previous of before.characters) {
+      const next = awakened.characters.find(c => c.id === previous.id)!;
+      expect(next.sheet!.currentHp).toBe(previous.sheet!.currentHp); expect(next.sheet!.currentEnergy).toBe(previous.sheet!.currentEnergy);
+    }
+  } finally { await f.close(); }
+});

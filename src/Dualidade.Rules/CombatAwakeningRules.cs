@@ -4,6 +4,17 @@ namespace Dualidade.Rules;
 
 public static class CombatAwakeningRules
 {
+    // O último encontro efetivamente iniciado é a fonte; um encontro intermediário
+    // sem o personagem não apaga seu estado. Nunca transportar o auxílio ou a condição CD 30.
+    public static ConditionInstance[] CarryToEncounter(CampaignState state, Guid character)
+    {
+        var last = (state.Encounters ?? []).LastOrDefault(e => e.Started && e.Ended
+            && e.Participants.Any(p => p.Profile.CharacterId == character));
+        return (last?.Participants.Single(p => p.Profile.CharacterId == character).Conditions ?? [])
+            .Where(c => c.DefinitionId == "unconscious" && c.Id != CombatResurgenceRules.AwakeningConditionId)
+            .Select(CombatConditions.Normalize).ToArray();
+    }
+
     // Mesmo alcance de interação corporal das manobras; na arena usa volumes e barreiras reais.
     public static Result<bool> ValidateAssist(CampaignState state, Encounter encounter, CombatChange change)
     {

@@ -127,7 +127,11 @@ public static class CombatEngine
             {
                 var profiles = CombatValidation.Profiles(original, change.Profiles).Value!;
                 var encounter = new Encounter(commandId.ToString("N"), change.Name!, Version, creationSeed ?? commandId.ToString("N"), 0,
-                    profiles.Select(p => new Participant(p, Anatomy: p.Anatomy ?? [])).ToArray(), []);
+                    profiles.Select(p =>
+                    {
+                        var carried = CombatAwakeningRules.CarryToEncounter(original, p.CharacterId);
+                        return new Participant(p, Conditions: carried.Length == 0 ? null : carried, Anatomy: p.Anatomy ?? []);
+                    }).ToArray(), []);
                 return Result<CampaignState>.Success(original with { Encounters = [.. original.Encounters ?? [], encounter] });
             }
             var session = new CombatSession(original, Find(original, change.EncounterId)!, commandId, change.PhysicalRolls);
