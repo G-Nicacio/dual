@@ -56,8 +56,7 @@ public sealed class RacialAccessTests
         var demon = RacialAccessRules.Inspect(Hybrid(RacialEnergyNature.Demonic, HybridStage.Assimilation));
         Assert.Equal(new RacialAccessAssessment(RacialForm.AssimilatedDemonic, Eligible, Eligible, Ineligible, Ineligible, Ineligible), demon);
         var divine = RacialAccessRules.Inspect(Hybrid(RacialEnergyNature.Divine, HybridStage.Assimilation));
-        // O diagnóstico legado de Vox não decide a Assimilação divina; conservar a lacuna.
-        Assert.Equal(new RacialAccessAssessment(RacialForm.AssimilatedDivine, Unknown, Ineligible, Eligible, Ineligible, Ineligible), divine);
+        Assert.Equal(new RacialAccessAssessment(RacialForm.AssimilatedDivine, Eligible, Ineligible, Eligible, Ineligible, Ineligible), divine);
         var unspecified = RacialAccessRules.Inspect(Hybrid(null, HybridStage.Assimilation));
         Assert.Equal(new RacialAccessAssessment(RacialForm.Unknown, Unknown, Unknown, Unknown, Ineligible, Ineligible), unspecified);
     }

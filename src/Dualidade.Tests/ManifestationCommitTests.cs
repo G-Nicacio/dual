@@ -39,6 +39,17 @@ public sealed class ManifestationCommitTests
     private static string Snapshot(CampaignState state) => JsonSerializer.Serialize(state);
 
     [Fact]
+    public void TypedVoxCannotBypassTheFutureExecutorViaGenericManualActivation()
+    {
+        var definition = Definition([Damage()]) with { Category = ManifestationCategory.Vox, VoxGrade = 1 };
+        var state = Fixture(definition);
+        var before = Snapshot(state);
+        var result = AssetEngine.Apply(state, Guid.NewGuid(), Activate());
+        Assert.Equal("vox_executor_pending", result.Error);
+        Assert.Equal(before, Snapshot(state));
+    }
+
+    [Fact]
     public void PurePaymentUsesTheExistingPolicyEngineAndDoesNotChangeInput()
     {
         var definition = Definition([Damage()]);

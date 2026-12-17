@@ -275,6 +275,10 @@ public static class AssetEngine
                     if (change.DefinitionVersion is not null && change.DefinitionVersion != pin?.Version) return Result<CampaignState>.Fail("manifestation_revision_pinned");
                     if (definition is null || !definition.Verified || !definition.Access.Eligible || !definition.ManualOnly || (a.Instances ?? []).Any(i => i.Id == id)
                         || !state.Characters.Any(c => c.Id == change.CharacterId && c.Sheet is not null)) return Result<CampaignState>.Fail("manifestation_unavailable");
+                    // O catálogo tipado de Vox ainda não possui adaptador de execução/autoridade.
+                    // O caminho manual genérico não pode contornar conhecimento, recitação ou autoria.
+                    if (definition.VoxGrade is not null || definition.VoxOriginalCreatorId is not null)
+                        return Result<CampaignState>.Fail("vox_executor_pending");
                     if (definition.Origin.TechniqueId is { } tech && !TechniqueAccess(a, tech, change.CharacterId!.Value)) return Result<CampaignState>.Fail("manifestation_access_denied");
                     RelicBond? manifestationBond = null;
                     if (definition.Origin.RelicId is { } sourceRelic)

@@ -72,7 +72,11 @@ public sealed record ManifestationDefinition(string Id, string Version, string N
     ManifestationTargeting Targeting, ManifestationDuration Duration, StructuredEffect[] Effects, string Source,
     bool Verified = false, bool ManualOnly = true, AssetVisibility Visibility = AssetVisibility.MasterOnly,
     string[]? EnergyPolicyIds = null, string[]? MaintenancePolicyIds = null, int? MaximumUses = null, decimal? CooldownSeconds = null,
-    string ResourceCosts = "", string Presentation = "", string? InheritsId = null, string? InheritsVersion = null, string[]? ExplicitOverrides = null);
+    string ResourceCosts = "", string Presentation = "", string? InheritsId = null, string? InheritsVersion = null, string[]? ExplicitOverrides = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? VoxGrade = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    Guid? VoxOriginalCreatorId = null);
 public sealed record DefinitionPin(string Id, string Version);
 public sealed record CatalogScope(string Id, decimal Start, decimal? End, DefinitionPin[] Pins);
 // Evidência reservada da ativação efetivamente resolvida pelo servidor. Não é autorização de uso.

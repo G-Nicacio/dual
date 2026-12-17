@@ -34,6 +34,8 @@ public static class AssetCatalogRules
         && (m.Defense is not { } d || Text(d.Category, 100) && d.PassiveBonus >= 0 && d.BlockBonus >= 0 && d.ParryBonus >= 0 && d.MitigationFraction is >= 0 and <= 1);
     public static bool ValidManifestation(ManifestationDefinition d) => Text(d.Id, 100) && Text(d.Version, 100) && Text(d.Name, 100)
         && Text(d.Source) && Text(d.PublicDescription, 10000, false) && Text(d.Mechanics, 20000, false) && Enum.IsDefined(d.Category) && Enum.IsDefined(d.Visibility)
+        && (d.VoxGrade is null || d.Category == ManifestationCategory.Vox && d.VoxGrade is >= 0 and <= 9)
+        && (d.VoxOriginalCreatorId is null || d.Category == ManifestationCategory.VoxZero && d.VoxOriginalCreatorId != Guid.Empty && d.ManualOnly && d.Visibility == AssetVisibility.MasterOnly)
         && d.Origin is not null && Enum.IsDefined(d.Origin.EntityKind) && d.Access is not null && d.Access.Requirements is { Length: <= 100 }
         && d.Access.Requirements.All(r => Text(r, 1000)) && d.Activation is not null && Enum.IsDefined(d.Activation.Kind)
         && d.Targeting is not null && Enum.IsDefined(d.Targeting.Resolution) && d.Targeting.RangeMetres is not < 0 && (d.Targeting.Attribute is null || Enum.IsDefined(d.Targeting.Attribute.Value))

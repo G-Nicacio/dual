@@ -1,5 +1,9 @@
 # Progresso
 
+## L03-A1 — Contratos tipados de Vox e decisões do diretor (preparado)
+
+Diretor confirmou o hotfix Chromium focado de L02.40 e autorizou continuidade para Vox; verificação integrada anterior: 482 .NET/PostgreSQL + 10 Node + 49/50 Chromium, único caso corrigido aprovado isoladamente por relato. [ADR 0015](decisions/0015-l03-vox-17-12.md) registra decisões. Este recorte prepara metadados de grau/autoria, candidatos puros de aprendizagem sem troca, slots, preparação de conjuração e criação original, e fecha compatibilidade racial da Assimilação divina. Bloqueia uso das novas definições pelo executor genérico até adaptador próprio. Não persiste conhecimento, não importa 107 fichas e não concede conjuração, registro de Vox 0 ou talento. Execução .NET pendente no DEV. Sem push/deploy.
+
 ## L02.38–40 — Integração de diagnóstico e checkpoint de fechamento (preparado)
 
 Diretor informou aprovação local do L02.37 (sem contagem detalhada). Este pacote prepara o diagnóstico autoritativo da forma racial para os futuros adaptadores, mantém a inconsciência convencional entre encontros e acrescenta regressões de matriz racial, ciclo de encontros e auxílio via navegador. Quinze casos .NET e um Chromium preparados, sem execução integrada neste ambiente. Ver [auditoria de fechamento L02](l02-auditoria-final.md). Aceite apenas após verificação integrada no Windows; concessão de Ressurgimento e executores dependentes de lotes futuros continuam bloqueados. Sem GO L03, push ou deploy.

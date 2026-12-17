@@ -26,6 +26,10 @@ Estado: preparado para verificação integrada após L02.37 aprovado localmente 
 ## Dependências mantidas abertas
 
 - Ressurgimento real: gerador de ápice, bot com proposta/aprovação/recusa, arsenal por capacidade, integridade original versus temporária, integração transacional e testes. Não usar Grant legado como substituto.
-- L03/L04/L05/L07/L09: avaliação racial atual deve ser reconsultada por cada executor, junto de conhecimento, aptidão, escolhas da Aceitação, catálogo, custos, agenda e autoridade; `RacialAccessRules.Inspect` não é um gate de automação. Casos não definidos, inclusive natureza desconhecida, Profano, acesso Vox na Assimilação divina e fraquezas durante Ressurgimento, continuam sem conclusão automática.
+- L03/L04/L05/L07/L09: avaliação racial atual deve ser reconsultada por cada executor, junto de conhecimento, aptidão, escolhas da Aceitação, catálogo, custos, agenda e autoridade; `RacialAccessRules.Inspect` não é um gate de automação. Casos não definidos, inclusive natureza desconhecida, Profano e fraquezas durante Ressurgimento, continuam sem conclusão automática.
 - Interrupções e encerramento de efeitos ao perder acesso, agendas concorrentes e colisões com Trwanie dependem dos executores correspondentes. Sem capacidades novas.
 - Despertar fora de combate não está automatizado. Controle de visibilidade por destinatário individual além da ficha e correções narrativas irreversíveis permanecem fora deste recorte.
+
+## Aceite informado em 17/12/2026
+
+482 .NET/PostgreSQL, 10 Node e 49 de 50 Chromium aprovados no integrado; o único cenário faltante (auxílio ao despertar) foi aprovado isoladamente após hotfix, segundo o diretor. Não equivale à reexecução integral após correção. Diretor deu continuidade ao L03 e confirmou a compatibilidade de Vox na Assimilação divina; ver ADR 0015.
