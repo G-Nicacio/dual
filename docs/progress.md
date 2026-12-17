@@ -1,6 +1,10 @@
 # Progresso
 
-## L02.28 — Comandos reservados de Ascensão e fim de encontro (aguardando teste)
+## L02.29 — Ascensão pela interface de combate (aguardando teste)
+
+Painel GM reutiliza comandos de L02.28, com prévia/confirmação, indicação de forma/saldo e rótulos de eventos. Um cenário Chromium preparado. Diretor informou sucesso dos testes focados L02.28, sem contagem detalhada; não declarar nova baseline integrada. Sem comandos de jogador ou capacidades raciais. [Contrato](l02-orcamento-ascensao.md). L03 bloqueado.
+
+## L02.28 — Comandos reservados de Ascensão e fim de encontro (focados aprovados, informado pelo diretor)
 
 Diretor aprovou L02.27 e confirmou consumo de ação de movimento inteira, débito pendente ao encerrar encontro e forma convencional encerrada; Assimilação intacta. [ADR 0014](decisions/0014-l02-retomada-17-12.md). Motor e serviço de combate implementam ativação e desativação com prévia, autoridade do mestre e eventos reservados; nove casos de regressão e ampliação de PostgreSQL existente. Sem custo de Energy, sem poderes, sem interface ainda. Testes focados de combate/racial/arena e integração PostgreSQL relacionada; suíte completa em marco posterior. [Contrato](l02-orcamento-ascensao.md). L03 bloqueado.
 

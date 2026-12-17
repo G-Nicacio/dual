@@ -50,6 +50,11 @@ function EncounterPanel({ mesa, e, busy, command, reactionOnly }: { mesa: Mesa; 
   const ownTurn = !reactionOnly && e.turn && controlled.some(p => p.characterId === e.turn!.characterId) ? e.turn : null;
   const spatial = mesa.arena?.encounterId === e.id;
   const acting = e.profiles.find(p => p.characterId === ownTurn?.characterId);
+  const ascension = mesa.isGameMaster && ownTurn ? mesa.characters.find(c => c.id === ownTurn.characterId)?.sheet?.private : null;
+  const stage = ascension?.racialIdentity?.stage;
+  const ascensionLimit = stage === 1 ? 3 : stage === 2 ? 6 : stage === 3 ? 10 : null;
+  const finiteAscension = ascension?.racialIdentity?.origin === 1 && ascensionLimit !== null;
+  const remainingAscension = ascensionLimit !== null && ascension?.ascensionUsage != null ? ascensionLimit - ascension.ascensionUsage.spentRounds : null;
   const reactor = e.profiles.find(p => p.characterId === e.reaction?.reactorId);
   const opportunityAttacks = reactor?.attacks.filter(a => e.reaction?.eligibleAttackIds == null || e.reaction.eligibleAttackIds.includes(a.id));
   const targets = (actor?: string) => e.participants.filter(p => p.characterId !== actor).map(p => <option key={p.characterId} value={p.characterId}>{name(p.characterId)}</option>);
@@ -84,6 +89,10 @@ function EncounterPanel({ mesa, e, busy, command, reactionOnly }: { mesa: Mesa; 
     {ownTurn && !e.reaction && !e.ended && <fieldset disabled={mesa.table?.paused}><legend>Ações de {name(ownTurn.characterId)}</legend><p>Principal: {ownTurn.mainAvailable ? 'disponível' : 'usada'} · Bônus: {ownTurn.bonusAvailable ? 'disponível' : 'usado'} · Movimento: {ownTurn.movementRemaining} m</p>
       {!spatial && <form onSubmit={ev => { const d = data(ev); void review({ action: 2, actorId: ownTurn.characterId, targetId: text(d, 'target'), attackId: text(d, 'attack'), ...(text(d, 'region') ? { regionId: text(d, 'region') } : {}) }); }}>
         <label>Ataque<select name="attack" required>{acting?.attacks.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label><label>Alvo do ataque<select name="target" required>{targets(ownTurn.characterId)}</select></label><label>Região direcionada (opcional)<input name="region" /></label><button disabled={disabled}>Revisar ataque</button></form>}
+      {finiteAscension && !e.private?.roundDue && <fieldset><legend>Ascensão convencional (reservado)</legend>
+        <p>Forma: {ascension?.conventionalAscensionActive === true ? 'Ativa' : ascension?.conventionalAscensionActive === false ? 'Inativa' : 'Não confirmada'}. Rodadas restantes: {remainingAscension ?? 'Desconhecidas'} (antes do débito pendente).</p>
+        {ascension?.conventionalAscensionActive === true ? action('Desativar Ascensão', 24) : ascension?.conventionalAscensionActive === false && remainingAscension !== null && remainingAscension > 0 ? <><p>Ativação: {stage === 3 ? 'ação bônus' : 'uma ação inteira de movimento'}. Sem custo de Energy.</p>{action('Ativar Ascensão', 23)}</> : <p>Confirme a forma e o orçamento disponível na ficha antes de ativar.</p>}
+      </fieldset>}
       <div className="actions">{action('Postura', 6)}{action('Dash', 7)}{action('Desengajar', 8)}{action('Levantar', 20)}{action('Adiar turno', 15)}{action('Encerrar turno', 4)}</div>
       <details><summary>Reforço passivo na janela aprovada</summary><p>O mestre precisa abrir a janela antes da primeira ação. Distribuir não concede reforço ativo.</p><form onSubmit={ev => { const d = data(ev); void review({ action: 21, actorId: ownTurn.characterId, passive: [0, 1, 2, 3].map(attribute => ({ attribute, amount: Number(d.get(`passive-${attribute}`)) })) }); }}>
         {['Força', 'Velocidade', 'Constituição', 'Precisão'].map((label, i) => <label key={label}>Passivo em {label}<input name={`passive-${i}`} type="number" min="0" step="any" defaultValue={mesa.characters.find(c => c.id === ownTurn.characterId)?.sheet?.resources?.passive.find(p => p.attribute === i)?.amount ?? 0} required /></label>)}<button disabled={disabled}>Revisar passivo</button>

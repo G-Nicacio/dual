@@ -4,7 +4,7 @@ import { login, post } from './helpers';
 import type { Mesa } from '../src/mesa';
 
 test.skip(process.env.DUALIDADE_E2E !== '1', 'Exige API e PostgreSQL fictício.');
-async function fixture(browser: Browser) {
+async function fixture(browser: Browser, ascension = false) {
   const gm = await browser.newContext(); const a = await browser.newContext(); const b = await browser.newContext();
   await login(gm.request); const userA = await login(a.request, 'a@dualidade.test'); const userB = await login(b.request, 'b@dualidade.test');
   const r = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `Combate ${crypto.randomUUID()}` });
@@ -30,6 +30,13 @@ async function fixture(browser: Browser) {
       { id: 'known', name: 'Custo aprovado', source: 'COMBAT_HIDDEN_SOURCE', version: 'test-1', category: 0, referenceCost: 10, knownToController: true, surchargeApplies: false },
       { id: 'COMBAT_HIDDEN_POLICY', name: 'COMBAT_HIDDEN_POLICY', source: 'fixture', version: 'test-1', category: 0, referenceCost: 1 }
     ] }, reason: 'Fixture' } });
+  }
+  if (ascension) {
+    for (const sheetChange of [
+      { action: 14, reason: 'ASCENSION_COMBAT_PRIVATE', racialIdentity: { origin: 1, nature: 1, stage: 1, source: 'ASCENSION_COMBAT_PRIVATE' } },
+      { action: 15, reason: 'Fixture', ascensionUsage: { spentRounds: 0 } },
+      { action: 18, reason: 'Fixture' },
+    ]) await command(14, { targetId: owned, sheetChange });
   }
   const profiles = [owned, target, secret].map((characterId, i) => ({ characterId, position: { x: i }, source: 'COMBAT_HIDDEN_SOURCE', manualGeometryApproved: true,
     pendingAllocationApproval: 'Fixture com catálogo P01 incompleto', stanceNormalTurns: 1,
@@ -142,6 +149,56 @@ test('combate: mestre confirma dado físico, rejeita faces excedentes e encerra 
       const next = end.characters.find(c => c.id === previous.id)!;
       expect(next.sheet!.currentHp).toBe(previous.sheet!.currentHp); expect(next.sheet!.currentEnergy).toBe(previous.sheet!.currentEnergy);
       expect(next.sheet!).not.toHaveProperty('experience'); expect(next.sheet!.level).toBe(previous.sheet!.level); expect(next.sheet!.allocationLocked).toBe(false);
+    }
+  } finally { await f.close(); }
+});
+
+
+test('combate: mestre ativa e desativa Ascensão com prévia, movimento integral e sigilo', async ({ browser }) => {
+  const f = await fixture(browser, true);
+  try {
+    const gm = await f.gm.newPage(); const player = await f.a.newPage();
+    for (const page of [gm, player]) { await page.goto(`/#campaign/${f.id}`); await page.getByRole('button', { name: 'Combate', exact: true }).click(); }
+    const section = gm.getByRole('group', { name: 'Ascensão convencional (reservado)' });
+    await expect(section).toContainText('Inativa');
+    await expect(player.getByRole('group', { name: 'Ascensão convencional (reservado)' })).toHaveCount(0);
+    expect((await f.combat({ action: 23 })).status()).toBe(403);
+    expect((await f.combat({ action: 23 }, f.owned, f.a.request, true)).status()).toBe(403);
+    const before = await f.view();
+    const movement = before.encounters![0].turn!.movementRemaining;
+    const initial = before.characters.find(c => c.id === f.owned)!.sheet!;
+    expect(movement).toBeGreaterThan(0);
+    await gm.getByLabel('Motivo da ação').fill('ASCENSION_COMBAT_PRIVATE');
+    await section.getByRole('button', { name: 'Ativar Ascensão', exact: true }).click();
+    const dialog = gm.getByRole('dialog');
+    await expect(dialog).toContainText(`Movimento: ${movement} m`);
+    await expect(dialog).toContainText('Energy conhecida: 0');
+    expect(await f.view()).toEqual(before);
+    await gm.keyboard.press('Escape'); await expect(dialog).toHaveCount(0);
+    await section.getByRole('button', { name: 'Ativar Ascensão', exact: true }).click();
+    await gm.getByRole('button', { name: 'Confirmar ação', exact: true }).click();
+    await expect(section).toContainText('Forma: Ativa');
+    const active = await f.view();
+    expect(active.encounters![0].turn!.movementRemaining).toBe(0);
+    const activated = active.characters.find(c => c.id === f.owned)!.sheet!;
+    expect(activated.currentEnergy).toBe(initial.currentEnergy);
+    expect(activated.currentHp).toBe(initial.currentHp);
+    expect(activated.private!.ascensionUsage!.spentRounds).toBe(0);
+    await gm.reload(); await gm.getByRole('button', { name: 'Combate', exact: true }).click();
+    await expect(section).toContainText('Forma: Ativa');
+    await gm.getByLabel('Motivo da ação').fill('ASCENSION_COMBAT_PRIVATE');
+    await section.getByRole('button', { name: 'Desativar Ascensão', exact: true }).click();
+    await expect(dialog).toContainText('Movimento: 0 m');
+    await gm.getByRole('button', { name: 'Confirmar ação', exact: true }).click();
+    await expect(section).toContainText('Forma: Inativa');
+    expect((await f.view()).encounters![0].turn!.movementRemaining).toBe(0);
+    await f.command(20, { combatChange: { action: 16, reason: 'Fixture' } });
+    const ended = await f.view(); const saved = ended.characters.find(c => c.id === f.owned)!.sheet!;
+    expect(ended.encounters![0].ended).toBe(true);
+    expect(saved.private!.conventionalAscensionActive).toBe(false);
+    expect(saved.private!.ascensionUsage!.spentRounds).toBe(1);
+    for (const content of [JSON.stringify(await f.view(f.a.request)), await (await f.a.request.get(`${f.path}/export`)).text()]) {
+      expect(content).not.toMatch(/ASCENSION_COMBAT_PRIVATE|ascension_activated|ascension_deactivated|conventionalAscensionActive|ascensionUsage/);
     }
   } finally { await f.close(); }
 });
