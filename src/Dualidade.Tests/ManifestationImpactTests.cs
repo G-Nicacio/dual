@@ -53,6 +53,40 @@ public sealed class ManifestationImpactTests
     }
 
     [Theory]
+    [InlineData(15, 2)]
+    [InlineData(25, 3)]
+    public void FractionalHpClampNeverCreatesNegativeOverkillOrDebtInAnotherSource(int tenths, int count)
+    {
+        var sheet = CombatEngineTests.Sheet() with { CurrentHp = tenths / 10m };
+        sheet = sheet with { Resources = sheet.Resources! with { Health = HealthRules.Initialize(sheet) } };
+        var components = Enumerable.Range(0, count).Select(i => new DamageComponent(i == 0 ? DamageType.Solar : DamageType.Physical, 1)).ToArray();
+        var damage = Resolve(components);
+        DamageComponentSource?[] sources = components.Select((_, i) => (DamageComponentSource?)new DamageComponentSource(
+            CharacterId: i == 0 ? CombatEngineTests.A : CombatEngineTests.B, Nature: i == 0 ? DamageSourceNature.Divine : DamageSourceNature.Unspecified)).ToArray();
+        var snapshot = JsonSerializer.Serialize(sheet);
+        var result = CombatImpactRules.ApplyResolved(sheet, damage, "fractional", 0, sources: sources);
+        Assert.True(result.IsSuccess, result.Error);
+        var candidate = result.Value!;
+        Assert.Equal(tenths / 10m, candidate.Applied);
+        Assert.Equal(count - tenths / 10m, candidate.Overkill);
+        Assert.Equal(candidate.Applied, candidate.Components.Sum(c => c.Applied));
+        Assert.Equal(candidate.Overkill, candidate.Components.Sum(c => c.Overkill));
+        Assert.All(candidate.Components, c =>
+        {
+            Assert.InRange(c.Applied, 0m, c.Resolved.Amount);
+            Assert.True(c.Overkill >= 0);
+        });
+        var parcels = candidate.Sheet.Resources!.Health!.Parcels!;
+        Assert.Equal(candidate.Applied, parcels.Sum(p => p.Remaining));
+        var solar = Assert.Single(parcels, p => p.Kind == HealthParcelKind.Solar);
+        Assert.Equal(1m, solar.Applied);
+        Assert.Equal(HealingRestriction.NoRegeneration, solar.Restrictions);
+        Assert.Equal(sources[0], solar.Impact!.Source);
+        Assert.Equal(0m, candidate.Sheet.CurrentHp);
+        Assert.Equal(snapshot, JsonSerializer.Serialize(sheet));
+    }
+
+    [Theory]
     [InlineData(false, 1)]
     [InlineData(true, 2)]
     public void MixedImpactOnDyingCharacterCountsSurvivalOnce(bool critical, int failures)
@@ -66,6 +100,24 @@ public sealed class ManifestationImpactTests
         Assert.Equal(failures, candidate.Sheet.Resources!.Health!.DeathFailures);
         Assert.Single(candidate.Sheet.Resources.Health.Parcels!);
         Assert.Equal(LifeState.Dying, candidate.Sheet.Resources.Health.Life);
+    }
+
+    [Fact]
+    public void FractionalResolvedComponentsCannotCreateDebtBeyondTheirOwnAmounts()
+    {
+        var sheet = CombatEngineTests.Sheet() with { CurrentHp = 1m };
+        sheet = sheet with { Resources = sheet.Resources! with { Health = HealthRules.Initialize(sheet) } };
+        // Contrato interno de impacto já resolvido, não uma mudança do floor ofensivo.
+        var damage = new DamageResolution(1m, 1m, 0m, 1m, 0m, 1m,
+            [new(DamageType.Solar, .3m), new(DamageType.Physical, .7m)]);
+        var result = CombatImpactRules.ApplyResolved(sheet, damage, "fractional-resolved", 0);
+        Assert.True(result.IsSuccess, result.Error);
+        var candidate = result.Value!;
+        Assert.Equal(1m, candidate.Applied);
+        Assert.Equal(0m, candidate.Overkill);
+        Assert.Equal(0m, candidate.Sheet.CurrentHp);
+        Assert.Equal(new decimal[] { .3m, .7m }, candidate.Components.Select(c => c.Applied));
+        Assert.Equal(new decimal[] { .3m, .7m }, candidate.Sheet.Resources!.Health!.Parcels!.Select(p => p.Remaining));
     }
 
     [Fact]

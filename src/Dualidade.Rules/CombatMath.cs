@@ -54,7 +54,10 @@ public static class CombatMath
             var afterBlock = blockable;
             if (halfBlock) afterBlock = blockable / 2;
             else if (attackTotal is { } hit && blockDefense is { } defense && hit <= defense) afterBlock = Math.Max(0, blockable / 2 - (defense - hit));
-            var components = typed.Select(c => c.Blockable && blockable > 0 ? c with { Amount = afterBlock * (c.Amount / blockable) } : c).ToArray();
+            // Sem redução de bloqueio, preservar os valores exatos: dividir por um
+            // total como 3 e multiplicar novamente pode perder precisão antes do floor.
+            var components = afterBlock == blockable ? typed
+                : typed.Select(c => c.Blockable && blockable > 0 ? c with { Amount = afterBlock * (c.Amount / blockable) } : c).ToArray();
             var blocked = typedTotal - components.Sum(c => c.Amount);
             foreach (var policy in mitigation)
                 components = components.Select(c => (!policy.DirectOnly || c.Direct) && (policy.Type is null || c.Type == policy.Type) ? c with { Amount = checked(c.Amount * (1 - policy.Reduction)) } : c).ToArray();

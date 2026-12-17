@@ -24,6 +24,22 @@ public sealed class CombatMathTests
         Assert.Equal(10, split.Final); Assert.Equal(10, split.Components.Sum(c => c.Amount));
     }
     [Fact]
+    public void UnchangedBlockPreservesAllThreeUnitsBeforeFloor()
+    {
+        DamageComponent[] source = [new(DamageType.Solar, 1), new(DamageType.Physical, 1), new(DamageType.Physical, 1)];
+        var unblocked = CombatMath.Damage(source, [], [], 70).Value!;
+        var failedBlock = CombatMath.Damage(source, [], [], 70, attackTotal: 21, blockDefense: 20).Value!;
+        foreach (var damage in new[] { unblocked, failedBlock })
+        {
+            Assert.Equal(3m, damage.Final);
+            Assert.Equal(0m, damage.Blocked);
+            Assert.Equal(0m, damage.Prevented);
+            Assert.All(damage.Components, c => Assert.Equal(1m, c.Amount));
+        }
+        Assert.Equal(1m, CombatMath.Damage(source, [], [], 70, halfBlock: true).Value!.Final);
+    }
+
+    [Fact]
     public void C005_C006_C014_EchoReplacesCriticalAndNaturalTwentyStillCanBeBlocked()
     {
         Assert.Equal(2000, 1000 * CombatMath.CriticalMultiplier(4, true)); Assert.Equal(1500, 1000 * CombatMath.CriticalMultiplier(4, false));

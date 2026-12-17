@@ -34,7 +34,9 @@ public static class CombatImpactRules
             var result = HealthRules.Damage(sheet, new(HealthAction.Damage, damage.Final, Origin: "Combate " + id, Critical: critical), id, time);
             if (!result.IsSuccess) return Result<CombatImpactCandidate>.Fail(result.Error!);
             var applied = Math.Min(before, damage.Final);
-            var allocated = CombatMath.Allocate(damage.Components, applied);
+            var allocated = AllocateEffective(damage.Components, applied, damage.Final);
+            if (allocated.Sum(c => c.Amount) != applied || allocated.Where((c, i) => c.Amount < 0 || c.Amount > damage.Components[i].Amount).Any())
+                return Result<CombatImpactCandidate>.Fail("invalid_combat_damage");
             var parcels = allocated.Select((c, i) => new HealthParcel(id + ":" + i, c.Type switch { DamageType.Solar => HealthParcelKind.Solar, DamageType.Cursed => HealthParcelKind.Cursed, _ => HealthParcelKind.Conventional },
                 "Combate " + id + ":" + c.Type, c.Amount, c.Amount, c.Restrictions | (c.Type == DamageType.Solar ? HealingRestriction.NoRegeneration : HealingRestriction.None), time,
                 new(id, c.Type, c.Direct, sources?[i]))).Where(p => p.Applied > 0).ToArray();
@@ -46,6 +48,29 @@ public static class CombatImpactRules
             return Result<CombatImpactCandidate>.Success(new(next, id, time, applied, damage.Final - applied, components));
         }
         catch (OverflowException) { return Result<CombatImpactCandidate>.Fail("numeric_overflow"); }
+    }
+
+    // Conservar o rateio convencional existente quando válido. No clamp por HP,
+    // nenhuma parcela efetiva pode ultrapassar a própria parcela pós-mitigação.
+    // O resíduo fracionário não é uma segunda aplicação de dano.
+    private static DamageComponent[] AllocateEffective(DamageComponent[] components, decimal applied, decimal final)
+    {
+        var allocated = CombatMath.Allocate(components, applied);
+        if (allocated.Where((c, i) => c.Amount > components[i].Amount).Any())
+        {
+            var values = allocated.Select((c, i) => Math.Min(c.Amount, components[i].Amount)).ToArray();
+            var remaining = applied - values.Sum();
+            foreach (var i in Enumerable.Range(0, values.Length)
+                .OrderByDescending(i => applied * (components[i].Amount / final) - values[i]).ThenBy(i => i).ToArray())
+            {
+                if (remaining <= 0) break;
+                var extra = Math.Min(remaining, components[i].Amount - values[i]);
+                values[i] += extra;
+                remaining -= extra;
+            }
+            allocated = components.Select((c, i) => c with { Amount = values[i] }).ToArray();
+        }
+        return allocated;
     }
 
     private static bool ValidSource(DamageComponentSource source) => Enum.IsDefined(source.Nature)
