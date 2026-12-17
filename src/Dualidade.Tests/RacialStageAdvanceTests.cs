@@ -35,6 +35,37 @@ public sealed class RacialStageAdvanceTests
     }
 
     [Fact]
+    public void UnawarenessToConflictDoesNotInventUsageOrCurrentForm()
+    {
+        var original = SheetRules.Create() with
+        {
+            RacialIdentity = Identity with { Stage = HybridStage.Unawareness },
+            CurrentHp = 23,
+            CurrentEnergy = 17
+        };
+        Assert.Equal(new AscensionBudget(AscensionBudgetKind.Manual), AscensionBudgetRules.Describe(original));
+        var change = Advance with { TargetHybridStage = HybridStage.Conflict };
+        var result = SheetRules.Change(original, change, true, [], null);
+        Assert.True(result.IsSuccess, result.Error);
+        Assert.Equal(original with { RacialIdentity = Identity }, result.Value);
+        Assert.Equal(new AscensionBudget(AscensionBudgetKind.Finite, 3), AscensionBudgetRules.Describe(result.Value!));
+        Assert.Equal(JsonSerializer.Serialize(SheetRules.Project(original, false)), JsonSerializer.Serialize(SheetRules.Project(result.Value!, false)));
+        Assert.Equal("forbidden", SheetRules.Change(original, change, false, [], null).Error);
+        Assert.Equal("hybrid_stage_transition_unavailable", SheetRules.Change(original, Advance, true, [], null).Error);
+        Assert.Equal("hybrid_stage_transition_unavailable", SheetRules.Change(result.Value!, change, true, [], null).Error);
+    }
+
+    [Fact]
+    public void InitialEvolutionDoesNotInferUnawarenessFromMissingStageOrAcceptInvalidCounter()
+    {
+        var original = SheetRules.Create() with { RacialIdentity = Identity with { Stage = null } };
+        var change = Advance with { TargetHybridStage = HybridStage.Conflict };
+        Assert.Equal("hybrid_stage_transition_unavailable", SheetRules.Change(original, change, true, [], null).Error);
+        var invalid = original with { RacialIdentity = Identity with { Stage = HybridStage.Unawareness }, AscensionUsage = new(0) };
+        Assert.Equal("invalid_ascension_usage", SheetRules.Change(invalid, change, true, [], null).Error);
+    }
+
+    [Fact]
     public void EvolutionRejectsUnauthorizedMixedAndUnsupportedTransitions()
     {
         var original = SheetRules.Create() with { RacialIdentity = Identity, AscensionUsage = new(2) };

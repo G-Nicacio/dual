@@ -1,8 +1,12 @@
 # Progresso
 
-## L02.24 — Evolução de Conflito para Coexistência pela ficha (aguardando teste)
+## L02.25 — Evolução inicial reservada (aguardando teste)
 
-Interface reservada para o comando `AdvanceHybridStage` existente, motivo obrigatório, prévia do novo estágio e orçamento retornado pelo servidor, confirmação sem mutação antecipada. Sem novo escritor, sem salto de estágio, sem recuperação de recursos nem exposição ao jogador. Um cenário Chromium preparado: cancelar, confirmar, persistir, preservar saldo, recusar duplicação e acesso indevido, reconectar. Restrições técnicas de L02.23 mantidas. Aceitação, Assimilação, demais transições e revelação granular pendentes. [Contrato](l02-orcamento-ascensao.md). L03 bloqueado.
+D03: estende `AdvanceHybridStage` a Desconhecimento → Conflito, sem inferir estágio ausente, saldo intacto ou forma inativa. Mantém autorização, prévia, confirmação e fronteira segura; dois fatos puros preparados. Não modifica a interface nesta entrega, não habilita transformação, não cria nova decisão normativa. [Contrato](l02-orcamento-ascensao.md). L03 bloqueado.
+
+## L02.24 — Evolução de Conflito para Coexistência pela ficha (473 integrados aprovados, resultado reportado)
+
+Interface reservada para o comando `AdvanceHybridStage` existente, motivo obrigatório, prévia do novo estágio e orçamento retornado pelo servidor, confirmação sem mutação antecipada. Sem novo escritor, sem salto de estágio, sem recuperação de recursos nem exposição ao jogador. Um cenário Chromium preparado: cancelar, confirmar, persistir, preservar saldo, recusar duplicação e acesso indevido, reconectar. Restrições técnicas de L02.23 mantidas. Aceitação, Assimilação, demais transições e revelação granular pendentes. Dot informou exit 0, 420 .NET/PostgreSQL, 43 Chromium, 10 Node, zero falhas/pulos, build, formatação e diff verdes, HEAD anterior `aff5b63`, 17 referências preservadas. [Contrato](l02-orcamento-ascensao.md). L03 bloqueado.
 
 ## L02.23 — Evolução reservada de Conflito para Coexistência (472 integrados aprovados, resultado reportado)
 

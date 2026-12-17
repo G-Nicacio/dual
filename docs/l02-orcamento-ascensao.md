@@ -45,3 +45,7 @@ ADR 0014 confirma preservar o gasto anterior: Conflito com duas rodadas gastas p
 ## L02.24 — Evolução pela ficha reservada
 
 Formulário de Conflito → Coexistência chama somente `AdvanceHybridStage` existente, com motivo obrigatório, prévia e confirmação. Exibe o estágio anterior e posterior e o orçamento retornado na prévia, preservando ausência de uso conhecido. O formulário aparece apenas para origem híbrida em Conflito no painel GM. A autorização, fronteira segura e validação de forma/débito continuam no servidor. Um cenário Chromium preparado para cancelamento, confirmação, recursos e gasto preservados, duplicação, reconexão e sigilo. Nenhuma nova transição, correção, capacidade ou alteração de cânone. Sem GO L03.
+
+## L02.25 — Evolução inicial reservada
+
+D03 e ADR 0014: `AdvanceHybridStage` também aceita Desconhecimento → Conflito quando o estágio anterior está explicitamente registrado. A passagem de arbitragem do mestre para limite finito de três rodadas não comprova gastos anteriores nem forma inativa; conserva ambos desconhecidos até registro autoritativo. Não inicializa saldo zero, não altera recursos, não permite salto ou regressão e mantém autorização, motivo, prévia e fronteira segura existentes. Dois fatos puros preparados; a interface anterior continua restrita a Conflito → Coexistência neste recorte. Sem novo escritor de forma, sem Aceitação, sem Assimilação, sem GO L03.
