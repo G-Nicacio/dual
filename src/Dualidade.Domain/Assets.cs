@@ -15,7 +15,7 @@ public enum AssetAction
 {
     ImportCatalog, SaveSoul, SaveTechnique, AssignTechnique, SaveRelic, BindRelic, EndBond, SetConsent,
     Retake, CreateItem, MoveItem, WearItem, RepairItem, ConsumeItem, SaveEntity, RegisterProperty, ChangeProperty,
-    RestoreProperty, StartScope, EndScope, RecordManifestation, EndManifestation, RecordConquest, SetRelease, ApplyManifestationEffect, SeparateEquipment, ResolveManifestationImmediate
+    RestoreProperty, StartScope, EndScope, RecordManifestation, EndManifestation, RecordConquest, SetRelease, ApplyManifestationEffect, SeparateEquipment, ResolveManifestationImmediate, RecordScheduledManifestation
 }
 public enum PropertyAction { Erase, Write, EraseAndWrite }
 public sealed record DiceTerm(int Count, int Sides);
@@ -96,6 +96,8 @@ public sealed record AssetState(AssetCatalog? Catalog = null, SoulRecord[]? Soul
     GenericEntity[]? Entities = null, EntityProperty[]? Properties = null, ManifestationInstance[]? Instances = null,
     CatalogScope[]? Scopes = null, ConqueredProperty[]? Conquests = null, AssetHistory[]? History = null);
 public sealed record ImmediateEffectTarget(int Order, Guid CharacterId);
+// Entrada de arbitragem explícita; custo, expiração e vínculo são resolvidos pelo servidor.
+public sealed record ManifestationScheduleRequest(decimal? FirstMaintenanceAt = null, decimal? IntervalSeconds = null);
 public sealed record AssetChange(AssetAction Action, string? Id = null, string? Reason = null, AssetCatalog? Catalog = null,
     SoulRecord? Soul = null, Technique? Technique = null, string? SoulId = null, string? TechniqueId = null, Relic? Relic = null,
     string? RelicId = null, Guid? CharacterId = null, string? Form = null, string[]? ManifestationIds = null, bool Consent = false,
@@ -105,7 +107,8 @@ public sealed record AssetChange(AssetAction Action, string? Id = null, string? 
     PropertyValue? Value = null, decimal? ExpiresAt = null, string? DefinitionId = null, string? DefinitionVersion = null,
     string? BondId = null, Guid[]? Targets = null, string? Space = null, string? Parameters = null, string? ScopeId = null,
     int? EffectOrder = null, string[]? HealingParcelIds = null, bool ManualAcknowledgement = false, string? ResolutionOutcome = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ImmediateEffectTarget[]? ImmediateTargets = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ImmediateEffectTarget[]? ImmediateTargets = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ManifestationScheduleRequest? ScheduleRequest = null);
 public sealed record ItemView(string Id, string Name, string ModelId, string ModelVersion, Guid OwnerCharacterId, string Position,
     string? Slot, string IntegrityBand, int Quantity, int Ammunition, decimal? WeightKg, decimal? ExactIntegrity = null, int? AccuracyBonus = null,
     bool Destroyed = false, bool NeedsSeparation = false, decimal? BaseIntegrity = null);

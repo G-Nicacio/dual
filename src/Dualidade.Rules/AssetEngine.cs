@@ -79,6 +79,24 @@ public static class AssetEngine
         if (!Enum.IsDefined(change.Action) || !AssetCatalogRules.Text(change.Reason)) return Result<CampaignState>.Fail("reason_required");
         // A composição é uma arbitragem explícita do mestre, autorizada no serviço de campanha.
         // Não inferir execução automática de uma definição nem aceitar parâmetros de outros comandos.
+        if (change.Action == AssetAction.RecordScheduledManifestation)
+        {
+            if (change.ScheduleRequest is not { } request || commandId == Guid.Empty || change.CharacterId is null)
+                return Result<CampaignState>.Fail("invalid_manifestation_schedule");
+            var activation = new AssetChange(AssetAction.RecordManifestation, Id: change.Id, Reason: change.Reason,
+                CharacterId: change.CharacterId, DefinitionId: change.DefinitionId, DefinitionVersion: change.DefinitionVersion,
+                BondId: change.BondId, Targets: change.Targets, Space: change.Space, Parameters: change.Parameters,
+                ScopeId: change.ScopeId, ResolutionOutcome: change.ResolutionOutcome);
+            if (change != (activation with { Action = change.Action, ScheduleRequest = request }))
+                return Result<CampaignState>.Fail("invalid_manifestation_schedule");
+            // Recorte administrativo fora de encontro ativo: não simular custo de ação nem
+            // abrir uma nova ativação durante uma resolução pendente.
+            if (!TableRules.SafeBoundary(original) || (original.Encounters ?? []).Any(e => e.Started && !e.Ended))
+                return Result<CampaignState>.Fail("manifestation_schedule_requires_adapter");
+            return ManifestationScheduleRules.Prepare(original, original.Revision, commandId, activation,
+                request.FirstMaintenanceAt, request.IntervalSeconds);
+        }
+        if (change.ScheduleRequest is not null) return Result<CampaignState>.Fail("invalid_asset_command");
         if (change.Action == AssetAction.ResolveManifestationImmediate)
         {
             var targets = change.ImmediateTargets;

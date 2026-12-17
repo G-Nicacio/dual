@@ -2,8 +2,8 @@ using Dualidade.Domain;
 
 namespace Dualidade.Rules;
 
-// Recorte de agenda em segundos, explícito e interno. Não é um comando de cliente,
-// nem autorização para inferir o ciclo de um poder a partir de texto de catálogo.
+// Recorte de agenda em segundos, explícito e interno. O comando administrativo
+// passa por autorização no serviço; não inferir o ciclo de texto de catálogo.
 public static class ManifestationScheduleRules
 {
     public static Result<CampaignState> Prepare(CampaignState original, long expectedRevision, Guid commandId,

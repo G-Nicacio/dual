@@ -1,5 +1,9 @@
 # Progresso
 
+## L01.6b — Ativação agendada por arbitragem (aguardando testes)
+
+16/12/2026. Diretor informou sucesso integrado após formatação. [Contrato e regressões](l01-agenda-comando.md): agenda em segundos invocável no fluxo Assets, GM explícito em fronteira segura fora de encontro ativo, dois casos C# preparados; execução Windows pendente. Sem automação racial, L02, push ou deploy.
+
 ## L01.6a — Auditoria e compatibilidade de recibos (aguardando testes)
 
 16/12/2026. Diretor informou sucesso de L01.5. [Auditoria técnica](l01-auditoria.md): omissão do vínculo temporal nulo preserva fingerprints anteriores; fallback exato para recibos intermediários, sem ampliar permissões. Dois novos casos C# preparados, verificação integrada no Windows pendente. L01 ainda não concluído: agenda invocável e contratos comuns de ação/dano exigem trabalho adicional. Sem L02, push ou deploy.

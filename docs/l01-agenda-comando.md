@@ -1,0 +1,8 @@
+# L01.6b — Ativação agendada na transação real
+
+16/12/2026. Diretor informou sucesso do verificador integrado após corrigir whitespace de `ManifestationScheduleTests.cs`; saída final detalhada não recebida. A base Leo não reproduz byte a byte aquela correção de formatação; este patch não altera o arquivo formatado.
+
+- `RecordScheduledManifestation` é arbitragem explícita e reservada ao mestre, no mesmo comando `Assets` existente. O mestre indica primeira cobrança absoluta e intervalo em segundos; a duração, expiração, política, custo e vínculo são resolvidos do estado autoritativo. O payload é restrito aos campos de ativação e `ScheduleRequest`; os demais comandos não aceitam o novo campo. Campo nulo omitido para preservar fingerprints anteriores. Não há novo endpoint, UI, migração ou habilitação automática.
+- O recorte exige fronteira segura, sem encontro ativo, e reutiliza a recusa por pausa/decisão de `ManifestationScheduleRules.Prepare`. É limite de suporte desta operação administrativa, não regra de aquisição ou uso em combate. Nenhuma regra é inferida de textos; capacidades que exigem ação, efeitos, dependências ou outro relógio continuam sem adaptador.
+- Dois casos C# preparados: compatibilidade de JSON; prévia, autorização, parâmetros recusados, rollback outbox, dez confirmações, conflito de recibo, sigilo, manutenção e expiração no serviço real, sem injetar snapshot inicial. Fixture sintética de testes anteriores permanece como teste independente do relógio.
+- Execução C#/PostgreSQL no Windows pendente. Contratos de ação/dano e integração de combate continuam abertos para L01; não iniciar L02, importar ou habilitar conteúdo. Sem push/deploy.
