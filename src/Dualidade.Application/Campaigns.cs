@@ -58,7 +58,8 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         }
         if (AccessPolicy.IsGameMaster(state, actor)) return string.IsNullOrWhiteSpace(c.Reason) ? "reason_required" : null;
         if (c.Action is CombatAction.Create or CombatAction.Start or CombatAction.End or CombatAction.CancelPending or CombatAction.ExtraTurn
-            or CombatAction.AddCondition or CombatAction.RemoveCondition or CombatAction.ResolveRecovery or CombatAction.Heal or CombatAction.ContinueRound) return "forbidden";
+            or CombatAction.AddCondition or CombatAction.RemoveCondition or CombatAction.ResolveRecovery or CombatAction.Heal or CombatAction.ContinueRound
+            or CombatAction.ActivateAscension or CombatAction.DeactivateAscension) return "forbidden";
         if (c.ActorId is not { } id || !state.Characters.Any(ch => ch.Id == id && AccessPolicy.CanView(state, actor, ch))) return "not_found";
         if (!AccessPolicy.CanControl(state, actor, id)) return "forbidden";
         if (command.TargetId != id || command.UserId is not null || command.Name is not null || command.GmNotes is not null || command.SheetChange is not null || command.AssetChange is not null || command.ResourceChange is not null
@@ -94,6 +95,11 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
             }
             else if (c.Action is CombatAction.Stance or CombatAction.Dash or CombatAction.Disengage or CombatAction.Help or CombatAction.Maneuver) cost = CombatCost.Main;
             else if (c.Action == CombatAction.Move && c.Destination is not null) movement = CombatMovement.Cost(encounter!, c.ActorId!.Value, c.Destination);
+            else if (c.Action is CombatAction.ActivateAscension or CombatAction.DeactivateAscension)
+            {
+                var plan = CombatAscensionRules.Prepare(tx.State, encounter!, c.ActorId!.Value, c.Action == CombatAction.ActivateAscension).Value!;
+                cost = plan.ActionCost; movement = plan.MovementCost;
+            }
             else if (c.Action == CombatAction.StandUp) movement = CombatMovement.Maximum(tx.State, encounter!, c.ActorId!.Value) / 2;
             else if (c.Action == CombatAction.Interact) cost = CombatInventory.Cost(tx.State.Assets!.Items!.Single(i => i.Id == c.ItemId), c, encounter!.Turn!);
             else if (c.Action == CombatAction.Heal)

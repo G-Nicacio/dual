@@ -173,7 +173,10 @@ public static class CombatTurns
         if (s.Encounter.Pending is not null) throw new InvalidOperationException("combat_resolution_pending");
         foreach (var participant in s.Encounter.Participants)
         {
-            var id = participant.Profile.CharacterId; var sheet = s.Sheet(id) with { AllocationLocked = false };
+            var id = participant.Profile.CharacterId;
+            var settled = CombatAscensionRules.SettleEncounter(s.Sheet(id), s.Encounter.Id, s.Encounter.Round);
+            if (!settled.IsSuccess) throw new InvalidOperationException(settled.Error);
+            var sheet = settled.Value! with { AllocationLocked = false };
             if (c.MasteryExperience != 0)
             {
                 var xp = SheetRules.Change(sheet, new(SheetAction.GrantExperience, MasteryExperience: c.MasteryExperience, RelevantMasteries: c.RelevantMasteries, Reason: c.Reason), true,

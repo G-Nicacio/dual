@@ -37,6 +37,9 @@ public sealed class CombatTransactionTests
             await Execute(CampaignAction.ChangeSheet, id, new(SheetAction.SetResourceSnapshot, CurrentHp: 70, CurrentEnergy: 1000, Reason: "Fixture"));
             await Execute(CampaignAction.Resources, id, resource: new(ResourceAction.Initialize, Configuration: new(ControlOverride: 1), Reason: "Fixture"));
         }
+        await Execute(CampaignAction.ChangeSheet, a, new(SheetAction.RecordRacialIdentity, Reason: "Fixture", RacialIdentity: new(RacialOrigin.Hybrid, RacialEnergyNature.Demonic, HybridStage.Conflict, "Fixture")));
+        await Execute(CampaignAction.ChangeSheet, a, new(SheetAction.RecordAscensionUsage, Reason: "Fixture", AscensionUsage: new(0)));
+        await Execute(CampaignAction.ChangeSheet, a, new(SheetAction.RecordInactiveAscension, Reason: "Fixture"));
         var invite = await service.Execute(campaign, gm, new(Guid.NewGuid(), (await Read()).Revision, CampaignAction.CreateInvite, Email: player.Email)); Assert.True(invite.IsSuccess);
         var join = await service.Execute(campaign, player, new(Guid.NewGuid(), 0, CampaignAction.AcceptInvite, InviteCode: invite.Value!.ProtectedInviteCode)); Assert.True(join.IsSuccess, join.Error);
         await Execute(CampaignAction.AssignCharacter, b, subject: player.Id);
@@ -68,6 +71,27 @@ public sealed class CombatTransactionTests
         Assert.Equal(planned.Encounters!.Single().RandomCursor + 1, resolved.Encounters!.Single().RandomCursor);
         Assert.Single(resolved.Encounters!.Single().Events!, e => e.Kind == "attack");
         Assert.Equal(1, resolved.Encounters!.Single().Participants.Single(p => p.Profile.CharacterId == b).ReactionsUsed);
+        var ascension = new CampaignCommand(Guid.NewGuid(), resolved.Revision, CampaignAction.Combat, TargetId: a,
+            CombatChange: new(CombatAction.ActivateAscension, Reason: "Fixture", ActorId: a));
+        var playerAscension = ascension with { TargetId = b, ExpectedRevision = CombatProjection.Revision(resolved, player.Id, null), CombatChange = ascension.CombatChange! with { ActorId = b } };
+        Assert.Equal("forbidden", (await service.PreviewCombat(campaign, player, playerAscension)).Error);
+        Assert.Equal("forbidden", (await service.Execute(campaign, player, playerAscension)).Error);
+        var ascensionPreview = await service.PreviewCombat(campaign, gm, ascension);
+        Assert.True(ascensionPreview.IsSuccess, ascensionPreview.Error);
+        Assert.Equal(CombatMovement.Maximum(resolved, resolved.Encounters!.Single(), a), ascensionPreview.Value!.MovementCost);
+        Assert.Equal(0, ascensionPreview.Value!.EnergyCost);
+        Assert.Equal(JsonSerializer.Serialize(resolved), JsonSerializer.Serialize(await Read()));
+        Assert.True((await service.Execute(campaign, gm, ascension)).IsSuccess);
+        Assert.True((await service.Execute(campaign, gm, ascension)).IsSuccess);
+        var activated = await Read();
+        Assert.Equal(resolved.Revision + 1, activated.Revision);
+        Assert.True(activated.Characters.Single(c => c.Id == a).Sheet!.ConventionalAscensionActive);
+        Assert.Equal(0, activated.Encounters!.Single().Turn!.MovementRemaining);
+        Assert.Single(activated.Encounters!.Single().Events!, e => e.Kind == "ascension_activated");
+        await Execute(CampaignAction.Combat, combat: new(CombatAction.End, Reason: "Fixture"));
+        var ended = (await Read()).Characters.Single(c => c.Id == a).Sheet!;
+        Assert.False(ended.ConventionalAscensionActive);
+        Assert.Equal(1, ended.AscensionUsage!.SpentRounds);
         await Execute(CampaignAction.RevokeCharacter, b, subject: player.Id);
         Assert.Equal("not_found", (await service.Execute(campaign, player, reaction)).Error);
         await using var audit = db.CreateCommand("SELECT rule_version FROM campaign_events WHERE campaign_id=$1 AND command_id=$2");

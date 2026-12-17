@@ -61,7 +61,7 @@ public static class CombatProjection
                 window = new(pending.Plan.Id, pending.ReactorId, gm || Visible(pending.Plan.ActorId) ? pending.Plan.ActorId : null,
                     pending.Plan.TargetId is { } target && (gm || Visible(target)) ? target : null, pending.Kind, choices, eligible);
             }
-            var events = (e.Events ?? []).Where(evt => gm || (evt.ActorId is null || Visible(evt.ActorId.Value)) && (evt.TargetId is null || Visible(evt.TargetId.Value))
+            var events = (e.Events ?? []).Where(evt => gm || evt.Kind is not ("ascension_activated" or "ascension_deactivated") && (evt.ActorId is null || Visible(evt.ActorId.Value)) && (evt.TargetId is null || Visible(evt.TargetId.Value))
                 && (evt.ActorId is { } a && Control(a) || evt.TargetId is { } t && Control(t))).Select((evt, index) => new CombatEventView(gm ? evt.Sequence : index + 1,
                     evt.Kind, evt.ActorId, evt.TargetId, gm ? evt.Message : evt.Kind,
                     gm || evt.ActorId is { } a && Control(a) ? evt.Natural : null, gm || evt.ActorId is { } origin && Control(origin) ? evt.AttackTotal : null,

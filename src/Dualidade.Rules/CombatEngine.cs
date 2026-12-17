@@ -42,7 +42,22 @@ public static class CombatEngine
         }
         if (!e.Started) return Result<bool>.Fail("encounter_not_started");
         if (change.Action == CombatAction.ContinueRound) return e.RoundDue && state.Timeline?.Decision is null ? Result<bool>.Success(true) : Result<bool>.Fail("combat_clock_decision_pending");
-        if (change.Action == CombatAction.End) return e.Pending is null ? Result<bool>.Success(true) : Result<bool>.Fail("combat_resolution_pending");
+        if (change.Action == CombatAction.End)
+        {
+            if (e.Pending is not null) return Result<bool>.Fail("combat_resolution_pending");
+            foreach (var p in e.Participants)
+            {
+                var settled = CombatAscensionRules.SettleEncounter(CombatValidation.Sheet(state, p.Profile.CharacterId), e.Id, e.Round);
+                if (!settled.IsSuccess) return Result<bool>.Fail(settled.Error!);
+            }
+            return Result<bool>.Success(true);
+        }
+        if (change.Action is CombatAction.ActivateAscension or CombatAction.DeactivateAscension)
+        {
+            if (change.ActorId is not { } ascender) return Result<bool>.Fail("invalid_combat_target");
+            var candidate = CombatAscensionRules.Prepare(state, e, ascender, change.Action == CombatAction.ActivateAscension);
+            return candidate.IsSuccess ? Result<bool>.Success(true) : Result<bool>.Fail(candidate.Error!);
+        }
         if (change.Action == CombatAction.CancelPending) return e.Pending is not null ? Result<bool>.Success(true) : Result<bool>.Fail("reaction_window_unavailable");
         if (change.Action == CombatAction.ResolveRecovery) return (e.Recoveries ?? []).Any(r => r.Id == change.RecoveryId) ? Result<bool>.Success(true) : Result<bool>.Fail("combat_recovery_unavailable");
         if (change.Action is CombatAction.ExtraTurn or CombatAction.AddCondition or CombatAction.RemoveCondition)
@@ -198,6 +213,14 @@ public sealed class CombatSession
                 else if (pending.Kind == "arena-movement") SpatialExecution.Respond(this, pending, c);
                 else CombatMovement.Respond(this, pending, c);
                 if (pending.Kind is "attack" or "maneuver") Encounter = Encounter with { Pending = null }; break;
+            case CombatAction.ActivateAscension:
+            case CombatAction.DeactivateAscension:
+                var ascension = CombatAscensionRules.Prepare(State, Encounter, actor, c.Action == CombatAction.ActivateAscension);
+                if (!ascension.IsSuccess) throw new InvalidOperationException(ascension.Error);
+                SetSheet(actor, ascension.Value!.Sheet);
+                Encounter = Encounter with { Turn = ascension.Value.Turn };
+                Event(c.Action == CombatAction.ActivateAscension ? "ascension_activated" : "ascension_deactivated", actor);
+                break;
             case CombatAction.EndTurn: CombatTurns.EndTurn(this); break;
             case CombatAction.Move: CombatMovement.Begin(this, actor, c.Destination!); break;
             case CombatAction.Interact: CombatInventory.Apply(this, c); break;

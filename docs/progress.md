@@ -1,6 +1,10 @@
 # Progresso
 
-## L02.27 — Registro inicial da forma inativa (aguardando teste)
+## L02.28 — Comandos reservados de Ascensão e fim de encontro (aguardando teste)
+
+Diretor aprovou L02.27 e confirmou consumo de ação de movimento inteira, débito pendente ao encerrar encontro e forma convencional encerrada; Assimilação intacta. [ADR 0014](decisions/0014-l02-retomada-17-12.md). Motor e serviço de combate implementam ativação e desativação com prévia, autoridade do mestre e eventos reservados; nove casos de regressão e ampliação de PostgreSQL existente. Sem custo de Energy, sem poderes, sem interface ainda. Testes focados de combate/racial/arena e integração PostgreSQL relacionada; suíte completa em marco posterior. [Contrato](l02-orcamento-ascensao.md). L03 bloqueado.
+
+## L02.27 — Registro inicial da forma inativa (testes aprovados, informado pelo diretor)
 
 Comando GM reservado e formulário para confirmar forma convencional inicialmente inativa, sem inferir estado, recarregar ou sobrescrever. Reutiliza autorização, prévia e confirmação; exige fronteira segura. Dois fatos puros, extensão PostgreSQL e um cenário Chromium preparados. Diretor informou sucesso dos testes L02.26; total esperado naquela suíte 476. [Contrato](l02-orcamento-ascensao.md). Sem L03.
 

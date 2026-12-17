@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Dualidade.Application;
 using Dualidade.Domain;
 using Dualidade.Rules;
 using static Dualidade.Tests.CombatEngineTests;
@@ -115,5 +116,135 @@ public sealed class RacialAscensionClockTests
         Assert.Null(sheet.ConventionalAscensionActive);
         Assert.Null(sheet.AscensionUsage);
         Assert.Equal(AscensionBudgetKind.Unlimited, AscensionBudgetRules.Describe(sheet).Kind);
+    }
+
+    private static CampaignState Inactive(HybridStage stage = HybridStage.Conflict, int spent = 0) => Setup(a: Sheet() with
+    {
+        RacialIdentity = new(RacialOrigin.Hybrid, RacialEnergyNature.Demonic, stage, "fixture"),
+        AscensionUsage = new(spent),
+        ConventionalAscensionActive = false
+    });
+
+    [Theory]
+    [InlineData(HybridStage.Conflict)]
+    [InlineData(HybridStage.Coexistence)]
+    public void ActivationConsumesFullMovementAndFreeEndKeepsRound(HybridStage stage)
+    {
+        var s = Inactive(stage);
+        var before = Character(s, A);
+        var maximum = CombatMovement.Maximum(s, Encounter(s), A);
+        Assert.True(maximum > 0);
+        var frozen = JsonSerializer.Serialize(s);
+        var prepared = CombatAscensionRules.Prepare(s, Encounter(s), A, true);
+        Assert.True(prepared.IsSuccess, prepared.Error);
+        Assert.Equal(maximum, prepared.Value!.MovementCost);
+        Assert.Equal(frozen, JsonSerializer.Serialize(s));
+        s = Do(s, new(CombatAction.ActivateAscension, ActorId: A));
+        Assert.True(Character(s, A).ConventionalAscensionActive);
+        Assert.Equal(before.CurrentHp, Character(s, A).CurrentHp);
+        Assert.Equal(before.CurrentEnergy, Character(s, A).CurrentEnergy);
+        Assert.Equal(0, Character(s, A).AscensionUsage!.SpentRounds);
+        Assert.Equal(maximum, Encounter(s).Turn!.MovementSpent);
+        Assert.Equal(0, Encounter(s).Turn!.MovementRemaining);
+        Assert.True(Encounter(s).Turn!.MainAvailable);
+        Assert.True(Encounter(s).Turn!.BonusAvailable);
+        Assert.True(Encounter(s).Turn!.Acted);
+        Assert.Equal("insufficient_movement", CombatEngine.Apply(s, Guid.NewGuid(), new(CombatAction.Move, ActorId: A, Destination: new(-1))).Error);
+        s = Do(s, new(CombatAction.DeactivateAscension, ActorId: A));
+        Assert.False(Character(s, A).ConventionalAscensionActive);
+        Assert.False(Character(s, A).AscensionRound!.Debited);
+        Assert.Equal(maximum, Encounter(s).Turn!.MovementSpent);
+        s = Do(s, new(CombatAction.EndTurn, ActorId: A));
+        s = Do(s, new(CombatAction.EndTurn, ActorId: B));
+        Assert.Equal(1, Character(s, A).AscensionUsage!.SpentRounds);
+    }
+
+    [Fact]
+    public void PartialMovementCannotPayFullActionButDashCanSupplyAnother()
+    {
+        var s = Inactive();
+        s = Do(s, new(CombatAction.Move, ActorId: A, Destination: new(.5m)));
+        var frozen = JsonSerializer.Serialize(s);
+        Assert.Equal("insufficient_movement", CombatEngine.Apply(s, Guid.NewGuid(), new(CombatAction.ActivateAscension, ActorId: A)).Error);
+        Assert.Equal(frozen, JsonSerializer.Serialize(s));
+        var remaining = CombatMovement.Remaining(s, Encounter(s));
+        s = Do(s, new(CombatAction.Dash, ActorId: A));
+        s = Do(s, new(CombatAction.ActivateAscension, ActorId: A));
+        Assert.Equal(remaining, Encounter(s).Turn!.MovementRemaining);
+        Assert.False(Encounter(s).Turn!.MainAvailable);
+    }
+
+    [Fact]
+    public void AcceptancePaysBonusAndCannotReuseItAfterFreeEnd()
+    {
+        var s = Inactive(HybridStage.Acceptance);
+        var movement = Encounter(s).Turn!.MovementRemaining;
+        s = Do(s, new(CombatAction.ActivateAscension, ActorId: A));
+        Assert.False(Encounter(s).Turn!.BonusAvailable);
+        Assert.Equal(movement, Encounter(s).Turn!.MovementRemaining);
+        Assert.True(Encounter(s).Turn!.MainAvailable);
+        s = Do(s, new(CombatAction.DeactivateAscension, ActorId: A));
+        Assert.Equal("combat_action_unavailable", CombatEngine.Apply(s, Guid.NewGuid(), new(CombatAction.ActivateAscension, ActorId: A)).Error);
+        Assert.False(Character(s, A).ConventionalAscensionActive);
+        Assert.Equal(0, Character(s, A).AscensionUsage!.SpentRounds);
+    }
+
+    [Fact]
+    public void ActivationRejectsExhaustedBlockedWrongTurnAndPausedWithoutMutation()
+    {
+        var s = Inactive(spent: 3);
+        var change = new CombatChange(CombatAction.ActivateAscension, ActorId: A);
+        Assert.Equal("ascension_budget_exhausted", CombatEngine.Apply(s, Guid.NewGuid(), change).Error);
+        s = Inactive();
+        Assert.Equal("not_your_turn", CombatEngine.Apply(s, Guid.NewGuid(), change with { ActorId = B }).Error);
+        Assert.Equal("session_paused", CombatEngine.Apply(s with { Table = new(Paused: true) }, Guid.NewGuid(), change).Error);
+        s = Do(s, new(CombatAction.AddCondition, TargetId: A, Condition: new("sleep", "unconscious", "fixture", Remaining: 2)));
+        var frozen = JsonSerializer.Serialize(s);
+        Assert.Equal("combat_action_impossible", CombatEngine.Apply(s, Guid.NewGuid(), change).Error);
+        Assert.Equal(frozen, JsonSerializer.Serialize(s));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EndEncounterSettlesPendingRoundWithoutAdvancingClock(bool active)
+    {
+        var s = Marked(active);
+        var time = s.Timeline!.Seconds;
+        s = Do(s, new(CombatAction.End));
+        Assert.True(Encounter(s).Ended);
+        Assert.Equal(time, s.Timeline!.Seconds);
+        Assert.Equal(1, Character(s, A).AscensionUsage!.SpentRounds);
+        Assert.False(Character(s, A).ConventionalAscensionActive);
+        Assert.True(Character(s, A).AscensionRound!.Debited);
+        Assert.Equal("encounter_unavailable", CombatEngine.Apply(s, Guid.NewGuid(), new(CombatAction.End)).Error);
+    }
+
+    [Fact]
+    public void EndEncounterRejectsMissingMarkAndPreservesAssimilation()
+    {
+        var s = Marked();
+        s = s with { Characters = s.Characters.Select(c => c.Id == A ? c with { Sheet = c.Sheet! with { AscensionRound = null } } : c).ToList() };
+        var frozen = JsonSerializer.Serialize(s);
+        Assert.Equal("ascension_round_not_recorded", CombatEngine.Apply(s, Guid.NewGuid(), new(CombatAction.End)).Error);
+        Assert.Equal(frozen, JsonSerializer.Serialize(s));
+        var assimilated = Sheet() with { RacialIdentity = new(RacialOrigin.Hybrid, RacialEnergyNature.Demonic, HybridStage.Assimilation, "fixture") };
+        s = Do(Setup(a: assimilated), new(CombatAction.End));
+        Assert.Equal(HybridStage.Assimilation, Character(s, A).RacialIdentity!.Stage);
+        Assert.Null(Character(s, A).ConventionalAscensionActive);
+        Assert.Null(Character(s, A).AscensionUsage);
+    }
+
+    [Fact]
+    public void AscensionEventsAreReservedEvenFromController()
+    {
+        var s = Inactive();
+        var gm = Guid.NewGuid(); var player = Guid.NewGuid();
+        s = s with { Members = [new(gm, CampaignRole.GameMaster), new(player, CampaignRole.Player)], Access = [new(A, player, true)] };
+        s = Do(s, new(CombatAction.ActivateAscension, ActorId: A));
+        s = Do(s, new(CombatAction.DeactivateAscension, ActorId: A));
+        Assert.Contains(CombatProjection.Project(s, gm).Single().Events, e => e.Kind == "ascension_activated");
+        Assert.Contains(CombatProjection.Project(s, gm).Single().Events, e => e.Kind == "ascension_deactivated");
+        Assert.DoesNotContain(CombatProjection.Project(s, player).Single().Events, e => e.Kind.StartsWith("ascension_", StringComparison.Ordinal));
     }
 }
