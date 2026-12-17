@@ -1,6 +1,10 @@
 # Progresso
 
-## L02.2 — Elegibilidade racial reservada (aguardando testes)
+## L02.3 — Candidato reservado de aquisição de Avatar (aguardando testes)
+
+[Contrato](l02-avatar-aquisicao.md): aquisição explícita separada de elegibilidade, aspecto e conhecimento; teto existente sem bônus nem mudança de classe, preservação de legado e sigilo. Sem escritor ou concessão em campanha. Dot informou L02.2 com 83 aprovados, zero falhas/pulos, commit anterior `890c94c`. L03 bloqueado.
+
+## L02.2 — Elegibilidade racial reservada (83 testes focados aprovados, resultado reportado)
 
 [Contrato](l02-elegibilidade.md): diagnóstico de elegibilidade de Avatar e requisito racial de Vox convencional sem concessão, inferência de forma ou alteração de recursos. L01 integrado reportado com exit 0, 351 .NET/PostgreSQL e 39 Chromium; checkpoint `16b9656`. L02.1: 77 focados, zero falhas/pulos informados por Dot. GO permanece limitado a L02; L03 bloqueado.
 

@@ -6,3 +6,7 @@ Fontes: R16/D02, D03, D12; `Dualidade_Codex/01_REGRAS_NORMATIVAS.md` §9–10, `
 - Avatar: origem mortal humana/híbrida (inclusive assimilada) elegível, deusa/demônio puros e Profano inelegíveis. Imortal é condição, não substitui origem mortal; preservar origem comprovada, não inferir elegibilidade de título. Sem alteração de flag legado, teto, nível, estoque, atributos, recursos ou aspecto. Registro da aquisição e concessões/visibilidade ficam para sublotes próprios (Q08-22).
 - Vox convencional: humano/deusa pura satisfazem o requisito racial, demônio puro não. Híbrido em estágio anterior à Assimilação, com evidência explícita de ausência de Máscara, satisfaz; usando Máscara não satisfaz. A natureza registrada não substitui evidência de forma atual. Não deduzir ausência de Máscara de null, não confundir Assimilação com retorno à forma humana. Casos excepcionais (Profano, Assimilação sem evidência suficiente, identidade/forma ambígua) permanecem desconhecidos neste diagnóstico. A política autoral de Vox não está sendo modificada; integração com estado real e definições específicas ainda necessária. Nenhum Vox, Strahl ou Hartowanie executável novo.
 - Seis fatos preparados: origens elegíveis e estágios, origens excluídas, legado/identidade inválida, não concessão de Avatar, Vox puro e reavaliação da Máscara híbrida. Compilação, lint e execução .NET pendentes no Windows. Não iniciar L03.
+
+## Validação reportada
+
+Dot informou formatação e diff aprovados, 83 testes focados, zero falhas/pulos, commit anterior `890c94c`; L02.2 sem commit naquele momento.

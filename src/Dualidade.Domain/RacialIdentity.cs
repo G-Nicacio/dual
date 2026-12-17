@@ -8,3 +8,6 @@ public enum HybridStage { Unawareness, Conflict, Coexistence, Acceptance, Assimi
 // Dados reservados e confirmados. Natureza registrada não equivale a acesso vigente ou forma ativa.
 // Campo ausente é desconhecido; não inferir valores a partir de rótulos antigos.
 public sealed record RacialIdentity(RacialOrigin? Origin, RacialEnergyNature? Nature, HybridStage? Stage, string Source);
+
+// Aquisição real, independente de aspecto e conhecimento. Momento autoral explícito, não data do servidor.
+public sealed record AvatarAcquisition(Guid CommandId, string Moment, string Source);
