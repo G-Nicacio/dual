@@ -49,3 +49,7 @@ Formulário de Conflito → Coexistência chama somente `AdvanceHybridStage` exi
 ## L02.25 — Evolução inicial reservada
 
 D03 e ADR 0014: `AdvanceHybridStage` também aceita Desconhecimento → Conflito quando o estágio anterior está explicitamente registrado. A passagem de arbitragem do mestre para limite finito de três rodadas não comprova gastos anteriores nem forma inativa; conserva ambos desconhecidos até registro autoritativo. Não inicializa saldo zero, não altera recursos, não permite salto ou regressão e mantém autorização, motivo, prévia e fronteira segura existentes. Dois fatos puros preparados; a interface anterior continua restrita a Conflito → Coexistência neste recorte. Sem novo escritor de forma, sem Aceitação, sem Assimilação, sem GO L03.
+
+## L02.26 — Evolução inicial pela ficha reservada
+
+A interface reutiliza `AdvanceHybridStage` também para Desconhecimento → Conflito quando a origem híbrida e o estágio inicial estão explicitamente registrados. Exibe prévia do limite três, gasto não registrado e saldo desconhecido, sem inicializar forma ou recursos. O motivo e a confirmação permanecem obrigatórios; a autorização e a fronteira segura são validadas no servidor. Após confirmar, oferece apenas a transição seguinte já implementada. Um cenário Chromium preparado para sigilo, autorização, cancelamento, confirmação, duplicação, reconexão e orçamento desconhecido. Não infere estágio ausente nem habilita Aceitação, Assimilação ou transformação. Sem GO L03.

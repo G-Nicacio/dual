@@ -52,6 +52,8 @@ export function SheetEditor({ mesa, character, busy, command }: { mesa: Mesa; ch
   }
   const disabled = busy || previewing;
   const ascensionMaximum = ascensionLimit(sheet?.private?.racialIdentity);
+  const identity = sheet?.private?.racialIdentity;
+  const nextHybridStage = identity?.origin === 1 ? identity.stage === 0 ? 1 : identity.stage === 1 ? 2 : null : null;
   return <section className="sheet" aria-label="Ficha mecânica">
     <h2>Ficha mecânica</h2>
     {error && !preview && <p role="alert" className="error">{error}</p>}
@@ -91,10 +93,10 @@ export function SheetEditor({ mesa, character, busy, command }: { mesa: Mesa; ch
           <label>Motivo da concessão<input name="reason" required maxLength={1000} /></label><button disabled={disabled}>Prévia da configuração reservada</button></form></details>
         <details><summary>Identidade racial (reservada)</summary>
           {sheet.private.racialIdentity ? <><RacialIdentitySummary identity={sheet.private.racialIdentity} /><p>Registro inicial confirmado. Alterações posteriores dependem do fluxo de evolução ou correção autorizado.</p>
-            {sheet.private.racialIdentity.origin === 1 && sheet.private.racialIdentity.stage === 1 && <form key={`gm-stage-${mesa.revision}`} onSubmit={e => submit(e, d => ({ action: 17, targetHybridStage: 2, reason: val(d, 'reason') }))}>
-              <p>Conflito → Coexistência. O limite passa de 3 para 6 rodadas, preservando o uso acumulado conhecido ou desconhecido. Não recupera HP ou Energy.</p>
+            {nextHybridStage != null && <form key={`gm-stage-${mesa.revision}`} onSubmit={e => submit(e, d => ({ action: 17, targetHybridStage: nextHybridStage, reason: val(d, 'reason') }))}>
+              {nextHybridStage === 1 ? <p>Desconhecimento → Conflito. O limite passa a 3 rodadas. O uso anterior e a forma continuam desconhecidos até registro confirmado. Não recupera HP ou Energy.</p> : <p>Conflito → Coexistência. O limite passa de 3 para 6 rodadas, preservando o uso acumulado conhecido ou desconhecido. Não recupera HP ou Energy.</p>}
               <label>Motivo da evolução racial<input name="reason" required maxLength={1000} /></label>
-              <button disabled={disabled}>Prévia da evolução para Coexistência</button>
+              <button disabled={disabled}>Prévia da evolução para {hybridStages[nextHybridStage]}</button>
               <p className="muted">O servidor exige uma fronteira segura, sem combate ativo do personagem, forma convencional ativa ou débito pendente.</p>
             </form>}
           </> :

@@ -1,8 +1,12 @@
 # Progresso
 
-## L02.25 — Evolução inicial reservada (aguardando teste)
+## L02.26 — Evolução inicial pela ficha (aguardando teste)
 
-D03: estende `AdvanceHybridStage` a Desconhecimento → Conflito, sem inferir estágio ausente, saldo intacto ou forma inativa. Mantém autorização, prévia, confirmação e fronteira segura; dois fatos puros preparados. Não modifica a interface nesta entrega, não habilita transformação, não cria nova decisão normativa. [Contrato](l02-orcamento-ascensao.md). L03 bloqueado.
+Interface GM para Desconhecimento → Conflito usando o comando existente. Prévia mostra limite três e uso/saldo desconhecidos; não preenche zero, não ativa forma nem recupera recursos. Um cenário Chromium preparado, incluindo cancelamento, confirmação, persistência, duplicação e sigilo. Mantém a transição Conflito → Coexistência e fronteira segura. [Contrato](l02-orcamento-ascensao.md). L03 bloqueado.
+
+## L02.25 — Evolução inicial reservada (475 integrados aprovados, resultado reportado)
+
+D03: estende `AdvanceHybridStage` a Desconhecimento → Conflito, sem inferir estágio ausente, saldo intacto ou forma inativa. Mantém autorização, prévia, confirmação e fronteira segura; dois fatos puros preparados. Dot informou exit 0, 422 .NET/PostgreSQL, 43 Chromium, 10 Node, zero falhas/pulos, build, formatação e diff verdes, HEAD anterior `ac6e895`, 17 referências preservadas. Não modifica a interface nesta entrega, não habilita transformação, não cria nova decisão normativa. [Contrato](l02-orcamento-ascensao.md). L03 bloqueado.
 
 ## L02.24 — Evolução de Conflito para Coexistência pela ficha (473 integrados aprovados, resultado reportado)
 
