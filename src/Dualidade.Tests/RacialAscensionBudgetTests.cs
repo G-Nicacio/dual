@@ -88,4 +88,62 @@ public sealed class RacialAscensionBudgetTests
         Assert.Equal(JsonSerializer.Serialize(SheetRules.Project(original, false)), JsonSerializer.Serialize(SheetRules.Project(restored, false)));
         Assert.DoesNotContain("AscensionUsage", JsonSerializer.Serialize(original));
     }
+
+    [Fact]
+    public void ActiveWholeRoundEndsAtExhaustionWithoutChangingResources()
+    {
+        var sheet = Hybrid(HybridStage.Conflict, 1) with { ConventionalAscensionActive = true };
+        Assert.True(SheetRules.Validate(sheet).IsSuccess);
+        var next = AscensionBudgetRules.SpendActiveCompletedGlobalRound(sheet);
+        Assert.True(next.IsSuccess, next.Error);
+        Assert.Equal(sheet with { AscensionUsage = new(2) }, next.Value);
+        var end = AscensionBudgetRules.SpendActiveCompletedGlobalRound(next.Value!);
+        Assert.True(end.IsSuccess, end.Error);
+        Assert.Equal(sheet with { AscensionUsage = new(3), ConventionalAscensionActive = false }, end.Value);
+        Assert.True(SheetRules.Validate(end.Value!).IsSuccess);
+        Assert.Equal("conventional_ascension_not_active", AscensionBudgetRules.SpendActiveCompletedGlobalRound(end.Value!).Error);
+        Assert.Equal("conventional_ascension_not_active", AscensionBudgetRules.SpendCompletedGlobalRound(end.Value!).Error);
+    }
+
+    [Fact]
+    public void ConfirmedTerminationKeepsSpentRoundsAndDoesNotInferUnknownForm()
+    {
+        var sheet = Hybrid(HybridStage.Acceptance, 4) with { ConventionalAscensionActive = true };
+        var ended = AscensionBudgetRules.EndConventionalAscension(sheet);
+        Assert.True(ended.IsSuccess, ended.Error);
+        Assert.Equal(sheet with { ConventionalAscensionActive = false }, ended.Value);
+        Assert.Equal(ended.Value, AscensionBudgetRules.EndConventionalAscension(ended.Value!).Value);
+        Assert.Equal("conventional_ascension_not_confirmed", AscensionBudgetRules.EndConventionalAscension(Hybrid(HybridStage.Acceptance, 4)).Error);
+        Assert.Equal("conventional_ascension_not_active", AscensionBudgetRules.SpendActiveCompletedGlobalRound(Hybrid(HybridStage.Acceptance, 4)).Error);
+        Assert.Equal("active_ascension_rest_requires_arbitration", AscensionBudgetRules.RestoreApprovedRest(sheet, RestEligibility.Short).Error);
+    }
+
+    [Fact]
+    public void InvalidActiveStateCannotInventBudgetOrApplyToOtherStages()
+    {
+        SheetState[] invalid =
+        [
+            Hybrid(HybridStage.Conflict), Hybrid(HybridStage.Conflict, 3),
+            Hybrid(HybridStage.Assimilation), Hybrid(HybridStage.Unawareness), SheetRules.Create()
+        ];
+        foreach (var sheet in invalid)
+        {
+            var active = sheet with { ConventionalAscensionActive = true };
+            Assert.Equal("invalid_conventional_ascension", SheetRules.Validate(active).Error);
+            Assert.False(AscensionBudgetRules.SpendActiveCompletedGlobalRound(active).IsSuccess);
+        }
+    }
+
+    [Fact]
+    public void ConventionalFormStateIsReservedAndDoesNotBecomeLegacyEvidence()
+    {
+        var original = Hybrid(HybridStage.Coexistence, 2);
+        var sheet = original with { ConventionalAscensionActive = true };
+        var restored = JsonSerializer.Deserialize<SheetState>(JsonSerializer.Serialize(sheet))!;
+        Assert.True(SheetRules.Validate(restored).IsSuccess);
+        Assert.True(SheetRules.Project(restored, true).Private!.ConventionalAscensionActive);
+        Assert.Equal(JsonSerializer.Serialize(SheetRules.Project(original, false)), JsonSerializer.Serialize(SheetRules.Project(restored, false)));
+        Assert.DoesNotContain("ConventionalAscensionActive", JsonSerializer.Serialize(original));
+        Assert.Null(JsonSerializer.Deserialize<SheetState>(JsonSerializer.Serialize(original))!.ConventionalAscensionActive);
+    }
 }

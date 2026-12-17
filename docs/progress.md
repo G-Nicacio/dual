@@ -1,8 +1,12 @@
 # Progresso
 
-## L02.8 — Requisito reservado de Ressurgimento Instintivo (aguardando testes)
+## L02.9 — Estado convencional finito (aguardando testes)
 
-Dot informou L02.7: 102 aprovados, zero falhas/pulos, SHA, formatação e diff aprovados; commit anterior `2d64655`. D03/R16: morte verdadeira e estágio elegível verificados sem inferência de HP zero; diagnóstico puro, três testes, sem concessão ou restauração. [Contrato](l02-elegibilidade.md). Execução C# pendente. L03 bloqueado.
+[Contrato](l02-orcamento-ascensao.md): candidato de estado reservado, encerramento ao esgotar uma rodada inteira comprovada ou por inconsciência comprovada, sem recarga ou alteração de recursos. Sem escritor ou relógio automático; forma ativa em descanso, primeira fração, dependências e colisões bloqueiam habilitação. Quatro fatos puros preparados. L03 bloqueado.
+
+## L02.8 — Requisito reservado de Ressurgimento Instintivo (105 focados aprovados, resultado reportado)
+
+Dot informou L02.7: 102 aprovados, zero falhas/pulos, SHA, formatação e diff aprovados; commit anterior `2d64655`. D03/R16: morte verdadeira e estágio elegível verificados sem inferência de HP zero; diagnóstico puro, três testes, sem concessão ou restauração. [Contrato](l02-elegibilidade.md). Dot informou SHA, formatação, diff e 105 testes aprovados, zero falhas/pulos; commit anterior `ae7f3db`. L03 bloqueado.
 
 ## L02.7 — Registro inicial de uso de Ascensão (102 testes focados aprovados, resultado reportado)
 
