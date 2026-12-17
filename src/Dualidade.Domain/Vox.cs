@@ -6,7 +6,9 @@ public sealed record VoxOriginal(Guid CreatorId, DefinitionPin Definition, strin
 public sealed record VoxKnowledge(DefinitionPin[] Learned, VoxOriginal? Original = null);
 public sealed record VoxLearningView(int Slots, DefinitionPin[] Learned,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    bool? MasterBonusAvailable = null);
+    bool? MasterBonusAvailable = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    VoxOriginal? Original = null);
 
 // Progresso reservado: a duração real é aferida pelo mestre, não pelo relógio da campanha.
 public sealed record VoxRecitation(string Id, Guid CasterId, DefinitionPin Definition, string ScopeId, string EncounterId,

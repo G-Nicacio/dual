@@ -8,13 +8,13 @@ namespace Dualidade.Rules;
 public static class VoxLearningRules
 {
     public static bool IsAction(SheetAction action) => action is SheetAction.InitializeVoxKnowledge
-        or SheetAction.LearnVox or SheetAction.ReviseVoxKnowledge;
+        or SheetAction.LearnVox or SheetAction.ReviseVoxKnowledge or SheetAction.RegisterVoxOriginal;
 
-    public static VoxLearningView? Project(SheetState sheet)
+    public static VoxLearningView? Project(SheetState sheet, bool gm = false)
     {
         if (sheet.VoxKnowledge is not { } knowledge || !VoxRules.ValidKnowledge(knowledge)) return null;
         var slots = VoxRules.LearningSlots(sheet);
-        return slots.IsSuccess ? new(slots.Value, knowledge.Learned.ToArray(), VoxRules.IsMaster(sheet) ? !sheet.VoxMasterBonusUsed : null) : null;
+        return slots.IsSuccess ? new(slots.Value, knowledge.Learned.ToArray(), VoxRules.IsMaster(sheet) ? !sheet.VoxMasterBonusUsed : null, gm ? knowledge.Original : null) : null;
     }
 
     public static bool SameKnowledge(VoxKnowledge? a, VoxKnowledge? b) => a is null ? b is null
@@ -51,6 +51,8 @@ public static class VoxLearningRules
         var scope = (state.Assets?.Scopes ?? []).SingleOrDefault(s => s.End is null);
         var current = scope is null ? definitions.LastOrDefault(d => d.Id == pin.Id)
             : definitions.SingleOrDefault(d => d.Id == pin.Id && scope.Pins.Any(p => p.Id == d.Id && p.Version == d.Version));
+        if (change.Action == SheetAction.RegisterVoxOriginal)
+            return VoxOriginalRules.Register(state, characterId, sheet, current, pin, change.Reason!);
         if (current is null || !Published(current) || current.Version != pin.Version)
             return Result<SheetState>.Fail("vox_definition_unavailable");
         if (change.Action == SheetAction.LearnVox)

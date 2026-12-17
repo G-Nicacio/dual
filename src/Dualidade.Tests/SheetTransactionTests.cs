@@ -88,4 +88,61 @@ public sealed class SheetTransactionTests
         Assert.Equal("vox_already_registered", (await service.Execute(campaign, user, learn with { CommandId = Guid.NewGuid(), ExpectedRevision = 5 })).Error);
         Assert.Equal(JsonSerializer.Serialize(persisted), JsonSerializer.Serialize(await Read()));
     }
+
+    [PostgresFact]
+    public async Task VoxOriginalPreviewAndReplayPreserveAuthorshipAndConventionalSlots()
+    {
+        await using var db = NpgsqlDataSource.Create(Environment.GetEnvironmentVariable("DUALIDADE_TEST_DB")!);
+        await new PostgresStore(db).Migrate();
+        var user = await new AccountStore(db, new PasswordHasher<UserIdentity>(), TimeProvider.System)
+            .Provision($"vox0-{Guid.NewGuid():N}@dualidade.test", "Fixture Vox original", "fixture_password_only_42!");
+        var store = new CampaignStore(db); var service = new CampaignService(store, new Codec(), TimeProvider.System);
+        var campaign = await store.Create(user.Id, Guid.NewGuid(), "Fixture Vox original", default);
+        var created = await service.Execute(campaign, user, new(Guid.NewGuid(), 0, CampaignAction.CreateCharacter, Name: "Fixture"));
+        var character = created.Value!.CreatedId!.Value;
+        async Task<CampaignState> Read() { await using var tx = await store.Begin(campaign, default); return tx.State; }
+        async Task Change(SheetChange change)
+        {
+            var result = await service.Execute(campaign, user, new(Guid.NewGuid(), (await Read()).Revision,
+                CampaignAction.ChangeSheet, TargetId: character, SheetChange: change));
+            Assert.True(result.IsSuccess, result.Error);
+        }
+        await Change(new(SheetAction.Initialize));
+        await Change(new(SheetAction.Configure, Secrets: new(Access: new(OtherSupernatural: true, FirstEcho: true)), Reason: "Fixture ápice"));
+        for (var i = 1; i < 10; i++) await Change(new(SheetAction.AdvanceLevel, Reason: "Fixture nível"));
+        var sheet = (await Read()).Characters.Single().Sheet!;
+        await Change(new(SheetAction.Configure, Secrets: sheet.Secrets, Reason: "Fixture INT",
+            Attributes: sheet.Attributes.Select(a => a.Kind == AttributeKind.Intelligence ? a with { NaturalValue = 1000, NaturalBudgetCost = 1000 } : a).ToArray()));
+        await Change(new(SheetAction.GrantMastery, MasteryId: "vox", Rank: 5, Reason: "Fixture maestria"));
+        await Change(new(SheetAction.RecordRacialIdentity, Reason: "Fixture origem", RacialIdentity: new(RacialOrigin.Human, RacialEnergyNature.Human, null, "Fixture")));
+        await Change(new(SheetAction.InitializeVoxKnowledge, Reason: "Fixture conhecimento"));
+        var d = VoxLearningTests.Definition("original") with
+        {
+            Category = ManifestationCategory.VoxZero,
+            VoxGrade = null,
+            VoxOriginalCreatorId = character,
+            Visibility = AssetVisibility.MasterOnly,
+            Access = new([], MasteryId: "original-mastery")
+        };
+        var imported = await service.Execute(campaign, user, new(Guid.NewGuid(), (await Read()).Revision, CampaignAction.Assets,
+            AssetChange: new(AssetAction.ImportCatalog, Reason: "Fixture catálogo", Catalog: new(Manifestations: [d]))));
+        Assert.True(imported.IsSuccess, imported.Error);
+        var before = await Read();
+        var register = new CampaignCommand(Guid.NewGuid(), before.Revision, CampaignAction.ChangeSheet, TargetId: character,
+            SheetChange: new(SheetAction.RegisterVoxOriginal, Reason: "Fixture pesquisa", VoxDefinition: new(d.Id, d.Version)));
+        var preview = await service.PreviewSheet(campaign, user, register);
+        Assert.True(preview.IsSuccess, preview.Error);
+        Assert.Equal(character, preview.Value!.Vox!.Original!.CreatorId);
+        Assert.Equal(28, preview.Value!.Vox!.Slots);
+        Assert.Equal(JsonSerializer.Serialize(before), JsonSerializer.Serialize(await Read()));
+        var attempts = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => service.Execute(campaign, user, register)));
+        Assert.All(attempts, r => Assert.True(r.IsSuccess, r.Error));
+        var persisted = await Read();
+        Assert.Equal(before.Revision + 1, persisted.Revision);
+        Assert.Equal(before.Characters.Single().Revision, persisted.Characters.Single().Revision);
+        Assert.Equal(character, persisted.Characters.Single().Sheet!.VoxKnowledge!.Original!.CreatorId);
+        Assert.Empty(persisted.Characters.Single().Sheet!.VoxKnowledge!.Learned);
+        Assert.Equal("vox_original_already_registered", (await service.Execute(campaign, user, register with { CommandId = Guid.NewGuid(), ExpectedRevision = persisted.Revision })).Error);
+    }
+
 }

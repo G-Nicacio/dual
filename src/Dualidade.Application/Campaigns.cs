@@ -412,6 +412,9 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 if (string.IsNullOrWhiteSpace(command.Reason) || definitions is null || definitions.Length > 200
                     || definitions.Any(d => d is null || string.IsNullOrWhiteSpace(d.Id) || d.Id.Length > 80 || string.IsNullOrWhiteSpace(d.Name) || d.Name.Length > 100 || string.IsNullOrWhiteSpace(d.Source) || !d.Public)
                     || definitions.Select(d => d.Id).Distinct().Count() != definitions.Length || definitions.Any(d => SheetCatalog.Masteries.Any(existing => existing.Id == d.Id))) return Result<CampaignAck>.Fail("invalid_catalog");
+                if (definitions.Any(d => (state.Assets?.Catalog?.Manifestations ?? []).Any(v => v.VoxOriginalCreatorId is not null && v.Access.MasteryId == d.Id)
+                    || state.Characters.Any(c => c.Sheet?.VoxKnowledge?.Original?.MasteryId == d.Id)))
+                    return Result<CampaignAck>.Fail("invalid_vox_original_catalog");
                 if (state.Characters.Any(c => c.Sheet?.Masteries.Any(m => !SheetCatalog.Masteries.Any(d => d.Id == m.GroupId) && !definitions.Any(d => d.Id == m.GroupId)) == true)) return Result<CampaignAck>.Fail("acquired_catalog_revision_pinned");
                 if ((state.MasteryCatalog ?? []).Any(old => state.Characters.Any(c => c.Sheet?.Masteries.Any(m => m.GroupId == old.Id) == true)
                     && definitions.Any(next => next.Id == old.Id && JsonSerializer.Serialize(next) != JsonSerializer.Serialize(old)))) return Result<CampaignAck>.Fail("acquired_catalog_revision_pinned");

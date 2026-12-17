@@ -109,9 +109,10 @@ public static class AssetCatalogRules
                 if (!ValidManifestation(d)) throw new InvalidOperationException("invalid_asset_catalog");
                 visiting.Remove(key); resolved[key] = d; return d;
             }
-            var manifests = definitions.Select(Resolve).ToArray();
+            var manifests = Merge(previous.Manifestations ?? [], definitions.Select(Resolve).ToArray(), m => m.Id + "\n" + m.Version);
+            if (!VoxOriginalRules.ValidCatalog(manifests)) return Result<AssetCatalog>.Fail("invalid_vox_original_catalog");
             return Result<AssetCatalog>.Success(new(Merge(previous.Items ?? [], items, m => m.Id + "\n" + m.Version),
-                Merge(previous.Manifestations ?? [], manifests, m => m.Id + "\n" + m.Version), Merge(previous.Properties ?? [], properties, p => p.Key + "\n" + p.Version)));
+                manifests, Merge(previous.Properties ?? [], properties, p => p.Key + "\n" + p.Version)));
         }
         catch (InvalidOperationException error) { return Result<AssetCatalog>.Fail(error.Message); }
     }

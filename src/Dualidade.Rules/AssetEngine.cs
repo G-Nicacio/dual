@@ -144,6 +144,10 @@ public static class AssetEngine
                         || d.Origin.RelicId is { } r && !(a.Relics ?? []).Any(relic => relic.Id == r)
                         || d.Category is ManifestationCategory.Innate or ManifestationCategory.Expansion && d.Origin.TechniqueId is null
                         || d.Category is ManifestationCategory.Relic or ManifestationCategory.Release && d.Origin.RelicId is null)) return Result<CampaignState>.Fail("catalog_reference_missing");
+                    if ((imported.Value!.Manifestations ?? []).Any(d => d.VoxOriginalCreatorId is not null
+                        && (!state.Characters.Any(c => c.Id == d.VoxOriginalCreatorId)
+                            || (state.MasteryCatalog ?? []).Any(m => m.Id == d.Access.MasteryId))))
+                        return Result<CampaignState>.Fail("invalid_vox_original_catalog");
                     a = a with { Catalog = imported.Value }; break;
                 case AssetAction.SaveSoul:
                     if (change.Soul is not { } soul) return Result<CampaignState>.Fail("invalid_soul");
@@ -290,7 +294,7 @@ public static class AssetEngine
                     // O caminho manual genérico não pode contornar conhecimento, recitação ou autoria.
                     var reactiveVox = change.Action == AssetAction.CastReactiveVox;
                     var vox = reactiveVox || change.Action == AssetAction.CastKnownVox;
-                    if (!vox && (definition.VoxGrade is not null || definition.VoxOriginalCreatorId is not null))
+                    if (!vox && (definition.VoxGrade is not null || definition.Category == ManifestationCategory.VoxZero))
                         return Result<CampaignState>.Fail("vox_executor_pending");
                     if (reactiveVox)
                     {
