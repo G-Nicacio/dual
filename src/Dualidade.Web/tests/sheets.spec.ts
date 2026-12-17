@@ -108,6 +108,47 @@ test('identidade racial: registro inicial reservado pela ficha, prévia e recone
   } finally { await f.close(); }
 });
 
+test('Ascensão: registro inicial reservado de uso, sem recarga ou ativação', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    expect((await f.change({ action: 0 })).status()).toBe(200);
+    expect((await f.change({ action: 12, currentHp: 23, currentEnergy: 17, reason: 'Saldo sintético' })).status()).toBe(200);
+    expect((await f.change({ action: 14, reason: 'Identidade sintética', racialIdentity: { origin: 1, nature: 1, stage: 1, source: 'Fixture' } })).status()).toBe(200);
+    const usage = { action: 15, reason: 'ASCENSION_PRIVATE_USAGE', ascensionUsage: { spentRounds: 2 } };
+    expect((await f.change(usage, f.player.request)).status()).toBe(403);
+    expect((await f.change({ ...usage, ascensionUsage: { spentRounds: 4 } })).status()).toBe(400);
+    const before = JSON.stringify(await f.sheet(f.player.request));
+    const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}/character/${f.character}`);
+    const panel = page.getByRole('region', { name: 'Ficha mecânica', exact: true });
+    const section = panel.locator('details').filter({ has: page.getByText('Orçamento de Ascensão (reservado)', { exact: true }) });
+    await section.getByText('Orçamento de Ascensão (reservado)', { exact: true }).click();
+    await expect(section).toContainText('Desconhecidas');
+    await expect(section.getByLabel('Rodadas já gastas')).toHaveValue('');
+    await section.getByLabel('Rodadas já gastas').fill('2');
+    await section.getByLabel('Motivo do registro de uso').fill(usage.reason);
+    await section.getByRole('button', { name: 'Prévia do registro de Ascensão' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Confirmar o registro inicial do uso de Ascensão.');
+    await expect(dialog.locator('dt').filter({ hasText: /^Rodadas restantes$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('1');
+    expect((await f.sheet()).sheet!.private!.ascensionUsage).toBeUndefined();
+    await page.getByRole('button', { name: 'Confirmar ficha', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(async () => (await f.sheet()).sheet!.private!.ascensionUsage).toEqual({ spentRounds: 2 });
+    expect(JSON.stringify(await f.sheet(f.player.request))).toBe(before);
+    expect((await f.change({ ...usage, ascensionUsage: { spentRounds: 0 } })).status()).toBe(400);
+    const saved = (await f.sheet()).sheet!;
+    expect(saved.currentHp).toBe(23); expect(saved.currentEnergy).toBe(17);
+    expect(saved.private).not.toHaveProperty('conventionalAscensionActive');
+    await page.reload(); await section.getByText('Orçamento de Ascensão (reservado)', { exact: true }).click();
+    await expect(section.locator('dt').filter({ hasText: /^Rodadas restantes$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('1');
+    await expect(section.getByRole('button', { name: 'Prévia do registro de Ascensão' })).toHaveCount(0);
+    const player = await f.player.newPage(); await player.goto(`/#campaign/${f.id}/character/${f.character}`);
+    await expect(player.getByRole('region', { name: 'Ficha mecânica', exact: true })).toBeVisible();
+    await expect(player.getByText('Orçamento de Ascensão (reservado)', { exact: true })).toHaveCount(0);
+    expect(await (await f.player.request.get(`${f.path}/export`)).text()).not.toMatch(/ASCENSION_PRIVATE_USAGE|ascensionUsage/);
+  } finally { await f.close(); }
+});
+
 test('Avatar: concessão irreversível reservada, confirmação e reconexão', async ({ browser }) => {
   const f = await fixture(browser);
   try {

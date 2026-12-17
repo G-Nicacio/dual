@@ -1,8 +1,12 @@
 # Progresso
 
-## L02.21 — Registro inicial de identidade racial na ficha (aguardando teste)
+## L02.22 — Registro visual do uso inicial de Ascensão (aguardando teste)
 
-Interface reservada do mestre para o comando existente `RecordRacialIdentity`, com campos opcionais explicitamente desconhecidos, fonte, motivo, prévia com valores reais e confirmação. Exibe registro confirmado sem permitir sobrescrita. Sem inferência de rótulos legados, concessão de capacidade ou novo escritor de estado. Um cenário Chromium preparado, incluindo sigilo, recusa de duplicação e reconexão. Visibilidade granular, evolução e registro visual de orçamento permanecem pendentes. L03 bloqueado.
+Interface reservada para `RecordAscensionUsage`: entrada explícita de rodadas gastas, sem zero implícito, prévia e saldo conhecido. Sem redefinir orçamento após confirmação, inicializar forma ou autorizar ativação. Um cenário Chromium preparado. [Contrato](l02-orcamento-ascensao.md). L03 bloqueado.
+
+## L02.21 — Registro inicial de identidade racial na ficha (467 integrados aprovados, resultado reportado)
+
+Interface reservada do mestre para o comando existente `RecordRacialIdentity`, com campos opcionais explicitamente desconhecidos, fonte, motivo, prévia com valores reais e confirmação. Exibe registro confirmado sem permitir sobrescrita. Sem inferência de rótulos legados, concessão de capacidade ou novo escritor de estado. Um cenário Chromium aprovado, incluindo sigilo, recusa de duplicação e reconexão. Dot informou exit 0, 416 .NET/PostgreSQL, 41 Chromium, 10 Node, zero falhas/pulos, build, formatação e diff verdes, HEAD `822d5fb`, 17 referências preservadas. Visibilidade granular e evolução permanecem pendentes. L03 bloqueado.
 
 ## L02.20 — Concessão irreversível de Avatar (466 integrados aprovados, resultado reportado)
 
