@@ -45,15 +45,15 @@ public static class ResourceTime
     private static bool EligibilityValid(RestEligibility eligibility, decimal duration, string? reason) =>
         eligibility is RestEligibility.Undecided or RestEligibility.None || !string.IsNullOrWhiteSpace(reason)
         && duration >= (eligibility == RestEligibility.Long ? 28800 : 3600);
-    private static SheetState RestoreUses(SheetState sheet, RestEligibility eligibility)
+    private static Result<SheetState> RestoreUses(SheetState sheet, RestEligibility eligibility)
     {
-        if (eligibility is not (RestEligibility.Short or RestEligibility.Long)) return sheet;
+        if (eligibility is not (RestEligibility.Short or RestEligibility.Long)) return Result<SheetState>.Success(sheet);
         bool Restore(RechargeKind kind) => kind == RechargeKind.Short || kind == RechargeKind.Long && eligibility == RestEligibility.Long;
-        return sheet with
+        return AscensionBudgetRules.RestoreApprovedRest(sheet with
         {
             Talents = sheet.Talents.Select(t => Restore(t.RestRecharge) ? t with { RemainingUses = t.MaxUses } : t).ToArray(),
             Resources = sheet.Resources! with { Counters = (sheet.Resources!.Counters ?? []).Select(c => Restore(c.Recharge) ? c with { Value = c.Reset == CounterReset.Zero ? 0 : c.Maximum } : c).ToArray() }
-        };
+        }, eligibility);
     }
     private static RestUseResult[] UseSnapshot(SheetState sheet) => [
         .. (sheet.Resources!.Counters ?? []).Select(c => new RestUseResult("counter:" + c.Id, c.Name, c.Value, c.Value, c.KnownToController)),
@@ -134,7 +134,9 @@ public static class ResourceTime
                     if (index < 0 || approvals[index].UsesDecided || approval.Eligibility == RestEligibility.Undecided || !Enum.IsDefined(approval.Eligibility)
                         || !EligibilityValid(approval.Eligibility, completed.TargetEnd - completed.Start, approval.Reason)) return Result<CampaignState>.Fail("invalid_rest_approval");
                     var sheet = state.Characters.Single(c => c.Id == approval.CharacterId).Sheet!;
-                    SetSheet(state, approval.CharacterId, RestoreUses(sheet, approval.Eligibility));
+                    var restored = RestoreUses(sheet, approval.Eligibility);
+                    if (!restored.IsSuccess) return Result<CampaignState>.Fail(restored.Error!);
+                    SetSheet(state, approval.CharacterId, restored.Value!);
                     approvals[index] = UsesAt(state, approvals[index] with { UsesPending = false, UsesDecided = true });
                     var p = Array.FindIndex(plans, p => p.CharacterId == approval.CharacterId);
                     plans[p] = plans[p] with { Eligibility = approval.Eligibility, ApprovalReason = approval.Reason };
@@ -258,7 +260,9 @@ public static class ResourceTime
                 if (plan.Eligibility != RestEligibility.Undecided)
                 {
                     var sheet = state.Characters.Single(c => c.Id == plan.CharacterId).Sheet!;
-                    SetSheet(state, plan.CharacterId, RestoreUses(sheet, plan.Eligibility));
+                    var restored = RestoreUses(sheet, plan.Eligibility);
+                    if (!restored.IsSuccess) return Result<CampaignState>.Fail(restored.Error!);
+                    SetSheet(state, plan.CharacterId, restored.Value!);
                     results[i] = UsesAt(state, results[i] with { UsesPending = false, UsesDecided = true });
                 }
             }

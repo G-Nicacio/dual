@@ -1,6 +1,10 @@
 # Progresso
 
-## L02.4 — Contabilidade reservada de Ascensão (aguardando testes)
+## L02.5 — Descanso e orçamento de Ascensão (aguardando testes)
+
+Integra `RestoreApprovedRest` aos dois caminhos de restauração individual existentes em `ResourceTime`. Sem recarga por mera passagem de tempo, inferência de legado ou mudança de política de elegibilidade. Três regressões em `ResourceTests`; sem registro de forma ativa, débito automático, novas concessões ou L03. D03/R16 e P05; frações e colisões pendentes. Execução Windows necessária.
+
+## L02.4 — Contabilidade reservada de Ascensão (95 testes focados aprovados, resultado reportado)
 
 [Contrato](l02-orcamento-ascensao.md): limites D03 3/6/10, uso acumulado conhecido, candidato de débito global inteiro e recuperação aprovada; sem integração automática de forma/relógio/descanso ou decisão de fração. Dot informou L02.3: 90 testes aprovados, zero falhas/pulos; commit anterior `8f178be`. L03 bloqueado.
 

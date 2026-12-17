@@ -145,6 +145,66 @@ public sealed class ResourceTests
         var state = Rest(Campaign(sheet), 28800, eligibility: RestEligibility.Long); var after = Sheet(state); Assert.Equal(23, after.CurrentHp); Assert.Equal(2, after.Resources!.Health!.Injuries!.Length);
         Assert.Equal(3, after.Resources.Counters![0].Value); Assert.Equal(0, after.Resources.Counters[1].Value);
     }
+    private static SheetState AscensionFixture(int? spent) => Fixture() with
+    {
+        RacialIdentity = new(RacialOrigin.Hybrid, RacialEnergyNature.Demonic, HybridStage.Coexistence, "RESERVED_REST_FIXTURE"),
+        AscensionUsage = spent is { } rounds ? new(rounds) : null
+    };
+
+    [Fact]
+    public void ApprovedRestResetsOnlyKnownAscensionUsage()
+    {
+        foreach (var eligibility in new[] { RestEligibility.Short, RestEligibility.Long, RestEligibility.None })
+        {
+            var original = AscensionFixture(5);
+            var state = Rest(Campaign(original), 28800, eligibility: eligibility);
+            var after = Sheet(state);
+            Assert.Equal(eligibility == RestEligibility.None ? 5 : 0, after.AscensionUsage!.SpentRounds);
+            Assert.Equal(23, after.CurrentHp);
+            Assert.Equal(original.RacialIdentity, after.RacialIdentity);
+            Assert.Equal(5, original.AscensionUsage!.SpentRounds);
+        }
+        Assert.Null(Sheet(Rest(Campaign(AscensionFixture(null)), 3600, eligibility: RestEligibility.Short)).AscensionUsage);
+    }
+
+    [Fact]
+    public void GroupRestRequiresIndividualApprovalAndRejectsRepeatedApproval()
+    {
+        var state = Campaign(AscensionFixture(3), AscensionFixture(5));
+        var request = new RestRequest(3600,
+        [
+            new(Character, [new(0, 3600, ActivityKind.Sleep)], Eligibility: RestEligibility.Short, ApprovalReason: "Fixture"),
+            new(Second, [new(0, 3600, ActivityKind.Sleep)])
+        ]);
+        state = Apply(state, new(ResourceAction.Rest, Rest: request, Reason: "Fixture"));
+        Assert.Equal(0, Sheet(state).AscensionUsage!.SpentRounds);
+        Assert.Equal(5, Sheet(state, Second).AscensionUsage!.SpentRounds);
+        Assert.Equal(3600, state.Timeline!.Seconds);
+        var approval = new ResourceChange(ResourceAction.ApproveRestUses, RestId: state.Timeline.Rests!.Single().Id,
+            Approvals: [new(Second, RestEligibility.Short, "Fixture")], Reason: "Fixture");
+        state = Apply(state, approval);
+        Assert.Equal(0, Sheet(state, Second).AscensionUsage!.SpentRounds);
+        Assert.Equal(3600, state.Timeline!.Seconds);
+        Assert.False(ResourceEngine.Apply(state, Guid.NewGuid(), null, approval).IsSuccess);
+    }
+
+    [Fact]
+    public void InterruptedRestDoesNotRestoreAscensionBeforeApproval()
+    {
+        var state = Apply(Campaign(AscensionFixture(4)), new(ResourceAction.RegisterTimedEffect,
+            Effect: new("choice", Character, TimedEffectKind.Decision, 1800, Source: "Fixture"), Reason: "Fixture"));
+        state = Rest(state, 3600, eligibility: RestEligibility.Short);
+        Assert.Equal(RestStatus.Paused, state.Timeline!.Rests!.Single().Status);
+        Assert.Equal(4, Sheet(state).AscensionUsage!.SpentRounds);
+        var restId = state.Timeline.ActiveRestId;
+        state = Apply(state, new(ResourceAction.ResolveDecision, Approve: true, Reason: "Fixture"));
+        state = Apply(state, new(ResourceAction.ContinueRest, RestId: restId, Reason: "Fixture"));
+        Assert.Equal(4, Sheet(state).AscensionUsage!.SpentRounds);
+        state = Apply(state, new(ResourceAction.ApproveRestUses, RestId: restId,
+            Approvals: [new(Character, RestEligibility.Short, "Fixture")], Reason: "Fixture"));
+        Assert.Equal(0, Sheet(state).AscensionUsage!.SpentRounds);
+    }
+
     [Fact]
     public void E013_MaintenanceExpiresBeforeEqualTimestampAndNeverChargesLater()
     {
