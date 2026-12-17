@@ -2,7 +2,7 @@ using Dualidade.Domain;
 
 namespace Dualidade.Rules;
 
-// Candidato puro para futura concessão reservada. Não é um comando nem uma verificação de autoridade.
+// Candidato puro utilizado pelo comando reservado da aplicação; não verifica autoridade por si só.
 public static class AvatarAcquisitionRules
 {
     public static Result<bool> Validate(SheetState sheet)

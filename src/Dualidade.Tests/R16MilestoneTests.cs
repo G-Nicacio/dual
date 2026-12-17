@@ -60,7 +60,10 @@ public sealed class R16MilestoneTests
         var restored = TableRules.Restore(current, saved, Guid.NewGuid(), [], "Correção sintética").Characters.Single().Sheet!;
         foreach (var access in new[] { new ProgressionAccess(FirstEcho: true), new ProgressionAccess(Avatar: true) })
         {
-            var result = SheetRules.Change(restored, new(SheetAction.Configure, Secrets: restored.Secrets with { Access = access }, Reason: "Condição sintética"), true, [], null);
+            var result = access.Avatar
+                ? AvatarAcquisitionRules.Prepare(restored with { RacialIdentity = new(RacialOrigin.Human, RacialEnergyNature.Human, null, "fixture") },
+                    new(Guid.NewGuid(), "Nascimento de fixture", "Condição sintética"))
+                : SheetRules.Change(restored, new(SheetAction.Configure, Secrets: restored.Secrets with { Access = access }, Reason: "Condição sintética"), true, [], null);
             Assert.True(result.IsSuccess, result.Error); Assert.Equal(1, result.Value!.Level); Assert.Equal(511000, result.Value.Experience);
         }
         Assert.Null(SheetRules.Project(restored, false).Private);

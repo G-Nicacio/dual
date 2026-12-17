@@ -17,7 +17,8 @@ public sealed class HistoricalClassTests
     [InlineData(true)]
     public void LosingAndRestoringAccessKeepsClassDevelopmentAndNaturalCap(bool avatar)
     {
-        var sheet = Configure(SheetRules.Create(), new(Relic: true, FirstEcho: !avatar, Avatar: avatar)) with
+        var seed = SheetRules.Create() with { Secrets = new(Access: new(Avatar: avatar)) };
+        var sheet = Configure(seed, new(Relic: true, FirstEcho: !avatar, Avatar: avatar)) with
         {
             Level = 8,
             Experience = SheetRules.ExperienceToReach(8),
@@ -70,7 +71,8 @@ public sealed class HistoricalClassTests
     public void NewMartialSheetDoesNotBecomeSupernaturalFromEchoOrAvatarAlone()
     {
         var sheet = SheetRules.Create(); Assert.Equal(CharacterClass.Martial, SheetRules.Class(sheet)); Assert.Equal(4, SheetRules.Cap(sheet));
-        sheet = Configure(sheet, new(Avatar: true)); Assert.Equal(CharacterClass.Martial, SheetRules.Class(sheet)); Assert.Equal(6, SheetRules.Cap(sheet));
+        var legacy = sheet with { Secrets = new(Access: new(Avatar: true)) };
+        Assert.Equal(CharacterClass.Martial, SheetRules.Class(legacy)); Assert.Equal(6, SheetRules.Cap(legacy));
         sheet = Configure(sheet, new(FirstEcho: true)); Assert.Equal(CharacterClass.Martial, SheetRules.Class(sheet)); Assert.Equal(6, SheetRules.Cap(sheet));
     }
     private static CampaignState Snapshot(SheetState sheet, long revision) => new(Guid.NewGuid(), "Campanha sintética", revision,

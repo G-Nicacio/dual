@@ -1,6 +1,10 @@
 # Progresso
 
-## L02.19 — Preparação de Ressurgimento Instintivo (aguardando teste)
+## L02.20 — Concessão irreversível de Avatar (aguardando teste)
+
+ADR 0014: comando reservado `AcquireAvatar` com prévia e confirmação, origem confirmada e fronteira segura fora de combate do personagem. Identidade do comando vem do envelope, não de um campo editável. Bloqueia concessão/revogação por configuração genérica e correção que atravesse mudança de Avatar. Interface GM substitui checkbox legado por concessão irreversível; condição/aspecto continuam reservados, revelação granular pendente. Três fatos novos, incluindo PostgreSQL, e um cenário Chromium; fixtures históricas ajustadas para representar evidência legada sem usar o escritor removido. Compilação, testes .NET e navegador pendentes. [Contrato](l02-elegibilidade.md). L03 bloqueado.
+
+## L02.19 — Preparação de Ressurgimento Instintivo (225 focados aprovados, resultado reportado)
 
 ADR 0014: candidato reservado exige prova de uso ainda disponível por personagem/campanha, morte verdadeira, estágio e natureza confirmados. Calcula integridade experimental 100 × nível (ajuste explícito do mestre), alvos de HP e reserva utilizável, CD 30 pós-Ressurgimento. Quatro fatos preparados. Sem concessão, ledger de uso, mutação de recursos, controle ou despertar efetivo. [Contrato](l02-elegibilidade.md). L03 bloqueado.
 

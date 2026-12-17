@@ -72,6 +72,38 @@ test('reconciliação: classe histórica e desenvolvimento permanecem ao perder 
   } finally { await f.close(); }
 });
 
+test('Avatar: concessão irreversível reservada, confirmação e reconexão', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    expect((await f.change({ action: 0 })).status()).toBe(200);
+    expect((await f.change({ action: 14, reason: 'Origem de fixture', racialIdentity: { origin: 0, nature: 0, source: 'Fixture humana' } })).status()).toBe(200);
+    const playerBefore = JSON.stringify(await f.sheet(f.player.request));
+    expect((await f.change({ action: 16, avatarMoment: 'Forjado', reason: 'Forjado' }, f.player.request)).status()).toBe(403);
+    const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}/character/${f.character}`);
+    const panel = page.getByRole('region', { name: 'Ficha mecânica', exact: true });
+    const section = panel.locator('details').filter({ has: page.getByText('Condição de Avatar (reservada)', { exact: true }) });
+    await section.getByText('Condição de Avatar (reservada)', { exact: true }).click();
+    await section.getByLabel('Momento da aquisição').fill('AVATAR_PRIVATE_MOMENT');
+    await section.getByLabel('Fonte / motivo').fill('AVATAR_PRIVATE_SOURCE');
+    await section.getByRole('button', { name: 'Prévia da aquisição de Avatar' }).click();
+    await expect(page.getByRole('dialog')).toContainText('Confirmar esta aquisição de Avatar é irreversível.');
+    expect((await f.sheet()).sheet!.private!.avatarAcquisition).toBeUndefined();
+    await page.getByRole('button', { name: 'Confirmar ficha', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect.poll(async () => (await f.sheet()).sheet!.private!.avatarAcquisition?.moment).toBe('AVATAR_PRIVATE_MOMENT');
+    expect((await f.sheet()).sheet!.private!.levelCap).toBe(6);
+    expect(JSON.stringify(await f.sheet(f.player.request))).toBe(playerBefore);
+    await page.reload(); await section.getByText('Condição de Avatar (reservada)', { exact: true }).click();
+    await expect(section).toContainText('Condição confirmada. Aquisição irreversível.');
+    await expect(section.getByRole('button', { name: 'Prévia da aquisição de Avatar' })).toHaveCount(0);
+    const player = await f.player.newPage(); await player.goto(`/#campaign/${f.id}/character/${f.character}`);
+    await expect(player.getByRole('region', { name: 'Ficha mecânica', exact: true })).toBeVisible();
+    await expect(player.getByText('Condição de Avatar (reservada)', { exact: true })).toHaveCount(0);
+    const exported = await (await f.player.request.get(`${f.path}/export`)).text();
+    expect(exported).not.toMatch(/AVATAR_PRIVATE_MOMENT|AVATAR_PRIVATE_SOURCE|avatarAcquisition/);
+  } finally { await f.close(); }
+});
+
 test('ficha: prévia pura, marco idempotente, dados secretos e comandos maliciosos', async ({ browser }) => {
   const f = await fixture(browser);
   try {

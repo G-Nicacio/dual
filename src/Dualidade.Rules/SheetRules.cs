@@ -139,6 +139,8 @@ public static class SheetRules
             || change.RelevantMasteries is not null || change.Locked || change.Reason is not null || change.HistoricalClass is not null)) return Result<SheetState>.Fail("forbidden");
         if (change.LevelExperience != 0) return Result<SheetState>.Fail("general_experience_retired");
         if (change.HistoricalClass is { } requestedClass && (!Enum.IsDefined(requestedClass) || change.Action != SheetAction.Configure)) return Result<SheetState>.Fail("invalid_historical_class");
+        if (change.AvatarMoment is not null || change.Action == SheetAction.AcquireAvatar)
+            return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
         if (change.AscensionUsage is not null && change.Action != SheetAction.RecordAscensionUsage)
             return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
         if (change.Action == SheetAction.RecordAscensionUsage)
@@ -173,6 +175,8 @@ public static class SheetRules
                 case SheetAction.EditProfile: sheet = sheet with { Profile = change.Profile ?? sheet.Profile }; break;
                 case SheetAction.Configure:
                     if (change.Secrets is null || string.IsNullOrWhiteSpace(change.Reason)) return Result<SheetState>.Fail("reason_required");
+                    if ((sheet.Secrets.Access?.Avatar == true) != (change.Secrets.Access?.Avatar == true))
+                        return Result<SheetState>.Fail(sheet.Secrets.Access?.Avatar == true ? "avatar_cannot_be_revoked" : "avatar_requires_acquisition");
                     if (change.HistoricalClass == CharacterClass.Martial && Class(sheet) == CharacterClass.Supernatural) return Result<SheetState>.Fail("historical_class_cannot_regress");
                     if (change.Attributes is not null && change.Attributes.Any(a => !sheet.Attributes.Any(old => old.Kind == a.Kind && old.InvestedPoints == a.InvestedPoints))) return Result<SheetState>.Fail("invalid_allocation");
                     if (change.Skills is not null && change.Skills.Any(s => !sheet.Skills.Any(old => old.Id == s.Id && old.Points == s.Points))) return Result<SheetState>.Fail("invalid_allocation");

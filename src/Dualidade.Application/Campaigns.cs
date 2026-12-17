@@ -174,9 +174,23 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         if (character is null || !AccessPolicy.CanView(state, actor, character)) return "not_found";
         return AccessPolicy.CanControl(state, actor, character.Id) ? null : "forbidden";
     }
-    private static Result<SheetState> ApplySheet(CharacterRecord character, SheetChange change, bool gm, CampaignState state)
+    private static Result<SheetState> ApplySheet(CharacterRecord character, SheetChange change, bool gm, CampaignState state, Guid commandId)
     {
         if (change.LevelExperience != 0) return Result<SheetState>.Fail(gm ? "general_experience_retired" : "forbidden");
+        if (change.AvatarMoment is not null && change.Action != SheetAction.AcquireAvatar)
+            return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
+        if (change.Action == SheetAction.AcquireAvatar)
+        {
+            if (!gm) return Result<SheetState>.Fail("forbidden");
+            if (InCombat(state, character.Id) || !TableRules.SafeBoundary(state))
+                return Result<SheetState>.Fail("avatar_acquisition_unavailable");
+            if (string.IsNullOrWhiteSpace(change.AvatarMoment) || string.IsNullOrWhiteSpace(change.Reason)
+                || change != new SheetChange(SheetAction.AcquireAvatar, Reason: change.Reason, AvatarMoment: change.AvatarMoment))
+                return Result<SheetState>.Fail("invalid_avatar_acquisition");
+            return character.Sheet is null ? Result<SheetState>.Fail("sheet_not_initialized")
+                : AvatarAcquisitionRules.Prepare(character.Sheet, new(commandId, change.AvatarMoment, change.Reason),
+                    [.. SheetCatalog.Masteries, .. state.MasteryCatalog ?? []]);
+        }
         if (change.RacialIdentity is not null && change.Action != SheetAction.RecordRacialIdentity)
             return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
         if (change.AscensionUsage is not null && change.Action != SheetAction.RecordAscensionUsage)
@@ -208,7 +222,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         var gm = AccessPolicy.IsGameMaster(tx.State, actor.Id); var character = tx.State.Characters.Find(c => c.Id == command.TargetId)!;
         if (command.ExpectedRevision != (gm ? tx.State.Revision : character.Revision)) return Result<SheetView>.Fail("stale_revision");
         if (command.SheetChange is null) return Result<SheetView>.Fail("invalid_command");
-        var result = ApplySheet(character, command.SheetChange, gm, tx.State);
+        var result = ApplySheet(character, command.SheetChange, gm, tx.State, command.CommandId);
         return result.IsSuccess ? Result<SheetView>.Success(SheetRules.Project(result.Value!, gm)) : Result<SheetView>.Fail(result.Error!);
     }
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
@@ -377,7 +391,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                     && definitions.Any(next => next.Id == old.Id && JsonSerializer.Serialize(next) != JsonSerializer.Serialize(old)))) return Result<CampaignAck>.Fail("acquired_catalog_revision_pinned");
                 state = state with { MasteryCatalog = definitions }; break;
             case CampaignAction.ChangeSheet:
-                var changed = ApplySheet(character!, command.SheetChange!, gm, state);
+                var changed = ApplySheet(character!, command.SheetChange!, gm, state, command.CommandId);
                 if (!changed.IsSuccess) return Result<CampaignAck>.Fail(changed.Error!);
                 var oldView = character!.Sheet is null ? "" : JsonSerializer.Serialize(SheetRules.Project(character.Sheet, false));
                 var newSheet = changed.Value!;

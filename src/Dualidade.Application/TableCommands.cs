@@ -35,6 +35,13 @@ public sealed partial class CampaignService
             var after = current.Audit.Where(a => a.Sequence > saved.Revision).ToArray();
             if (after.Any(a => !Undoable(a.Action) && a.Action is not ("Table.Pause" or "Table.Resume"))
                 || !saved.Characters.Select(c => c.Id).Order().SequenceEqual(current.Characters.Select(c => c.Id).Order())) return Result<PreparedTable>.Fail("correction_barrier");
+            // Não atravessar uma concessão irreversível, nem restaurar um flag legado divergente.
+            if (current.Characters.Any(ch =>
+            {
+                var old = saved.Characters.Single(s => s.Id == ch.Id).Sheet;
+                return ch.Sheet?.AvatarAcquisition != old?.AvatarAcquisition
+                    || (ch.Sheet?.Secrets.Access?.Avatar == true) != (old?.Secrets.Access?.Avatar == true);
+            })) return Result<PreparedTable>.Fail("avatar_correction_barrier");
             // Inclui explicitamente ações dependentes de outros participantes; recibos/eventos não são apagados.
             dependents.AddRange(after.Select(a => $"{a.Sequence}: {current.Members.FirstOrDefault(m => m.UserId == a.ActorId)?.DisplayName ?? "Participante"} · {a.Action}{(a.Detail is null ? "" : "." + a.Detail)}{(a.TargetId is { } target ? " · " + current.Characters.FirstOrDefault(c => c.Id == target)?.Name : "")}"));
             var commandIds = await tx.CommandsAfter(saved.Revision, ct);
