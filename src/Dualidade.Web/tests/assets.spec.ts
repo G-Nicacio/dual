@@ -249,17 +249,18 @@ test('L01: arbitragem composta e agenda real preservam prévia, replay e sigilo 
   } finally { await f.close(); }
 });
 
-test('Vox 0 passivo não é conjuração, mesmo com adaptador; automático é cadastro', async ({ browser }) => {
+test('Vox 0 passivo e automático não são conjuração, mesmo com adaptador', async ({ browser }) => {
   const f = await fixture(browser);
   try {
     const original = (id: string, kind: number) => ({ id, version: 'v1', name: id, publicDescription: 'Fixture', mechanics: 'Fixture',
       source: 'Fixture', category: 1, origin: { entityKind: 0 }, access: { requirements: [], masteryId: `${id}-mastery`, eligible: true },
       activation: { kind, actionCost: 'main' }, targeting: { resolution: 0 }, duration: { unit: 'manual' }, effects: [],
       energyPolicyIds: ['fixture-cost'], verified: true, manualOnly: true, visibility: 0, voxOriginalCreatorId: f.character });
-    await f.command(19, { assetChange: { action: 0, catalog: { manifestations: [original('fixture-passive', 1), original('fixture-automatic', 2), { ...original('fixture-passive-supported', 1), activation: { kind: 1, actionCost: 'none' }, targeting: { resolution: 0, targets: 'self' }, energyPolicyIds: [] }] }, reason: 'Fixture' } });
+    await f.command(19, { assetChange: { action: 0, catalog: { manifestations: [original('fixture-passive', 1), original('fixture-automatic', 2), { ...original('fixture-passive-supported', 1), activation: { kind: 1, actionCost: 'none' }, targeting: { resolution: 0, targets: 'self' }, energyPolicyIds: [] }, { ...original('fixture-automatic-supported', 2), activation: { kind: 2, actionCost: 'none', trigger: 'own-normal-turn-start' }, targeting: { resolution: 0, targets: 'self' }, duration: { unit: 'event', survivesAccessLoss: true }, energyPolicyIds: [], effects: [{ order: 0, operation: 6, onResult: 'always', description: 'Fixture', referenceId: 'fixture-property', propertyAction: 1, propertyValue: { number: 8 }, propertyDurationSeconds: 3 }] }] }, reason: 'Fixture' } });
     await f.command(19, { assetChange: { action: 18, id: 'fixture-scope', reason: 'Fixture' } });
     expect((await f.view()).assets!.executableOriginalDefinitions).toEqual([]);
     expect((await f.view()).assets!.passiveOriginalDefinitions).toEqual([{ id: 'fixture-passive-supported', version: 'v1' }]);
+    expect((await f.view()).assets!.automaticOriginalDefinitions).toEqual([{ id: 'fixture-automatic-supported', version: 'v1' }]);
     const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}`);
     await page.getByRole('button', { name: 'Inventário e catálogos', exact: true }).click();
     await page.getByRole('button', { name: 'Manifestações', exact: true }).click();
@@ -271,5 +272,7 @@ test('Vox 0 passivo não é conjuração, mesmo com adaptador; automático é ca
     await expect(page.getByText('Somente cadastro: adaptador de execução indisponível.', { exact: false }).filter({ visible: true })).toBeVisible();
     await page.getByText('fixture-passive-supported · v1', { exact: true }).click();
     await expect(page.getByText('Adaptador passivo sem custo:', { exact: false }).filter({ visible: true })).toBeVisible();
+    await page.getByText('fixture-automatic-supported · v1', { exact: true }).click();
+    await expect(page.getByText('Adaptador automático: início do turno normal próprio', { exact: false }).filter({ visible: true })).toBeVisible();
   } finally { await f.close(); }
 });

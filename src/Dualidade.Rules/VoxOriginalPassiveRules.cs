@@ -22,7 +22,7 @@ public static class VoxOriginalPassiveRules
         && d.Effects.Where(e => e.Operation == EffectOperation.Property).Select(e => e.ReferenceId).Distinct().Count()
             == d.Effects.Count(e => e.Operation == EffectOperation.Property);
 
-    private static bool ReferenceAvailable(AssetState assets, Guid author, StructuredEffect effect)
+    internal static bool ReferenceAvailable(AssetState assets, Guid author, StructuredEffect effect)
     {
         var property = (assets.Properties ?? []).SingleOrDefault(p => p.Id == effect.ReferenceId);
         if (property is null || property.EntityKind != EntityKind.Character || property.Binding != PropertyBinding.Independent

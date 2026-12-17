@@ -516,4 +516,97 @@ public sealed class VoxOriginalExecutionTests
         Assert.Empty(Fixture(damage).Assets!.Instances ?? []);
     }
 
+    private static ManifestationDefinition Automatic(bool paid = false) => Definition() with
+    {
+        Activation = new(ActivationKind.Automatic, ActionCost: "none", Trigger: VoxOriginalAutomaticRules.NormalTurnStart),
+        Targeting = new(Targets: "self"),
+        Duration = new(Unit: "event", SurvivesAccessLoss: true),
+        EnergyPolicyIds = paid ? ["original-cost"] : [],
+        Effects = [PassiveWrite() with { PropertyDurationSeconds = 3 }]
+    };
+
+    private static CampaignState AutomaticFixture(bool paid = false, decimal balance = 1000, Guid? owner = null, bool sealedCapability = false)
+    {
+        var state = Fixture(Automatic(paid), Sheet(balance: balance));
+        var property = new PropertyDefinition("fixture-auto-property", "v1", "Fixture", PropertyType.Number,
+            "", [EntityKind.Character], EraseBehavior.Unavailable, "Fixture");
+        state = Apply(state, new(AssetAction.ImportCatalog, Reason: "Fixture", Catalog: new(Properties: [property])));
+        state = Apply(state, new(AssetAction.RegisterProperty, Reason: "Fixture", Property: new("own-property", (owner ?? A).ToString(),
+            EntityKind.Character, property.Key, property.Version, Value: new(Number: 4))));
+        state = Apply(state, new(AssetAction.EndScope, Id: "scope", Reason: "Fixture"));
+        if (sealedCapability) state = state with { Assets = state.Assets! with { CapabilitySeals = [new("fixture-seal", A, Id, "fixture-source", 0, 0, 3)] } };
+        Assert.Empty(state.Assets!.Instances ?? []);
+        var created = CombatEngine.Apply(state, Guid.NewGuid(), new(CombatAction.Create, Name: "Fixture", Reason: "Fixture",
+            Profiles: [CombatEngineTests.Profile(A), CombatEngineTests.Profile(B, x: 1)]), "fixture-seed");
+        Assert.True(created.IsSuccess, created.Error);
+        return CombatEngineTests.Do(created.Value!, new(CombatAction.Start, PhysicalRolls: [new(20, 20), new(20, 1)]));
+    }
+
+    [Fact]
+    public void AutomaticOwnTurnAppliesPropertyWithoutActionOrDuplicateExtraTurn()
+    {
+        var state = AutomaticFixture();
+        var instance = Assert.Single(state.Assets!.Instances!);
+        Assert.Equal(InstanceStatus.Ended, instance.Status);
+        Assert.Equal(new[] { 0 }, instance.AppliedEffectOrders);
+        Assert.Equal(8m, PropertyRules.Read(state, Assert.Single(state.Assets!.Properties!))!.Number);
+        Assert.Equal(3m, Assert.Single(state.Assets!.Properties!).ExpiresAt);
+        Assert.Equal(1000m, CombatEngineTests.Character(state, A).CurrentEnergy);
+        Assert.True(CombatEngineTests.Encounter(state).Turn!.MainAvailable);
+        Assert.True(CombatEngineTests.Encounter(state).Turn!.BonusAvailable);
+        Assert.Equal(new DefinitionPin(Id, "v1"), Assert.Single(AssetProjection.Project(state, Guid.NewGuid(), true).AutomaticOriginalDefinitions!));
+        Assert.Empty(AssetProjection.Project(state, Guid.NewGuid(), true).ExecutableOriginalDefinitions!);
+        Assert.Null(AssetProjection.Project(state, Guid.NewGuid(), false).AutomaticOriginalDefinitions);
+        Assert.Empty(AssetProjection.Project(state, Guid.NewGuid(), false).Instances);
+        Reject(state, Cast(state, "manual-automatic"), "vox_original_requires_adapter");
+        state = CombatEngineTests.Do(state, new(CombatAction.ExtraTurn, TargetId: A));
+        state = CombatEngineTests.Do(state, new(CombatAction.EndTurn, ActorId: A));
+        Assert.Single(state.Assets!.Instances!);
+        state = CombatEngineTests.Do(state, new(CombatAction.EndTurn, ActorId: A));
+        Assert.Single(state.Assets!.Instances!);
+        state = CombatEngineTests.Do(state, new(CombatAction.EndTurn, ActorId: B));
+        Assert.Collection(state.Assets!.Instances!, first => Assert.Equal(0m, first.Start), second => Assert.Equal(10m, second.Start));
+        Assert.Equal(13m, Assert.Single(state.Assets!.Properties!).ExpiresAt);
+        Assert.Equal(4m, Assert.Single(state.Assets!.Properties!).Value!.Number);
+    }
+
+    [Fact]
+    public void AutomaticPaymentIsAtomicAndDoesNotSpendMain()
+    {
+        var state = AutomaticFixture(paid: true);
+        Assert.Equal(900m, CombatEngineTests.Character(state, A).CurrentEnergy);
+        Assert.Equal(100m, Assert.Single(state.Assets!.Instances!).OwnCostPaid);
+        Assert.True(CombatEngineTests.Encounter(state).Turn!.MainAvailable);
+        var poor = AutomaticFixture(paid: true, balance: 20);
+        Assert.Empty(poor.Assets!.Instances ?? []);
+        Assert.Equal(20m, CombatEngineTests.Character(poor, A).CurrentEnergy);
+        Assert.Equal(4m, PropertyRules.Read(poor, Assert.Single(poor.Assets!.Properties!))!.Number);
+        Assert.Contains(poor.Assets!.History!, h => h.Action == "SkipOriginalAutomatic");
+        Assert.True(CombatEngineTests.Encounter(poor).Turn!.MainAvailable);
+    }
+
+    [Fact]
+    public void AutomaticCannotChangeOtherCharacterOrTriggerUnderSeal()
+    {
+        var foreign = AutomaticFixture(paid: true, owner: B);
+        Assert.Empty(foreign.Assets!.Instances ?? []);
+        Assert.Equal(1000m, CombatEngineTests.Character(foreign, A).CurrentEnergy);
+        Assert.Equal(4m, PropertyRules.Read(foreign, Assert.Single(foreign.Assets!.Properties!))!.Number);
+        var blocked = AutomaticFixture(sealedCapability: true);
+        Assert.Empty(blocked.Assets!.Instances ?? []);
+        blocked = CombatEngineTests.Do(blocked, new(CombatAction.EndTurn, ActorId: A));
+        blocked = CombatEngineTests.Do(blocked, new(CombatAction.EndTurn, ActorId: B));
+        Assert.Equal(10m, Assert.Single(blocked.Assets!.Instances!).Start);
+    }
+
+    [Fact]
+    public void AutomaticUnsupportedTriggersAndEffectsRemainCatalogOnly()
+    {
+        var definition = Automatic();
+        Assert.False(VoxOriginalAutomaticRules.Supported(definition with { Activation = definition.Activation with { Trigger = "incoming-attack" } }));
+        Assert.False(VoxOriginalAutomaticRules.Supported(definition with { Duration = definition.Duration with { SurvivesAccessLoss = false } }));
+        Assert.False(VoxOriginalAutomaticRules.Supported(definition with { Effects = [new(0, EffectOperation.Damage, "always", "Fixture", Amount: 10)] }));
+        Assert.False(VoxOriginalAutomaticRules.Supported(definition with { Effects = [PassiveWrite()] }));
+    }
+
 }

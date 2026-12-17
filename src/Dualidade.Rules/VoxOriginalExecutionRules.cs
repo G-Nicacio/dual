@@ -61,6 +61,11 @@ public static class VoxOriginalExecutionRules
     internal static Result<ManifestationPaymentPlan> Payment(SheetState sheet, ManifestationDefinition d, decimal time)
     {
         if (!Supported(d)) return Result<ManifestationPaymentPlan>.Fail("vox_original_requires_adapter");
+        return OwnPayment(sheet, d, time);
+    }
+
+    internal static Result<ManifestationPaymentPlan> OwnPayment(SheetState sheet, ManifestationDefinition d, decimal time)
+    {
         var policy = (sheet.Resources?.Policies ?? []).SingleOrDefault(p => p.Id == d.EnergyPolicyIds![0]);
         if (policy is null) return Result<ManifestationPaymentPlan>.Fail("energy_policy_unavailable");
         if (policy.Category != EnergyCategory.Vox || policy.Origin != EnergyOrigin.Own || policy.ControlOverride is not null

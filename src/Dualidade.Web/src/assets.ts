@@ -11,6 +11,7 @@ export type Assets = { models: Model[]; definitions: Definition[]; propertyDefin
   loads: { characterId: string; weightKg: number | null; comfortableKg: number | null; transportKg: number | null; liftKg: number | null; incomplete: boolean; state: string }[];
   executableOriginalDefinitions?: { id: string; version: string }[] | null;
   passiveOriginalDefinitions?: { id: string; version: string }[] | null;
+  automaticOriginalDefinitions?: { id: string; version: string }[] | null;
   private: { catalog: { items?: Model[]; manifestations?: Definition[]; properties?: PropertyDefinition[] } | null;
     souls: { id: string; name: string; characterId: string | null; frederickException: boolean }[] | null;
     techniques: { id: string; name: string }[] | null; ownership: { techniqueId: string; soulId: string }[] | null;
