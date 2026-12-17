@@ -70,4 +70,50 @@ public sealed class RacialAscensionClockTests
         Assert.Equal("ascension_round_not_recorded", CombatEngine.Apply(s, Guid.NewGuid(), new(CombatAction.EndTurn, ActorId: B)).Error);
         Assert.Equal(frozen, JsonSerializer.Serialize(s));
     }
+
+    [Fact]
+    public void ExplicitUnconsciousnessEndsFormButPreservesPendingRound()
+    {
+        var s = Marked();
+        var before = Character(s, A);
+        s = Do(s, new(CombatAction.AddCondition, TargetId: A, Condition: new("sleep", "unconscious", "fixture", Remaining: 2)));
+        var ended = Character(s, A);
+        Assert.False(ended.ConventionalAscensionActive);
+        Assert.Equal(before.AscensionRound, ended.AscensionRound);
+        Assert.Equal(before.AscensionUsage, ended.AscensionUsage);
+        Assert.Equal(before.CurrentHp, ended.CurrentHp);
+        Assert.Equal(before.CurrentEnergy, ended.CurrentEnergy);
+        s = Do(s, new(CombatAction.RemoveCondition, TargetId: A, ConditionId: "sleep"));
+        Assert.False(Character(s, A).ConventionalAscensionActive);
+        s = Do(s, new(CombatAction.EndTurn, ActorId: A));
+        s = Do(s, new(CombatAction.EndTurn, ActorId: B));
+        Assert.Equal(1, Character(s, A).AscensionUsage!.SpentRounds);
+        Assert.True(Character(s, A).AscensionRound!.Debited);
+        Assert.False(Character(s, A).ConventionalAscensionActive);
+    }
+
+    [Fact]
+    public void StunAndDyingDoNotProveUnconsciousness()
+    {
+        var s = Marked();
+        s = Do(s, new(CombatAction.AddCondition, TargetId: A, Condition: new("stun", "stunned", "fixture", Remaining: 2)));
+        Assert.True(Character(s, A).ConventionalAscensionActive);
+        s = ResourceEngine.Apply(s, Guid.NewGuid(), A, new(ResourceAction.Health, Health: new(HealthAction.Damage, Character(s, A).CurrentHp!.Value, Origin: "fixture"), Reason: "Fixture")).Value!;
+        Assert.Equal(LifeState.Dying, Character(s, A).Resources!.Health!.Life);
+        Assert.True(Character(s, A).ConventionalAscensionActive);
+        s = Do(s, new(CombatAction.AddCondition, TargetId: A, Condition: new("sleep", "unconscious", "fixture", Remaining: 2)));
+        Assert.False(Character(s, A).ConventionalAscensionActive);
+    }
+
+    [Fact]
+    public void UnconsciousnessDoesNotTurnAssimilationIntoConventionalForm()
+    {
+        var s = Setup(a: Sheet() with { RacialIdentity = new(RacialOrigin.Hybrid, RacialEnergyNature.Demonic, HybridStage.Assimilation, "fixture") });
+        s = Do(s, new(CombatAction.AddCondition, TargetId: A, Condition: new("sleep", "unconscious", "fixture", Remaining: 2)));
+        var sheet = Character(s, A);
+        Assert.Equal(HybridStage.Assimilation, sheet.RacialIdentity!.Stage);
+        Assert.Null(sheet.ConventionalAscensionActive);
+        Assert.Null(sheet.AscensionUsage);
+        Assert.Equal(AscensionBudgetKind.Unlimited, AscensionBudgetRules.Describe(sheet).Kind);
+    }
 }

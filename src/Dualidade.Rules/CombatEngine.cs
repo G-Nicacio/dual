@@ -149,6 +149,14 @@ public sealed class CombatSession
     {
         if (!CombatValidation.Condition(condition)) throw new InvalidOperationException("invalid_combat_condition");
         condition = CombatConditions.Normalize(condition);
+        // D03: somente inconsciência explícita encerra a forma convencional aqui.
+        // Moribundo, atordoamento e HP zero não comprovam inconsciência.
+        if (condition.DefinitionId == "unconscious" && Sheet(target).ConventionalAscensionActive == true)
+        {
+            var ended = AscensionBudgetRules.EndConventionalAscension(Sheet(target));
+            if (!ended.IsSuccess) throw new InvalidOperationException(ended.Error);
+            SetSheet(target, ended.Value!);
+        }
         SetParticipant(target, p => p with
         {
             Conditions = condition.Independent ? [.. p.Conditions ?? [], condition]

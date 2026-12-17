@@ -1,6 +1,14 @@
 # Progresso
 
-## L02.15 — Ligação ao relógio de combate (aguardando teste)
+## L02.17 — Encerramento por inconsciência explícita (aguardando teste)
+
+A condição `unconscious` encerra forma convencional ativa no caminho comum de combate, preservando débito pendente e recursos. Não confunde Moribundo/atordoamento com inconsciência nem modifica Assimilação. Três fatos preparados; sem despertar CD 15/30, tratamento de morte, fim de encontro ou habilitação de transformação. L03 bloqueado.
+
+## L02.16 — Verificação integrada (resultado reportado)
+
+Dot informou exit 0, 402 .NET/PostgreSQL, 39 Chromium e 10 Node, total 451, zero falhas/pulos, build e diff verdes, HEAD `40001cc`; L02.15 sem commit.
+
+## L02.15 — Ligação ao relógio de combate (214 focados aprovados, resultado reportado)
 
 Virada global concluída debita a marca e registra continuidade da forma, sem cobrar turno extra ou fronteira pausada. Três fatos de motor preparados, sem escritor de ativação. Fim de encontro, inconsciência e colisões com efeitos/descanso ainda exigem integração. L03 bloqueado.
 
