@@ -24,3 +24,7 @@ public sealed record AssimilationHistory(AscensionUsage? PreviousUsage, Ascensio
 
 // Escolha narrativa reservada, com evidência do mestre; não é aprendizado nem uma definição executável.
 public sealed record AcceptanceCapacity(string Name, string Source, decimal? FixedReferenceCost = null, bool VariableReference = false);
+
+// Registro único por ficha na campanha. Integridade zero não devolve a concessão.
+public sealed record ResurgenceUse(Guid CommandId, string EncounterId, decimal InitialIntegrity,
+    decimal RemainingIntegrity, bool AwaitingAwakening = false);

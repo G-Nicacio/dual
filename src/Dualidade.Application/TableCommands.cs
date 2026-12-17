@@ -49,6 +49,9 @@ public sealed partial class CampaignService
                 return ch.Sheet is { RacialIdentity.Stage: HybridStage.Assimilation } sheet
                     && (old?.RacialIdentity != sheet.RacialIdentity || old?.AssimilationHistory != sheet.AssimilationHistory);
             })) return Result<PreparedTable>.Fail("assimilation_correction_barrier");
+            // Não restaurar uma concessão excepcional já consumida nem reabrir sua integridade.
+            if (current.Characters.Any(ch => ch.Sheet?.Resurgence != saved.Characters.Single(s => s.Id == ch.Id).Sheet?.Resurgence))
+                return Result<PreparedTable>.Fail("resurgence_correction_barrier");
             // Não apagar uma escolha fixa da Aceitação por restauração genérica de snapshot.
             if (current.Characters.Any(ch => ch.Sheet?.AcceptanceCapacities is { } choices
                 && (saved.Characters.Single(s => s.Id == ch.Id).Sheet?.AcceptanceCapacities is not { } previous

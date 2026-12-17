@@ -108,6 +108,7 @@ public static class SheetRules
             var acceptance = AcceptanceCapacityRules.Validate(sheet); if (!acceptance.IsSuccess) return acceptance;
             var avatar = AvatarAcquisitionRules.Validate(sheet); if (!avatar.IsSuccess) return avatar;
             var ascension = AscensionBudgetRules.Validate(sheet); if (!ascension.IsSuccess) return ascension;
+            var resurgence = RacialResurgenceRules.Validate(sheet); if (!resurgence.IsSuccess) return resurgence;
             var resources = EnergyRules.Validate(sheet); if (!resources.IsSuccess) return resources;
             return Result<bool>.Success(true);
         }
@@ -123,7 +124,7 @@ public static class SheetRules
             sheet.Skills, sheet.Masteries, sheet.Talents, HpMaximum(sheet), sheet.CurrentHp, sheet.CurrentEnergy,
             sheet.AllocationPending, sheet.AllocationLocked, CanEnterEncounter(sheet), pending.ToArray(), sheet.History ?? [],
             sheet.Attributes.Select(a => new AttributeInvestment(a.Kind, a.InvestedPoints)).ToArray(),
-            gm ? new(sheet.Secrets, sheet.Attributes, sheet.Modifiers, Class(sheet), Cap(sheet), Class(sheet) is null, sheet.Experience, sheet.RacialIdentity, sheet.AvatarAcquisition, sheet.AscensionUsage, sheet.ConventionalAscensionActive, sheet.AscensionRound, sheet.AcceptanceCapacities, sheet.AssimilationHistory) : null, sheet.Resources is not null ? EnergyRules.Project(sheet, gm, time) : null);
+            gm ? new(sheet.Secrets, sheet.Attributes, sheet.Modifiers, Class(sheet), Cap(sheet), Class(sheet) is null, sheet.Experience, sheet.RacialIdentity, sheet.AvatarAcquisition, sheet.AscensionUsage, sheet.ConventionalAscensionActive, sheet.AscensionRound, sheet.AcceptanceCapacities, sheet.AssimilationHistory, sheet.Resurgence) : null, sheet.Resources is not null ? EnergyRules.Project(sheet, gm, time) : null);
     }
     public static Result<SheetState> Change(SheetState original, SheetChange change, bool gm, TalentDefinition[] talents, int[]? masteryCosts, MasteryDefinition[]? definitions = null)
     {

@@ -1,5 +1,9 @@
 # Progresso
 
+## L02.32 — Ciclo de vida e registro de Ressurgimento (preparado em paralelo)
+
+Candidato de concessão, restauração única, integridade e despertar CD 30; registro privado serializável, validação, barreira de correção e quatro fatos puros. Sem comando exposto, transferência de controle ou integração de turno nesta entrega. Base local L02.31 reconstruída e comparada byte a byte com o patch anterior; executar somente após checkpoint integrado L02.31 aprovado no DEV. Nenhum resultado integrado novo presumido. [Contrato](l02-elegibilidade.md). Sem GO L03.
+
 ## L02.31 — Assimilação irreversível (aguardando testes)
 
 D03/ADR 0014: Aceitação → Assimilação no comando e ficha GM existentes. Preserva recursos, origem, escolhas e gasto anterior em histórico reservado, remove contadores da forma convencional e deriva orçamento ilimitado do estágio. Bloqueia regressão e correção genérica que desfaça Assimilação. Três fatos puros, um PostgreSQL e um Chromium preparados. Diretor informou sucesso de L02.30 sem contagem detalhada; integração completa neste marco. Sem novos poderes, sem GO L03. [Contrato](l02-orcamento-ascensao.md).

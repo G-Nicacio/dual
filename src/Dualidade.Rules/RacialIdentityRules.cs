@@ -29,6 +29,8 @@ public static class RacialIdentityRules
                 or (HybridStage.Conflict, HybridStage.Coexistence) or (HybridStage.Coexistence, HybridStage.Acceptance)
                 or (HybridStage.Acceptance, HybridStage.Assimilation)))
             return Result<SheetState>.Fail("hybrid_stage_transition_unavailable");
+        if (sheet.Resurgence is { RemainingIntegrity: > 0 } or { AwaitingAwakening: true })
+            return Result<SheetState>.Fail("hybrid_stage_transition_pending_resurgence");
         if (sheet.ConventionalAscensionActive == true || sheet.AscensionRound is { Debited: false })
             return Result<SheetState>.Fail("hybrid_stage_transition_pending_ascension");
         if (target == HybridStage.Acceptance)

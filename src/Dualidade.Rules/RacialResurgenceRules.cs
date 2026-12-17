@@ -4,16 +4,100 @@ namespace Dualidade.Rules;
 
 public sealed record ResurgencePreparation(RacialEnergyNature Nature, decimal Integrity, decimal HpTarget, decimal EnergyTarget);
 
-// ADR 0014: preparação reservada, sem ressurreição, concessão, pagamento ou alteração da ficha.
+// ADR 0014: transições reservadas de ficha; o adaptador transacional de combate ainda não as expõe.
 public static class RacialResurgenceRules
 {
     public const int AwakeningDifficulty = 30;
+    public const int OrdinaryAwakeningDifficulty = 15;
+
+    public static Result<bool> Validate(SheetState sheet)
+    {
+        if (sheet.Resurgence is not { } use) return Result<bool>.Success(true);
+        if (use.CommandId == Guid.Empty || string.IsNullOrWhiteSpace(use.EncounterId) || use.EncounterId.Length > 200
+            || use.InitialIntegrity <= 0 || use.RemainingIntegrity < 0 || use.RemainingIntegrity > use.InitialIntegrity
+            || use.AwaitingAwakening && use.RemainingIntegrity != 0
+            || sheet.RacialIdentity is not
+            {
+                Origin: RacialOrigin.Hybrid, Nature: RacialEnergyNature.Demonic or RacialEnergyNature.Divine,
+                Stage: HybridStage.Conflict or HybridStage.Coexistence or HybridStage.Acceptance or HybridStage.Assimilation
+            }
+            || (use.RemainingIntegrity > 0 || use.AwaitingAwakening) && sheet.RacialIdentity?.Stage == HybridStage.Assimilation)
+            return Result<bool>.Fail("invalid_resurgence_record");
+        return Result<bool>.Success(true);
+    }
+
+    // O chamador deverá comprovar autorização GM e histórico, e persistir sob o lock da campanha.
+    // Não é cura convencional: preserva proveniência e lesões, zera apenas o déficit de HP restaurado.
+    public static Result<SheetState> Grant(SheetState sheet, Guid commandId, string encounterId,
+        bool? alreadyUsedInCampaign, decimal? confirmedIntegrity = null, MasteryDefinition[]? definitions = null)
+    {
+        if (commandId == Guid.Empty || string.IsNullOrWhiteSpace(encounterId) || encounterId.Length > 200)
+            return Result<SheetState>.Fail("invalid_resurgence_record");
+        var prepared = Prepare(sheet, alreadyUsedInCampaign, confirmedIntegrity, definitions);
+        if (!prepared.IsSuccess) return Result<SheetState>.Fail(prepared.Error!);
+        if (sheet.Resources?.Health is not { Frozen: false } health)
+            return Result<SheetState>.Fail("resurgence_health_frozen");
+        var p = prepared.Value!;
+        var candidate = sheet with
+        {
+            CurrentHp = p.HpTarget,
+            CurrentEnergy = p.EnergyTarget,
+            ConventionalAscensionActive = sheet.ConventionalAscensionActive == true ? false : sheet.ConventionalAscensionActive,
+            Resurgence = new(commandId, encounterId, p.Integrity, p.Integrity),
+            Resources = sheet.Resources! with
+            {
+                Health = health with
+                {
+                    Life = LifeState.Alive,
+                    LastMaximum = p.HpTarget,
+                    DeathFailures = 0,
+                    UnattributedDeficit = 0,
+                    RequiresArbitration = false,
+                    Parcels = (health.Parcels ?? []).Select(parcel => parcel with { Remaining = 0 }).ToArray()
+                }
+            }
+        };
+        return ValidCandidate(candidate, definitions);
+    }
+
+    // Dano de integridade já resolvido/arbitrado; não calcula acerto nem aplica dano corporal.
+    public static Result<SheetState> DamageIntegrity(SheetState sheet, string encounterId, decimal amount,
+        MasteryDefinition[]? definitions = null)
+    {
+        var valid = SheetRules.Validate(sheet, definitions);
+        if (!valid.IsSuccess) return Result<SheetState>.Fail(valid.Error!);
+        if (sheet.Resurgence is not { RemainingIntegrity: > 0 } use || use.EncounterId != encounterId)
+            return Result<SheetState>.Fail("resurgence_not_active");
+        if (amount <= 0) return Result<SheetState>.Fail("invalid_resurgence_integrity_damage");
+        var remaining = use.RemainingIntegrity - Math.Min(amount, use.RemainingIntegrity);
+        // Destruir a forma devolve controle e exige despertar; nenhum recurso é restaurado novamente.
+        return ValidCandidate(sheet with { Resurgence = use with { RemainingIntegrity = remaining, AwaitingAwakening = remaining == 0 } }, definitions);
+    }
+
+    // Resultado de dado produzido pelo motor no fim do turno; não gera RNG aqui.
+    public static Result<SheetState> AttemptAwakening(SheetState sheet, int natural, MasteryDefinition[]? definitions = null)
+    {
+        var valid = SheetRules.Validate(sheet, definitions);
+        if (!valid.IsSuccess) return Result<SheetState>.Fail(valid.Error!);
+        if (sheet.Resurgence is not { AwaitingAwakening: true } use || sheet.Resources?.Health?.Life != LifeState.Alive
+            || natural is < 1 or > 20 || !CombatMath.Available(sheet, AttributeKind.Will))
+            return Result<SheetState>.Fail("resurgence_awakening_unavailable");
+        return ValidCandidate(natural + CombatMath.Mod(sheet, AttributeKind.Will) >= AwakeningDifficulty
+            ? sheet with { Resurgence = use with { AwaitingAwakening = false } } : sheet, definitions);
+    }
+
+    private static Result<SheetState> ValidCandidate(SheetState sheet, MasteryDefinition[]? definitions)
+    {
+        var valid = SheetRules.Validate(sheet, definitions);
+        return valid.IsSuccess ? Result<SheetState>.Success(sheet) : Result<SheetState>.Fail(valid.Error!);
+    }
 
     // O futuro executor deve obter a evidência de uso anterior do personagem na campanha sob lock.
     // null é desconhecido, não significa que ainda existe uma concessão disponível.
     public static Result<ResurgencePreparation> Prepare(SheetState sheet, bool? alreadyUsedInCampaign,
         decimal? confirmedIntegrity = null, MasteryDefinition[]? definitions = null)
     {
+        if (sheet.Resurgence is not null) return Result<ResurgencePreparation>.Fail("resurgence_already_used_in_campaign");
         if (alreadyUsedInCampaign is null)
             return Result<ResurgencePreparation>.Fail("resurgence_usage_not_confirmed");
         if (alreadyUsedInCampaign == true)
