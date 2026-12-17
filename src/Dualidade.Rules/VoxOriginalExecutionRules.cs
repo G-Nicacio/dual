@@ -6,7 +6,9 @@ namespace Dualidade.Rules;
 // manual e política de Energy explícita. Nunca deduz uma regra do texto conceitual.
 public static class VoxOriginalExecutionRules
 {
-    public static bool Supported(ManifestationDefinition d) => d.Category == ManifestationCategory.VoxZero
+    public static bool Supported(ManifestationDefinition d) => InstantSupported(d) || VoxOriginalSustainedRules.Supported(d);
+
+    internal static bool InstantSupported(ManifestationDefinition d) => d.Category == ManifestationCategory.VoxZero
         && d.VoxOriginalCreatorId is not null && d.VoxGrade is null && d.Verified && d.ManualOnly
         && d.Visibility == AssetVisibility.MasterOnly && d.Access.Eligible && !d.Access.RequiresRelease
         && d.Access.Requirements.Length == 0 && d.Origin == new ManifestationOrigin(EntityKind.Character)
@@ -44,6 +46,11 @@ public static class VoxOriginalExecutionRules
         {
             var reference = VoxOriginalEffectRules.ValidateReference(state, casterId, change.Targets ?? [], effect);
             if (!reference.IsSuccess) return Result<CampaignState>.Fail(reference.Error!);
+        }
+        if (VoxOriginalSustainedRules.Supported(d))
+        {
+            var sustained = VoxOriginalSustainedRules.Validate(state, casterId, d, change.Targets ?? []);
+            if (!sustained.IsSuccess) return Result<CampaignState>.Fail(sustained.Error!);
         }
         if (state.Table?.Paused == true) return Result<CampaignState>.Fail("session_paused");
         if (!TableRules.SafeBoundary(state)) return Result<CampaignState>.Fail("combat_resolution_pending");

@@ -609,4 +609,106 @@ public sealed class VoxOriginalExecutionTests
         Assert.False(VoxOriginalAutomaticRules.Supported(definition with { Effects = [PassiveWrite()] }));
     }
 
+    private static ManifestationDefinition Sustained() => Definition() with
+    {
+        Targeting = new(Targets: "self"),
+        Duration = new(Seconds: 30, Unit: "sustained", Tick: "10s"),
+        MaintenancePolicyIds = ["upkeep"],
+        Effects = [PassiveWrite()]
+    };
+
+    private static CampaignState SustainedFixture(decimal balance = 1000, bool upkeep = true)
+    {
+        var sheet = Sheet(balance: balance);
+        if (upkeep) sheet = sheet with
+        {
+            Resources = sheet.Resources! with
+            {
+                Policies = [.. sheet.Resources!.Policies!, new("upkeep", "Fixture", "v1", EnergyCategory.Vox, 30,
+                SurchargeApplies: false, Maintenance: true, Source: "Fixture", ManifestationId: Id)]
+            }
+        };
+        var state = Fixture(Sustained(), sheet);
+        var property = new PropertyDefinition("fixture-sustained-property", "v1", "Fixture", PropertyType.Number,
+            "", [EntityKind.Character], EraseBehavior.Unavailable, "Fixture");
+        state = Apply(state, new(AssetAction.ImportCatalog, Reason: "Fixture", Catalog: new(Properties: [property])));
+        return Apply(state, new(AssetAction.RegisterProperty, Reason: "Fixture", Property: new("own-property", A.ToString(),
+            EntityKind.Character, property.Key, property.Version, Value: new(Number: 4))));
+    }
+
+    private static CampaignState AdvanceSustained(CampaignState state, decimal end)
+    {
+        var result = ResourceTime.Advance(state, end, Guid.NewGuid());
+        Assert.True(result.IsSuccess, result.Error);
+        return result.Value!;
+    }
+
+    [Fact]
+    public void SustainedPaymentAndPropertyExpireWithoutChargingAtExpiry()
+    {
+        var state = SustainedFixture();
+        state = Apply(state, Cast(state) with { Targets = [A] });
+        var property = Assert.Single(state.Assets!.Properties!);
+        var instance = Assert.Single(state.Assets!.Instances!);
+        Assert.Equal(30m, instance.Schedule!.ExpiresAt);
+        Assert.Equal(10m, Assert.Single(state.Timeline!.Effects!).NextMaintenanceAt);
+        Assert.Equal(8m, PropertyRules.Read(state, property)!.Number);
+        Assert.Equal(4m, property.Value!.Number);
+        Assert.Equal(900m, CombatEngineTests.Character(state, A).CurrentEnergy);
+        Reject(state, Cast(state, "duplicate") with { Targets = [A] }, "vox_sustained_already_active");
+        Reject(state, new(AssetAction.ApplyManifestationEffect, Id: instance.Id, Reason: "Fixture", EffectOrder: 0), "manifestation_effect_order");
+        state = AdvanceSustained(state, 10);
+        Assert.Equal(870m, CombatEngineTests.Character(state, A).CurrentEnergy);
+        state = AdvanceSustained(state, 30);
+        Assert.Equal(840m, CombatEngineTests.Character(state, A).CurrentEnergy);
+        Assert.Equal(4m, PropertyRules.Read(state, property)!.Number);
+        Assert.Equal(30m, Assert.Single(state.Assets!.Instances!).End);
+        Assert.Empty(state.Timeline!.Effects!);
+        Assert.Null(state.Timeline.Decision);
+    }
+
+    [Fact]
+    public void SustainedInsufficientMaintenanceEndsWithoutDebitingOrPausing()
+    {
+        var state = SustainedFixture(balance: 120);
+        state = Apply(state, Cast(state) with { Targets = [A] });
+        state = AdvanceSustained(state, 20);
+        Assert.Equal(20m, CombatEngineTests.Character(state, A).CurrentEnergy);
+        Assert.Equal(10m, Assert.Single(state.Assets!.Instances!).End);
+        Assert.Equal(4m, PropertyRules.Read(state, Assert.Single(state.Assets!.Properties!))!.Number);
+        Assert.Empty(state.Timeline!.Effects!);
+        Assert.Null(state.Timeline.Decision);
+    }
+
+    [Fact]
+    public void SustainedLossOfAccessOrVoluntaryEndRemovesScheduleWithoutRestart()
+    {
+        var state = SustainedFixture();
+        state = Apply(state, Cast(state) with { Targets = [A] });
+        var blocked = state with { Assets = state.Assets! with { CapabilitySeals = [new("fixture-seal", A, Id, "fixture-source", 0, 0, 3)] } };
+        blocked = AdvanceSustained(blocked, 20);
+        Assert.Equal(InstanceStatus.Ended, Assert.Single(blocked.Assets!.Instances!).Status);
+        Assert.Empty(blocked.Timeline!.Effects!);
+        Assert.Equal(900m, CombatEngineTests.Character(blocked, A).CurrentEnergy);
+        var ended = Apply(state, new(AssetAction.EndManifestation, Id: "cast", Reason: "Fixture"));
+        Assert.Empty(ended.Timeline!.Effects!);
+        Assert.Equal(4m, PropertyRules.Read(ended, Assert.Single(ended.Assets!.Properties!))!.Number);
+        Assert.Equal(900m, CombatEngineTests.Character(AdvanceSustained(ended, 30), A).CurrentEnergy);
+    }
+
+    [Fact]
+    public void SustainedRequiresOwnTargetAndExplicitMaintenanceAndRejectsRelicOrigin()
+    {
+        var state = SustainedFixture(upkeep: false);
+        Reject(state, Cast(state) with { Targets = [A] }, "invalid_vox_maintenance_policy");
+        state = SustainedFixture();
+        Reject(state, Cast(state), "invalid_manifestation_target");
+        var relic = Sustained() with { Category = ManifestationCategory.Relic, Origin = new(EntityKind.Relic, RelicId: "fixture-relic"), VoxOriginalCreatorId = null };
+        Assert.False(VoxOriginalSustainedRules.Supported(relic));
+        Assert.False(AssetCatalogRules.ValidManifestation(relic with { VoxOriginalCreatorId = A }));
+        Assert.False(VoxOriginalRules.ValidCatalog([Sustained() with { Origin = relic.Origin }]));
+        Assert.False(VoxOriginalSustainedRules.Supported(Sustained() with { Duration = new(Seconds: 10, Unit: "sustained", Tick: "10s") }));
+        Assert.Empty(AssetProjection.Project(state, Guid.NewGuid(), false).Instances);
+    }
+
 }

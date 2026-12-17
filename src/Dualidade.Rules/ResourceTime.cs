@@ -205,7 +205,14 @@ public static class ResourceTime
         var policy = effect.PinnedPolicy ?? (sheet.Resources!.Policies ?? []).FirstOrDefault(p => p.Id == effect.PolicyId);
         if (policy is null) return Result<CampaignState>.Fail("energy_policy_unavailable");
         var payment = EnergyRules.Pay(sheet, [policy], false, now);
-        if (!payment.IsSuccess) return Result<CampaignState>.Fail(payment.Error!);
+        if (!payment.IsSuccess)
+        {
+            if ((payment.Error is "insufficient_energy" or "energy_limit_exceeded")
+                && (state.Assets?.Instances ?? []).Any(i => i.Id == effect.ManifestationInstanceId && VoxOriginalSustainedRules.IsSustained(i)))
+                return AssetEngine.Apply(state, commandId, new(AssetAction.EndManifestation, Id: effect.ManifestationInstanceId,
+                    Reason: "Manutenção de Vox 0 inviável: " + payment.Error));
+            return Result<CampaignState>.Fail(payment.Error!);
+        }
         if (!authorized && (payment.Value!.VitalCost > 0 || sheet.CurrentHp > 0 && payment.Value.Sheet.CurrentHp == 0)) return Result<CampaignState>.Fail("time_decision_required");
         SetSheet(state, effect.CharacterId, payment.Value!.Sheet);
         state = state with { Timeline = state.Timeline with { Effects = (state.Timeline.Effects ?? []).Select(e => e.Id == effect.Id ? e with { NextMaintenanceAt = checked(now + e.IntervalSeconds) } : e).ToArray() } };
@@ -215,6 +222,7 @@ public static class ResourceTime
     {
         state = state with { Characters = state.Characters.ToList() };
         if (state.Timeline!.Decision is not null) return Result<CampaignState>.Fail("time_decision_pending");
+        state = VoxOriginalSustainedRules.Reconcile(state, commandId);
         var iterations = 0;
         while (state.Timeline!.Seconds < end || (state.Timeline.Effects ?? []).Any(e => e.ExpiresAt <= state.Timeline.Seconds || e.NextMaintenanceAt <= state.Timeline.Seconds))
         {
@@ -260,11 +268,14 @@ public static class ResourceTime
                 foreach (var character in state.Characters.ToArray())
                     if (character.Sheet?.Resources is { } resources)
                         SetSheet(state, character.Id, character.Sheet with { Resources = EnergyRules.NextRound(resources) });
-            var due = (state.Timeline.Effects ?? []).Where(e => e.ExpiresAt <= next || e.NextMaintenanceAt <= next).OrderBy(e => e.ExpiresAt <= next ? 0 : 1).ThenBy(e => e.Id, StringComparer.Ordinal).ToArray();
+            state = VoxOriginalSustainedRules.Reconcile(state, commandId);
+            var due = (state.Timeline!.Effects ?? []).Where(e => e.ExpiresAt <= next || e.NextMaintenanceAt <= next).OrderBy(e => e.ExpiresAt <= next ? 0 : 1).ThenBy(e => e.Id, StringComparer.Ordinal).ToArray();
             // Fronteira atômica: nenhuma cobrança ganha prioridade implícita se outra falhar no mesmo instante.
             var frontier = state with { Characters = state.Characters.ToList() };
             foreach (var effect in due)
             {
+                if ((frontier.Assets?.Instances ?? []).Any(i => i.Id == effect.ManifestationInstanceId
+                    && VoxOriginalSustainedRules.IsSustained(i) && i.Status == InstanceStatus.Ended)) continue;
                 var changed = ProcessEffect(frontier, effect, false, commandId);
                 if (!changed.IsSuccess) return Pause(state, effect, changed.Error!);
                 frontier = changed.Value!;

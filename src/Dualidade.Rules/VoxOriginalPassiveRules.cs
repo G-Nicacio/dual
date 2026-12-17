@@ -52,6 +52,7 @@ public static class VoxOriginalPassiveRules
 
     public static CampaignState Reconcile(CampaignState state, Guid commandId)
     {
+        state = VoxOriginalSustainedRules.Reconcile(state, commandId);
         if (state.Assets is not { } assets || commandId == Guid.Empty) return state;
         var instances = (assets.Instances ?? []).ToList();
         var history = (assets.History ?? []).ToList();

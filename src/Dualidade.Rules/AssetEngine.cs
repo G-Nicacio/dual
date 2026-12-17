@@ -399,6 +399,12 @@ public static class AssetEngine
             OwnershipTransfer? transfer = change.Action is AssetAction.Retake or AssetAction.AssignTechnique ? new(change.TechniqueId!,
                 (original.Assets?.Ownership ?? []).FirstOrDefault(o => o.TechniqueId == change.TechniqueId)?.SoulId, change.SoulId!) : null;
             state = state with { Assets = a with { History = [.. a.History ?? [], new(commandId, recitation is null || change.Action == AssetAction.CastReactiveVox ? change.Action.ToString() : "CastRecitedVox", id, now, change.Reason!, transfer)] } };
+            if (change.Action == AssetAction.CastOriginalVox)
+            {
+                var scheduled = VoxOriginalSustainedRules.Attach(state, id);
+                if (!scheduled.IsSuccess) return scheduled;
+                state = scheduled.Value!;
+            }
             var valid = ValidateRelations(state); if (!valid.IsSuccess) return Result<CampaignState>.Fail(valid.Error!);
             return Result<CampaignState>.Success(VoxRecitationRules.InterruptInvalid(VoxOriginalPassiveRules.Reconcile(Synchronize(state), commandId), commandId));
         }
