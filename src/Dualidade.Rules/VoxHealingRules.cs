@@ -11,7 +11,7 @@ internal static class VoxHealingRules
         && effect.Amount is null && (effect.OnResult is "always" or "manual")
         && effect.HealingMethod == HealingMethod.Cure && effect.ReferenceId is null
         && effect.DamageKind is null && effect.Restrictions == HealingRestriction.None
-        && effect.PropertyAction is null && effect.PropertyValue is null;
+        && effect.PropertyAction is null && effect.PropertyValue is null && effect.VoxDamageType is null;
 
     internal static bool Supported(ManifestationDefinition d) => string.IsNullOrWhiteSpace(d.Activation.Trigger)
         && d.Effects.Count(e => e.VoxDice is not null) == 1

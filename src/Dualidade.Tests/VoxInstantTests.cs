@@ -134,6 +134,124 @@ public sealed class VoxInstantTests
         }
     }
 
+    private static ManifestationDefinition DamageDefinition(ResolutionKind resolution = ResolutionKind.Attack, int grade = 1) => Definition(grade) with
+    {
+        Targeting = new(Resolution: resolution, Attribute: resolution == ResolutionKind.Save ? AttributeKind.Will : AttributeKind.Intelligence),
+        Effects = [new(0, EffectOperation.Damage, "always", "Fixture dano", VoxDice: new(2, 10), VoxDamageType: DamageType.Physical)]
+    };
+
+    private static AssetChange DamageVox(int natural, string id = "cast") => new(AssetAction.ApplyManifestationEffect,
+        Id: id, Reason: "Fixture", CharacterId: B, EffectOrder: 0, ManualAcknowledgement: true, VoxRolls: [10, 10], VoxResolutionRoll: natural);
+
+    [Theory]
+    [InlineData(1, false, false, 0)]
+    [InlineData(10, false, false, 0)]
+    [InlineData(11, true, false, 2)]
+    [InlineData(20, true, true, 3)]
+    public void DiceDamageUsesPassiveDefenseNaturalRulesAndNoSecondPayment(int natural, bool hit, bool critical, int expected)
+    {
+        var d = DamageDefinition();
+        var state = Fixture(d, combat: true);
+        var hp = CombatEngineTests.Character(state, B).CurrentHp;
+        state = Apply(state, Cast(state, d));
+        state = Apply(state, DamageVox(natural));
+        var receipt = Assert.Single(state.Assets!.Instances!).VoxDamageResult!;
+        Assert.Equal(hit, receipt.Hit);
+        Assert.Equal(critical, receipt.Critical);
+        Assert.Equal((decimal)expected, receipt.HpLost);
+        Assert.Equal(hp - expected, CombatEngineTests.Character(state, B).CurrentHp);
+        Assert.Equal(900m, CombatEngineTests.Character(state, A).CurrentEnergy);
+        Assert.False(CombatEngineTests.Encounter(state).Turn!.MainAvailable);
+        Reject(state, DamageVox(natural), "manifestation_effect_order");
+    }
+
+    [Theory]
+    [InlineData(10, true, 2)]
+    [InlineData(11, false, 0)]
+    public void DiceDamageSaveUsesCasterDifficultyAndTargetAttribute(int natural, bool hit, int expected)
+    {
+        var d = DamageDefinition(ResolutionKind.Save);
+        var state = Fixture(d, combat: true);
+        state = Apply(state, Cast(state, d));
+        state = Apply(state, DamageVox(natural));
+        var receipt = Assert.Single(state.Assets!.Instances!).VoxDamageResult!;
+        Assert.Equal(11m, receipt.Difficulty);
+        Assert.Equal(hit, receipt.Hit);
+        Assert.Equal((decimal)expected, receipt.HpLost);
+        Assert.False(receipt.Critical);
+    }
+
+    [Fact]
+    public void KnownRecitedDamagePinsAmplificationAndUsesImpactLedger()
+    {
+        var d = DamageDefinition();
+        var state = Fixture(d, combat: true);
+        state = Apply(state, Begin(state, d));
+        state = Apply(state, Resolve(5));
+        state = Apply(state, DamageVox(8, "recitation"));
+        var receipt = Assert.Single(state.Assets!.Instances!).VoxDamageResult!;
+        Assert.Equal(11m, receipt.Total);
+        Assert.Equal(3m, receipt.Magnitude);
+        Assert.Equal(3m, receipt.HpLost);
+        var parcel = Assert.Single(CombatEngineTests.Character(state, B).Resources!.Health!.Parcels!);
+        Assert.Equal(d.Id, parcel.Impact!.Source!.DefinitionId);
+    }
+
+    [Fact]
+    public void DiceDamageRejectsWrongTargetAndForgedRollsBeforeApplying()
+    {
+        var d = DamageDefinition();
+        var outside = Fixture(d);
+        Reject(outside, Cast(outside, d), "vox_damage_requires_encounter");
+        var state = Fixture(d, combat: true);
+        Reject(state, Cast(state, d) with { Targets = [A] }, "vox_damage_single_target_required");
+        state = Apply(state, Cast(state, d));
+        Reject(state, DamageVox(21), "invalid_vox_damage_resolution");
+        Reject(state, DamageVox(20) with { VoxRolls = [11, 10] }, "invalid_vox_damage_resolution");
+        Reject(state, DamageVox(20) with { CharacterId = A }, "invalid_vox_damage_resolution");
+        Reject(state, DamageVox(20) with { Amount = 99 }, "invalid_vox_damage_resolution");
+    }
+
+    [Fact]
+    public void DiceDamageHonorsTypedImmunityAndRecordsZeroImpact()
+    {
+        var d = DamageDefinition();
+        var state = Fixture(d, combat: true);
+        var encounter = CombatEngineTests.Encounter(state);
+        state = state with
+        {
+            Encounters = [encounter with { Participants = encounter.Participants.Select(p => p.Profile.CharacterId == B
+                ? p with { Profile = p.Profile with { Traits = [new(DamageType.Physical, Immune: true)] } } : p).ToArray() }]
+        };
+        state = Apply(state, Cast(state, d));
+        state = Apply(state, DamageVox(20));
+        var receipt = Assert.Single(state.Assets!.Instances!).VoxDamageResult!;
+        Assert.True(receipt.Hit);
+        Assert.Equal(0m, receipt.HpLost);
+        Assert.Equal(0m, receipt.Damage!.Final);
+        Assert.Empty(CombatEngineTests.Character(state, B).Resources!.Health!.Parcels!);
+    }
+
+    [Fact]
+    public void DiceDamageCannotBeResolvedInAnotherTurn()
+    {
+        var d = DamageDefinition();
+        var state = Fixture(d, combat: true);
+        state = Apply(state, Cast(state, d));
+        state = CombatEngineTests.Do(state, new(CombatAction.EndTurn, ActorId: A));
+        Reject(state, DamageVox(20), "vox_damage_window_closed");
+    }
+
+    [Fact]
+    public void DiceDamageCatalogRejectsUntypedAndForeignOrigins()
+    {
+        var d = DamageDefinition();
+        Assert.True(AssetCatalogRules.ValidManifestation(d));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with { Effects = [d.Effects[0] with { VoxDamageType = null }] }));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with { Effects = [d.Effects[0] with { VoxDamageType = DamageType.Primordial }] }));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with { Category = ManifestationCategory.Relic, VoxGrade = null }));
+    }
+
     private static ManifestationDefinition HealingDefinition(int grade = 1) => Definition(grade) with
     {
         Effects = [new(0, EffectOperation.Heal, "always", "Fixture cura", VoxDice: new(2, 10))]

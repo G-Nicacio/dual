@@ -4,21 +4,22 @@ using Dualidade.Domain;
 
 namespace Dualidade.Rules;
 
-// Adaptador reservado de conjuração conhecida sem recitação. A consequência ainda
-// é arbitrada pelo mestre; não interpreta texto, não rola dano, Eco ou resistência.
+// Adaptador reservado de conjuração convencional. Os executores numéricos validam
+// dados declarados pelo mestre; não interpretam texto nem habilitam Eco.
 public static class VoxInstantRules
 {
     internal static bool Supported(ManifestationDefinition d) => SupportedManual(d) && d.Activation.ActionCost == "main"
-        && (d.Effects.All(e => e.Operation == EffectOperation.Manual) || VoxHealingRules.Supported(d));
+        && (d.Targeting.Resolution == ResolutionKind.Manual && (d.Effects.All(e => e.Operation == EffectOperation.Manual) || VoxHealingRules.Supported(d))
+            || VoxDamageRules.Supported(d));
 
     internal static bool SupportedReaction(ManifestationDefinition d) => SupportedManual(d)
-        && d.Activation.ActionCost == "reaction" && d.Activation.Trigger == "incoming-attack"
+        && d.Targeting.Resolution == ResolutionKind.Manual && d.Activation.ActionCost == "reaction" && d.Activation.Trigger == "incoming-attack"
         && d.Effects.All(e => e.Operation == EffectOperation.Manual);
 
     private static bool SupportedManual(ManifestationDefinition d) => VoxLearningRules.Published(d)
         && d.ManualOnly && d.Access.Eligible && !d.Access.RequiresRelease && d.Access.Requirements.Length == 0
         && d.Activation.Kind == ActivationKind.Active
-        && d.Targeting.Resolution == ResolutionKind.Manual && d.Duration.Seconds is null
+        && d.Duration.Seconds is null
         && (d.Duration.Unit is "manual" or "seconds")
         && (d.MaintenancePolicyIds ?? []).Length == 0 && d.MaximumUses is null && d.CooldownSeconds is null;
 
@@ -34,6 +35,11 @@ public static class VoxInstantRules
         if (CapabilitySealRules.Blocked(state, casterId, definition.Id)) return Result<CampaignState>.Fail("capability_sealed");
         if (!Supported(definition)) return Result<CampaignState>.Fail("vox_cast_requires_adapter");
         var sheet = state.Characters.Single(c => c.Id == casterId).Sheet!;
+        if (VoxDamageRules.Supported(definition))
+        {
+            var eligible = VoxDamageRules.ValidateTarget(state, casterId, change.Targets ?? [], definition);
+            if (!eligible.IsSuccess) return Result<CampaignState>.Fail(eligible.Error!);
+        }
         if (VoxHealingRules.Supported(definition) && !VoxHealingRules.ValidTarget(state, change.Targets ?? []))
             return Result<CampaignState>.Fail("vox_healing_single_target_required");
         if (VoxHealingRules.Supported(definition) && !CombatMath.Available(sheet, AttributeKind.Intelligence))
