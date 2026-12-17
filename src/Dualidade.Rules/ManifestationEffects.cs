@@ -7,6 +7,37 @@ public static class ManifestationEffects
 {
     public static bool ValidOutcome(string? value) => value is "always" or "manual" or "success" or "failure" or "critical";
     public static bool Matches(StructuredEffect effect, string outcome) => effect.OnResult is "always" or "manual" || effect.OnResult == outcome || outcome == "critical" && effect.OnResult == "success";
+    // Recorte de impacto fixo convencional, já resolvido por um adaptador confiável.
+    // A origem é derivada da instância; não vem do contrato HTTP de Assets.
+    internal static Result<CampaignState> ApplyResolvedDamage(CampaignState state, ManifestationInstance instance,
+        StructuredEffect effect, AssetChange change, DamageResolution damage, DamageSourceNature nature)
+    {
+        if (effect.Operation != EffectOperation.Damage || effect.Amount != damage.Gross
+            || effect.DamageKind is not (null or HealthParcelKind.Conventional)
+            || damage.Components is not { Length: > 0 and <= 32 }
+            || damage.Components.Any(c => c is null || c.Type is DamageType.Solar or DamageType.Cursed
+                || (c.Restrictions & effect.Restrictions) != effect.Restrictions)
+            || !Enum.IsDefined(nature))
+            return Result<CampaignState>.Fail("manifestation_commit_requires_arbitration");
+        if (change.CharacterId is not { } target || !instance.Targets.Contains(target))
+            return Result<CampaignState>.Fail("invalid_manifestation_target");
+        var matches = state.Characters.Where(c => c.Id == target).ToArray();
+        if (matches.Length != 1 || matches[0].Sheet is not { } sheet || sheet.Resources?.Health is null)
+            return Result<CampaignState>.Fail("resources_not_initialized");
+        var source = new DamageComponentSource(instance.CasterId, instance.Id, instance.DefinitionId, instance.DefinitionVersion, nature);
+        var sources = damage.Components.Select(_ => (DamageComponentSource?)source).ToArray();
+        var result = CombatImpactRules.ApplyResolved(sheet, damage, instance.Id + ":effect:" + effect.Order,
+            state.Timeline?.Seconds ?? 0, sources: sources);
+        if (!result.IsSuccess) return Result<CampaignState>.Fail(result.Error!);
+        var next = result.Value!.Sheet;
+        var valid = EnergyRules.Validate(next);
+        if (!valid.IsSuccess) return Result<CampaignState>.Fail(valid.Error!);
+        return Result<CampaignState>.Success(state with
+        {
+            Characters = state.Characters.Select(c => c.Id == target ? c with { Sheet = next } : c).ToList()
+        });
+    }
+
     public static Result<CampaignState> Apply(CampaignState state, Guid commandId, ManifestationInstance instance, StructuredEffect effect, AssetChange change)
     {
         if (effect.Operation is EffectOperation.Damage or EffectOperation.Heal or EffectOperation.Energy or EffectOperation.Anatomy)

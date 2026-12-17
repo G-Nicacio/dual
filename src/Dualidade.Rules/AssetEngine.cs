@@ -74,7 +74,18 @@ public static class AssetEngine
         }).ToArray();
         return ManifestationScheduleRules.RemoveEndedSchedules(state with { Assets = a with { Instances = instances } });
     }
-    public static Result<CampaignState> Apply(CampaignState original, Guid commandId, AssetChange change)
+    public static Result<CampaignState> Apply(CampaignState original, Guid commandId, AssetChange change) =>
+        ApplyCore(original, commandId, change);
+
+    // Entrada interna para um impacto já resolvido; o comando público não aceita estes dados.
+    internal static Result<CampaignState> ApplyResolvedImpact(CampaignState original, Guid commandId,
+        AssetChange change, DamageResolution damage, DamageSourceNature nature) =>
+        change.Action == AssetAction.ApplyManifestationEffect
+            ? ApplyCore(original, commandId, change, damage, nature)
+            : Result<CampaignState>.Fail("invalid_manifestation_commit");
+
+    private static Result<CampaignState> ApplyCore(CampaignState original, Guid commandId, AssetChange change,
+        DamageResolution? resolvedImpact = null, DamageSourceNature nature = DamageSourceNature.Unspecified)
     {
         if (!Enum.IsDefined(change.Action) || !AssetCatalogRules.Text(change.Reason)) return Result<CampaignState>.Fail("reason_required");
         // A composição é uma arbitragem explícita do mestre, autorizada no serviço de campanha.
@@ -313,7 +324,9 @@ public static class AssetEngine
                     var applied = instance.AppliedEffectOrders ?? [];
                     var nextEffect = instance.Effects.OrderBy(e => e.Order).FirstOrDefault(e => !applied.Contains(e.Order) && ManifestationEffects.Matches(e, instance.ResolutionOutcome));
                     if (nextEffect is null || change.EffectOrder != nextEffect.Order) return Result<CampaignState>.Fail("manifestation_effect_order");
-                    var consequences = ManifestationEffects.Apply(state, commandId, instance, nextEffect, change);
+                    var consequences = resolvedImpact is null
+                        ? ManifestationEffects.Apply(state, commandId, instance, nextEffect, change)
+                        : ManifestationEffects.ApplyResolvedDamage(state, instance, nextEffect, change, resolvedImpact, nature);
                     if (!consequences.IsSuccess) return consequences;
                     state = consequences.Value!; a = state.Assets!;
                     a = a with { Instances = Upsert(a.Instances, instance with { AppliedEffectOrders = [.. applied, nextEffect.Order] }, i => i.Id) }; break;

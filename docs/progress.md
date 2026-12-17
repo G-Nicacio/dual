@@ -1,5 +1,9 @@
 # Progresso
 
+## L01.6f — Composição de ação, pagamento e impacto (aguardando testes)
+
+16/12/2026. Diretor deu continuidade após L01.6e; informou que vinha omitindo a formatação. [Contrato](l01-composicao-combate.md): candidato interno reúne ação, pagamento e impacto resolvido; seis testes preparados, execução Windows pendente. Formatar e verificar antes dos commits. Sem comando público novo, poder habilitado ou L02.
+
 ## L01.6e — Proveniência persistida das parcelas (aguardando testes)
 
 16/12/2026. Diretor informou sucesso de L01.6d. [Contrato](l01-proveniencia-parcelas.md): origem tipada e metadados nas feridas efetivas; arbitragem fixa conserva vínculo de origem sem inferir elemento/natureza. Quatro casos C# preparados, execução Windows pendente. Sem novos poderes, sem L02, push ou deploy.
