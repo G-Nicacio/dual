@@ -134,6 +134,97 @@ public sealed class VoxInstantTests
         }
     }
 
+    private static ManifestationDefinition HealingDefinition(int grade = 1) => Definition(grade) with
+    {
+        Effects = [new(0, EffectOperation.Heal, "always", "Fixture cura", VoxDice: new(2, 10))]
+    };
+
+    private static CampaignState Wound(CampaignState state, HealingRestriction restriction = HealingRestriction.None)
+    {
+        var sheet = CombatEngineTests.Character(state, B);
+        var wound = HealthRules.Damage(sheet, new(HealthAction.Damage, 20, Origin: "Fixture", Restrictions: restriction), "wound", 0);
+        Assert.True(wound.IsSuccess, wound.Error);
+        return state with { Characters = state.Characters.Select(c => c.Id == B ? c with { Sheet = wound.Value! } : c).ToList() };
+    }
+
+    private static AssetChange Heal(string id = "cast", params int[] rolls) => new(AssetAction.ApplyManifestationEffect,
+        Id: id, Reason: "Fixture", CharacterId: B, EffectOrder: 0, HealingParcelIds: ["wound"], ManualAcknowledgement: true, VoxRolls: rolls);
+
+    [Fact]
+    public void DiceHealingFreezesIntelligenceAndMasteryAndDoesNotDebitTwice()
+    {
+        var d = HealingDefinition();
+        var sheet = Sheet(d) with { Masteries = [new("vox", 2, 0)] };
+        var state = Wound(Fixture(d, sheet));
+        var hp = CombatEngineTests.Character(state, B).CurrentHp;
+        var cast = Apply(state, Cast(state, d));
+        var snapshot = Assert.Single(cast.Assets!.Instances!).VoxHealing!;
+        Assert.Equal(10m, snapshot.Intelligence);
+        Assert.Equal(2, snapshot.ExtraDice);
+        Assert.Equal(1m, snapshot.MagnitudeMultiplier);
+        cast = cast with
+        {
+            Characters = cast.Characters.Select(c => c.Id == A ? c with
+            {
+                Sheet = c.Sheet! with
+                {
+                    Attributes = c.Sheet!.Attributes.Select(a => a.Kind == AttributeKind.Intelligence ? a with { NaturalValue = 100 } : a).ToArray()
+                }
+            } : c).ToList()
+        };
+        var next = Apply(cast, Heal("cast", 10, 10, 10, 10));
+        Assert.Equal(hp + 4m, CombatEngineTests.Character(next, B).CurrentHp);
+        Assert.Equal(900m, CombatEngineTests.Character(next, A).CurrentEnergy);
+        var receipt = Assert.Single(next.Assets!.Instances!).VoxHealingResult!;
+        Assert.Equal(4m, receipt.Magnitude);
+        Assert.Equal(4m, receipt.HpRestored);
+        Assert.Equal(B, receipt.TargetId);
+        Assert.Equal(new[] { 10, 10, 10, 10 }, receipt.Rolls);
+        Reject(next, Heal("cast", 10, 10, 10, 10), "manifestation_effect_order");
+    }
+
+    [Theory]
+    [InlineData(true, 1, 3)]
+    [InlineData(false, 1, 2)]
+    [InlineData(true, 0, 2)]
+    public void DiceHealingRecitationAmplifiesOnlyKnownNonTricks(bool known, int grade, int expected)
+    {
+        var d = HealingDefinition(grade);
+        var state = Wound(Fixture(d, Sheet(d, known: known), combat: true));
+        var hp = CombatEngineTests.Character(state, B).CurrentHp;
+        state = Apply(state, Begin(state, d));
+        state = Apply(state, Resolve(5));
+        var next = Apply(state, Heal("recitation", 10, 10));
+        Assert.Equal(hp + expected, CombatEngineTests.Character(next, B).CurrentHp);
+        Assert.Equal((decimal)expected, Assert.Single(next.Assets!.Instances!).VoxHealingResult!.Magnitude);
+        Assert.False(CombatEngineTests.Encounter(next).Turn!.MainAvailable);
+    }
+
+    [Fact]
+    public void DiceHealingRejectsForgedFacesTargetAmountAndRestrictedParcels()
+    {
+        var d = HealingDefinition();
+        var state = Wound(Fixture(d), HealingRestriction.NoCure);
+        Reject(state, Cast(state, d) with { Targets = [A, B] }, "vox_healing_single_target_required");
+        var cast = Apply(state, Cast(state, d));
+        Reject(cast, Heal("cast", 11, 10), "invalid_vox_healing_resolution");
+        Reject(cast, Heal("cast", 10), "invalid_vox_healing_resolution");
+        Reject(cast, Heal("cast", 10, 10) with { CharacterId = A }, "invalid_vox_healing_resolution");
+        Reject(cast, Heal("cast", 10, 10) with { Amount = 200 }, "invalid_vox_healing_resolution");
+        Reject(cast, Heal("cast", 10, 10) with { ManualAcknowledgement = false }, "invalid_vox_healing_resolution");
+        Reject(cast, Heal("cast", 10, 10), "healing_restricted");
+    }
+
+    [Fact]
+    public void DiceHealingCatalogRejectsOtherOriginsAndFixedAmount()
+    {
+        var d = HealingDefinition();
+        Assert.True(AssetCatalogRules.ValidManifestation(d));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with { Category = ManifestationCategory.Relic, VoxGrade = null }));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with { Effects = [d.Effects[0] with { Amount = 2 }] }));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with { Effects = [d.Effects[0] with { VoxDice = new(2, 1) }] }));
+    }
+
     private static AssetChange Begin(CampaignState state, ManifestationDefinition d, string id = "recitation") =>
         Cast(state, d, id) with { Action = AssetAction.BeginVoxRecitation };
     private static AssetChange Resolve(decimal seconds, bool correct = true) => new(AssetAction.ResolveVoxRecitation,

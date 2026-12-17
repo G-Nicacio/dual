@@ -81,7 +81,9 @@ public sealed record StructuredEffect(int Order, EffectOperation Operation, stri
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     CapabilitySealSpec? CapabilitySeal = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    TargetPropertySelector? TargetProperty = null);
+    TargetPropertySelector? TargetProperty = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    DiceTerm? VoxDice = null);
 public sealed record ManifestationDefinition(string Id, string Version, string Name, string PublicDescription, string Mechanics,
     ManifestationCategory Category, ManifestationOrigin Origin, ManifestationAccess Access, ManifestationActivation Activation,
     ManifestationTargeting Targeting, ManifestationDuration Duration, StructuredEffect[] Effects, string Source,
@@ -113,7 +115,11 @@ public sealed record ManifestationInstance(string Id, string DefinitionId, strin
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     int? VoxOriginalMasteryRank = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    bool VoxOriginalPassive = false);
+    bool VoxOriginalPassive = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    VoxHealingCast? VoxHealing = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    VoxHealingReceipt? VoxHealingResult = null);
 public sealed record ConqueredProperty(string Id, string SoulId, string PropertyId, string AuthorizedException, decimal At);
 public sealed record OwnershipTransfer(string TechniqueId, string? PreviousSoulId, string NewSoulId);
 public sealed record AssetHistory(Guid CommandId, string Action, string EntityId, decimal At, string Reason, OwnershipTransfer? Transfer = null);
@@ -145,7 +151,9 @@ public sealed record AssetChange(AssetAction Action, string? Id = null, string? 
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     bool VoxUseMasterBonus = false,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    VoxReactionRequest? VoxReaction = null);
+    VoxReactionRequest? VoxReaction = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int[]? VoxRolls = null);
 public sealed record ItemView(string Id, string Name, string ModelId, string ModelVersion, Guid OwnerCharacterId, string Position,
     string? Slot, string IntegrityBand, int Quantity, int Ammunition, decimal? WeightKg, decimal? ExactIntegrity = null, int? AccuracyBonus = null,
     bool Destroyed = false, bool NeedsSeparation = false, decimal? BaseIntegrity = null);

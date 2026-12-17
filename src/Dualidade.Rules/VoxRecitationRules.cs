@@ -73,6 +73,8 @@ public static class VoxRecitationRules
             || (r.UseMovement && !HasItinerant(state, sheet))
             || CapabilitySealRules.Blocked(state, r.CasterId, r.Definition.Id)
             || Definition(state, r) is not { } definition || !VoxInstantRules.Supported(definition)) return false;
+        if (VoxHealingRules.Supported(definition) && (!VoxHealingRules.ValidTarget(state, r.Targets)
+            || !CombatMath.Available(sheet, AttributeKind.Intelligence))) return false;
         if (r.UseMasterBonus && (r.UseMovement || !VoxRules.IsMaster(sheet) || !sheet.VoxMasterBonusUsed || definition.VoxGrade is not (>= 0 and <= 3))) return false;
         return VoxRules.PrepareCast(sheet, sheet.VoxKnowledge, definition, true).IsSuccess;
     }

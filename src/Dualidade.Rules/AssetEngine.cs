@@ -89,6 +89,8 @@ public static class AssetEngine
         DamageResolution? resolvedImpact = null, DamageSourceNature nature = DamageSourceNature.Unspecified, VoxRecitationTrace? recitation = null, DateTimeOffset? wallClockNow = null)
     {
         if (!Enum.IsDefined(change.Action) || !AssetCatalogRules.Text(change.Reason)) return Result<CampaignState>.Fail("reason_required");
+        if (change.VoxRolls is not null && change.Action != AssetAction.ApplyManifestationEffect)
+            return Result<CampaignState>.Fail("invalid_asset_command");
         if (change.VoxUseMovement && change.Action is not (AssetAction.BeginVoxRecitation or AssetAction.CastKnownVox))
             return Result<CampaignState>.Fail("invalid_asset_command");
         if (change.VoxUseMasterBonus && change.Action is not (AssetAction.BeginVoxRecitation or AssetAction.CastKnownVox))
@@ -338,6 +340,14 @@ public static class AssetEngine
                     }
                     if ((change.Targets ?? []).Any(t => !state.Characters.Any(c => c.Id == t))) return Result<CampaignState>.Fail("invalid_manifestation_target");
                     var caster = state.Characters.Single(c => c.Id == change.CharacterId);
+                    VoxHealingCast? healingCast = null;
+                    if (vox && VoxHealingRules.Supported(definition))
+                    {
+                        if (!VoxHealingRules.ValidTarget(state, change.Targets ?? [])) return Result<CampaignState>.Fail("vox_healing_single_target_required");
+                        var healingPreparation = VoxHealingRules.Prepare(caster.Sheet!, definition, recitation);
+                        if (!healingPreparation.IsSuccess) return Result<CampaignState>.Fail(healingPreparation.Error!);
+                        healingCast = healingPreparation.Value!;
+                    }
                     var paymentPlan = vox ? VoxInstantRules.PreparePayment(caster.Sheet!, definition, now)
                         : originalVox ? VoxOriginalExecutionRules.Payment(caster.Sheet!, definition, now)
                         : ManifestationPaymentRules.Prepare(caster.Sheet!, definition, now);
@@ -359,7 +369,7 @@ public static class AssetEngine
                         new[] { definition.Origin.TechniqueId, change.BondId }.Where(s => s is not null).Select(s => s!).ToArray(), instanceEffects.OrderBy(e => e.Order).ToArray(), definition.Source, change.Reason!, ResolutionOutcome: change.ResolutionOutcome ?? "manual",
                         ActivationTrace: new(state.Id, original.Revision, commandId, scope.Id, Version, definition.Origin, manifestationBond?.Id,
                             Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(definition))), paidPolicies), Recitation: recitation, VoxReaction: change.VoxReaction,
-                        VoxOriginalMasteryRank: originalVox ? CombatMath.Mastery(caster.Sheet!, definition.Access.MasteryId) : null)]
+                        VoxOriginalMasteryRank: originalVox ? CombatMath.Mastery(caster.Sheet!, definition.Access.MasteryId) : null, VoxHealing: healingCast)]
                     };
                     if (manifestationBond is not null && !NeedsRelease(definition)
                         && (definition.Access.Known || manifestationBond.ManifestationIds.Contains(definition.Id)))
@@ -388,12 +398,30 @@ public static class AssetEngine
                     var applied = instance.AppliedEffectOrders ?? [];
                     var nextEffect = instance.Effects.OrderBy(e => e.Order).FirstOrDefault(e => !applied.Contains(e.Order) && ManifestationEffects.Matches(e, instance.ResolutionOutcome));
                     if (nextEffect is null || change.EffectOrder != nextEffect.Order) return Result<CampaignState>.Fail("manifestation_effect_order");
+                    var healingReceipt = instance.VoxHealingResult;
+                    var effectiveEffect = nextEffect;
+                    decimal? hpBefore = null;
+                    if (nextEffect.VoxDice is not null)
+                    {
+                        if (resolvedImpact is not null) return Result<CampaignState>.Fail("invalid_vox_healing_resolution");
+                        var magnitude = VoxHealingRules.Magnitude(instance, nextEffect, change);
+                        if (!magnitude.IsSuccess) return Result<CampaignState>.Fail(magnitude.Error!);
+                        hpBefore = state.Characters.SingleOrDefault(c => c.Id == change.CharacterId)?.Sheet?.CurrentHp;
+                        if (hpBefore is null) return Result<CampaignState>.Fail("health_not_recorded");
+                        effectiveEffect = nextEffect with { Amount = magnitude.Value, VoxDice = null };
+                    }
+                    else if (change.VoxRolls is not null) return Result<CampaignState>.Fail("invalid_vox_healing_resolution");
                     var consequences = resolvedImpact is null
-                        ? ManifestationEffects.Apply(state, commandId, instance, nextEffect, change)
-                        : ManifestationEffects.ApplyResolvedDamage(state, instance, nextEffect, change, resolvedImpact, nature);
+                        ? ManifestationEffects.Apply(state, commandId, instance, effectiveEffect, change)
+                        : ManifestationEffects.ApplyResolvedDamage(state, instance, effectiveEffect, change, resolvedImpact, nature);
                     if (!consequences.IsSuccess) return consequences;
                     state = consequences.Value!; a = state.Assets!;
-                    a = a with { Instances = Upsert(a.Instances, instance with { AppliedEffectOrders = [.. applied, nextEffect.Order] }, i => i.Id) }; break;
+                    if (hpBefore is { } before)
+                    {
+                        var hpAfter = state.Characters.Single(c => c.Id == change.CharacterId).Sheet!.CurrentHp!.Value;
+                        healingReceipt = new(nextEffect.Order, change.CharacterId!.Value, change.VoxRolls!.ToArray(), effectiveEffect.Amount!.Value, hpAfter - before);
+                    }
+                    a = a with { Instances = Upsert(a.Instances, instance with { AppliedEffectOrders = [.. applied, nextEffect.Order], VoxHealingResult = healingReceipt }, i => i.Id) }; break;
                 default: return Result<CampaignState>.Fail("invalid_asset_command");
             }
             OwnershipTransfer? transfer = change.Action is AssetAction.Retake or AssetAction.AssignTechnique ? new(change.TechniqueId!,

@@ -28,3 +28,7 @@ public sealed record VoxRecitationTrace(decimal ElapsedSeconds, int CommittedAct
 
 // Aferição e janela ficcional declaradas pelo mestre, não pelo relógio de turno.
 public sealed record VoxReactionRequest(string WindowId, decimal? ElapsedSeconds = null, decimal? WindowSeconds = null, bool? Correct = null);
+
+// Registro reservado da cura convencional, fixado na conclusão da conjuração.
+public sealed record VoxHealingCast(decimal Intelligence, int MasteryRank, int ExtraDice, decimal MagnitudeMultiplier);
+public sealed record VoxHealingReceipt(int Order, Guid TargetId, int[] Rolls, decimal Magnitude, decimal HpRestored);
