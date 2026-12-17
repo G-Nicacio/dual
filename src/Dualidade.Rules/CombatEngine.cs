@@ -105,6 +105,7 @@ public static class CombatEngine
         if (change.Action == CombatAction.Attack) return CombatValidation.Attack(state, e, new("preview", change.ActorId.Value, change.TargetId, change.AttackId, RegionId: change.RegionId));
         if (change.Action == CombatAction.Heal) return CombatTurns.ValidateHeal(state, e, change);
         if (CombatValidation.Restricted(participant, ActionRestriction.Body)) return Result<bool>.Fail("combat_action_impossible");
+        if (change.Action == CombatAction.AssistAwakening) return CombatAwakeningRules.ValidateAssist(state, e, change);
         if (change.Action == CombatAction.Interact) return CombatInventory.Validate(state, e, change);
         if (change.Action == CombatAction.StandUp) return (participant.Conditions ?? []).Any(c => c.DefinitionId == "prone") && CombatMovement.Remaining(state, e) >= CombatMovement.Maximum(state, e, change.ActorId.Value) / 2 && CombatMovement.Maximum(state, e, change.ActorId.Value) > 0 ? Result<bool>.Success(true) : Result<bool>.Fail("insufficient_movement");
         if (change.Action == CombatAction.Move)
@@ -199,6 +200,12 @@ public sealed class CombatSession
     public CampaignState Finish()
     {
         Encounter = Encounter with { RandomCursor = Dice.Cursor };
+        if (Encounter.Participants.Any(p => p.AwakeningAssist is not null && !CombatAwakeningRules.Eligible(Sheet(p.Profile.CharacterId), p)))
+            Encounter = Encounter with
+            {
+                Participants = Encounter.Participants.Select(p =>
+                p.AwakeningAssist is not null && !CombatAwakeningRules.Eligible(Sheet(p.Profile.CharacterId), p) ? p with { AwakeningAssist = null } : p).ToArray()
+            };
         if (Encounter.Turn is { } turn) Encounter = Encounter with { Turn = turn with { MovementRemaining = CombatMovement.Remaining(State, Encounter) } };
         return State with { Encounters = (State.Encounters ?? []).Select(e => e.Id == Encounter.Id ? Encounter : e).ToArray() };
     }
@@ -250,6 +257,7 @@ public sealed class CombatSession
                 Event("stance", actor, message: "Postura assumida com duração aprovada no perfil."); break;
             case CombatAction.Dash: Spend(CombatCost.Main); Encounter = Encounter with { Turn = Encounter.Turn! with { MovementGrants = checked(Encounter.Turn.MovementGrants + 1) } }; Event("dash", actor); break;
             case CombatAction.Disengage: Spend(CombatCost.Main); Encounter = Encounter with { Turn = Encounter.Turn! with { Disengaging = true } }; Event("disengage", actor); break;
+            case CombatAction.AssistAwakening: CombatAwakeningRules.Assist(this, c); break;
             case CombatAction.Help:
                 if (c.TargetId is null || !Encounter.Participants.Any(p => p.Profile.CharacterId == c.TargetId) || c.TargetId == actor) throw new InvalidOperationException("invalid_combat_target");
                 Spend(CombatCost.Main); SetParticipant(c.TargetId.Value, p => p with { HelpedBy = actor }); Event("help", actor, c.TargetId); break;

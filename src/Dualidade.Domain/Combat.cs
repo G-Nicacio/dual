@@ -1,6 +1,6 @@
 namespace Dualidade.Domain;
 
-public enum CombatAction { Create, Start, Attack, React, EndTurn, Move, Stance, Dash, Disengage, Help, Maneuver, Heal, AddCondition, RemoveCondition, ExtraTurn, Delay, End, CancelPending, ResolveRecovery, Interact, StandUp, AllocatePassive, ContinueRound, ActivateAscension, DeactivateAscension, GrantResurgence, DamageResurgenceIntegrity }
+public enum CombatAction { Create, Start, Attack, React, EndTurn, Move, Stance, Dash, Disengage, Help, Maneuver, Heal, AddCondition, RemoveCondition, ExtraTurn, Delay, End, CancelPending, ResolveRecovery, Interact, StandUp, AllocatePassive, ContinueRound, ActivateAscension, DeactivateAscension, GrantResurgence, DamageResurgenceIntegrity, AssistAwakening }
 public enum ArmorKind { None, Light, Medium, Heavy }
 public enum DefenseChoice { None, Dodge, Block, Parry, HalfBlock, Strength, Speed, Precision, Opportunity }
 public enum ManeuverKind { Grapple, Trip, Push, Pull, Disarm, Feint, Immobilize, Escape, Throw }
@@ -45,7 +45,9 @@ public sealed record TurnState(Guid CharacterId, bool MainAvailable = true, bool
     decimal MovementSpent = 0, int MovementGrants = 0);
 public sealed record Participant(CombatProfile Profile, decimal Initiative = 0, int ReactionsUsed = 0,
     ConditionInstance[]? Conditions = null, AnatomyRegion[]? Anatomy = null, int DeathSuccesses = 0,
-    int CrimsonRounds = 0, Guid? HelpedBy = null, Guid? FeintedBy = null);
+    int CrimsonRounds = 0, Guid? HelpedBy = null, Guid? FeintedBy = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? AwakeningAssist = null);
 public sealed record ActionPlan(string Id, Guid ActorId, Guid? TargetId = null, string? AttackId = null,
     ManeuverKind? Maneuver = null, Position3? Destination = null, string? RegionId = null, bool Counter = false, Position3? OpportunityPosition = null, AttributeKind? ManeuverAttribute = null, string? PaymentApproval = null);
 public sealed record PendingResolution(ActionPlan Plan, Guid ReactorId, string Kind, Guid[]? ResolvedReactors = null, string[]? EligibleAttackIds = null);

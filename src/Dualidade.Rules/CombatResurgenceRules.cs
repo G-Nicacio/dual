@@ -62,11 +62,13 @@ public static class CombatResurgenceRules
         if (sheet.Resurgence is not { AwaitingAwakening: true } || !CombatValidation.Living(sheet)
             || sheet.Resources!.Health!.Frozen || !CombatMath.Available(sheet, AttributeKind.Will)) return;
         var natural = session.Dice.Draw(20);
-        var result = RacialResurgenceRules.AttemptAwakening(sheet, natural, Definitions(session.State));
+        var assistance = session.Participant(actor).AwakeningAssist;
+        var total = natural + CombatMath.Mod(sheet, AttributeKind.Will) + (assistance ?? 0);
+        var result = RacialResurgenceRules.AttemptAwakening(sheet, natural, Definitions(session.State), assistance);
         if (!result.IsSuccess) throw new InvalidOperationException(result.Error);
         session.SetSheet(actor, result.Value!);
         if (!result.Value!.Resurgence!.AwaitingAwakening)
             session.SetParticipant(actor, p => p with { Conditions = (p.Conditions ?? []).Where(c => c.Id != AwakeningConditionId).ToArray() });
-        session.Event("resurgence_awakening", actor, message: "Despertar CD 30.", details: new(0, session.CommandId, session.Time, "resurgence_awakening", Natural: natural));
+        session.Event("resurgence_awakening", actor, message: "Despertar CD 30.", details: new(0, session.CommandId, session.Time, "resurgence_awakening", Natural: natural, AttackTotal: total, Hit: !result.Value!.Resurgence!.AwaitingAwakening));
     }
 }

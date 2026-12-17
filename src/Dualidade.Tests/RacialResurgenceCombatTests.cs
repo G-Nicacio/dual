@@ -112,4 +112,21 @@ public sealed class RacialResurgenceCombatTests
         Assert.True(CombatValidation.Restricted(CombatValidation.Participant(encounter, A), ActionRestriction.Body));
         Assert.Equal("resurgence_already_used_in_campaign", CombatEngine.Apply(state, Guid.NewGuid(), Grant() with { EncounterId = encounter.Id }).Error);
     }
+    [Fact]
+    public void CombatAssistedResurgenceAwakeningUsesDifficulty30WithoutSecondRestoration()
+    {
+        var state = Do(ActiveFixture(Dead()), Damage(100));
+        var sheet = Character(state, A);
+        state = WithSheet(state, sheet with { CurrentHp = 20, CurrentEnergy = 13 });
+        state = Do(state, new(CombatAction.EndTurn, ActorId: A, PhysicalRolls: [new(20, 20)]));
+        Assert.True(Character(state, A).Resurgence!.AwaitingAwakening);
+        state = Do(state, new(CombatAction.AssistAwakening, ActorId: B, TargetId: A, PhysicalRolls: [new(20, 10)]));
+        state = Do(state, new(CombatAction.EndTurn, ActorId: B, PhysicalRolls: []));
+        state = Do(state, new(CombatAction.EndTurn, ActorId: A, PhysicalRolls: [new(20, 20)]));
+        Assert.False(Character(state, A).Resurgence!.AwaitingAwakening);
+        Assert.Equal(30m, Encounter(state).Events!.Last(e => e.Kind == "resurgence_awakening").AttackTotal);
+        Assert.Null(CombatValidation.Participant(Encounter(state), A).AwakeningAssist);
+        Assert.Equal(20m, Character(state, A).CurrentHp);
+        Assert.Equal(13m, Character(state, A).CurrentEnergy);
+    }
 }

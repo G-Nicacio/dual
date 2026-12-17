@@ -75,14 +75,14 @@ public static class RacialResurgenceRules
     }
 
     // Resultado de dado produzido pelo motor no fim do turno; não gera RNG aqui.
-    public static Result<SheetState> AttemptAwakening(SheetState sheet, int natural, MasteryDefinition[]? definitions = null)
+    public static Result<SheetState> AttemptAwakening(SheetState sheet, int natural, MasteryDefinition[]? definitions = null, int? assistance = null)
     {
         var valid = SheetRules.Validate(sheet, definitions);
         if (!valid.IsSuccess) return Result<SheetState>.Fail(valid.Error!);
         if (sheet.Resurgence is not { AwaitingAwakening: true } use || sheet.Resources?.Health?.Life != LifeState.Alive
-            || natural is < 1 or > 20 || !CombatMath.Available(sheet, AttributeKind.Will))
+            || natural is < 1 or > 20 || assistance is < 1 or > 20 || !CombatMath.Available(sheet, AttributeKind.Will))
             return Result<SheetState>.Fail("resurgence_awakening_unavailable");
-        return ValidCandidate(natural + CombatMath.Mod(sheet, AttributeKind.Will) >= AwakeningDifficulty
+        return ValidCandidate(natural + CombatMath.Mod(sheet, AttributeKind.Will) + (assistance ?? 0) >= AwakeningDifficulty
             ? sheet with { Resurgence = use with { AwaitingAwakening = false } } : sheet, definitions);
     }
 

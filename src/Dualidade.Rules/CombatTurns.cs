@@ -93,6 +93,7 @@ public static class CombatTurns
         }
         if (wasResurgenceAwakening) CombatResurgenceRules.AwakenAtEndOfTurn(s, actor);
         else if (wasLiving) CombatAwakeningRules.AwakenAtEndOfTurn(s, actor);
+        s.SetParticipant(actor, p => p with { AwakeningAssist = null });
         s.Event("turn_ended", actor);
         Next(s);
     }

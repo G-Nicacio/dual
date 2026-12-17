@@ -1,5 +1,9 @@
 # Progresso
 
+## L02.37 — Despertar assistido (preparado)
+
+Diretor aprovou auxílio com d20 puro, sem modificadores do ajudante. Comando separado da Ajuda ofensiva, ação principal, alcance, dado confirmado e armazenado uma única vez, CD 15/30 no próximo fim de turno do inconsciente. Interface e prévia integradas, estado pendente reservado e sem sonda de consciência. Sete casos .NET preparados; integração pendente. Aplicar somente depois da aprovação L02.34–36. Sem GO L03.
+
 ## L02.34–36 — Despertar, revelação de segredos e painel reservado (preparado)
 
 Checkpoint anterior informado pelo diretor: 452 .NET/PostgreSQL + 10 Node + 48 Chromium = 510 aprovados; build e lint sem erros. Neste patch único, CD 15 convencional no fim do próprio turno, distinção da sobrevivência/CD 30, lista positiva de 14 campos reveláveis com prévia e confirmação GM, e interface reservada de Ressurgimento sem habilitar concessão. Regras e limitações em [L02](l02-elegibilidade.md); testes preparados: oito .NET e um Chromium, integração pendente no Windows. L02.33 deve ser registrado antes de aplicar. Adaptador de elegibilidade para futuros executores, auditoria de fechamento e aceite final permanecem pendentes; sem GO L03, push ou deploy.

@@ -68,6 +68,8 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         if (c.TargetId is { } target && !state.Characters.Any(ch => ch.Id == target && AccessPolicy.CanView(state, actor, ch))) return "not_found";
         var encounter = CombatEngine.Find(state, c.EncounterId); var profile = encounter?.Participants.FirstOrDefault(p => p.Profile.CharacterId == id)?.Profile;
         if (profile is null) return "not_found";
+        if (c.Action == CombatAction.AssistAwakening && c.TargetId is { } recipient && state.Arena?.Instance?.EncounterId == encounter?.Id
+            && state.Arena?.Instance is not null && !ArenaProjection.CanLocate(state, actor, recipient)) return "not_found";
         if (c.AttackId is { } attackId)
         {
             var attack = profile.Attacks.FirstOrDefault(a => a.Id == attackId && a.KnownToController);
@@ -93,7 +95,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 var attack = profile.Profile.Attacks.Single(a => a.Id == c.AttackId); cost = attack.Cost;
                 energy = sheet.CurrentEnergy!.Value - CombatValidation.Payment(sheet, attack.EnergyPolicyIds, profile.CrimsonRounds > 0).Value!.CurrentEnergy!.Value;
             }
-            else if (c.Action is CombatAction.Stance or CombatAction.Dash or CombatAction.Disengage or CombatAction.Help or CombatAction.Maneuver) cost = CombatCost.Main;
+            else if (c.Action is CombatAction.Stance or CombatAction.Dash or CombatAction.Disengage or CombatAction.Help or CombatAction.Maneuver or CombatAction.AssistAwakening) cost = CombatCost.Main;
             else if (c.Action == CombatAction.Move && c.Destination is not null) movement = CombatMovement.Cost(encounter!, c.ActorId!.Value, c.Destination);
             else if (c.Action is CombatAction.ActivateAscension or CombatAction.DeactivateAscension)
             {
