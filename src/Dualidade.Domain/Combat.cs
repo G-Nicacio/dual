@@ -1,0 +1,82 @@
+namespace Dualidade.Domain;
+
+public enum CombatAction { Create, Start, Attack, React, EndTurn, Move, Stance, Dash, Disengage, Help, Maneuver, Heal, AddCondition, RemoveCondition, ExtraTurn, Delay, End, CancelPending, ResolveRecovery, Interact, StandUp, AllocatePassive, ContinueRound, ActivateAscension, DeactivateAscension, GrantResurgence, DamageResurgenceIntegrity, AssistAwakening }
+public enum ArmorKind { None, Light, Medium, Heavy }
+public enum DefenseChoice { None, Dodge, Block, Parry, HalfBlock, Strength, Speed, Precision, Opportunity }
+public enum ManeuverKind { Grapple, Trip, Push, Pull, Disarm, Feint, Immobilize, Escape, Throw }
+public enum DamageType { Physical, Solar, Cursed, Radiant, Primordial, Other }
+public enum CombatCost { Main, Bonus, Free }
+public enum TickUnit { TargetTurn, GlobalRound }
+[Flags] public enum ActionRestriction { None = 0, Main = 1, Bonus = 2, Movement = 4, Reaction = 8, Body = 16, Speech = 32 }
+public sealed record Position3(decimal X, decimal Y = 0, decimal Z = 0);
+public sealed record DamageTrait(DamageType Type, bool Immune = false, bool Resistant = false, bool Vulnerable = false);
+public sealed record DamageComponent(DamageType Type, decimal Amount, bool Blockable = true, bool Direct = true, HealingRestriction Restrictions = HealingRestriction.None);
+public sealed record MitigationPolicy(string Id, string Source, decimal Reduction = 0, DamageType? Type = null, bool DirectOnly = true,
+    decimal? NullBelowAmount = null, decimal? NullBelowHpFraction = null);
+public sealed record DamageResolution(decimal Gross, decimal Typed, decimal Blocked, decimal Mitigated, decimal Prevented, decimal Final,
+    DamageComponent[] Components);
+public sealed record DefenseValues(decimal Passive, decimal Dodge, decimal Block, decimal Parry);
+public sealed record AnatomyRegion(string Id, string Name, bool Functional = true, int Severity = 0);
+public sealed record ConditionInstance(string Id, string DefinitionId, string Source, Guid? SourceCharacter = null, int Grade = 1,
+    int Remaining = 1, TickUnit Unit = TickUnit.TargetTurn, bool Independent = false, bool TickOnExtraTurn = false,
+    ActionRestriction Restrictions = ActionRestriction.None, decimal MovementMultiplier = 1, decimal PhysicalPenalty = 0,
+    decimal PeriodicHpFraction = 0, DamageType PeriodicType = DamageType.Physical, bool KnownToController = false);
+public sealed record CombatAttack(string Id, string Name, string Source, string Version, AttributeKind Attribute, DiceTerm[] Dice,
+    DamageComponent[]? FixedDamage = null, string? WeaponId = null, string? MasteryId = null, decimal ReachMetres = 2,
+    bool Melee = true, bool ParryCompatible = true, bool Blockable = true, bool EchoEligible = false, bool Area = false,
+    string[]? EnergyPolicyIds = null, CombatCost Cost = CombatCost.Main, decimal AccuracyBonus = 0, string[]? RequiredRegions = null,
+    bool AnatomyCompatible = false, bool PenetratesProtection = false, ConditionInstance[]? OnHitConditions = null,
+    bool KnownToController = false, DamageType Type = DamageType.Physical, int MasteryRank = 0,
+    bool RequiresAmmunition = false, string? AmmunitionItemId = null, bool RequiresBody = true, bool RequiresSpeech = false);
+public sealed record CombatHeal(string Id, string Name, string Source, decimal Amount, CombatCost Cost = CombatCost.Main,
+    string[]? EnergyPolicyIds = null, HealingMethod Method = HealingMethod.Cure, decimal RangeMetres = 2, bool KnownToController = false, bool RequiresBody = true);
+public sealed record ManeuverApproval(ManeuverKind Kind, Guid TargetId, string Source);
+public sealed record CombatProfile(Guid CharacterId, Position3 Position, string Source, CombatAttack[] Attacks, CombatHeal[]? Heals = null,
+    ArmorKind Armor = ArmorKind.None, string? ArmorId = null, string? ShieldId = null, string? CounterAttackId = null,
+    decimal DefenseBonus = 0, decimal BlockBonus = 0, decimal ParryBonus = 0, int ReactionCapacity = 1,
+    bool ShieldMasterHalfBlock = false, bool ShieldExpert = false, bool AnatomyProtection = false,
+    DamageTrait[]? Traits = null, MitigationPolicy[]? Mitigations = null, AnatomyRegion[]? Anatomy = null,
+    string InitiativeSkill = "reflexes", string? PendingAllocationApproval = null, bool MortalPlane = true,
+    decimal CriticalExtraResistance = 0, bool OpportunityOnEntry = false, bool ManualGeometryApproved = false,
+    int? StanceNormalTurns = null, bool StanceTickOnExtraTurn = false, decimal? ThrowRangeMetres = null, string? Team = null,
+    ManeuverApproval[]? ManeuverApprovals = null, decimal? ApprovedLoadMultiplier = null);
+public sealed record TurnState(Guid CharacterId, bool MainAvailable = true, bool BonusAvailable = true, decimal MovementRemaining = 0,
+    bool Stance = false, bool Disengaging = false, bool Acted = false, bool Extra = false, bool FreeInteractionAvailable = true,
+    decimal MovementSpent = 0, int MovementGrants = 0);
+public sealed record Participant(CombatProfile Profile, decimal Initiative = 0, int ReactionsUsed = 0,
+    ConditionInstance[]? Conditions = null, AnatomyRegion[]? Anatomy = null, int DeathSuccesses = 0,
+    int CrimsonRounds = 0, Guid? HelpedBy = null, Guid? FeintedBy = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? AwakeningAssist = null);
+public sealed record ActionPlan(string Id, Guid ActorId, Guid? TargetId = null, string? AttackId = null,
+    ManeuverKind? Maneuver = null, Position3? Destination = null, string? RegionId = null, bool Counter = false, Position3? OpportunityPosition = null, AttributeKind? ManeuverAttribute = null, string? PaymentApproval = null);
+public sealed record PendingResolution(ActionPlan Plan, Guid ReactorId, string Kind, Guid[]? ResolvedReactors = null, string[]? EligibleAttackIds = null);
+public sealed record ReactionWindow(string Id, Guid ReactorId, Guid? ActorId, Guid? TargetId, string Kind, DefenseChoice[] Choices, string[]? EligibleAttackIds = null);
+public sealed record PendingRecovery(string Id, Guid CharacterId, decimal Amount, string Source);
+public sealed record EncounterRevision(Guid ActorId, long Revision);
+public sealed record CombatEvent(long Sequence, Guid CommandId, decimal At, string Kind, Guid? ActorId = null, Guid? TargetId = null,
+    string Message = "", DiceRoll[]? Rolls = null, int? Natural = null, decimal? AttackTotal = null, bool Hit = false,
+    bool Critical = false, bool Echo = false, int? EchoDie = null, DamageResolution? Damage = null,
+    decimal Effective = 0, decimal Overkill = 0, string? RegionId = null, bool AnatomyProtected = false, bool PhysicalDice = false);
+public sealed record Encounter(string Id, string Name, string RuleVersion, string Seed, long RandomCursor, Participant[] Participants,
+    Guid[] Order, int NextIndex = 0, int Round = 1, TurnState? Turn = null, PendingResolution? Pending = null,
+    Guid[]? ExtraTurns = null, bool RoundDue = false, bool Started = false, bool Ended = false,
+    CombatEvent[]? Events = null, PendingRecovery[]? Recoveries = null, string? ScopeId = null, EncounterRevision[]? Revisions = null, decimal? RoundTargetTime = null);
+public sealed record CombatChange(CombatAction Action, string? Reason = null, string? EncounterId = null, string? Name = null,
+    CombatProfile[]? Profiles = null, Guid? ActorId = null, Guid? TargetId = null, string? AttackId = null,
+    DefenseChoice Defense = DefenseChoice.None, Position3? Destination = null, ManeuverKind? Maneuver = null,
+    string? RegionId = null, string? HealId = null, string[]? ParcelIds = null, ConditionInstance? Condition = null,
+    string? ConditionId = null, DiceRoll[]? PhysicalRolls = null, bool AuthorizeFirstEcho = false,
+    long LevelExperience = 0, long MasteryExperience = 0, string[]? RelevantMasteries = null, string? RecoveryId = null,
+    string? ItemId = null, string? ItemPosition = null, string? ItemSlot = null, bool Consume = false, PassiveAllocation[]? Passive = null, AttributeKind? ManeuverAttribute = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    bool? ResurgenceHistoryConfirmed = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    decimal? ResurgenceIntegrity = null);
+public sealed record CombatParticipantView(Guid CharacterId, Position3? Position, decimal? Initiative, int? ReactionsRemaining,
+    ConditionInstance[]? Conditions, AnatomyRegion[]? Anatomy);
+public sealed record CombatEventView(long Sequence, string Kind, Guid? ActorId, Guid? TargetId, string Message,
+    int? Natural = null, decimal? AttackTotal = null, bool? Hit = null, bool? Critical = null, bool? Echo = null, decimal? Effective = null, bool Corrected = false);
+public sealed record CombatView(string Id, string Name, int Round, bool Started, bool Ended, Guid? ActiveCharacterId,
+    long Revision, CombatParticipantView[] Participants, TurnState? Turn, ReactionWindow? Reaction,
+    CombatEventView[] Events, CombatProfile[] Profiles, PendingRecovery[] Recoveries, Encounter? Private);

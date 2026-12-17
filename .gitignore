@@ -1,0 +1,13 @@
+.tools/
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+**/TestResults/
+.env
+*.user
+**/test-results/
+**/playwright-report/
+**/.keys/
+/Dualidade_Codex/
+/Dualidade_Reconciliacao_2026-12-16/

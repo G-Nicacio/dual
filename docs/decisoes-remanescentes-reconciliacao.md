@@ -1,0 +1,23 @@
+# Pauta residual após R16 — 16/12/2026
+
+Substitui a pauta de15/12 preservada no Git30683c8. Fontes: pacote01 D01–D13,02§§2–7 e prompt04. Perguntas resolvidas não voltam para aprovação. A/E/P/? significam autoral/experimental/proposta/lacuna; B bloqueia somente o caso afetado. Nenhum lote08, inclusiveL00/L01, autorizado.
+
+| Fonte / perguntas | Pergunta genuinamente residual e cenário | Alternativas/impacto, sem escolher regra | Bloqueio e momento |
+|---|---|---|---|
+| D03; P09/Q08-06 | Ascender no meio da rodada consome a primeira fração inteira ou só restante? | Débito inteiro/proporcional muda duração. Global/extra/inconsciência já fechados. | B primeira fronteira L02, antes de habilitar. |
+| D02; P10/Q08-02/03 | Ao trocar Máscara/perder fala numa etapa parcial, quais ações já foram consumidas? Como reservar gatilho sem janela definida? | Interrupção sempre perde progresso sem retomada; compromisso parcial/arbitragem por ficha muda ação/custo. Português/cronômetro real/erro sem reverso já fechados. | B fronteiras L03/L02. |
+| D04; Q08-07/08 | Custo vital exatamente igual aoHP é queda normal? Excedente99/100/101 em importante gera quantas falhas? Composição DM03+04? | Igualdade/floor dos blocos100/ceil final574 são P. Aptidão, disparo letal acimaHP, referência ampliada e proibição sobTrwanie já A. | B igualdade/exceção/composição L04; não criar executor. |
+| D05; P06/Q08-09 | Qual tabela experimental pura deliberada:10/11/12/13/14/15 ou revisão C43050–43061 de10/12/14/16/18/20? Qual Eref concreto e custo anatômico/misto/descontos? | Republicar antiga não revoga explicitamente posterior; muda custo/cura. Menor custo automático/divino3×HP/anatomia já A. | E/? e B números/composição L07; ambas preservadas. |
+| D06; P08/P09/Q08-10/11 | Exposição parcial/vários sóis, regen/upkeep/fim de forma simultâneos: qual ordem? Como repartir22,5 em3ticks? | Ambiente agregado/fontes/frações mudam resultado.3*round(total/3) é P. Base pré-clamp, caído semDOT e exceção solar já A. | B ambiental/fracionário L07. |
+| D07; P07/Q08-12/15 | Após sair deTrwanie com piso600 sobre maldição que daria400, quando esse piso termina? Ordem com lesões/CON/expiração simultâneas? | Persistir/expirar por condição mudaHP futuro, sem escolha. Final400/600 e agregado750 já A. | B ciclo do piso/colisões L06, sem reabrir caso central. |
+| D08; Q08-14/15/16 | Impacto e upkeep/expiração simultâneos: precedência? Coeficientes por capacidade/DV12 e stacking excepcional? | Prioridade/coeficientes mudam proteção/custo;40→50 éE. Pagador/ciclo/controle discreto/limiar inalterado já A. | B fronteiras/combos L05/L09. |
+| D09; P11/Q08-18 | Há prova de uso comum revelado no novo vínculo concreto? | Evidência ou consentimento explícito, sem inventar passado. Retirada ativa/maestria própria já A, não perguntas universais. | B dado legado concreto, GM; L08 novo fluxo só apósGO. |
+| D10; P13/Q08-19 | Abertura impedida por lesão consome ação/Energy/contador/inicia qualCD? | Consumir na tentativa/êxito muda risco/custo. Momento da rolagem/bloqueio/tratamento removeCD já A. | B tentativa frustrada L08. |
+| D11; P14 | Composição/unidade final de aprendizagem, overflow, INT base/efetiva e talentos? | Normalização/manual têm unidades diferentes; componentes A não fecham fórmula;10pp éP. | B automatização futura; manual auditado continua. Sem XP geral/grupo/represado a decidir. |
+| D12; P12/P15/P16/P23/P25; Q08-20/21/22 | Concessões/instantes/visibilidade deAvatar/aspecto por ficha? Volumes/escopos/conflitos de capacidade particular? | Registro/arbitragem explícitos, sem inferir aparência/NA/plano. EcoZbrojownia já A; exame sólore. | B conteúdo L02/L09/L10. |
+| D13; P03/P17/Q08-17 | Janela causal de suporte/desempate/frações na atribuição? Fontes dos pesos/preços/munições ausentes? | Política por efeito/dado autoral muda relatório, não inventar crédito. Atribuições fundamentais já A. | B importação/Analytics futuros, sem agregador agora. |
+| P05 | Tabela automática de descanso para vigília/interrupções? | Aprovação individualGM já funciona; automatizar exige política. | Não bloqueia descanso existente. |
+
+D01: **seleção de playtest adiada**, sem pergunta a cobrar agora.195 talentos/107descrições/20respostas recuperados; completude executável e oito gates continuam. Tipos/DTO/serialização/transação são engenharia, não perguntas de lore.
+
+Legados sem classe/controle/sobrecarga/prova exigem decisão explícita por registro com motivo. Não inferir Marcial, arredondar percentuais, distribuir contador global ou copiar consentimento. Auditoria Dot/Leozão pendente; reunião autoral não é GO da08.

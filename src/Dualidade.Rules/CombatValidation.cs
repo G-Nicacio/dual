@@ -1,0 +1,139 @@
+using Dualidade.Domain;
+
+namespace Dualidade.Rules;
+
+public static class CombatValidation
+{
+    public static string PaymentFingerprint(SheetState sheet, CombatAttack attack, bool crimson)
+    {
+        var paid = Payment(sheet, attack.EnergyPolicyIds, crimson); if (!paid.IsSuccess) return "unavailable";
+        var derived = EnergyRules.Derive(sheet).Value!;
+        var ambient = (attack.EnergyPolicyIds ?? []).Select(id => sheet.Resources!.Policies!.Single(p => p.Id == id)).Where(p => p.Origin == EnergyOrigin.Ambient)
+            .Sum(p => EnergyRules.Cost(p, derived, EnergyRules.OverloadFor(sheet.Resources!, p)));
+        return System.Text.Json.JsonSerializer.Serialize(new { attack.Cost, Own = sheet.CurrentEnergy - paid.Value!.CurrentEnergy, Ambient = ambient });
+    }
+    public static SheetState Sheet(CampaignState state, Guid character) => state.Characters.Single(c => c.Id == character).Sheet!;
+    public static Participant Participant(Encounter encounter, Guid character) => encounter.Participants.Single(p => p.Profile.CharacterId == character);
+    public static bool Living(SheetState sheet) => sheet.Resources?.Health?.Life == LifeState.Alive && sheet.CurrentHp > 0;
+    public static bool Restricted(Participant p, ActionRestriction mask) => (p.Conditions ?? []).Any(c => (c.Restrictions & mask) != 0);
+    public static bool ShieldAvailable(CampaignState state, CombatProfile profile) => profile.ShieldId is { } id
+        && Equipment(state, profile.CharacterId, id, ItemKind.Shield).IsSuccess;
+    public static Result<bool> Equipment(CampaignState state, Guid character, string? id, ItemKind kind)
+    {
+        if (id is null) return Result<bool>.Success(true);
+        var item = (state.Assets?.Items ?? []).FirstOrDefault(i => i.Id == id && i.OwnerCharacterId == character);
+        if (item is null || item.Quantity != 1 || InventoryRules.EffectiveIntegrity(item) is not > 0 || item.Position is "chão" or "ground" or "mochila") return Result<bool>.Fail("combat_equipment_unavailable");
+        var model = (state.Assets?.Catalog?.Items ?? []).FirstOrDefault(m => m.Id == item.ModelId && m.Version == item.ModelVersion && m.Verified);
+        return model?.Kind == kind ? Result<bool>.Success(true) : Result<bool>.Fail("combat_equipment_unavailable");
+    }
+    public static Result<CombatProfile[]> Profiles(CampaignState state, CombatProfile[]? profiles)
+    {
+        if (profiles is not { Length: >= 2 and <= 100 } || profiles.Any(p => p is null) || profiles.Select(p => p.CharacterId).Distinct().Count() != profiles.Length) return Result<CombatProfile[]>.Fail("invalid_combat_profiles");
+        var pinned = new List<CombatProfile>();
+        foreach (var p in profiles)
+        {
+            var sheet = state.Characters.FirstOrDefault(c => c.Id == p.CharacterId)?.Sheet;
+            if (sheet?.Resources?.Health is null || sheet.Resources.Health.Life is LifeState.Unrecorded or LifeState.Dead || sheet.Resources.Health.Frozen
+                || !AssetCatalogRules.Text(p.Source) || p.Position is null || !p.ManualGeometryApproved || !Enum.IsDefined(p.Armor) || p.ReactionCapacity < 0
+                || p.CriticalExtraResistance is < 0 or > 1 || p.ApprovedLoadMultiplier is < 0 or > 1 || p.StanceNormalTurns is <= 0 or int.MaxValue
+                || p.ThrowRangeMetres is <= 0 || (p.ManeuverApprovals ?? []).Any(a => a is null || !Enum.IsDefined(a.Kind) || !profiles.Any(target => target.CharacterId == a.TargetId) || !AssetCatalogRules.Text(a.Source))
+                || p.Attacks is not { Length: > 0 and <= 100 } || p.Attacks.Any(a => a is null)
+                || p.Attacks.Select(a => a.Id).Distinct().Count() != p.Attacks.Length || p.InitiativeSkill is not ("reflexes" or "instinct")) return Result<CombatProfile[]>.Fail("invalid_combat_profiles");
+            foreach (var equipment in new[] { Equipment(state, p.CharacterId, p.ArmorId, ItemKind.Armor), Equipment(state, p.CharacterId, p.ShieldId, ItemKind.Shield) })
+                if (!equipment.IsSuccess) return Result<CombatProfile[]>.Fail(equipment.Error!);
+            if ((p.Anatomy ?? []).Any(r => r is null || !AssetCatalogRules.Text(r.Id, 100) || r.Severity is < 0 or > 3) || (p.Anatomy ?? []).Select(r => r.Id).Distinct().Count() != (p.Anatomy ?? []).Length
+                || (p.Traits ?? []).Any(t => t is null || !Enum.IsDefined(t.Type)) || (p.Mitigations ?? []).Any(m => m is null || !AssetCatalogRules.Text(m.Id, 100) || !AssetCatalogRules.Text(m.Source)
+                    || m.Reduction is < 0 or > 1 || m.NullBelowAmount < 0 || m.NullBelowHpFraction is < 0 or > 1)) return Result<CombatProfile[]>.Fail("invalid_combat_profiles");
+            var attacks = new List<CombatAttack>();
+            foreach (var attack in p.Attacks)
+            {
+                if (!AssetCatalogRules.Text(attack.Id, 100) || !AssetCatalogRules.Text(attack.Name, 100) || !AssetCatalogRules.Text(attack.Source) || !AssetCatalogRules.Text(attack.Version, 100)
+                    || !Enum.IsDefined(attack.Attribute) || !Enum.IsDefined(attack.Cost) || !Enum.IsDefined(attack.Type) || attack.ReachMetres < 0 || attack.Dice is null
+                    || attack.Dice.Length > 32 || attack.Dice.Any(d => d is null || d.Count is <= 0 or > 1000 || d.Sides <= 0)
+                    || (attack.FixedDamage ?? []).Any(d => d is null || d.Amount < 0 || !Enum.IsDefined(d.Type)) || (attack.FixedDamage?.Length ?? 0) > 32
+                    || attack.WeaponId is null && attack.Dice.Length == 0 && (attack.FixedDamage?.Length ?? 0) == 0
+                    || (attack.OnHitConditions ?? []).Any(c => !Condition(c))) return Result<CombatProfile[]>.Fail("invalid_combat_attack");
+                if (attack.WeaponId is { } weapon)
+                {
+                    var usable = Equipment(state, p.CharacterId, weapon, ItemKind.Weapon); if (!usable.IsSuccess) return Result<CombatProfile[]>.Fail(usable.Error!);
+                    var item = state.Assets!.Items!.Single(i => i.Id == weapon); var model = state.Assets.Catalog!.Items!.Single(m => m.Id == item.ModelId && m.Version == item.ModelVersion);
+                    if (model.Weapon is not { } data || !data.AllowedAttributes.Contains(attack.Attribute) || data.Dice.Length != 1) return Result<CombatProfile[]>.Fail("weapon_profile_requires_arbitration");
+                    var rank = CombatMath.Mastery(sheet, data.Family);
+                    attacks.Add(attack with
+                    {
+                        Dice = data.Dice.Select(d => d with { Count = checked(d.Count + Math.Min(rank, 3)) }).ToArray(),
+                        FixedDamage = [],
+                        MasteryId = data.Family,
+                        ReachMetres = data.ReachMetres,
+                        AccuracyBonus = model.Rarity,
+                        MasteryRank = rank,
+                        RequiresAmmunition = data.Family is "bows" or "crossbows" or "firearms" || attack.RequiresAmmunition,
+                        RequiredRegions = attack.RequiredRegions ?? [],
+                        Source = model.Source,
+                        Version = model.Version
+                    });
+                }
+                else attacks.Add(attack with { MasteryRank = CombatMath.Mastery(sheet, attack.MasteryId) });
+            }
+            if (p.CounterAttackId is not null && !attacks.Any(a => a.Id == p.CounterAttackId)) return Result<CombatProfile[]>.Fail("invalid_combat_attack");
+            if ((p.Heals ?? []).Any(h => h is null || !AssetCatalogRules.Text(h.Id, 100) || !AssetCatalogRules.Text(h.Name, 100) || !AssetCatalogRules.Text(h.Source)
+                || h.Amount <= 0 || h.RangeMetres < 0 || !Enum.IsDefined(h.Cost) || !Enum.IsDefined(h.Method)) || (p.Heals ?? []).Select(h => h.Id).Distinct().Count() != (p.Heals ?? []).Length) return Result<CombatProfile[]>.Fail("invalid_combat_heal");
+            pinned.Add(p with { Attacks = attacks.ToArray() });
+        }
+        return Result<CombatProfile[]>.Success(pinned.ToArray());
+    }
+    public static bool Condition(ConditionInstance c) => c is not null && AssetCatalogRules.Text(c.Id, 100) && c.Id != CombatResurgenceRules.AwakeningConditionId && AssetCatalogRules.Text(c.DefinitionId, 100)
+        && AssetCatalogRules.Text(c.Source) && c.Grade is >= 1 and <= 3 && c.Remaining > 0 && Enum.IsDefined(c.Unit) && ((int)c.Restrictions & ~63) == 0
+        && c.MovementMultiplier is >= 0 and <= 1 && c.PeriodicHpFraction is >= 0 and <= 1 && Enum.IsDefined(c.PeriodicType);
+    public static Result<SheetState> Payment(SheetState sheet, string[]? ids, bool crimson = false)
+    {
+        if ((ids?.Length ?? 0) == 0) return Result<SheetState>.Success(sheet);
+        var policies = ids!.Select(id => (sheet.Resources?.Policies ?? []).FirstOrDefault(p => p.Id == id)).ToArray();
+        if (ids!.Distinct().Count() != ids!.Length || policies.Any(p => p is null || p.Maintenance || p.Category is EnergyCategory.Strahl)) return Result<SheetState>.Fail("combat_energy_policy_unavailable");
+        if (policies.Any(p => p!.ReferenceCost > 0 && (p.ControlOverride is { } legacy ? EnergyRules.LegacyControl(legacy) is null or 0 : EnergyRules.ControlLevel(sheet) is null or 0)))
+            return Result<SheetState>.Fail("control_resolution_required");
+        var paid = EnergyRules.Pay(sheet, policies.Select(p => crimson && p!.Origin == EnergyOrigin.Own ? p! with { ControlOverride = Math.Max(p!.ControlOverride ?? EnergyRules.Derive(sheet).Value!.Control, .95m) } : p!).ToArray(), true, 0);
+        return paid.IsSuccess ? Result<SheetState>.Success(paid.Value!.Sheet) : Result<SheetState>.Fail(paid.Error!);
+    }
+    public static Result<bool> Cost(TurnState turn, Participant participant, CombatCost cost, bool requiresBody = true)
+    {
+        if (requiresBody && Restricted(participant, ActionRestriction.Body) || cost == CombatCost.Main && (!turn.MainAvailable || Restricted(participant, ActionRestriction.Main))
+            || cost == CombatCost.Bonus && (!turn.BonusAvailable || Restricted(participant, ActionRestriction.Bonus))) return Result<bool>.Fail("combat_action_unavailable");
+        return Result<bool>.Success(true);
+    }
+    public static Result<bool> Attack(CampaignState state, Encounter encounter, ActionPlan plan, bool reaction = false, bool ignoreRange = false)
+    {
+        var actor = encounter.Participants.FirstOrDefault(p => p.Profile.CharacterId == plan.ActorId); var target = encounter.Participants.FirstOrDefault(p => p.Profile.CharacterId == plan.TargetId);
+        if (actor is null || target is null || plan.ActorId == plan.TargetId) return Result<bool>.Fail("invalid_combat_target");
+        var attack = actor.Profile.Attacks.FirstOrDefault(a => a.Id == plan.AttackId); if (attack is null) return Result<bool>.Fail("combat_attack_unavailable");
+        var sheet = Sheet(state, plan.ActorId); var victim = Sheet(state, target.Profile.CharacterId);
+        if (!Living(sheet) || victim.Resources?.Health?.Life is LifeState.Dead or LifeState.Unrecorded || victim.Resources?.Health?.Frozen == true || !CombatMath.Available(sheet, attack.Attribute)
+            || attack.RequiresBody && Restricted(actor, ActionRestriction.Body) || attack.RequiresSpeech && Restricted(actor, ActionRestriction.Speech)
+            || (attack.RequiredRegions ?? []).Any(id => !(actor.Anatomy ?? []).Any(r => r.Id == id && r.Functional))) return Result<bool>.Fail("combat_action_impossible");
+        if (!reaction)
+        {
+            if (encounter.Turn?.CharacterId != plan.ActorId) return Result<bool>.Fail("not_your_turn");
+            var cost = Cost(encounter.Turn, actor, attack.Cost, attack.RequiresBody); if (!cost.IsSuccess) return cost;
+        }
+        var weapon = Equipment(state, plan.ActorId, attack.WeaponId, ItemKind.Weapon); if (!weapon.IsSuccess) return weapon;
+        if (attack.WeaponId is { } weaponId)
+        {
+            var instance = state.Assets!.Items!.Single(i => i.Id == weaponId);
+            var hands = state.Assets.Catalog!.Items!.Single(m => m.Id == instance.ModelId && m.Version == instance.ModelVersion).Weapon!.Hands;
+            if (hands > 1 && encounter.Participants.Any(p => (p.Conditions ?? []).Any(c => c.DefinitionId == "grappled" && c.SourceCharacter == plan.ActorId))) return Result<bool>.Fail("combat_hands_occupied");
+        }
+        if (attack.RequiresAmmunition)
+        {
+            var ammo = (state.Assets?.Items ?? []).FirstOrDefault(i => i.Id == attack.AmmunitionItemId && i.OwnerCharacterId == plan.ActorId && i.Quantity > 0 && InventoryRules.EffectiveIntegrity(i) > 0);
+            if (attack.AmmunitionItemId is not null && (ammo is null || !(state.Assets!.Catalog!.Items ?? []).Any(m => m.Id == ammo.ModelId && m.Version == ammo.ModelVersion && m.Kind == ItemKind.Ammunition))
+                || attack.AmmunitionItemId is null && !(state.Assets?.Items ?? []).Any(i => i.Id == attack.WeaponId && i.OwnerCharacterId == plan.ActorId && i.Ammunition > 0)) return Result<bool>.Fail("combat_ammunition_unavailable");
+        }
+        if (!ignoreRange && !ArenaRules.Attached(state, encounter) && CombatMath.Distance(actor.Profile.Position, plan.OpportunityPosition ?? target.Profile.Position) > attack.ReachMetres) return Result<bool>.Fail("combat_target_out_of_range");
+        if (plan.RegionId is { } region && !(target.Anatomy ?? []).Any(r => r.Id == region)) return Result<bool>.Fail("invalid_anatomy_region");
+        if (!ignoreRange && ArenaRules.Attached(state, encounter)) { var spatial = SpatialCombat.Attack(state, encounter, plan, attack); if (!spatial.IsSuccess) return spatial; }
+        var payment = Payment(sheet, attack.EnergyPolicyIds, actor.CrimsonRounds > 0);
+        if (!payment.IsSuccess) return Result<bool>.Fail(payment.Error!);
+        if (plan.PaymentApproval is not null && plan.PaymentApproval != PaymentFingerprint(sheet, attack, actor.CrimsonRounds > 0)) return Result<bool>.Fail("combat_cost_changed");
+        return Result<bool>.Success(true);
+    }
+}

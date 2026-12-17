@@ -1,0 +1,9 @@
+# L02.6 — Registro inicial reservado de identidade
+
+Escopo L02-A, D03/D12, N§1 e X08-15. Permite ao GM registrar identidade já confirmada, com fonte e motivo, usando `ChangeSheet` e `RecordRacialIdentity`. É registro de dados, não escolha de raça, concessão ou transição. Somente identidade inicialmente ausente; mudanças posteriores não habilitadas. Fora de combate do personagem e em fronteira segura. A limitação é técnica, não regra de lore. Não inicializa saldo, não converte legado e não altera perfil, classe, HP, Energy, acesso ou Avatar. Nenhuma operação de concessão/visibilidade de Avatar (Q08-22).
+
+Campo opcional omitido quando nulo para preservar fingerprints de comandos antigos; rejeita uso em outras ações e payload misto. Prévia/execução reutilizam autorização e revisão; razão e fonte ficam reservadas, sem histórico ou revisão pública da ficha. Confirmação persiste pela transação existente; checkpoint permite a correção genérica. Sem editor UI novo nem acesso racial automático. Dois testes puros e um PostgreSQL exercitam invariância, rejeição, prévia, falha de outbox, dez reenvios concorrentes, conflito e projeção sem sequência extra. C# pendente no Windows. Q08-05/06/22 abertas; L03 bloqueado.
+
+## Registro inicial de uso — L02.7
+
+Dot informou L02.6: 101 testes aprovados, zero falhas/pulos; commit anterior `b3dfe9d`. Para evitar inferência de saldo inicial, o GM pode registrar uma única vez o número comprovado de rodadas inteiras já consumidas, com motivo, pela mesma fronteira administrativa segura. Não é recarga, transição ou ativação: uso desconhecido continua desconhecido até registro explícito. Rejeita orçamento incompatível e substituição; correção utiliza mecanismo existente. Sem novo campo público ou alteração de recursos. Uma regressão pura nova e extensão da regressão PostgreSQL existente; execução C# pendente. Nenhuma decisão de fração, colisão ou concessão; L03 bloqueado.

@@ -1,0 +1,114 @@
+namespace Dualidade.Domain;
+
+public enum AttributeKind { Strength, Speed, Constitution, Precision, Intelligence, Will }
+public enum ModifierLayer { Permanent, Temporary }
+public enum ModifierOperation { Add, Multiply, Override }
+public enum CharacterClass { Martial, Supernatural }
+public enum SheetAction
+{
+    Initialize, EditProfile, Configure, Allocate, AddModifier, ExpireModifier, GrantExperience,
+    BuyMastery, GrantMastery, AcquireTalent, FinishAllocation, SetAllocationLock, SetResourceSnapshot, AdvanceLevel, RecordRacialIdentity, RecordAscensionUsage, AcquireAvatar, AdvanceHybridStage, RecordInactiveAscension, SetDisclosure
+}
+public sealed record AttributeAllocation(AttributeKind Kind, decimal NaturalValue, int NaturalBudgetCost, int InvestedPoints);
+public sealed record AttributeInvestment(AttributeKind Kind, int InvestedPoints);
+public sealed record SkillInvestment(string Id, int Points);
+public sealed record AttributeModifier(string Id, AttributeKind Attribute, ModifierLayer Layer, ModifierOperation Operation,
+    decimal Value, int Priority = 0, bool Active = true);
+public sealed record AttributeDerived(AttributeKind Kind, decimal Base, decimal Effective, decimal Modifier, bool Available = true);
+public sealed record SkillAllocation(string Id, int Points, int ExternalBonus = 0);
+public sealed record MasteryProgress(string GroupId, int Rank, long Experience, int PurchasedPoints = 0);
+public sealed record MasteryDefinition(string Id, string Name, bool Conventional, bool Shared = true, string Source = "01_REGRAS_NORMATIVAS + 04_CATALOGO_E_IMPORTACAO", bool Public = false);
+public enum TalentEffectKind { Manual, AttributeBudgetPotential }
+public sealed record TalentEffect(TalentEffectKind Kind, string Description, decimal? Value = null);
+public enum TalentRequirementKind { CharacterClass, LearnedCapability, UnspecifiedCapability }
+public sealed record TalentRequirement(TalentRequirementKind Kind, string SourceText, string Source,
+    CharacterClass? RequiredClass = null, string? CapabilityName = null);
+public sealed record TalentDefinition(string Id, string Name, string Category, int Cost, int MinimumLevel,
+    string[] Prerequisites, string Description, string Source, string Version, bool Verified, bool Public, int? MaxUses = null, TalentEffect[]? Effects = null, RechargeKind RestRecharge = RechargeKind.None,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    TalentRequirement[]? TypedPrerequisites = null);
+public sealed record TalentAcquisition(string DefinitionId, string Version, int Cost, decimal? BudgetPotential = null, int? MaxUses = null, int? RemainingUses = null, RechargeKind RestRecharge = RechargeKind.None);
+public sealed record SheetProfile(string Titles = "", string Portrait = "", string Biography = "", string ApparentRace = "",
+    decimal? Age = null, decimal? HeightMetres = null, decimal? WeightKg = null);
+public sealed record ProgressionAccess(bool Innate = false, bool Relic = false, bool OtherSupernatural = false, bool FirstEcho = false, bool Avatar = false);
+[Flags]
+public enum SheetDisclosure
+{
+    None = 0, RealRace = 1, Nature = 2, Threat = 4, Avatar = 8, AvatarAspect = 16,
+    Potential = 32, EnergyStock = 64, Innate = 128, Relic = 256, OtherSupernatural = 512,
+    FirstEcho = 1024, RacialOrigin = 2048, RacialNature = 4096, HybridStage = 8192,
+    All = 16383
+}
+public sealed record SheetSecrets(string RealRace = "", string Nature = "", string Threat = "", string AvatarAspect = "",
+    decimal Potential = 1, decimal? EnergyStock = null, ProgressionAccess? Access = null);
+public sealed record SheetState(SheetProfile Profile, SheetSecrets Secrets, int Level, long Experience,
+    AttributeAllocation[] Attributes, SkillAllocation[] Skills, MasteryProgress[] Masteries, TalentAcquisition[] Talents,
+    AttributeModifier[] Modifiers, decimal? CurrentHp, decimal? CurrentEnergy, bool AllocationPending, bool AllocationLocked,
+    string? PendingEncounterOverride = null, SheetHistoryEntry[]? History = null, ResourceState? Resources = null,
+    PhysicalPropertyOverlay[]? PropertyOverlays = null, ManagedTechniqueAccess? ManagedAccess = null,
+    CharacterClass? HistoricalClass = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    RacialIdentity? RacialIdentity = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    AvatarAcquisition? AvatarAcquisition = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    AscensionUsage? AscensionUsage = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    bool? ConventionalAscensionActive = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    AscensionRoundUse? AscensionRound = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    AcceptanceCapacity[]? AcceptanceCapacities = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    AssimilationHistory? AssimilationHistory = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    ResurgenceUse? Resurgence = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    SheetDisclosure Disclosure = SheetDisclosure.None);
+public sealed record SheetHistoryEntry(Guid CommandId, string Action, int PreviousLevel, int NewLevel, long GrantedExperience, DateTimeOffset At);
+public sealed record SheetBudget(int Attributes, int Skills, int Masteries, int Talents);
+public sealed record SheetSpent(int Attributes, int Skills, int Masteries, int Talents);
+public sealed record SheetPrivateView(SheetSecrets Secrets, AttributeAllocation[] NaturalAllocations, AttributeModifier[] Modifiers,
+    CharacterClass? HistoricalClass = null, int? LevelCap = null, bool ClassResolutionRequired = false, long HistoricalExperience = 0,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    RacialIdentity? RacialIdentity = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    AvatarAcquisition? AvatarAcquisition = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    AscensionUsage? AscensionUsage = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    bool? ConventionalAscensionActive = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    AscensionRoundUse? AscensionRound = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    AcceptanceCapacity[]? AcceptanceCapacities = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    AssimilationHistory? AssimilationHistory = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    ResurgenceUse? Resurgence = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    SheetDisclosure Disclosure = SheetDisclosure.None);
+public sealed record SheetView(SheetProfile Profile, int Level, SheetBudget Budget, SheetSpent Spent,
+    AttributeDerived[] Attributes, SkillAllocation[] Skills, MasteryProgress[] Masteries, TalentAcquisition[] Talents,
+    decimal HpMaximum, decimal? CurrentHp, decimal? CurrentEnergy, bool AllocationPending, bool AllocationLocked,
+    bool CanEnterEncounter, string[] PendingRules, SheetHistoryEntry[] History, AttributeInvestment[] Investments, SheetPrivateView? Private, ResourceView? Resources = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    Dictionary<string, object?>? Disclosed = null);
+public sealed record SheetChange(SheetAction Action, SheetProfile? Profile = null, SheetSecrets? Secrets = null,
+    AttributeAllocation[]? Attributes = null, SkillAllocation[]? Skills = null, AttributeModifier? Modifier = null,
+    string? ModifierId = null, long LevelExperience = 0, long MasteryExperience = 0, string[]? RelevantMasteries = null,
+    string? MasteryId = null, int Rank = 0, string? TalentId = null, string? Reason = null, bool Locked = false,
+    decimal? CurrentHp = null, decimal? CurrentEnergy = null, AttributeInvestment[]? Investments = null, SkillInvestment[]? SkillPoints = null,
+    CharacterClass? HistoricalClass = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    RacialIdentity? RacialIdentity = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    AscensionUsage? AscensionUsage = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? AvatarMoment = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    HybridStage? TargetHybridStage = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    AcceptanceCapacity[]? AcceptanceCapacities = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    SheetDisclosure? Disclosure = null);

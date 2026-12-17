@@ -1,0 +1,30 @@
+import { test, expect } from '@playwright/test';
+import process from 'node:process';
+import { login, post } from './helpers';
+test.skip(process.env.DUALIDADE_E2E !== '1', 'E2E real exige API e PostgreSQL fictício migrado.');
+
+test('navegador → API → PostgreSQL: confirmação, projeção e entradas adulteradas', async ({ page }) => {
+  const request = page.request;
+  await login(request);
+  await page.goto('/#diagnostic');
+  await expect(page.getByRole('button', { name: 'Preparar rolagem' })).toBeVisible();
+  await page.screenshot({ path: '../../.tools/foundation-desktop.png', fullPage: true });
+  const before = await (await request.get('/api/foundation')).json() as { revision: number };
+  await page.getByRole('button', { name: 'Preparar rolagem' }).click();
+  await page.getByRole('button', { name: 'Confirmar rolagem' }).click();
+  await expect(page.getByText(`Revisão da sala: ${before.revision + 1}`)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(`Revisão da sala: ${before.revision + 1}`)).toBeVisible();
+  const command = { commandId: crypto.randomUUID(), expectedRevision: before.revision + 1, ruleVersion: 'foundation-1', sides: 20 };
+  const first = await post(request, '/api/foundation/commands', command);
+  expect(first.status()).toBe(200);
+  const original = await first.json();
+  expect(await (await post(request, '/api/foundation/commands', command)).json()).toEqual(original);
+  expect((await post(request, '/api/foundation/commands', { ...command, commandId: crypto.randomUUID() })).status()).toBe(409);
+  expect((await post(request, '/api/foundation/commands', { ...command, actorId: 'forged' })).status()).toBe(400);
+  expect((await request.post('/api/foundation/commands', { data: command, headers: { Origin: 'https://foreign.invalid' } })).status()).toBe(403);
+  expect((await request.get('/health/ready')).status()).toBe(200);
+  expect(first.headers()['x-correlation-id']).toMatch(/^[a-f0-9]{32}$/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: '../../.tools/foundation-mobile.png', fullPage: true });
+});

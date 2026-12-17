@@ -1,0 +1,157 @@
+import { test, expect, type Browser } from '@playwright/test';
+import process from 'node:process';
+import { login, post } from './helpers';
+import type { Mesa } from '../src/mesa';
+test.skip(process.env.DUALIDADE_E2E !== '1', 'Exige API e PostgreSQL fictício.');
+async function fixture(browser: Browser) {
+  const gm = await browser.newContext(); const a = await browser.newContext(); const b = await browser.newContext();
+  await login(gm.request); const actor = await login(a.request, 'a@dualidade.test'); await login(b.request, 'b@dualidade.test');
+  const response = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `Descanso teste ${crypto.randomUUID()}` });
+  expect(response.status()).toBe(200); const id = ((await response.json()) as { id: string }).id; const path = `/api/campaigns/${id}`;
+  const view = async (request = gm.request) => (await (await request.get(path)).json()) as Mesa;
+  async function command(action: number, fields: Record<string, unknown> = {}) {
+    const r = await post(gm.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: (await view()).revision, action, ...fields });
+    expect(r.status(), await r.text()).toBe(200); return r.json() as Promise<{ createdId: string; inviteCode: string }>;
+  }
+  const invite = await command(9, { email: actor.email });
+  expect((await post(a.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: 0, action: 10, inviteCode: invite.inviteCode })).status()).toBe(200);
+  const owned = (await command(0, { name: 'Participante A' })).createdId; await command(2, { targetId: owned, userId: actor.id });
+  const secret = (await command(0, { name: 'REST_HIDDEN_PERSON' })).createdId;
+  for (const targetId of [owned, secret]) {
+    await command(14, { targetId, sheetChange: { action: 0 } });
+    const sheet = (await view()).characters.find(c => c.id === targetId)!.sheet!;
+    await command(14, { targetId, sheetChange: { action: 2, secrets: { ...sheet.private!.secrets, energyStock: 10000, realRace: 'REST_HIDDEN_RACE' }, reason: 'Fixture reservada' } });
+    await command(14, { targetId, sheetChange: { action: 12, currentHp: 23, currentEnergy: 0, reason: 'Fixture parcial' } });
+    await command(18, { targetId, resourceChange: { action: 0, configuration: { controlOverride: 1, policies: [
+      { id: 'known', name: 'Uso sintético', version: 'test-1', category: 0, referenceCost: 10, knownToController: true, surchargeApplies: false, source: 'REST_HIDDEN_SOURCE' },
+      { id: 'REST_HIDDEN_POLICY', name: 'REST_HIDDEN_CAPABILITY', version: 'test-1', category: 0, referenceCost: 1, source: 'fixture' }],
+      counters: [{ id: 'REST_HIDDEN_COUNTER', name: 'REST_HIDDEN_COUNTER', value: 0, maximum: 2, recharge: 2 }] }, reason: 'Fixture de recursos' } });
+  }
+  const resource = async (change: Record<string, unknown>, targetId: string | undefined = owned, request = gm.request, preview = false) => {
+    const v = await view(request); const revision = request === gm.request ? v.revision : v.characters.find(c => c.id === targetId)?.revision;
+    return post(request, `${path}/${preview ? 'resource-preview' : 'commands'}`, { commandId: crypto.randomUUID(), expectedRevision: revision, action: 18, targetId, resourceChange: change });
+  };
+  return { gm, a, b, id, path, owned, secret, actor, view, command, resource, close: async () => { await Promise.all([gm.close(), a.close(), b.close()]); } };
+}
+
+test('R16: controle por categoria mantém prévia, custo, HUD e sigilo após reconexão', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}/character/${f.owned}`);
+    const panel = page.getByRole('region', { name: 'Energy e saúde', exact: true });
+    await panel.getByText('Configuração energética do mestre', { exact: true }).click();
+    await panel.getByLabel('Nível permanente de controle (0 especial; 1–4)').fill('3');
+    const configuration = panel.locator('form').filter({ has: page.getByRole('button', { name: 'Prévia da configuração energética' }) });
+    await configuration.getByLabel('Fonte / motivo', { exact: true }).fill('Categoria R16 sintética');
+    await panel.getByRole('button', { name: 'Prévia da configuração energética' }).click();
+    expect((await f.view()).characters.find(c => c.id === f.owned)!.sheet!.resources!.controlLevel).toBe(4);
+    await page.getByRole('button', { name: 'Confirmar recursos', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(panel).toContainText('Nível 3 · 95%'); await expect(panel).toContainText('custo 11');
+    await page.reload(); await expect(panel).toContainText('Nível 3 · 95%');
+    const player = (await f.view(f.a.request)).characters.find(c => c.id === f.owned)!.sheet!.resources!;
+    expect(player.controlLevel).toBe(3); expect(player.private).toBeNull(); expect(player.policies).toHaveLength(1);
+    expect(JSON.stringify(await f.view(f.a.request))).not.toMatch(/REST_HIDDEN_POLICY|REST_HIDDEN_SOURCE|REST_HIDDEN_RACE/);
+  } finally { await f.close(); }
+});
+test('E009/E010: descanso individual, prévia pura, replay, popup e revogação sem revelar participantes', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    const player = await f.a.newPage(); const frames: string[] = [];
+    player.on('websocket', ws => ws.on('framereceived', frame => frames.push(String(frame.payload))));
+    await player.goto(`/#campaign/${f.id}/character/${f.owned}`);
+    await expect(player.getByRole('region', { name: 'Energy e saúde' })).toBeVisible();
+    const gm = await f.gm.newPage(); await gm.goto(`/#campaign/${f.id}`);
+    await gm.getByRole('button', { name: 'Tempo e descanso', exact: true }).click();
+    const panel = gm.getByRole('region', { name: 'Tempo e descanso' });
+    await panel.getByLabel('Incluir Participante A', { exact: true }).check(); await panel.getByLabel('Incluir REST_HIDDEN_PERSON', { exact: true }).check();
+    await panel.getByRole('button', { name: 'Copiar padrão aos selecionados' }).click();
+    const secret = panel.getByRole('group', { name: 'REST_HIDDEN_PERSON', exact: true });
+    await secret.getByLabel('Sono (horas)', { exact: true }).fill('4'); await secret.getByLabel('Vigília (horas)', { exact: true }).fill('4');
+    await secret.getByLabel('Classificação explícita da vigília').selectOption('1');
+    await panel.getByLabel('Motivo / contexto do descanso').fill('Fixture de grupo');
+    const frozen = JSON.stringify(await f.view()); await panel.getByRole('button', { name: 'Prévia do descanso do grupo' }).click();
+    const dialog = gm.getByRole('dialog'); await expect(dialog).toContainText('1000'); await expect(dialog).toContainText('580');
+    expect(JSON.stringify(await f.view())).toBe(frozen);
+    let sent: Record<string, unknown> | undefined;
+    gm.on('request', r => { if (r.url().endsWith('/commands') && r.method() === 'POST') sent = r.postDataJSON() as Record<string, unknown>; });
+    await dialog.getByRole('button', { name: 'Confirmar recursos', exact: true }).click();
+    await expect(gm.getByRole('heading', { name: 'DESCANSO CONCLUÍDO!' })).toBeVisible();
+    await expect(player.getByRole('heading', { name: 'DESCANSO CONCLUÍDO!' })).toBeVisible();
+    await expect(player.getByRole('dialog')).toContainText('Energy: 0 → 1000. HP: 23 → 23.');
+    expect(await player.getByRole('dialog').innerText()).not.toContain('REST_HIDDEN');
+    expect(sent).toBeDefined(); expect((await post(f.gm.request, `${f.path}/commands`, sent)).status()).toBe(200);
+    let view = await f.view(); expect(view.timeline!.seconds).toBe(28800); expect(view.timeline!.rests).toHaveLength(1);
+    expect(view.characters.find(c => c.id === f.secret)!.sheet!.currentEnergy).toBe(580);
+    const own = await f.view(f.a.request); expect(own.timeline!.rests[0].results).toHaveLength(1); expect(own.timeline!.private).toBeNull();
+    expect(JSON.stringify(own)).not.toMatch(/REST_HIDDEN|"stock"|"protected"/); expect(JSON.stringify(own)).not.toContain(f.secret);
+    const exportData = await (await f.a.request.get(`${f.path}/export`)).text(); expect(exportData).not.toMatch(/REST_HIDDEN|"stock"|"protected"/);
+    expect(frames.join('')).not.toMatch(/REST_HIDDEN|"stock"|"protected"/);
+    await player.getByRole('button', { name: 'Fechar resultado', exact: true }).click();
+    await player.getByText('Seus resultados de descanso', { exact: true }).click();
+    await player.getByRole('button', { name: 'Reabrir resultado de 28800s' }).click();
+    await expect(player.getByRole('dialog')).toBeVisible(); await player.keyboard.press('Escape');
+    expect((await f.view()).revision).toBe(view.revision);
+    await player.setViewportSize({ width: 390, height: 844 }); expect(await player.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await player.screenshot({ path: '../../.tools/phase03-rest-mobile.png', fullPage: true });
+    await player.getByRole('button', { name: 'Reabrir resultado de 28800s' }).click();
+    await expect(player.getByRole('dialog')).toBeVisible();
+    await f.command(4, { targetId: f.owned, userId: f.actor.id });
+    await expect(player.getByRole('region', { name: 'Energy e saúde' })).toHaveCount(0);
+    await expect(player.getByRole('dialog')).toHaveCount(0);
+    view = await f.view(f.a.request); expect(view.timeline!.rests).toHaveLength(0);
+    await player.reload(); await expect(player.getByRole('status')).toHaveText('Não encontramos este recurso.');
+  } finally { await f.close(); }
+});
+test('recursos: proprietário não forja custos, saúde, relógio, saldo ou políticas ocultas', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    const before = JSON.stringify(await f.view());
+    for (const change of [{ action: 15, balance: 999, reason: 'forjado' }, { action: 6, health: { action: 0, initialHp: 999 } }, { action: 9, seconds: 28800 },
+      { action: 2, policyIds: ['known'], configuration: { controlOverride: 1 } }, { action: 2, policyIds: ['known'], balance: 999 }]) {
+      expect((await f.resource(change, f.owned, f.a.request)).status()).toBe(403);
+    }
+    expect((await f.resource({ action: 2, policyIds: ['known'], cost: 0 }, f.owned, f.a.request)).status()).toBe(400);
+    for (const id of ['REST_HIDDEN_POLICY', 'missing-policy']) {
+      const r = await f.resource({ action: 2, policyIds: [id] }, f.owned, f.a.request, true); expect(r.status()).toBe(400); expect(await r.json()).toEqual({ error: 'energy_policy_unavailable' });
+    }
+    expect((await f.resource({ action: 2, policyIds: ['known'] }, f.secret, f.a.request)).status()).toBe(404);
+    expect((await f.resource({ action: 2, policyIds: ['known'] }, f.owned, f.a.request)).status()).toBe(400);
+    expect(JSON.stringify(await f.view())).toBe(before);
+    expect((await f.resource({ action: 15, balance: 100, reason: 'Fixture' })).status()).toBe(200);
+    const stable = JSON.stringify(await f.view());
+    expect((await f.resource({ action: 2, policyIds: ['known'] }, f.owned, f.a.request, true)).status()).toBe(200);
+    expect(JSON.stringify(await f.view())).toBe(stable);
+    expect((await f.resource({ action: 2, policyIds: ['known'] }, f.owned, f.a.request)).status()).toBe(200);
+    const sheet = (await f.view(f.a.request)).characters.find(c => c.id === f.owned)!.sheet!; expect(sheet.currentEnergy).toBe(90); expect(sheet.currentHp).toBe(23);
+  } finally { await f.close(); }
+});
+test('reconciliação: sobrecarga por manifestação conserva prévia, cancelamento e recarga da página', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    expect((await f.resource({ action: 1, configuration: { controlOverride: 1, policies: ['a', 'b'].map(id => ({
+      id, name: `Uso ${id.toUpperCase()}`, version: 'fixture-1', category: 0, referenceCost: 100,
+      knownToController: true, surchargeApplies: true, source: 'fixture' })) }, reason: 'Fixture de identidades independentes' })).status()).toBe(200);
+    expect((await f.resource({ action: 15, balance: 500, reason: 'Saldo de fixture' })).status()).toBe(200);
+    const page = await f.a.newPage(); await page.goto(`/#campaign/${f.id}/character/${f.owned}`);
+    const panel = page.getByRole('region', { name: 'Energy e saúde' });
+    await expect(panel.getByLabel(/Uso A/)).toBeVisible(); await panel.getByLabel(/Uso A/).check();
+    const before = JSON.stringify(await f.view());
+    await panel.getByRole('button', { name: 'Prévia do pagamento', exact: true }).click();
+    await expect(page.getByRole('dialog')).toContainText('500 → 400');
+    await page.keyboard.press('Escape'); expect(JSON.stringify(await f.view())).toBe(before);
+    await panel.getByRole('button', { name: 'Prévia do pagamento', exact: true }).click();
+    await page.getByRole('button', { name: 'Confirmar recursos', exact: true }).click();
+    await expect(panel).toContainText('Uso A · referência 100 · acúmulos 1 · custo 125');
+    await panel.getByLabel(/Uso A/).uncheck(); await panel.getByLabel(/Uso B/).check();
+    await panel.getByRole('button', { name: 'Prévia do pagamento', exact: true }).click();
+    await expect(page.getByRole('dialog')).toContainText('400 → 300');
+    await page.getByRole('button', { name: 'Confirmar recursos', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(panel).toContainText('Uso B · referência 100 · acúmulos 1 · custo 125');
+    await page.reload(); await expect(panel).toContainText('Uso A · referência 100 · acúmulos 1 · custo 125');
+    await expect(panel).toContainText('Uso B · referência 100 · acúmulos 1 · custo 125');
+    const state = await f.view(f.a.request); expect(state.characters.find(c => c.id === f.owned)!.sheet!.currentEnergy).toBe(300);
+    expect(JSON.stringify(state)).not.toContain('REST_HIDDEN_POLICY');
+  } finally { await f.close(); }
+});

@@ -1,0 +1,39 @@
+name: Fundação
+on: [push, pull_request]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18.7-alpine
+        env:
+          POSTGRES_USER: dualidade
+          POSTGRES_PASSWORD: ci_fictional_only
+          POSTGRES_DB: dualidade_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U dualidade -d dualidade_test"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      ASPNETCORE_ENVIRONMENT: Development
+      Development__SeedPassword: local_fixture_only_42!
+      DUALIDADE_TEST_DB: Host=127.0.0.1;Port=5432;Database=dualidade_test;Username=dualidade;Password=ci_fictional_only
+      ConnectionStrings__Dualidade: Host=127.0.0.1;Port=5432;Database=dualidade_test;Username=dualidade;Password=ci_fictional_only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: src/Dualidade.Web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: src/Dualidade.Web
+      - run: npx playwright install --with-deps chromium
+        working-directory: src/Dualidade.Web
+      - name: Verificar fundação completa
+        shell: pwsh
+        run: ./scripts/verify.ps1 -RequireDatabase -EndToEnd

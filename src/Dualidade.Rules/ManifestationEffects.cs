@@ -1,0 +1,103 @@
+using Dualidade.Domain;
+
+namespace Dualidade.Rules;
+
+// Despacho de consequências já existentes, selecionadas pelo mestre. Não resolve acerto, defesa ou poderes.
+public static class ManifestationEffects
+{
+    public static bool ValidOutcome(string? value) => value is "always" or "manual" or "success" or "failure" or "critical";
+    public static bool Matches(StructuredEffect effect, string outcome) => effect.OnResult is "always" or "manual" || effect.OnResult == outcome || outcome == "critical" && effect.OnResult == "success";
+    // Recorte de impacto fixo convencional, já resolvido por um adaptador confiável.
+    // A origem é derivada da instância; não vem do contrato HTTP de Assets.
+    internal static Result<CampaignState> ApplyResolvedDamage(CampaignState state, ManifestationInstance instance,
+        StructuredEffect effect, AssetChange change, DamageResolution damage, DamageSourceNature nature)
+    {
+        if (effect.Operation != EffectOperation.Damage || effect.Amount != damage.Gross
+            || effect.DamageKind is not (null or HealthParcelKind.Conventional)
+            || damage.Components is not { Length: > 0 and <= 32 }
+            || damage.Components.Any(c => c is null || c.Type is DamageType.Solar or DamageType.Cursed
+                || (c.Restrictions & effect.Restrictions) != effect.Restrictions)
+            || !Enum.IsDefined(nature))
+            return Result<CampaignState>.Fail("manifestation_commit_requires_arbitration");
+        if (change.CharacterId is not { } target || !instance.Targets.Contains(target))
+            return Result<CampaignState>.Fail("invalid_manifestation_target");
+        var matches = state.Characters.Where(c => c.Id == target).ToArray();
+        if (matches.Length != 1 || matches[0].Sheet is not { } sheet || sheet.Resources?.Health is null)
+            return Result<CampaignState>.Fail("resources_not_initialized");
+        var source = new DamageComponentSource(instance.CasterId, instance.Id, instance.DefinitionId, instance.DefinitionVersion, nature);
+        var sources = damage.Components.Select(_ => (DamageComponentSource?)source).ToArray();
+        var result = CombatImpactRules.ApplyResolved(sheet, damage, instance.Id + ":effect:" + effect.Order,
+            state.Timeline?.Seconds ?? 0, sources: sources);
+        if (!result.IsSuccess) return Result<CampaignState>.Fail(result.Error!);
+        var next = result.Value!.Sheet;
+        var valid = EnergyRules.Validate(next);
+        if (!valid.IsSuccess) return Result<CampaignState>.Fail(valid.Error!);
+        return Result<CampaignState>.Success(state with
+        {
+            Characters = state.Characters.Select(c => c.Id == target ? c with { Sheet = next } : c).ToList()
+        });
+    }
+
+    public static Result<CampaignState> Apply(CampaignState state, Guid commandId, ManifestationInstance instance, StructuredEffect effect, AssetChange change)
+    {
+        if (effect.Operation is EffectOperation.Damage or EffectOperation.Heal or EffectOperation.Energy or EffectOperation.Anatomy)
+        {
+            var target = change.CharacterId ?? instance.CasterId;
+            if (target != instance.CasterId && !instance.Targets.Contains(target)) return Result<CampaignState>.Fail("invalid_manifestation_target");
+            var character = state.Characters.FirstOrDefault(c => c.Id == target);
+            if (character?.Sheet?.Resources is null) return Result<CampaignState>.Fail("resources_not_initialized");
+            var sheet = character.Sheet; var time = state.Timeline?.Seconds ?? 0;
+            if (effect.Operation == EffectOperation.Energy)
+            {
+                if (effect.Amount is not { } gain) return Result<CampaignState>.Fail("invalid_manifestation_effect");
+                var balance = checked(sheet.CurrentEnergy!.Value + gain); if (balance < 0) return Result<CampaignState>.Fail("insufficient_energy");
+                return ResourceEngine.Apply(state, commandId, target, new(ResourceAction.SetBalance, Balance: Math.Min(EnergyRules.Derive(sheet).Value!.Reserve, balance), Reason: change.Reason));
+            }
+            HealthCommand health;
+            if (effect.Operation == EffectOperation.Anatomy)
+                health = new(HealthAction.RecordInjury, Injury: new(instance.Id + ":" + effect.Order, effect.ReferenceId ?? "Região arbitrada", effect.Description));
+            else
+            {
+                if (effect.Amount is not > 0) return Result<CampaignState>.Fail("invalid_manifestation_effect");
+                health = effect.Operation == EffectOperation.Damage ? new(HealthAction.Damage, effect.Amount.Value, effect.DamageKind ?? HealthParcelKind.Conventional,
+                    "Manifestação " + instance.Id + ", efeito " + effect.Order, effect.Restrictions)
+                    : new(HealthAction.Heal, effect.Amount.Value, Method: effect.HealingMethod, ParcelIds: change.HealingParcelIds);
+            }
+            var effectId = instance.Id + ":effect:" + effect.Order;
+            var result = HealthRules.Apply(sheet, health, effectId, time);
+            if (!result.IsSuccess) return Result<CampaignState>.Fail(result.Error!);
+            var next = result.Value!;
+            if (effect.Operation == EffectOperation.Damage && next.CurrentHp < sheet.CurrentHp)
+            {
+                // Arbitragem legada não informa tipo elemental, natureza ou dano direto/residual.
+                // Conservar apenas o que a instância já prova, sem mudar a resolução de HP.
+                var ledger = next.Resources!.Health!;
+                var trace = new ImpactParcelTrace(effectId, Source: new(instance.CasterId, instance.Id, instance.DefinitionId, instance.DefinitionVersion));
+                next = next with
+                {
+                    Resources = next.Resources! with
+                    {
+                        Health = ledger with
+                        {
+                            Parcels = (ledger.Parcels ?? []).Select(p => p.Id == effectId ? p with { Impact = trace } : p).ToArray()
+                        }
+                    }
+                };
+            }
+            var valid = EnergyRules.Validate(next); if (!valid.IsSuccess) return Result<CampaignState>.Fail(valid.Error!);
+            state = state with { Characters = state.Characters.ToList() };
+            state.Characters[state.Characters.IndexOf(character)] = character with { Sheet = next }; return Result<CampaignState>.Success(state);
+        }
+        if (effect.Operation == EffectOperation.Property)
+        {
+            if (effect.ReferenceId is null || effect.PropertyAction is null) return Result<CampaignState>.Fail("invalid_manifestation_effect");
+            return PropertyRules.Change(state, effect.ReferenceId, effect.PropertyAction.Value, effect.PropertyValue, change.ExpiresAt);
+        }
+        if (effect.Operation == EffectOperation.Integrity)
+        {
+            if (effect.ReferenceId is null || effect.Amount is null or 0) return Result<CampaignState>.Fail("invalid_manifestation_effect");
+            return AssetEngine.Apply(state, commandId, new(effect.Amount > 0 ? AssetAction.WearItem : AssetAction.RepairItem, Id: effect.ReferenceId, Amount: Math.Abs(effect.Amount.Value), Reason: change.Reason));
+        }
+        return change.ManualAcknowledgement ? Result<CampaignState>.Success(state) : Result<CampaignState>.Fail("manual_effect_acknowledgement_required");
+    }
+}

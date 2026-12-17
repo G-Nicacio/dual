@@ -1,0 +1,130 @@
+using System.Security.Claims;
+using System.Text.Json;
+using Dualidade.Application;
+using Dualidade.Domain;
+using Dualidade.Infrastructure;
+
+namespace Dualidade.Api;
+
+public static class CampaignEndpoints
+{
+    private static IResult Missing() => Results.Json(new { error = "not_found" }, statusCode: 404);
+    public static void MapCampaigns(this WebApplication app)
+    {
+        app.MapPost("/api/campaigns/{campaign:guid}/table-preview", async (Guid campaign, CampaignCommand command, ClaimsPrincipal user, CampaignService service, CancellationToken ct) =>
+        {
+            var result = await service.PreviewTable(campaign, SessionIdentity.User(user), command, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : Results.Json(new { error = result.Error }, statusCode: result.Error switch { "not_found" => 404, "forbidden" => 403, "stale_revision" => 409, _ => 400 });
+        });
+        app.MapGet("/api/campaigns/{campaign:guid}/table-checkpoints", async (Guid campaign, ClaimsPrincipal user, CampaignService service, CancellationToken ct) =>
+        {
+            var result = await service.TableCheckpoints(campaign, SessionIdentity.User(user), ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : Results.Json(new { error = result.Error }, statusCode: result.Error == "forbidden" ? 403 : 404);
+        });
+        app.MapPost("/api/campaigns/{campaign:guid}/arena-preview", async (Guid campaign, CampaignCommand command, ClaimsPrincipal user, CampaignService service, CancellationToken ct) =>
+        {
+            var result = await service.PreviewArena(campaign, SessionIdentity.User(user), command, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : Results.Json(new { error = result.Error }, statusCode: result.Error switch { "not_found" => 404, "forbidden" => 403, "stale_revision" => 409, _ => 400 });
+        });
+        app.MapGet("/api/campaigns/{campaign:guid}/arena-reachable/{character:guid}", async (Guid campaign, Guid character, int mode, ClaimsPrincipal user, CampaignService service, CancellationToken ct) =>
+        {
+            var result = await service.ReachableArena(campaign, SessionIdentity.User(user), character, (NavigationMode)mode, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : Results.Json(new { error = result.Error }, statusCode: result.Error switch { "not_found" => 404, "forbidden" => 403, _ => 400 });
+        });
+        app.MapPost("/api/campaigns/{campaign:guid}/combat-preview", async (Guid campaign, CampaignCommand command, ClaimsPrincipal user, CampaignService service, CancellationToken ct) =>
+        {
+            var result = await service.PreviewCombat(campaign, SessionIdentity.User(user), command, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : Results.Json(new { error = result.Error }, statusCode: result.Error switch
+            {
+                "not_found" => 404,
+                "forbidden" => 403,
+                "stale_revision" => 409,
+                _ => 400
+            });
+        });
+        app.MapPost("/api/campaigns/{campaign:guid}/asset-preview", async (Guid campaign, CampaignCommand command, ClaimsPrincipal user, CampaignService service, CancellationToken ct) =>
+        {
+            var result = await service.PreviewAssets(campaign, SessionIdentity.User(user), command, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : Results.Json(new { error = result.Error }, statusCode: result.Error switch
+            {
+                "not_found" => 404,
+                "forbidden" => 403,
+                "stale_revision" => 409,
+                _ => 400
+            });
+        });
+        app.MapPost("/api/campaigns/{campaign:guid}/resource-preview", async (Guid campaign, CampaignCommand command, ClaimsPrincipal user, CampaignService service, CancellationToken ct) =>
+        {
+            var result = await service.PreviewResources(campaign, SessionIdentity.User(user), command, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : Results.Json(new { error = result.Error }, statusCode: result.Error switch
+            {
+                "not_found" => 404,
+                "forbidden" => 403,
+                "stale_revision" => 409,
+                _ => 400
+            });
+        });
+        app.MapPost("/api/campaigns/{campaign:guid}/sheet-preview", async (Guid campaign, CampaignCommand command, ClaimsPrincipal user, CampaignService service, CancellationToken ct) =>
+        {
+            var result = await service.PreviewSheet(campaign, SessionIdentity.User(user), command, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : Results.Json(new { error = result.Error }, statusCode: result.Error switch
+            {
+                "not_found" => 404,
+                "forbidden" => 403,
+                "stale_revision" => 409,
+                _ => 400
+            });
+        });
+        app.MapGet("/api/campaigns", async (ClaimsPrincipal user, CampaignStore store, CancellationToken ct) =>
+            Results.Ok((await store.List(SessionIdentity.User(user).Id, ct)).Select(c => new { id = c.Id, name = c.Name })));
+        app.MapPost("/api/campaigns", async (CreateCampaign request, ClaimsPrincipal user, CampaignStore store, CancellationToken ct) =>
+        {
+            var id = await store.Create(SessionIdentity.User(user).Id, request.CommandId, request.Name, ct);
+            return Results.Ok(new { commandId = request.CommandId, id });
+        });
+        app.MapGet("/api/campaigns/{campaign:guid}", async (Guid campaign, ClaimsPrincipal user, CampaignStore store, CancellationToken ct) =>
+            await store.WithProjection<IResult>(campaign, SessionIdentity.User(user).Id, view => Task.FromResult(view is null ? Missing() : Results.Ok(view)), ct));
+        app.MapGet("/api/campaigns/{campaign:guid}/characters/{character:guid}", async (Guid campaign, Guid character, ClaimsPrincipal user, CampaignStore store, CancellationToken ct) =>
+            await store.WithProjection<IResult>(campaign, SessionIdentity.User(user).Id, view => Task.FromResult<IResult>(
+                view?.Characters.FirstOrDefault(c => c.Id == character) is { } visible ? Results.Ok(visible) : Missing()), ct));
+        app.MapGet("/api/campaigns/{campaign:guid}/entries/{entry:guid}", async (Guid campaign, Guid entry, ClaimsPrincipal user, CampaignStore store, CancellationToken ct) =>
+            await store.WithProjection<IResult>(campaign, SessionIdentity.User(user).Id, view => Task.FromResult<IResult>(
+                view?.Entries.FirstOrDefault(e => e.Id == entry) is { } visible ? Results.Ok(visible) : Missing()), ct));
+        app.MapGet("/api/campaigns/{campaign:guid}/search", async (Guid campaign, string? q, ClaimsPrincipal user, CampaignStore store, CancellationToken ct) =>
+            await store.WithProjection<IResult>(campaign, SessionIdentity.User(user).Id, view => Task.FromResult<IResult>(view is null ? Missing() : Results.Ok(new
+            {
+                characters = view.Characters.Where(c => c.Name.Contains(q ?? "", StringComparison.OrdinalIgnoreCase)),
+                entries = view.Entries.Where(e => e.Title.Contains(q ?? "", StringComparison.OrdinalIgnoreCase))
+            })), ct));
+        app.MapGet("/api/campaigns/{campaign:guid}/export", async (Guid campaign, ClaimsPrincipal user, CampaignStore store, CancellationToken ct) =>
+            await store.WithProjection<IResult>(campaign, SessionIdentity.User(user).Id, view => Task.FromResult<IResult>(view is null ? Missing() :
+                Results.File(JsonSerializer.SerializeToUtf8Bytes(view, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", "mesa.json")), ct));
+        app.MapGet("/api/campaigns/{campaign:guid}/audit", async (Guid campaign, ClaimsPrincipal user, CampaignStore store, CancellationToken ct) =>
+        {
+            await using var tx = await store.Begin(campaign, ct); var actor = SessionIdentity.User(user).Id;
+            if (!AccessPolicy.IsMember(tx.State, actor)) return Missing();
+            return AccessPolicy.IsGameMaster(tx.State, actor) ? Results.Ok(tx.State.Audit) : Results.Json(new { error = "forbidden" }, statusCode: 403);
+        });
+        app.MapPost("/api/campaigns/{campaign:guid}/commands", async (Guid campaign, CampaignCommand command, ClaimsPrincipal user,
+            CampaignService service, IInviteCodec codes, ProjectionDelivery delivery, CancellationToken ct) =>
+        {
+            var result = await service.Execute(campaign, SessionIdentity.User(user), command, ct);
+            if (!result.IsSuccess)
+                return Results.Json(new { error = result.Error }, statusCode: result.Error switch
+                {
+                    "not_found" => 404,
+                    "forbidden" => 403,
+                    "stale_revision" or "idempotency_conflict" => 409,
+                    _ => 400
+                });
+            await delivery.Publish(campaign, ct);
+            return Results.Ok(new
+            {
+                result.Value!.CommandId,
+                result.Value.CreatedId,
+                inviteCode = result.Value.ProtectedInviteCode is { } protectedCode ? codes.Unprotect(protectedCode) : null
+            });
+        });
+    }
+}
+public sealed record CreateCampaign(Guid CommandId, string Name);

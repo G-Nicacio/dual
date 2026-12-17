@@ -1,0 +1,7 @@
+# L01.6d — Aplicação comum de impacto resolvido
+
+16/12/2026. Diretor informou sucesso de L01.6c. Extração da aplicação de dano já mitigado de `CombatAttackResolution` para candidato puro `CombatImpactRules`. Ataques e ticks convencionais usam o mesmo caminho; `CombatMath` continua único para resistência/imunidade/bloqueio/mitigação. Preservar uma chamada de HP/sobrevivência por impacto misto, distribuição das parcelas efetivas, restrições solares e overkill separado. Não reaplicar mitigação, não tratar custo vital como dano.
+
+A origem adicional por componente é tipada, opcional e explícita (natureza não especificada, divina ou demoníaca, personagem/instância/definição/revisão se disponíveis). Radiante não prova origem divina; físico não a exclui. Não deduzir natureza de raça, tipo ou aparência. Proveniência adicional permanece no candidato interno, sem alteração JSON, fingerprint, ledger persistido ou projeção. O combate legado conserva suas parcelas e strings de origem. Não é uma taxonomia completa de elementos nem autorização de um poder; persistência da origem tipada e composição autorizada são checkpoints ainda abertos. Trwanie, corrosão, regeneração, sacrifício e novas regras de morte permanecem nos lotes respectivos.
+
+Sete casos preparados: aplicação única de mitigação, tipo versus fonte, overkill e restrições, sobrevivência normal/crítica, anulação e frozen, validação e equivalência com sessão existente. SDK .NET indisponível ao Leo; testes Windows pendentes. Sem mudanças normativas, migração, L02, push ou deploy.

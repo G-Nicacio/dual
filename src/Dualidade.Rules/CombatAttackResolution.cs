@@ -1,0 +1,165 @@
+using Dualidade.Domain;
+
+namespace Dualidade.Rules;
+
+public static class CombatAttackResolution
+{
+    public static bool CanReact(CombatSession s, Participant p) => CombatValidation.Living(s.Sheet(p.Profile.CharacterId))
+        && !CombatValidation.Restricted(p, ActionRestriction.Reaction | ActionRestriction.Body) && p.ReactionsUsed < p.Profile.ReactionCapacity;
+    public static Result<bool> ValidateDefense(CampaignState state, Encounter e, PendingResolution pending, DefenseChoice choice)
+    {
+        if (choice == DefenseChoice.None) return Result<bool>.Success(true);
+        var p = CombatValidation.Participant(e, pending.ReactorId); var sheet = CombatValidation.Sheet(state, pending.ReactorId);
+        if (!CombatValidation.Living(sheet) || CombatValidation.Restricted(p, ActionRestriction.Reaction | ActionRestriction.Body) || p.ReactionsUsed >= p.Profile.ReactionCapacity) return Result<bool>.Fail("combat_reaction_unavailable");
+        var attack = CombatValidation.Participant(e, pending.Plan.ActorId).Profile.Attacks.Single(a => a.Id == pending.Plan.AttackId);
+        if (choice == DefenseChoice.Dodge && !CombatMath.Available(sheet, AttributeKind.Speed)
+            || choice is DefenseChoice.Block or DefenseChoice.HalfBlock && !CombatMath.Available(sheet, AttributeKind.Constitution)
+            || choice == DefenseChoice.Parry && !CombatMath.Available(sheet, AttributeKind.Precision)) return Result<bool>.Fail("combat_action_impossible");
+        if (choice == DefenseChoice.Parry && (!attack.ParryCompatible || !attack.Melee || !(p.Conditions ?? []).Any(c => c.DefinitionId == "stance"))) return Result<bool>.Fail("parry_requires_stance");
+        if (choice == DefenseChoice.Parry && p.Profile.CounterAttackId is null) return Result<bool>.Fail("combat_counter_definition_required");
+        if (choice == DefenseChoice.HalfBlock && (!p.Profile.ShieldMasterHalfBlock || !CombatValidation.ShieldAvailable(state, p.Profile))) return Result<bool>.Fail("combat_defense_unavailable");
+        return choice is DefenseChoice.Dodge or DefenseChoice.Block or DefenseChoice.Parry or DefenseChoice.HalfBlock ? Result<bool>.Success(true) : Result<bool>.Fail("invalid_combat_defense");
+    }
+    public static DefenseValues Defenses(CombatSession s, Guid target, Guid? actor = null)
+    {
+        var p = s.Participant(target); var profile = p.Profile;
+        var zero = (s.State.Assets?.Properties ?? []).Any(property => property.EntityKind == EntityKind.Character && property.EntityId == target.ToString()
+            && property.DefinitionKey == "armor-class" && (s.State.Assets?.Conquests ?? []).Any(c => c.PropertyId == property.Id)
+            && PropertyRules.Read(s.State, property)?.Number == 0);
+        var armor = CombatValidation.Equipment(s.State, target, profile.ArmorId, ItemKind.Armor).IsSuccess ? profile.Armor : ArmorKind.None;
+        var shield = CombatValidation.ShieldAvailable(s.State, profile);
+        return CombatMath.Defense(s.Sheet(target), armor, profile.DefenseBonus + (actor is { } attacker ? SpatialCombat.Cover(s.State, s.Encounter, attacker, target) : 0), shield ? profile.BlockBonus : 0, profile.ParryBonus, zero);
+    }
+    private static decimal RegionPenalty(string? id) => id is null ? 0 : id.Contains("head", StringComparison.OrdinalIgnoreCase) || id.Contains("hand", StringComparison.OrdinalIgnoreCase) || id.Contains("foot", StringComparison.OrdinalIgnoreCase) ? -5 : id.Contains("torso", StringComparison.OrdinalIgnoreCase) ? -1 : -3;
+    public static void Resolve(CombatSession s, ActionPlan plan, DefenseChoice defense, bool authorizeFirstEcho = false, bool opportunity = false)
+    {
+        s.Require(CombatValidation.Attack(s.State, s.Encounter, plan, plan.Counter || opportunity));
+        var actor = s.Participant(plan.ActorId); var targetId = plan.TargetId!.Value; var target = s.Participant(targetId);
+        if (!plan.Counter && !opportunity) s.Require(ValidateDefense(s.State, s.Encounter, new(plan, targetId, "attack"), defense));
+        var attack = actor.Profile.Attacks.Single(a => a.Id == plan.AttackId); var before = s.Sheet(plan.ActorId);
+        var payment = CombatValidation.Payment(before, attack.EnergyPolicyIds, actor.CrimsonRounds > 0); if (!payment.IsSuccess) throw new InvalidOperationException(payment.Error);
+        s.SetSheet(plan.ActorId, payment.Value!);
+        if (attack.RequiresAmmunition)
+        {
+            if (attack.AmmunitionItemId is { } ammunition) s.ApplyAsset(new(AssetAction.ConsumeItem, Id: ammunition, Reason: "Munição de ataque confirmado"));
+            else s.State = s.State with { Assets = s.State.Assets! with { Items = s.State.Assets!.Items!.Select(i => i.Id == attack.WeaponId ? i with { Ammunition = i.Ammunition - 1, History = [.. i.History ?? [], "Disparo confirmado em combate"] } : i).ToArray() } };
+        }
+        if (!plan.Counter && !opportunity) s.Spend(attack.Cost);
+        if (defense != DefenseChoice.None) s.SetParticipant(targetId, p => p with { ReactionsUsed = checked(p.ReactionsUsed + 1) });
+        var rollStart = s.Dice.Rolls.Count; var natural = s.Dice.Draw(20);
+        var actorSheet = s.Sheet(plan.ActorId); var rank = attack.MasteryRank;
+        var penalty = attack.Attribute <= AttributeKind.Precision ? (actor.Conditions ?? []).Sum(c => c.PhysicalPenalty) : 0;
+        var aimedPenalty = RegionPenalty(plan.RegionId);
+        var advantageBonus = actor.HelpedBy is null ? 0 : 3;
+        if (target.FeintedBy == plan.ActorId) advantageBonus += 3;
+        var prone = (target.Conditions ?? []).Any(c => c.DefinitionId == "prone") ? attack.Melee ? 2 : -2 : 0;
+        var total = natural + CombatMath.Mod(actorSheet, attack.Attribute) + rank + attack.AccuracyBonus + penalty + aimedPenalty + advantageBonus + prone;
+        var defenses = Defenses(s, targetId, plan.ActorId);
+        var defenseValue = defense switch { DefenseChoice.Dodge => defenses.Dodge, DefenseChoice.Parry => defenses.Parry, _ => defenses.Passive };
+        var hit = defense is DefenseChoice.Block or DefenseChoice.HalfBlock ? natural != 1 : CombatMath.Hit(natural, total, defenseValue);
+        var critical = hit && (natural == 20 || natural >= 19 && actor.CrimsonRounds > 0);
+        var ownPolicies = (attack.EnergyPolicyIds ?? []).Select(id => before.Resources!.Policies!.Single(p => p.Id == id)).ToArray();
+        var eligible = critical && attack.EchoEligible && !attack.Area && actor.Profile.MortalPlane && ownPolicies.Length > 0
+            && ownPolicies.All(p => p.Origin == EnergyOrigin.Own && p.EcoEligible && p.Category is EnergyCategory.Conventional or EnergyCategory.Relic);
+        int? echoDie = null; var first = before.Secrets.Access?.FirstEcho != true;
+        var echo = eligible && (first ? authorizeFirstEcho : (echoDie = s.Dice.Draw(4)) == 4);
+        if (echo)
+        {
+            var derived = EnergyRules.Derive(before).Value!;
+            var paid = before.CurrentEnergy!.Value - payment.Value!.CurrentEnergy!.Value;
+            var recalculated = ownPolicies.Sum(p => EnergyRules.Cost(p with { ControlOverride = 1 }, derived, EnergyRules.OverloadFor(before.Resources!, p)));
+            var updated = s.Sheet(plan.ActorId);
+            // Read the category before recording the first Echo; legacy baseline must not advance twice.
+            if (first) updated = EnergyRules.FirstEchoControl(updated);
+            updated = updated with
+            {
+                CurrentEnergy = Math.Min(derived.Reserve, updated.CurrentEnergy!.Value + Math.Max(0, paid - recalculated)),
+                Secrets = updated.Secrets with { Access = (updated.Secrets.Access ?? new()) with { FirstEcho = true } }
+            };
+            s.SetSheet(plan.ActorId, updated); s.SetParticipant(plan.ActorId, p => p with { CrimsonRounds = 3 });
+            if (!updated.Resources!.Health!.Frozen)
+                s.Encounter = s.Encounter with
+                {
+                    Recoveries = [.. (s.Encounter.Recoveries ?? []).Where(r => r.CharacterId != plan.ActorId || r.Source != "crimson"),
+                    new(plan.Id + ":crimson", plan.ActorId, Numbers.Floor(.1m * SheetRules.HpMaximum(updated)), "crimson")]
+                };
+        }
+        DamageResolution? resolved = null; decimal applied = 0, excess = 0; string? region = plan.RegionId; var protectedAnatomy = false;
+        if (hit)
+        {
+            decimal diceTotal = 0;
+            foreach (var term in attack.Dice) for (var n = 0; n < term.Count; n++) diceTotal = checked(diceTotal + s.Dice.Draw(term.Sides));
+            var components = (attack.FixedDamage ?? []).ToList();
+            if (attack.Dice.Length > 0) components.Add(new(attack.Type, checked(diceTotal * CombatMath.Attribute(actorSheet, attack.Attribute) / 100), attack.Blockable));
+            if (echo) components = components.Select(c => c with { Type = DamageType.Primordial }).ToList();
+            var mitigation = (target.Profile.Mitigations ?? []).ToList();
+            if (target.Profile.ArmorId is { } armorId && CombatValidation.Equipment(s.State, targetId, armorId, ItemKind.Armor).IsSuccess)
+            {
+                var armor = s.State.Assets!.Items!.Single(i => i.Id == armorId); var model = s.State.Assets.Catalog!.Items!.Single(m => m.Id == armor.ModelId && m.Version == armor.ModelVersion);
+                if (model.Defense is { } d) mitigation.Add(new("armor:" + armorId, model.Source, d.MitigationFraction));
+            }
+            var result = CombatMath.Damage(components.ToArray(), target.Profile.Traits ?? [], mitigation.ToArray(), SheetRules.HpMaximum(s.Sheet(targetId)),
+                total, defense == DefenseChoice.Block ? defenses.Block : null, defense == DefenseChoice.HalfBlock,
+                critical ? CombatMath.CriticalMultiplier(actorSheet.Level, echo, target.Profile.CriticalExtraResistance) : 1);
+            if (!result.IsSuccess) throw new InvalidOperationException(result.Error); resolved = result.Value!;
+            if (attack.AnatomyCompatible && resolved.Final > 0 && (target.Anatomy?.Length ?? 0) > 0)
+            {
+                region ??= RandomRegion(s.Dice.Draw(20), target.Anatomy!);
+                if (target.Profile.AnatomyProtection && target.Anatomy!.Any(r => r.Functional) && CombatValidation.Living(s.Sheet(targetId)) && !CombatValidation.Restricted(target, ActionRestriction.Body) && CombatMath.Available(s.Sheet(targetId), AttributeKind.Speed))
+                {
+                    var protection = s.Dice.Draw(20) + CombatMath.Mod(s.Sheet(targetId), AttributeKind.Speed) + CombatMath.Skill(s.Sheet(targetId), "reflexes");
+                    if (protection > total - aimedPenalty)
+                    {
+                        var replacement = target.Anatomy!.FirstOrDefault(r => r.Functional && r.Id != region);
+                        if (replacement is not null) { protectedAnatomy = true; if (attack.PenetratesProtection) Injury(s, targetId, region, resolved.Final, plan.RegionId is not null); region = replacement.Id; }
+                    }
+                }
+                Injury(s, targetId, region, resolved.Final, plan.RegionId is not null);
+            }
+            (applied, excess) = ApplyDamage(s, targetId, resolved, plan.Id, critical, new(CharacterId: plan.ActorId));
+            foreach (var condition in attack.OnHitConditions ?? []) s.AddCondition(targetId, condition with { Id = plan.Id + ":" + condition.Id, SourceCharacter = plan.ActorId });
+        }
+        s.SetParticipant(plan.ActorId, p => p with { HelpedBy = null }); s.SetParticipant(targetId, p => p with { FeintedBy = p.FeintedBy == plan.ActorId ? null : p.FeintedBy });
+        s.Event(plan.Counter ? "counter_attack" : opportunity ? "opportunity_attack" : "attack", plan.ActorId, targetId, hit ? "Ataque acertou." : "Ataque não acertou.",
+            new(0, s.CommandId, s.Time, "attack", Rolls: s.Dice.Rolls.Skip(rollStart).ToArray(), Natural: natural, AttackTotal: total, Hit: hit, Critical: critical,
+                Echo: echo, EchoDie: echoDie, Damage: resolved, Effective: applied, Overkill: excess, RegionId: region, AnatomyProtected: protectedAnatomy));
+        Wear(s, plan.ActorId, attack.WeaponId, actorSheet.Level);
+        if (defense is DefenseChoice.Block or DefenseChoice.HalfBlock && target.Profile.ShieldId is { } shield && CombatValidation.ShieldAvailable(s.State, target.Profile))
+            Wear(s, targetId, shield, actorSheet.Level * (total > defenses.Block && defense != DefenseChoice.HalfBlock ? 2 : 1) * (target.Profile.ShieldExpert ? .5m : 1));
+        if (hit && applied > 0) Wear(s, targetId, target.Profile.ArmorId, actorSheet.Level);
+        if (defense == DefenseChoice.Parry && !hit && !plan.Counter && natural != 20 && target.Profile.CounterAttackId is { } counter)
+        {
+            var counterPlan = new ActionPlan(plan.Id + ":counter", targetId, plan.ActorId, counter, Counter: true);
+            if (CombatValidation.Attack(s.State, s.Encounter, counterPlan, true).IsSuccess) Resolve(s, counterPlan, DefenseChoice.None);
+            else s.Event("counter_unavailable", targetId, plan.ActorId, "Contra-ataque impossível no estado atual; nenhuma rolagem adicional.");
+        }
+    }
+    private static string RandomRegion(int value, AnatomyRegion[] anatomy)
+    {
+        var preferred = value <= 2 ? "head" : value <= 6 ? "torso" : value <= 10 ? "abdomen" : value <= 12 ? "right-arm" : value <= 14 ? "left-arm" : value <= 17 ? "right-leg" : "left-leg";
+        return anatomy.FirstOrDefault(r => r.Id == preferred)?.Id ?? anatomy[(value - 1) % anatomy.Length].Id;
+    }
+    private static void Injury(CombatSession s, Guid target, string? region, decimal damage, bool aimed)
+    {
+        var max = SheetRules.HpMaximum(s.Sheet(target)); if (region is null || damage <= max * (aimed ? .25m : .5m)) return;
+        var severity = damage > max ? 3 : damage > max * .75m ? 2 : 1;
+        s.SetParticipant(target, p => p with { Anatomy = (p.Anatomy ?? []).Select(r => r.Id == region ? r with { Severity = Math.Max(r.Severity, severity), Functional = r.Functional && severity < 2 } : r).ToArray() });
+        var result = HealthRules.Apply(s.Sheet(target), new(HealthAction.RecordInjury, Injury: new("combat:" + region, region, severity == 3 ? "destruída" : severity == 2 ? "incapacitada" : "comprometida")), "injury", s.Time);
+        if (!result.IsSuccess) throw new InvalidOperationException(result.Error); s.SetSheet(target, result.Value!);
+    }
+    public static (decimal Applied, decimal Excess) ApplyDamage(CombatSession s, Guid target, DamageResolution damage, string id, bool critical = false, DamageComponentSource? source = null)
+    {
+        if (damage.Final <= 0) return (0, 0);
+        var sources = source is null ? null : damage.Components.Select(_ => (DamageComponentSource?)source).ToArray();
+        var result = CombatImpactRules.ApplyResolved(s.Sheet(target), damage, id, s.Time, critical, sources);
+        if (!result.IsSuccess) throw new InvalidOperationException(result.Error);
+        var candidate = result.Value!;
+        s.SetSheet(target, candidate.Sheet);
+        return (candidate.Applied, candidate.Overkill);
+    }
+    public static void Wear(CombatSession s, Guid owner, string? itemId, decimal amount)
+    {
+        if (itemId is null || amount <= 0 || !(s.State.Assets?.Items ?? []).Any(i => i.Id == itemId && i.OwnerCharacterId == owner && !InventoryRules.IsDestroyed(i))) return;
+        s.ApplyAsset(new(AssetAction.WearItem, Id: itemId, Amount: amount, Reason: "Desgaste relevante de combate"));
+    }
+}

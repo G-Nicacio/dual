@@ -1,0 +1,11 @@
+# L02.3 — Candidato reservado de aquisição de Avatar
+
+Fontes confirmadas: R16/D12 e decisões posteriores A consolidadas em `planejamento-fase-08.md` (seção Avatar e X08-13–15). Condição adquirida no nascimento ou posteriormente, não raça/classe; origem mortal elegível não concede condição; teto muda de 4/6 para 6/10 conforme classe, sem nível, XP, atributos, HP ou Energy adicionados.
+
+- `AvatarAcquisition` opcional registra ID de comando, momento autoral explícito (texto, sem calendário ou ordenação inferida) e fonte, separado de identidade, aspecto e conhecimento. `Prepare` é candidato puro, não endpoint ou permissão. Valida ficha e evidência, exige origem elegível e não modifica o original. A aquisição tipada libera o teto pelo contrato existente; não concede acesso sobrenatural nem muda classe. O flag legado mantém comportamento anterior e não prova o momento; candidato recusa reatribuição ou conversão de legado sem autorização. Replay de recibos e auditoria de comando serão responsabilidade da futura transação, não desta função.
+- Campo nulo omitido em JSON; projeção somente na visão privada já reservada ao mestre. Nenhuma concessão, registro público, política nova de conhecimento ou alteração de `SheetChange`. Sem efeito no histórico público. A futura operação deve validar autoridade/revisão e impedir concessão por caminhos alternativos; o flag administrativo legado não foi removido nesta etapa. Q08-22 (concessões individuais, instante legado e visibilidade) permanece aberto; não interpretar esta estrutura como decisão de visibilidade final ou concessão real. Momento é informado por fonte autoral, não deduzido do relógio ou nascimento.
+- Sete fatos preparados: tetos/invariância, híbrido assimilado e momento posterior, origens desconhecidas/excluídas, legado, evidência inválida/repetição, JSON/projeção, preservação por perfil/configuração. Testes puros e de serialização, não de transação PostgreSQL. L02.2 aprovado por Dot: 83 focados, zero falhas/pulos, commit anterior 890c94c. Testes .NET L02.3 pendentes no Windows. Sem avanço a L03.
+
+## Validação reportada
+
+Dot informou SHA verificado, formatação e diff aprovados, 90 testes focados, zero falhas/pulos, commit anterior `8f178be`; L02.3 sem commit naquele momento.

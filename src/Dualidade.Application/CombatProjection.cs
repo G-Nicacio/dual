@@ -1,0 +1,102 @@
+using System.Text.Json;
+using Dualidade.Domain;
+using Dualidade.Rules;
+
+namespace Dualidade.Application;
+
+public static class CombatProjection
+{
+    public static string ControlledStateFingerprint(CampaignState state, Guid actor, string? encounterId)
+    {
+        var e = CombatEngine.Find(state, encounterId); if (e is null) return "[]";
+        var profiles = Project(state, actor).FirstOrDefault(v => v.Id == e.Id)?.Profiles ?? [];
+        var owned = state.Characters.Where(c => c.Sheet is not null && e.Participants.Any(p => p.Profile.CharacterId == c.Id) && AccessPolicy.CanControl(state, actor, c.Id)).OrderBy(c => c.Id).Select(c =>
+        {
+            var sheet = c.Sheet!; var derived = sheet.Resources is null ? null : EnergyRules.Derive(sheet).Value;
+            var costs = (sheet.Resources?.Policies ?? []).Where(p => p.KnownToController).Select(p =>
+            {
+                decimal? cost = derived is null ? null : EnergyRules.KnownCost(sheet, p);
+                return new { p.Id, Cost = cost };
+            }).ToArray();
+            return new { c.Id, Sheet = SheetRules.Project(sheet, false, state.Timeline?.Seconds ?? 0), Costs = costs, Inventory = AssetProjection.CharacterFingerprint(state, c.Id), Profile = profiles.FirstOrDefault(p => p.CharacterId == c.Id) };
+        }).ToArray();
+        return JsonSerializer.Serialize(owned);
+    }
+    public static long Revision(CampaignState state, Guid actor, string? id) => AccessPolicy.IsGameMaster(state, actor) ? state.Revision
+        : (CombatEngine.Find(state, id)?.Revisions ?? []).FirstOrDefault(r => r.ActorId == actor)?.Revision ?? 0;
+    public static CombatView[] Project(CampaignState state, Guid actor)
+    {
+        var gm = AccessPolicy.IsGameMaster(state, actor);
+        bool Control(Guid id) => AccessPolicy.CanControl(state, actor, id);
+        bool KnownPolicies(Guid id, string[]? policies) => (policies ?? []).All(policy => (state.Characters.FirstOrDefault(c => c.Id == id)?.Sheet?.Resources?.Policies ?? []).Any(p => p.Id == policy && p.KnownToController));
+        var views = new List<CombatView>();
+        foreach (var e in state.Encounters ?? [])
+        {
+            bool Visible(Guid id) => state.Characters.Any(c => c.Id == id && AccessPolicy.CanView(state, actor, c)) && (state.Arena?.Instance?.EncounterId != e.Id || ArenaProjection.CanLocate(state, actor, id));
+            var participants = e.Participants.Where(p => gm || Visible(p.Profile.CharacterId)).ToArray();
+            if (participants.Length == 0) continue;
+            var profiles = e.Participants.Where(p => gm || Control(p.Profile.CharacterId)).Select(p => gm ? p.Profile : p.Profile with
+            {
+                Source = "",
+                Traits = [],
+                Mitigations = [],
+                Team = null,
+                ManeuverApprovals = (p.Profile.ManeuverApprovals ?? []).Where(a => Visible(a.TargetId)).Select(a => a with { Source = "" }).ToArray(),
+                PendingAllocationApproval = null,
+                CriticalExtraResistance = 0,
+                CounterAttackId = p.Profile.Attacks.Any(a => a.Id == p.Profile.CounterAttackId && a.KnownToController && KnownPolicies(p.Profile.CharacterId, a.EnergyPolicyIds)) ? p.Profile.CounterAttackId : null,
+                Attacks = p.Profile.Attacks.Where(a => a.KnownToController && KnownPolicies(p.Profile.CharacterId, a.EnergyPolicyIds)).Select(a => a with { Source = "", OnHitConditions = (a.OnHitConditions ?? []).Where(c => c.KnownToController).Select(c => c with { Source = "", SourceCharacter = c.SourceCharacter is { } id && Visible(id) ? id : null }).ToArray() }).ToArray(),
+                Heals = (p.Profile.Heals ?? []).Where(h => h.KnownToController && KnownPolicies(p.Profile.CharacterId, h.EnergyPolicyIds)).Select(h => h with { Source = "" }).ToArray()
+            }).ToArray();
+            ReactionWindow? window = null;
+            if (e.Pending is { } pending && (gm || Control(pending.ReactorId)))
+            {
+                var eligible = pending.Kind == "arena-movement" ? (pending.EligibleAttackIds ?? []).Where(id =>
+                    profiles.Any(p => p.CharacterId == pending.ReactorId && p.Attacks.Any(a => a.Id == id))
+                    && SpatialExecution.ValidateResponse(state, e, pending, new(CombatAction.React, ActorId: pending.ReactorId, Defense: DefenseChoice.Opportunity, AttackId: id)).IsSuccess).ToArray() : null;
+                var choices = pending.Kind == "attack" ? new[] { DefenseChoice.None, DefenseChoice.Dodge, DefenseChoice.Block, DefenseChoice.Parry, DefenseChoice.HalfBlock }
+                    .Where(choice => CombatAttackResolution.ValidateDefense(state, e, pending, choice).IsSuccess).ToArray()
+                    : pending.Kind == "maneuver" ? new[] { DefenseChoice.None, DefenseChoice.Strength, DefenseChoice.Speed, DefenseChoice.Precision }.Where(choice => CombatManeuvers.ValidateDefense(state, e, pending.Plan, choice).IsSuccess).ToArray()
+                    : eligible is { Length: 0 } ? new[] { DefenseChoice.None } : new[] { DefenseChoice.None, DefenseChoice.Opportunity };
+                window = new(pending.Plan.Id, pending.ReactorId, gm || Visible(pending.Plan.ActorId) ? pending.Plan.ActorId : null,
+                    pending.Plan.TargetId is { } target && (gm || Visible(target)) ? target : null, pending.Kind, choices, eligible);
+            }
+            var events = (e.Events ?? []).Where(evt => gm || evt.Kind is not ("ascension_activated" or "ascension_deactivated" or "resurgence_granted" or "resurgence_integrity_damaged" or "resurgence_integrity_broken" or "resurgence_awakening" or "awakening_hidden") && (evt.ActorId is null || Visible(evt.ActorId.Value)) && (evt.TargetId is null || Visible(evt.TargetId.Value))
+                && (evt.ActorId is { } a && Control(a) || evt.TargetId is { } t && Control(t))).Select((evt, index) => new CombatEventView(gm ? evt.Sequence : index + 1,
+                    evt.Kind, evt.ActorId, evt.TargetId, gm ? evt.Message : evt.Kind,
+                    gm || evt.ActorId is { } a && Control(a) ? evt.Natural : null, gm || evt.ActorId is { } origin && Control(origin) ? evt.AttackTotal : null,
+                    evt.Hit, evt.Critical, evt.Echo, gm || evt.TargetId is { } target && Control(target) ? evt.Effective : null,
+                    (state.Table?.Corrections ?? []).Any(c => c.InvalidatedCommands.Contains(evt.CommandId)))).ToArray();
+            views.Add(new(e.Id, gm ? e.Name : "Encontro autorizado", e.Round, e.Started, e.Ended,
+                e.Turn is { } turn && (gm || Visible(turn.CharacterId)) ? turn.CharacterId : null, Revision(state, actor, e.Id),
+                participants.Select(p => new CombatParticipantView(p.Profile.CharacterId, p.Profile.Position, gm || Control(p.Profile.CharacterId) ? p.Initiative : null,
+                    gm || Control(p.Profile.CharacterId) ? Math.Max(0, p.Profile.ReactionCapacity - p.ReactionsUsed) : null,
+                    gm ? p.Conditions ?? [] : Control(p.Profile.CharacterId) ? (p.Conditions ?? []).Where(c => c.KnownToController).Select(c => c with { Source = "", SourceCharacter = c.SourceCharacter is { } id && Visible(id) ? id : null }).ToArray() : null,
+                    gm || Control(p.Profile.CharacterId) ? p.Anatomy ?? [] : null)).ToArray(),
+                e.Turn is { } own && (gm || Control(own.CharacterId)) ? own with { MovementRemaining = CombatMovement.Remaining(state, e) } : null, window, events, profiles,
+                gm ? e.Recoveries ?? [] : [], gm ? e : null));
+        }
+        return views.ToArray();
+    }
+    public static CampaignState Refresh(CampaignState before, CampaignState after)
+    {
+        return after with
+        {
+            Encounters = (after.Encounters ?? []).Select(e =>
+            {
+                var revisions = new List<EncounterRevision>();
+                foreach (var member in after.Members.Where(m => m.Role == CampaignRole.Player))
+                {
+                    var oldView = Project(before, member.UserId).FirstOrDefault(v => v.Id == e.Id);
+                    var newView = Project(after, member.UserId).FirstOrDefault(v => v.Id == e.Id);
+                    var prior = (e.Revisions ?? []).FirstOrDefault(r => r.ActorId == member.UserId)?.Revision ?? 0;
+                    var changed = (before.Table?.Paused ?? false) != (after.Table?.Paused ?? false)
+                        || JsonSerializer.Serialize(oldView is null ? null : oldView with { Revision = 0 }) != JsonSerializer.Serialize(newView is null ? null : newView with { Revision = 0 })
+                        || ControlledStateFingerprint(before, member.UserId, e.Id) != ControlledStateFingerprint(after, member.UserId, e.Id);
+                    revisions.Add(new(member.UserId, checked(prior + (changed ? 1 : 0))));
+                }
+                return e with { Revisions = revisions.ToArray() };
+            }).ToArray()
+        };
+    }
+}

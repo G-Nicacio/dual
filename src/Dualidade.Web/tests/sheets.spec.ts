@@ -1,0 +1,556 @@
+import { test, expect, type Browser, type APIRequestContext } from '@playwright/test';
+import process from 'node:process';
+import { login, post } from './helpers';
+import type { Sheet } from '../src/mesa';
+test.skip(process.env.DUALIDADE_E2E !== '1', 'Exige API e PostgreSQL fictício.');
+type View = { revision: number; characters: { id: string; revision: number; sheet: Sheet | null }[] };
+async function fixture(browser: Browser) {
+  const gm = await browser.newContext(); const player = await browser.newContext(); const other = await browser.newContext();
+  await login(gm.request); const actor = await login(player.request, 'a@dualidade.test'); await login(other.request, 'b@dualidade.test');
+  const response = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `Ficha teste ${crypto.randomUUID()}` });
+  expect(response.status()).toBe(200); const id = ((await response.json()) as { id: string }).id; const path = `/api/campaigns/${id}`;
+  const view = async (request = gm.request) => (await (await request.get(path)).json()) as View;
+  async function command(action: number, fields: Record<string, unknown> = {}) {
+    const response = await post(gm.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: (await view()).revision, action, ...fields });
+    expect(response.status(), await response.text()).toBe(200); return response.json() as Promise<{ createdId: string; inviteCode: string }>;
+  }
+  const invite = await command(9, { email: actor.email });
+  expect((await post(player.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: 0, action: 10, inviteCode: invite.inviteCode })).status()).toBe(200);
+  const character = (await command(0, { name: 'Ficha mecânica anônima', campaignVisible: true })).createdId;
+  await command(2, { targetId: character, userId: actor.id });
+  const sheet = async (request = gm.request) => (await view(request)).characters.find(c => c.id === character)!;
+  async function change(change: Record<string, unknown>, request?: APIRequestContext, preview = false, override?: Record<string, unknown>) {
+    const r = request ?? gm.request; const expectedRevision = request ? (await sheet(request)).revision : (await view()).revision;
+    return post(r, `${path}/${preview ? 'sheet-preview' : 'commands'}`, { commandId: crypto.randomUUID(), expectedRevision, action: 14, targetId: character, sheetChange: change, ...override });
+  }
+  return { gm, player, other, actor, id, path, character, view, command, sheet, change,
+    close: async () => { await Promise.all([gm.close(), player.close(), other.close()]); } };
+}
+
+test('R16: marco do mestre com prévia, confirmação, reconexão e três visões', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    expect((await f.change({ action: 0 })).status()).toBe(200);
+    expect((await f.change({ action: 12, currentHp: 23, currentEnergy: 17, reason: 'Saldo parcial sintético' })).status()).toBe(200);
+    expect((await f.change({ action: 13, reason: 'Forjado' }, f.player.request)).status()).toBe(403);
+    expect((await post(f.other.request, `${f.path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: 0, action: 14, targetId: f.character, sheetChange: { action: 13, reason: 'Forjado' } })).status()).toBe(404);
+    const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}/character/${f.character}`);
+    const panel = page.getByRole('region', { name: 'Ficha mecânica', exact: true });
+    await panel.getByText('Progressão por marco', { exact: true }).click();
+    await panel.getByLabel('Motivo do marco').fill('Marco sintético R16');
+    await panel.getByRole('button', { name: 'Prévia de subir um nível' }).click();
+    await expect(page.getByRole('dialog')).toContainText('1 → 2'); expect((await f.sheet()).sheet!.level).toBe(1);
+    await page.getByRole('button', { name: 'Confirmar ficha', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect.poll(async () => (await f.sheet(f.player.request)).sheet!.level).toBe(2);
+    await page.reload(); await expect(panel).toContainText('Nível 2');
+    const next = (await f.sheet()).sheet!; expect(next.currentHp).toBe(23); expect(next.currentEnergy).toBe(17);
+    expect(next.private!.historicalExperience).toBe(0); expect(next).not.toHaveProperty('experience');
+    expect((await f.sheet(f.player.request)).sheet!.private).toBeNull(); expect((await f.other.request.get(f.path)).status()).toBe(404);
+    await f.command(4, { targetId: f.character, userId: f.actor.id });
+    expect((await f.change({ action: 13, reason: 'Revogado' }, f.player.request)).status()).toBe(403);
+  } finally { await f.close(); }
+});
+
+test('reconciliação: classe histórica e desenvolvimento permanecem ao perder e recuperar acesso', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    expect((await f.change({ action: 0 })).status()).toBe(200);
+    const secret = (await f.sheet()).sheet!.private!.secrets;
+    expect((await f.change({ action: 2, secrets: { ...secret, access: { relic: true, firstEcho: true } }, reason: 'Aquisição sintética' })).status()).toBe(200);
+    for (let level = 1; level < 8; level++) expect((await f.change({ action: 13, reason: 'Marco sintético' })).status()).toBe(200);
+    expect((await f.change({ action: 2, secrets: { ...secret, access: { firstEcho: true } }, reason: 'Perda de acesso, preservando história' })).status()).toBe(200);
+    const lost = (await f.sheet()).sheet!; expect(lost.level).toBe(8); expect(lost.private!.historicalClass).toBe(1); expect(lost.private!.levelCap).toBe(10);
+    expect((await f.change({ action: 6, levelExperience: 1, reason: 'Tentativa acima do teto circunstancial' })).status()).toBe(400);
+    const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}/character/${f.character}`);
+    await page.getByText('Dados reservados e concessões do mestre', { exact: true }).click();
+    await expect(page.getByRole('region', { name: 'Ficha mecânica' })).toContainText('Classe histórica: Sobrenatural. Teto natural: 10.');
+    expect((await f.sheet(f.player.request)).sheet!.private).toBeNull();
+    expect((await f.change({ action: 2, secrets: { ...secret, access: { otherSupernatural: true, firstEcho: true } }, reason: 'Outra fonte válida' })).status()).toBe(200);
+    await expect(page.getByRole('region', { name: 'Ficha mecânica' })).toContainText('Teto natural: 10.');
+    expect((await f.sheet()).sheet!.level).toBe(8);
+  } finally { await f.close(); }
+});
+
+test('identidade racial: registro inicial reservado pela ficha, prévia e reconexão', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    expect((await f.change({ action: 0 })).status()).toBe(200);
+    const before = JSON.stringify(await f.sheet(f.player.request));
+    const identity = { origin: 1, nature: 1, stage: 1, source: 'RACIAL_PRIVATE_SOURCE' };
+    expect((await f.change({ action: 14, reason: 'Forjado', racialIdentity: identity }, f.player.request)).status()).toBe(403);
+    const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}/character/${f.character}`);
+    const panel = page.getByRole('region', { name: 'Ficha mecânica', exact: true });
+    const section = panel.locator('details').filter({ has: page.getByText('Identidade racial (reservada)', { exact: true }) });
+    await section.getByText('Identidade racial (reservada)', { exact: true }).click();
+    await section.getByLabel('Origem racial').selectOption('1');
+    await section.getByLabel('Natureza energética').selectOption('1');
+    await section.getByLabel('Estágio de hibridização').selectOption('1');
+    await section.getByLabel('Fonte da identidade').fill(identity.source);
+    await section.getByLabel('Motivo do registro').fill('Registro sintético de teste');
+    await section.getByRole('button', { name: 'Prévia do registro racial' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText(identity.source);
+    await expect(dialog).toContainText('Conflito');
+    expect((await f.sheet()).sheet!.private!.racialIdentity).toBeUndefined();
+    await page.getByRole('button', { name: 'Confirmar ficha', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(async () => (await f.sheet()).sheet!.private!.racialIdentity).toEqual(identity);
+    expect(JSON.stringify(await f.sheet(f.player.request))).toBe(before);
+    expect((await f.change({ action: 14, reason: 'Duplicado', racialIdentity: identity })).status()).toBe(400);
+    await page.reload(); await section.getByText('Identidade racial (reservada)', { exact: true }).click();
+    await expect(section).toContainText(identity.source);
+    await expect(section.getByRole('button', { name: 'Prévia do registro racial' })).toHaveCount(0);
+    const player = await f.player.newPage(); await player.goto(`/#campaign/${f.id}/character/${f.character}`);
+    await expect(player.getByRole('region', { name: 'Ficha mecânica', exact: true })).toBeVisible();
+    await expect(player.getByText('Identidade racial (reservada)', { exact: true })).toHaveCount(0);
+    expect(await (await f.player.request.get(`${f.path}/export`)).text()).not.toMatch(/RACIAL_PRIVATE_SOURCE|racialIdentity/);
+  } finally { await f.close(); }
+});
+
+test('Ascensão: confirmação reservada da forma inativa sem inventar orçamento', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    expect((await f.change({ action: 0 })).status()).toBe(200);
+    expect((await f.change({ action: 14, reason: 'Identidade sintética', racialIdentity: { origin: 1, nature: 1, stage: 1, source: 'Fixture' } })).status()).toBe(200);
+    const before = JSON.stringify(await f.sheet(f.player.request));
+    const change = { action: 18, reason: 'INACTIVE_FORM_PRIVATE_REASON' };
+    expect((await f.change(change, f.player.request)).status()).toBe(403);
+    const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}/character/${f.character}`);
+    const panel = page.getByRole('region', { name: 'Ficha mecânica', exact: true });
+    const section = panel.locator('details').filter({ has: page.getByText('Orçamento de Ascensão (reservado)', { exact: true }) });
+    await section.getByText('Orçamento de Ascensão (reservado)', { exact: true }).click();
+    await expect(section).toContainText('Não confirmada');
+    await section.getByLabel('Motivo do registro da forma').fill(change.reason);
+    await section.getByRole('button', { name: 'Prévia da forma inativa' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Confirmar o registro da forma convencional inativa');
+    expect((await f.sheet()).sheet!.private!.conventionalAscensionActive).toBeUndefined();
+    await page.getByRole('button', { name: 'Confirmar ficha', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(async () => (await f.sheet()).sheet!.private!.conventionalAscensionActive).toBe(false);
+    expect((await f.sheet()).sheet!.private!.ascensionUsage).toBeUndefined();
+    expect((await f.change(change)).status()).toBe(400);
+    expect(JSON.stringify(await f.sheet(f.player.request))).toBe(before);
+    await page.reload(); await section.getByText('Orçamento de Ascensão (reservado)', { exact: true }).click();
+    await expect(section.getByText('Inativa', { exact: true })).toBeVisible();
+    await expect(section.getByRole('button', { name: 'Prévia da forma inativa' })).toHaveCount(0);
+    expect(await (await f.player.request.get(`${f.path}/export`)).text()).not.toMatch(/INACTIVE_FORM_PRIVATE_REASON|conventionalAscensionActive/);
+  } finally { await f.close(); }
+});
+
+test('Ascensão: registro inicial reservado de uso, sem recarga ou ativação', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    expect((await f.change({ action: 0 })).status()).toBe(200);
+    expect((await f.change({ action: 12, currentHp: 23, currentEnergy: 17, reason: 'Saldo sintético' })).status()).toBe(200);
+    expect((await f.change({ action: 14, reason: 'Identidade sintética', racialIdentity: { origin: 1, nature: 1, stage: 1, source: 'Fixture' } })).status()).toBe(200);
+    const usage = { action: 15, reason: 'ASCENSION_PRIVATE_USAGE', ascensionUsage: { spentRounds: 2 } };
+    expect((await f.change(usage, f.player.request)).status()).toBe(403);
+    expect((await f.change({ ...usage, ascensionUsage: { spentRounds: 4 } })).status()).toBe(400);
+    const before = JSON.stringify(await f.sheet(f.player.request));
+    const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}/character/${f.character}`);
+    const panel = page.getByRole('region', { name: 'Ficha mecânica', exact: true });
+    const section = panel.locator('details').filter({ has: page.getByText('Orçamento de Ascensão (reservado)', { exact: true }) });
+    await section.getByText('Orçamento de Ascensão (reservado)', { exact: true }).click();
+    await expect(section).toContainText('Desconhecidas');
+    await expect(section.getByLabel('Rodadas já gastas')).toHaveValue('');
+    await section.getByLabel('Rodadas já gastas').fill('2');
+    await section.getByLabel('Motivo do registro de uso').fill(usage.reason);
+    await section.getByRole('button', { name: 'Prévia do registro de Ascensão' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Confirmar o registro inicial do uso de Ascensão.');
+    await expect(dialog.locator('dt').filter({ hasText: /^Rodadas restantes$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('1');
+    expect((await f.sheet()).sheet!.private!.ascensionUsage).toBeUndefined();
+    await page.getByRole('button', { name: 'Confirmar ficha', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(async () => (await f.sheet()).sheet!.private!.ascensionUsage).toEqual({ spentRounds: 2 });
+    expect(JSON.stringify(await f.sheet(f.player.request))).toBe(before);
+    expect((await f.change({ ...usage, ascensionUsage: { spentRounds: 0 } })).status()).toBe(400);
+    const saved = (await f.sheet()).sheet!;
+    expect(saved.currentHp).toBe(23); expect(saved.currentEnergy).toBe(17);
+    expect(saved.private).not.toHaveProperty('conventionalAscensionActive');
+    await page.reload(); await section.getByText('Orçamento de Ascensão (reservado)', { exact: true }).click();
+    await expect(section.locator('dt').filter({ hasText: /^Rodadas restantes$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('1');
+    await expect(section.getByRole('button', { name: 'Prévia do registro de Ascensão' })).toHaveCount(0);
+    const player = await f.player.newPage(); await player.goto(`/#campaign/${f.id}/character/${f.character}`);
+    await expect(player.getByRole('region', { name: 'Ficha mecânica', exact: true })).toBeVisible();
+    await expect(player.getByText('Orçamento de Ascensão (reservado)', { exact: true })).toHaveCount(0);
+    expect(await (await f.player.request.get(`${f.path}/export`)).text()).not.toMatch(/ASCENSION_PRIVATE_USAGE|ascensionUsage/);
+  } finally { await f.close(); }
+});
+
+test('evolução racial inicial pela ficha: uso e forma desconhecidos permanecem desconhecidos', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    expect((await f.change({ action: 0 })).status()).toBe(200);
+    expect((await f.change({ action: 12, currentHp: 23, currentEnergy: 17, reason: 'Saldo sintético' })).status()).toBe(200);
+    const identity = { origin: 1, nature: 1, stage: 0, source: 'INITIAL_STAGE_PRIVATE_IDENTITY' };
+    expect((await f.change({ action: 14, reason: 'Identidade sintética', racialIdentity: identity })).status()).toBe(200);
+    const advance = { action: 17, targetHybridStage: 1, reason: 'INITIAL_STAGE_PRIVATE_REASON' };
+    expect((await f.change(advance, f.player.request, true)).status()).toBe(403);
+    expect((await f.change(advance, f.player.request)).status()).toBe(403);
+    const before = JSON.stringify(await f.sheet(f.player.request));
+    const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}/character/${f.character}`);
+    const panel = page.getByRole('region', { name: 'Ficha mecânica', exact: true });
+    const section = panel.locator('details').filter({ has: page.getByText('Identidade racial (reservada)', { exact: true }) });
+    await section.getByText('Identidade racial (reservada)', { exact: true }).click();
+    await section.getByLabel('Motivo da evolução racial').fill(advance.reason);
+    const button = section.getByRole('button', { name: 'Prévia da evolução para Conflito', exact: true });
+    await button.click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Desconhecimento → Conflito');
+    await expect(dialog.locator('dt').filter({ hasText: /^Limite de rodadas$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('3');
+    await expect(dialog.locator('dt').filter({ hasText: /^Rodadas gastas$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('Não registrado');
+    await expect(dialog.locator('dt').filter({ hasText: /^Rodadas restantes$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('Desconhecidas');
+    expect((await f.sheet()).sheet!.private!.racialIdentity).toEqual(identity);
+    await page.keyboard.press('Escape'); await expect(dialog).toHaveCount(0);
+    expect((await f.sheet()).sheet!.private!.racialIdentity).toEqual(identity);
+    await button.click(); await expect(dialog).toBeVisible();
+    await page.getByRole('button', { name: 'Confirmar ficha', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(async () => (await f.sheet()).sheet!.private!.racialIdentity).toEqual({ ...identity, stage: 1 });
+    const saved = (await f.sheet()).sheet!;
+    expect(saved.private!.ascensionUsage).toBeUndefined();
+    expect(saved.private).not.toHaveProperty('conventionalAscensionActive');
+    expect(saved.currentHp).toBe(23); expect(saved.currentEnergy).toBe(17);
+    expect(JSON.stringify(await f.sheet(f.player.request))).toBe(before);
+    expect((await f.change(advance)).status()).toBe(400);
+    await page.reload(); await section.getByText('Identidade racial (reservada)', { exact: true }).click();
+    await expect(button).toHaveCount(0);
+    await expect(section.getByRole('button', { name: 'Prévia da evolução para Coexistência', exact: true })).toBeVisible();
+    const budget = panel.locator('details').filter({ has: page.getByText('Orçamento de Ascensão (reservado)', { exact: true }) });
+    await budget.getByText('Orçamento de Ascensão (reservado)', { exact: true }).click();
+    await expect(budget.locator('dt').filter({ hasText: /^Rodadas restantes$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('Desconhecidas');
+    await expect(budget.getByLabel('Rodadas já gastas')).toHaveValue('');
+    const player = await f.player.newPage(); await player.goto(`/#campaign/${f.id}/character/${f.character}`);
+    await expect(player.getByRole('region', { name: 'Ficha mecânica', exact: true })).toBeVisible();
+    await expect(player.getByText('Identidade racial (reservada)', { exact: true })).toHaveCount(0);
+    expect(await (await f.player.request.get(`${f.path}/export`)).text()).not.toMatch(/INITIAL_STAGE_PRIVATE_IDENTITY|INITIAL_STAGE_PRIVATE_REASON|racialIdentity|ascensionUsage/);
+  } finally { await f.close(); }
+});
+
+test('evolução racial: Conflito para Coexistência pela ficha, preservando orçamento e sigilo', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    expect((await f.change({ action: 0 })).status()).toBe(200);
+    expect((await f.change({ action: 12, currentHp: 23, currentEnergy: 17, reason: 'Saldo sintético' })).status()).toBe(200);
+    const identity = { origin: 1, nature: 1, stage: 1, source: 'STAGE_PRIVATE_IDENTITY' };
+    expect((await f.change({ action: 14, reason: 'Identidade sintética', racialIdentity: identity })).status()).toBe(200);
+    expect((await f.change({ action: 15, reason: 'Uso sintético', ascensionUsage: { spentRounds: 2 } })).status()).toBe(200);
+    const advance = { action: 17, targetHybridStage: 2, reason: 'STAGE_PRIVATE_REASON' };
+    expect((await f.change(advance, f.player.request, true)).status()).toBe(403);
+    expect((await f.change(advance, f.player.request)).status()).toBe(403);
+    const before = JSON.stringify(await f.sheet(f.player.request));
+    const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}/character/${f.character}`);
+    const panel = page.getByRole('region', { name: 'Ficha mecânica', exact: true });
+    const section = panel.locator('details').filter({ has: page.getByText('Identidade racial (reservada)', { exact: true }) });
+    await section.getByText('Identidade racial (reservada)', { exact: true }).click();
+    await section.getByLabel('Motivo da evolução racial').fill(advance.reason);
+    const button = section.getByRole('button', { name: 'Prévia da evolução para Coexistência' });
+    await button.click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Conflito → Coexistência');
+    await expect(dialog.locator('dt').filter({ hasText: /^Limite de rodadas$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('6');
+    await expect(dialog.locator('dt').filter({ hasText: /^Rodadas gastas$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('2');
+    await expect(dialog.locator('dt').filter({ hasText: /^Rodadas restantes$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('4');
+    expect((await f.sheet()).sheet!.private!.racialIdentity).toEqual(identity);
+    await page.keyboard.press('Escape'); await expect(dialog).toHaveCount(0);
+    expect((await f.sheet()).sheet!.private!.racialIdentity).toEqual(identity);
+    await button.click(); await expect(dialog).toBeVisible();
+    await page.getByRole('button', { name: 'Confirmar ficha', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(async () => (await f.sheet()).sheet!.private!.racialIdentity).toEqual({ ...identity, stage: 2 });
+    const saved = (await f.sheet()).sheet!;
+    expect(saved.private!.ascensionUsage).toEqual({ spentRounds: 2 });
+    expect(saved.currentHp).toBe(23); expect(saved.currentEnergy).toBe(17);
+    expect(JSON.stringify(await f.sheet(f.player.request))).toBe(before);
+    expect((await f.change(advance)).status()).toBe(400);
+    await page.reload(); await section.getByText('Identidade racial (reservada)', { exact: true }).click();
+    await expect(section).toContainText('Coexistência'); await expect(button).toHaveCount(0);
+    const budget = panel.locator('details').filter({ has: page.getByText('Orçamento de Ascensão (reservado)', { exact: true }) });
+    await budget.getByText('Orçamento de Ascensão (reservado)', { exact: true }).click();
+    await expect(budget.locator('dt').filter({ hasText: /^Rodadas restantes$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('4');
+    const player = await f.player.newPage(); await player.goto(`/#campaign/${f.id}/character/${f.character}`);
+    await expect(player.getByRole('region', { name: 'Ficha mecânica', exact: true })).toBeVisible();
+    await expect(player.getByText('Identidade racial (reservada)', { exact: true })).toHaveCount(0);
+    expect(await (await f.player.request.get(`${f.path}/export`)).text()).not.toMatch(/STAGE_PRIVATE_IDENTITY|STAGE_PRIVATE_REASON|racialIdentity|ascensionUsage/);
+  } finally { await f.close(); }
+});
+
+test('Avatar: concessão irreversível reservada, confirmação e reconexão', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    expect((await f.change({ action: 0 })).status()).toBe(200);
+    expect((await f.change({ action: 14, reason: 'Origem de fixture', racialIdentity: { origin: 0, nature: 0, source: 'Fixture humana' } })).status()).toBe(200);
+    const playerBefore = JSON.stringify(await f.sheet(f.player.request));
+    expect((await f.change({ action: 16, avatarMoment: 'Forjado', reason: 'Forjado' }, f.player.request)).status()).toBe(403);
+    const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}/character/${f.character}`);
+    const panel = page.getByRole('region', { name: 'Ficha mecânica', exact: true });
+    const section = panel.locator('details').filter({ has: page.getByText('Condição de Avatar (reservada)', { exact: true }) });
+    await section.getByText('Condição de Avatar (reservada)', { exact: true }).click();
+    await section.getByLabel('Momento da aquisição').fill('AVATAR_PRIVATE_MOMENT');
+    await section.getByLabel('Fonte / motivo').fill('AVATAR_PRIVATE_SOURCE');
+    await section.getByRole('button', { name: 'Prévia da aquisição de Avatar' }).click();
+    await expect(page.getByRole('dialog')).toContainText('Confirmar esta aquisição de Avatar é irreversível.');
+    expect((await f.sheet()).sheet!.private!.avatarAcquisition).toBeUndefined();
+    await page.getByRole('button', { name: 'Confirmar ficha', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect.poll(async () => (await f.sheet()).sheet!.private!.avatarAcquisition?.moment).toBe('AVATAR_PRIVATE_MOMENT');
+    expect((await f.sheet()).sheet!.private!.levelCap).toBe(6);
+    expect(JSON.stringify(await f.sheet(f.player.request))).toBe(playerBefore);
+    await page.reload(); await section.getByText('Condição de Avatar (reservada)', { exact: true }).click();
+    await expect(section).toContainText('Condição confirmada. Aquisição irreversível.');
+    await expect(section.getByRole('button', { name: 'Prévia da aquisição de Avatar' })).toHaveCount(0);
+    const player = await f.player.newPage(); await player.goto(`/#campaign/${f.id}/character/${f.character}`);
+    await expect(player.getByRole('region', { name: 'Ficha mecânica', exact: true })).toBeVisible();
+    await expect(player.getByText('Condição de Avatar (reservada)', { exact: true })).toHaveCount(0);
+    const exported = await (await f.player.request.get(`${f.path}/export`)).text();
+    expect(exported).not.toMatch(/AVATAR_PRIVATE_MOMENT|AVATAR_PRIVATE_SOURCE|avatarAcquisition/);
+  } finally { await f.close(); }
+});
+
+test('ficha: prévia pura, marco idempotente, dados secretos e comandos maliciosos', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    const before = await f.view(); expect((await f.sheet()).sheet).toBeNull();
+    const preview = await f.change({ action: 0 }, undefined, true); expect(preview.status()).toBe(200);
+    expect((await f.sheet()).sheet).toBeNull(); expect((await f.view()).revision).toBe(before.revision);
+    expect((await f.change({ action: 0 }, f.player.request)).status()).toBe(403);
+    expect((await f.change({ action: 0 })).status()).toBe(200);
+    const original = JSON.stringify((await f.sheet(f.player.request)).sheet);
+    const secrets = (await f.sheet()).sheet!.private!.secrets;
+    expect((await f.change({ action: 2, secrets: { ...secrets, realRace: 'SHEET_PRIVATE_RACE', nature: 'SHEET_PRIVATE_NATURE', threat: 'SHEET_PRIVATE_NA', energyStock: 2000001 }, reason: 'Fixture reservada' })).status()).toBe(200);
+    expect(JSON.stringify((await f.sheet(f.player.request)).sheet)).toBe(original);
+    expect((await f.change({ action: 12, currentHp: 23, currentEnergy: 17, reason: 'Snapshot parcial fictício' })).status()).toBe(200);
+    const xp = { commandId: crypto.randomUUID(), expectedRevision: (await f.view()).revision, action: 14, targetId: f.character, sheetChange: { action: 13, reason: 'Fixture XP' } };
+    expect((await post(f.gm.request, `${f.path}/commands`, xp)).status()).toBe(200);
+    expect((await post(f.gm.request, `${f.path}/commands`, xp)).status()).toBe(200);
+    let current = (await f.sheet(f.player.request)).sheet!;
+    expect(current.level).toBe(2); expect(current).not.toHaveProperty('experience'); expect(current.currentHp).toBe(23); expect(current.currentEnergy).toBe(17); expect(current.budget.attributes).toBe(180);
+    const noMutation = JSON.stringify(current);
+    expect((await f.change({ action: 13, reason: 'Somente prévia' }, undefined, true)).status()).toBe(200);
+    expect(JSON.stringify((await f.sheet(f.player.request)).sheet)).toBe(noMutation);
+    const investments = current.investments.map(a => ({ ...a, investedPoints: a.kind === 0 ? 10 : 0 }));
+    expect((await f.change({ action: 3, investments, currentHp: 999 }, f.player.request)).status()).toBe(403);
+    expect((await f.change({ action: 3, investments, secrets: { realRace: 'forjado' } }, f.player.request)).status()).toBe(403);
+    expect((await f.change({ action: 3, investments, level: 10 }, f.player.request)).status()).toBe(400);
+    expect((await f.change({ action: 3, investments: [null] }, f.player.request)).status()).toBe(400);
+    expect((await f.change({ action: 3, investments }, f.player.request, true)).status()).toBe(200);
+    expect(JSON.stringify((await f.sheet(f.player.request)).sheet)).toBe(noMutation);
+    expect((await f.change({ action: 3, investments }, f.player.request)).status()).toBe(200);
+    current = (await f.sheet(f.player.request)).sheet!; expect(current.spent.attributes).toBe(70); expect(current.currentHp).toBe(23); expect(current.currentEnergy).toBe(17);
+    expect(JSON.stringify(current)).not.toMatch(/SHEET_PRIVATE_|2000001/);
+    expect((await f.change({ action: 11, locked: true, reason: 'Fixture de encontro' })).status()).toBe(200);
+    expect((await f.change({ action: 3, investments }, f.player.request)).status()).toBe(400);
+    expect((await f.change({ action: 13, reason: 'Nível em encontro fictício' })).status()).toBe(200);
+    current = (await f.sheet(f.player.request)).sheet!;
+    expect(current.level).toBe(3); expect(current.currentHp).toBe(23); expect(current.currentEnergy).toBe(17); expect(current.canEnterEncounter).toBe(false);
+    expect((await f.change({ action: 11, locked: false })).status()).toBe(200);
+    expect((await f.change({ action: 6, masteryExperience: 300, relevantMasteries: ['long-blades', 'bows'], reason: 'Combate fictício' })).status()).toBe(200);
+    current = (await f.sheet(f.player.request)).sheet!; expect(current.masteries.map(m => m.experience)).toEqual([300, 300]);
+    expect((await f.change({ action: 7, masteryId: 'bows', rank: 1 }, f.player.request)).status()).toBe(400);
+    await f.command(16, { masteryRankCosts: [0, 1, 1, 1, 1, 1], reason: 'Custos exclusivos da fixture, não cânone' });
+    expect((await f.change({ action: 7, masteryId: 'bows', rank: 1 }, f.player.request)).status()).toBe(200);
+    expect((await f.sheet()).sheet!.masteries.find(m => m.groupId === 'bows')?.experience).toBe(0);
+    const missing = await f.player.request.get(`${f.path}/characters/${crypto.randomUUID()}`); expect(missing.status()).toBe(404);
+    const stable = JSON.stringify((await f.sheet(f.player.request)).sheet);
+    await Promise.all(Array.from({ length: 10 }, () => f.player.request.get(`${f.path}/export`)));
+    expect(JSON.stringify((await f.sheet(f.player.request)).sheet)).toBe(stable);
+  } finally { await f.close(); }
+});
+
+test('ficha: alocação com confirmação por teclado, hub e revogação sem vazamento', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    expect((await f.change({ action: 0 })).status()).toBe(200);
+    expect((await f.change({ action: 12, currentHp: 23, currentEnergy: 17, reason: 'Fixture parcial' })).status()).toBe(200);
+    const page = await f.player.newPage(); const frames: string[] = [];
+    page.on('websocket', ws => ws.on('framereceived', frame => frames.push(String(frame.payload))));
+    await page.goto(`/#campaign/${f.id}/character/${f.character}`);
+    await expect(page.getByRole('region', { name: 'Ficha mecânica' })).toBeVisible();
+    await page.getByLabel('Investimento FOR', { exact: true }).fill('10');
+    const before = JSON.stringify((await f.sheet(f.player.request)).sheet);
+    await page.getByRole('button', { name: 'Prévia da distribuição', exact: true }).click();
+    await expect(page.getByRole('dialog')).toBeVisible(); await page.keyboard.press('Escape');
+    expect(JSON.stringify((await f.sheet(f.player.request)).sheet)).toBe(before);
+    await page.getByRole('button', { name: 'Prévia da distribuição', exact: true }).click();
+    await page.getByRole('button', { name: 'Confirmar ficha', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect((await f.sheet(f.player.request)).sheet!.spent.attributes).toBe(70);
+    const privateData = (await f.sheet()).sheet!.private!.secrets;
+    expect((await f.change({ action: 2, secrets: { ...privateData, realRace: 'LIVE_PRIVATE_RACE', energyStock: 2000001 }, reason: 'Fixture secreta' })).status()).toBe(200);
+    expect((await f.change({ action: 13, reason: 'Barreira visível' })).status()).toBe(200);
+    await expect.poll(() => frames.join('')).toContain('"level":2');
+    expect(frames.join('')).not.toMatch(/LIVE_PRIVATE_RACE|2000001/);
+    await expect(page.locator('.resource-summary')).toContainText('23'); await expect(page.locator('.resource-summary')).toContainText('17');
+    await page.screenshot({ path: '../../.tools/phase02-sheet.png', fullPage: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: '../../.tools/phase02-sheet-mobile.png', fullPage: true });
+    await f.command(4, { targetId: f.character, userId: f.actor.id });
+    await expect(page.getByRole('region', { name: 'Ficha mecânica' })).toHaveCount(0);
+    expect((await f.sheet(f.player.request)).sheet).toBeNull();
+    await page.reload(); await expect(page.getByRole('heading', { name: 'Ficha mecânica anônima', exact: true })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Ficha mecânica' })).toHaveCount(0);
+    expect((await f.change({ action: 3, investments: [] }, f.player.request, true)).status()).toBe(403);
+  } finally { await f.close(); }
+});
+
+test('ficha: catálogo tipado, pré-requisitos, grupos individuais e aquisição sem custo fictício', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    expect((await f.change({ action: 0 })).status()).toBe(200);
+    const node = (id: string, prerequisites: string[]) => ({ id, name: id, category: 'Fixture', cost: 1, minimumLevel: 1, prerequisites, description: 'Dado sintético, não cânone', source: 'fixture de teste', version: 'test-1', public: true, verified: true });
+    const cycle = await post(f.gm.request, `${f.path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: (await f.view()).revision, action: 15, talentCatalog: [node('a', ['b']), node('b', ['a'])], reason: 'Teste de ciclo' });
+    expect(cycle.status()).toBe(400);
+    const leakingDependency = await post(f.gm.request, `${f.path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: (await f.view()).revision, action: 15,
+      talentCatalog: [node('public-node', ['HIDDEN_DEPENDENCY']), { ...node('HIDDEN_DEPENDENCY', []), public: false }], reason: 'Verificar referência reservada' });
+    expect(leakingDependency.status()).toBe(400);
+    await f.command(15, { talentCatalog: [node('fixture-a', []), node('fixture-b', ['fixture-a']), { ...node('PRIVATE_TALENT', []), public: false }], reason: 'Fixtures verificadas para teste apenas' });
+    expect((await f.change({ action: 9, talentId: 'fixture-b' }, f.player.request)).status()).toBe(400);
+    expect((await f.change({ action: 9, talentId: 'fixture-a' }, f.player.request)).status()).toBe(200);
+    expect((await f.change({ action: 9, talentId: 'fixture-b' }, f.player.request)).status()).toBe(200);
+    expect((await f.change({ action: 9, talentId: 'PRIVATE_TALENT' }, f.player.request)).status()).toBe(400);
+    const playerData = await (await f.player.request.get(f.path)).text(); expect(playerData).not.toContain('PRIVATE_TALENT');
+    expect((await f.sheet()).sheet!.spent.talents).toBe(2);
+    await f.command(17, { masteryCatalog: [1, 2].map(n => ({ id: `fixture-individual-${n}`, name: `Manifestação individual sintética ${n}`, conventional: false, shared: false, source: 'fixture apenas', public: true })), reason: 'Grupos de teste' });
+    expect((await f.change({ action: 6, masteryExperience: 300, relevantMasteries: ['fixture-individual-1', 'fixture-individual-2'], reason: 'Treino sintético' })).status()).toBe(200);
+    expect((await f.sheet()).sheet!.masteries.map(m => m.experience)).toEqual([300, 300]);
+    expect((await f.change({ action: 10 }, f.player.request)).status()).toBe(400);
+    expect((await f.change({ action: 11, locked: true })).status()).toBe(400);
+    expect((await f.change({ action: 11, locked: true, reason: 'Ressalva explícita do mestre para fixture' })).status()).toBe(200);
+    expect((await f.sheet()).sheet!.canEnterEncounter).toBe(true);
+    const unknown = await post(f.player.request, `/api/campaigns/${crypto.randomUUID()}/sheet-preview`, { commandId: crypto.randomUUID(), expectedRevision: 0, action: 14, targetId: f.character, sheetChange: { action: 3 } });
+    expect(unknown.status()).toBe(404);
+  } finally { await f.close(); }
+});
+
+test('Aceitação: escolhas fixas reservadas e orçamento preservado', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    expect((await f.change({ action: 0 })).status()).toBe(200);
+    expect((await f.change({ action: 12, currentHp: 23, currentEnergy: 17, reason: 'Fixture' })).status()).toBe(200);
+    expect((await f.change({ action: 14, reason: 'Fixture', racialIdentity: { origin: 1, nature: 2, stage: 2, source: 'Fixture' } })).status()).toBe(200);
+    expect((await f.change({ action: 15, reason: 'Fixture', ascensionUsage: { spentRounds: 4 } })).status()).toBe(200);
+    const playerBefore = JSON.stringify(await f.sheet(f.player.request));
+    const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}/character/${f.character}`);
+    const panel = page.getByRole('region', { name: 'Ficha mecânica', exact: true });
+    const section = panel.locator('details').filter({ has: page.getByText('Identidade racial (reservada)', { exact: true }) });
+    await section.getByText('Identidade racial (reservada)', { exact: true }).click();
+    await section.getByLabel('Capacidade 1', { exact: true }).fill('Hartowanie');
+    await section.getByLabel('Fonte da capacidade 1', { exact: true }).fill('ACCEPTANCE_PRIVATE_SOURCE');
+    await section.getByLabel('Referência fixa 1', { exact: true }).fill('200');
+    await section.getByLabel('Capacidade 2', { exact: true }).fill('Odbicie');
+    await section.getByLabel('Fonte da capacidade 2', { exact: true }).fill('Catálogo §6');
+    await section.getByLabel('Referência variável 2', { exact: true }).check();
+    await section.getByLabel('Motivo da evolução racial').fill('Aceitação confirmada');
+    const button = section.getByRole('button', { name: 'Prévia da evolução para Aceitação' });
+    await button.click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Coexistência → Aceitação');
+    await expect(dialog).toContainText('Hartowanie'); await expect(dialog).toContainText('Referência variável, até 500 por utilização');
+    await expect(dialog.locator('dt').filter({ hasText: /^Rodadas restantes$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('6');
+    expect((await f.sheet()).sheet!.private!.acceptanceCapacities).toBeUndefined();
+    await page.keyboard.press('Escape'); await expect(dialog).toHaveCount(0);
+    await button.click(); await expect(dialog).toBeVisible();
+    await page.getByRole('button', { name: 'Confirmar ficha', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(async () => (await f.sheet()).sheet!.private!.racialIdentity!.stage).toBe(3);
+    const saved = (await f.sheet()).sheet!;
+    expect(saved.private!.acceptanceCapacities).toEqual([
+      { name: 'Hartowanie', source: 'ACCEPTANCE_PRIVATE_SOURCE', fixedReferenceCost: 200, variableReference: false },
+      { name: 'Odbicie', source: 'Catálogo §6', fixedReferenceCost: null, variableReference: true },
+    ]);
+    expect(saved.private!.ascensionUsage).toEqual({ spentRounds: 4 });
+    expect(saved.currentHp).toBe(23); expect(saved.currentEnergy).toBe(17);
+    expect(JSON.stringify(await f.sheet(f.player.request))).toBe(playerBefore);
+    await page.reload(); await section.getByText('Identidade racial (reservada)', { exact: true }).click();
+    await expect(section).toContainText('Hartowanie'); await expect(button).toHaveCount(0);
+    expect(await (await f.player.request.get(`${f.path}/export`)).text()).not.toMatch(/acceptanceCapacities|ACCEPTANCE_PRIVATE_SOURCE/);
+  } finally { await f.close(); }
+});
+
+test('Assimilação: evolução irreversível, orçamento ilimitado e histórico reservado', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    expect((await f.change({ action: 0 })).status()).toBe(200);
+    expect((await f.change({ action: 12, currentHp: 23, currentEnergy: 17, reason: 'Fixture' })).status()).toBe(200);
+    expect((await f.change({ action: 14, reason: 'Fixture', racialIdentity: { origin: 1, nature: 1, stage: 2, source: 'Fixture' } })).status()).toBe(200);
+    expect((await f.change({ action: 15, reason: 'Fixture', ascensionUsage: { spentRounds: 4 } })).status()).toBe(200);
+    const choices = [{ name: 'Capacidade de teste', source: 'ASSIMILATION_PRIVATE_SOURCE', fixedReferenceCost: 200, variableReference: false }];
+    expect((await f.change({ action: 17, targetHybridStage: 3, reason: 'Fixture', acceptanceCapacities: choices })).status()).toBe(200);
+    expect((await f.change({ action: 18, reason: 'Fixture' })).status()).toBe(200);
+    const advance = { action: 17, targetHybridStage: 4, reason: 'Assimilação confirmada' };
+    expect((await f.change(advance, f.player.request)).status()).toBe(403);
+    const playerBefore = JSON.stringify(await f.sheet(f.player.request));
+    const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}/character/${f.character}`);
+    const panel = page.getByRole('region', { name: 'Ficha mecânica', exact: true });
+    const section = panel.locator('details').filter({ has: page.getByText('Identidade racial (reservada)', { exact: true }) });
+    await section.getByText('Identidade racial (reservada)', { exact: true }).click();
+    await section.getByLabel('Motivo da evolução racial').fill(advance.reason);
+    const button = section.getByRole('button', { name: 'Prévia da evolução para Assimilação' });
+    await button.click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Aceitação → Assimilação');
+    await expect(dialog).toContainText('Confirmar a Assimilação é irreversível.');
+    await expect(dialog).toContainText('Assimilação: sem limite de rodadas. Forma permanente.');
+    await expect(dialog.locator('dt').filter({ hasText: /^Rodadas gastas antes da Assimilação$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('4');
+    expect((await f.sheet()).sheet!.private!.racialIdentity!.stage).toBe(3);
+    await page.keyboard.press('Escape'); await expect(dialog).toHaveCount(0);
+    await button.click(); await expect(dialog).toBeVisible();
+    await page.getByRole('button', { name: 'Confirmar ficha', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(async () => (await f.sheet()).sheet!.private!.racialIdentity!.stage).toBe(4);
+    const saved = (await f.sheet()).sheet!;
+    expect(saved.private!.assimilationHistory!.previousUsage).toEqual({ spentRounds: 4 });
+    expect(saved.private!.ascensionUsage).toBeUndefined();
+    expect(saved.private!.conventionalAscensionActive).toBeUndefined();
+    expect(saved.private!.acceptanceCapacities).toEqual(choices);
+    expect(saved.currentHp).toBe(23); expect(saved.currentEnergy).toBe(17);
+    expect(JSON.stringify(await f.sheet(f.player.request))).toBe(playerBefore);
+    expect((await f.change(advance)).status()).toBe(400);
+    expect((await f.change({ ...advance, targetHybridStage: 3, acceptanceCapacities: [] })).status()).toBe(400);
+    await page.reload(); await section.getByText('Identidade racial (reservada)', { exact: true }).click();
+    await expect(section).toContainText('Histórico das escolhas da Aceitação');
+    await expect(button).toHaveCount(0);
+    await panel.getByText('Orçamento de Ascensão (reservado)', { exact: true }).click();
+    await expect(panel).toContainText('Assimilação: sem limite de rodadas. Forma permanente.');
+    expect(await (await f.player.request.get(`${f.path}/export`)).text()).not.toMatch(/assimilationHistory|ASSIMILATION_PRIVATE_SOURCE/);
+  } finally { await f.close(); }
+});
+
+test('revelação: condição e aspecto independentes, confirmação, hub, exportação e ocultação', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    expect((await f.change({ action: 0 })).status()).toBe(200);
+    const secrets = (await f.sheet()).sheet!.private!.secrets;
+    expect((await f.change({ action: 2, secrets: { ...secrets, avatarAspect: 'DISCLOSURE_PRIVATE_ASPECT', realRace: 'DISCLOSURE_PRIVATE_RACE' }, reason: 'Fixture' })).status()).toBe(200);
+    expect((await f.change({ action: 14, reason: 'Fixture', racialIdentity: { origin: 0, nature: 0, stage: null, source: 'DISCLOSURE_PRIVATE_SOURCE' } })).status()).toBe(200);
+    expect((await f.change({ action: 16, avatarMoment: 'Nascimento (fixture)', reason: 'Fixture' })).status()).toBe(200);
+    expect((await f.change({ action: 19, disclosure: 8, reason: 'Forjado' }, f.player.request)).status()).toBe(403);
+    const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}/character/${f.character}`);
+    const playerPage = await f.player.newPage(); await playerPage.goto(`/#campaign/${f.id}/character/${f.character}`);
+    const section = page.locator('details').filter({ has: page.getByText('Revelação de informações reservadas', { exact: true }) }).last();
+    await section.getByText('Revelação de informações reservadas', { exact: true }).click();
+    await section.getByLabel('Condição de Avatar', { exact: true }).check();
+    await section.getByLabel('Motivo da revelação ou ocultação').fill('Revelação de fixture');
+    await section.getByRole('button', { name: 'Prévia de visibilidade' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('region', { name: 'Prévia dos campos revelados' })).toContainText('Condição de Avatar');
+    expect((await f.sheet(f.player.request)).sheet!.disclosed).toBeUndefined();
+    await dialog.getByRole('button', { name: 'Confirmar ficha' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(async () => (await f.sheet(f.player.request)).sheet!.disclosed).toEqual({ avatar: true });
+    await expect(playerPage.getByRole('region', { name: 'Informações reveladas' })).toContainText('Condição de Avatar');
+    expect(await (await f.player.request.get(`${f.path}/export`)).text()).not.toMatch(/DISCLOSURE_PRIVATE_/);
+    expect((await f.change({ action: 19, disclosure: 16, reason: 'Apenas aspecto' })).status()).toBe(200);
+    await expect(playerPage.getByRole('region', { name: 'Informações reveladas' })).toContainText('DISCLOSURE_PRIVATE_ASPECT');
+    expect((await f.sheet(f.player.request)).sheet!.disclosed).toEqual({ avatarAspect: 'DISCLOSURE_PRIVATE_ASPECT' });
+    await playerPage.reload(); await expect(playerPage.getByRole('region', { name: 'Informações reveladas' })).toContainText('DISCLOSURE_PRIVATE_ASPECT');
+    expect((await f.change({ action: 19, disclosure: 0, reason: 'Ocultar' })).status()).toBe(200);
+    await expect(playerPage.getByRole('region', { name: 'Informações reveladas' })).toHaveCount(0);
+    expect(await (await f.player.request.get(`${f.path}/export`)).text()).not.toMatch(/DISCLOSURE_PRIVATE_/);
+    expect((await f.sheet()).sheet!.private!.avatarAcquisition).toBeTruthy();
+  } finally { await f.close(); }
+});

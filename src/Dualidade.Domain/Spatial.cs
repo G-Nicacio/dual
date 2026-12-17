@@ -1,0 +1,41 @@
+namespace Dualidade.Domain;
+
+public enum NavigationMode { Walk, Fly, Climb, Swim }
+public enum ArenaAction { SaveMap, OpenMap, UpsertEntity, RemoveEntity, PlaceToken, Move, MoveAndAttack, Continue, Cancel, Teleport }
+public sealed record SpatialBounds(Position3 Minimum, Position3 Maximum);
+public sealed record BodyDimensions(decimal Width, decimal Depth, decimal Height);
+public sealed record SpatialTrigger(string Id, string Source, ConditionInstance? Condition = null, DamageComponent[]? Damage = null, bool Once = true, bool Known = false);
+public sealed record SpatialEntity(string Id, string Name, Position3 Position, BodyDimensions Body,
+    bool BlocksMovement = true, bool BlocksVision = true, bool BlocksEffect = true,
+    decimal TerrainMultiplier = 1, int CoverBonus = 0, decimal? Integrity = null, bool Active = true,
+    bool Public = false, Guid[]? KnownToCharacters = null, SpatialTrigger? Trigger = null,
+    NavigationMode? TerrainMode = null, string Source = "", string[]? Properties = null, bool Triggered = false);
+public sealed record NavigationSettings(decimal Resolution, decimal Tolerance = .00001m, int MaximumNodes = 100000);
+public sealed record MapDefinition(string Id, string Version, string Name, string Source, SpatialBounds Bounds,
+    NavigationSettings Settings, SpatialEntity[] Entities);
+public sealed record NavigationProfile(Guid CharacterId, BodyDimensions Body, NavigationMode[] Modes, string Source,
+    string[]? IntangibleObstacleIds = null, decimal? TeleportRange = null, decimal? TeleportCost = null,
+    bool PublicPosition = false, Guid[]? PositionKnownToCharacters = null, decimal? VisionRange = null, decimal? PublicThreatRange = null,
+    CombatCost? TeleportActionCost = null, string[]? TeleportEnergyPolicyIds = null);
+public sealed record SpatialToken(Guid CharacterId, Position3 Position, BodyDimensions Body, string? Team, decimal? KnownThreatRange = null);
+public sealed record SpatialScene(SpatialBounds Bounds, NavigationSettings Settings, SpatialEntity[] Entities, SpatialToken[] Tokens);
+public sealed record SpatialPlan(Guid ActorId, NavigationMode Mode, Position3[] Path, decimal Cost, decimal Available,
+    bool CanComplete, bool Partial, Guid? TargetId, string? AttackId, string[] KnownRisks, string Fingerprint, int ExpandedNodes = 0);
+public sealed record SpatialTrajectory(Guid ActorId, NavigationMode Mode, Position3[] Path, int Index, Guid? TargetId,
+    string? AttackId, string PerceptionFingerprint, string[] ResolvedTriggers, bool NeedsConfirmation = false,
+    Position3? LastLegalPosition = null, decimal LastLegalMovementSpent = 0);
+public sealed record MapInstance(MapDefinition Definition, string EncounterId, NavigationProfile[] Profiles,
+    SpatialEntity[] DynamicEntities, long GeometryRevision = 0, SpatialTrajectory? Trajectory = null);
+public sealed record ArenaRevision(Guid ActorId, long Revision);
+public sealed record ArenaState(MapDefinition[] Definitions, MapInstance? Instance = null, ArenaRevision[]? Revisions = null);
+public sealed record ArenaChange(ArenaAction Action, string? Reason = null, MapDefinition? Definition = null,
+    string? MapId = null, string? MapVersion = null, string? EncounterId = null, NavigationProfile[]? Profiles = null,
+    SpatialEntity? Entity = null, string? EntityId = null, Guid? ActorId = null, Guid? TargetId = null,
+    string? AttackId = null, Position3? Destination = null, NavigationMode Mode = NavigationMode.Walk,
+    bool AllowPartial = false, string? PlanFingerprint = null);
+public sealed record ArenaTokenView(Guid CharacterId, Position3 Position, BodyDimensions Body, decimal? Hp, decimal? HpMaximum);
+public sealed record ArenaTrajectoryView(Guid ActorId, Position3[] RemainingPath, bool NeedsConfirmation);
+public sealed record ArenaView(long Revision, string? MapId, string? MapVersion, string Name, SpatialBounds? Bounds,
+    NavigationSettings? Settings, SpatialEntity[] Entities, ArenaTokenView[] Tokens, NavigationProfile[] Profiles,
+    ArenaTrajectoryView? Trajectory, MapDefinition[]? Definitions = null, string? EncounterId = null);
+public sealed record ArenaPreview(ArenaView? View, SpatialPlan? Plan, Position3[] Reachable, string Summary, decimal EnergyCost = 0, CombatCost? ActionCost = null);

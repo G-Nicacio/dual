@@ -1,0 +1,125 @@
+import { useRef, useState, type FormEvent } from 'react';
+import { api } from './api';
+import { Confirmation, Help } from './components';
+import type { Command, Mesa } from './mesa';
+import { defenseNames, eventNames, maneuverNames, type CombatView } from './combat';
+
+type Preview = { summary: string; actionCost: number | null; energyCost: number; movementCost: number; spendsReaction: boolean };
+const data = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); return new FormData(e.currentTarget); };
+const text = (d: FormData, key: string) => String(d.get(key) ?? '');
+const position = (d: FormData) => ({ x: Number(d.get('x')), y: Number(d.get('y')), z: Number(d.get('z')) });
+
+export function CombatPanel({ mesa, busy, command, reactionOnly = false }: { mesa: Mesa; busy: boolean; command: (input: Command, revision?: number) => Promise<boolean>; reactionOnly?: boolean }) {
+  const encounter = (mesa.encounters ?? []).find(e => !e.ended) ?? (mesa.encounters ?? []).at(-1);
+  return <section className="panel" aria-label="Combate"><h2>Combate</h2>
+    <Help topic="combat" />
+    {encounter && <EncounterPanel key={encounter.id} mesa={mesa} e={encounter} busy={busy} command={command} reactionOnly={reactionOnly} />}
+    {(!encounter || encounter.ended) && <p>Nenhum encontro em andamento.</p>}
+    {mesa.isGameMaster && (!encounter || encounter.ended) && <CreateEncounter mesa={mesa} busy={busy} command={command} />}
+  </section>;
+}
+function CreateEncounter({ mesa, busy, command }: { mesa: Mesa; busy: boolean; command: (input: Command, revision?: number) => Promise<boolean> }) {
+  const [error, setError] = useState(''); const [draft, setDraft] = useState('[]');
+  const focus = useRef<HTMLButtonElement | null>(null);
+  const [pending, setPending] = useState<{ input: Command; preview: Preview; revision: number } | null>(null);
+  return <details><summary>Preparar encontro (mestre)</summary>
+    <p>Fixe perfis revisados com fonte, ataques, anatomia e capacidades. O espaço em metros é aprovado manualmente pelo mestre. A duração da Postura e o alcance de arremesso exigem decisão explícita (P09). Catálogo ausente continua pendente.</p>
+    <button type="button" onClick={() => setDraft(JSON.stringify(mesa.characters.filter(c => c.sheet?.resources).map((c, i) => ({ characterId: c.id, position: { x: i, y: 0, z: 0 }, source: '', attacks: [], manualGeometryApproved: false })), null, 2))}>Listar fichas inicializadas no rascunho</button>
+    <form onSubmit={ev => {
+      const d = data(ev); setError('');
+      try {
+        const input: Command = { action: 20, combatChange: { action: 0, name: text(d, 'name'), reason: text(d, 'reason'), profiles: JSON.parse(draft) as unknown } };
+        const revision = mesa.revision!;
+        void api<Preview>(`/api/campaigns/${mesa.id}/combat-preview`, { ...input, commandId: crypto.randomUUID(), expectedRevision: revision }).then(preview => setPending({ input, preview, revision })).catch(e => setError(String(e.message)));
+      } catch { setError('Confira o JSON dos perfis.'); }
+    }}><label>Nome do encontro<input name="name" required maxLength={100} /></label>
+      <label>Perfis aprovados (JSON)<textarea aria-describedby="combat-profile-help" value={draft} onChange={ev => setDraft(ev.target.value)} required rows={15} /></label>
+      <p id="combat-profile-help">Cada perfil exige characterId, position, source, manualGeometryApproved=true e attacks. Cada ataque exige id, name, source, version, attribute e dice. Armas referenciam weaponId; seus dados vêm da revisão verificada. Os identificadores das fichas aparecem no rascunho. O guia técnico local detalha os campos opcionais.</p>
+      <label>Fonte e decisões do mestre<textarea name="reason" required maxLength={1000} /></label><button ref={focus} disabled={busy}>Revisar encontro</button>
+    </form>{error && <p role="alert">{error}</p>}
+    {pending && <Confirmation title="Confirmar encontro?" confirmLabel="Criar encontro" pending={busy} returnFocusTo={focus} onClose={() => setPending(null)} onConfirm={() => { void command(pending.input, pending.revision).then(ok => { if (ok) setPending(null); }); }}><p>{pending.preview.summary}</p></Confirmation>}
+  </details>;
+}
+function EncounterPanel({ mesa, e, busy, command, reactionOnly }: { mesa: Mesa; e: CombatView; busy: boolean; command: (input: Command, revision?: number) => Promise<boolean>; reactionOnly: boolean }) {
+  const [error, setError] = useState(''); const [loading, setLoading] = useState(false);
+  const [reason, setReason] = useState(''); const [physical, setPhysical] = useState(''); const [firstEcho, setFirstEcho] = useState(false);
+  const focus = useRef<HTMLButtonElement | null>(null);
+  const [pending, setPending] = useState<{ input: Command; preview: Preview; revision: number } | null>(null);
+  const name = (id: string | null) => mesa.characters.find(c => c.id === id)?.name ?? 'Participante';
+  const controlled = e.profiles.filter(p => mesa.characters.some(c => c.id === p.characterId && c.canControl));
+  const ownTurn = !reactionOnly && e.turn && controlled.some(p => p.characterId === e.turn!.characterId) ? e.turn : null;
+  const spatial = mesa.arena?.encounterId === e.id;
+  const acting = e.profiles.find(p => p.characterId === ownTurn?.characterId);
+  const ascension = mesa.isGameMaster && ownTurn ? mesa.characters.find(c => c.id === ownTurn.characterId)?.sheet?.private : null;
+  const stage = ascension?.racialIdentity?.stage;
+  const ascensionLimit = stage === 1 ? 3 : stage === 2 ? 6 : stage === 3 ? 10 : null;
+  const finiteAscension = ascension?.racialIdentity?.origin === 1 && ascensionLimit !== null;
+  const remainingAscension = ascensionLimit !== null && ascension?.ascensionUsage != null ? ascensionLimit - ascension.ascensionUsage.spentRounds : null;
+  const reactor = e.profiles.find(p => p.characterId === e.reaction?.reactorId);
+  const opportunityAttacks = reactor?.attacks.filter(a => e.reaction?.eligibleAttackIds == null || e.reaction.eligibleAttackIds.includes(a.id));
+  const targets = (actor?: string) => e.participants.filter(p => p.characterId !== actor).map(p => <option key={p.characterId} value={p.characterId}>{name(p.characterId)}</option>);
+  async function review(change: Record<string, unknown>) {
+    if (document.activeElement instanceof HTMLButtonElement) focus.current = document.activeElement;
+    setError(''); setLoading(true);
+    try {
+      const combatChange = { ...change, encounterId: e.id, ...(mesa.isGameMaster ? { reason, ...(physical.trim() ? { physicalRolls: JSON.parse(physical) as unknown } : {}), ...(firstEcho ? { authorizeFirstEcho: true } : {}) } : {}) };
+      const input: Command = { action: 20, targetId: typeof change.actorId === 'string' ? change.actorId : undefined, combatChange };
+      const preview = await api<Preview>(`/api/campaigns/${mesa.id}/combat-preview`, { ...input, commandId: crypto.randomUUID(), expectedRevision: e.revision });
+      setPending({ input, preview, revision: e.revision });
+    } catch (err) { setError(err instanceof Error ? err.message : 'Confira os campos.'); }
+    finally { setLoading(false); }
+  }
+  const disabled = busy || loading;
+  function action(label: string, code: number) { return <button disabled={disabled} onClick={ev => { focus.current = ev.currentTarget; void review({ action: code, actorId: ownTurn?.characterId }); }}>{label}</button>; }
+  const parcelIds = (d: FormData) => text(d, 'parcels').split(',').map(s => s.trim()).filter(Boolean);
+  return <><h3>{e.name}</h3><p>Rodada {e.round} · {e.ended ? 'Encerrado' : e.started ? `Turno de ${name(e.activeCharacterId)}${e.turn?.extra ? ' (extra)' : ''}` : 'Preparado'}</p>
+    {!reactionOnly && <ul>{e.participants.map(p => <li key={p.characterId}><strong>{name(p.characterId)}</strong> · posição ({p.position.x}, {p.position.y}, {p.position.z}){p.reactionsRemaining !== null && ` · reações ${p.reactionsRemaining}`}
+      {mesa.characters.find(c => c.id === p.characterId)?.sheet && <p>HP: {mesa.characters.find(c => c.id === p.characterId)!.sheet!.currentHp} / {mesa.characters.find(c => c.id === p.characterId)!.sheet!.hpMaximum} · Energy: {mesa.characters.find(c => c.id === p.characterId)!.sheet!.currentEnergy}</p>}
+      {p.conditions?.length ? <span> · {p.conditions.map(c => c.definitionId === 'unconscious' ? 'Inconsciente (teste de despertar)' : `${c.definitionId} (${c.remaining})`).join(', ')}</span> : null}
+      {p.anatomy?.length ? <details><summary>Anatomia de {name(p.characterId)}</summary>{p.anatomy.map(r => <p key={r.id}>{r.name}: {r.functional ? 'funcional' : 'indisponível'} · gravidade {r.severity}</p>)}</details> : null}</li>)}</ul>}
+    {mesa.isGameMaster && !e.ended && <fieldset><legend>Autorização do mestre</legend><label>Motivo da ação<input value={reason} onChange={ev => setReason(ev.target.value)} maxLength={1000} required /></label>
+      <details><summary>Dados físicos e primeiro Eco</summary><p>Somente o mestre informa faces naturais, em ordem de consumo. O servidor calcula modificadores e consequências. Deixe vazio para dados digitais.</p>
+        <label>Rolagens físicas (JSON)<textarea placeholder={'[{"sides":20,"value":15}]'} value={physical} onChange={ev => setPhysical(ev.target.value)} /></label><label className="checkbox"><input type="checkbox" checked={firstEcho} onChange={ev => setFirstEcho(ev.target.checked)} />Autorizar primeiro Eco narrativo se elegível</label></details></fieldset>}
+    {!e.started && mesa.isGameMaster && action('Revisar iniciativa', 1)}
+    {e.reaction && !e.ended && <fieldset><legend>Reação pendente de {name(e.reaction.reactorId)}</legend><p>Escolha antes da resolução. A prévia não revela a rolagem futura.</p>
+      <form onSubmit={ev => { const d = data(ev); const defense = Number(d.get('defense')); void review({ action: 3, actorId: e.reaction!.reactorId, defense, ...(e.reaction!.kind.includes('movement') && defense === 8 ? { attackId: text(d, 'attackId') } : {}) }); }}>
+        <label>Defesa<select name="defense">{e.reaction.choices.map(c => <option key={c} value={c}>{defenseNames[c]}</option>)}</select></label>
+        {e.reaction.kind.includes('movement') && opportunityAttacks && opportunityAttacks.length > 0 && <label>Ataque de oportunidade<select name="attackId">{opportunityAttacks.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
+        <button disabled={disabled || mesa.table?.paused}>Revisar reação</button></form></fieldset>}
+    {ownTurn && !e.reaction && !e.ended && <fieldset disabled={mesa.table?.paused}><legend>Ações de {name(ownTurn.characterId)}</legend><p>Principal: {ownTurn.mainAvailable ? 'disponível' : 'usada'} · Bônus: {ownTurn.bonusAvailable ? 'disponível' : 'usado'} · Movimento: {ownTurn.movementRemaining} m</p>
+      {!spatial && <form onSubmit={ev => { const d = data(ev); void review({ action: 2, actorId: ownTurn.characterId, targetId: text(d, 'target'), attackId: text(d, 'attack'), ...(text(d, 'region') ? { regionId: text(d, 'region') } : {}) }); }}>
+        <label>Ataque<select name="attack" required>{acting?.attacks.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label><label>Alvo do ataque<select name="target" required>{targets(ownTurn.characterId)}</select></label><label>Região direcionada (opcional)<input name="region" /></label><button disabled={disabled}>Revisar ataque</button></form>}
+      {finiteAscension && !e.private?.roundDue && <fieldset><legend>Ascensão convencional (reservado)</legend>
+        <p>Forma: {ascension?.conventionalAscensionActive === true ? 'Ativa' : ascension?.conventionalAscensionActive === false ? 'Inativa' : 'Não confirmada'}. Rodadas restantes: {remainingAscension ?? 'Desconhecidas'} (antes do débito pendente).</p>
+        {ascension?.conventionalAscensionActive === true ? action('Desativar Ascensão', 24) : ascension?.conventionalAscensionActive === false && remainingAscension !== null && remainingAscension > 0 ? <><p>Ativação: {stage === 3 ? 'ação bônus' : 'uma ação inteira de movimento'}. Sem custo de Energy.</p>{action('Ativar Ascensão', 23)}</> : <p>Confirme a forma e o orçamento disponível na ficha antes de ativar.</p>}
+      </fieldset>}
+      <div className="actions">{action('Postura', 6)}{action('Dash', 7)}{action('Desengajar', 8)}{action('Levantar', 20)}{action('Adiar turno', 15)}{action('Encerrar turno', 4)}</div>
+      <details><summary>Reforço passivo na janela aprovada</summary><p>O mestre precisa abrir a janela antes da primeira ação. Distribuir não concede reforço ativo.</p><form onSubmit={ev => { const d = data(ev); void review({ action: 21, actorId: ownTurn.characterId, passive: [0, 1, 2, 3].map(attribute => ({ attribute, amount: Number(d.get(`passive-${attribute}`)) })) }); }}>
+        {['Força', 'Velocidade', 'Constituição', 'Precisão'].map((label, i) => <label key={label}>Passivo em {label}<input name={`passive-${i}`} type="number" min="0" step="any" defaultValue={mesa.characters.find(c => c.id === ownTurn.characterId)?.sheet?.resources?.passive.find(p => p.attribute === i)?.amount ?? 0} required /></label>)}<button disabled={disabled}>Revisar passivo</button>
+      </form></details>
+      <details><summary>Movimento, ajuda e manobras</summary>{!spatial && <form onSubmit={ev => { const d = data(ev); void review({ action: 5, actorId: ownTurn.characterId, destination: position(d) }); }}><p>Destino em metros no espaço aprovado pelo mestre.</p><Coordinates /><button disabled={disabled}>Revisar movimento</button></form>}
+        <form onSubmit={ev => { const d = data(ev); void review({ action: 9, actorId: ownTurn.characterId, targetId: text(d, 'target') }); }}><label>Quem ajudar<select name="target">{targets(ownTurn.characterId)}</select></label><button disabled={disabled}>Revisar ajuda</button></form>
+        <form onSubmit={ev => { const d = data(ev); void review({ action: 27, actorId: ownTurn.characterId, targetId: text(d, 'target') }); }}><label>Quem tentar acordar<select name="target" required>{targets(ownTurn.characterId)}</select></label><p>Ação principal, alcance de 2 m. Role 1d20 puro; apenas a primeira ajuda elegível vale para o próximo teste. Não cura.</p><button disabled={disabled || !ownTurn.mainAvailable}>Revisar tentativa de despertar</button></form>
+        <form onSubmit={ev => { const d = data(ev); void review({ action: 10, actorId: ownTurn.characterId, targetId: text(d, 'target'), maneuver: Number(d.get('maneuver')), ...(Number(d.get('maneuver')) === 7 ? { maneuverAttribute: Number(d.get('escapeAttribute')) } : {}), destination: position(d) }); }}><label>Manobra<select name="maneuver">{maneuverNames.map((m, i) => <option key={m} value={i}>{m}</option>)}</select></label><label>Alvo da manobra<select name="target">{targets(ownTurn.characterId)}</select></label><label>Atributo para escapar<select name="escapeAttribute"><option value="0">Força e Atletismo</option><option value="1">Velocidade e Acrobacia</option></select></label><Coordinates /><button disabled={disabled}>Revisar manobra</button></form></details>
+      <details><summary>Interagir com inventário</summary><form onSubmit={ev => { const d = data(ev); void review({ action: 19, actorId: ownTurn.characterId, itemId: text(d, 'item'), itemPosition: text(d, 'position'), consume: d.has('consume') }); }}>
+        <label>Cópia<select name="item">{mesa.assets?.items.filter(i => i.ownerCharacterId === ownTurn.characterId).map(i => <option key={i.id} value={i.id}>{i.name}</option>)}</select></label><label>Guardar ou retirar<select name="position"><option value="mão">Mão</option><option value="mochila">Mochila</option><option value="cinto">Cinto</option><option value="chão">Chão</option></select></label><label className="checkbox"><input name="consume" type="checkbox" />Consumir uma unidade (sem efeito de cura presumido)</label><button disabled={disabled}>Revisar interação</button></form></details>
+    </fieldset>}
+    {!reactionOnly && mesa.isGameMaster && e.started && !e.ended && <details><summary>Arbitragem e encerramento</summary>
+      <div className="actions">{action('Cancelar resolução pendente', 17)}{e.private?.roundDue && action('Continuar rodada após decisão temporal', 22)}</div>
+      <form onSubmit={ev => { const d = data(ev); void review({ action: 14, targetId: text(d, 'target') }); }}><label>Turno extra para<select name="target">{e.participants.map(p => <option key={p.characterId} value={p.characterId}>{name(p.characterId)}</option>)}</select></label><button disabled={disabled}>Revisar turno extra</button></form>
+      <form onSubmit={ev => { const d = data(ev); try { void review({ action: 12, targetId: text(d, 'target'), condition: JSON.parse(text(d, 'condition')) as unknown }); } catch { setError('Confira o JSON da condição.'); } }}><label>Afetado<select name="target">{e.participants.map(p => <option key={p.characterId} value={p.characterId}>{name(p.characterId)}</option>)}</select></label><label>Condição aprovada (JSON)<textarea name="condition" required /></label><button disabled={disabled}>Revisar condição</button></form>
+      {e.participants.flatMap(p => (p.conditions ?? []).map(c => <button key={`${p.characterId}:${c.id}`} disabled={disabled} onClick={() => void review({ action: 13, targetId: p.characterId, conditionId: c.id })}>Remover {c.definitionId} de {name(p.characterId)}</button>))}
+      {ownTurn && <form onSubmit={ev => { const d = data(ev); void review({ action: 11, actorId: ownTurn.characterId, targetId: text(d, 'target'), healId: text(d, 'heal'), parcelIds: parcelIds(d) }); }}><label>Cura registrada<select name="heal">{acting?.heals?.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}</select></label><label>Beneficiário<select name="target">{e.participants.map(p => <option key={p.characterId} value={p.characterId}>{name(p.characterId)}</option>)}</select></label><label>IDs das parcelas em ordem (separados por vírgula)<input name="parcels" required /></label><button disabled={disabled}>Revisar cura</button></form>}
+      {e.recoveries.map(r => <form key={r.id} onSubmit={ev => { const d = data(ev); void review({ action: 18, recoveryId: r.id, parcelIds: parcelIds(d) }); }}><p>Recuperação de {name(r.characterId)}: até {r.amount} HP. Selecione parcelas explícitas (P06).</p><label>Parcelas da recuperação<input name="parcels" required /></label><button disabled={disabled}>Revisar recuperação</button></form>)}
+      <form onSubmit={ev => { const d = data(ev); void review({ action: 16, masteryExperience: Number(d.get('masteryXp')), relevantMasteries: text(d, 'masteries').split(',').map(s => s.trim()).filter(Boolean) }); }}><label>XP de maestria<input name="masteryXp" type="number" min="0" step="1" defaultValue="0" required /></label><label>Maestrias relevantes (IDs separados por vírgula)<input name="masteries" /></label><button disabled={disabled}>Revisar encerramento</button></form>
+      <details><summary>Registro reservado de consequências</summary><pre>{JSON.stringify(e.private?.events, null, 2)}</pre></details>
+    </details>}
+    {!reactionOnly && <><h3>Eventos autorizados</h3><ol aria-label="Eventos de combate">{e.events.map(evt => <li key={evt.sequence}>{evt.kind === 'correction' ? 'Correção auditada' : evt.kind === 'rules_migrated' ? 'Revisões migradas' : evt.kind === 'teams_changed' ? 'Alianças atualizadas' : eventNames[evt.kind] ?? 'Evento'}{evt.actorId && ` · ${name(evt.actorId)}`}{evt.natural !== null && ` · d20 ${evt.natural}`}{evt.attackTotal !== null && ` · total ${evt.attackTotal}`}{(evt.kind === 'awakening' || evt.kind === 'awakening_hidden' || evt.kind === 'resurgence_awakening') && (evt.hit ? ' · despertou' : ' · permanece inconsciente')}{evt.critical && ' · crítico'}{evt.echo && ' · Eco'}{evt.effective !== null && ` · HP efetivo ${evt.effective}`}{evt.corrected && ' · resultado corrigido'}</li>)}</ol></>}
+    {loading && <p role="status">Revalidando ação…</p>}{error && <p role="alert" className="error">{error}</p>}
+    {pending && pending.revision === e.revision && (mesa.isGameMaster || controlled.some(p => p.characterId === pending.input.targetId)) && <Confirmation title="Confirmar ação de combate?" confirmLabel="Confirmar ação" pending={busy} returnFocusTo={focus} onClose={() => setPending(null)} onConfirm={() => { void command(pending.input, pending.revision).then(ok => { if (ok) { setPending(null); setPhysical(''); setFirstEcho(false); } }); }}>
+      <p>{pending.preview.summary}</p><p>Recurso de ação: {pending.preview.actionCost === null ? 'sem débito de principal/bônus' : ['principal', 'bônus', 'livre'][pending.preview.actionCost]}. Energy conhecida: {pending.preview.energyCost}. Movimento: {pending.preview.movementCost} m. {pending.preview.spendsReaction ? 'Consome uma reação.' : ''}</p>
+      {pending.revision !== e.revision && <p role="alert">O encontro mudou. Feche a prévia e revise novamente.</p>}
+    </Confirmation>}
+  </>;
+}
+function Coordinates() { return <div className="actions">{['x', 'y', 'z'].map(axis => <label key={axis}>Coordenada {axis.toUpperCase()}<input name={axis} type="number" step="any" defaultValue="0" required /></label>)}</div>; }
