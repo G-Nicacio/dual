@@ -2,8 +2,8 @@ using Dualidade.Domain;
 
 namespace Dualidade.Rules;
 
-// L05-C: persistência e integração do candidato, ainda sem comando/DTO de ativação.
-// O chamador futuro deverá autorizar usuário e pin individual antes de confirmar.
+// L05-D1: persistência e integração. A ativação por comando usa o pin aprovado no perfil;
+// a autorização do usuário permanece no serviço de campanha.
 public static class HartowanieCombatRules
 {
     private static CampaignState Snapshot(CombatSession s) => s.State with
@@ -33,6 +33,16 @@ public static class HartowanieCombatRules
         if (!verified.IsSuccess || verified.Value!.Active is null)
             return Result<CampaignState>.Fail(verified.Error ?? "hartowanie_racial_access_required");
         return Result<CampaignState>.Success(Store(step.State, encounterId, actor, step.Active));
+    }
+
+    public static Result<CampaignState> PrepareActivation(CampaignState state, Encounter encounter, CombatChange change)
+    {
+        if (change.ActorId is not { } actor || change != new CombatChange(CombatAction.ActivateHartowanie,
+            Reason: change.Reason, EncounterId: change.EncounterId, ActorId: actor))
+            return Result<CampaignState>.Fail("invalid_combat_command");
+        var pin = encounter.Participants.SingleOrDefault(p => p.Profile.CharacterId == actor)?.Profile.Hartowanie;
+        return pin is null ? Result<CampaignState>.Fail("hartowanie_definition_unavailable")
+            : Activate(state, state.Revision, encounter.Id, actor, pin);
     }
 
     // Candidato de remoção interna: autorização, momento e apresentação do comando ficam no L05-D.

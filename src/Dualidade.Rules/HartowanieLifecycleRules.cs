@@ -4,26 +4,32 @@ namespace Dualidade.Rules;
 
 public sealed record HartowanieStep(CampaignState State, HartowanieActive? Active, decimal Paid = 0, string? EndReason = null);
 
-// Candidatos internos: o chamador deve fornecer o pin individual aprovado pelo mestre
-// e validar o controlador. HartowanieCombatRules persiste estado/instância juntos. Não são comandos nem DTOs públicos.
+// Candidatos internos: o chamador usa o pin individual aprovado pelo mestre.
+// HartowanieCombatRules persiste estado/instância juntos; o serviço autoriza o controlador.
 public static class HartowanieLifecycleRules
 {
+    // Discriminador explícito aprovado no catálogo; não inferir por nome nem por custo.
+    public static bool ValidDefinition(ManifestationDefinition d) => d.Category == ManifestationCategory.Racial
+        && d.Origin == new ManifestationOrigin(EntityKind.Character)
+        && d.Access is { RequiresRelease: false } && !string.IsNullOrWhiteSpace(d.Access.MasteryId)
+        && d.Activation is { Kind: ActivationKind.Active, ActionCost: "bonus", Trigger: "", Recitation: "" }
+        && d.Targeting is
+        {
+            Hartowanie: true, Targets: "self", Resolution: ResolutionKind.Automatic, RangeMetres: null,
+            Area: "", Attribute: null, Difficulty: null, Defense: "", LineOfSight: false, LineOfEffect: false,
+            StrahlSalvo: null, StrahlVariant: null, VoxHalfDamageOnSave: false, VoxSharedSave: false
+        }
+        && d.Duration is { Unit: "sustained", Seconds: null, SurvivesAccessLoss: false }
+        && d.Effects is { Length: 0 } && d.EnergyPolicyIds is { Length: 1 } && d.MaintenancePolicyIds is { Length: 1 }
+        && d.EnergyPolicyIds[0] != d.MaintenancePolicyIds[0]
+        && d.MaximumUses is null && d.CooldownSeconds is null && string.IsNullOrEmpty(d.ResourceCosts);
+
     public static Result<HartowanieBinding> Bind(CampaignState state, Encounter encounter, Guid actor, DefinitionPin approvedPin)
     {
         var definitions = (state.Assets?.Catalog?.Manifestations ?? []).Where(d => d.Id == approvedPin.Id && d.Version == approvedPin.Version).ToArray();
         var definition = definitions.Length == 1 ? definitions[0] : null;
-        if (definition is not { Verified: true, Category: ManifestationCategory.Racial }
-            || !AssetCatalogRules.ValidManifestation(definition)
-            || definition.Origin != new ManifestationOrigin(EntityKind.Character)
-            || !definition.Access.Eligible || !definition.Access.Known || definition.Access.RequiresRelease
-            || string.IsNullOrWhiteSpace(definition.Access.MasteryId)
-            || definition.Activation is not { Kind: ActivationKind.Active, ActionCost: "bonus" }
-            || definition.Targeting is not { Targets: "self", Resolution: ResolutionKind.Automatic, RangeMetres: null, Area: "", Attribute: null, Difficulty: null, StrahlSalvo: null, StrahlVariant: null }
-            || definition.Duration is not { Unit: "sustained", Seconds: null, SurvivesAccessLoss: false }
-            || definition.Effects.Length != 0 || definition.EnergyPolicyIds is not { Length: 1 }
-            || definition.MaintenancePolicyIds is not { Length: 1 }
-            || definition.EnergyPolicyIds[0] == definition.MaintenancePolicyIds[0]
-            || definition.MaximumUses is not null || definition.CooldownSeconds is not null || !string.IsNullOrEmpty(definition.ResourceCosts))
+        if (definition is not { Verified: true } || !AssetCatalogRules.ValidManifestation(definition) || !ValidDefinition(definition)
+            || !definition.Access.Eligible || !definition.Access.Known)
             return Result<HartowanieBinding>.Fail("hartowanie_definition_unavailable");
         if (!(state.Assets?.Scopes ?? []).Any(s => s.Id == encounter.ScopeId && s.End is null && s.Pins.Contains(approvedPin)))
             return Result<HartowanieBinding>.Fail("manifestation_revision_pinned");
@@ -32,8 +38,11 @@ public static class HartowanieLifecycleRules
             return Result<HartowanieBinding>.Fail("hartowanie_actor_unavailable");
         if (!HasConventionalAccess(state, sheet, actor, approvedPin))
             return Result<HartowanieBinding>.Fail("hartowanie_racial_access_required");
-        var activation = FindPolicy(sheet, definition.EnergyPolicyIds[0]);
-        var maintenance = FindPolicy(sheet, definition.MaintenancePolicyIds[0]);
+        if (definition.EnergyPolicyIds is not { Length: 1 } activationIds
+            || definition.MaintenancePolicyIds is not { Length: 1 } maintenanceIds)
+            return Result<HartowanieBinding>.Fail("hartowanie_definition_unavailable");
+        var activation = FindPolicy(sheet, activationIds[0]);
+        var maintenance = FindPolicy(sheet, maintenanceIds[0]);
         if (activation is not { ReferenceCost: 200, Maintenance: false, SurchargeApplies: true }
             || maintenance is not { ReferenceCost: 100, Maintenance: true }
             || !ValidPolicy(activation, approvedPin) || !ValidPolicy(maintenance, approvedPin))

@@ -1,5 +1,9 @@
 # Progresso
 
+## L05-D1 — Hartowanie: ativação autorizada (preparado)
+
+L05-C aprovado no DEV pelo diretor, sem contagens. Discriminador tipado, pin por perfil, validação/confirmação de ação bônus e projeção restrita. Três testes puros preparados; D2 ainda depende da regra de encerramento voluntário (fora do turno/janela), testes transacionais e Chromium. [Contrato](l05-d1-hartowanie-ativacao.md).
+
 ## L05-C — Hartowanie: estado reservado e combate (preparado)
 
 Diretor confirmou L05-B sem contagens. Estado opcional por participante, adaptador interno, integração de mitigação direta e manutenção na fronteira real, encerramento e projeção reservada. Sem comandos públicos, novos IDs canônicos, Doskonałość, Trwanie ou atribuição por fonte; colisão de upkeep no mesmo instante exige arbitragem. Sete casos .NET preparados; execução DEV pendente. [Contrato](l05-c-hartowanie-combate.md).

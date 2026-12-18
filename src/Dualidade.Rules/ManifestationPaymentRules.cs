@@ -10,6 +10,7 @@ public static class ManifestationPaymentRules
     public static Result<ManifestationPaymentPlan> Prepare(SheetState sheet, ManifestationDefinition definition, decimal time)
     {
         if (definition.Targeting.StrahlSalvo is not null || definition.Targeting.StrahlVariant is not null) return Result<ManifestationPaymentPlan>.Fail("strahl_joint_executor_required");
+        if (definition.Targeting.Hartowanie) return Result<ManifestationPaymentPlan>.Fail("hartowanie_executor_required");
         var ids = definition.EnergyPolicyIds ?? [];
         if (ids.Length == 0)
             return Result<ManifestationPaymentPlan>.Success(new(new(sheet, 0, 0, 0), []));

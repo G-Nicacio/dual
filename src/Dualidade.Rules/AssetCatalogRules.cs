@@ -50,6 +50,7 @@ public static class AssetCatalogRules
             && d.Activation.Kind == ActivationKind.Active && d.Activation.ActionCost == "main" && VoxCompositeRules.Supported(d))
         && (d.Targeting.StrahlSalvo is null || StrahlSalvoCombatRules.ValidDefinition(d))
         && (d.Targeting.StrahlVariant is null || StrahlVariantCombatRules.ValidDefinition(d))
+        && (!d.Targeting.Hartowanie || HartowanieLifecycleRules.ValidDefinition(d))
         && d.Duration is not null && d.Duration.Seconds is not < 0 && new[] { "seconds", "targetTurn", "globalRound", "event", "sustained", "manual" }.Contains(d.Duration.Unit)
         && d.Effects is { Length: <= 100 } && d.Effects.All(e => e is not null && e.Order >= 0 && Enum.IsDefined(e.Operation) && Text(e.Description, 10000) && ManifestationEffects.ValidOutcome(e.OnResult)
             && (e.DamageKind is null || Enum.IsDefined(e.DamageKind.Value)) && Enum.IsDefined(e.HealingMethod) && ((int)e.Restrictions & ~7) == 0

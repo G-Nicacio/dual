@@ -42,6 +42,7 @@ public static class CombatProjection
                 return gm ? current : current with
                 {
                     Source = "",
+                    Hartowanie = HartowanieAccess.KnownPin(state, p.Profile),
                     StrahlVariants = StrahlVariantAccess.KnownPins(state, p.Profile) is { Length: > 0 } knownVariants ? knownVariants : null,
                     StrahlSalvos = StrahlSalvoAccess.KnownPins(state, p.Profile) is { Length: > 0 } knownSalvos ? knownSalvos : null,
                     Traits = [],
@@ -75,7 +76,7 @@ public static class CombatProjection
                     pending.Plan.TargetId is { } target && (gm || Visible(target)) ? target : null, pending.Kind, choices, eligible);
             }
             bool VitalEvent(CombatEvent evt) => evt.Kind is "strahl_energy_committed" or "strahl_vital_settled" or "strahl_drain_settled" or "strahl_salvo_declared" or "strahl_salvo_defense_selected" or "strahl_variant_declared" or "strahl_variant_defense_selected";
-            var events = (e.Events ?? []).Where(evt => !VitalEvent(evt) || gm || evt.ActorId is { } payer && Control(payer)).Where(evt => gm || evt.Kind is not ("ascension_activated" or "ascension_deactivated" or "resurgence_granted" or "resurgence_integrity_damaged" or "resurgence_integrity_broken" or "resurgence_awakening" or "awakening_hidden" or "hartowanie_upkeep" or "hartowanie_ended") && (evt.ActorId is null || Visible(evt.ActorId.Value)) && (evt.TargetId is null || Visible(evt.TargetId.Value))
+            var events = (e.Events ?? []).Where(evt => !VitalEvent(evt) || gm || evt.ActorId is { } payer && Control(payer)).Where(evt => gm || evt.Kind is not ("ascension_activated" or "ascension_deactivated" or "resurgence_granted" or "resurgence_integrity_damaged" or "resurgence_integrity_broken" or "resurgence_awakening" or "awakening_hidden" or "hartowanie_upkeep" or "hartowanie_ended" or "hartowanie_activated") && (evt.ActorId is null || Visible(evt.ActorId.Value)) && (evt.TargetId is null || Visible(evt.TargetId.Value))
                 && (evt.ActorId is { } a && Control(a) || evt.TargetId is { } t && Control(t))).Select((evt, index) => new CombatEventView(gm ? evt.Sequence : index + 1,
                     evt.Kind, evt.ActorId, evt.TargetId, gm || VitalEvent(evt) ? evt.Message : evt.Kind,
                     gm || evt.ActorId is { } a && Control(a) ? evt.Natural : null, gm || evt.ActorId is { } origin && Control(origin) ? evt.AttackTotal : null,
@@ -86,7 +87,10 @@ public static class CombatProjection
                 participants.Select(p => new CombatParticipantView(p.Profile.CharacterId, p.Profile.Position, gm || Control(p.Profile.CharacterId) ? p.Initiative : null,
                     gm || Control(p.Profile.CharacterId) ? Math.Max(0, p.Profile.ReactionCapacity - p.ReactionsUsed) : null,
                     gm ? p.Conditions ?? [] : Control(p.Profile.CharacterId) ? (p.Conditions ?? []).Where(c => c.KnownToController).Select(c => c with { Source = "", SourceCharacter = c.SourceCharacter is { } id && Visible(id) ? id : null }).ToArray() : null,
-                    gm || Control(p.Profile.CharacterId) ? p.Anatomy ?? [] : null)).ToArray(),
+                    gm || Control(p.Profile.CharacterId) ? p.Anatomy ?? [] : null,
+                    gm && (p.Profile.Hartowanie is not null || p.Hartowanie is not null)
+                        || Control(p.Profile.CharacterId) && HartowanieAccess.KnownPin(state, p.Profile) is not null
+                        ? p.Hartowanie is not null : null)).ToArray(),
                 e.Turn is { } own && (gm || Control(own.CharacterId)) ? own with { MovementRemaining = CombatMovement.Remaining(state, e) } : null, window, events, profiles,
                 gm ? e.Recoveries ?? [] : [], gm ? e : null,
                 gm || e.Ended ? null : profiles.Select(p => StrahlVariantAccess.DrainOptions(state, p)).OfType<StrahlDrainAllocation>().ToArray()));

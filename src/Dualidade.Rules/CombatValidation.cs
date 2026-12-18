@@ -121,6 +121,10 @@ public static class CombatValidation
                     if (!bound.IsSuccess) return Result<CombatProfile[]>.Fail(bound.Error!);
                 }
             }
+            if (p.Hartowanie is { } hart && (!AssetCatalogRules.Text(hart.Id, 100) || !AssetCatalogRules.Text(hart.Version, 100)
+                || !(state.Assets?.Catalog?.Manifestations ?? []).Any(d => d.Id == hart.Id && d.Version == hart.Version
+                    && d.Verified && d.Access.Eligible && d.Access.Known && AssetCatalogRules.ValidManifestation(d) && d.Targeting.Hartowanie)
+                || (p.Mitigations ?? []).Any(m => m.Id == hart.Id))) return Result<CombatProfile[]>.Fail("hartowanie_definition_unavailable");
             pinned.Add(p with { Attacks = attacks.ToArray() });
         }
         return Result<CombatProfile[]>.Success(pinned.ToArray());

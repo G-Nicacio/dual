@@ -11,7 +11,7 @@ public sealed partial class HartowanieLifecycleTests
     private static readonly DefinitionPin Pin = new(Id, "test-1");
     private static ManifestationDefinition Definition => new(Id, Pin.Version, "Hartowanie", "", "",
         ManifestationCategory.Racial, new(EntityKind.Character), new([], MasteryId: MasteryId, Eligible: true, Known: true),
-        new(ActivationKind.Active, "bonus"), new("self", Resolution: ResolutionKind.Automatic), new(Unit: "sustained"), [], "Fixture L05-B",
+        new(ActivationKind.Active, "bonus"), new("self", Resolution: ResolutionKind.Automatic, Hartowanie: true), new(Unit: "sustained"), [], "Fixture L05-B",
         Verified: true, EnergyPolicyIds: [ActivationId], MaintenancePolicyIds: [UpkeepId]);
 
     private static CampaignState WithActor(CampaignState state, Func<SheetState, SheetState> update) => state with
@@ -164,6 +164,20 @@ public sealed partial class HartowanieLifecycleTests
         Assert.Equal("manifestation_revision_pinned", Activate(unpinned).Error);
         var unverified = state with { Assets = state.Assets! with { Catalog = new(Manifestations: [Definition with { Verified = false }]) } };
         Assert.Equal("hartowanie_definition_unavailable", Activate(unverified).Error);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void MissingEnergyPolicyIdsRejectActivationWithoutMutation(bool missingActivation)
+    {
+        var state = Ready();
+        var invalid = missingActivation ? Definition with { EnergyPolicyIds = null }
+            : Definition with { MaintenancePolicyIds = null };
+        state = state with { Assets = state.Assets! with { Catalog = new(Manifestations: [invalid]) } };
+        var before = JsonSerializer.Serialize(state);
+        Assert.Equal("hartowanie_definition_unavailable", Activate(state).Error);
+        Assert.Equal(before, JsonSerializer.Serialize(state));
     }
 
     [Fact]

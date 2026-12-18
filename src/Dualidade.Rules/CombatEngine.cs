@@ -47,6 +47,11 @@ public static class CombatEngine
             return Result<bool>.Success(true);
         }
         if (!e.Started) return Result<bool>.Fail("encounter_not_started");
+        if (change.Action == CombatAction.ActivateHartowanie)
+        {
+            var candidate = HartowanieCombatRules.PrepareActivation(state, e, change);
+            return candidate.IsSuccess ? Result<bool>.Success(true) : Result<bool>.Fail(candidate.Error!);
+        }
         if (change.Action == CombatAction.DeclareStrahlSalvo)
         {
             var salvo = StrahlSalvoWindowRules.Preview(state, e, change, controllerSalvoPreview, perceivedScene);
@@ -154,6 +159,15 @@ public static class CombatEngine
                 return Result<CampaignState>.Success(original with { Encounters = [.. original.Encounters ?? [], encounter] });
             }
             var current = Find(original, change.EncounterId)!;
+            if (change.Action == CombatAction.ActivateHartowanie)
+            {
+                var candidate = HartowanieCombatRules.PrepareActivation(original, current, change);
+                if (!candidate.IsSuccess) return candidate;
+                var next = candidate.Value!;
+                var hartSession = new CombatSession(next, Find(next, current.Id)!, commandId, null);
+                hartSession.Event("hartowanie_activated", change.ActorId);
+                return Result<CampaignState>.Success(hartSession.Finish());
+            }
             if (change.Action == CombatAction.DeclareStrahlSalvo) return StrahlSalvoWindowRules.Begin(original, current, commandId, change);
             if (change.Action == CombatAction.React && current.Pending?.Kind == StrahlSalvoWindowRules.Kind)
                 return StrahlSalvoWindowRules.Respond(original, current, commandId, change);

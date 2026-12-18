@@ -1,0 +1,8 @@
+# L05-D1 — Ativação autorizada de Hartowanie
+
+Base DEV 6e23fe7 + A/B/C aprovados pelo diretor; contagens não fornecidas. Sem catálogo canônico publicado, push/deploy ou migração SQL.
+
+- Definição racial verificada com `targeting.hartowanie: true`, forma estrutural específica, políticas individuais ref200/ref100 e maestria já avaliadas pelo adaptador L05-B. Mestre fixa `hartowanie: { id, version }` no perfil aprovado do encontro. O comando 30 usa somente o ator e o pin fixado pelo servidor, não admite alvos, parâmetros de custo ou dados físicos do cliente. A revisão, autorização, recibos e transação permanecem no serviço de campanha. A ativação genérica tipada é recusada.
+- UI reutiliza prévia/confirmação, mostra estado ativo para mestre ou controlador que conhece a definição e políticas. Não projeta instância, fonte, rank, próxima cobrança ou eventos reservados para terceiros. Não inferir acesso pelo nome, visibilidade do catálogo ou pela aparência do ator. Sem novas concessões raciais.
+- D08: fim voluntário antes da cobrança confirmado; não especifica janela de declaração fora do próprio turno ou durante uma reação de terceiros. D1 não publica encerramento voluntário até confirmação dessa regra. Encerramentos automáticos de C permanecem. D2 terá fim voluntário, testes transacionais/reconexão e Chromium; não considerar L05 homologado.
+- Três testes puros preparados (ativação/atomicidade, projeção/acesso, bloqueio genérico). SDK .NET e dependências frontend indisponíveis no ambiente de geração; teste real no DEV. Doskonałość, Trwanie, acesso excepcional e atribuição por fonte permanecem pendentes.
