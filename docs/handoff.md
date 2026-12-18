@@ -1,6 +1,6 @@
 # Handoff — Dualidade
 
-**L04-C3a aprovado por relato DEV; L04-C3b.1 preparado:** geometria finita de Vernichtung na arena, candidato de resolução por alvo e Lebensraub pelo impacto real do motor, com catálogo tipado bloqueado nos executores genéricos. [Contrato](l04-c3b1-variantes-combate.md). Próximo: vínculo individual, declaração, consentimento de cura e janelas de defesa persistentes, autorização/projeção/UI. C2 QA integrado ainda não confirmado. Backlog futuro preservado. Registros abaixo históricos do checkpoint C1; HEAD DEV mais recente não informado. Sem push/deploy.
+**L04-C3b.1 aprovado por relato DEV após patch revisado; L04-C3b.2 preparado:** vínculo de variantes no perfil, declaração GM por direção/alvo, alocação de drenagem anterior ao compromisso, janelas por alvo com ID opaco e persistência, reação por controlador, UI reservada ao mestre. [Contrato](l04-c3b2-variantes-janelas.md). Próximo: validação DEV e declaração direta do jogador com percepção/consentimento e homologação. C2 QA integrado ainda não confirmado; próximo checkpoint L04 requer ZIP atualizado para sincronizar formatação real. Backlog futuro preservado. Registros abaixo históricos do checkpoint C1; HEAD DEV mais recente não informado. Sem push/deploy.
 
 ## Git e checkpoint
 

@@ -5,8 +5,8 @@ namespace Dualidade.Rules;
 public sealed record StrahlVariantPrepared(Encounter Encounter, SheetState Before, CombatAttack Attack,
     StrahlVariantCandidate Variant, Guid[] Targets);
 
-// Candidato conjunto headless. A autorização do transporte, o consentimento de cura e as
-// janelas persistentes ainda são responsabilidade de um futuro adaptador, não de clientes.
+// Candidato conjunto compartilhado com StrahlVariantWindowRules. A declaração e o
+// consentimento são controlados pelo adaptador, nunca pelos resultados informados pelo cliente.
 public static class StrahlVariantCombatRules
 {
     public static bool ValidDefinition(ManifestationDefinition d) => d.Targeting.StrahlVariant is { } kind && Enum.IsDefined(kind)
@@ -29,6 +29,28 @@ public static class StrahlVariantCombatRules
             OnResult: "success", ReferenceId: null, Restrictions: HealingRestriction.None
         } effect]
         && effect.Amount == (kind == StrahlVariantKind.Vernichtungsstrahl ? StrahlVariantRules.VernichtungDamage : StrahlVariantRules.LebensraubDamage);
+
+    public static Result<ManifestationDefinition> Bind(CampaignState state, Guid actor, DefinitionPin pin)
+    {
+        var definition = (state.Assets?.Catalog?.Manifestations ?? []).SingleOrDefault(d => d.Id == pin.Id && d.Version == pin.Version);
+        if (definition is not { Verified: true, Access: { Eligible: true, Known: true } } || !AssetCatalogRules.ValidManifestation(definition)
+            || definition.Targeting.StrahlVariant is not { } kind)
+            return Result<ManifestationDefinition>.Fail("strahl_definition_unavailable");
+        var sheet = CombatValidation.Sheet(state, actor);
+        var access = RacialAccessRules.Inspect(sheet);
+        if (access.DemonicEnergy != RacialEligibility.Eligible || access.Form == RacialForm.ResurgenceDemonic)
+            return Result<ManifestationDefinition>.Fail("strahl_racial_access_required");
+        var policy = (sheet.Resources?.Policies ?? []).SingleOrDefault(p => p.Id == definition.EnergyPolicyIds![0]);
+        if (policy is not
+            {
+                Category: EnergyCategory.Strahl, Origin: EnergyOrigin.Own, IgnoreLimit: true, VitalPayment: false,
+                EcoEligible: false, Maintenance: false, SurchargeApplies: true
+            }
+            || policy.ReferenceCost != (kind == StrahlVariantKind.Vernichtungsstrahl ? StrahlVariantRules.VernichtungReference : StrahlVariantRules.LebensraubReference)
+            || EnergyRules.Manifestation(policy) != pin.Id)
+            return Result<ManifestationDefinition>.Fail("strahl_policy_unavailable");
+        return Result<ManifestationDefinition>.Success(definition);
+    }
 
     public static Result<StrahlVariantPrepared> Prepare(CampaignState original, long expectedRevision, string encounterId,
         Guid actorId, DefinitionPin pin, Guid? targetId, Position3? aim, bool amplified = false)
@@ -133,7 +155,7 @@ public static class StrahlVariantCombatRules
             var session = new CombatSession(original, encounter, commandId, physical);
             session.SetSheet(actorId, variant.Payment.Sheet);
             session.Spend(CombatCost.Main);
-            session.Event("strahl_energy_committed", actorId, message: $"Energy comprometida: {variant.Payment.OwnCost}; alvos: {targets.Length}.");
+            session.Event("strahl_energy_committed", actorId, message: $"Energy comprometida: {variant.Payment.OwnCost}.");
             foreach (var id in targets)
             {
                 var distance = StrahlTalentRules.Distance(session.State, session.Encounter, actorId, id);

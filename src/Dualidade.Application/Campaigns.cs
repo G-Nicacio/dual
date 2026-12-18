@@ -60,7 +60,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         if (AccessPolicy.IsGameMaster(state, actor)) return string.IsNullOrWhiteSpace(c.Reason) ? "reason_required" : null;
         if (c.Action is CombatAction.Create or CombatAction.Start or CombatAction.End or CombatAction.CancelPending or CombatAction.ExtraTurn
             or CombatAction.AddCondition or CombatAction.RemoveCondition or CombatAction.ResolveRecovery or CombatAction.Heal or CombatAction.ContinueRound
-            or CombatAction.ActivateAscension or CombatAction.DeactivateAscension or CombatAction.GrantResurgence or CombatAction.DamageResurgenceIntegrity) return "forbidden";
+            or CombatAction.ActivateAscension or CombatAction.DeactivateAscension or CombatAction.GrantResurgence or CombatAction.DamageResurgenceIntegrity or CombatAction.DeclareStrahlVariant) return "forbidden";
         if (c.ActorId is not { } id || !state.Characters.Any(ch => ch.Id == id && AccessPolicy.CanView(state, actor, ch))) return "not_found";
         if (!AccessPolicy.CanControl(state, actor, id)) return "forbidden";
         if (command.TargetId != id || command.UserId is not null || command.Name is not null || command.GmNotes is not null || command.SheetChange is not null || command.AssetChange is not null || command.ResourceChange is not null
@@ -105,6 +105,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         if (!valid.IsSuccess) return Result<CombatPreview>.Fail(valid.Error!);
         CombatCost? cost = null; decimal energy = 0, movement = 0, vital = 0; LifeState? life = null;
         StrahlBenefits? benefits = null;
+        var variantTargets = 0;
         var profile = encounter?.Participants.FirstOrDefault(p => p.Profile.CharacterId == c.ActorId);
         if (profile is not null)
         {
@@ -128,6 +129,13 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 energy = prepared.Salvo.Payment.OwnCost;
                 cost = CombatCost.Main;
             }
+            else if (c.Action == CombatAction.DeclareStrahlVariant)
+            {
+                var prepared = StrahlVariantWindowRules.Preview(tx.State, encounter!, c).Value!;
+                energy = prepared.Variant.Payment.OwnCost;
+                variantTargets = prepared.Targets.Length;
+                cost = CombatCost.Main;
+            }
             else if (c.Action is CombatAction.Stance or CombatAction.Dash or CombatAction.Disengage or CombatAction.Help or CombatAction.Maneuver or CombatAction.AssistAwakening) cost = CombatCost.Main;
             else if (c.Action == CombatAction.Move && c.Destination is not null) movement = CombatMovement.Cost(encounter!, c.ActorId!.Value, c.Destination);
             else if (c.Action is CombatAction.ActivateAscension or CombatAction.DeactivateAscension)
@@ -144,10 +152,12 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
             }
         }
         return Result<CombatPreview>.Success(new(AccessPolicy.Project(tx.State, actor.Id)!,
-            c.Action == CombatAction.DeclareStrahlSalvo ? "Salva: uma principal, custo total e uma sobrecarga. Nenhum HP financia a salva. As escolhas defensivas precedem a cobrança e todos os impactos."
+            c.Action == CombatAction.DeclareStrahlVariant ? $"Strahl: uma principal, custo único e nenhum sacrifício. Alvos autoritativos: {variantTargets}. Defesas antes do compromisso. A drenagem segue as parcelas aprovadas."
+                : c.Action == CombatAction.React && encounter?.Pending?.Kind == StrahlVariantWindowRules.Kind ? "Defesa individual, sem aparo. Nenhuma cobrança ou rolagem antes da resolução conjunta."
+                : c.Action == CombatAction.DeclareStrahlSalvo ? "Salva: uma principal, custo total e uma sobrecarga. Nenhum HP financia a salva. As escolhas defensivas precedem a cobrança e todos os impactos."
                 : c.Action == CombatAction.React && encounter?.Pending?.Kind == StrahlSalvoWindowRules.Kind ? "Escolha para um único feixe. Nenhuma rolagem foi antecipada; a reação só é debitada se disponível na resolução conjunta."
                 : "A confirmação revalida o estado. Nenhum dado foi rolado. Ataques aguardam a reação antes de cobrar e resolver; consequências de dados físicos só entram pelo mestre.", cost, energy, movement,
-            c.Action == CombatAction.React && encounter?.Pending?.Kind is ("attack" or StrahlSalvoWindowRules.Kind) && c.Defense != DefenseChoice.None || c.Action == CombatAction.React && c.Defense == DefenseChoice.Opportunity, vital, life, benefits));
+            c.Action == CombatAction.React && encounter?.Pending?.Kind is ("attack" or StrahlSalvoWindowRules.Kind or StrahlVariantWindowRules.Kind) && c.Defense != DefenseChoice.None || c.Action == CombatAction.React && c.Defense == DefenseChoice.Opportunity, vital, life, benefits));
     }
     private static bool InCombat(CampaignState state, Guid? id) => (state.Encounters ?? []).Any(e => e.Started && !e.Ended && e.Participants.Any(p => p.Profile.CharacterId == id));
     private static string? AssetPermission(CampaignState state, Guid actor, CampaignCommand command)

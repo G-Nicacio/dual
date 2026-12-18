@@ -73,8 +73,8 @@ public static class StrahlVariantRules
     internal static decimal DrainBudget(CombatImpactCandidate impact) => Numbers.Floor(impact.Components
         .Where(c => c.Resolved.Direct && c.Resolved.Type == DamageType.Cursed).Sum(c => c.Applied) * DrainFraction);
 
-    // Neste recorte só se prepara a cura com alocação explícita; a integração futura deve vincular
-    // o recibo ao mesmo disparo/transação e definir a fronteira de arbitragem sem estornar o impacto.
+    // A cura tem alocação explícita. O adaptador de janelas valida a alocação antes do
+    // compromisso; a resolução conjunta usa este candidato após o impacto real.
     public static Result<StrahlDrainCandidate> Restore(SheetState caster, CombatImpactCandidate impact, string[]? parcelIds)
     {
         var budget = DrainBudget(impact);

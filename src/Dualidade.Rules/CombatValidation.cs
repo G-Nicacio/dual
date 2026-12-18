@@ -111,6 +111,16 @@ public static class CombatValidation
                     if (!bound.IsSuccess) return Result<CombatProfile[]>.Fail(bound.Error!);
                 }
             }
+            if (p.StrahlVariants is { } variants)
+            {
+                if (variants.Length > 100 || variants.Any(pin => pin is null || !AssetCatalogRules.Text(pin.Id, 100) || !AssetCatalogRules.Text(pin.Version, 100))
+                    || variants.Select(pin => pin.Id).Distinct().Count() != variants.Length) return Result<CombatProfile[]>.Fail("invalid_combat_profiles");
+                foreach (var pin in variants)
+                {
+                    var bound = StrahlVariantCombatRules.Bind(state, p.CharacterId, pin);
+                    if (!bound.IsSuccess) return Result<CombatProfile[]>.Fail(bound.Error!);
+                }
+            }
             pinned.Add(p with { Attacks = attacks.ToArray() });
         }
         return Result<CombatProfile[]>.Success(pinned.ToArray());

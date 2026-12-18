@@ -6,11 +6,11 @@ using static Dualidade.Tests.StrahlCombatTests;
 
 namespace Dualidade.Tests;
 
-public sealed class StrahlVariantCombatTests
+public sealed partial class StrahlVariantCombatTests
 {
-    private static readonly DefinitionPin Pin = new("fixture-strahl-variant", "test-1");
-    private const string Cost = "fixture-variant-cost";
-    private static ManifestationDefinition Variant(StrahlVariantKind kind) => Definition with
+    internal static readonly DefinitionPin Pin = new("fixture-strahl-variant", "test-1");
+    internal const string Cost = "fixture-variant-cost";
+    internal static ManifestationDefinition Variant(StrahlVariantKind kind) => Definition with
     {
         Id = Pin.Id,
         EnergyPolicyIds = [Cost],

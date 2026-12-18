@@ -1,5 +1,9 @@
 # Progresso
 
+## L04-C3b.2 — variantes com janelas persistentes e declaração GM (preparado)
+
+Diretor informou sucesso de C3b.1 revisado, sem contagens. Vinculação individual de Vernichtung/Lebensraub em perfil, declaração reservada ao mestre por direção ou alvo, alocação explícita de cura antes da janela, IDs opacos por alvo, revalidação de custo/HP/seleção/distância e escolha individual. Resolução conjunta usa o candidato de C3b.1; sem cobrança ou RNG até fechar as escolhas, sem lista de alvos injetável, sem Eco/vital. UI mínima, reação pelo controlador e guard de permissão de declaração. Oito fatos puros, um PostgreSQL e um cenário Chromium preparados, não executados aqui. [Contrato](l04-c3b2-variantes-janelas.md). Declaração direta dos jogadores, homologação integral e sincronização do snapshot formatado permanecem pendentes. Sem push/deploy.
+
 ## L04-C3b.1 — geometria e resolução conjunta headless (preparado)
 
 Diretor confirmou C3a sem contagens. Vernichtung seleciona corpos AABB intersectando cilindro finito 60×6 m na arena e linha de efeito existente, inclusive aliados; Lebensraub usa impacto comum realmente aplicado, com cura explicitamente alocada. Uma principal, pagamento, sobrecarga e DM04 por ativação; defesa individual sem aparo, sem Eco ou vital. Metadado opcional de variante com guards genéricos e projeção conservadora; não concede aprendizado, comando nem UI. Onze casos de regressão .NET preparados, execução DEV pendente. [Contrato e limites](l04-c3b1-variantes-combate.md). C2 QA integrado não confirmado; sem push/deploy.

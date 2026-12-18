@@ -14,8 +14,10 @@ public static class CombatEngine
     }
     private static Result<bool> ValidateCore(CampaignState state, CombatChange change, bool controllerSalvoPreview, SpatialScene? perceivedScene)
     {
-        if (change.StrahlAmplified && change.Action is not (CombatAction.Attack or CombatAction.DeclareStrahlSalvo) && !(change.Action == CombatAction.React && change.Defense == DefenseChoice.Opportunity)) return Result<bool>.Fail("invalid_strahl_choice");
+        if (change.StrahlAmplified && change.Action is not (CombatAction.Attack or CombatAction.DeclareStrahlSalvo or CombatAction.DeclareStrahlVariant) && !(change.Action == CombatAction.React && change.Defense == DefenseChoice.Opportunity)) return Result<bool>.Fail("invalid_strahl_choice");
         if (change.Salvo is not null && change.Action != CombatAction.DeclareStrahlSalvo || change.SalvoWindowId is not null && change.Action != CombatAction.React) return Result<bool>.Fail("invalid_strahl_salvo");
+        if (change.Variant is not null && change.Action != CombatAction.DeclareStrahlVariant || change.VariantWindowId is not null && change.Action != CombatAction.React
+            || change.VariantWindowId is not null && change.SalvoWindowId is not null) return Result<bool>.Fail("invalid_strahl_variant");
         if (!Enum.IsDefined(change.Action) || change.Reason?.Length > 1000 || !Enum.IsDefined(change.Defense)) return Result<bool>.Fail("invalid_combat_command");
         if (change.Action is not (CombatAction.GrantResurgence or CombatAction.DamageResurgenceIntegrity)
             && (change.ResurgenceHistoryConfirmed is not null || change.ResurgenceIntegrity is not null)) return Result<bool>.Fail("invalid_combat_command");
@@ -49,6 +51,11 @@ public static class CombatEngine
         {
             var salvo = StrahlSalvoWindowRules.Preview(state, e, change, controllerSalvoPreview, perceivedScene);
             return salvo.IsSuccess ? Result<bool>.Success(true) : Result<bool>.Fail(salvo.Error!);
+        }
+        if (change.Action == CombatAction.DeclareStrahlVariant)
+        {
+            var variant = StrahlVariantWindowRules.Preview(state, e, change);
+            return variant.IsSuccess ? Result<bool>.Success(true) : Result<bool>.Fail(variant.Error!);
         }
         if (change.Action is CombatAction.GrantResurgence or CombatAction.DamageResurgenceIntegrity)
         {
@@ -88,6 +95,8 @@ public static class CombatEngine
         if (change.Action == CombatAction.React)
         {
             if (e.Pending is not { } pending || pending.ReactorId != change.ActorId) return Result<bool>.Fail("reaction_window_unavailable");
+            if (pending.Kind == StrahlVariantWindowRules.Kind) return StrahlVariantWindowRules.ValidateResponse(state, e, change);
+            if (change.VariantWindowId is not null) return Result<bool>.Fail("reaction_window_unavailable");
             if (pending.Kind == StrahlSalvoWindowRules.Kind) return StrahlSalvoWindowRules.ValidateResponse(state, e, change);
             if (change.SalvoWindowId is not null) return Result<bool>.Fail("reaction_window_unavailable");
             if (pending.Kind == "attack")
@@ -148,6 +157,9 @@ public static class CombatEngine
             if (change.Action == CombatAction.DeclareStrahlSalvo) return StrahlSalvoWindowRules.Begin(original, current, commandId, change);
             if (change.Action == CombatAction.React && current.Pending?.Kind == StrahlSalvoWindowRules.Kind)
                 return StrahlSalvoWindowRules.Respond(original, current, commandId, change);
+            if (change.Action == CombatAction.DeclareStrahlVariant) return StrahlVariantWindowRules.Begin(original, current, commandId, change);
+            if (change.Action == CombatAction.React && current.Pending?.Kind == StrahlVariantWindowRules.Kind)
+                return StrahlVariantWindowRules.Respond(original, current, commandId, change);
             var session = new CombatSession(original, current, commandId, change.PhysicalRolls);
             session.Run(change); if (!session.Dice.Complete) return Result<CampaignState>.Fail("invalid_physical_rolls");
             return Result<CampaignState>.Success(session.Finish());
