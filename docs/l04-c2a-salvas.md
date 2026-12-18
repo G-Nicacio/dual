@@ -1,5 +1,7 @@
 # L04-C2a — candidato de custo e pagamento de salvas
 
+**Histórico:** C2a aprovado no DEV. A curva ×1,2 do Splitter abaixo foi substituída por ×1,5 no [ADR0018](decisions/0018-l04-salvas-revisao.md); 400/4500 mantidos conforme interpretação da resposta do diretor.
+
 Base: snapshot integral `Dualidade-L04-C1-Handoff.zip` sobre af898f2, branch DEV codex/l04-b. O checkpoint C1 foi validado no DEV pelo Codex (395 .NET/PostgreSQL, 10 Node, 4 Chromium); não são resultados desta execução. Inspeção localizada do snapshot: StrahlRules, StrahlTalentRules, EnergyRules, CombatValidation/CombatAttackResolution, fixtures e ADR0016/0017. O AGENTS interno não veio no arquivo; fontes normativas versionadas disponíveis foram consultadas nas seções Strahl/Energy.
 
 ## Contrato do candidato

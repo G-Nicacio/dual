@@ -1,0 +1,126 @@
+using Dualidade.Domain;
+
+namespace Dualidade.Rules;
+
+// Candidato headless: escolhas defensivas já autorizadas pelo chamador futuro.
+// Não é comando de rede e não concede conhecimento, visibilidade ou acesso a jogadores.
+public static class StrahlSalvoCombatRules
+{
+    public static bool ValidDefinition(ManifestationDefinition d) => d.Targeting.StrahlSalvo is { } kind && Enum.IsDefined(kind)
+        && d.Category == ManifestationCategory.Racial && d.Origin == new ManifestationOrigin(EntityKind.Character)
+        && d.Activation is { Kind: ActivationKind.Active, ActionCost: "main", Recitation: "", Trigger: "" }
+        && d.Targeting is
+        {
+            RangeMetres: StrahlRules.RangeMetres, Resolution: ResolutionKind.Attack, Attribute: AttributeKind.Will,
+            Area: "", Difficulty: null, LineOfSight: false, VoxHalfDamageOnSave: false, VoxSharedSave: false
+        }
+        && d.Targeting.Defense == ""
+        && d.Targeting.Targets == (kind == StrahlSalvoKind.Salvenstrahl ? "one" : "multiple")
+        && d.Access is { RequiresRelease: false } && !string.IsNullOrWhiteSpace(d.Access.MasteryId)
+        && d.EnergyPolicyIds is { Length: 1 } && (d.MaintenancePolicyIds?.Length ?? 0) == 0
+        && d.MaximumUses is null && d.CooldownSeconds is null && string.IsNullOrEmpty(d.ResourceCosts)
+        && d.Duration is { Seconds: null, Tick: "" } && d.Duration.Unit is "seconds" or "event"
+        && d.Effects is [
+        {
+            Operation: EffectOperation.Damage, DamageKind: HealthParcelKind.Cursed,
+            OnResult: "success", ReferenceId: null, Restrictions: HealingRestriction.None
+        } effect]
+        && effect.Amount == (kind == StrahlSalvoKind.Salvenstrahl ? StrahlSalvoRules.SalvenDamage : StrahlSalvoRules.SplitterDamage);
+
+    public static Result<CampaignState> Resolve(CampaignState original, long expectedRevision, Guid commandId, string encounterId,
+        Guid actorId, DefinitionPin pin, Guid[] targets, DefenseChoice[] defenses, bool amplified = false, DiceRoll[]? physical = null)
+    {
+        try
+        {
+            if (commandId == Guid.Empty || pin is null || targets is not { Length: > 0 } || defenses is null || targets.Length != defenses.Length)
+                return Result<CampaignState>.Fail("invalid_strahl_salvo");
+            var action = CombatActionRules.PrepareTurnAction(original, expectedRevision, encounterId, actorId, CombatCost.Main);
+            if (!action.IsSuccess) return action;
+            if (!TableRules.SafeBoundary(original)) return Result<CampaignState>.Fail("combat_resolution_pending");
+            var encounter = CombatEngine.Find(original, encounterId)!;
+            if ((encounter.Events ?? []).Any(e => e.CommandId == commandId)) return Result<CampaignState>.Fail("combat_command_already_applied");
+            var definitions = original.Assets?.Catalog?.Manifestations ?? [];
+            var definition = definitions.SingleOrDefault(d => d.Id == pin.Id && d.Version == pin.Version);
+            if (definition is not { Verified: true, Access: { Eligible: true, Known: true } } || !AssetCatalogRules.ValidManifestation(definition)
+                || definition.Targeting.StrahlSalvo is not { } kind)
+                return Result<CampaignState>.Fail("strahl_definition_unavailable");
+            if (!(original.Assets?.Scopes ?? []).Any(scope => scope.Id == encounter.ScopeId && scope.End is null && scope.Pins.Contains(pin)))
+                return Result<CampaignState>.Fail("manifestation_revision_pinned");
+            if (CapabilitySealRules.Blocked(original, actorId, pin.Id)) return Result<CampaignState>.Fail("capability_sealed");
+            // Não cria grupo próprio para variante: exige referência convencional aprovada da mesma família.
+            if (!definitions.Any(d => d.Id != pin.Id && d.Verified && AssetCatalogRules.ValidManifestation(d) && d.Category == ManifestationCategory.Racial
+                && d.Origin == new ManifestationOrigin(EntityKind.Character) && d.Targeting is
+                {
+                    StrahlSalvo: null,
+                    RangeMetres: StrahlRules.RangeMetres, Resolution: ResolutionKind.Attack, Attribute: AttributeKind.Will, Area: "", Targets: "one"
+                }
+                && d.Activation is { Kind: ActivationKind.Active, ActionCost: "main" }
+                && d.Effects is [{ Operation: EffectOperation.Damage, Amount: StrahlRules.Damage, DamageKind: HealthParcelKind.Cursed }]
+                && d.Access.MasteryId == definition.Access.MasteryId))
+                return Result<CampaignState>.Fail("strahl_shared_mastery_required");
+            var before = CombatValidation.Sheet(original, actorId);
+            if (!CombatMath.Available(before, AttributeKind.Will)) return Result<CampaignState>.Fail("combat_action_impossible");
+            var actor = CombatValidation.Participant(encounter, actorId);
+            var candidate = StrahlSalvoRules.Prepare(before, kind, actorId, targets, definition.EnergyPolicyIds![0], pin.Id,
+                original.Timeline?.Seconds ?? 0, original.TalentCatalog, amplified, actor.CrimsonRounds > 0);
+            if (!candidate.IsSuccess) return Result<CampaignState>.Fail(candidate.Error!);
+            var salvo = candidate.Value!;
+            var rank = CombatMath.Mastery(before, definition.Access.MasteryId);
+            var attack = new CombatAttack(pin.Id, definition.Name, definition.Source, definition.Version, AttributeKind.Will, [],
+                [new(DamageType.Cursed, salvo.DamagePerBeam)], MasteryId: definition.Access.MasteryId, ReachMetres: StrahlRules.RangeMetres,
+                Melee: false, ParryCompatible: false, Type: DamageType.Cursed, MasteryRank: rank, Strahl: pin);
+            ActionPlan Plan(int index) => new(commandId.ToString("N") + ":beam:" + index, actorId, salvo.Targets[index], attack.Id, StrahlAmplified: amplified);
+            var selected = new Dictionary<Guid, int>();
+            for (var i = 0; i < salvo.Targets.Length; i++)
+            {
+                var targetId = salvo.Targets[i];
+                var target = encounter.Participants.FirstOrDefault(p => p.Profile.CharacterId == targetId);
+                if (target is null || original.Characters.FirstOrDefault(c => c.Id == targetId)?.Sheet?.Resources?.Health is not { Frozen: false, Life: LifeState.Alive or LifeState.Dying })
+                    return Result<CampaignState>.Fail("invalid_combat_target");
+                if (ArenaRules.Attached(original, encounter))
+                {
+                    var spatial = SpatialCombat.Attack(original, encounter, Plan(i), attack);
+                    if (!spatial.IsSuccess) return Result<CampaignState>.Fail(spatial.Error!);
+                }
+                else if (CombatMath.Distance(actor.Profile.Position, target.Profile.Position) > attack.ReachMetres)
+                    return Result<CampaignState>.Fail("combat_target_out_of_range");
+                var valid = CombatAttackResolution.ValidateDefenseForAttack(original, encounter, new(Plan(i), targetId, "attack"), defenses[i], attack);
+                if (!valid.IsSuccess) return Result<CampaignState>.Fail(valid.Error!);
+                if (defenses[i] != DefenseChoice.None)
+                {
+                    selected[targetId] = selected.GetValueOrDefault(targetId) + 1;
+                    if (selected[targetId] > target.Profile.ReactionCapacity - target.ReactionsUsed)
+                        return Result<CampaignState>.Fail("combat_reaction_unavailable");
+                }
+            }
+            // Apenas depois de todas as validações. Falhas tardias descartam a sessão inteira.
+            var s = new CombatSession(original, encounter, commandId, physical);
+            s.SetSheet(actorId, salvo.Payment.Sheet);
+            s.Spend(CombatCost.Main);
+            s.Event("strahl_energy_committed", actorId, message: $"Energy comprometida: {salvo.Payment.OwnCost}; feixes: {salvo.Targets.Length}.");
+            for (var i = 0; i < salvo.Targets.Length; i++)
+            {
+                var targetId = salvo.Targets[i]; var plan = Plan(i);
+                if (s.Sheet(targetId).Resources!.Health!.Life == LifeState.Dead)
+                {
+                    s.Event("attack", actorId, targetId, "Feixe sem consequência: alvo já morto.");
+                    continue;
+                }
+                var defense = defenses[i];
+                // Queda ou desgaste de equipamento por feixe anterior pode invalidar a reação escolhida.
+                // Nesse caso só este feixe volta à defesa passiva, sem consumir reação indisponível.
+                if (!CombatAttackResolution.ValidateDefenseForAttack(s.State, s.Encounter, new(plan, targetId, "attack"), defense, attack).IsSuccess)
+                    defense = DefenseChoice.None;
+                var distance = StrahlTalentRules.Distance(s.State, s.Encounter, actorId, targetId);
+                var proximity = salvo.Proximity ? StrahlTalentRules.Proximity(distance) : 1;
+                var benefits = new StrahlBenefits(rank, rank >= 4, false, salvo.AccuracyBonus, proximity,
+                    salvo.DamageAt(distance), null, amplified);
+                CombatAttackResolution.ResolvePaidImpact(s, plan, defense, attack, before, salvo.Payment.Sheet, null, benefits);
+            }
+            if (!s.Dice.Complete) return Result<CampaignState>.Fail("invalid_physical_rolls");
+            return Result<CampaignState>.Success(s.Finish());
+        }
+        catch (OverflowException) { return Result<CampaignState>.Fail("numeric_overflow"); }
+        catch (InvalidOperationException error) { return Result<CampaignState>.Fail(error.Message); }
+    }
+}

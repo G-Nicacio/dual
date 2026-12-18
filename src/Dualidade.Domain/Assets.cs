@@ -58,13 +58,16 @@ public sealed record ManifestationAccess(string[] Requirements, bool RequiresKno
     bool Eligible = false, bool Known = false, bool RequiresRelease = false);
 public sealed record ManifestationActivation(ActivationKind Kind, string ActionCost = "manual", string Trigger = "",
     string Recitation = "", string Interruption = "", string FailurePolicy = "manual");
+public enum StrahlSalvoKind { Salvenstrahl, Splitterstrahl }
 public sealed record ManifestationTargeting(string Targets = "manual", decimal? RangeMetres = null, string Area = "",
     bool LineOfSight = false, bool LineOfEffect = false, ResolutionKind Resolution = ResolutionKind.Manual,
     AttributeKind? Attribute = null, decimal? Difficulty = null, string Defense = "",
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     bool VoxHalfDamageOnSave = false,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    bool VoxSharedSave = false);
+    bool VoxSharedSave = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    StrahlSalvoKind? StrahlSalvo = null);
 public sealed record ManifestationDuration(decimal? Seconds = null, string Unit = "seconds", string Tick = "",
     string Termination = "manual", string Stacking = "manual", bool SurvivesAccessLoss = false);
 // Identidade estável de uma capacidade, não de toda a Técnica ou Relíquia.

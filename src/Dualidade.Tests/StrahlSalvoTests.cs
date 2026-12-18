@@ -36,8 +36,8 @@ public sealed class StrahlSalvoTests
     [InlineData(StrahlSalvoKind.Salvenstrahl, 3, 23750)]
     [InlineData(StrahlSalvoKind.Salvenstrahl, 5, 65937.5)]
     [InlineData(StrahlSalvoKind.Splitterstrahl, 1, 4500)]
-    [InlineData(StrahlSalvoKind.Splitterstrahl, 3, 16380)]
-    [InlineData(StrahlSalvoKind.Splitterstrahl, 5, 33487.2)]
+    [InlineData(StrahlSalvoKind.Splitterstrahl, 3, 21375)]
+    [InlineData(StrahlSalvoKind.Splitterstrahl, 5, 59343.75)]
     public void GeometricReferenceRetainsFractions(StrahlSalvoKind kind, int count, decimal expected)
     {
         var result = StrahlSalvoRules.Reference(kind, count); Assert.True(result.IsSuccess, result.Error); Assert.Equal(expected, result.Value);
@@ -79,7 +79,7 @@ public sealed class StrahlSalvoTests
         Assert.Equal(5000, paid.Sheet.Resources!.Policies!.Single(p => p.Id == Salven).ReferenceCost);
         Assert.Equal(before, JsonSerializer.Serialize(sheet)); Assert.True(EnergyRules.Validate(paid.Sheet).IsSuccess);
         var next = Prepare(paid.Sheet, StrahlSalvoKind.Splitterstrahl, [B, C, B]); Assert.True(next.IsSuccess, next.Error);
-        Assert.Equal(20475, next.Value!.Payment.OwnCost);
+        Assert.Equal(26719, next.Value!.Payment.OwnCost);
         var again = Prepare(next.Value.Payment.Sheet, StrahlSalvoKind.Salvenstrahl, [B]); Assert.True(again.IsSuccess, again.Error);
         Assert.Equal(7813, again.Value!.Payment.OwnCost);
         Assert.Equal(2, again.Value.Payment.Sheet.Resources!.ManifestationOverloads!.Single(o => o.ManifestationId == Salven).Accumulations);

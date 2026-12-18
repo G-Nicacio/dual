@@ -10,9 +10,15 @@ public static class CombatAttackResolution
     {
         if (choice == DefenseChoice.None) return Result<bool>.Success(true);
         if (pending.VoxReactionUsed) return Result<bool>.Fail("combat_reaction_unavailable");
+        var attack = CombatValidation.Participant(e, pending.Plan.ActorId).Profile.Attacks.Single(a => a.Id == pending.Plan.AttackId);
+        return ValidateDefenseForAttack(state, e, pending, choice, attack);
+    }
+    internal static Result<bool> ValidateDefenseForAttack(CampaignState state, Encounter e, PendingResolution pending, DefenseChoice choice, CombatAttack attack)
+    {
+        if (choice == DefenseChoice.None) return Result<bool>.Success(true);
+        if (pending.VoxReactionUsed) return Result<bool>.Fail("combat_reaction_unavailable");
         var p = CombatValidation.Participant(e, pending.ReactorId); var sheet = CombatValidation.Sheet(state, pending.ReactorId);
         if (!CombatValidation.Living(sheet) || CombatValidation.Restricted(p, ActionRestriction.Reaction | ActionRestriction.Body) || p.ReactionsUsed >= p.Profile.ReactionCapacity) return Result<bool>.Fail("combat_reaction_unavailable");
-        var attack = CombatValidation.Participant(e, pending.Plan.ActorId).Profile.Attacks.Single(a => a.Id == pending.Plan.AttackId);
         if (choice == DefenseChoice.Dodge && !CombatMath.Available(sheet, AttributeKind.Speed)
             || choice is DefenseChoice.Block or DefenseChoice.HalfBlock && !CombatMath.Available(sheet, AttributeKind.Constitution)
             || choice == DefenseChoice.Parry && !CombatMath.Available(sheet, AttributeKind.Precision)) return Result<bool>.Fail("combat_action_impossible");
@@ -35,7 +41,7 @@ public static class CombatAttackResolution
     public static void Resolve(CombatSession s, ActionPlan plan, DefenseChoice defense, bool authorizeFirstEcho = false, bool opportunity = false)
     {
         s.Require(CombatValidation.Attack(s.State, s.Encounter, plan, plan.Counter || opportunity));
-        var actor = s.Participant(plan.ActorId); var targetId = plan.TargetId!.Value; var target = s.Participant(targetId);
+        var actor = s.Participant(plan.ActorId); var targetId = plan.TargetId!.Value;
         if (!plan.Counter && !opportunity) s.Require(ValidateDefense(s.State, s.Encounter, new(plan, targetId, "attack"), defense));
         var attack = actor.Profile.Attacks.Single(a => a.Id == plan.AttackId); var before = s.Sheet(plan.ActorId);
         EnergyUseOutcome? strahl = null;
@@ -59,10 +65,19 @@ public static class CombatAttackResolution
             else s.State = s.State with { Assets = s.State.Assets! with { Items = s.State.Assets!.Items!.Select(i => i.Id == attack.WeaponId ? i with { Ammunition = i.Ammunition - 1, History = [.. i.History ?? [], "Disparo confirmado em combate"] } : i).ToArray() } };
         }
         if (!plan.Counter && !opportunity) s.Spend(attack.Cost);
+        ResolvePaidImpact(s, plan, defense, attack, before, payment.Value!, strahl,
+            strahl is null ? null : StrahlTalentRules.Benefits(s.State, s.Encounter, plan), authorizeFirstEcho, opportunity);
+    }
+    // Chamador já validou ação, pagamento e defesa. Compartilhado pelo candidato de salva;
+    // esta fronteira não cobra Energy, ação ou DM04 novamente por impacto.
+    internal static void ResolvePaidImpact(CombatSession s, ActionPlan plan, DefenseChoice defense, CombatAttack attack,
+        SheetState before, SheetState paid, EnergyUseOutcome? strahl, StrahlBenefits? benefits,
+        bool authorizeFirstEcho = false, bool opportunity = false)
+    {
+        var actor = s.Participant(plan.ActorId); var targetId = plan.TargetId!.Value; var target = s.Participant(targetId);
         if (defense != DefenseChoice.None) s.SetParticipant(targetId, p => p with { ReactionsUsed = checked(p.ReactionsUsed + 1) });
         var rollStart = s.Dice.Rolls.Count; var natural = s.Dice.Draw(20);
         var actorSheet = s.Sheet(plan.ActorId); var rank = attack.MasteryRank;
-        var benefits = strahl is null ? null : StrahlTalentRules.Benefits(s.State, s.Encounter, plan);
         var penalty = attack.Attribute <= AttributeKind.Precision ? (actor.Conditions ?? []).Sum(c => c.PhysicalPenalty) : 0;
         var aimedPenalty = RegionPenalty(plan.RegionId);
         var advantageBonus = actor.HelpedBy is null ? 0 : 3;
@@ -81,14 +96,14 @@ public static class CombatAttackResolution
         if (echo)
         {
             var derived = EnergyRules.Derive(before).Value!;
-            var paid = before.CurrentEnergy!.Value - payment.Value!.CurrentEnergy!.Value;
+            var ownPaid = before.CurrentEnergy!.Value - paid.CurrentEnergy!.Value;
             var recalculated = ownPolicies.Sum(p => EnergyRules.Cost(p with { ControlOverride = 1 }, derived, EnergyRules.OverloadFor(before.Resources!, p)));
             var updated = s.Sheet(plan.ActorId);
             // Read the category before recording the first Echo; legacy baseline must not advance twice.
             if (first) updated = EnergyRules.FirstEchoControl(updated);
             updated = updated with
             {
-                CurrentEnergy = Math.Min(derived.Reserve, updated.CurrentEnergy!.Value + Math.Max(0, paid - recalculated)),
+                CurrentEnergy = Math.Min(derived.Reserve, updated.CurrentEnergy!.Value + Math.Max(0, ownPaid - recalculated)),
                 Secrets = updated.Secrets with { Access = (updated.Secrets.Access ?? new()) with { FirstEcho = true } }
             };
             s.SetSheet(plan.ActorId, updated); s.SetParticipant(plan.ActorId, p => p with { CrimsonRounds = 3 });
@@ -134,7 +149,7 @@ public static class CombatAttackResolution
             }
             (applied, excess) = ApplyDamage(s, targetId, resolved, plan.Id, critical, new(CharacterId: plan.ActorId,
                 DefinitionId: attack.Strahl?.Id, DefinitionVersion: attack.Strahl?.Version,
-                Nature: strahl is null ? DamageSourceNature.Unspecified : DamageSourceNature.Demonic));
+                Nature: attack.Strahl is null ? DamageSourceNature.Unspecified : DamageSourceNature.Demonic));
             foreach (var condition in attack.OnHitConditions ?? []) s.AddCondition(targetId, condition with { Id = plan.Id + ":" + condition.Id, SourceCharacter = plan.ActorId });
         }
         s.SetParticipant(plan.ActorId, p => p with { HelpedBy = null }); s.SetParticipant(targetId, p => p with { FeintedBy = p.FeintedBy == plan.ActorId ? null : p.FeintedBy });

@@ -5,7 +5,6 @@ namespace Dualidade.Rules;
 // Candidato de engenharia L04-C2a: não é comando, perfil de ataque, catálogo ou autorização.
 // O executor de combate futuro deve vincular a revisão aprovada, validar alvos/ação/geometria
 // e publicar pagamento, reações e impactos somente pelo fluxo transacional existente.
-public enum StrahlSalvoKind { Salvenstrahl, Splitterstrahl }
 public sealed record StrahlSalvoCandidate(StrahlSalvoKind Kind, Guid[] Targets, decimal ReferenceCost,
     decimal DamagePerBeam, int AccuracyBonus, bool Proximity, bool Amplified, EnergyUseOutcome Payment)
 {
@@ -15,9 +14,9 @@ public sealed record StrahlSalvoCandidate(StrahlSalvoKind Kind, Guid[] Targets, 
 
 public static class StrahlSalvoRules
 {
-    // Splitter: parâmetros de teste provisórios do ADR0016; não são publicação autoral.
+    // Valores homologados pelo diretor em 18/12; publicação canônica continua no L11.
     public const decimal SalvenReference = 5000, SalvenDamage = 800, SalvenGrowth = 1.5m;
-    public const decimal SplitterReference = 4500, SplitterDamage = 400, SplitterGrowth = 1.2m;
+    public const decimal SplitterReference = 4500, SplitterDamage = 400, SplitterGrowth = 1.5m;
 
     public static Result<decimal> Reference(StrahlSalvoKind kind, int count, bool amplified = false)
     {

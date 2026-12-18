@@ -1,5 +1,9 @@
 # Progresso
 
+## L04-C2b.1 — resolução headless de salvas (preparado)
+
+Diretor confirmou C2a e aprovou consequências dos feixes sobre caído/morto; revisou crescimento do Splitter para ×1,5. Interpretados 400/4500 mantidos; [ADR0018](decisions/0018-l04-salvas-revisao.md). Candidato headless usa pin/revisão tipada, grupo compartilhado, política sem vital, ação, distância e ray existentes; uma cobrança e uma reação por feixe escolhido, acertos/críticos/mitigação e ledger pelo pipeline comum, sem Eco. Caído recebe falhas normais; morto não recebe novo impacto/RNG. Sete fatos .NET preparados e três expectativas de custo atualizadas; execução pendente no DEV. [Contrato](l04-c2b1-salvas.md). Sem comando de rede, UI, janelas persistentes, C3, push/deploy.
+
 ## L04-C2a — candidato de salvas (preparado)
 
 Handoff C1 recebido como snapshot completo, conferidas fontes localizadas de Strahl, talentos, Energy, combate e fixtures. C1: 395 .NET/PostgreSQL + 10 Node + 4 Chromium verdes reportados pelo Codex, sem repetição formal. C2a prepara referência geométrica, distribuição de feixes e candidato de pagamento sem sacrifício, uma sobrecarga e um uso opcional de DM04 por salva; DM01/DM03 aplicáveis, DM02 excluído. Splitter 400/4500 provisórios, não publicação. Sem comando, rolagem, reação, dano real ou UI nova. Treze casos .NET preparados; execução pendente no DEV. [Contrato e limites](l04-c2a-salvas.md). Sem C2b/C3/push/deploy.
