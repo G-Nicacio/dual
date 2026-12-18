@@ -1,6 +1,6 @@
 # Handoff — Dualidade
 
-**L04-C1 concluído como candidato para QA local, sem stage/commit.** Próxima ação: revisão e aprovação explícita. Não iniciar C2 nem encerrar L04. Sem push/deploy, merge ou mudança de branch.
+**L04-C2a preparado sobre o snapshot integral C1 recebido do diretor.** O comando DEV consolida apenas C1 antes de aplicar C2a; o hash desse novo commit deve ser obtido no DEV, não presumido aqui. C2a ainda não homologado: ver [contrato e limites](l04-c2a-salvas.md). Próximo: C2b, ligação das salvas ao combate real, somente após validação. Os registros abaixo descrevem o checkpoint C1 anterior e são históricos. Sem push/deploy, merge ou mudança de branch.
 
 ## Git e checkpoint
 

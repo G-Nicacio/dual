@@ -1,5 +1,9 @@
 # Progresso
 
+## L04-C2a — candidato de salvas (preparado)
+
+Handoff C1 recebido como snapshot completo, conferidas fontes localizadas de Strahl, talentos, Energy, combate e fixtures. C1: 395 .NET/PostgreSQL + 10 Node + 4 Chromium verdes reportados pelo Codex, sem repetição formal. C2a prepara referência geométrica, distribuição de feixes e candidato de pagamento sem sacrifício, uma sobrecarga e um uso opcional de DM04 por salva; DM01/DM03 aplicáveis, DM02 excluído. Splitter 400/4500 provisórios, não publicação. Sem comando, rolagem, reação, dano real ou UI nova. Treze casos .NET preparados; execução pendente no DEV. [Contrato e limites](l04-c2a-salvas.md). Sem C2b/C3/push/deploy.
+
 ## L04-C1 — candidato para QA, sem commit
 
 L04-B aprovado após revisão localizada:23 arquivos recebidos confirmados; bloqueado desvio de política Strahl na ativação manual genérica.60 regressões afetadas passaram, sem repetir formalmente as evidências aceitas350.NET/10Node/3Chromium. B final24 arquivos no commit **af898f2**, branch **codex/l04-b** preservada; ZIP `C:\Users\Gustavo\Downloads\Dualidade\Checkpoints\Dualidade-af898f2.zip`, SHA2567EAB55AF03A940935D7A06C25017B2ACECDC4BEADF6057B77F8B55BD5EA9BB53.
