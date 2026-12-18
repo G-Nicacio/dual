@@ -114,7 +114,7 @@ public static class StrahlSalvoCombatRules
         catch (InvalidOperationException error) { return Result<StrahlSalvoPrepared>.Fail(error.Message); }
     }
 
-    private static Result<bool> PerceivedAttack(SpatialScene? scene, Guid actor, Guid target, decimal reach)
+    internal static Result<bool> PerceivedAttack(SpatialScene? scene, Guid actor, Guid target, decimal reach)
     {
         var from = scene?.Tokens.SingleOrDefault(t => t.CharacterId == actor);
         var to = scene?.Tokens.SingleOrDefault(t => t.CharacterId == target);

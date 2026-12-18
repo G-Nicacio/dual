@@ -1,6 +1,6 @@
 # Handoff — Dualidade
 
-**L04-C3b.1 aprovado por relato DEV após patch revisado; L04-C3b.2 preparado:** vínculo de variantes no perfil, declaração GM por direção/alvo, alocação de drenagem anterior ao compromisso, janelas por alvo com ID opaco e persistência, reação por controlador, UI reservada ao mestre. [Contrato](l04-c3b2-variantes-janelas.md). Próximo: validação DEV e declaração direta do jogador com percepção/consentimento e homologação. C2 QA integrado ainda não confirmado; próximo checkpoint L04 requer ZIP atualizado para sincronizar formatação real. Backlog futuro preservado. Registros abaixo históricos do checkpoint C1; HEAD DEV mais recente não informado. Sem push/deploy.
+**L04-C3b.2 aprovado por relato DEV; L04-C3b.3 preparado:** declaração direta por controlador com pins autorizados, prévia percebida sem número de vítimas, cura própria por referências opacas e seleção ordenada, confirmação real pelo motor existente. [Contrato](l04-c3b3-variantes-jogador.md). Próximo: verificar este candidato no DEV, homologar L04 e gerar ZIP do commit aprovado com a formatação real. Desenho gráfico do cilindro continua pendente. Sem push/deploy. Os registros abaixo são históricos do checkpoint C1. Snapshot desta sessão f110730 + patch C3b.2, não o HEAD formatado mais recente do DEV.
 
 ## Git e checkpoint
 

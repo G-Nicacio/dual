@@ -32,9 +32,11 @@ public static class AssetProjection
         bool IndependentKnown(ManifestationDefinition d) => d.Duration.SurvivesAccessLoss && (a.Instances ?? []).Any(i => i.DefinitionId == d.Id && i.DefinitionVersion == d.Version && Control(i.CasterId) && i.Status == InstanceStatus.Active);
         var knownSalvos = (state.Encounters ?? []).Where(e => !e.Ended).SelectMany(e => e.Participants)
             .Where(p => Control(p.Profile.CharacterId)).SelectMany(p => StrahlSalvoAccess.KnownPins(state, p.Profile)).ToHashSet();
+        var knownVariants = (state.Encounters ?? []).Where(e => !e.Ended).SelectMany(e => e.Participants)
+            .Where(p => Control(p.Profile.CharacterId)).SelectMany(p => StrahlVariantAccess.KnownPins(state, p.Profile)).ToHashSet();
         var definitions = (catalog.Manifestations ?? []).Where(d => gm || d.Verified && Visible(d.Visibility, d.Access.Known && controlled.Any())
             && (d.Targeting.StrahlSalvo is null || d.Visibility == AssetVisibility.Campaign || knownSalvos.Contains(new(d.Id, d.Version)))
-            && (d.Targeting.StrahlVariant is null || d.Visibility == AssetVisibility.Campaign)
+            && (d.Targeting.StrahlVariant is null || d.Visibility == AssetVisibility.Campaign || knownVariants.Contains(new(d.Id, d.Version)))
             && (d.Origin.TechniqueId is null || techniques.Any(t => t.Id == d.Origin.TechniqueId) || IndependentKnown(d)) && (d.Origin.RelicId is null || relics.Any(r => r.Id == d.Origin.RelicId) || IndependentKnown(d))
             && (d.InheritsId is null || (catalog.Manifestations ?? []).Any(p => p.Id == d.InheritsId && p.Version == d.InheritsVersion && p.Visibility >= d.Visibility))).ToArray();
         bool EntityVisible(EntityProperty p) => p.EntityKind switch

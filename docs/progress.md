@@ -1,5 +1,9 @@
 # Progresso
 
+## L04-C3b.3 — declaração direta das variantes (preparado)
+
+Diretor informou que C3b.2 passou no DEV, sem contagem ou confirmação separada de PostgreSQL/Chromium. Jogadores autorizados declaram Vernichtung/Lebensraub; prévia usa somente percepção e não divulga seleção real. Consentimento da drenagem por referências opacas das feridas próprias elegíveis, sem origem ou dados reservados; confirmação converte referências e revalida estado real sob o lock existente. Três fatos .NET puros, um PostgreSQL e um Chromium adicionais preparados. Node local 10/10; .NET/PG/lint/build/Chromium pendentes DEV. [Contrato](l04-c3b3-variantes-jogador.md). Homologação integrada e sincronização ZIP seguintes; sem desenho gráfico, alterações numéricas, push/deploy.
+
 ## L04-C3b.2 — variantes com janelas persistentes e declaração GM (preparado)
 
 Diretor informou sucesso de C3b.1 revisado, sem contagens. Vinculação individual de Vernichtung/Lebensraub em perfil, declaração reservada ao mestre por direção ou alvo, alocação explícita de cura antes da janela, IDs opacos por alvo, revalidação de custo/HP/seleção/distância e escolha individual. Resolução conjunta usa o candidato de C3b.1; sem cobrança ou RNG até fechar as escolhas, sem lista de alvos injetável, sem Eco/vital. UI mínima, reação pelo controlador e guard de permissão de declaração. Oito fatos puros, um PostgreSQL e um cenário Chromium preparados, não executados aqui. [Contrato](l04-c3b2-variantes-janelas.md). Declaração direta dos jogadores, homologação integral e sincronização do snapshot formatado permanecem pendentes. Sem push/deploy.

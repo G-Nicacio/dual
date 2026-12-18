@@ -5,7 +5,7 @@ using Dualidade.Domain;
 
 namespace Dualidade.Rules;
 
-// Declaração reservada ao mestre pelo transporte. A lista autoritativa do cilindro
+// Declaração autorizada pelo transporte. A lista autoritativa do cilindro
 // nunca vem do cliente. Escolhas são registradas antes de qualquer compromisso.
 public static class StrahlVariantWindowRules
 {
@@ -43,7 +43,7 @@ public static class StrahlVariantWindowRules
         return parcels.Length > 0 && parcels.Distinct().Count() == parcels.Length && parcels.All(eligible.Contains)
             ? Result<bool>.Success(true) : Result<bool>.Fail("healing_allocation_required");
     }
-    public static Result<StrahlVariantPrepared> Preview(CampaignState state, Encounter e, CombatChange c)
+    public static Result<StrahlVariantPrepared> Preview(CampaignState state, Encounter e, CombatChange c, bool controllerPreview = false, SpatialScene? perceivedScene = null)
     {
         if (c.ActorId is not { } actor || c.Variant is not { Definition: not null } declaration || c.TargetId is not null
             || c.AttackId is not null || c.Defense != DefenseChoice.None || c.AuthorizeFirstEcho || c.Salvo is not null
@@ -53,7 +53,7 @@ public static class StrahlVariantWindowRules
             return Result<StrahlVariantPrepared>.Fail("strahl_variant_not_learned");
         var bound = StrahlVariantCombatRules.Bind(state, actor, declaration.Definition);
         if (!bound.IsSuccess) return Result<StrahlVariantPrepared>.Fail(bound.Error!);
-        var prepared = StrahlVariantCombatRules.Prepare(state, state.Revision, e.Id, actor, declaration.Definition, declaration.TargetId, declaration.Aim, c.StrahlAmplified);
+        var prepared = StrahlVariantCombatRules.Prepare(state, state.Revision, e.Id, actor, declaration.Definition, declaration.TargetId, declaration.Aim, c.StrahlAmplified, controllerPreview, perceivedScene);
         if (!prepared.IsSuccess) return prepared;
         var drain = ValidateDrain(prepared.Value!, declaration.DrainParcels);
         return drain.IsSuccess ? prepared : Result<StrahlVariantPrepared>.Fail(drain.Error!);

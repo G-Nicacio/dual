@@ -6,7 +6,7 @@ export type CombatView = { id: string; name: string; round: number; started: boo
   turn: { characterId: string; mainAvailable: boolean; bonusAvailable: boolean; movementRemaining: number; extra: boolean } | null;
   reaction: { id?: string; reactorId: string; actorId: string | null; kind: string; choices: number[]; eligibleAttackIds?: string[] | null } | null;
   events: { sequence: number; kind: string; actorId: string | null; targetId: string | null; message: string; natural: number | null; attackTotal: number | null; hit: boolean; critical: boolean; echo: boolean; effective: number | null; corrected?: boolean }[];
-  profiles: CombatProfile[]; recoveries: { id: string; characterId: string; amount: number }[];
+  profiles: CombatProfile[]; drainAllocations?: { characterId: string; options: { id: string; remaining: number }[] }[] | null; recoveries: { id: string; characterId: string; amount: number }[];
   private: { roundDue: boolean; pending: unknown; events: unknown[] } | null };
 export const defenseNames = ['Sem reação', 'Esquiva', 'Bloqueio', 'Aparo', 'Meio bloqueio', 'Força', 'Velocidade', 'Precisão', 'Oportunidade'];
 export const maneuverNames = ['Agarrar', 'Derrubar', 'Empurrar', 'Puxar', 'Desarmar', 'Fintar', 'Imobilizar', 'Escapar', 'Arremessar'];

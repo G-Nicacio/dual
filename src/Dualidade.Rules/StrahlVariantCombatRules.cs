@@ -53,7 +53,7 @@ public static class StrahlVariantCombatRules
     }
 
     public static Result<StrahlVariantPrepared> Prepare(CampaignState original, long expectedRevision, string encounterId,
-        Guid actorId, DefinitionPin pin, Guid? targetId, Position3? aim, bool amplified = false)
+        Guid actorId, DefinitionPin pin, Guid? targetId, Position3? aim, bool amplified = false, bool controllerPreview = false, SpatialScene? perceivedScene = null)
     {
         try
         {
@@ -98,10 +98,12 @@ public static class StrahlVariantCombatRules
             {
                 if (targetId is not null || aim is null) return Result<StrahlVariantPrepared>.Fail("invalid_strahl_direction");
                 if (!ArenaRules.Attached(original, encounter)) return Result<StrahlVariantPrepared>.Fail("strahl_cylinder_requires_arena");
-                var selection = StrahlCylinderRules.Targets(PerceptionService.Scene(original, encounter), actorId, aim);
+                var scene = controllerPreview ? perceivedScene : PerceptionService.Scene(original, encounter);
+                if (scene is null) return Result<StrahlVariantPrepared>.Fail("not_found");
+                var selection = StrahlCylinderRules.Targets(scene, actorId, aim);
                 if (!selection.IsSuccess) return Result<StrahlVariantPrepared>.Fail(selection.Error!);
                 // Mortos não recebem novas consequências. Congelados continuam bloqueados até L06.
-                targets = selection.Value!.Where(id => CombatValidation.Sheet(original, id).Resources?.Health?.Life != LifeState.Dead).ToArray();
+                targets = controllerPreview ? selection.Value! : selection.Value!.Where(id => CombatValidation.Sheet(original, id).Resources?.Health?.Life != LifeState.Dead).ToArray();
             }
             else
             {
@@ -109,19 +111,21 @@ public static class StrahlVariantCombatRules
                     || !encounter.Participants.Any(p => p.Profile.CharacterId == target)) return Result<StrahlVariantPrepared>.Fail("invalid_combat_target");
                 if (ArenaRules.Attached(original, encounter))
                 {
-                    var spatial = SpatialCombat.Attack(original, encounter, new("variant-preview", actorId, target, pin.Id), attack);
+                    var spatial = controllerPreview
+                        ? StrahlSalvoCombatRules.PerceivedAttack(perceivedScene, actorId, target, attack.ReachMetres)
+                        : SpatialCombat.Attack(original, encounter, new("variant-preview", actorId, target, pin.Id), attack);
                     if (!spatial.IsSuccess) return Result<StrahlVariantPrepared>.Fail(spatial.Error!);
                 }
                 else
                 {
-                    if (!actor.Profile.ManualGeometryApproved || !CombatValidation.Participant(encounter, target).Profile.ManualGeometryApproved)
+                    if (!controllerPreview && (!actor.Profile.ManualGeometryApproved || !CombatValidation.Participant(encounter, target).Profile.ManualGeometryApproved))
                         return Result<StrahlVariantPrepared>.Fail("spatial_action_unavailable");
                     if (CombatMath.Distance(actor.Profile.Position, CombatValidation.Participant(encounter, target).Profile.Position) > attack.ReachMetres)
                         return Result<StrahlVariantPrepared>.Fail("combat_target_out_of_range");
                 }
                 targets = [target];
             }
-            if (targets.Any(id => CombatValidation.Sheet(original, id).Resources?.Health is not { Frozen: false, Life: LifeState.Alive or LifeState.Dying }))
+            if (!controllerPreview && targets.Any(id => CombatValidation.Sheet(original, id).Resources?.Health is not { Frozen: false, Life: LifeState.Alive or LifeState.Dying }))
                 return Result<StrahlVariantPrepared>.Fail("invalid_combat_target");
             return Result<StrahlVariantPrepared>.Success(new(encounter, before, attack, variant, targets));
         }

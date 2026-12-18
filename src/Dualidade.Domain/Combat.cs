@@ -111,6 +111,8 @@ public sealed record CombatParticipantView(Guid CharacterId, Position3? Position
     ConditionInstance[]? Conditions, AnatomyRegion[]? Anatomy);
 public sealed record CombatEventView(long Sequence, string Kind, Guid? ActorId, Guid? TargetId, string Message,
     int? Natural = null, decimal? AttackTotal = null, bool? Hit = null, bool? Critical = null, bool? Echo = null, decimal? Effective = null, bool Corrected = false);
+public sealed record StrahlDrainOption(string Id, decimal Remaining);
+public sealed record StrahlDrainAllocation(Guid CharacterId, StrahlDrainOption[] Options);
 public sealed record CombatView(string Id, string Name, int Round, bool Started, bool Ended, Guid? ActiveCharacterId,
     long Revision, CombatParticipantView[] Participants, TurnState? Turn, ReactionWindow? Reaction,
-    CombatEventView[] Events, CombatProfile[] Profiles, PendingRecovery[] Recoveries, Encounter? Private);
+    CombatEventView[] Events, CombatProfile[] Profiles, PendingRecovery[] Recoveries, Encounter? Private, StrahlDrainAllocation[]? DrainAllocations = null);

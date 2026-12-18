@@ -42,7 +42,7 @@ public static class CombatProjection
                 return gm ? current : current with
                 {
                     Source = "",
-                    StrahlVariants = null,
+                    StrahlVariants = StrahlVariantAccess.KnownPins(state, p.Profile) is { Length: > 0 } knownVariants ? knownVariants : null,
                     StrahlSalvos = StrahlSalvoAccess.KnownPins(state, p.Profile) is { Length: > 0 } knownSalvos ? knownSalvos : null,
                     Traits = [],
                     Mitigations = [],
@@ -88,7 +88,8 @@ public static class CombatProjection
                     gm ? p.Conditions ?? [] : Control(p.Profile.CharacterId) ? (p.Conditions ?? []).Where(c => c.KnownToController).Select(c => c with { Source = "", SourceCharacter = c.SourceCharacter is { } id && Visible(id) ? id : null }).ToArray() : null,
                     gm || Control(p.Profile.CharacterId) ? p.Anatomy ?? [] : null)).ToArray(),
                 e.Turn is { } own && (gm || Control(own.CharacterId)) ? own with { MovementRemaining = CombatMovement.Remaining(state, e) } : null, window, events, profiles,
-                gm ? e.Recoveries ?? [] : [], gm ? e : null));
+                gm ? e.Recoveries ?? [] : [], gm ? e : null,
+                gm || e.Ended ? null : profiles.Select(p => StrahlVariantAccess.DrainOptions(state, p)).OfType<StrahlDrainAllocation>().ToArray()));
         }
         return views.ToArray();
     }
@@ -107,7 +108,7 @@ public static class CombatProjection
                     var changed = (before.Table?.Paused ?? false) != (after.Table?.Paused ?? false)
                         || JsonSerializer.Serialize(oldView is null ? null : oldView with { Revision = 0 }) != JsonSerializer.Serialize(newView is null ? null : newView with { Revision = 0 })
                         || ControlledStateFingerprint(before, member.UserId, e.Id) != ControlledStateFingerprint(after, member.UserId, e.Id)
-                        || (newView?.Profiles.Any(p => p.StrahlSalvos is { Length: > 0 }) == true || oldView?.Profiles.Any(p => p.StrahlSalvos is { Length: > 0 }) == true)
+                        || (newView?.Profiles.Any(p => p.StrahlSalvos is { Length: > 0 } || p.StrahlVariants is { Length: > 0 }) == true || oldView?.Profiles.Any(p => p.StrahlSalvos is { Length: > 0 } || p.StrahlVariants is { Length: > 0 }) == true)
                         && JsonSerializer.Serialize(before.Arena?.Instance?.EncounterId == e.Id ? ArenaProjection.Scene(before, member.UserId) : null)
                             != JsonSerializer.Serialize(after.Arena?.Instance?.EncounterId == e.Id ? ArenaProjection.Scene(after, member.UserId) : null);
                     revisions.Add(new(member.UserId, checked(prior + (changed ? 1 : 0))));

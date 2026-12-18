@@ -15,7 +15,12 @@ public sealed class StrahlVariantTransactionTests
     private sealed class Codec : IInviteCodec { public string Protect(string code) => code; public string Unprotect(string code) => code; }
 
     [PostgresFact]
-    public async Task MasterDeclarationPlayerDefenseReconnectRollbackAndReplay()
+    public Task MasterDeclarationPlayerDefenseReconnectRollbackAndReplay() => DeclarationFlow(false);
+
+    [PostgresFact]
+    public Task ControllerDeclarationPlayerDefenseReconnectRollbackAndReplay() => DeclarationFlow(true);
+
+    private static async Task DeclarationFlow(bool knownToCaster)
     {
         await using var db = NpgsqlDataSource.Create(Environment.GetEnvironmentVariable("DUALIDADE_TEST_DB")!);
         await new PostgresStore(db).Migrate();
@@ -44,7 +49,9 @@ public sealed class StrahlVariantTransactionTests
             await Execute(CampaignAction.Resources, id, resource: new(ResourceAction.Initialize, Configuration: new(ControlLevel: 2, VitalPaymentEligible: id == a, Policies: policies), Reason: "Fixture"));
         }
         await Execute(CampaignAction.ChangeSheet, a, new(SheetAction.RecordRacialIdentity, RacialIdentity: StrahlCombatTests.Caster().RacialIdentity, Reason: "Fixture"));
-        await Execute(CampaignAction.Assets, asset: new(AssetAction.ImportCatalog, Catalog: new(Manifestations: [StrahlCombatTests.Definition, Variant(StrahlVariantKind.Lebensraubstrahl) with { Visibility = AssetVisibility.Controller }]), Reason: "Fixture"));
+        if (knownToCaster)
+            await Execute(CampaignAction.Resources, a, resource: new(ResourceAction.Health, Health: new(HealthAction.Damage, 400, Origin: "DRAIN_PRIVATE_FIXTURE"), Reason: "Fixture"));
+        await Execute(CampaignAction.Assets, asset: new(AssetAction.ImportCatalog, Catalog: new(Manifestations: [StrahlCombatTests.Definition, Variant(StrahlVariantKind.Lebensraubstrahl) with { Visibility = knownToCaster ? AssetVisibility.Controller : AssetVisibility.MasterOnly }]), Reason: "Fixture"));
         var invite = await service.Execute(campaign, gm, new(Guid.NewGuid(), (await Read()).Revision, CampaignAction.CreateInvite, Email: player.Email));
         Assert.True(invite.IsSuccess, invite.Error);
         Assert.True((await service.Execute(campaign, player, new(Guid.NewGuid(), 0, CampaignAction.AcceptInvite, InviteCode: invite.Value!.ProtectedInviteCode))).IsSuccess);
@@ -57,22 +64,48 @@ public sealed class StrahlVariantTransactionTests
             Profiles: [CombatEngineTests.Profile(a, StrahlCombatTests.Strahl) with { StrahlVariants = [Pin] }, CombatEngineTests.Profile(b, x: 60)]));
         await Execute(CampaignAction.Combat, combat: new(CombatAction.Start, Reason: "Fixture", PhysicalRolls: new[] { a, b }.Order().Select(id => new DiceRoll(20, id == a ? 20 : 1)).ToArray()));
         var before = await Read(); var frozen = JsonSerializer.Serialize(before);
+        var rawParcel = knownToCaster ? Assert.Single(before.Characters.Single(c => c.Id == a).Sheet!.Resources!.Health!.Parcels!).Id : null;
         var declaration = new CampaignCommand(Guid.NewGuid(), before.Revision, CampaignAction.Combat, TargetId: a,
-            CombatChange: new(CombatAction.DeclareStrahlVariant, Reason: "Fixture", ActorId: a, Variant: new(Pin, b)));
+            CombatChange: new(CombatAction.DeclareStrahlVariant, Reason: "Fixture", ActorId: a, Variant: new(Pin, b, DrainParcels: rawParcel is null ? null : [rawParcel])));
         Assert.Equal("forbidden", (await service.PreviewCombat(campaign, player, declaration)).Error);
         Assert.Equal("forbidden", (await service.Execute(campaign, player, declaration)).Error);
         var preview = await service.PreviewCombat(campaign, gm, declaration); Assert.True(preview.IsSuccess, preview.Error);
         Assert.Equal(8125, preview.Value!.EnergyCost); Assert.Equal(0, preview.Value.VitalCost);
         Assert.Equal(frozen, JsonSerializer.Serialize(await Read()));
         var casterView = CombatProjection.Project(before, caster.Id).Single();
-        Assert.Null(casterView.Profiles.Single().StrahlVariants);
-        Assert.DoesNotContain(AssetProjection.Project(before, caster.Id, false).Definitions, d => d.Id == Pin.Id);
         Assert.DoesNotContain(AssetProjection.Project(before, player.Id, false).Definitions, d => d.Id == Pin.Id);
         var playerDeclaration = declaration with { ExpectedRevision = casterView.Revision, CombatChange = declaration.CombatChange! with { Reason = null } };
-        Assert.Equal("forbidden", (await service.PreviewCombat(campaign, caster, playerDeclaration)).Error);
-        Assert.Equal("forbidden", (await service.Execute(campaign, caster, playerDeclaration)).Error);
+        if (knownToCaster)
+        {
+            Assert.Equal(Pin, Assert.Single(casterView.Profiles.Single().StrahlVariants!));
+            Assert.Contains(AssetProjection.Project(before, caster.Id, false).Definitions, d => d.Id == Pin.Id);
+            var option = Assert.Single(Assert.Single(casterView.DrainAllocations!).Options);
+            Assert.Equal(400, option.Remaining);
+            Assert.DoesNotContain(rawParcel!, JsonSerializer.Serialize(casterView));
+            Assert.DoesNotContain("DRAIN_PRIVATE_FIXTURE", JsonSerializer.Serialize(casterView));
+            playerDeclaration = playerDeclaration with { CombatChange = playerDeclaration.CombatChange! with { Variant = new(Pin, b, DrainParcels: [option.Id]) } };
+            var playerPreview = await service.PreviewCombat(campaign, caster, playerDeclaration);
+            Assert.True(playerPreview.IsSuccess, playerPreview.Error);
+            Assert.Equal(preview.Value!.EnergyCost, playerPreview.Value!.EnergyCost);
+            Assert.DoesNotContain("Alvos autoritativos", playerPreview.Value.Summary);
+            Assert.Equal("not_found", (await service.PreviewCombat(campaign, caster, playerDeclaration with
+            { CombatChange = playerDeclaration.CombatChange! with { Variant = new(Pin, Guid.NewGuid(), DrainParcels: [option.Id]) } })).Error);
+            Assert.Equal("healing_allocation_required", (await service.PreviewCombat(campaign, caster, playerDeclaration with
+            { CombatChange = playerDeclaration.CombatChange! with { Variant = new(Pin, b, DrainParcels: ["forged"]) } })).Error);
+            Assert.Equal("forbidden", (await service.Execute(campaign, caster, playerDeclaration with
+            { CombatChange = playerDeclaration.CombatChange! with { PhysicalRolls = [new(20, 20)] } })).Error);
+        }
+        else
+        {
+            Assert.Null(casterView.Profiles.Single().StrahlVariants);
+            Assert.DoesNotContain(AssetProjection.Project(before, caster.Id, false).Definitions, d => d.Id == Pin.Id);
+            Assert.Equal("combat_attack_unavailable", (await service.PreviewCombat(campaign, caster, playerDeclaration)).Error);
+            Assert.Equal("combat_attack_unavailable", (await service.Execute(campaign, caster, playerDeclaration)).Error);
+        }
         Assert.Equal(frozen, JsonSerializer.Serialize(await Read()));
-        var declarations = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => service.Execute(campaign, gm, declaration)));
+        var declaringUser = knownToCaster ? caster : gm;
+        var approved = knownToCaster ? playerDeclaration : declaration;
+        var declarations = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => service.Execute(campaign, declaringUser, approved)));
         Assert.All(declarations, x => Assert.True(x.IsSuccess, x.Error));
         var planned = await Read(); var e = planned.Encounters!.Single();
         Assert.Equal(before.Revision + 1, planned.Revision); Assert.True(e.Turn!.MainAvailable);
@@ -97,7 +130,7 @@ public sealed class StrahlVariantTransactionTests
         Assert.Equal(1, e.Participants.Single(p => p.Profile.CharacterId == b).ReactionsUsed);
         Assert.Equal(1, e.Events!.Count(x => x.Kind == "attack"));
         Assert.Single(e.Events!, x => x.Kind == "strahl_energy_committed");
-        Assert.True((await service.Execute(campaign, gm, declaration)).IsSuccess);
+        Assert.True((await service.Execute(campaign, declaringUser, approved)).IsSuccess);
         await Execute(CampaignAction.RevokeCharacter, a, user: caster.Id);
         Assert.False((await service.Execute(campaign, caster, playerDeclaration)).IsSuccess);
         await Execute(CampaignAction.RevokeCharacter, b, user: player.Id);

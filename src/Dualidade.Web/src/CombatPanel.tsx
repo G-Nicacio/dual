@@ -53,7 +53,7 @@ function EncounterPanel({ mesa, e, busy, command, reactionOnly }: { mesa: Mesa; 
   const spatial = mesa.arena?.encounterId === e.id;
   const acting = e.profiles.find(p => p.characterId === ownTurn?.characterId);
   const salvoDefinitions = (acting?.strahlSalvos ?? []).flatMap(pin => (mesa.assets?.private?.catalog?.manifestations ?? mesa.assets?.definitions ?? []).filter(d => d.id === pin.id && d.version === pin.version && d.verified && d.targeting?.strahlSalvo != null));
-  const variantDefinitions = mesa.isGameMaster ? (acting?.strahlVariants ?? []).flatMap(pin => (mesa.assets?.private?.catalog?.manifestations ?? []).filter(d => d.id === pin.id && d.version === pin.version && d.verified && d.targeting?.strahlVariant != null)) : [];
+  const variantDefinitions = (acting?.strahlVariants ?? []).flatMap(pin => (mesa.assets?.private?.catalog?.manifestations ?? mesa.assets?.definitions ?? []).filter(d => d.id === pin.id && d.version === pin.version && d.verified && d.targeting?.strahlVariant != null));
   const ascension = mesa.isGameMaster && ownTurn ? mesa.characters.find(c => c.id === ownTurn.characterId)?.sheet?.private : null;
   const stage = ascension?.racialIdentity?.stage;
   const ascensionLimit = stage === 1 ? 3 : stage === 2 ? 6 : stage === 3 ? 10 : null;
@@ -95,7 +95,7 @@ function EncounterPanel({ mesa, e, busy, command, reactionOnly }: { mesa: Mesa; 
       {!spatial && <form onSubmit={ev => { const d = data(ev); void review({ action: 2, actorId: ownTurn.characterId, targetId: text(d, 'target'), attackId: text(d, 'attack'), ...(text(d, 'region') ? { regionId: text(d, 'region') } : {}) }); }}>
         <StrahlAmplification remaining={acting?.attacks.find(a => a.strahl)?.strahlAmplificationUses} checked={amplify} onChange={setAmplify} /><label>Ataque<select name="attack" required>{acting?.attacks.map(a => <option key={a.id} value={a.id}>{a.name} ({a.reachMetres ?? 2} m)</option>)}</select></label><label>Alvo do ataque<select name="target" required>{targets(ownTurn.characterId)}</select></label><label>Região direcionada (opcional)<input name="region" /></label><button disabled={disabled}>Revisar ataque</button></form>}
       {salvoDefinitions.length > 0 && <StrahlSalvoForm key={ownTurn.characterId} definitions={salvoDefinitions} candidates={e.participants.filter(p => p.characterId !== ownTurn.characterId).map(p => ({ id: p.characterId, name: name(p.characterId) }))} disabled={disabled || !ownTurn.mainAvailable} onReview={(salvo, amplified) => void review({ action: 28, actorId: ownTurn.characterId, salvo, strahlAmplified: amplified })} />}
-      {variantDefinitions.length > 0 && <StrahlVariantForm key={`variant:${ownTurn.characterId}`} definitions={variantDefinitions} candidates={e.participants.filter(p => p.characterId !== ownTurn.characterId).map(p => ({ id: p.characterId, name: name(p.characterId) }))} spatial={spatial} disabled={disabled || !ownTurn.mainAvailable} onReview={(variant, amplified) => void review({ action: 29, actorId: ownTurn.characterId, variant, strahlAmplified: amplified })} />}
+      {variantDefinitions.length > 0 && <StrahlVariantForm key={`variant:${ownTurn.characterId}`} definitions={variantDefinitions} gm={mesa.isGameMaster} drainOptions={e.drainAllocations?.find(a => a.characterId === ownTurn.characterId)?.options ?? []} candidates={e.participants.filter(p => p.characterId !== ownTurn.characterId).map(p => ({ id: p.characterId, name: name(p.characterId) }))} spatial={spatial} disabled={disabled || !ownTurn.mainAvailable} onReview={(variant, amplified) => void review({ action: 29, actorId: ownTurn.characterId, variant, strahlAmplified: amplified })} />}
       {finiteAscension && !e.private?.roundDue && <fieldset><legend>Ascensão convencional (reservado)</legend>
         <p>Forma: {ascension?.conventionalAscensionActive === true ? 'Ativa' : ascension?.conventionalAscensionActive === false ? 'Inativa' : 'Não confirmada'}. Rodadas restantes: {remainingAscension ?? 'Desconhecidas'} (antes do débito pendente).</p>
         {ascension?.conventionalAscensionActive === true ? action('Desativar Ascensão', 24) : ascension?.conventionalAscensionActive === false && remainingAscension !== null && remainingAscension > 0 ? <><p>Ativação: {stage === 3 ? 'ação bônus' : 'uma ação inteira de movimento'}. Sem custo de Energy.</p>{action('Ativar Ascensão', 23)}</> : <p>Confirme a forma e o orçamento disponível na ficha antes de ativar.</p>}
@@ -160,25 +160,31 @@ function StrahlSalvoForm({ definitions, candidates, disabled, onReview }: {
   </fieldset>;
 }
 
-function StrahlVariantForm({ definitions, candidates, spatial, disabled, onReview }: {
+function StrahlVariantForm({ definitions, candidates, spatial, disabled, gm, drainOptions, onReview }: {
   definitions: { id: string; version: string; name: string; targeting?: { strahlVariant?: number | null } }[];
-  candidates: { id: string; name: string }[]; spatial: boolean; disabled: boolean;
+  candidates: { id: string; name: string }[]; spatial: boolean; disabled: boolean; gm: boolean; drainOptions: { id: string; remaining: number }[];
   onReview: (variant: Record<string, unknown>, amplified: boolean) => void;
 }) {
   const [selected, setSelected] = useState('');
+  const [allocation, setAllocation] = useState<string[]>([]);
+  const currentAllocation = allocation.filter(id => drainOptions.some(p => p.id === id));
   const definition = definitions.find(d => `${d.id}:${d.version}` === selected) ?? definitions[0];
   if (!definition) return null;
   const area = definition.targeting?.strahlVariant === 0;
   return <form onSubmit={ev => {
     const d = data(ev);
-    const parcels = text(d, 'drainParcels').split(',').map(x => x.trim()).filter(Boolean);
+    const parcels = gm ? text(d, 'drainParcels').split(',').map(x => x.trim()).filter(Boolean) : currentAllocation;
     onReview({ definition: { id: definition.id, version: definition.version }, ...(area ? { aim: position(d) } : { targetId: text(d, 'target'), ...(parcels.length ? { drainParcels: parcels } : {}) }) }, d.get('amplified') === 'on');
   }}>
-    <fieldset><legend>Vernichtung / Lebensraub (mestre)</legend>
+    <fieldset><legend>{gm ? 'Vernichtung / Lebensraub (mestre)' : 'Vernichtung / Lebensraub'}</legend>
       <label>Variante<select value={`${definition.id}:${definition.version}`} onChange={ev => setSelected(ev.target.value)}>{definitions.map(d => <option key={`${d.id}:${d.version}`} value={`${d.id}:${d.version}`}>{d.name}</option>)}</select></label>
-      {area ? <><p>Cilindro de 60 × 6 m, incluindo aliados. O servidor determina os alvos. Informe um ponto na direção desejada.</p>{!spatial && <p>Requer arena.</p>}<label>X (m)<input name="x" type="number" step="any" required /></label><label>Y (m)<input name="y" type="number" step="any" required /></label><label>Z (m)<input name="z" type="number" step="any" required /></label></> : <><label>Alvo<select name="target" required>{candidates.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label><label>IDs de feridas do autor, na ordem aprovada (separados por vírgulas)<input name="drainParcels" /></label><p>Se houver feridas curáveis, confirme a alocação antes do disparo. Drenagem de 50% da perda efetiva, limitada pelas parcelas escolhidas.</p></>}
+      {area ? <><p>Cilindro de 60 × 6 m, incluindo aliados. O servidor determina os alvos na cena real, inclusive os não percebidos. Informe um ponto na direção desejada.</p>{!spatial && <p>Requer arena.</p>}<label>X (m)<input name="x" type="number" step="any" required /></label><label>Y (m)<input name="y" type="number" step="any" required /></label><label>Z (m)<input name="z" type="number" step="any" required /></label></> : <><label>Alvo<select name="target" required>{candidates.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>{gm ? <label>IDs de feridas do autor, na ordem aprovada (separados por vírgulas)<input name="drainParcels" /></label> : <fieldset><legend>Feridas curáveis — ordem escolhida</legend>
+        {drainOptions.length === 0 && <p>Nenhuma parcela disponível. Se houver arbitragem pendente, consulte o mestre.</p>}
+        {drainOptions.map((p, i) => <label key={p.id} className="checkbox"><input type="checkbox" checked={currentAllocation.includes(p.id)} onChange={ev => setAllocation(old => ev.target.checked ? [...old.filter(id => drainOptions.some(option => option.id === id)), p.id] : old.filter(id => id !== p.id))} />Ferida {i + 1}: {p.remaining} HP{currentAllocation.includes(p.id) ? ` · prioridade ${currentAllocation.indexOf(p.id) + 1}` : ''}</label>)}
+        {currentAllocation.length > 0 && <button type="button" onClick={() => setAllocation([])}>Limpar ordem</button>}
+      </fieldset>}<p>Se houver feridas curáveis, confirme a alocação antes do disparo. Drenagem de 50% da perda efetiva, limitada pelas parcelas escolhidas.</p></>}
       <label className="checkbox"><input type="checkbox" name="amplified" />Amplificar com DM04 (se disponível)</label>
-      <button disabled={disabled || (area ? !spatial : candidates.length === 0)}>Revisar variante</button>
+      <button disabled={disabled || (area ? !spatial : candidates.length === 0 || !gm && drainOptions.length > 0 && currentAllocation.length === 0)}>Revisar variante</button>
     </fieldset>
   </form>;
 }

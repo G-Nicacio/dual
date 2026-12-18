@@ -54,7 +54,7 @@ public static class CombatEngine
         }
         if (change.Action == CombatAction.DeclareStrahlVariant)
         {
-            var variant = StrahlVariantWindowRules.Preview(state, e, change);
+            var variant = StrahlVariantWindowRules.Preview(state, e, change, controllerSalvoPreview, perceivedScene);
             return variant.IsSuccess ? Result<bool>.Success(true) : Result<bool>.Fail(variant.Error!);
         }
         if (change.Action is CombatAction.GrantResurgence or CombatAction.DamageResurgenceIntegrity)

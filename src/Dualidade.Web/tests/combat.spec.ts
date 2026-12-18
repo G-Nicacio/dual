@@ -4,7 +4,7 @@ import { login, post } from './helpers';
 import type { Mesa } from '../src/mesa';
 
 test.skip(process.env.DUALIDADE_E2E !== '1', 'Exige API e PostgreSQL fictício.');
-async function fixture(browser: Browser, ascension = false, strahlHp?: number, specialized = false, salvos = false, variants = false) {
+async function fixture(browser: Browser, ascension = false, strahlHp?: number, specialized = false, salvos = false, variants = false, variantsKnown = false) {
   const gm = await browser.newContext(); const a = await browser.newContext(); const b = await browser.newContext();
   await login(gm.request); const userA = await login(a.request, 'a@dualidade.test'); const userB = await login(b.request, 'b@dualidade.test');
   const r = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `Combate ${crypto.randomUUID()}` });
@@ -23,13 +23,19 @@ async function fixture(browser: Browser, ascension = false, strahlHp?: number, s
   const secret = (await command(0, { name: 'COMBAT_HIDDEN_PERSON' })).createdId;
   await command(2, { targetId: owned, userId: userA.id }); await command(2, { targetId: target, userId: userB.id });
   for (const targetId of [owned, target, secret]) {
+    // At level 1 with VON 10 and no manipulation points, only 10% of stock is usable.
+    const highEnergyStrahl = targetId === owned && strahlHp !== undefined && (salvos || variants);
     await command(14, { targetId, sheetChange: { action: 0 } });
-    await command(14, { targetId, sheetChange: { action: 2, secrets: { energyStock: 100000, realRace: 'COMBAT_HIDDEN_RACE' }, reason: 'Fixture', ...(strahlHp !== undefined && targetId === owned ? { attributes: Array.from({ length: 6 }, (_, kind) => ({ kind, naturalValue: kind === 2 ? 320 : 10, naturalBudgetCost: 0, investedPoints: 0 })) } : {}) } });
-    await command(14, { targetId, sheetChange: { action: 12, currentHp: strahlHp !== undefined && targetId === owned ? strahlHp : 70, currentEnergy: strahlHp !== undefined && targetId === owned ? (salvos || variants ? 40000 : 4000) : 1000, reason: 'Fixture' } });
+    await command(14, { targetId, sheetChange: { action: 2, secrets: { energyStock: highEnergyStrahl ? 1_000_000 : 100_000, realRace: 'COMBAT_HIDDEN_RACE' }, reason: 'Fixture', ...(strahlHp !== undefined && targetId === owned ? { attributes: Array.from({ length: 6 }, (_, kind) => ({ kind, naturalValue: kind === 2 ? 320 : 10, naturalBudgetCost: 0, investedPoints: 0 })) } : {}) } });
+    await command(14, { targetId, sheetChange: { action: 12, currentHp: strahlHp !== undefined && targetId === owned ? strahlHp : 70, currentEnergy: strahlHp !== undefined && targetId === owned ? (highEnergyStrahl ? 40000 : 4000) : 1000, reason: 'Fixture' } });
     await command(18, { targetId, resourceChange: { action: 0, configuration: { controlOverride: 1, policies: [
       { id: 'known', name: 'Custo aprovado', source: 'COMBAT_HIDDEN_SOURCE', version: 'test-1', category: 0, referenceCost: 10, knownToController: true, surchargeApplies: false },
       { id: 'COMBAT_HIDDEN_POLICY', name: 'COMBAT_HIDDEN_POLICY', source: 'fixture', version: 'test-1', category: 0, referenceCost: 1 }
     ] }, reason: 'Fixture' } });
+    if (highEnergyStrahl) {
+      expect((await view()).characters.find(c => c.id === owned)!.sheet!.currentEnergy,
+        'Fixture Strahl: saldo após a reconciliação inicial da reserva').toBe(40000);
+    }
   }
   if (ascension) {
     for (const sheetChange of [
@@ -62,9 +68,10 @@ async function fixture(browser: Browser, ascension = false, strahlHp?: number, s
       id: 'test-drain', version: 'test-1', name: 'Lebensraubstrahl sintético', source: 'Fixture', publicDescription: '', mechanics: '', category: 2,
       origin: { entityKind: 0 }, access: { requirements: [], masteryId: 'test-strahl-mastery', eligible: true, known: true }, activation: { kind: 0, actionCost: 'main' },
       targeting: { targets: 'one', rangeMetres: 60, resolution: 1, attribute: 5, strahlVariant: 1, lineOfEffect: true }, duration: {},
-      effects: [{ order: 0, operation: 1, onResult: 'success', description: 'Fixture', amount: 600, damageKind: 2 }], verified: true, visibility: 1, energyPolicyIds: ['drain-cost']
+      effects: [{ order: 0, operation: 1, onResult: 'success', description: 'Fixture', amount: 600, damageKind: 2 }], verified: true, visibility: variantsKnown ? 1 : 0, energyPolicyIds: ['drain-cost']
     }] } } });
   }
+  if (variantsKnown) await command(18, { targetId: owned, resourceChange: { action: 6, health: { action: 1, amount: 400, origin: 'DRAIN_PRIVATE_FIXTURE' }, reason: 'Fixture' } });
   if (specialized) {
     const talentCatalog = Array.from({ length: 4 }, (_, i) => ({ id: 'test-dm0' + (i + 1), name: 'Fixture DM0' + (i + 1), category: 'Fixture', cost: 1, minimumLevel: 1, prerequisites: [], description: 'Fixture', source: 'Fixture', version: 'test-1', verified: true, public: true, effects: [{ kind: i + 2, description: 'Fixture', value: i === 0 ? 2 : i === 1 ? .15 : i === 3 ? .5 : null }], maxUses: i === 3 ? 2 : null, restRecharge: i === 3 ? 1 : 0 }));
     await command(15, { talentCatalog, reason: 'Fixture' });
@@ -83,6 +90,10 @@ async function fixture(browser: Browser, ascension = false, strahlHp?: number, s
   await command(20, { combatChange: { action: 0, name: 'Duelo aprovado', reason: 'Fixture', profiles } });
   const order = [owned, target, secret].sort();
   await command(20, { combatChange: { action: 1, reason: 'Fixture', physicalRolls: order.map(key => ({ sides: 20, value: key === owned ? 20 : key === target ? 10 : 1 })) } });
+  if (strahlHp !== undefined && (salvos || variants)) {
+    expect((await view()).characters.find(c => c.id === owned)!.sheet!.currentEnergy,
+      'Fixture Strahl: saldo antes de qualquer declaração').toBe(40000);
+  }
   const combat = async (change: Record<string, unknown>, actorId = owned, request: APIRequestContext = a.request, preview = false) => {
     const v = await view(request); const e = v.encounters![0];
     return post(request, `${path}/${preview ? 'combat-preview' : 'commands'}`, { commandId: crypto.randomUUID(), expectedRevision: request === gm.request ? v.revision : e.revision,
@@ -420,7 +431,7 @@ test('Strahl C3: variante reservada, defesa reconectada e custo unico', async ({
   const f = await fixture(browser, false, 1000, false, false, true);
   try {
     const variant = { definition: { id: 'test-drain', version: 'test-1' }, targetId: f.target };
-    expect((await f.combat({ action: 29, variant }, f.owned, f.a.request, true)).status()).toBe(403);
+    expect((await f.combat({ action: 29, variant }, f.owned, f.a.request, true)).status()).toBe(400);
     const gm = await f.gm.newPage(); await gm.goto('/#campaign/' + f.id); await gm.getByRole('button', { name: 'Combate', exact: true }).click();
     await gm.getByLabel('Motivo da ação').fill('Fixture');
     const form = gm.getByRole('group', { name: 'Vernichtung / Lebensraub (mestre)' });
@@ -443,5 +454,41 @@ test('Strahl C3: variante reservada, defesa reconectada e custo unico', async ({
     const final = await f.view();
     expect(final.encounters![0].events.filter(e => e.kind === 'attack')).toHaveLength(1);
     expect(JSON.stringify(await f.view(f.b.request))).not.toMatch(/test-drain|drainParcels|strahl_drain_settled/);
+  } finally { await f.close(); }
+});
+
+
+test('Strahl C3: controlador declara variante conhecida e autoriza feridas', async ({ browser }) => {
+  const f = await fixture(browser, false, 1000, false, false, true, true);
+  try {
+    const definition = { id: 'test-drain', version: 'test-1' };
+    const hidden = await f.combat({ action: 29, variant: { definition, targetId: f.secret } }, f.owned, f.a.request, true);
+    const missing = await f.combat({ action: 29, variant: { definition, targetId: crypto.randomUUID() } }, f.owned, f.a.request, true);
+    expect(hidden.status()).toBe(404); expect(missing.status()).toBe(404);
+    expect(await hidden.json()).toEqual(await missing.json());
+    expect(JSON.stringify(await f.view(f.b.request))).not.toContain('test-drain');
+    expect(JSON.stringify(await f.view(f.a.request))).not.toContain('DRAIN_PRIVATE_FIXTURE');
+    const page = await f.a.newPage(); await page.goto('/#campaign/' + f.id); await page.getByRole('button', { name: 'Combate', exact: true }).click();
+    const form = page.getByRole('group', { name: 'Vernichtung / Lebensraub', exact: true });
+    await expect(form.getByRole('combobox', { name: 'Variante' })).toContainText('Lebensraubstrahl sintético');
+    await expect(form.getByRole('combobox', { name: 'Alvo', exact: true }).locator('option')).toHaveCount(1);
+    await expect(form.getByRole('button', { name: 'Revisar variante' })).toBeDisabled();
+    await form.getByRole('checkbox', { name: 'Ferida 1: 400 HP' }).check();
+    const before = JSON.stringify(await f.view());
+    await form.getByRole('button', { name: 'Revisar variante' }).click();
+    await expect(page.getByRole('dialog')).toContainText('Energy conhecida: 8125');
+    await expect(page.getByRole('dialog')).not.toContainText('Alvos autoritativos');
+    await page.keyboard.press('Escape'); expect(JSON.stringify(await f.view())).toBe(before);
+    await form.getByRole('button', { name: 'Revisar variante' }).click();
+    await page.getByRole('button', { name: 'Confirmar ação', exact: true }).click();
+    await expect.poll(async () => (await f.view(f.b.request)).encounters![0].reaction?.kind).toBe('strahl-variant');
+    expect((await f.view()).characters.find(c => c.id === f.owned)!.sheet!.currentEnergy).toBe(40000);
+    const defender = await f.b.newPage(); await defender.goto('/#campaign/' + f.id); await defender.getByRole('button', { name: 'Combate', exact: true }).click();
+    await defender.reload(); await defender.getByRole('button', { name: 'Combate', exact: true }).click();
+    await defender.getByRole('button', { name: 'Revisar reação' }).click();
+    await defender.getByRole('button', { name: 'Confirmar ação', exact: true }).click();
+    await expect.poll(async () => (await f.view()).characters.find(c => c.id === f.owned)!.sheet!.currentEnergy).toBe(31875);
+    expect((await f.view()).encounters![0].events.filter(e => e.kind === 'attack')).toHaveLength(1);
+    expect(JSON.stringify(await f.view(f.b.request))).not.toMatch(/test-drain|drainParcels|DRAIN_PRIVATE_FIXTURE/);
   } finally { await f.close(); }
 });
