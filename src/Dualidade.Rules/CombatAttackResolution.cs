@@ -70,7 +70,7 @@ public static class CombatAttackResolution
     }
     // Chamador já validou ação, pagamento e defesa. Compartilhado pelo candidato de salva;
     // esta fronteira não cobra Energy, ação ou DM04 novamente por impacto.
-    internal static void ResolvePaidImpact(CombatSession s, ActionPlan plan, DefenseChoice defense, CombatAttack attack,
+    internal static CombatImpactCandidate? ResolvePaidImpact(CombatSession s, ActionPlan plan, DefenseChoice defense, CombatAttack attack,
         SheetState before, SheetState paid, EnergyUseOutcome? strahl, StrahlBenefits? benefits,
         bool authorizeFirstEcho = false, bool opportunity = false)
     {
@@ -114,6 +114,7 @@ public static class CombatAttackResolution
                     new(plan.Id + ":crimson", plan.ActorId, Numbers.Floor(.1m * SheetRules.HpMaximum(updated)), "crimson")]
                 };
         }
+        CombatImpactCandidate? impact = null;
         DamageResolution? resolved = null; decimal applied = 0, excess = 0; string? region = plan.RegionId; var protectedAnatomy = false;
         if (hit)
         {
@@ -147,9 +148,10 @@ public static class CombatAttackResolution
                 }
                 Injury(s, targetId, region, resolved.Final, plan.RegionId is not null);
             }
-            (applied, excess) = ApplyDamage(s, targetId, resolved, plan.Id, critical, new(CharacterId: plan.ActorId,
+            impact = ApplyImpact(s, targetId, resolved, plan.Id, critical, new(CharacterId: plan.ActorId,
                 DefinitionId: attack.Strahl?.Id, DefinitionVersion: attack.Strahl?.Version,
                 Nature: attack.Strahl is null ? DamageSourceNature.Unspecified : DamageSourceNature.Demonic));
+            (applied, excess) = (impact?.Applied ?? 0, impact?.Overkill ?? 0);
             foreach (var condition in attack.OnHitConditions ?? []) s.AddCondition(targetId, condition with { Id = plan.Id + ":" + condition.Id, SourceCharacter = plan.ActorId });
         }
         s.SetParticipant(plan.ActorId, p => p with { HelpedBy = null }); s.SetParticipant(targetId, p => p with { FeintedBy = p.FeintedBy == plan.ActorId ? null : p.FeintedBy });
@@ -173,6 +175,7 @@ public static class CombatAttackResolution
             if (CombatValidation.Attack(s.State, s.Encounter, counterPlan, true).IsSuccess) Resolve(s, counterPlan, DefenseChoice.None);
             else s.Event("counter_unavailable", targetId, plan.ActorId, "Contra-ataque impossível no estado atual; nenhuma rolagem adicional.");
         }
+        return impact;
     }
     private static string RandomRegion(int value, AnatomyRegion[] anatomy)
     {
@@ -189,13 +192,18 @@ public static class CombatAttackResolution
     }
     public static (decimal Applied, decimal Excess) ApplyDamage(CombatSession s, Guid target, DamageResolution damage, string id, bool critical = false, DamageComponentSource? source = null)
     {
-        if (damage.Final <= 0) return (0, 0);
+        var impact = ApplyImpact(s, target, damage, id, critical, source);
+        return (impact?.Applied ?? 0, impact?.Overkill ?? 0);
+    }
+    private static CombatImpactCandidate? ApplyImpact(CombatSession s, Guid target, DamageResolution damage, string id, bool critical, DamageComponentSource? source)
+    {
+        if (damage.Final <= 0) return null;
         var sources = source is null ? null : damage.Components.Select(_ => (DamageComponentSource?)source).ToArray();
         var result = CombatImpactRules.ApplyResolved(s.Sheet(target), damage, id, s.Time, critical, sources);
         if (!result.IsSuccess) throw new InvalidOperationException(result.Error);
         var candidate = result.Value!;
         s.SetSheet(target, candidate.Sheet);
-        return (candidate.Applied, candidate.Overkill);
+        return candidate;
     }
     public static void Wear(CombatSession s, Guid owner, string? itemId, decimal amount)
     {

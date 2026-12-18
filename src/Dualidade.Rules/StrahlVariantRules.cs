@@ -3,7 +3,6 @@ using Dualidade.Domain;
 namespace Dualidade.Rules;
 
 // Candidatos internos de C3a. Não constituem definição, aprendizado ou comando de combate.
-public enum StrahlVariantKind { Vernichtungsstrahl, Lebensraubstrahl }
 public sealed record StrahlVariantCandidate(StrahlVariantKind Kind, decimal ReferenceCost, decimal Damage, int AccuracyBonus,
     bool Proximity, bool Amplified, EnergyUseOutcome Payment)
 {

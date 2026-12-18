@@ -8,7 +8,7 @@ public sealed record StrahlSalvoPrepared(Encounter Encounter, SheetState Before,
 // Não é comando de rede e não concede conhecimento, visibilidade ou acesso a jogadores.
 public static class StrahlSalvoCombatRules
 {
-    public static bool ValidDefinition(ManifestationDefinition d) => d.Targeting.StrahlSalvo is { } kind && Enum.IsDefined(kind)
+    public static bool ValidDefinition(ManifestationDefinition d) => d.Targeting.StrahlSalvo is { } kind && Enum.IsDefined(kind) && d.Targeting.StrahlVariant is null
         && d.Category == ManifestationCategory.Racial && d.Origin == new ManifestationOrigin(EntityKind.Character)
         && d.Activation is { Kind: ActivationKind.Active, ActionCost: "main", Recitation: "", Trigger: "" }
         && d.Targeting is
@@ -79,7 +79,7 @@ public static class StrahlSalvoCombatRules
                 }
                 && d.Activation is { Kind: ActivationKind.Active, ActionCost: "main" }
                 && d.Effects is [{ Operation: EffectOperation.Damage, Amount: StrahlRules.Damage, DamageKind: HealthParcelKind.Cursed }]
-                && d.Access.MasteryId == definition.Access.MasteryId))
+                && d.Targeting.StrahlVariant is null && d.Access.MasteryId == definition.Access.MasteryId))
                 return Result<StrahlSalvoPrepared>.Fail("strahl_shared_mastery_required");
             var before = CombatValidation.Sheet(original, actorId);
             if (!CombatMath.Available(before, AttributeKind.Will)) return Result<StrahlSalvoPrepared>.Fail("combat_action_impossible");

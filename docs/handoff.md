@@ -1,6 +1,6 @@
 # Handoff — Dualidade
 
-**L04-C2b.3 recebido para continuidade (resultados DEV não detalhados). L04-C3a preparado:** candidatos de pagamento, talentos e drenagem de HP imediato, sem execução real de novas variantes. Ver [contrato](l04-c3a-variantes.md). Verificar C2b.3 no DEV antes de consolidar; QA integrado PostgreSQL/Chromium ainda pendente de confirmação. Próximo: geometria, defesas e integração real. [Backlog futuro](ideias-futuras.md) registrado a pedido do diretor, sem GO de implementação. Registros abaixo históricos do checkpoint C1. Sem push/deploy, merge ou troca de branch.
+**L04-C3a aprovado por relato DEV; L04-C3b.1 preparado:** geometria finita de Vernichtung na arena, candidato de resolução por alvo e Lebensraub pelo impacto real do motor, com catálogo tipado bloqueado nos executores genéricos. [Contrato](l04-c3b1-variantes-combate.md). Próximo: vínculo individual, declaração, consentimento de cura e janelas de defesa persistentes, autorização/projeção/UI. C2 QA integrado ainda não confirmado. Backlog futuro preservado. Registros abaixo históricos do checkpoint C1; HEAD DEV mais recente não informado. Sem push/deploy.
 
 ## Git e checkpoint
 

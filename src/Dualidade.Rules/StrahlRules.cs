@@ -36,7 +36,7 @@ public static class StrahlRules
             || definition.Activation is not { Kind: ActivationKind.Active, ActionCost: "main" }
             || definition.EnergyPolicyIds is not { Length: 1 } || definition.MaximumUses is not null || definition.CooldownSeconds is not null
             || (definition.MaintenancePolicyIds?.Length ?? 0) != 0 || !string.IsNullOrEmpty(definition.ResourceCosts)
-            || !string.IsNullOrEmpty(definition.Targeting.Area) || definition.Targeting.StrahlSalvo is not null || definition.Duration.Seconds is not null
+            || !string.IsNullOrEmpty(definition.Targeting.Area) || definition.Targeting.StrahlSalvo is not null || definition.Targeting.StrahlVariant is not null || definition.Duration.Seconds is not null
             || definition.Targeting is not { RangeMetres: RangeMetres, Resolution: ResolutionKind.Attack, Attribute: AttributeKind.Will }
             || definition.Effects is not [{ Operation: EffectOperation.Damage, Amount: Damage, DamageKind: HealthParcelKind.Cursed, OnResult: "success", ReferenceId: null, Restrictions: HealingRestriction.None }]
             || string.IsNullOrWhiteSpace(definition.Access.MasteryId))
