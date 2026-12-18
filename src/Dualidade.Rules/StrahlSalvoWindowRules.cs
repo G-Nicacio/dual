@@ -25,7 +25,7 @@ public static class StrahlSalvoWindowRules
     {
         Encounters = state.Encounters!.Select(x => x.Id == e.Id ? x with { Pending = null } : x).ToArray()
     };
-    public static Result<StrahlSalvoPrepared> Preview(CampaignState state, Encounter e, CombatChange c)
+    public static Result<StrahlSalvoPrepared> Preview(CampaignState state, Encounter e, CombatChange c, bool controllerPreview = false, SpatialScene? perceivedScene = null)
     {
         if (c.ActorId is not { } actor || c.Salvo is not { Definition: not null, Targets: { Length: > 0 } } salvo
             || c.TargetId is not null || c.AttackId is not null || c.Defense != DefenseChoice.None || c.AuthorizeFirstEcho
@@ -33,7 +33,7 @@ public static class StrahlSalvoWindowRules
             return Result<StrahlSalvoPrepared>.Fail("invalid_strahl_salvo");
         if (!(e.Participants.FirstOrDefault(p => p.Profile.CharacterId == actor)?.Profile.StrahlSalvos ?? []).Contains(salvo.Definition))
             return Result<StrahlSalvoPrepared>.Fail("strahl_salvo_not_learned");
-        return StrahlSalvoCombatRules.Prepare(state, state.Revision, e.Id, actor, salvo.Definition, salvo.Targets, c.StrahlAmplified);
+        return StrahlSalvoCombatRules.Prepare(state, state.Revision, e.Id, actor, salvo.Definition, salvo.Targets, c.StrahlAmplified, controllerPreview, perceivedScene);
     }
     private static bool ValidWindow(PendingResolution pending) => pending is { Kind: Kind, StrahlSalvo: { } salvo }
         && salvo.Declaration is { Definition: not null, Targets: { Length: > 0 } targets }

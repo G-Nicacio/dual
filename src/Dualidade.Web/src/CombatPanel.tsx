@@ -52,7 +52,7 @@ function EncounterPanel({ mesa, e, busy, command, reactionOnly }: { mesa: Mesa; 
   const ownTurn = !reactionOnly && e.turn && controlled.some(p => p.characterId === e.turn!.characterId) ? e.turn : null;
   const spatial = mesa.arena?.encounterId === e.id;
   const acting = e.profiles.find(p => p.characterId === ownTurn?.characterId);
-  const salvoDefinitions = (acting?.strahlSalvos ?? []).flatMap(pin => (mesa.assets?.private?.catalog?.manifestations ?? []).filter(d => d.id === pin.id && d.version === pin.version && d.verified && d.targeting?.strahlSalvo != null));
+  const salvoDefinitions = (acting?.strahlSalvos ?? []).flatMap(pin => (mesa.assets?.private?.catalog?.manifestations ?? mesa.assets?.definitions ?? []).filter(d => d.id === pin.id && d.version === pin.version && d.verified && d.targeting?.strahlSalvo != null));
   const ascension = mesa.isGameMaster && ownTurn ? mesa.characters.find(c => c.id === ownTurn.characterId)?.sheet?.private : null;
   const stage = ascension?.racialIdentity?.stage;
   const ascensionLimit = stage === 1 ? 3 : stage === 2 ? 6 : stage === 3 ? 10 : null;
@@ -93,7 +93,7 @@ function EncounterPanel({ mesa, e, busy, command, reactionOnly }: { mesa: Mesa; 
     {ownTurn && !e.reaction && !e.ended && <fieldset disabled={mesa.table?.paused}><legend>Ações de {name(ownTurn.characterId)}</legend><p>Principal: {ownTurn.mainAvailable ? 'disponível' : 'usada'} · Bônus: {ownTurn.bonusAvailable ? 'disponível' : 'usado'} · Movimento: {ownTurn.movementRemaining} m</p>
       {!spatial && <form onSubmit={ev => { const d = data(ev); void review({ action: 2, actorId: ownTurn.characterId, targetId: text(d, 'target'), attackId: text(d, 'attack'), ...(text(d, 'region') ? { regionId: text(d, 'region') } : {}) }); }}>
         <StrahlAmplification remaining={acting?.attacks.find(a => a.strahl)?.strahlAmplificationUses} checked={amplify} onChange={setAmplify} /><label>Ataque<select name="attack" required>{acting?.attacks.map(a => <option key={a.id} value={a.id}>{a.name} ({a.reachMetres ?? 2} m)</option>)}</select></label><label>Alvo do ataque<select name="target" required>{targets(ownTurn.characterId)}</select></label><label>Região direcionada (opcional)<input name="region" /></label><button disabled={disabled}>Revisar ataque</button></form>}
-      {mesa.isGameMaster && salvoDefinitions.length > 0 && <StrahlSalvoForm key={ownTurn.characterId} definitions={salvoDefinitions} candidates={e.participants.filter(p => p.characterId !== ownTurn.characterId).map(p => ({ id: p.characterId, name: name(p.characterId) }))} disabled={disabled || !ownTurn.mainAvailable} onReview={(salvo, amplified) => void review({ action: 28, actorId: ownTurn.characterId, salvo, strahlAmplified: amplified })} />}
+      {salvoDefinitions.length > 0 && <StrahlSalvoForm key={ownTurn.characterId} definitions={salvoDefinitions} candidates={e.participants.filter(p => p.characterId !== ownTurn.characterId).map(p => ({ id: p.characterId, name: name(p.characterId) }))} disabled={disabled || !ownTurn.mainAvailable} onReview={(salvo, amplified) => void review({ action: 28, actorId: ownTurn.characterId, salvo, strahlAmplified: amplified })} />}
       {finiteAscension && !e.private?.roundDue && <fieldset><legend>Ascensão convencional (reservado)</legend>
         <p>Forma: {ascension?.conventionalAscensionActive === true ? 'Ativa' : ascension?.conventionalAscensionActive === false ? 'Inativa' : 'Não confirmada'}. Rodadas restantes: {remainingAscension ?? 'Desconhecidas'} (antes do débito pendente).</p>
         {ascension?.conventionalAscensionActive === true ? action('Desativar Ascensão', 24) : ascension?.conventionalAscensionActive === false && remainingAscension !== null && remainingAscension > 0 ? <><p>Ativação: {stage === 3 ? 'ação bônus' : 'uma ação inteira de movimento'}. Sem custo de Energy.</p>{action('Ativar Ascensão', 23)}</> : <p>Confirme a forma e o orçamento disponível na ficha antes de ativar.</p>}
@@ -143,10 +143,10 @@ function StrahlSalvoForm({ definitions, candidates, disabled, onReview }: {
   const total = active.reduce((n, g) => n + g.count, 0);
   // Guarda de alocação da UI, superior ao número representável pela curva decimal ×1,5.
   const valid = total > 0 && total <= 150 && active.every(g => Number.isInteger(g.count) && g.count > 0 && candidates.some(c => c.id === g.target));
-  return <fieldset><legend>Salvas de Strahl (mestre)</legend>
+  return <fieldset><legend>Salvas de Strahl</legend>
     <form onSubmit={ev => { ev.preventDefault(); if (valid) onReview({ definition: { id: definition.id, version: definition.version }, targets: active.flatMap(g => Array<string>(g.count).fill(g.target)) }, amplified); }}>
       <label>Variante<select value={selected} onChange={ev => setSelected(Number(ev.target.value))}>{definitions.map((d, i) => <option key={`${d.id}:${d.version}`} value={i}>{d.name}</option>)}</select></label>
-      <p>{single ? 'Todos os feixes vão para o mesmo alvo.' : 'Os grupos são disparados na ordem abaixo; o mesmo alvo pode aparecer mais de uma vez.'} Sem sacrifício vital. A resolução não aproxima o conjurador automaticamente.</p>
+      <p>{single ? 'Todos os feixes vão para o mesmo alvo.' : 'Os grupos são disparados na ordem abaixo; o mesmo alvo pode aparecer mais de uma vez.'} Sem sacrifício vital. A resolução não aproxima o conjurador automaticamente. A confirmação revalida a cena real; se não for possível disparar, consulte o mestre.</p>
       {active.map((g, i) => <div key={i} className="actions"><label>Alvo do grupo {i + 1}<select required value={g.target} onChange={ev => setGroups(old => old.map((x, j) => j === i ? { ...x, target: ev.target.value } : x))}>{candidates.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
         <label>Feixes do grupo {i + 1}<input type="number" min={1} max={150} step={1} required value={g.count} onChange={ev => setGroups(old => old.map((x, j) => j === i ? { ...x, count: Number(ev.target.value) } : x))} /></label>
         {!single && groups.length > 1 && <button type="button" onClick={() => setGroups(old => old.filter((_, j) => i !== j))}>Remover grupo {i + 1}</button>}</div>)}

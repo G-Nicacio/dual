@@ -4,7 +4,7 @@ import { login, post } from './helpers';
 import type { Mesa } from '../src/mesa';
 
 test.skip(process.env.DUALIDADE_E2E !== '1', 'Exige API e PostgreSQL fictício.');
-async function fixture(browser: Browser, ascension = false, strahlHp?: number, specialized = false) {
+async function fixture(browser: Browser, ascension = false, strahlHp?: number, specialized = false, salvos = false) {
   const gm = await browser.newContext(); const a = await browser.newContext(); const b = await browser.newContext();
   await login(gm.request); const userA = await login(a.request, 'a@dualidade.test'); const userB = await login(b.request, 'b@dualidade.test');
   const r = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `Combate ${crypto.randomUUID()}` });
@@ -25,7 +25,7 @@ async function fixture(browser: Browser, ascension = false, strahlHp?: number, s
   for (const targetId of [owned, target, secret]) {
     await command(14, { targetId, sheetChange: { action: 0 } });
     await command(14, { targetId, sheetChange: { action: 2, secrets: { energyStock: 100000, realRace: 'COMBAT_HIDDEN_RACE' }, reason: 'Fixture', ...(strahlHp !== undefined && targetId === owned ? { attributes: Array.from({ length: 6 }, (_, kind) => ({ kind, naturalValue: kind === 2 ? 320 : 10, naturalBudgetCost: 0, investedPoints: 0 })) } : {}) } });
-    await command(14, { targetId, sheetChange: { action: 12, currentHp: strahlHp !== undefined && targetId === owned ? strahlHp : 70, currentEnergy: strahlHp !== undefined && targetId === owned ? 4000 : 1000, reason: 'Fixture' } });
+    await command(14, { targetId, sheetChange: { action: 12, currentHp: strahlHp !== undefined && targetId === owned ? strahlHp : 70, currentEnergy: strahlHp !== undefined && targetId === owned ? (salvos ? 40000 : 4000) : 1000, reason: 'Fixture' } });
     await command(18, { targetId, resourceChange: { action: 0, configuration: { controlOverride: 1, policies: [
       { id: 'known', name: 'Custo aprovado', source: 'COMBAT_HIDDEN_SOURCE', version: 'test-1', category: 0, referenceCost: 10, knownToController: true, surchargeApplies: false },
       { id: 'COMBAT_HIDDEN_POLICY', name: 'COMBAT_HIDDEN_POLICY', source: 'fixture', version: 'test-1', category: 0, referenceCost: 1 }
@@ -41,11 +41,20 @@ async function fixture(browser: Browser, ascension = false, strahlHp?: number, s
   if (strahlHp !== undefined) {
     await command(14, { targetId: owned, sheetChange: { action: 14, reason: 'Fixture', racialIdentity: { origin: 2, nature: 1, stage: null, source: 'COMBAT_HIDDEN_SOURCE' } } });
     await command(18, { targetId: owned, resourceChange: { action: 1, reason: 'Fixture', configuration: { controlLevel: 2, vitalPaymentEligible: true, policies: [
-      { id: 'strahl-cost', manifestationId: 'test-strahl', name: 'Strahl', source: 'COMBAT_HIDDEN_SOURCE', version: 'test-1', category: 2, referenceCost: 5000, knownToController: true, ignoreLimit: true, vitalPayment: true }
+      { id: 'strahl-cost', manifestationId: 'test-strahl', name: 'Strahl', source: 'COMBAT_HIDDEN_SOURCE', version: 'test-1', category: 2, referenceCost: 5000, knownToController: true, ignoreLimit: true, vitalPayment: true },
+      ...(salvos ? ['salven', 'splitter'].map((name, i) => ({ id: `${name}-cost`, manifestationId: `test-${name}`, name, source: 'Fixture', version: 'test-1', category: 2, referenceCost: i === 0 ? 5000 : 4500, knownToController: true, ignoreLimit: true })) : [])
     ] } } });
     await command(19, { assetChange: { action: 0, reason: 'Fixture', catalog: { manifestations: [{ id: 'test-strahl', version: 'test-1', name: 'Strahl convencional sintético', source: 'COMBAT_HIDDEN_SOURCE', publicDescription: '', mechanics: '', category: 2,
       origin: { entityKind: 0 }, access: { requirements: [], masteryId: 'test-strahl-mastery', eligible: true, known: true }, activation: { kind: 0, actionCost: 'main' },
       targeting: { targets: 'one', rangeMetres: 60, resolution: 1, attribute: 5 }, duration: {}, effects: [{ order: 0, operation: 1, onResult: 'success', description: 'Fixture', amount: 800, damageKind: 2 }], verified: true, energyPolicyIds: ['strahl-cost'] }] } } });
+  }
+  if (salvos) {
+    await command(19, { assetChange: { action: 0, reason: 'Fixture', catalog: { manifestations: ['salven', 'splitter'].map((name, i) => ({
+      id: `test-${name}`, version: 'test-1', name: i === 0 ? 'Salvenstrahl sintético' : 'Splitterstrahl sintético', source: 'Fixture', publicDescription: '', mechanics: '', category: 2,
+      origin: { entityKind: 0 }, access: { requirements: [], masteryId: 'test-strahl-mastery', eligible: true, known: true }, activation: { kind: 0, actionCost: 'main' },
+      targeting: { targets: i === 0 ? 'one' : 'multiple', rangeMetres: 60, resolution: 1, attribute: 5, strahlSalvo: i }, duration: {},
+      effects: [{ order: 0, operation: 1, onResult: 'success', description: 'Fixture', amount: i === 0 ? 800 : 400, damageKind: 2 }], verified: true, visibility: 1, energyPolicyIds: [`${name}-cost`]
+    })) } } });
   }
   if (specialized) {
     const talentCatalog = Array.from({ length: 4 }, (_, i) => ({ id: 'test-dm0' + (i + 1), name: 'Fixture DM0' + (i + 1), category: 'Fixture', cost: 1, minimumLevel: 1, prerequisites: [], description: 'Fixture', source: 'Fixture', version: 'test-1', verified: true, public: true, effects: [{ kind: i + 2, description: 'Fixture', value: i === 0 ? 2 : i === 1 ? .15 : i === 3 ? .5 : null }], maxUses: i === 3 ? 2 : null, restRecharge: i === 3 ? 1 : 0 }));
@@ -56,6 +65,7 @@ async function fixture(browser: Browser, ascension = false, strahlHp?: number, s
   }
   const profiles = [owned, target, secret].map((characterId, i) => ({ characterId, position: { x: i }, source: 'COMBAT_HIDDEN_SOURCE', manualGeometryApproved: true,
     pendingAllocationApproval: 'Fixture com catálogo P01 incompleto', stanceNormalTurns: 1,
+    ...(salvos && characterId === owned ? { strahlSalvos: ['salven', 'splitter'].map(name => ({ id: `test-${name}`, version: 'test-1' })) } : {}),
     mitigations: [{ id: 'COMBAT_HIDDEN_MITIGATION', source: 'fixture', nullBelowAmount: 1 }],
     attacks: [{ id: 'hit', name: 'Golpe de teste', source: 'COMBAT_HIDDEN_SOURCE', version: 'test-1', attribute: 0, dice: [], fixedDamage: [{ type: 0, amount: 5 }], energyPolicyIds: strahlHp !== undefined && characterId === owned ? ['strahl-cost'] : ['known'], knownToController: true,
       ...(strahlHp !== undefined && characterId === owned ? { strahl: { id: 'test-strahl', version: 'test-1' } } : {}) },
@@ -356,5 +366,41 @@ test('combate: auxílio ao despertar usa um d20 puro, confirma uma vez e não pu
       const next = awakened.characters.find(c => c.id === previous.id)!;
       expect(next.sheet!.currentHp).toBe(previous.sheet!.currentHp); expect(next.sheet!.currentEnergy).toBe(previous.sheet!.currentEnergy);
     }
+  } finally { await f.close(); }
+});
+
+
+test('Strahl C2: controlador declara salva conhecida, sigilo, defesa reconectada', async ({ browser }) => {
+  const f = await fixture(browser, false, 1000, false, true);
+  try {
+    const hidden = await f.combat({ action: 28, salvo: { definition: { id: 'test-salven', version: 'test-1' }, targets: [f.secret] } }, f.owned, f.a.request, true);
+    const missing = await f.combat({ action: 28, salvo: { definition: { id: 'test-salven', version: 'test-1' }, targets: [crypto.randomUUID()] } }, f.owned, f.a.request, true);
+    expect(hidden.status()).toBe(404); expect(missing.status()).toBe(404);
+    expect(await hidden.json()).toEqual(await missing.json());
+    expect(JSON.stringify(await f.view(f.b.request))).not.toContain('test-salven');
+    const page = await f.a.newPage(); await page.goto('/#campaign/' + f.id); await page.getByRole('button', { name: 'Combate', exact: true }).click();
+    const variant = page.getByRole('combobox', { name: 'Variante', exact: true });
+    await expect(variant).toContainText('Salvenstrahl sintético'); await expect(variant).toContainText('Splitterstrahl sintético');
+    await expect(page.getByRole('combobox', { name: 'Alvo do grupo 1' }).locator('option')).toHaveCount(1);
+    await page.getByRole('spinbutton', { name: 'Feixes do grupo 1' }).fill('2');
+    const before = JSON.stringify(await f.view());
+    await page.getByRole('button', { name: 'Revisar salva' }).click();
+    await expect(page.getByRole('dialog')).toContainText('Energy conhecida: 15625');
+    await page.keyboard.press('Escape'); expect(JSON.stringify(await f.view())).toBe(before);
+    await variant.selectOption('1'); await page.getByRole('button', { name: 'Revisar salva' }).click();
+    await expect(page.getByRole('dialog')).toContainText('Energy conhecida: 14063');
+    await page.getByRole('button', { name: 'Confirmar ação', exact: true }).click();
+    await expect.poll(async () => Boolean((await f.view(f.b.request)).encounters![0].reaction)).toBe(true);
+    expect((await f.view()).characters.find(c => c.id === f.owned)!.sheet!.currentEnergy).toBe(40000);
+    const defender = await f.b.newPage(); await defender.goto('/#campaign/' + f.id); await defender.getByRole('button', { name: 'Combate', exact: true }).click();
+    await defender.reload(); await defender.getByRole('button', { name: 'Combate', exact: true }).click();
+    await expect(defender.getByText('Esta escolha vale somente para este feixe.', { exact: false })).toBeVisible();
+    await defender.getByRole('combobox', { name: 'Defesa', exact: true }).selectOption('2');
+    await defender.getByRole('button', { name: 'Revisar reação', exact: true }).click();
+    await defender.getByRole('button', { name: 'Confirmar ação', exact: true }).click();
+    await expect.poll(async () => (await f.view()).characters.find(c => c.id === f.owned)!.sheet!.currentEnergy).toBe(25937);
+    const final = await f.view(); expect(final.encounters![0].participants.find(p => p.characterId === f.target)!.reactionsRemaining).toBe(0);
+    expect(final.encounters![0].events.filter(e => e.kind === 'attack')).toHaveLength(2);
+    expect(JSON.stringify(await f.view(f.b.request))).not.toContain('test-splitter');
   } finally { await f.close(); }
 });

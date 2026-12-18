@@ -1,6 +1,6 @@
 # Handoff — Dualidade
 
-**L04-C2b.1 aprovado pelo diretor no DEV, sem contagem informada. L04-C2b.2 preparado:** vínculo explícito de variante no perfil, declaração mestre, janelas defensivas persistentes autorizadas e resolução atômica no motor comum. O comando DEV consolida C2b.1 antes de aplicar este candidato; hash real deve ser obtido no DEV. Ver [contrato](l04-c2b2-salvas.md). Próximo: declaração direta do jogador com projeção/percepção específica e homologação das salvas, depois C3. Não inferir conhecimento por raça ou catálogo. Os registros abaixo são históricos do checkpoint C1. Sem push/deploy, merge ou troca de branch.
+**L04-C2b.2 revisado aprovado pelo diretor no DEV, sem contagens ou confirmação específica do PostgreSQL. L04-C2b.3 preparado:** controlador pode declarar variantes conhecidas, somente alvos percebidos/autorizados; prévia na cena percebida, confirmação na cena real com recusa genérica sem cobrança. Ver [contrato](l04-c2b3-salvas.md). O comando DEV consolida C2b.2 antes de aplicar este candidato; hash real deve ser obtido no DEV. Próximo: concluir regressões PostgreSQL/Chromium se pendentes, aceite C2 e C3. Não inferir conhecimento por raça ou catálogo. Registros abaixo históricos do checkpoint C1. Sem push/deploy, merge ou troca de branch.
 
 ## Git e checkpoint
 

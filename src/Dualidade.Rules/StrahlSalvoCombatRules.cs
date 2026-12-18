@@ -53,7 +53,7 @@ public static class StrahlSalvoCombatRules
     }
 
     public static Result<StrahlSalvoPrepared> Prepare(CampaignState original, long expectedRevision, string encounterId,
-        Guid actorId, DefinitionPin pin, Guid[] targets, bool amplified = false)
+        Guid actorId, DefinitionPin pin, Guid[] targets, bool amplified = false, bool controllerPreview = false, SpatialScene? perceivedScene = null)
     {
         try
         {
@@ -96,11 +96,13 @@ public static class StrahlSalvoCombatRules
             {
                 var targetId = salvo.Targets[i];
                 var target = encounter.Participants.FirstOrDefault(p => p.Profile.CharacterId == targetId);
-                if (target is null || original.Characters.FirstOrDefault(c => c.Id == targetId)?.Sheet?.Resources?.Health is not { Frozen: false, Life: LifeState.Alive or LifeState.Dying })
+                if (target is null || !controllerPreview && original.Characters.FirstOrDefault(c => c.Id == targetId)?.Sheet?.Resources?.Health is not { Frozen: false, Life: LifeState.Alive or LifeState.Dying })
                     return Result<StrahlSalvoPrepared>.Fail("invalid_combat_target");
                 if (ArenaRules.Attached(original, encounter))
                 {
-                    var spatial = SpatialCombat.Attack(original, encounter, new("salvo-preview", actorId, targetId, attack.Id), attack);
+                    var spatial = controllerPreview
+                        ? PerceivedAttack(perceivedScene, actorId, targetId, attack.ReachMetres)
+                        : SpatialCombat.Attack(original, encounter, new("salvo-preview", actorId, targetId, attack.Id), attack);
                     if (!spatial.IsSuccess) return Result<StrahlSalvoPrepared>.Fail(spatial.Error!);
                 }
                 else if (CombatMath.Distance(actor.Profile.Position, target.Profile.Position) > attack.ReachMetres)
@@ -110,6 +112,16 @@ public static class StrahlSalvoCombatRules
         }
         catch (OverflowException) { return Result<StrahlSalvoPrepared>.Fail("numeric_overflow"); }
         catch (InvalidOperationException error) { return Result<StrahlSalvoPrepared>.Fail(error.Message); }
+    }
+
+    private static Result<bool> PerceivedAttack(SpatialScene? scene, Guid actor, Guid target, decimal reach)
+    {
+        var from = scene?.Tokens.SingleOrDefault(t => t.CharacterId == actor);
+        var to = scene?.Tokens.SingleOrDefault(t => t.CharacterId == target);
+        if (scene is null || from is null || to is null) return Result<bool>.Fail("not_found");
+        if (SpatialService.Distance(from.Position, from.Body, to.Position, to.Body) > reach)
+            return Result<bool>.Fail("combat_target_out_of_range");
+        return SpatialService.Ray(scene, from, to) ? Result<bool>.Success(true) : Result<bool>.Fail("spatial_action_unavailable");
     }
 
     public static Result<CampaignState> Resolve(CampaignState original, long expectedRevision, Guid commandId, string encounterId,

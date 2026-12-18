@@ -155,6 +155,7 @@ const errors: Record<string, string> = {
   invalid_strahl_choice: 'A escolha de DM04 não corresponde a este Strahl ou à trajetória confirmada. Revise antes de usar.',
   strahl_amplification_unavailable: 'DM04 exige revisão aprovada adquirida e uma utilização disponível.',
   invalid_strahl_salvo: 'Confira a variante e a seleção ordenada de feixes.',
+  strahl_salvo_confirmation_unavailable: 'Não foi possível confirmar a salva. Nada foi cobrado. Revise a ação com o mestre.',
   strahl_salvo_not_learned: 'Esta variante não foi vinculada ao perfil de combate pelo mestre.',
   strahl_salvo_resolution_unavailable: 'A salva não pode mais ser resolvida com as condições confirmadas. O mestre deve cancelar e revisar a declaração; nada foi cobrado.',
   strahl_joint_executor_required: 'Esta política Strahl exige o executor conjunto de combate.',

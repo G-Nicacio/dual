@@ -1,5 +1,9 @@
 # Progresso
 
+## L04-C2b.3 — autorização por controlador e percepção (preparado)
+
+Diretor confirmou C2b.2 revisado no DEV, sem contagens/estado PostgreSQL específico. Variante conhecida individualmente e política visível projetadas somente ao controlador; seleção de alvo validada por espectador, inclusive arena. Prévia usa geometria percebida sem consultar saúde privada do alvo; confirmação e resolução revalidam estado real, com falha genérica e sem débito antes do compromisso. Mudanças na cena percebida invalidam revisão de combate dos controladores de salvas, sem usar revisão geométrica global. UI habilitada, dois fatos puros, um PostgreSQL novo e um Chromium preparados. [Contrato](l04-c2b3-salvas.md). Execução .NET/frontend/PG/Chromium pendente no DEV. Sem novas regras de dano, publicação canônica, C3, push/deploy.
+
 ## L04-C2b.2 — declaração e janelas de salvas (preparado)
 
 Diretor confirmou C2b.1 no DEV sem contagens informadas. Novo comando de combate reservado ao mestre exige perfil vinculado individualmente, política própria sem vital e pin válido. Janelas persistem por feixe, escolhas reservam somente capacidade de reação, sem cobrança/RNG até resolução; custo/revisão/geometria revalidados, cancelamento anterior ao compromisso sem débito, resolução atômica pelo candidato C2b.1. Jogadores podem responder suas janelas; não podem declarar salvas neste recorte. Interface mestre em Combate/Mesa, seleção ordenada de grupos, prévia e confirmação; reação usa painel persistente existente. 7 casos puros .NET e 1 PostgreSQL preparados; execução .NET/frontend pendente no DEV. [Contrato](l04-c2b2-salvas.md). Sem catálogo canônico, C3, push/deploy.

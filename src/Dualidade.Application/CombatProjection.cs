@@ -42,7 +42,7 @@ public static class CombatProjection
                 return gm ? current : current with
                 {
                     Source = "",
-                    StrahlSalvos = null,
+                    StrahlSalvos = StrahlSalvoAccess.KnownPins(state, p.Profile) is { Length: > 0 } knownSalvos ? knownSalvos : null,
                     Traits = [],
                     Mitigations = [],
                     Team = null,
@@ -103,7 +103,10 @@ public static class CombatProjection
                     var prior = (e.Revisions ?? []).FirstOrDefault(r => r.ActorId == member.UserId)?.Revision ?? 0;
                     var changed = (before.Table?.Paused ?? false) != (after.Table?.Paused ?? false)
                         || JsonSerializer.Serialize(oldView is null ? null : oldView with { Revision = 0 }) != JsonSerializer.Serialize(newView is null ? null : newView with { Revision = 0 })
-                        || ControlledStateFingerprint(before, member.UserId, e.Id) != ControlledStateFingerprint(after, member.UserId, e.Id);
+                        || ControlledStateFingerprint(before, member.UserId, e.Id) != ControlledStateFingerprint(after, member.UserId, e.Id)
+                        || (newView?.Profiles.Any(p => p.StrahlSalvos is { Length: > 0 }) == true || oldView?.Profiles.Any(p => p.StrahlSalvos is { Length: > 0 }) == true)
+                        && JsonSerializer.Serialize(before.Arena?.Instance?.EncounterId == e.Id ? ArenaProjection.Scene(before, member.UserId) : null)
+                            != JsonSerializer.Serialize(after.Arena?.Instance?.EncounterId == e.Id ? ArenaProjection.Scene(after, member.UserId) : null);
                     revisions.Add(new(member.UserId, checked(prior + (changed ? 1 : 0))));
                 }
                 return e with { Revisions = revisions.ToArray() };

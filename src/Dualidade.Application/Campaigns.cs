@@ -60,7 +60,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         if (AccessPolicy.IsGameMaster(state, actor)) return string.IsNullOrWhiteSpace(c.Reason) ? "reason_required" : null;
         if (c.Action is CombatAction.Create or CombatAction.Start or CombatAction.End or CombatAction.CancelPending or CombatAction.ExtraTurn
             or CombatAction.AddCondition or CombatAction.RemoveCondition or CombatAction.ResolveRecovery or CombatAction.Heal or CombatAction.ContinueRound
-            or CombatAction.ActivateAscension or CombatAction.DeactivateAscension or CombatAction.GrantResurgence or CombatAction.DamageResurgenceIntegrity or CombatAction.DeclareStrahlSalvo) return "forbidden";
+            or CombatAction.ActivateAscension or CombatAction.DeactivateAscension or CombatAction.GrantResurgence or CombatAction.DamageResurgenceIntegrity) return "forbidden";
         if (c.ActorId is not { } id || !state.Characters.Any(ch => ch.Id == id && AccessPolicy.CanView(state, actor, ch))) return "not_found";
         if (!AccessPolicy.CanControl(state, actor, id)) return "forbidden";
         if (command.TargetId != id || command.UserId is not null || command.Name is not null || command.GmNotes is not null || command.SheetChange is not null || command.AssetChange is not null || command.ResourceChange is not null
@@ -68,7 +68,17 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
             || c.LevelExperience != 0 || c.MasteryExperience != 0 || c.RelevantMasteries is not null || c.RecoveryId is not null || c.ParcelIds is not null || c.Name is not null) return "forbidden";
         if (c.TargetId is { } target && !state.Characters.Any(ch => ch.Id == target && AccessPolicy.CanView(state, actor, ch))) return "not_found";
         var encounter = CombatEngine.Find(state, c.EncounterId); var profile = encounter?.Participants.FirstOrDefault(p => p.Profile.CharacterId == id)?.Profile;
-        if (profile is null) return "not_found";
+        if (profile is null || encounter is null) return "not_found";
+        if (c.Action == CombatAction.DeclareStrahlSalvo)
+        {
+            if (c.Salvo is not { Definition: not null, Targets: { Length: > 0 } targets }) return "invalid_strahl_salvo";
+            if (!StrahlSalvoAccess.CanDeclare(state, actor, profile, c.Salvo.Definition)) return "combat_attack_unavailable";
+            var located = ArenaRules.Attached(state, encounter) ? ArenaProjection.Scene(state, actor).Tokens.Select(t => t.CharacterId).ToHashSet() : null;
+            foreach (var targetId in targets.Distinct())
+                if (!encounter.Participants.Any(p => p.Profile.CharacterId == targetId)
+                    || !state.Characters.Any(ch => ch.Id == targetId && AccessPolicy.CanView(state, actor, ch))
+                    || located is not null && !located.Contains(targetId)) return "not_found";
+        }
         if (c.Action == CombatAction.AssistAwakening && c.TargetId is { } recipient && state.Arena?.Instance?.EncounterId == encounter?.Id
             && state.Arena?.Instance is not null && !ArenaProjection.CanLocate(state, actor, recipient)) return "not_found";
         if (c.AttackId is { } attackId)
@@ -87,9 +97,13 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         if (error is not null) return Result<CombatPreview>.Fail(error);
         var paused = PauseGuard(tx.State, actor.Id, command); if (paused is not null) return Result<CombatPreview>.Fail(paused);
         if (command.ExpectedRevision != CombatProjection.Revision(tx.State, actor.Id, command.CombatChange!.EncounterId)) return Result<CombatPreview>.Fail("stale_revision");
-        var valid = CombatEngine.Validate(tx.State, command.CombatChange!);
+        var c = command.CombatChange!;
+        var encounter = CombatEngine.Find(tx.State, c.EncounterId);
+        var controllerSalvo = c.Action == CombatAction.DeclareStrahlSalvo && !AccessPolicy.IsGameMaster(tx.State, actor.Id);
+        var perceived = controllerSalvo && encounter is not null && ArenaRules.Attached(tx.State, encounter) ? ArenaProjection.Scene(tx.State, actor.Id) : null;
+        var valid = CombatEngine.Validate(tx.State, c, controllerSalvo, perceived);
         if (!valid.IsSuccess) return Result<CombatPreview>.Fail(valid.Error!);
-        var c = command.CombatChange!; var encounter = CombatEngine.Find(tx.State, c.EncounterId); CombatCost? cost = null; decimal energy = 0, movement = 0, vital = 0; LifeState? life = null;
+        CombatCost? cost = null; decimal energy = 0, movement = 0, vital = 0; LifeState? life = null;
         StrahlBenefits? benefits = null;
         var profile = encounter?.Participants.FirstOrDefault(p => p.Profile.CharacterId == c.ActorId);
         if (profile is not null)
@@ -110,7 +124,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
             }
             else if (c.Action == CombatAction.DeclareStrahlSalvo)
             {
-                var prepared = StrahlSalvoWindowRules.Preview(tx.State, encounter!, c).Value!;
+                var prepared = StrahlSalvoWindowRules.Preview(tx.State, encounter!, c, controllerSalvo, perceived).Value!;
                 energy = prepared.Salvo.Payment.OwnCost;
                 cost = CombatCost.Main;
             }
@@ -391,9 +405,11 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 }
                 break;
             case CampaignAction.Combat:
-                var combatValidation = CombatEngine.Validate(state, command.CombatChange!); if (!combatValidation.IsSuccess) return Result<CampaignAck>.Fail(combatValidation.Error!);
+                var controllerSalvoCommit = !gm && command.CombatChange!.Action == CombatAction.DeclareStrahlSalvo;
+                var combatValidation = CombatEngine.Validate(state, command.CombatChange!);
+                if (!combatValidation.IsSuccess) return Result<CampaignAck>.Fail(controllerSalvoCommit ? "strahl_salvo_confirmation_unavailable" : combatValidation.Error!);
                 var combat = CombatEngine.Apply(state, command.CommandId, command.CombatChange!, command.CombatChange!.Action == CombatAction.Create ? Convert.ToHexString(RandomNumberGenerator.GetBytes(32)) : null);
-                if (!combat.IsSuccess) return Result<CampaignAck>.Fail(combat.Error!);
+                if (!combat.IsSuccess) return Result<CampaignAck>.Fail(controllerSalvoCommit ? "strahl_salvo_confirmation_unavailable" : combat.Error!);
                 state = combat.Value!;
                 foreach (var oldCharacter in previous.Characters)
                 {

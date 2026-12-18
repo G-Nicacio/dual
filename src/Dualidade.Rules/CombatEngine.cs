@@ -6,13 +6,13 @@ public static class CombatEngine
 {
     public const string Version = "combat-1";
     public static Encounter? Find(CampaignState state, string? id) => (state.Encounters ?? []).FirstOrDefault(e => id is null ? !e.Ended : e.Id == id);
-    public static Result<bool> Validate(CampaignState state, CombatChange change)
+    public static Result<bool> Validate(CampaignState state, CombatChange change, bool controllerSalvoPreview = false, SpatialScene? perceivedScene = null)
     {
-        try { return ValidateCore(state, change); }
+        try { return ValidateCore(state, change, controllerSalvoPreview, perceivedScene); }
         catch (OverflowException) { return Result<bool>.Fail("numeric_overflow"); }
         catch (InvalidOperationException) { return Result<bool>.Fail("invalid_combat_command"); }
     }
-    private static Result<bool> ValidateCore(CampaignState state, CombatChange change)
+    private static Result<bool> ValidateCore(CampaignState state, CombatChange change, bool controllerSalvoPreview, SpatialScene? perceivedScene)
     {
         if (change.StrahlAmplified && change.Action is not (CombatAction.Attack or CombatAction.DeclareStrahlSalvo) && !(change.Action == CombatAction.React && change.Defense == DefenseChoice.Opportunity)) return Result<bool>.Fail("invalid_strahl_choice");
         if (change.Salvo is not null && change.Action != CombatAction.DeclareStrahlSalvo || change.SalvoWindowId is not null && change.Action != CombatAction.React) return Result<bool>.Fail("invalid_strahl_salvo");
@@ -47,7 +47,7 @@ public static class CombatEngine
         if (!e.Started) return Result<bool>.Fail("encounter_not_started");
         if (change.Action == CombatAction.DeclareStrahlSalvo)
         {
-            var salvo = StrahlSalvoWindowRules.Preview(state, e, change);
+            var salvo = StrahlSalvoWindowRules.Preview(state, e, change, controllerSalvoPreview, perceivedScene);
             return salvo.IsSuccess ? Result<bool>.Success(true) : Result<bool>.Fail(salvo.Error!);
         }
         if (change.Action is CombatAction.GrantResurgence or CombatAction.DamageResurgenceIntegrity)
