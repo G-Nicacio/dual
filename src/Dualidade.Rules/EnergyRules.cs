@@ -80,7 +80,14 @@ public static class EnergyRules
         if (control <= 0) throw new InvalidOperationException("control_resolution_required");
         return checked(Numbers.Ceil(policy.ReferenceCost * (1 + (policy.SurchargeApplies ? .25m * overload : 0)) / control));
     }
-    public static Result<EnergyUseOutcome> Pay(SheetState original, EnergyPolicy[] policies, bool simultaneous, decimal time)
+    public static Result<EnergyUseOutcome> Pay(SheetState original, EnergyPolicy[] policies, bool simultaneous, decimal time) =>
+        PayCore(original, policies, simultaneous, time, false);
+    // Candidate only, exclusively for the joint synthetic Strahl executor. Never routed through ResourceEngine.
+    internal static Result<EnergyUseOutcome> PrepareStrahlFixture(SheetState original, EnergyPolicy policy, decimal time) =>
+        policy.Category == EnergyCategory.Strahl
+            ? PayCore(original, [policy], false, time, true)
+            : Result<EnergyUseOutcome>.Fail("invalid_energy_policy");
+    private static Result<EnergyUseOutcome> PayCore(SheetState original, EnergyPolicy[] policies, bool simultaneous, decimal time, bool deferVital)
     {
         if (original.Resources is null || original.CurrentEnergy is null || policies.Length == 0 || policies.Length > 100) return Result<EnergyUseOutcome>.Fail("resources_not_initialized");
         if (policies.Any(p => p is null || !ValidatePolicy(p).IsSuccess)) return Result<EnergyUseOutcome>.Fail("invalid_energy_policy");
@@ -116,7 +123,7 @@ public static class EnergyRules
                 if (hpCost > 0 && (sheet.CurrentHp is null || sheet.Resources!.Health?.Life is not LifeState.Alive)) return Result<EnergyUseOutcome>.Fail("vital_payment_unavailable");
                 if (hpCost > 0 && hpCost == sheet.CurrentHp) return Result<EnergyUseOutcome>.Fail("vital_payment_boundary_pending");
                 // Standalone payment cannot guarantee the required shot-before-death resolution.
-                if (hpCost > sheet.CurrentHp) return Result<EnergyUseOutcome>.Fail("lethal_strahl_requires_joint_resolution");
+                if (!deferVital && hpCost > sheet.CurrentHp) return Result<EnergyUseOutcome>.Fail("lethal_strahl_requires_joint_resolution");
                 sheet = sheet with
                 {
                     CurrentEnergy = sheet.CurrentEnergy - debit,
@@ -128,7 +135,7 @@ public static class EnergyRules
                         PassiveWindowRound = policy.Maintenance ? sheet.Resources.PassiveWindowRound : null
                     }
                 };
-                if (hpCost > 0)
+                if (hpCost > 0 && !deferVital)
                 {
                     var health = HealthRules.Damage(sheet, new(HealthAction.Damage, hpCost, HealthParcelKind.VitalCost, "Pagamento vital autorizado", HealingRestriction.None), $"vital-{time}-{Manifestation(policy)}-{vital}", time);
                     if (!health.IsSuccess) return Result<EnergyUseOutcome>.Fail(health.Error!);
