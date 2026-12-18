@@ -25,7 +25,8 @@ public sealed record SpatialTrajectory(Guid ActorId, NavigationMode Mode, Positi
     string? AttackId, string PerceptionFingerprint, string[] ResolvedTriggers, bool NeedsConfirmation = false,
     Position3? LastLegalPosition = null, decimal LastLegalMovementSpent = 0,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    string? StrahlPaymentApproval = null);
+    string? StrahlPaymentApproval = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool StrahlAmplified = false);
 public sealed record MapInstance(MapDefinition Definition, string EncounterId, NavigationProfile[] Profiles,
     SpatialEntity[] DynamicEntities, long GeometryRevision = 0, SpatialTrajectory? Trajectory = null);
 public sealed record ArenaRevision(Guid ActorId, long Revision);
@@ -34,11 +35,12 @@ public sealed record ArenaChange(ArenaAction Action, string? Reason = null, MapD
     string? MapId = null, string? MapVersion = null, string? EncounterId = null, NavigationProfile[]? Profiles = null,
     SpatialEntity? Entity = null, string? EntityId = null, Guid? ActorId = null, Guid? TargetId = null,
     string? AttackId = null, Position3? Destination = null, NavigationMode Mode = NavigationMode.Walk,
-    bool AllowPartial = false, string? PlanFingerprint = null);
+    bool AllowPartial = false, string? PlanFingerprint = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool StrahlAmplified = false);
 public sealed record ArenaTokenView(Guid CharacterId, Position3 Position, BodyDimensions Body, decimal? Hp, decimal? HpMaximum);
-public sealed record ArenaTrajectoryView(Guid ActorId, Position3[] RemainingPath, bool NeedsConfirmation);
+public sealed record ArenaTrajectoryView(Guid ActorId, Position3[] RemainingPath, bool NeedsConfirmation, bool StrahlAmplified = false);
 public sealed record ArenaView(long Revision, string? MapId, string? MapVersion, string Name, SpatialBounds? Bounds,
     NavigationSettings? Settings, SpatialEntity[] Entities, ArenaTokenView[] Tokens, NavigationProfile[] Profiles,
     ArenaTrajectoryView? Trajectory, MapDefinition[]? Definitions = null, string? EncounterId = null);
 public sealed record ArenaPreview(ArenaView? View, SpatialPlan? Plan, Position3[] Reachable, string Summary, decimal EnergyCost = 0, CombatCost? ActionCost = null,
-    decimal VitalCost = 0, LifeState? LifeAfter = null);
+    decimal VitalCost = 0, LifeState? LifeAfter = null, StrahlBenefits? Strahl = null);

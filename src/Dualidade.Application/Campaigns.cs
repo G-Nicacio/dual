@@ -21,7 +21,7 @@ public sealed record CampaignCommand(Guid CommandId, long ExpectedRevision, Camp
 public sealed record CampaignAck(Guid CommandId, Guid? CreatedId = null, string? ProtectedInviteCode = null);
 public sealed record CampaignReceipt(string Fingerprint, CampaignAck Ack);
 public sealed record CombatPreview(CampaignView View, string Summary, CombatCost? ActionCost, decimal EnergyCost, decimal MovementCost, bool SpendsReaction,
-    decimal VitalCost = 0, LifeState? LifeAfter = null);
+    decimal VitalCost = 0, LifeState? LifeAfter = null, StrahlBenefits? Strahl = null);
 public interface IInviteCodec
 {
     string Protect(string code);
@@ -75,6 +75,9 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         {
             var attack = profile.Attacks.FirstOrDefault(a => a.Id == attackId && a.KnownToController);
             if (attack is null || (attack.EnergyPolicyIds ?? []).Any(policy => !(state.Characters.Single(ch => ch.Id == id).Sheet?.Resources?.Policies ?? []).Any(p => p.Id == policy && p.KnownToController))) return "combat_attack_unavailable";
+            if (attack.Strahl is not null && c.Action == CombatAction.React && encounter?.Pending is { } opportunity
+                && (!state.Characters.Any(ch => ch.Id == opportunity.Plan.ActorId && AccessPolicy.CanView(state, actor, ch))
+                    || ArenaRules.Attached(state, encounter) && !ArenaProjection.CanLocate(state, actor, opportunity.Plan.ActorId))) return "not_found";
         }
         return null;
     }
@@ -87,17 +90,21 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         var valid = CombatEngine.Validate(tx.State, command.CombatChange!);
         if (!valid.IsSuccess) return Result<CombatPreview>.Fail(valid.Error!);
         var c = command.CombatChange!; var encounter = CombatEngine.Find(tx.State, c.EncounterId); CombatCost? cost = null; decimal energy = 0, movement = 0, vital = 0; LifeState? life = null;
+        StrahlBenefits? benefits = null;
         var profile = encounter?.Participants.FirstOrDefault(p => p.Profile.CharacterId == c.ActorId);
         if (profile is not null)
         {
             var sheet = CombatValidation.Sheet(tx.State, c.ActorId!.Value);
-            if (c.Action == CombatAction.Attack)
+            if (c.Action == CombatAction.Attack || c.Action == CombatAction.React && c.Defense == DefenseChoice.Opportunity)
             {
-                var attack = profile.Profile.Attacks.Single(a => a.Id == c.AttackId); cost = attack.Cost;
+                var attack = profile.Profile.Attacks.Single(a => a.Id == c.AttackId); cost = c.Action == CombatAction.Attack ? attack.Cost : null;
                 if (attack.Strahl is not null)
                 {
-                    var paid = StrahlRules.Prepare(sheet, attack, profile.CrimsonRounds > 0, tx.State.Timeline?.Seconds ?? 0).Value!;
+                    var paid = StrahlRules.Prepare(sheet, attack, profile.CrimsonRounds > 0, tx.State.Timeline?.Seconds ?? 0, tx.State.TalentCatalog, c.StrahlAmplified).Value!;
                     energy = paid.OwnCost; vital = paid.VitalCost; life = StrahlRules.LifeAfter(sheet, vital);
+                    var plan = c.Action == CombatAction.Attack ? new ActionPlan("preview", c.ActorId!.Value, c.TargetId, c.AttackId, StrahlAmplified: c.StrahlAmplified)
+                        : StrahlMasterRules.ResponsePlan(tx.State, encounter!, encounter!.Pending!, attack, c.StrahlAmplified);
+                    benefits = StrahlTalentRules.Benefits(tx.State, encounter!, plan);
                 }
                 else energy = sheet.CurrentEnergy!.Value - CombatValidation.Payment(sheet, attack.EnergyPolicyIds, profile.CrimsonRounds > 0).Value!.CurrentEnergy!.Value;
             }
@@ -118,7 +125,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         }
         return Result<CombatPreview>.Success(new(AccessPolicy.Project(tx.State, actor.Id)!,
             "A confirmação revalida o estado. Nenhum dado foi rolado. Ataques aguardam a reação antes de cobrar e resolver; consequências de dados físicos só entram pelo mestre.", cost, energy, movement,
-            c.Action == CombatAction.React && encounter?.Pending?.Kind == "attack" && c.Defense != DefenseChoice.None || c.Action == CombatAction.React && c.Defense == DefenseChoice.Opportunity, vital, life));
+            c.Action == CombatAction.React && encounter?.Pending?.Kind == "attack" && c.Defense != DefenseChoice.None || c.Action == CombatAction.React && c.Defense == DefenseChoice.Opportunity, vital, life, benefits));
     }
     private static bool InCombat(CampaignState state, Guid? id) => (state.Encounters ?? []).Any(e => e.Started && !e.Ended && e.Participants.Any(p => p.Profile.CharacterId == id));
     private static string? AssetPermission(CampaignState state, Guid actor, CampaignCommand command)

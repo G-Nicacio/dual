@@ -236,7 +236,7 @@ public sealed class StrahlCombatTests
         else { Assert.Equal(200, Character(result.Value!, B).CurrentHp); Assert.Equal(0, Encounter(result.Value!).Turn!.MovementSpent); }
     }
 
-    private static CampaignState Arena(CampaignState s, decimal distance = 8, SpatialEntity[]? entities = null)
+    public static CampaignState Arena(CampaignState s, decimal distance = 8, SpatialEntity[]? entities = null)
     {
         s = s with
         {
@@ -252,14 +252,14 @@ public sealed class StrahlCombatTests
     }
 
     [Fact]
-    public void ExpertRankDoesNotYetIgnoreCoverOrAddDamage()
+    public void ExpertRankNowIgnoresCoverWithoutAddingDamage()
     {
         var cover = SpatialTests.Wall() with { BlocksMovement = false, BlocksEffect = false, BlocksVision = false, CoverBonus = 5 };
         var s = Arena(WithCaster(Ready(1000, 10000), x => x with { Masteries = [new(MasteryId, 4, 0)] }), entities: [cover]);
         s = ArenaExecutionTests.Execute(s, new(ArenaAction.MoveAndAttack, ActorId: A, TargetId: B, AttackId: "strahl"));
         s = Fire(s, 10);
         var shot = Assert.Single(Encounter(s).Events!, e => e.Kind == "attack");
-        Assert.Equal(14, shot.AttackTotal); Assert.False(shot.Hit); Assert.Equal(1000, Character(s, B).CurrentHp);
+        Assert.Equal(14, shot.AttackTotal); Assert.True(shot.Hit); Assert.Equal(200, Character(s, B).CurrentHp);
     }
 
     [Fact]

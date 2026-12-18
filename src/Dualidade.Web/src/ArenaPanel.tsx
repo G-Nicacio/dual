@@ -1,4 +1,4 @@
-import { CombatVitals } from './CombatVitals';
+import { CombatVitals, StrahlAmplification } from './CombatVitals';
 import { useRef, useState, type FormEvent, type PointerEvent } from 'react';
 import { api } from './api';
 import { Confirmation, Help } from './components';
@@ -16,6 +16,7 @@ export function ArenaPanel({ mesa, busy, command }: { mesa: Mesa; busy: boolean;
   const actor = arena?.profiles.find(p => p.characterId === selected) ?? arena?.profiles.find(p => p.characterId === encounter?.activeCharacterId) ?? arena?.profiles[0];
   const mode = actor?.modes.includes(requestedMode) ? requestedMode : actor?.modes[0] ?? 0;
   const token = arena?.tokens.find(t => t.characterId === actor?.characterId);
+  const [amplify, setAmplify] = useState(false);
   const [destination, setDestination] = useState<Point>({ x: 0, y: 0, z: 0 });
   const [reason, setReason] = useState(''); const [error, setError] = useState(''); const [loading, setLoading] = useState(false);
   const [region, setRegion] = useState<Point[]>([]); const [regionRevision, setRegionRevision] = useState(-1);
@@ -33,7 +34,9 @@ export function ArenaPanel({ mesa, busy, command }: { mesa: Mesa; busy: boolean;
   async function review(change: Record<string, unknown>) {
     setError(''); setLoading(true); focus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     try {
-      const input: Command = { action: 21, targetId: typeof change.actorId === 'string' ? change.actorId : undefined, arenaChange: { ...change, ...(mesa.isGameMaster ? { reason } : {}) } };
+      const chosen = encounter?.profiles.find(p => p.characterId === actor?.characterId)?.attacks.find(a => a.id === change.attackId);
+      const amplification = change.action === 7 ? arena?.trajectory?.strahlAmplified === true : chosen?.strahl != null && amplify && (chosen.strahlAmplificationUses ?? 0) > 0;
+      const input: Command = { action: 21, targetId: typeof change.actorId === 'string' ? change.actorId : undefined, arenaChange: { ...change, ...(amplification ? { strahlAmplified: true } : {}), ...(mesa.isGameMaster ? { reason } : {}) } };
       const preview = await api<ArenaPreview>(`/api/campaigns/${mesa.id}/arena-preview`, { ...input, commandId: crypto.randomUUID(), expectedRevision: revision });
       setPending({ input: { ...input, arenaChange: { ...input.arenaChange, ...(preview.plan ? { planFingerprint: preview.plan.fingerprint } : {}) } }, preview, revision });
     } catch (e) { setError(e instanceof Error ? e.message : 'Confira os campos.'); } finally { setLoading(false); }
@@ -83,7 +86,7 @@ export function ArenaPanel({ mesa, busy, command }: { mesa: Mesa; busy: boolean;
           {actor.teleportRange !== null && <button disabled={busy || loading} onClick={() => void review({ action: 9, actorId: actor.characterId, destination })}>Revisar teleporte aprovado</button>}
           {mesa.isGameMaster && <button disabled={busy || loading} onClick={() => void review({ action: 4, actorId: actor.characterId, destination })}>Revisar posicionamento do mestre</button>}</div>
         <form onSubmit={e => { const d = form(e); void review({ action: 6, actorId: actor.characterId, targetId: value(d, 'target'), attackId: value(d, 'attack'), mode, allowPartial: d.has('partial') }); }}>
-          <label>Ataque da arena<select name="attack" required>{encounter?.profiles.find(p => p.characterId === actor.characterId)?.attacks.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+          <StrahlAmplification remaining={encounter?.profiles.find(p => p.characterId === actor.characterId)?.attacks.find(a => a.strahl)?.strahlAmplificationUses} checked={amplify} onChange={setAmplify} disabled={arena.trajectory != null} /><label>Ataque da arena<select name="attack" required>{encounter?.profiles.find(p => p.characterId === actor.characterId)?.attacks.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
           <label>Alvo localizado<select name="target" required>{arena.tokens.filter(t => t.characterId !== actor.characterId).map(t => <option key={t.characterId} value={t.characterId}>{name(t.characterId)}</option>)}</select></label><label className="checkbox"><input type="checkbox" name="partial" />Se não alcançar, revisar somente aproximação parcial</label><button disabled={busy || loading}>Revisar movimento e ataque</button></form>
         {arena.trajectory?.actorId === actor.characterId && <div className="actions"><button disabled={busy || loading} onClick={() => void review({ action: 7, actorId: actor.characterId })}>Revisar continuação</button><button disabled={busy || loading} onClick={() => void review({ action: 8, actorId: actor.characterId })}>Revisar cancelamento do trajeto</button></div>}
       </fieldset>}

@@ -14,7 +14,12 @@ public sealed class StrahlCombatTransactionTests
     private sealed class Codec : IInviteCodec { public string Protect(string code) => code; public string Unprotect(string code) => code; }
 
     [PostgresFact]
-    public async Task RealCommandsPreviewAuthorizationReconnectRollbackAndConcurrentReplayAreAtomic()
+    public Task RealCommandsPreviewAuthorizationReconnectRollbackAndConcurrentReplayAreAtomic() => Run(false);
+
+    [PostgresFact]
+    public Task MasterAmplifiedReactionIsPrivateAtomicAndReplayedOnce() => Run(true);
+
+    private static async Task Run(bool specialization)
     {
         await using var db = NpgsqlDataSource.Create(Environment.GetEnvironmentVariable("DUALIDADE_TEST_DB")!);
         await new PostgresStore(db).Migrate();
@@ -47,6 +52,42 @@ public sealed class StrahlCombatTransactionTests
         var invite = await service.Execute(campaign, gm, new(Guid.NewGuid(), (await Read()).Revision, CampaignAction.CreateInvite, Email: player.Email)); Assert.True(invite.IsSuccess, invite.Error);
         Assert.True((await service.Execute(campaign, player, new(Guid.NewGuid(), 0, CampaignAction.AcceptInvite, InviteCode: invite.Value!.ProtectedInviteCode))).IsSuccess);
         await Execute(CampaignAction.AssignCharacter, a, user: player.Id);
+        if (specialization)
+        {
+            var imported = await service.Execute(campaign, gm, new(Guid.NewGuid(), (await Read()).Revision, CampaignAction.ImportTalents, TalentCatalog: StrahlSpecializationTests.Catalog, Reason: "Fixture")); Assert.True(imported.IsSuccess, imported.Error);
+            await Execute(CampaignAction.ChangeSheet, a, new(SheetAction.AcquireTalent, TalentId: StrahlSpecializationTests.Catalog[3].Id));
+            var masteries = await service.Execute(campaign, gm, new(Guid.NewGuid(), (await Read()).Revision, CampaignAction.ImportMasteries, MasteryCatalog: [new(StrahlCombatTests.MasteryId, "Fixture", false, Public: true)], Reason: "Fixture")); Assert.True(masteries.IsSuccess, masteries.Error);
+            await Execute(CampaignAction.ChangeSheet, a, new(SheetAction.GrantMastery, MasteryId: StrahlCombatTests.MasteryId, Rank: 5, Reason: "Fixture"));
+            await Execute(CampaignAction.Combat, combat: new(CombatAction.Create, Name: "Fixture", Reason: "Fixture", Profiles: [CombatEngineTests.Profile(a, StrahlCombatTests.Strahl), CombatEngineTests.Profile(b, x: 5)]));
+            await Execute(CampaignAction.Combat, combat: new(CombatAction.Start, Reason: "Fixture", PhysicalRolls: new[] { a, b }.Order().Select(id => new DiceRoll(20, id == b ? 20 : 1)).ToArray()));
+            async Task Arena(ArenaChange change) { var r = await service.Execute(campaign, gm, new(Guid.NewGuid(), (await Read()).Revision, CampaignAction.Arena, ArenaChange: change)); Assert.True(r.IsSuccess, r.Error); }
+            var map = new MapDefinition("c1-map", "test-1", "Fixture", "Fixture", new(new(-5, -5), new(20, 20, 8)), new(.5m), []);
+            await Arena(new(ArenaAction.SaveMap, Definition: map, Reason: "Fixture"));
+            await Arena(new(ArenaAction.OpenMap, MapId: map.Id, MapVersion: map.Version, EncounterId: (await Read()).Encounters!.Single().Id, Reason: "Fixture", Profiles: [new(a, SpatialTests.Body, [NavigationMode.Walk], "Fixture", PublicPosition: true), new(b, SpatialTests.Body, [NavigationMode.Walk], "Fixture", PublicPosition: true)]));
+            var movement = new CampaignCommand(Guid.NewGuid(), (await Read()).Revision, CampaignAction.Arena, ArenaChange: new(ArenaAction.Move, ActorId: b, Destination: new(2, 0), Reason: "Fixture"));
+            var route = await service.PreviewArena(campaign, gm, movement); Assert.True(route.IsSuccess, route.Error);
+            movement = movement with { ArenaChange = movement.ArenaChange! with { PlanFingerprint = route.Value!.Plan!.Fingerprint } };
+            Assert.True((await service.Execute(campaign, gm, movement)).IsSuccess);
+            var window = await Read(); var frozenWindow = JsonSerializer.Serialize(window);
+            service = new CampaignService(new CampaignStore(db), new Codec(), TimeProvider.System);
+            var response = new CampaignCommand(Guid.NewGuid(), CombatProjection.Revision(window, player.Id, null), CampaignAction.Combat, TargetId: a, CombatChange: new(CombatAction.React, ActorId: a, Defense: DefenseChoice.Opportunity, AttackId: "strahl", StrahlAmplified: true));
+            var cost = await service.PreviewCombat(campaign, player, response); Assert.True(cost.IsSuccess, cost.Error);
+            Assert.Equal(717, cost.Value!.VitalCost); Assert.Equal(LifeState.Dead, cost.Value.LifeAfter); Assert.Null(cost.Value.ActionCost); Assert.Equal(2, cost.Value.Strahl!.AmplificationRemaining);
+            Assert.Equal(frozenWindow, JsonSerializer.Serialize(await Read()));
+            await using (var reject = db.CreateCommand("ALTER TABLE campaign_outbox ADD CONSTRAINT fixture_c1_reject CHECK(false) NOT VALID")) await reject.ExecuteNonQueryAsync();
+            try { await Assert.ThrowsAsync<PostgresException>(() => service.Execute(campaign, player, response)); Assert.Equal(frozenWindow, JsonSerializer.Serialize(await Read())); }
+            finally { await using var remove = db.CreateCommand("ALTER TABLE campaign_outbox DROP CONSTRAINT fixture_c1_reject"); await remove.ExecuteNonQueryAsync(); }
+            var replays = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => service.Execute(campaign, player, response))); Assert.All(replays, r => Assert.True(r.IsSuccess, r.Error));
+            var resolved = await Read(); var encounter = resolved.Encounters!.Single(); var paidSheet = resolved.Characters.Single(c => c.Id == a).Sheet!;
+            Assert.Equal(1, paidSheet.Talents.Single().RemainingUses); Assert.Equal(0, paidSheet.CurrentEnergy); Assert.Equal(LifeState.Dead, paidSheet.Resources!.Health!.Life);
+            Assert.True(encounter.Turn!.MainAvailable); Assert.Null(encounter.Pending);
+            if (encounter.Events!.Single(evt => evt.Kind == "opportunity_attack").Hit) Assert.Null(resolved.Arena!.Instance!.Trajectory);
+            else Assert.True(resolved.Arena!.Instance!.Trajectory!.NeedsConfirmation);
+            Assert.Equal(window.Encounters!.Single().RandomCursor + 1, encounter.RandomCursor);
+            Assert.Equal(new[] { "strahl_energy_committed", "opportunity_attack", "strahl_vital_settled" }, encounter.Events!.Where(evt => evt.Kind.StartsWith("strahl_") || evt.Kind == "opportunity_attack").Select(evt => evt.Kind));
+            Assert.DoesNotContain("EnergyStock", JsonSerializer.Serialize(CombatProjection.Project(resolved, player.Id)));
+            return;
+        }
         await Execute(CampaignAction.Combat, combat: new(CombatAction.Create, Name: "Fixture", Reason: "Fixture",
             Profiles: [CombatEngineTests.Profile(a, StrahlCombatTests.Strahl), CombatEngineTests.Profile(b, x: 60)]));
         await Execute(CampaignAction.Combat, combat: new(CombatAction.Start, Reason: "Fixture", PhysicalRolls: new[] { a, b }.Order().Select(id => new DiceRoll(20, id == a ? 20 : 1)).ToArray()));

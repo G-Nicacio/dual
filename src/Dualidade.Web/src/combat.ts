@@ -1,4 +1,4 @@
-export type CombatAttack = { id: string; name: string; cost: number; reachMetres?: number; energyPolicyIds?: string[]; knownToController: boolean; version?: string };
+export type CombatAttack = { id: string; name: string; cost: number; reachMetres?: number; energyPolicyIds?: string[]; knownToController: boolean; version?: string; strahl?: { id: string; version: string } | null; strahlAmplificationUses?: number | null; masteryRank?: number };
 export type CombatProfile = { characterId: string; attacks: CombatAttack[]; heals?: { id: string; name: string }[]; team?: string | null };
 export type CombatView = { id: string; name: string; round: number; started: boolean; ended: boolean; activeCharacterId: string | null; revision: number;
   participants: { characterId: string; position: { x: number; y: number; z: number }; initiative: number | null; reactionsRemaining: number | null;

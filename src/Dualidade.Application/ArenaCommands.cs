@@ -45,7 +45,7 @@ public sealed partial class CampaignService
         var scene = ArenaProjection.Scene(s, actor.Id); var planned = ArenaRules.Plan(s, c, scene, ArenaProjection.NavigationKnowledge(s, actor.Id));
         if (!planned.IsSuccess) return Result<ArenaPreview>.Fail(planned.Error!);
         var participant = CombatValidation.Participant(CombatEngine.Find(s, s.Arena.Instance.EncounterId)!, planned.Value!.ActorId);
-        var sheet = CombatValidation.Sheet(s, planned.Value.ActorId); CombatCost? actionCost = null; decimal energy = 0, vital = 0; LifeState? life = null;
+        var sheet = CombatValidation.Sheet(s, planned.Value.ActorId); CombatCost? actionCost = null; decimal energy = 0, vital = 0; LifeState? life = null; StrahlBenefits? benefits = null;
         if (c.Action == ArenaAction.Teleport)
         {
             var profile = s.Arena.Instance.Profiles.Single(p => p.CharacterId == c.ActorId); actionCost = profile.TeleportActionCost;
@@ -56,12 +56,14 @@ public sealed partial class CampaignService
             var attack = participant.Profile.Attacks.Single(a => a.Id == attackId); actionCost = attack.Cost;
             if (attack.Strahl is not null)
             {
-                var paid = StrahlRules.Prepare(sheet, attack, participant.CrimsonRounds > 0, s.Timeline?.Seconds ?? 0).Value!;
+                var paid = StrahlRules.Prepare(sheet, attack, participant.CrimsonRounds > 0, s.Timeline?.Seconds ?? 0, s.TalentCatalog, c.StrahlAmplified).Value!;
                 energy = paid.OwnCost; vital = paid.VitalCost; life = StrahlRules.LifeAfter(sheet, vital);
+                benefits = StrahlTalentRules.Benefits(s, CombatEngine.Find(s, s.Arena.Instance.EncounterId)!,
+                    new("preview", participant.Profile.CharacterId, planned.Value.TargetId, attackId, StrahlAmplified: c.StrahlAmplified), actorPosition: planned.Value.Path[^1]);
             }
             else energy = sheet.CurrentEnergy!.Value - CombatValidation.Payment(sheet, attack.EnergyPolicyIds, participant.CrimsonRounds > 0).Value!.CurrentEnergy!.Value;
         }
-        return Result<ArenaPreview>.Success(new(ArenaProjection.Project(s, actor.Id), planned.Value, [], "Prévia do mapa percebido. Confirme o trajeto, custo e riscos conhecidos. A execução pode interromper; nenhuma rota diferente será tomada sem nova confirmação.", energy, actionCost, vital, life));
+        return Result<ArenaPreview>.Success(new(ArenaProjection.Project(s, actor.Id), planned.Value, [], "Prévia do mapa percebido. Confirme o trajeto, custo e riscos conhecidos. A execução pode interromper; nenhuma rota diferente será tomada sem nova confirmação.", energy, actionCost, vital, life, benefits));
     }
     public async Task<Result<Position3[]>> ReachableArena(Guid campaign, UserIdentity actor, Guid character, NavigationMode mode, CancellationToken ct = default)
     {

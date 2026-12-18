@@ -24,6 +24,7 @@ public static class ArenaRules
         try
         {
             if (!Enum.IsDefined(c.Action) || !AssetCatalogRules.Text(c.Reason)) return Result<CampaignState>.Fail("invalid_arena_command");
+            if (c.StrahlAmplified) return Result<CampaignState>.Fail("invalid_strahl_choice");
             var arena = original.Arena ?? new([]);
             if (c.Action == ArenaAction.SaveMap)
             {
@@ -80,6 +81,7 @@ public static class ArenaRules
     {
         try
         {
+            if (c.StrahlAmplified && c.Action is not (ArenaAction.MoveAndAttack or ArenaAction.Continue)) return Result<SpatialPlan>.Fail("invalid_strahl_choice");
             if (state.Table?.Paused == true) return Result<SpatialPlan>.Fail("session_paused");
             var map = state.Arena?.Instance; var e = CombatEngine.Find(state, map?.EncounterId);
             if (map is null || e is null || !e.Started || e.Ended) return Result<SpatialPlan>.Fail("spatial_map_unavailable");
@@ -96,7 +98,8 @@ public static class ArenaRules
             if (targetId is { } id)
             {
                 target = perceived.Tokens.FirstOrDefault(t => t.CharacterId == id); if (target is null) return Result<SpatialPlan>.Fail("not_found");
-                var requirements = CombatValidation.Attack(state, e, new("preview", actor, id, attackId), ignoreRange: true);
+                if (c.Action == ArenaAction.Continue && c.StrahlAmplified != map.Trajectory!.StrahlAmplified) return Result<SpatialPlan>.Fail("invalid_strahl_choice");
+                var requirements = CombatValidation.Attack(state, e, new("preview", actor, id, attackId, StrahlAmplified: c.StrahlAmplified), ignoreRange: true);
                 if (!requirements.IsSuccess) return Result<SpatialPlan>.Fail(requirements.Error!); attack = participant.Profile.Attacks.Single(a => a.Id == attackId);
             }
             var destination = c.Action == ArenaAction.Continue ? map.Trajectory!.Path[^1] : c.Destination;
@@ -114,6 +117,16 @@ public static class ArenaRules
             }
             var result = NavigationService.Plan(perceived, profile, mode, destination, CombatMovement.Remaining(state, e), NavigationService.ActorFactor(e, actor), target, attack, c.AllowPartial,
                 SpatialMovement.Dragged(state, e, actor, perceived, knownProfiles));
+            if (result.IsSuccess && attack?.Strahl is not null)
+                result = Result<SpatialPlan>.Success(result.Value! with
+                {
+                    Fingerprint = NavigationService.Fingerprint(new
+                    {
+                        result.Value.Fingerprint,
+                        c.StrahlAmplified,
+                        Payment = CombatValidation.PaymentFingerprint(sheet, attack, participant.CrimsonRounds > 0, state, c.StrahlAmplified)
+                    })
+                });
             if (result.IsSuccess && (result.Value!.Cost > 0 || target is null) && (CombatValidation.Restricted(participant, ActionRestriction.Body | ActionRestriction.Movement) || CombatMovement.Maximum(state, e, actor) <= 0)) return Result<SpatialPlan>.Fail("combat_action_impossible");
             return result;
         }

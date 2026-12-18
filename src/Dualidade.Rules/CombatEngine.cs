@@ -14,6 +14,7 @@ public static class CombatEngine
     }
     private static Result<bool> ValidateCore(CampaignState state, CombatChange change)
     {
+        if (change.StrahlAmplified && change.Action != CombatAction.Attack && !(change.Action == CombatAction.React && change.Defense == DefenseChoice.Opportunity)) return Result<bool>.Fail("invalid_strahl_choice");
         if (!Enum.IsDefined(change.Action) || change.Reason?.Length > 1000 || !Enum.IsDefined(change.Defense)) return Result<bool>.Fail("invalid_combat_command");
         if (change.Action is not (CombatAction.GrantResurgence or CombatAction.DamageResurgenceIntegrity)
             && (change.ResurgenceHistoryConfirmed is not null || change.ResurgenceIntegrity is not null)) return Result<bool>.Fail("invalid_combat_command");
@@ -89,7 +90,7 @@ public static class CombatEngine
             }
             if (pending.Kind == "maneuver") return CombatManeuvers.ValidateDefense(state, e, pending.Plan, change.Defense);
             if (pending.Kind == "arena-movement") return SpatialExecution.ValidateResponse(state, e, pending, change);
-            if (pending.Kind == "movement") return change.Defense is DefenseChoice.None or DefenseChoice.Opportunity ? Result<bool>.Success(true) : Result<bool>.Fail("invalid_combat_defense");
+            if (pending.Kind == "movement") return CombatMovement.ValidateResponse(state, e, pending, change);
             return Result<bool>.Fail("invalid_combat_command");
         }
         if (e.Pending is not null) return Result<bool>.Fail("combat_resolution_pending");
@@ -103,7 +104,7 @@ public static class CombatEngine
             var passive = ResourceEngine.Apply(state, Guid.Empty, change.ActorId, new(ResourceAction.AllocatePassive, Passive: change.Passive));
             return passive.IsSuccess ? Result<bool>.Success(true) : Result<bool>.Fail(passive.Error!);
         }
-        if (change.Action == CombatAction.Attack) return CombatValidation.Attack(state, e, new("preview", change.ActorId.Value, change.TargetId, change.AttackId, RegionId: change.RegionId));
+        if (change.Action == CombatAction.Attack) return CombatValidation.Attack(state, e, new("preview", change.ActorId.Value, change.TargetId, change.AttackId, RegionId: change.RegionId, StrahlAmplified: change.StrahlAmplified));
         if (change.Action == CombatAction.Heal) return CombatTurns.ValidateHeal(state, e, change);
         if (CombatValidation.Restricted(participant, ActionRestriction.Body)) return Result<bool>.Fail("combat_action_impossible");
         if (change.Action == CombatAction.AssistAwakening) return CombatAwakeningRules.ValidateAssist(state, e, change);
@@ -224,7 +225,7 @@ public sealed class CombatSession
             case CombatAction.Attack:
                 var declared = Participant(actor).Profile.Attacks.Single(a => a.Id == c.AttackId);
                 var plan = new ActionPlan(CommandId.ToString("N"), actor, c.TargetId, c.AttackId, RegionId: c.RegionId,
-                    PaymentApproval: CombatValidation.PaymentFingerprint(Sheet(actor), declared, Participant(actor).CrimsonRounds > 0));
+                    PaymentApproval: CombatValidation.PaymentFingerprint(Sheet(actor), declared, Participant(actor).CrimsonRounds > 0, State, c.StrahlAmplified), StrahlAmplified: c.StrahlAmplified);
                 var target = Participant(c.TargetId!.Value);
                 if (CombatAttackResolution.CanReact(this, target)) Encounter = Encounter with { Pending = new(plan, c.TargetId.Value, "attack") };
                 else CombatAttackResolution.Resolve(this, plan, DefenseChoice.None, c.AuthorizeFirstEcho);

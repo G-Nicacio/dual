@@ -18,7 +18,7 @@ public sealed record AttributeDerived(AttributeKind Kind, decimal Base, decimal 
 public sealed record SkillAllocation(string Id, int Points, int ExternalBonus = 0);
 public sealed record MasteryProgress(string GroupId, int Rank, long Experience, int PurchasedPoints = 0);
 public sealed record MasteryDefinition(string Id, string Name, bool Conventional, bool Shared = true, string Source = "01_REGRAS_NORMATIVAS + 04_CATALOGO_E_IMPORTACAO", bool Public = false);
-public enum TalentEffectKind { Manual, AttributeBudgetPotential }
+public enum TalentEffectKind { Manual, AttributeBudgetPotential, StrahlProjection, StrahlConcentratedDamage, StrahlProximity, StrahlDevastation }
 public sealed record TalentEffect(TalentEffectKind Kind, string Description, decimal? Value = null);
 public enum TalentRequirementKind { CharacterClass, LearnedCapability, UnspecifiedCapability }
 public sealed record TalentRequirement(TalentRequirementKind Kind, string SourceText, string Source,

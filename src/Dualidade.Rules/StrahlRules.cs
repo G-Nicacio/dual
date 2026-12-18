@@ -60,16 +60,25 @@ public static class StrahlRules
         return Result<CombatAttack>.Success(new(attack.Id, definition.Name, definition.Source, definition.Version, AttributeKind.Will, [],
             [new(DamageType.Cursed, Damage)], MasteryId: definition.Access.MasteryId, ReachMetres: RangeMetres,
             Melee: false, ParryCompatible: false, EnergyPolicyIds: [policy.Id], KnownToController: attack.KnownToController,
-            Type: DamageType.Cursed, MasteryRank: CombatMath.Mastery(sheet, definition.Access.MasteryId), Strahl: pin));
+            Type: DamageType.Cursed, MasteryRank: CombatMath.Mastery(sheet, definition.Access.MasteryId), Strahl: pin,
+            StrahlAmplificationUses: StrahlTalentRules.Acquisition(sheet, state.TalentCatalog, TalentEffectKind.StrahlDevastation)?.RemainingUses));
     }
 
-    public static Result<EnergyUseOutcome> Prepare(SheetState sheet, CombatAttack attack, bool crimson, decimal time)
+    public static Result<EnergyUseOutcome> Prepare(SheetState sheet, CombatAttack attack, bool crimson, decimal time,
+        TalentDefinition[]? catalog = null, bool amplified = false)
     {
         var access = RacialAccessRules.Inspect(sheet);
         if (attack.Strahl is null || access.DemonicEnergy != RacialEligibility.Eligible || access.Form == RacialForm.ResurgenceDemonic)
             return Result<EnergyUseOutcome>.Fail("strahl_racial_access_required");
         var policy = (sheet.Resources?.Policies ?? []).SingleOrDefault(p => p.Id == attack.EnergyPolicyIds?.SingleOrDefault());
         if (policy is null) return Result<EnergyUseOutcome>.Fail("strahl_policy_unavailable");
+        TalentAcquisition? use = null;
+        if (amplified)
+        {
+            use = StrahlTalentRules.Acquisition(sheet, catalog, TalentEffectKind.StrahlDevastation);
+            if (use?.RemainingUses is not > 0) return Result<EnergyUseOutcome>.Fail("strahl_amplification_unavailable");
+            policy = policy with { ReferenceCost = ReferenceCost * 1.5m };
+        }
         if (policy.ControlOverride is { } legacy ? EnergyRules.LegacyControl(legacy) is null or 0 : EnergyRules.ControlLevel(sheet) is null or 0)
             return Result<EnergyUseOutcome>.Fail("control_resolution_required");
         if (crimson) policy = policy with { ControlOverride = Math.Max(policy.ControlOverride ?? EnergyRules.Derive(sheet).Value!.Control, .95m) };
@@ -83,6 +92,7 @@ public static class StrahlRules
         {
             Sheet = paid.Sheet with
             {
+                Talents = use is null ? paid.Sheet.Talents : paid.Sheet.Talents.Select(t => t == use ? t with { RemainingUses = t.RemainingUses - 1 } : t).ToArray(),
                 Resources = paid.Sheet.Resources! with { VitalPaymentEligible = sheet.Resources!.VitalPaymentEligible }
             }
         });

@@ -1,5 +1,15 @@
 # Progresso
 
+## L04-C1 — candidato para QA, sem commit
+
+L04-B aprovado após revisão localizada:23 arquivos recebidos confirmados; bloqueado desvio de política Strahl na ativação manual genérica.60 regressões afetadas passaram, sem repetir formalmente as evidências aceitas350.NET/10Node/3Chromium. B final24 arquivos no commit **af898f2**, branch **codex/l04-b** preservada; ZIP `C:\Users\Gustavo\Downloads\Dualidade\Checkpoints\Dualidade-af898f2.zip`, SHA2567EAB55AF03A940935D7A06C25017B2ACECDC4BEADF6057B77F8B55BD5EA9BB53.
+
+C1 implementa Expert(cobertura parcial/elevada), Mestre(oportunidade convencional) e DM01–DM04 tipados/adquiridos. Diretor confirmou **2m fixos e nenhuma nova defesa ativa**; prompt aprovou composição multiplicativa antes de crítico/mitigação. [ADR0017](decisions/0017-l04-c1-especializacoes.md) registra as decisões. Mantidos acesso racial, privacidade/percepção, Energy/protegida/sobrecarga/sem Eco, ordem disparo→vital e descanso existente. DM04 exige opção confirmada e usa contador do talento; fingerprint conserva escolha/custo, inclusive na trajetória. Sem importação autoral ou regra de aquisição inventada.
+
+Validação real C1: **395.NET/PostgreSQL +10 Node +4 Chromium**,0 falhas/pulos; formatação/verify/build/lint/TypeScript aprovados, maior chunk302.986bytes. Bancos descartáveis próprios em127.0.0.1:54339. Recorte proporcional, não suíte completa.32 arquivos(27 edições/5 novos),13 métodos.NET/33 casos e2 Chromium novos; um teste Expert anterior atualizado. [Relatório C1](l04-c1-relatorio.md) detalha arquitetura, arquivos, comandos, evidências e limites; [handoff](handoff.md) traz estado atual.
+
+**Parada para QA**: C1 sem stage/commit, HEADaf898f2 e branch original; sem C2/variantes/outros lotes, push ou deploy. Registros abaixo são históricos, lidos à luz deste estado.
+
 ## L04-B aprovado após revisão localizada; L04-C1 autorizado
 
 Prompt do diretor aceitou as evidências anteriores350.NET/10Node/3Chromium e autorizou revisão final, commit/ZIP de B e implementação exclusiva de C1 na branch existente. Diff recebido:23 arquivos, conforme relatório. Corrigida ativação manual genérica que permitia políticas Strahl fora dos gates de combate; agora exige executor conjunto. Nova regressão e composições afetadas: **60 testes focados passaram, zero falhas/pulos**, sem repetir os363 anteriores. Pacote B final:24 arquivos. Revisão transacional/permissões/projeções e diff-check concluídos; checkpoint autorizado. C1 seguirá sem commit até novo aceite; não iniciar C2, variantes ou outros lotes.

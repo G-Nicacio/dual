@@ -35,25 +35,32 @@ public static class CombatProjection
             bool Visible(Guid id) => state.Characters.Any(c => c.Id == id && AccessPolicy.CanView(state, actor, c)) && (state.Arena?.Instance?.EncounterId != e.Id || ArenaProjection.CanLocate(state, actor, id));
             var participants = e.Participants.Where(p => gm || Visible(p.Profile.CharacterId)).ToArray();
             if (participants.Length == 0) continue;
-            var profiles = e.Participants.Where(p => gm || Control(p.Profile.CharacterId)).Select(p => gm ? p.Profile : p.Profile with
+            var profiles = e.Participants.Where(p => gm || Control(p.Profile.CharacterId)).Select(p =>
             {
-                Source = "",
-                Traits = [],
-                Mitigations = [],
-                Team = null,
-                ManeuverApprovals = (p.Profile.ManeuverApprovals ?? []).Where(a => Visible(a.TargetId)).Select(a => a with { Source = "" }).ToArray(),
-                PendingAllocationApproval = null,
-                CriticalExtraResistance = 0,
-                CounterAttackId = p.Profile.Attacks.Any(a => a.Id == p.Profile.CounterAttackId && a.KnownToController && KnownPolicies(p.Profile.CharacterId, a.EnergyPolicyIds)) ? p.Profile.CounterAttackId : null,
-                Attacks = p.Profile.Attacks.Where(a => a.KnownToController && KnownPolicies(p.Profile.CharacterId, a.EnergyPolicyIds)).Select(a => a with { Source = "", OnHitConditions = (a.OnHitConditions ?? []).Where(c => c.KnownToController).Select(c => c with { Source = "", SourceCharacter = c.SourceCharacter is { } id && Visible(id) ? id : null }).ToArray() }).ToArray(),
-                Heals = (p.Profile.Heals ?? []).Where(h => h.KnownToController && KnownPolicies(p.Profile.CharacterId, h.EnergyPolicyIds)).Select(h => h with { Source = "" }).ToArray()
+                var sheet = CombatValidation.Sheet(state, p.Profile.CharacterId);
+                var current = p.Profile with { Attacks = p.Profile.Attacks.Select(a => a.Strahl is null ? a : a with { MasteryRank = CombatMath.Mastery(sheet, a.MasteryId), StrahlAmplificationUses = StrahlTalentRules.Acquisition(sheet, state.TalentCatalog, TalentEffectKind.StrahlDevastation)?.RemainingUses }).ToArray() };
+                return gm ? current : current with
+                {
+                    Source = "",
+                    Traits = [],
+                    Mitigations = [],
+                    Team = null,
+                    ManeuverApprovals = (p.Profile.ManeuverApprovals ?? []).Where(a => Visible(a.TargetId)).Select(a => a with { Source = "" }).ToArray(),
+                    PendingAllocationApproval = null,
+                    CriticalExtraResistance = 0,
+                    CounterAttackId = p.Profile.Attacks.Any(a => a.Id == p.Profile.CounterAttackId && a.KnownToController && KnownPolicies(p.Profile.CharacterId, a.EnergyPolicyIds)) ? p.Profile.CounterAttackId : null,
+                    Attacks = current.Attacks.Where(a => a.KnownToController && KnownPolicies(p.Profile.CharacterId, a.EnergyPolicyIds)).Select(a => a with { Source = "", OnHitConditions = (a.OnHitConditions ?? []).Where(c => c.KnownToController).Select(c => c with { Source = "", SourceCharacter = c.SourceCharacter is { } id && Visible(id) ? id : null }).ToArray() }).ToArray(),
+                    Heals = (p.Profile.Heals ?? []).Where(h => h.KnownToController && KnownPolicies(p.Profile.CharacterId, h.EnergyPolicyIds)).Select(h => h with { Source = "" }).ToArray()
+                };
             }).ToArray();
             ReactionWindow? window = null;
-            if (e.Pending is { } pending && (gm || Control(pending.ReactorId)))
+            if (e.Pending is { } pending && (gm || Control(pending.ReactorId))
+                && (gm || Visible(pending.Plan.ActorId) || !(pending.EligibleAttackIds ?? []).Any(id =>
+                    e.Participants.Single(p => p.Profile.CharacterId == pending.ReactorId).Profile.Attacks.Any(a => a.Id == id && a.Strahl is not null))))
             {
-                var eligible = pending.Kind == "arena-movement" ? (pending.EligibleAttackIds ?? []).Where(id =>
+                var eligible = pending.Kind is "arena-movement" or "movement" ? (pending.EligibleAttackIds ?? (pending.Kind == "movement" ? profiles.FirstOrDefault(p => p.CharacterId == pending.ReactorId)?.Attacks.Where(a => a.Strahl is null).Select(a => a.Id).ToArray() ?? [] : [])).Where(id =>
                     profiles.Any(p => p.CharacterId == pending.ReactorId && p.Attacks.Any(a => a.Id == id))
-                    && SpatialExecution.ValidateResponse(state, e, pending, new(CombatAction.React, ActorId: pending.ReactorId, Defense: DefenseChoice.Opportunity, AttackId: id)).IsSuccess).ToArray() : null;
+                    && (pending.Kind == "arena-movement" ? SpatialExecution.ValidateResponse(state, e, pending, new(CombatAction.React, ActorId: pending.ReactorId, Defense: DefenseChoice.Opportunity, AttackId: id)) : CombatMovement.ValidateResponse(state, e, pending, new(CombatAction.React, ActorId: pending.ReactorId, Defense: DefenseChoice.Opportunity, AttackId: id))).IsSuccess).ToArray() : null;
                 var choices = pending.Kind == "attack" ? new[] { DefenseChoice.None, DefenseChoice.Dodge, DefenseChoice.Block, DefenseChoice.Parry, DefenseChoice.HalfBlock }
                     .Where(choice => CombatAttackResolution.ValidateDefense(state, e, pending, choice).IsSuccess).ToArray()
                     : pending.Kind == "maneuver" ? new[] { DefenseChoice.None, DefenseChoice.Strength, DefenseChoice.Speed, DefenseChoice.Precision }.Where(choice => CombatManeuvers.ValidateDefense(state, e, pending.Plan, choice).IsSuccess).ToArray()

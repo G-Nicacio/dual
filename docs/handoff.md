@@ -1,39 +1,43 @@
 # Handoff — Dualidade
 
-L04-B aprovado pelo prompt de C1, após revisão localizada e correção do caminho manual genérico que aceitava política Strahl fora do executor conjunto. Nova regressão/composições:60 testes focados passaram,0 falhas/pulos. Diff recebido23 arquivos; B final24. Evidências anteriores350.NET/10Node/3Chromium aceitas, sem repetição formal. Autorizado commit/ZIP de B e implementação exclusiva de C1 nesta mesma branch; C1 deve aguardar novo aceite antes de commit. Sem C2, merge, mudança de branch, push/deploy.
+**L04-C1 concluído como candidato para QA local, sem stage/commit.** Próxima ação: revisão e aprovação explícita. Não iniciar C2 nem encerrar L04. Sem push/deploy, merge ou mudança de branch.
 
-## Estado e autorização
+## Git e checkpoint
 
-- Branch `codex/l04-b`, HEAD `3b691b8f0e81084af4b4df310112ab26ca0c3c3463902921f7cbfb4275a33da0`.
-- Aprovados antes deste candidato: L00, L01 genérico, L02, infraestrutura L03, WEB-PERF-01, L04-A/A.1, L03-HF e ADR0016/alinhamento. Consolidado apenas esse checkpoint em commit “Consolida checkpoint aprovado L03-HF e L04-A.1 e autoriza L04-B” (20 arquivos).
-- ZIP aprovado: `C:\Users\Gustavo\Downloads\Dualidade\Checkpoints\Dualidade-3b691b8.zip`, via git archive; SHA256 `69D97E0E38CEA471422190D3257ACE05A27483CA8921B50C2CC40BC8C4291AEB`,340 entradas. Auditoria de caminhos/assinaturas versionadas identificou somente credenciais de fixtures documentadas; sem dependências/.tools/dumps no ZIP.
-- Diff L04-B:23 arquivos,18 edições e5 novos, sem stage/commit. Não incluir automaticamente material reservado ignorado. AGENTS interno continua local/ignorado; instruções operacionais estão neste handoff e no AGENTS raiz.
+- Branch real: `codex/l04-b`; HEAD `af898f2c1655c77174972846709d38b45c9429046b4d779792aa3618f8e42eea`.
+- Esse commit consolida somente L04-B aprovado, mensagem “Integra Strahl convencional ao combate e fecha desvio da ativação genérica”. Diff recebido23 arquivos confirmado; revisão localizada corrigiu política Strahl na ativação manual genérica, que podia aplicar efeito sem os gates de combate. B final24 arquivos;60 regressões afetadas passaram. Não repetidos os363 testes anteriores por formalidade do aceite.
+- ZIP aprovado via git archive: `C:\Users\Gustavo\Downloads\Dualidade\Checkpoints\Dualidade-af898f2.zip`; SHA256 `7EAB55AF03A940935D7A06C25017B2ACECDC4BEADF6057B77F8B55BD5EA9BB53`,345 entradas.326 caminhos versionados/candidatos e assinaturas sensíveis revisados; sem padrões privados identificados, dependências/.tools/dumps excluídos. Metadados em `.tools/l04-b-approved-checkpoint-final.json`.
+- Diff C1:32 arquivos,27 edições/5 novos;13 métodos.NET/33 casos novos e2 cenários Chromium. Nenhuma migração SQL/dependência/importação autoral. Não misturar arquivos reservados ignorados. AGENTS interno segue local/ignorado; AGENTS raiz atualizado ao escopo atual.
 
-## Resultado e arquitetura
+## Fontes e decisões atuais
 
-[Relatório detalhado](l04-b-relatorio.md) e [progresso](progress.md) trazem arquivos, comandos e evidências. Ler ADR0016, normas D04/§11 e plano L04/R001–R003 somente nas seções necessárias.
+Ler AGENTS aplicáveis, [relatório C1](l04-c1-relatorio.md), [progresso](progress.md), ADR0016 e [ADR0017](decisions/0017-l04-c1-especializacoes.md). Consultar normas/catálogo apenas nas seções pertinentes. As propostas antigas de DM03/desconto vital e composição pendente não substituem as decisões recentes.
 
-Strahl convencional usa CombatAction.Attack e reação defensiva existentes, também ArenaAction.MoveAndAttack. Não há segundo motor, dependência ou migração SQL. `CombatAttack.Strahl` é DefinitionPin explícita selecionada pelo mestre no perfil; definição verificada/racial/Eligible/Known e política individual vinculada à mesma identidade são obrigatórias, além da forma/natureza racial atuais. Sem ID canônico, importação ou aprendizagem automática. Backend reconstrói principal/60m/ref5.000/800 maldito/VON no acerto, maestria atual, sem escala de dano por VON/Eco/investimento/especialização. Selo e Trwanie revalidados.
+O prompt atual aprovou composição multiplicativa DM02×DM03×DM04 antes de crítico/mitigação, precisão intermediária, floor final de dano e ceil final de Energy. Diretor confirmou no chat: Mestre dispara convencional ao entrar em **2m fixos**, **sem nova defesa ativa**, seguindo oportunidade existente. Movimento forçado, teleporte e Desengajar conservam exclusões do motor anterior. Não restou decisão autoral bloqueante de C1; pendências de outros lotes permanecem abertas.
 
-`StrahlRules` compartilha constantes e liquidação com StrahlFixtureRules. EnergyRules mantém candidato de débito diferido **interno**, somente para executores conjuntos; ResourceEngine continua recusando pagamento avulso que zera HP. Acesso racial convencional efetivo prova aptidão vital sem conceder o flag legado VitalPaymentEligible. Nada habilita Ressurgimento automaticamente.
+## Implementação
 
-Prévia/declaração não cobram nem rolam. Reação persistida ocorre antes do compromisso. Resposta revalida tudo e impressão vital aprovada; em uma transação: **Energy/sobrecarga/principal/reação → disparo e evento attack, mesmo se errar → VitalCost e estado Alive/Dying/Dead**. Menor/igual/maior HP têm resultados distintos. Recibos/outbox/snapshot atômicos; não há janela persistida pós-compromisso abandonável. Perigo na aproximação não autoriza silenciosamente novo custo letal; confirmação vital fica fixada na trajetória. Movimento/perigos já executados conservam a regra prévia da arena.
+- StrahlRules continua sendo a ligação entre DefinitionPin verificada/racial/Eligible/Known, perfil aprovado, política individual e acesso racial atual. Não inventa IDs canônicos ou aquisição. Generic Combat/Manifestation/Resource mantêm seus guards; avulso que zera HP continua bloqueado. Fixture compartilha constantes/liquidação com executor real.
+- StrahlTalentRules identifica efeitos tipados somente em revisões publicadas/verificadas realmente adquiridas, com versão/custo/requisitos/limites compatíveis. DM01 +2 acerto; DM02 ×1,15 dano convencional; DM03 por distância atual(≤1,5m×1,50;≤3m×1,25;≤6m×1,10;demais×1), nunca desconto vital. Arena usa volumes; fora, coordenadas aprovadas manualmente.
+- DM04 é escolha explícita: ×1,50 dano/ref, ref7.500 e denominador vital7.500.2 usos/curto, restaurados também por longo via contador/descanso de talento existente. Só o candidato comprometido consome uso, inclusive erro. Sem cooldown paralelo. Composição:800/920/1.200/1.380/2.070, crítico3.105. Controle80%/saldo4.000:demanda9.375, déficit5.375, HPmax1.000→717HP.
+- Expert4+ ignora só cobertura2/5; preserva paredes/linha de efeito/total/percepção/defesas. Mestre5 reutiliza crossing/janelas/IDs elegíveis de oportunidade na arena e geometria manual. Revalida acesso, reação, vida/condições, controle/pagamento e percepção/visibilidade antes de oferecer; não revela mover oculto.
+- Reação Mestre sem principal/defesa extra/cadeias. Compromisso Energy/sobrecarga/reação → disparo → liquidação vital Alive/Dying/Dead em uma transação. Fronteiras e comandos persistidos impedem repetir oportunidade. Se mover cair, interrompe; caso contrário, arena pede revisão de continuação. Mesmo que quem reage morra, a cobrança e o disparo ficam registrados juntos.
+- Consentimento de DM04/custo/usos/HP fixado na declaração e trajetória; fingerprint de plano distingue normal/amplificado. Prévia não altera estado. Alteração de custo vital exige novo consentimento; nenhuma janela pós-compromisso pode ser abandonada para escapar do custo.
+- Controle compartilhado não transfere conhecimento: janela Mestre e permissão de resposta verificam o alvo por espectador. Um controlador que não o vê/localiza não recebe janela nem consegue disparar por conhecer seu ID.
+- UI existente mostra benefícios, proximidade/dano, opção DM04/usos, Energy/vital/aviso de queda ou morte e Strahl entre respostas elegíveis. Metadados só ao controlador/mestre; exportação/hub/projeções preservados. Uso esgotado desmarca visualmente a opção e permite disparo normal.
 
-UI existente de combate e arena apresenta custo/aviso de sobrevivência ou morte; histórico vital privado só ao pagador/mestre. Projeções, exportação e hub filtrados. Fora da arena geometria segue aprovação manual anterior; dentro usa volumes/linha de efeito/cobertura. Aparo segue restrição antiga a corpo a corpo compatível/Postura. Expert/Mestre, variantes, DM01–DM04, aprendizagem, importação autoral em massa, Hartowanie, novo Trwanie, Corrosão/regeneração e exceções narrativas permanecem fora deste pacote.
+## Verificação real desta sessão
 
-## Verificação desta sessão
+- SDK10.0.405/Node24.21.0/npm11.19.0 e dependências já presentes. Sem reinstalação ou suíte integrada completa.
+- Reutilizado cluster descartável `.tools/pg-l04b-disposable-20261218`,127.0.0.1:54339, somente dualidade_l04b_test/e2e. Porta livre antes de iniciar e host/porta conferidos no log do servidor; sem conexão de campanha real.
+- Format/verify-format/build:exit0; build0 warnings/erros. **395.NET/PostgreSQL +10 Node +4 Chromium**,0 falhas/pulos. Lint/TypeScript/build:exit0; maior chunk **302.986bytes**(<500.000).
+- Novos testes cobrem composição/limites, aquisição/versão, distância após movimento,0/1/2 usos/descanso/erro/rejeição/cancelamento, Expert0/2/5/total, Mestre indisponível/entrada/percepção/três fronteiras vitais/retomada/interrupção, snapshot/reconexão/replay concorrente e rollback ao falhar outbox. Chromium inclui DM04/Mestre reconectado/avisos/replay/sigilo e2 regressões B sem talentos.
+- Os3 casos de retomada foram reforçados com uma segunda reação disponível e passaram novamente; não reabrem a mesma fronteira. Não somar aos395. Cluster/helper próprios encerrados depois da validação; dados preservados. Reexecução local requer iniciar `.tools/run-pg-l04b.mjs` e fornecer as mesmas conexões descartáveis, sem usar banco real.
+- Evidências: `.tools/l04-c1-{format,format-verify,build,dotnet,node,web-lint,web-build,chromium}.{log,exit}`; filtro exato em `.tools/l04-c1-dotnet-filter.txt`. Ver relatório para tentativas intermediárias corrigidas. Não somar execuções intermediárias aos395 finais.
+- Evidências anteriores350.NET/10Node/3Chromium são do aceite B; baseline675.NET/10Node/51Chromium é histórico ainda anterior. Docker/CI remoto não verificados.
 
-- SDK .NET10.0.405, Node24.21.0/npm11.19.0, dependências existentes. Sem reinstalação desnecessária.
-- PostgreSQL isolado próprio em127.0.0.1:54339, dados `.tools/pg-l04b-disposable-20261218`; somente `dualidade_l04b_test` e `dualidade_l04b_e2e`, host/porta conferidos. Não apontar testes para campanhas reais.
-- Cluster/helper próprios encerrados após validação; dados preservados. Reexecução local requer iniciar `.tools/run-pg-l04b.mjs` e usar as conexões descartáveis do relatório. API/Vite de teste encerrados pelo Playwright.
-- Format/verify-format da solução/build: exit0; build zero warnings/erros.
-- **350 .NET/PostgreSQL**, **10 Node**, **3 Chromium**, zero falhas/pulos; lint, TypeScript e build frontend exit0; maior chunk **302.662 bytes** (<500.000). Não é suíte integrada completa de fechamento da Fase08.
--13 métodos .NET novos/20 casos e2 cenários Chromium novos, incluídos nos totais finais. A execução focada intermediária de33 não deve ser somada novamente. Tentativas de compilação/fixtures corrigidas estão descritas no relatório.
-- Logs/exit codes ignorados: `.tools/l04-b-{format,format-verify,build,dotnet,node,web-lint,web-build,seed,chromium}.{log,exit}`; filtro exato `.tools/l04-b-dotnet-filter.txt`. Chromium: Strahl com morte no combate e igualdade na arena, reação reconectada/replay/sigilo, mais regressão convencional.
-- Baseline histórico675.NET/10Node/51Chromium e aceites DEV anteriores são históricos, não esta execução. Docker/CI remoto não verificados.
+## Limites e protocolo
 
-## Protocolo e parada
+Sem variantes, aprendizagem automática/importação autoral em massa, Hartowanie, Trwanie completo, novas Corrosão/regeneração ou exceções de Ressurgimento. Catálogos incompletos/requisitos não resolvidos não recebem benefícios automaticamente. Não finalizar L04.
 
-Trabalhar um pacote delimitado. **L04-B recebeu aprovação condicionada; revisão e correção concluídas.** Consolidar B e gerar ZIP; após isso C1 fica sem commit até nova aprovação. Após cada aceite: selecionar somente arquivos correspondentes, commit local em português, revisar sensíveis versionados e gerar ZIP do commit em `C:\Users\Gustavo\Downloads\Dualidade\Checkpoints`. Não gerar checkpoint aprovado do candidato antes do aceite. Manter evidências reais, limitações e pendências; sem push/deploy/destruição.
-
-Próximo pacote possível: L04-C1 (benefícios especializados), **somente após QA e nova autorização**. L04 ainda não encerrado. Nenhuma decisão ficcional nova bloqueou o convencional; pendências de conteúdo/lotes futuros permanecem abertas.
+Aguardar QA e aprovação explícita antes de consolidar C1. Só depois: selecionar arquivos correspondentes, commit local em português, auditoria de sensíveis e ZIP identificado pelo commit em `C:\Users\Gustavo\Downloads\Dualidade\Checkpoints`. C2 exige nova autorização. Manter branch atual e preservar pendências; sem push/deploy/destruição.

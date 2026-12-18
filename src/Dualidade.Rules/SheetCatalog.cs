@@ -20,6 +20,7 @@ public static class SheetCatalog
             || !TalentRequirementRules.ValidDraft(n) || n.MaxUses < 1 || !Enum.IsDefined(n.RestRecharge) || n.Effects?.Length > 20 || n.Effects?.Count(e => e is not null && e.Kind == TalentEffectKind.AttributeBudgetPotential) > 1
             || n.Effects?.Any(e => e is null || !Enum.IsDefined(e.Kind) || string.IsNullOrWhiteSpace(e.Description) || e.Description.Length > 10000
                 || e.Kind == TalentEffectKind.AttributeBudgetPotential && (e.Value is null || e.Value <= 0)) == true)) return Result<bool>.Fail("invalid_catalog");
+        if (nodes.Any(n => !StrahlTalentRules.ValidDefinition(n))) return Result<bool>.Fail("invalid_catalog");
         if (nodes.Select(n => n.Id).Distinct(StringComparer.Ordinal).Count() != nodes.Length) return Result<bool>.Fail("invalid_catalog");
         var byId = nodes.ToDictionary(n => n.Id, StringComparer.Ordinal);
         // Um nó publicado não pode revelar IDs de dependências ainda reservadas/não verificadas.

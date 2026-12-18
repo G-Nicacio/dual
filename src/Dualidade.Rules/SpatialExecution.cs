@@ -60,15 +60,15 @@ public static class SpatialExecution
             var resolved = change.Action == ArenaAction.Continue ? Map(s).Trajectory?.ResolvedTriggers.Where(k => k.StartsWith("hazard:", StringComparison.Ordinal) || k.StartsWith("boundary:", StringComparison.Ordinal)).ToArray() ?? [] : [];
             var attack = s.Participant(plan.ActorId).Profile.Attacks.FirstOrDefault(a => a.Id == plan.AttackId);
             var paymentApproval = !plan.Partial && attack?.Strahl is not null
-                ? CombatValidation.PaymentFingerprint(s.Sheet(plan.ActorId), attack, s.Participant(plan.ActorId).CrimsonRounds > 0) : null;
+                ? CombatValidation.PaymentFingerprint(s.Sheet(plan.ActorId), attack, s.Participant(plan.ActorId).CrimsonRounds > 0, s.State, change.StrahlAmplified) : null;
             Trajectory(s, new(plan.ActorId, plan.Mode, plan.Path, 1, plan.Partial ? null : plan.TargetId, plan.Partial ? null : plan.AttackId, perceptionFingerprint, resolved,
-                LastLegalPosition: s.Participant(plan.ActorId).Profile.Position, LastLegalMovementSpent: s.Encounter.Turn!.MovementSpent, StrahlPaymentApproval: paymentApproval));
+                LastLegalPosition: s.Participant(plan.ActorId).Profile.Position, LastLegalMovementSpent: s.Encounter.Turn!.MovementSpent, StrahlPaymentApproval: paymentApproval, StrahlAmplified: change.StrahlAmplified));
             Run(s); return Result<CampaignState>.Success(s.Finish());
         }
         catch (OverflowException) { return Result<CampaignState>.Fail("numeric_overflow"); }
         catch (InvalidOperationException) { return Result<CampaignState>.Fail("spatial_action_unavailable"); }
     }
-    private static decimal? Crossing(SpatialToken mover, SpatialToken enemy, Position3 destination, decimal reach, bool entry)
+    internal static decimal? Crossing(SpatialToken mover, SpatialToken enemy, Position3 destination, decimal reach, bool entry)
     {
         decimal Distance(decimal t) => SpatialService.Distance(SpatialService.Lerp(mover.Position, destination, t), mover.Body, enemy.Position, enemy.Body);
         // A distância a um volume convexo é convexa ao longo de um segmento.
@@ -99,7 +99,7 @@ public static class SpatialExecution
                 {
                     var declared = p.Profile.Attacks.Single(a => a.Id == attack);
                     var action = new ActionPlan(s.CommandId.ToString("N") + ":attack", actor, target, attack,
-                        PaymentApproval: trajectory.StrahlPaymentApproval ?? CombatValidation.PaymentFingerprint(s.Sheet(actor), declared, p.CrimsonRounds > 0));
+                        PaymentApproval: trajectory.StrahlPaymentApproval ?? CombatValidation.PaymentFingerprint(s.Sheet(actor), declared, p.CrimsonRounds > 0, s.State, trajectory.StrahlAmplified), StrahlAmplified: trajectory.StrahlAmplified);
                     if (!CombatValidation.Attack(s.State, s.Encounter, action).IsSuccess) { Interrupt(s, actor); return; }
                     s.Event("attack_planned", actor, target);
                     if (CombatAttackResolution.CanReact(s, s.Participant(target))) s.Encounter = s.Encounter with { Pending = new(action, target, "attack") };
@@ -129,6 +129,14 @@ public static class SpatialExecution
                 {
                     var enemy = s.Participant(enemyId); if (p.Profile.Team is not null && p.Profile.Team == enemy.Profile.Team || !CombatAttackResolution.CanReact(s, enemy)) continue;
                     var token = scene.Tokens.Single(t => t.CharacterId == enemyId);
+                    foreach (var strahl in enemy.Profile.Attacks.Where(a => a.Strahl is not null))
+                    {
+                        var key = $"{trajectory.Index}:{enemyId}:True";
+                        if (!trajectory.ResolvedTriggers.Contains(key) && Crossing(mover, token, to, StrahlMasterRules.EntryRange, true) is { } entry
+                            && !(entry <= scene.Settings.Tolerance && trajectory.ResolvedTriggers.Contains($"boundary:{enemyId}:True"))
+                            && StrahlMasterRules.Candidate(s.State, s.Encounter, enemyId, actor, strahl, SpatialService.Lerp(from, to, entry)))
+                            triggers.Add((entry, Array.IndexOf(s.Encounter.Order, enemyId), enemyId, null, key, strahl.Id));
+                    }
                     foreach (var attack in enemy.Profile.Attacks.Where(a => a.Melee && CombatValidation.Equipment(s.State, enemyId, a.WeaponId, ItemKind.Weapon).IsSuccess))
                         foreach (var entry in enemy.Profile.OpportunityOnEntry ? new[] { false, true } : new[] { false })
                         {
@@ -208,8 +216,8 @@ public static class SpatialExecution
         if (!(pending.EligibleAttackIds ?? []).Contains(c.AttackId)) return Result<bool>.Fail("combat_attack_unavailable");
         var session = new CombatSession(state, e, Guid.Empty, null); var p = session.Participant(pending.ReactorId);
         if (!CombatAttackResolution.CanReact(session, p)) return Result<bool>.Fail("combat_reaction_unavailable");
-        var attack = p.Profile.Attacks.FirstOrDefault(a => a.Id == c.AttackId && a.Melee); if (attack is null) return Result<bool>.Fail("combat_attack_unavailable");
-        return CombatValidation.Attack(state, e, new("opportunity", pending.ReactorId, pending.Plan.ActorId, c.AttackId), true);
+        var attack = p.Profile.Attacks.FirstOrDefault(a => a.Id == c.AttackId && (a.Melee || a.Strahl is not null)); if (attack is null) return Result<bool>.Fail("combat_attack_unavailable");
+        return CombatValidation.Attack(state, e, StrahlMasterRules.Plan("opportunity", pending.ReactorId, pending.Plan.ActorId, attack, c.StrahlAmplified), true);
     }
     public static void Respond(CombatSession s, PendingResolution pending, CombatChange c)
     {
@@ -217,7 +225,8 @@ public static class SpatialExecution
         if (c.Defense == DefenseChoice.Opportunity)
         {
             s.SetParticipant(pending.ReactorId, p => p with { ReactionsUsed = checked(p.ReactionsUsed + 1) });
-            CombatAttackResolution.Resolve(s, new(pending.Plan.Id + ":opportunity", pending.ReactorId, pending.Plan.ActorId, c.AttackId), DefenseChoice.None, opportunity: true);
+            var attack = s.Participant(pending.ReactorId).Profile.Attacks.Single(a => a.Id == c.AttackId);
+            CombatAttackResolution.Resolve(s, StrahlMasterRules.Plan(pending.Plan.Id + ":opportunity", pending.ReactorId, pending.Plan.ActorId, attack, c.StrahlAmplified), DefenseChoice.None, opportunity: true);
         }
         s.Encounter = s.Encounter with { Pending = null };
         if (!CombatValidation.Living(s.Sheet(pending.Plan.ActorId)) || CombatMovement.Maximum(s.State, s.Encounter, pending.Plan.ActorId) == 0) Interrupt(s, pending.Plan.ActorId);

@@ -39,7 +39,7 @@ public static class ArenaProjection
             };
         }).ToArray();
         var trajectory = map.Trajectory is { } tr && (gm || AccessPolicy.CanControl(s, actor, tr.ActorId))
-            ? new ArenaTrajectoryView(tr.ActorId, [CombatValidation.Participant(e, tr.ActorId).Profile.Position, .. tr.Path.Skip(tr.Index)], tr.NeedsConfirmation) : null;
+            ? new ArenaTrajectoryView(tr.ActorId, [CombatValidation.Participant(e, tr.ActorId).Profile.Position, .. tr.Path.Skip(tr.Index)], tr.NeedsConfirmation, tr.StrahlAmplified) : null;
         return new(revision, map.Definition.Id, map.Definition.Version, map.Definition.Name, scene.Bounds, scene.Settings, scene.Entities,
             scene.Tokens.Select(t =>
             {

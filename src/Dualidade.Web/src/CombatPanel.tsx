@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { api } from './api';
 import { Confirmation, Help } from './components';
-import { CombatVitals, type VitalPreview } from './CombatVitals';
+import { CombatVitals, StrahlAmplification, type VitalPreview } from './CombatVitals';
 import type { Command, Mesa } from './mesa';
 import { defenseNames, eventNames, maneuverNames, type CombatView } from './combat';
 
@@ -43,6 +43,7 @@ function CreateEncounter({ mesa, busy, command }: { mesa: Mesa; busy: boolean; c
 }
 function EncounterPanel({ mesa, e, busy, command, reactionOnly }: { mesa: Mesa; e: CombatView; busy: boolean; command: (input: Command, revision?: number) => Promise<boolean>; reactionOnly: boolean }) {
   const [error, setError] = useState(''); const [loading, setLoading] = useState(false);
+  const [amplify, setAmplify] = useState(false);
   const [reason, setReason] = useState(''); const [physical, setPhysical] = useState(''); const [firstEcho, setFirstEcho] = useState(false);
   const focus = useRef<HTMLButtonElement | null>(null);
   const [pending, setPending] = useState<{ input: Command; preview: Preview; revision: number } | null>(null);
@@ -63,7 +64,8 @@ function EncounterPanel({ mesa, e, busy, command, reactionOnly }: { mesa: Mesa; 
     if (document.activeElement instanceof HTMLButtonElement) focus.current = document.activeElement;
     setError(''); setLoading(true);
     try {
-      const combatChange = { ...change, encounterId: e.id, ...(mesa.isGameMaster ? { reason, ...(physical.trim() ? { physicalRolls: JSON.parse(physical) as unknown } : {}), ...(firstEcho ? { authorizeFirstEcho: true } : {}) } : {}) };
+      const chosen = typeof change.attackId === 'string' ? (change.action === 3 ? reactor : acting)?.attacks.find(a => a.id === change.attackId) : null;
+      const combatChange = { ...change, ...(chosen?.strahl && amplify && (chosen.strahlAmplificationUses ?? 0) > 0 ? { strahlAmplified: true } : {}), encounterId: e.id, ...(mesa.isGameMaster ? { reason, ...(physical.trim() ? { physicalRolls: JSON.parse(physical) as unknown } : {}), ...(firstEcho ? { authorizeFirstEcho: true } : {}) } : {}) };
       const input: Command = { action: 20, targetId: typeof change.actorId === 'string' ? change.actorId : undefined, combatChange };
       const preview = await api<Preview>(`/api/campaigns/${mesa.id}/combat-preview`, { ...input, commandId: crypto.randomUUID(), expectedRevision: e.revision });
       setPending({ input, preview, revision: e.revision });
@@ -86,10 +88,10 @@ function EncounterPanel({ mesa, e, busy, command, reactionOnly }: { mesa: Mesa; 
       <form onSubmit={ev => { const d = data(ev); const defense = Number(d.get('defense')); void review({ action: 3, actorId: e.reaction!.reactorId, defense, ...(e.reaction!.kind.includes('movement') && defense === 8 ? { attackId: text(d, 'attackId') } : {}) }); }}>
         <label>Defesa<select name="defense">{e.reaction.choices.map(c => <option key={c} value={c}>{defenseNames[c]}</option>)}</select></label>
         {e.reaction.kind.includes('movement') && opportunityAttacks && opportunityAttacks.length > 0 && <label>Ataque de oportunidade<select name="attackId">{opportunityAttacks.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
-        <button disabled={disabled || mesa.table?.paused}>Revisar reação</button></form></fieldset>}
+        <StrahlAmplification remaining={opportunityAttacks?.find(a => a.strahl)?.strahlAmplificationUses} checked={amplify} onChange={setAmplify} /><button disabled={disabled || mesa.table?.paused}>Revisar reação</button></form></fieldset>}
     {ownTurn && !e.reaction && !e.ended && <fieldset disabled={mesa.table?.paused}><legend>Ações de {name(ownTurn.characterId)}</legend><p>Principal: {ownTurn.mainAvailable ? 'disponível' : 'usada'} · Bônus: {ownTurn.bonusAvailable ? 'disponível' : 'usado'} · Movimento: {ownTurn.movementRemaining} m</p>
       {!spatial && <form onSubmit={ev => { const d = data(ev); void review({ action: 2, actorId: ownTurn.characterId, targetId: text(d, 'target'), attackId: text(d, 'attack'), ...(text(d, 'region') ? { regionId: text(d, 'region') } : {}) }); }}>
-        <label>Ataque<select name="attack" required>{acting?.attacks.map(a => <option key={a.id} value={a.id}>{a.name} ({a.reachMetres ?? 2} m)</option>)}</select></label><label>Alvo do ataque<select name="target" required>{targets(ownTurn.characterId)}</select></label><label>Região direcionada (opcional)<input name="region" /></label><button disabled={disabled}>Revisar ataque</button></form>}
+        <StrahlAmplification remaining={acting?.attacks.find(a => a.strahl)?.strahlAmplificationUses} checked={amplify} onChange={setAmplify} /><label>Ataque<select name="attack" required>{acting?.attacks.map(a => <option key={a.id} value={a.id}>{a.name} ({a.reachMetres ?? 2} m)</option>)}</select></label><label>Alvo do ataque<select name="target" required>{targets(ownTurn.characterId)}</select></label><label>Região direcionada (opcional)<input name="region" /></label><button disabled={disabled}>Revisar ataque</button></form>}
       {finiteAscension && !e.private?.roundDue && <fieldset><legend>Ascensão convencional (reservado)</legend>
         <p>Forma: {ascension?.conventionalAscensionActive === true ? 'Ativa' : ascension?.conventionalAscensionActive === false ? 'Inativa' : 'Não confirmada'}. Rodadas restantes: {remainingAscension ?? 'Desconhecidas'} (antes do débito pendente).</p>
         {ascension?.conventionalAscensionActive === true ? action('Desativar Ascensão', 24) : ascension?.conventionalAscensionActive === false && remainingAscension !== null && remainingAscension > 0 ? <><p>Ativação: {stage === 3 ? 'ação bônus' : 'uma ação inteira de movimento'}. Sem custo de Energy.</p>{action('Ativar Ascensão', 23)}</> : <p>Confirme a forma e o orçamento disponível na ficha antes de ativar.</p>}
