@@ -15,7 +15,7 @@ public sealed record StrahlFixtureOutcome(SheetState Caster, SheetState Target, 
 public static class StrahlFixtureRules
 {
     private const string Identity = "strahl-fixture";
-    private static readonly EnergyPolicy Policy = new(Identity, "Strahl sintético", "fixture-1", EnergyCategory.Strahl, 5000,
+    private static readonly EnergyPolicy Policy = new(Identity, "Strahl sintético", "fixture-1", EnergyCategory.Strahl, StrahlRules.ReferenceCost,
         IgnoreLimit: true, VitalPayment: true, Source: "L04-A / R001–R003", ManifestationId: Identity);
 
     public static Result<StrahlFixtureOutcome> Resolve(SheetState caster, SheetState target, bool mainAvailable,
@@ -36,7 +36,7 @@ public static class StrahlFixtureRules
         if (!CombatMath.Available(caster, AttributeKind.Will)) return Result<StrahlFixtureOutcome>.Fail("strahl_will_unavailable");
         try
         {
-            if (CombatMath.Distance(origin, destination) > 60) return Result<StrahlFixtureOutcome>.Fail("strahl_out_of_range");
+            if (CombatMath.Distance(origin, destination) > StrahlRules.RangeMetres) return Result<StrahlFixtureOutcome>.Fail("strahl_out_of_range");
             var rank = CombatMath.Mastery(caster, Identity);
             if (rank is < 0 or > 5) return Result<StrahlFixtureOutcome>.Fail("invalid_strahl_fixture_mastery");
             if ((casterHealth.Parcels ?? []).Any(p => p.Id == impactId + ":vital")
@@ -46,10 +46,10 @@ public static class StrahlFixtureRules
             var hit = CombatMath.Hit(natural, total, defense);
             var critical = hit && natural == 20;
             // Validate the damage inputs even on a miss. No RNG or Eco is invoked here.
-            var damage = CombatMath.Damage([new(DamageType.Cursed, 800)], traits, mitigation, SheetRules.HpMaximum(target),
+            var damage = CombatMath.Damage([new(DamageType.Cursed, StrahlRules.Damage)], traits, mitigation, SheetRules.HpMaximum(target),
                 offensiveMultiplier: critical ? CombatMath.CriticalMultiplier(caster.Level, false) : 1);
             if (!damage.IsSuccess) return Result<StrahlFixtureOutcome>.Fail(damage.Error!);
-            var payment = EnergyRules.PrepareStrahlFixture(caster, Policy, time);
+            var payment = EnergyRules.PrepareJointStrahl(caster, Policy, time);
             if (!payment.IsSuccess) return Result<StrahlFixtureOutcome>.Fail(payment.Error!);
             var paid = payment.Value!;
             var demand = EnergyRules.Cost(Policy, EnergyRules.Derive(caster).Value!, EnergyRules.OverloadFor(caster.Resources!, Policy));
@@ -66,13 +66,9 @@ public static class StrahlFixtureRules
             steps.Add(Step(StrahlFixturePhase.ShotResolved, source, victim));
             if (paid.VitalCost > 0)
             {
-                var lethal = paid.VitalCost > source.CurrentHp;
-                var settled = HealthRules.Damage(source, new(HealthAction.Damage, paid.VitalCost, HealthParcelKind.VitalCost,
-                    "Sacrifício vital de Strahl sintético"), impactId + ":vital", time);
+                var settled = StrahlRules.Settle(source, paid.VitalCost, impactId, time);
                 if (!settled.IsSuccess) return Result<StrahlFixtureOutcome>.Fail(settled.Error!);
                 source = settled.Value!;
-                if (lethal)
-                    source = source with { Resources = source.Resources! with { Health = source.Resources!.Health! with { Life = LifeState.Dead } } };
             }
             steps.Add(Step(StrahlFixturePhase.VitalSettled, source, victim));
             validCaster = EnergyRules.Validate(source);

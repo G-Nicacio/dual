@@ -20,7 +20,8 @@ public sealed record CampaignCommand(Guid CommandId, long ExpectedRevision, Camp
     TalentDefinition[]? TalentCatalog = null, int[]? MasteryRankCosts = null, string? Reason = null, MasteryDefinition[]? MasteryCatalog = null, ResourceChange? ResourceChange = null, AssetChange? AssetChange = null, CombatChange? CombatChange = null, ArenaChange? ArenaChange = null, TableChange? TableChange = null);
 public sealed record CampaignAck(Guid CommandId, Guid? CreatedId = null, string? ProtectedInviteCode = null);
 public sealed record CampaignReceipt(string Fingerprint, CampaignAck Ack);
-public sealed record CombatPreview(CampaignView View, string Summary, CombatCost? ActionCost, decimal EnergyCost, decimal MovementCost, bool SpendsReaction);
+public sealed record CombatPreview(CampaignView View, string Summary, CombatCost? ActionCost, decimal EnergyCost, decimal MovementCost, bool SpendsReaction,
+    decimal VitalCost = 0, LifeState? LifeAfter = null);
 public interface IInviteCodec
 {
     string Protect(string code);
@@ -85,7 +86,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         if (command.ExpectedRevision != CombatProjection.Revision(tx.State, actor.Id, command.CombatChange!.EncounterId)) return Result<CombatPreview>.Fail("stale_revision");
         var valid = CombatEngine.Validate(tx.State, command.CombatChange!);
         if (!valid.IsSuccess) return Result<CombatPreview>.Fail(valid.Error!);
-        var c = command.CombatChange!; var encounter = CombatEngine.Find(tx.State, c.EncounterId); CombatCost? cost = null; decimal energy = 0, movement = 0;
+        var c = command.CombatChange!; var encounter = CombatEngine.Find(tx.State, c.EncounterId); CombatCost? cost = null; decimal energy = 0, movement = 0, vital = 0; LifeState? life = null;
         var profile = encounter?.Participants.FirstOrDefault(p => p.Profile.CharacterId == c.ActorId);
         if (profile is not null)
         {
@@ -93,7 +94,12 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
             if (c.Action == CombatAction.Attack)
             {
                 var attack = profile.Profile.Attacks.Single(a => a.Id == c.AttackId); cost = attack.Cost;
-                energy = sheet.CurrentEnergy!.Value - CombatValidation.Payment(sheet, attack.EnergyPolicyIds, profile.CrimsonRounds > 0).Value!.CurrentEnergy!.Value;
+                if (attack.Strahl is not null)
+                {
+                    var paid = StrahlRules.Prepare(sheet, attack, profile.CrimsonRounds > 0, tx.State.Timeline?.Seconds ?? 0).Value!;
+                    energy = paid.OwnCost; vital = paid.VitalCost; life = StrahlRules.LifeAfter(sheet, vital);
+                }
+                else energy = sheet.CurrentEnergy!.Value - CombatValidation.Payment(sheet, attack.EnergyPolicyIds, profile.CrimsonRounds > 0).Value!.CurrentEnergy!.Value;
             }
             else if (c.Action is CombatAction.Stance or CombatAction.Dash or CombatAction.Disengage or CombatAction.Help or CombatAction.Maneuver or CombatAction.AssistAwakening) cost = CombatCost.Main;
             else if (c.Action == CombatAction.Move && c.Destination is not null) movement = CombatMovement.Cost(encounter!, c.ActorId!.Value, c.Destination);
@@ -112,7 +118,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         }
         return Result<CombatPreview>.Success(new(AccessPolicy.Project(tx.State, actor.Id)!,
             "A confirmação revalida o estado. Nenhum dado foi rolado. Ataques aguardam a reação antes de cobrar e resolver; consequências de dados físicos só entram pelo mestre.", cost, energy, movement,
-            c.Action == CombatAction.React && encounter?.Pending?.Kind == "attack" && c.Defense != DefenseChoice.None || c.Action == CombatAction.React && c.Defense == DefenseChoice.Opportunity));
+            c.Action == CombatAction.React && encounter?.Pending?.Kind == "attack" && c.Defense != DefenseChoice.None || c.Action == CombatAction.React && c.Defense == DefenseChoice.Opportunity, vital, life));
     }
     private static bool InCombat(CampaignState state, Guid? id) => (state.Encounters ?? []).Any(e => e.Started && !e.Ended && e.Participants.Any(p => p.Profile.CharacterId == id));
     private static string? AssetPermission(CampaignState state, Guid actor, CampaignCommand command)

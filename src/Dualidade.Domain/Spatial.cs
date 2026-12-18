@@ -23,7 +23,9 @@ public sealed record SpatialPlan(Guid ActorId, NavigationMode Mode, Position3[] 
     bool CanComplete, bool Partial, Guid? TargetId, string? AttackId, string[] KnownRisks, string Fingerprint, int ExpandedNodes = 0);
 public sealed record SpatialTrajectory(Guid ActorId, NavigationMode Mode, Position3[] Path, int Index, Guid? TargetId,
     string? AttackId, string PerceptionFingerprint, string[] ResolvedTriggers, bool NeedsConfirmation = false,
-    Position3? LastLegalPosition = null, decimal LastLegalMovementSpent = 0);
+    Position3? LastLegalPosition = null, decimal LastLegalMovementSpent = 0,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? StrahlPaymentApproval = null);
 public sealed record MapInstance(MapDefinition Definition, string EncounterId, NavigationProfile[] Profiles,
     SpatialEntity[] DynamicEntities, long GeometryRevision = 0, SpatialTrajectory? Trajectory = null);
 public sealed record ArenaRevision(Guid ActorId, long Revision);
@@ -38,4 +40,5 @@ public sealed record ArenaTrajectoryView(Guid ActorId, Position3[] RemainingPath
 public sealed record ArenaView(long Revision, string? MapId, string? MapVersion, string Name, SpatialBounds? Bounds,
     NavigationSettings? Settings, SpatialEntity[] Entities, ArenaTokenView[] Tokens, NavigationProfile[] Profiles,
     ArenaTrajectoryView? Trajectory, MapDefinition[]? Definitions = null, string? EncounterId = null);
-public sealed record ArenaPreview(ArenaView? View, SpatialPlan? Plan, Position3[] Reachable, string Summary, decimal EnergyCost = 0, CombatCost? ActionCost = null);
+public sealed record ArenaPreview(ArenaView? View, SpatialPlan? Plan, Position3[] Reachable, string Summary, decimal EnergyCost = 0, CombatCost? ActionCost = null,
+    decimal VitalCost = 0, LifeState? LifeAfter = null);

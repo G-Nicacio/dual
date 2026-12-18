@@ -1,3 +1,4 @@
+import { CombatVitals } from './CombatVitals';
 import { useRef, useState, type FormEvent, type PointerEvent } from 'react';
 import { api } from './api';
 import { Confirmation, Help } from './components';
@@ -107,7 +108,7 @@ export function ArenaPanel({ mesa, busy, command }: { mesa: Mesa; busy: boolean;
         <polyline points={pending.preview.plan.path.map(p => `${p.x},${p.y}`).join(' ')} fill="none" stroke="#80c7f5" strokeWidth=".12" />
         {arena.tokens.map(t => <circle key={t.characterId} cx={t.position.x} cy={t.position.y} r=".2" fill={t.characterId === actor?.characterId ? '#dec18b' : '#8bb2be'} />)}
       </svg>}
-      <p>{pending.preview.summary}</p>{pending.preview.plan && <><p>Custo: {pending.preview.plan.cost.toFixed(2)} m · disponível: {pending.preview.plan.available.toFixed(2)} m. {pending.preview.plan.partial ? 'Somente aproximação; não gasta ataque.' : pending.preview.plan.canComplete ? 'Trajeto completo.' : 'Movimento insuficiente; esta confirmação será recusada.'}</p><p>Energy: {pending.preview.energyCost}. Recurso de ação: {pending.preview.actionCost === null ? 'sem débito imediato' : ['principal', 'bônus', 'livre'][pending.preview.actionCost]}.</p><ol>{pending.preview.plan.path.map((p, i) => <li key={i}>({p.x.toFixed(2)}, {p.y.toFixed(2)}, {p.z.toFixed(2)})</li>)}</ol><p>Riscos conhecidos: {pending.preview.plan.knownRisks.join('; ') || 'nenhum informado'}.</p></>}
+      <CombatVitals preview={pending.preview} /><p>{pending.preview.summary}</p>{pending.preview.plan && <><p>Custo: {pending.preview.plan.cost.toFixed(2)} m · disponível: {pending.preview.plan.available.toFixed(2)} m. {pending.preview.plan.partial ? 'Somente aproximação; não gasta ataque.' : pending.preview.plan.canComplete ? 'Trajeto completo.' : 'Movimento insuficiente; esta confirmação será recusada.'}</p><p>Energy: {pending.preview.energyCost}. Recurso de ação: {pending.preview.actionCost === null ? 'sem débito imediato' : ['principal', 'bônus', 'livre'][pending.preview.actionCost]}.</p><ol>{pending.preview.plan.path.map((p, i) => <li key={i}>({p.x.toFixed(2)}, {p.y.toFixed(2)}, {p.z.toFixed(2)})</li>)}</ol><p>Riscos conhecidos: {pending.preview.plan.knownRisks.join('; ') || 'nenhum informado'}.</p></>}
       {pending.preview.view && !pending.preview.plan && <p>Mapa: {pending.preview.view.name || 'catálogo de mapas'} · elementos autorizados: {pending.preview.view.entities.length} · participantes localizados: {pending.preview.view.tokens.length}.</p>}
     </Confirmation>}
   </section>;

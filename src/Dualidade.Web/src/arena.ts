@@ -8,5 +8,5 @@ export type Arena = { revision: number; encounterId: string | null; mapId: strin
   tokens: { characterId: string; position: Point; body: Body; hp: number | null; hpMaximum: number | null }[]; profiles: NavigationProfile[];
   trajectory: { actorId: string; remainingPath: Point[]; needsConfirmation: boolean } | null; definitions: MapDefinition[] | null };
 export type SpatialPlan = { actorId: string; mode: number; path: Point[]; cost: number; available: number; canComplete: boolean; partial: boolean; targetId: string | null; attackId: string | null; knownRisks: string[]; fingerprint: string };
-export type ArenaPreview = { view: Arena | null; plan: SpatialPlan | null; reachable: Point[]; summary: string; energyCost: number; actionCost: number | null };
+export type ArenaPreview = { view: Arena | null; plan: SpatialPlan | null; reachable: Point[]; summary: string; energyCost: number; actionCost: number | null; vitalCost?: number; lifeAfter?: number | null };
 export const modeNames = ['Caminhar', 'Voar', 'Escalar', 'Nadar'];

@@ -4,7 +4,7 @@ import { login, post } from './helpers';
 import type { Mesa } from '../src/mesa';
 
 test.skip(process.env.DUALIDADE_E2E !== '1', 'Exige API e PostgreSQL fictício.');
-async function fixture(browser: Browser, ascension = false) {
+async function fixture(browser: Browser, ascension = false, strahlHp?: number) {
   const gm = await browser.newContext(); const a = await browser.newContext(); const b = await browser.newContext();
   await login(gm.request); const userA = await login(a.request, 'a@dualidade.test'); const userB = await login(b.request, 'b@dualidade.test');
   const r = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `Combate ${crypto.randomUUID()}` });
@@ -24,8 +24,8 @@ async function fixture(browser: Browser, ascension = false) {
   await command(2, { targetId: owned, userId: userA.id }); await command(2, { targetId: target, userId: userB.id });
   for (const targetId of [owned, target, secret]) {
     await command(14, { targetId, sheetChange: { action: 0 } });
-    await command(14, { targetId, sheetChange: { action: 2, secrets: { energyStock: 100000, realRace: 'COMBAT_HIDDEN_RACE' }, reason: 'Fixture' } });
-    await command(14, { targetId, sheetChange: { action: 12, currentHp: 70, currentEnergy: 1000, reason: 'Fixture' } });
+    await command(14, { targetId, sheetChange: { action: 2, secrets: { energyStock: 100000, realRace: 'COMBAT_HIDDEN_RACE' }, reason: 'Fixture', ...(strahlHp !== undefined && targetId === owned ? { attributes: Array.from({ length: 6 }, (_, kind) => ({ kind, naturalValue: kind === 2 ? 320 : 10, naturalBudgetCost: 0, investedPoints: 0 })) } : {}) } });
+    await command(14, { targetId, sheetChange: { action: 12, currentHp: strahlHp !== undefined && targetId === owned ? strahlHp : 70, currentEnergy: strahlHp !== undefined && targetId === owned ? 4000 : 1000, reason: 'Fixture' } });
     await command(18, { targetId, resourceChange: { action: 0, configuration: { controlOverride: 1, policies: [
       { id: 'known', name: 'Custo aprovado', source: 'COMBAT_HIDDEN_SOURCE', version: 'test-1', category: 0, referenceCost: 10, knownToController: true, surchargeApplies: false },
       { id: 'COMBAT_HIDDEN_POLICY', name: 'COMBAT_HIDDEN_POLICY', source: 'fixture', version: 'test-1', category: 0, referenceCost: 1 }
@@ -38,10 +38,20 @@ async function fixture(browser: Browser, ascension = false) {
       { action: 18, reason: 'Fixture' },
     ]) await command(14, { targetId: owned, sheetChange });
   }
+  if (strahlHp !== undefined) {
+    await command(14, { targetId: owned, sheetChange: { action: 14, reason: 'Fixture', racialIdentity: { origin: 2, nature: 1, stage: null, source: 'COMBAT_HIDDEN_SOURCE' } } });
+    await command(18, { targetId: owned, resourceChange: { action: 1, reason: 'Fixture', configuration: { controlLevel: 2, vitalPaymentEligible: true, policies: [
+      { id: 'strahl-cost', manifestationId: 'test-strahl', name: 'Strahl', source: 'COMBAT_HIDDEN_SOURCE', version: 'test-1', category: 2, referenceCost: 5000, knownToController: true, ignoreLimit: true, vitalPayment: true }
+    ] } } });
+    await command(19, { assetChange: { action: 0, reason: 'Fixture', catalog: { manifestations: [{ id: 'test-strahl', version: 'test-1', name: 'Strahl convencional sintético', source: 'COMBAT_HIDDEN_SOURCE', publicDescription: '', mechanics: '', category: 2,
+      origin: { entityKind: 0 }, access: { requirements: [], masteryId: 'test-strahl-mastery', eligible: true, known: true }, activation: { kind: 0, actionCost: 'main' },
+      targeting: { targets: 'one', rangeMetres: 60, resolution: 1, attribute: 5 }, duration: {}, effects: [{ order: 0, operation: 1, onResult: 'success', description: 'Fixture', amount: 800, damageKind: 2 }], verified: true, energyPolicyIds: ['strahl-cost'] }] } } });
+  }
   const profiles = [owned, target, secret].map((characterId, i) => ({ characterId, position: { x: i }, source: 'COMBAT_HIDDEN_SOURCE', manualGeometryApproved: true,
     pendingAllocationApproval: 'Fixture com catálogo P01 incompleto', stanceNormalTurns: 1,
     mitigations: [{ id: 'COMBAT_HIDDEN_MITIGATION', source: 'fixture', nullBelowAmount: 1 }],
-    attacks: [{ id: 'hit', name: 'Golpe de teste', source: 'COMBAT_HIDDEN_SOURCE', version: 'test-1', attribute: 0, dice: [], fixedDamage: [{ type: 0, amount: 5 }], energyPolicyIds: ['known'], knownToController: true },
+    attacks: [{ id: 'hit', name: 'Golpe de teste', source: 'COMBAT_HIDDEN_SOURCE', version: 'test-1', attribute: 0, dice: [], fixedDamage: [{ type: 0, amount: 5 }], energyPolicyIds: strahlHp !== undefined && characterId === owned ? ['strahl-cost'] : ['known'], knownToController: true,
+      ...(strahlHp !== undefined && characterId === owned ? { strahl: { id: 'test-strahl', version: 'test-1' } } : {}) },
       { id: 'COMBAT_HIDDEN_ATTACK', name: 'COMBAT_HIDDEN_ATTACK', source: 'fixture', version: 'test-1', attribute: 0, dice: [], fixedDamage: [{ type: 0, amount: 1 }] }] }));
   await command(20, { combatChange: { action: 0, name: 'Duelo aprovado', reason: 'Fixture', profiles } });
   const order = [owned, target, secret].sort();
@@ -94,6 +104,52 @@ test('combate: confirmação, reação persistida, replay e sigilo no hub, expor
     expect((await f.combat({ action: 4 })).status()).toBe(403);
     await pageA.reload(); await pageA.getByRole('button', { name: 'Combate', exact: true }).click();
     await expect(pageA.getByRole('group', { name: 'Ações de Duelista A' })).toHaveCount(0);
+  } finally { await f.close(); }
+});
+
+for (const [hp, arena] of [[400, false], [450, true]] as const) test(`Strahl L04-B: confirmação vital ${hp}, arena ${arena}, reação reconectada e sigilo`, async ({ browser }) => {
+  const f = await fixture(browser, false, hp);
+  try {
+    if (arena) {
+      await f.command(21, { arenaChange: { action: 0, reason: 'Fixture', definition: { id: 'test-strahl-map', version: 'test-1', name: 'Mapa Strahl', source: 'Fixture', bounds: { minimum: { x: -5, y: -5, z: 0 }, maximum: { x: 20, y: 20, z: 8 } }, settings: { resolution: .5 }, entities: [] } } });
+      await f.command(21, { arenaChange: { action: 1, reason: 'Fixture', mapId: 'test-strahl-map', mapVersion: 'test-1', encounterId: (await f.view()).encounters![0].id, profiles: [f.owned, f.target, f.secret].map(characterId => ({ characterId, source: 'Fixture', body: { width: .5, depth: .5, height: 1.8 }, modes: [0], publicPosition: characterId !== f.secret })) } });
+    }
+    const page = await f.a.newPage(); const defender = await f.b.newPage(); const frames: string[] = [];
+    defender.on('websocket', ws => ws.on('framereceived', frame => frames.push(String(frame.payload))));
+    await page.goto(`/#campaign/${f.id}`); await page.getByRole('button', { name: arena ? 'Arena' : 'Combate', exact: true }).click();
+    await expect(page.getByRole('combobox', { name: arena ? 'Ataque da arena' : 'Ataque', exact: true })).toContainText('Strahl convencional sintético');
+    await page.getByRole('combobox', { name: arena ? 'Alvo localizado' : 'Alvo do ataque', exact: true }).selectOption(f.target);
+    const before = JSON.stringify(await f.view());
+    await page.getByRole('button', { name: arena ? 'Revisar movimento e ataque' : 'Revisar ataque', exact: true }).click();
+    await expect(page.getByRole('dialog')).toContainText('Sacrifício vital: 450 HP');
+    await expect(page.getByRole('dialog')).toContainText(hp === 400 ? 'morte direta do conjurador' : 'inicia sobrevivência');
+    expect(JSON.stringify(await f.view())).toBe(before);
+    await page.keyboard.press('Escape'); expect(JSON.stringify(await f.view())).toBe(before);
+    await page.getByRole('button', { name: arena ? 'Revisar movimento e ataque' : 'Revisar ataque', exact: true }).click(); await page.getByRole('button', { name: arena ? 'Confirmar arena' : 'Confirmar ação', exact: true }).click();
+    await expect.poll(async () => Boolean((await f.view()).encounters![0].private?.pending)).toBe(true);
+    expect((await f.view()).characters.find(c => c.id === f.owned)!.sheet!.currentEnergy).toBe(4000);
+    await defender.goto(`/#campaign/${f.id}`); await defender.getByRole('button', { name: 'Combate', exact: true }).click(); await defender.reload();
+    await defender.getByRole('button', { name: 'Combate', exact: true }).click();
+    await defender.getByRole('combobox', { name: /^Defesa/ }).selectOption('2');
+    await defender.getByRole('button', { name: 'Revisar reação', exact: true }).click();
+    await expect(defender.getByRole('dialog')).toContainText('Consome uma reação.');
+    await expect(defender.getByRole('dialog')).not.toContainText('Sacrifício vital');
+    let sent: unknown;
+    defender.on('request', request => { if (request.url().endsWith('/commands')) sent = request.postDataJSON() as unknown; });
+    await defender.getByRole('button', { name: 'Confirmar ação', exact: true }).click();
+    await expect.poll(async () => (await f.view()).characters.find(c => c.id === f.owned)!.sheet!.currentEnergy).toBe(0);
+    expect(sent).toBeDefined(); expect((await post(f.b.request, `${f.path}/commands`, sent)).status()).toBe(200);
+    const after = await f.view();
+    expect(after.characters.find(c => c.id === f.owned)!.sheet!.currentHp).toBe(0);
+    expect(after.characters.find(c => c.id === f.owned)!.sheet!.resources!.life).toBe(hp === 400 ? 3 : 2);
+    expect(after.encounters![0].events.filter(e => e.kind.startsWith('strahl_') || e.kind === 'attack').map(e => e.kind)).toEqual(['strahl_energy_committed', 'attack', 'strahl_vital_settled']);
+    expect(after.encounters![0].events.filter(e => e.kind === 'attack')).toHaveLength(1);
+    expect(after.encounters![0].events.find(e => e.kind === 'attack')!.echo).toBe(false);
+    if (arena) await page.getByRole('button', { name: 'Combate', exact: true }).click();
+    await expect(page.getByLabel('Eventos de combate')).toContainText('Sacrifício de Strahl liquidado');
+    for (const content of [JSON.stringify(await f.view(f.b.request)), await (await f.b.request.get(`${f.path}/export`)).text(), frames.join('')]) {
+      expect(content).not.toMatch(/strahl_energy_committed|strahl_vital_settled|COMBAT_HIDDEN_SOURCE|vitalCost|echoDie|randomCursor/);
+    }
   } finally { await f.close(); }
 });
 test('combate: jogador não forja dados, custo, capacidades, estado administrativo ou alvo oculto', async ({ browser }) => {

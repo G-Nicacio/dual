@@ -29,7 +29,9 @@ public sealed record CombatAttack(string Id, string Name, string Source, string 
     string[]? EnergyPolicyIds = null, CombatCost Cost = CombatCost.Main, decimal AccuracyBonus = 0, string[]? RequiredRegions = null,
     bool AnatomyCompatible = false, bool PenetratesProtection = false, ConditionInstance[]? OnHitConditions = null,
     bool KnownToController = false, DamageType Type = DamageType.Physical, int MasteryRank = 0,
-    bool RequiresAmmunition = false, string? AmmunitionItemId = null, bool RequiresBody = true, bool RequiresSpeech = false);
+    bool RequiresAmmunition = false, string? AmmunitionItemId = null, bool RequiresBody = true, bool RequiresSpeech = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    DefinitionPin? Strahl = null);
 public sealed record CombatHeal(string Id, string Name, string Source, decimal Amount, CombatCost Cost = CombatCost.Main,
     string[]? EnergyPolicyIds = null, HealingMethod Method = HealingMethod.Cure, decimal RangeMetres = 2, bool KnownToController = false, bool RequiresBody = true);
 public sealed record ManeuverApproval(ManeuverKind Kind, Guid TargetId, string Source);

@@ -82,8 +82,8 @@ public static class EnergyRules
     }
     public static Result<EnergyUseOutcome> Pay(SheetState original, EnergyPolicy[] policies, bool simultaneous, decimal time) =>
         PayCore(original, policies, simultaneous, time, false);
-    // Candidate only, exclusively for the joint synthetic Strahl executor. Never routed through ResourceEngine.
-    internal static Result<EnergyUseOutcome> PrepareStrahlFixture(SheetState original, EnergyPolicy policy, decimal time) =>
+    // Candidato interno: somente executores conjuntos liquidam HP após o disparo. Nunca ResourceEngine.
+    internal static Result<EnergyUseOutcome> PrepareJointStrahl(SheetState original, EnergyPolicy policy, decimal time) =>
         policy.Category == EnergyCategory.Strahl
             ? PayCore(original, [policy], false, time, true)
             : Result<EnergyUseOutcome>.Fail("invalid_energy_policy");

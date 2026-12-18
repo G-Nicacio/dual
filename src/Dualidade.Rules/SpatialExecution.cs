@@ -58,8 +58,11 @@ public static class SpatialExecution
                 return Result<CampaignState>.Success(s.Finish());
             }
             var resolved = change.Action == ArenaAction.Continue ? Map(s).Trajectory?.ResolvedTriggers.Where(k => k.StartsWith("hazard:", StringComparison.Ordinal) || k.StartsWith("boundary:", StringComparison.Ordinal)).ToArray() ?? [] : [];
+            var attack = s.Participant(plan.ActorId).Profile.Attacks.FirstOrDefault(a => a.Id == plan.AttackId);
+            var paymentApproval = !plan.Partial && attack?.Strahl is not null
+                ? CombatValidation.PaymentFingerprint(s.Sheet(plan.ActorId), attack, s.Participant(plan.ActorId).CrimsonRounds > 0) : null;
             Trajectory(s, new(plan.ActorId, plan.Mode, plan.Path, 1, plan.Partial ? null : plan.TargetId, plan.Partial ? null : plan.AttackId, perceptionFingerprint, resolved,
-                LastLegalPosition: s.Participant(plan.ActorId).Profile.Position, LastLegalMovementSpent: s.Encounter.Turn!.MovementSpent));
+                LastLegalPosition: s.Participant(plan.ActorId).Profile.Position, LastLegalMovementSpent: s.Encounter.Turn!.MovementSpent, StrahlPaymentApproval: paymentApproval));
             Run(s); return Result<CampaignState>.Success(s.Finish());
         }
         catch (OverflowException) { return Result<CampaignState>.Fail("numeric_overflow"); }
@@ -96,7 +99,7 @@ public static class SpatialExecution
                 {
                     var declared = p.Profile.Attacks.Single(a => a.Id == attack);
                     var action = new ActionPlan(s.CommandId.ToString("N") + ":attack", actor, target, attack,
-                        PaymentApproval: CombatValidation.PaymentFingerprint(s.Sheet(actor), declared, p.CrimsonRounds > 0));
+                        PaymentApproval: trajectory.StrahlPaymentApproval ?? CombatValidation.PaymentFingerprint(s.Sheet(actor), declared, p.CrimsonRounds > 0));
                     if (!CombatValidation.Attack(s.State, s.Encounter, action).IsSuccess) { Interrupt(s, actor); return; }
                     s.Event("attack_planned", actor, target);
                     if (CombatAttackResolution.CanReact(s, s.Participant(target))) s.Encounter = s.Encounter with { Pending = new(action, target, "attack") };

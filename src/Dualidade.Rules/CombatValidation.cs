@@ -6,6 +6,20 @@ public static class CombatValidation
 {
     public static string PaymentFingerprint(SheetState sheet, CombatAttack attack, bool crimson)
     {
+        if (attack.Strahl is not null)
+        {
+            var strahl = StrahlRules.Prepare(sheet, attack, crimson, 0);
+            return !strahl.IsSuccess ? "unavailable" : System.Text.Json.JsonSerializer.Serialize(new
+            {
+                attack.Cost,
+                attack.Strahl,
+                Own = strahl.Value!.OwnCost,
+                strahl.Value.VitalCost,
+                sheet.CurrentHp,
+                Maximum = SheetRules.HpMaximum(sheet),
+                Life = StrahlRules.LifeAfter(sheet, strahl.Value.VitalCost)
+            });
+        }
         var paid = Payment(sheet, attack.EnergyPolicyIds, crimson); if (!paid.IsSuccess) return "unavailable";
         var derived = EnergyRules.Derive(sheet).Value!;
         var ambient = (attack.EnergyPolicyIds ?? []).Select(id => sheet.Resources!.Policies!.Single(p => p.Id == id)).Where(p => p.Origin == EnergyOrigin.Ambient)
@@ -47,6 +61,13 @@ public static class CombatValidation
             var attacks = new List<CombatAttack>();
             foreach (var attack in p.Attacks)
             {
+                if (attack.Strahl is not null)
+                {
+                    if (!AssetCatalogRules.Text(attack.Id, 100)) return Result<CombatProfile[]>.Fail("invalid_combat_attack");
+                    var bound = StrahlRules.Bind(state, p.CharacterId, attack);
+                    if (!bound.IsSuccess) return Result<CombatProfile[]>.Fail(bound.Error!);
+                    attacks.Add(bound.Value!); continue;
+                }
                 if (!AssetCatalogRules.Text(attack.Id, 100) || !AssetCatalogRules.Text(attack.Name, 100) || !AssetCatalogRules.Text(attack.Source) || !AssetCatalogRules.Text(attack.Version, 100)
                     || !Enum.IsDefined(attack.Attribute) || !Enum.IsDefined(attack.Cost) || !Enum.IsDefined(attack.Type) || attack.ReachMetres < 0 || attack.Dice is null
                     || attack.Dice.Length > 32 || attack.Dice.Any(d => d is null || d.Count is <= 0 or > 1000 || d.Sides <= 0)
@@ -112,6 +133,14 @@ public static class CombatValidation
         if (actor is null || target is null || plan.ActorId == plan.TargetId) return Result<bool>.Fail("invalid_combat_target");
         var attack = actor.Profile.Attacks.FirstOrDefault(a => a.Id == plan.AttackId); if (attack is null) return Result<bool>.Fail("combat_attack_unavailable");
         var sheet = Sheet(state, plan.ActorId); var victim = Sheet(state, target.Profile.CharacterId);
+        if (attack.Strahl is not null)
+        {
+            if (reaction || plan.Counter) return Result<bool>.Fail("strahl_main_action_required");
+            var bound = StrahlRules.Bind(state, plan.ActorId, attack, encounter);
+            if (!bound.IsSuccess) return Result<bool>.Fail(bound.Error!);
+            attack = bound.Value!;
+            if (sheet.Resources?.Health?.Frozen == true) return Result<bool>.Fail("strahl_blocked_while_frozen");
+        }
         if (!Living(sheet) || victim.Resources?.Health?.Life is LifeState.Dead or LifeState.Unrecorded || victim.Resources?.Health?.Frozen == true || !CombatMath.Available(sheet, attack.Attribute)
             || attack.RequiresBody && Restricted(actor, ActionRestriction.Body) || attack.RequiresSpeech && Restricted(actor, ActionRestriction.Speech)
             || (attack.RequiredRegions ?? []).Any(id => !(actor.Anatomy ?? []).Any(r => r.Id == id && r.Functional))) return Result<bool>.Fail("combat_action_impossible");
@@ -136,8 +165,16 @@ public static class CombatValidation
         if (!ignoreRange && !ArenaRules.Attached(state, encounter) && CombatMath.Distance(actor.Profile.Position, plan.OpportunityPosition ?? target.Profile.Position) > attack.ReachMetres) return Result<bool>.Fail("combat_target_out_of_range");
         if (plan.RegionId is { } region && !(target.Anatomy ?? []).Any(r => r.Id == region)) return Result<bool>.Fail("invalid_anatomy_region");
         if (!ignoreRange && ArenaRules.Attached(state, encounter)) { var spatial = SpatialCombat.Attack(state, encounter, plan, attack); if (!spatial.IsSuccess) return spatial; }
-        var payment = Payment(sheet, attack.EnergyPolicyIds, actor.CrimsonRounds > 0);
-        if (!payment.IsSuccess) return Result<bool>.Fail(payment.Error!);
+        if (attack.Strahl is not null)
+        {
+            var payment = StrahlRules.Prepare(sheet, attack, actor.CrimsonRounds > 0, state.Timeline?.Seconds ?? 0);
+            if (!payment.IsSuccess) return Result<bool>.Fail(payment.Error!);
+        }
+        else
+        {
+            var payment = Payment(sheet, attack.EnergyPolicyIds, actor.CrimsonRounds > 0);
+            if (!payment.IsSuccess) return Result<bool>.Fail(payment.Error!);
+        }
         if (plan.PaymentApproval is not null && plan.PaymentApproval != PaymentFingerprint(sheet, attack, actor.CrimsonRounds > 0)) return Result<bool>.Fail("combat_cost_changed");
         return Result<bool>.Success(true);
     }

@@ -15,6 +15,10 @@ public static class ManifestationPaymentRules
         var policies = ids.Select(id => (sheet.Resources?.Policies ?? []).FirstOrDefault(policy => policy.Id == id)).ToArray();
         if (policies.Any(p => p is null)) return Result<ManifestationPaymentPlan>.Fail("energy_policy_unavailable");
         var resolved = policies.Select(p => p!).ToArray();
+        // Uma ativação manual não valida o acesso racial nem resolve disparo antes do sacrifício.
+        // Políticas Strahl pertencem ao executor conjunto de combate, não ao atalho genérico.
+        if (resolved.Any(p => p.Category == EnergyCategory.Strahl))
+            return Result<ManifestationPaymentPlan>.Fail("strahl_joint_executor_required");
         var payment = EnergyRules.Pay(sheet, resolved, true, time);
         return payment.IsSuccess
             ? Result<ManifestationPaymentPlan>.Success(new(payment.Value!, resolved))

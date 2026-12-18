@@ -61,9 +61,10 @@ public static class CombatProjection
                 window = new(pending.Plan.Id, pending.ReactorId, gm || Visible(pending.Plan.ActorId) ? pending.Plan.ActorId : null,
                     pending.Plan.TargetId is { } target && (gm || Visible(target)) ? target : null, pending.Kind, choices, eligible);
             }
-            var events = (e.Events ?? []).Where(evt => gm || evt.Kind is not ("ascension_activated" or "ascension_deactivated" or "resurgence_granted" or "resurgence_integrity_damaged" or "resurgence_integrity_broken" or "resurgence_awakening" or "awakening_hidden") && (evt.ActorId is null || Visible(evt.ActorId.Value)) && (evt.TargetId is null || Visible(evt.TargetId.Value))
+            bool VitalEvent(CombatEvent evt) => evt.Kind is "strahl_energy_committed" or "strahl_vital_settled";
+            var events = (e.Events ?? []).Where(evt => !VitalEvent(evt) || gm || evt.ActorId is { } payer && Control(payer)).Where(evt => gm || evt.Kind is not ("ascension_activated" or "ascension_deactivated" or "resurgence_granted" or "resurgence_integrity_damaged" or "resurgence_integrity_broken" or "resurgence_awakening" or "awakening_hidden") && (evt.ActorId is null || Visible(evt.ActorId.Value)) && (evt.TargetId is null || Visible(evt.TargetId.Value))
                 && (evt.ActorId is { } a && Control(a) || evt.TargetId is { } t && Control(t))).Select((evt, index) => new CombatEventView(gm ? evt.Sequence : index + 1,
-                    evt.Kind, evt.ActorId, evt.TargetId, gm ? evt.Message : evt.Kind,
+                    evt.Kind, evt.ActorId, evt.TargetId, gm || VitalEvent(evt) ? evt.Message : evt.Kind,
                     gm || evt.ActorId is { } a && Control(a) ? evt.Natural : null, gm || evt.ActorId is { } origin && Control(origin) ? evt.AttackTotal : null,
                     evt.Hit, evt.Critical, evt.Echo, gm || evt.TargetId is { } target && Control(target) ? evt.Effective : null,
                     (state.Table?.Corrections ?? []).Any(c => c.InvalidatedCommands.Contains(evt.CommandId)))).ToArray();

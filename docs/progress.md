@@ -1,8 +1,22 @@
 # Progresso
 
+## L04-B aprovado após revisão localizada; L04-C1 autorizado
+
+Prompt do diretor aceitou as evidências anteriores350.NET/10Node/3Chromium e autorizou revisão final, commit/ZIP de B e implementação exclusiva de C1 na branch existente. Diff recebido:23 arquivos, conforme relatório. Corrigida ativação manual genérica que permitia políticas Strahl fora dos gates de combate; agora exige executor conjunto. Nova regressão e composições afetadas: **60 testes focados passaram, zero falhas/pulos**, sem repetir os363 anteriores. Pacote B final:24 arquivos. Revisão transacional/permissões/projeções e diff-check concluídos; checkpoint autorizado. C1 seguirá sem commit até novo aceite; não iniciar C2, variantes ou outros lotes.
+
+## L04-B — candidato entregue para QA — 18/12/2026
+
+Strahl convencional integrado ao combate/arena existentes, com definição racial verificada, conhecimento e política individual, acesso racial atual, principal/60m/ref5.000/800 maldito/VON+maestria, controle e sobrecarga individual, proteção de estoque e sem Eco/investimento. Constantes e liquidação vital compartilhadas com a fixture. Reação persiste antes do compromisso; resolução conjunta registra Energy → disparo (inclusive erro) → sacrifício, com igualdade em sobrevivência e excesso em morte direta. Consentimento inclui HP/custo vital e permanece fixado durante aproximação. Prévia/aviso de morte e eventos reservados ao pagador/mestre nas duas interfaces. Sem migração SQL ou dependência nova; conteúdo incompleto permanece desabilitado.
+
+Validação final desta sessão: format/verify-format/build, **350 .NET/PostgreSQL +10 Node +3 Chromium**, todos verdes, zero falhas/pulos; lint/TypeScript/build e orçamento de bundle aprovados (maior chunk302.662 bytes). Somente recortes relacionados, não fechamento integrado da Fase08. Bancos descartáveis próprios em127.0.0.1:54339, dualidade_l04b_test/e2e; configurações conferidas.13 métodos novos .NET/20 casos e2 cenários Chromium novos, incluídos nas contagens finais. Evidências/comandos, arquivos, fronteiras, limitações e tentativas corrigidas em [relatório L04-B](l04-b-relatorio.md); continuidade em [handoff](handoff.md).
+
+Checkpoint anterior aprovado consolidado em **3b691b8** (20 arquivos), ZIP via git archive em `C:\Users\Gustavo\Downloads\Dualidade\Checkpoints\Dualidade-3b691b8.zip`; SHA25669D97E0E38CEA471422190D3257ACE05A27483CA8921B50C2CC40BC8C4291AEB. Revisão de sensíveis versionados/caminhos executada, fixtures documentadas preservadas. Os testes antigos não foram repetidos apenas para reconfirmar aprovação.
+
+Git atual: branch **codex/l04-b**, HEAD3b691b8; candidato com23 arquivos (18 edições/5 novos) **sem stage/commit**, aguardando QA e aprovação explícita. Sem push/deploy. Parada ao fim de L04-B; não iniciado L04-C1 nem variantes/DM01–DM04/Expert/Mestre ou outro lote. Registros abaixo são históricos e devem ser lidos com este estado atual.
+
 ## Checkpoint aprovado e autorização exclusiva L04-B — 18/12/2026
 
-Diretor confirmou aprovação e sucesso das verificações DEV de L03-HF/L04-A.1/ADR0016 e dos documentos de alinhamento. Aprovações anteriores L00/L01/L02/L03, WEB-PERF-01 e L04-A preservadas. Nesta sessão apenas inspeção e git diff --check antes da consolidação; testes anteriores não reexecutados nem contagens presumidas. Atualizado AGENTS raiz; alinhamento e patches aprovados serão consolidados isoladamente, com revisão de sensíveis e ZIP de arquivos versionados.
+Diretor confirmou aprovação e sucesso das verificações DEV de L03-HF/L04-A.1/ADR0016 e dos documentos de alinhamento. Aprovações anteriores L00/L01/L02/L03, WEB-PERF-01 e L04-A preservadas. Na etapa de consolidação apenas inspeção e git diff --check; testes anteriores não reexecutados nem contagens presumidas. Atualizado AGENTS raiz; alinhamento e patches aprovados consolidados isoladamente em3b691b8, com revisão de sensíveis e ZIP de arquivos versionados.
 
 Continuidade autorizada somente para L04-B: convencional, ação principal, acesso racial/efetivo, reação defensiva e resolução conjunta de disparo/sacrifício. Sem variantes, DM01–DM04, Expert/Mestre, L04-C1 ou outros lotes. O novo pacote ficará sem commit até aprovação explícita. Estado e limites em docs/handoff.md.
 

@@ -38,8 +38,21 @@ public static class CombatAttackResolution
         var actor = s.Participant(plan.ActorId); var targetId = plan.TargetId!.Value; var target = s.Participant(targetId);
         if (!plan.Counter && !opportunity) s.Require(ValidateDefense(s.State, s.Encounter, new(plan, targetId, "attack"), defense));
         var attack = actor.Profile.Attacks.Single(a => a.Id == plan.AttackId); var before = s.Sheet(plan.ActorId);
-        var payment = CombatValidation.Payment(before, attack.EnergyPolicyIds, actor.CrimsonRounds > 0); if (!payment.IsSuccess) throw new InvalidOperationException(payment.Error);
+        EnergyUseOutcome? strahl = null;
+        if (attack.Strahl is not null)
+        {
+            var bound = StrahlRules.Bind(s.State, plan.ActorId, attack, s.Encounter);
+            if (!bound.IsSuccess) throw new InvalidOperationException(bound.Error);
+            attack = bound.Value!;
+            var prepared = StrahlRules.Prepare(before, attack, actor.CrimsonRounds > 0, s.Time);
+            if (!prepared.IsSuccess) throw new InvalidOperationException(prepared.Error);
+            strahl = prepared.Value!;
+        }
+        var payment = strahl is null ? CombatValidation.Payment(before, attack.EnergyPolicyIds, actor.CrimsonRounds > 0)
+            : Result<SheetState>.Success(strahl.Sheet);
+        if (!payment.IsSuccess) throw new InvalidOperationException(payment.Error);
         s.SetSheet(plan.ActorId, payment.Value!);
+        if (strahl is not null) s.Event("strahl_energy_committed", plan.ActorId, message: $"Energy comprometida: {strahl.OwnCost}; sacrifício: {strahl.VitalCost}.");
         if (attack.RequiresAmmunition)
         {
             if (attack.AmmunitionItemId is { } ammunition) s.ApplyAsset(new(AssetAction.ConsumeItem, Id: ammunition, Reason: "Munição de ataque confirmado"));
@@ -117,13 +130,22 @@ public static class CombatAttackResolution
                 }
                 Injury(s, targetId, region, resolved.Final, plan.RegionId is not null);
             }
-            (applied, excess) = ApplyDamage(s, targetId, resolved, plan.Id, critical, new(CharacterId: plan.ActorId));
+            (applied, excess) = ApplyDamage(s, targetId, resolved, plan.Id, critical, new(CharacterId: plan.ActorId,
+                DefinitionId: attack.Strahl?.Id, DefinitionVersion: attack.Strahl?.Version,
+                Nature: strahl is null ? DamageSourceNature.Unspecified : DamageSourceNature.Demonic));
             foreach (var condition in attack.OnHitConditions ?? []) s.AddCondition(targetId, condition with { Id = plan.Id + ":" + condition.Id, SourceCharacter = plan.ActorId });
         }
         s.SetParticipant(plan.ActorId, p => p with { HelpedBy = null }); s.SetParticipant(targetId, p => p with { FeintedBy = p.FeintedBy == plan.ActorId ? null : p.FeintedBy });
         s.Event(plan.Counter ? "counter_attack" : opportunity ? "opportunity_attack" : "attack", plan.ActorId, targetId, hit ? "Ataque acertou." : "Ataque não acertou.",
             new(0, s.CommandId, s.Time, "attack", Rolls: s.Dice.Rolls.Skip(rollStart).ToArray(), Natural: natural, AttackTotal: total, Hit: hit, Critical: critical,
                 Echo: echo, EchoDie: echoDie, Damage: resolved, Effective: applied, Overkill: excess, RegionId: region, AnatomyProtected: protectedAnatomy));
+        if (strahl is not null)
+        {
+            var settled = StrahlRules.Settle(s.Sheet(plan.ActorId), strahl.VitalCost, plan.Id, s.Time);
+            if (!settled.IsSuccess) throw new InvalidOperationException(settled.Error);
+            s.SetSheet(plan.ActorId, settled.Value!);
+            s.Event("strahl_vital_settled", plan.ActorId, message: $"Sacrifício liquidado: {strahl.VitalCost}; estado: {settled.Value!.Resources!.Health!.Life}.");
+        }
         Wear(s, plan.ActorId, attack.WeaponId, actorSheet.Level);
         if (defense is DefenseChoice.Block or DefenseChoice.HalfBlock && target.Profile.ShieldId is { } shield && CombatValidation.ShieldAvailable(s.State, target.Profile))
             Wear(s, targetId, shield, actorSheet.Level * (total > defenses.Block && defense != DefenseChoice.HalfBlock ? 2 : 1) * (target.Profile.ShieldExpert ? .5m : 1));
