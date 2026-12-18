@@ -1,0 +1,9 @@
+# L05-A — Hartowanie: candidato sintético
+
+Base: ZIP formatado do DEV `6e23fe7`. Fontes: normas §5 (Anulação condicional de dano), D08; catálogo §Hartowanie; plano L05 e matriz R015–R027. Nenhuma publicação de definição canônica.
+
+- Ativação pessoal ref200, ação bônus representada no candidato, controle e sobrecarga pelo EnergyRules, limite convencional, sem Eco ou sacrifício vital. Candidato não altera a ficha original; proteção só é retornada no resultado de ativação bem-sucedida. `Prepare` isoladamente descreve uma fixture, não prova ativação ou acesso.
+- Perfil `fixture-1`: redução direta 15/20/25/30/35/40%, Expert e Mestre ref75 de manutenção (demais ref100); Mestre aplica limiar estrito de 5% do HPmax após mitigações e antes do floor. Reutiliza `CombatMath.Damage`, sem alterar motor global. Teste de custo de manutenção sem outros modificadores: ref75/controle80%=94.
+- R015–R020 e R026: ranks, limiar estrito, parcelas do mesmo impacto, impactos independentes e multiplicação com outra mitigação. R021/R022/R027: recorte de ausência de dano efetivo/parcelas quando anulado, exclusão de residual e prevenção agregada; não prova Corrosão Maldita, lesões ou atribuição por fonte. R025 (condição independente) e R024 (Trwanie) exigem integração posterior.
+- Fora do escopo: persistência, manutenção real, fim voluntário/automático, política de sobretaxa no upkeep com acúmulos, concorrência na fronteira, gates raciais, vinculação por ficha/catálogo, interação Doskonałość, UI, testes multiplayer, telemetria por fonte. A fixture não decide regra de ativação congelada: rejeita esse estado por escopo sintético. Não atribui o prevenido global integral à Hartowanie em composição.
+- Próximo recorte: adaptar acesso e ciclo sustentado com primeira manutenção no fim da próxima rodada global; sem antecipar decisões residuais Q08-14–17. Executar QA deste candidato e obter aprovação antes do avanço.

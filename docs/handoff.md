@@ -1,6 +1,6 @@
 # Handoff — Dualidade
 
-**L04-C3b.2 aprovado por relato DEV; L04-C3b.3 preparado:** declaração direta por controlador com pins autorizados, prévia percebida sem número de vítimas, cura própria por referências opacas e seleção ordenada, confirmação real pelo motor existente. [Contrato](l04-c3b3-variantes-jogador.md). Próximo: verificar este candidato no DEV, homologar L04 e gerar ZIP do commit aprovado com a formatação real. Desenho gráfico do cilindro continua pendente. Sem push/deploy. Os registros abaixo são históricos do checkpoint C1. Snapshot desta sessão f110730 + patch C3b.2, não o HEAD formatado mais recente do DEV.
+**Checkpoint DEV `6e23fe7` (branch `codex/l04-b`):** proprietário informou sucesso do L04-QA após HF1; ZIP real formatado recebido e verificado. Contagem final não recebida; último log antes de HF1 tinha 808/808 .NET, 10/10 Node e 57/60 Chromium. HF1 presente no ZIP. Desenho do cilindro e classificação definitiva da cura do Lebensraub pendentes. Candidato L05-A isolado preparado; [contrato](l05-a-hartowanie-fixture.md). Aguardar QA focado e aprovação antes de consolidar; sem push/deploy. Registros abaixo são históricos e não descrevem HEAD atual.
 
 ## Git e checkpoint
 

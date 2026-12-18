@@ -1,5 +1,11 @@
 # Progresso
 
+## L05-A — Hartowanie, fixture pessoal (preparado)
+
+L04-QA após HF1 confirmado pelo diretor; snapshot `6e23fe7` recebido. HF1 corrige estoque/saldo inicial das fixtures Chromium C2/C3; não altera regras de produção. A contagem final não foi enviada. L04 aceito no recorte funcional já entregue; representação gráfica do cilindro e classificação definitiva da cura do Lebensraub permanecem pendentes.
+
+L05-A prepara perfil sintético versionado, pagamento pessoal de ativação e política de redução direta/limiar estrito via CombatMath, referência de manutenção e custo sem modificadores. Sem integração real, manutenção, acesso racial, Doskonałość ou telemetria. [Contrato](l05-a-hartowanie-fixture.md). O ambiente de geração não tem SDK .NET; testes focados pendentes DEV.
+
 ## L04-C3b.3 — declaração direta das variantes (preparado)
 
 Diretor informou que C3b.2 passou no DEV, sem contagem ou confirmação separada de PostgreSQL/Chromium. Jogadores autorizados declaram Vernichtung/Lebensraub; prévia usa somente percepção e não divulga seleção real. Consentimento da drenagem por referências opacas das feridas próprias elegíveis, sem origem ou dados reservados; confirmação converte referências e revalida estado real sob o lock existente. Três fatos .NET puros, um PostgreSQL e um Chromium adicionais preparados. Node local 10/10; .NET/PG/lint/build/Chromium pendentes DEV. [Contrato](l04-c3b3-variantes-jogador.md). Homologação integrada e sincronização ZIP seguintes; sem desenho gráfico, alterações numéricas, push/deploy.
