@@ -107,5 +107,28 @@ public sealed class HartowanieTransactionTests
         var final = await Read();
         Assert.Single(final.Encounters!.Single().Events!, e => e.Kind == "hartowanie_upkeep");
         Assert.Single(final.Encounters!.Single().Events!, e => e.Kind == "hartowanie_activated");
+        var stop = new CampaignCommand(Guid.NewGuid(), CombatProjection.Revision(final, player.Id, null), CampaignAction.Combat, TargetId: a, CombatChange: new(CombatAction.DeactivateHartowanie, ActorId: a));
+        Assert.Equal("forbidden", (await service.PreviewCombat(campaign, other, stop)).Error);
+        Assert.Equal("forbidden", (await service.Execute(campaign, other, stop)).Error);
+        var stopPreview = await service.PreviewCombat(campaign, player, stop);
+        Assert.True(stopPreview.IsSuccess, stopPreview.Error);
+        Assert.Equal(CombatCost.Free, stopPreview.Value!.ActionCost);
+        Assert.Equal(0m, stopPreview.Value!.EnergyCost);
+        Assert.Equal(JsonSerializer.Serialize(final), JsonSerializer.Serialize(await Read()));
+        var stops = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => service.Execute(campaign, player, stop)));
+        Assert.All(stops, r => Assert.True(r.IsSuccess, r.Error));
+        service = new CampaignService(new CampaignStore(db), new Codec(), TimeProvider.System);
+        var stopped = await Read(); var stoppedEncounter = stopped.Encounters!.Single();
+        Assert.Equal(final.Revision + 1, stopped.Revision);
+        Assert.Equal(656m, Energy(stopped));
+        Assert.Equal(final.Encounters!.Single().Turn, stoppedEncounter.Turn);
+        Assert.Null(stoppedEncounter.Participants.Single(p => p.Profile.CharacterId == a).Hartowanie);
+        Assert.Single(stoppedEncounter.Events!, e => e.Kind == "hartowanie_ended");
+        Assert.True(CombatProjection.Project(stopped, player.Id).Single().Participants.Single(p => p.CharacterId == a).HartowanieActive == false);
+        Assert.DoesNotContain("hartowanie_ended", JsonSerializer.Serialize(CombatProjection.Project(stopped, other.Id)));
+        foreach (var actor in new[] { a, b }) await Execute(CampaignAction.Combat, combat: new(CombatAction.EndTurn, ActorId: actor, Reason: "Fixture"));
+        var after = await Read();
+        Assert.Equal(656m, Energy(after));
+        Assert.Single(after.Encounters!.Single().Events!, e => e.Kind == "hartowanie_upkeep");
     }
 }

@@ -1,5 +1,11 @@
 # Progresso
 
+L05-QA: suite integrada DEV concluida com sucesso. .NET/PostgreSQL: 847; Node: 10; Chromium: 61; total: 918. Consulte docs/l05-qa-relatorio.md para escopo e pendencias. L06 aguarda aceite do diretor.
+
+## L05-D2b — Hartowanie: encerramento voluntário (preparado)
+
+D2a aprovado pelo diretor sem contagens. Decisão autoral: apenas no próprio turno (1A), completamente gratuito (2A). Comando 31 usa o mesmo gate de controle e sigilo; prévia pura, confirmação revalidada, sem débito ou reembolso. Três testes puros preparados, extensão do teste PostgreSQL e do cenário Chromium existentes. [Contrato](l05-d2b-hartowanie-encerramento.md). Homologação integrada pendente, sem push/deploy.
+
 ## L05-D2a — Hartowanie: QA multiplayer de ativação (preparado)
 
 D1 e HF1 de nulabilidade aprovados pelo diretor no DEV, sem contagens. Novo recorte exclusivamente de testes: fluxo PostgreSQL via serviço (prévia, autorização, rollback, replay concorrente, persistência, manutenção real e sigilo) e Chromium (prévia cancelada, ativação, reconexão e projeções). Fixture com saldo inicial explicitamente conferido. Sem alteração de produção; testes novos pendentes DEV. D2b continua bloqueado pela decisão autoral de janela e custo do encerramento voluntário. Sem push/deploy.

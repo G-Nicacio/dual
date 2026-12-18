@@ -69,7 +69,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         if (c.TargetId is { } target && !state.Characters.Any(ch => ch.Id == target && AccessPolicy.CanView(state, actor, ch))) return "not_found";
         var encounter = CombatEngine.Find(state, c.EncounterId); var profile = encounter?.Participants.FirstOrDefault(p => p.Profile.CharacterId == id)?.Profile;
         if (profile is null || encounter is null) return "not_found";
-        if (c.Action == CombatAction.ActivateHartowanie && !HartowanieAccess.CanActivate(state, actor, profile)) return "hartowanie_unavailable";
+        if (c.Action is (CombatAction.ActivateHartowanie or CombatAction.DeactivateHartowanie) && !HartowanieAccess.CanActivate(state, actor, profile)) return "hartowanie_unavailable";
         if (c.Action == CombatAction.DeclareStrahlSalvo)
         {
             if (c.Salvo is not { Definition: not null, Targets: { Length: > 0 } targets }) return "invalid_strahl_salvo";
@@ -118,7 +118,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         }
         var perceived = (controllerSalvo || controllerVariant) && encounter is not null && ArenaRules.Attached(tx.State, encounter) ? ArenaProjection.Scene(tx.State, actor.Id) : null;
         var valid = CombatEngine.Validate(tx.State, c, controllerSalvo || controllerVariant, perceived);
-        if (!valid.IsSuccess) return Result<CombatPreview>.Fail(c.Action == CombatAction.ActivateHartowanie && !AccessPolicy.IsGameMaster(tx.State, actor.Id) ? "hartowanie_unavailable" : valid.Error!);
+        if (!valid.IsSuccess) return Result<CombatPreview>.Fail(c.Action is (CombatAction.ActivateHartowanie or CombatAction.DeactivateHartowanie) && !AccessPolicy.IsGameMaster(tx.State, actor.Id) ? "hartowanie_unavailable" : valid.Error!);
         CombatCost? cost = null; decimal energy = 0, movement = 0, vital = 0; LifeState? life = null;
         StrahlBenefits? benefits = null;
         var variantTargets = 0;
@@ -145,6 +145,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 energy = sheet.CurrentEnergy!.Value - CombatValidation.Sheet(candidate, c.ActorId!.Value).CurrentEnergy!.Value;
                 cost = CombatCost.Bonus;
             }
+            else if (c.Action == CombatAction.DeactivateHartowanie) cost = CombatCost.Free;
             else if (c.Action == CombatAction.DeclareStrahlSalvo)
             {
                 var prepared = StrahlSalvoWindowRules.Preview(tx.State, encounter!, c, controllerSalvo, perceived).Value!;
@@ -175,6 +176,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         }
         return Result<CombatPreview>.Success(new(AccessPolicy.Project(tx.State, actor.Id)!,
             c.Action == CombatAction.ActivateHartowanie ? "Hartowanie: ação bônus e pagamento de ativação. Proteção após confirmação; primeira manutenção no fim da próxima rodada global."
+                : c.Action == CombatAction.DeactivateHartowanie ? "Hartowanie: encerramento no próprio turno, gratuito. Sem reembolso; proteção e cobranças futuras cessam na confirmação."
                 : c.Action == CombatAction.DeclareStrahlVariant && controllerVariant ? "Strahl: uma principal, custo único e nenhum sacrifício. A confirmação usa a cena real, incluindo aliados. Defesas antes do compromisso; a drenagem segue as parcelas aprovadas."
                 : c.Action == CombatAction.DeclareStrahlVariant ? $"Strahl: uma principal, custo único e nenhum sacrifício. Alvos autoritativos: {variantTargets}. Defesas antes do compromisso. A drenagem segue as parcelas aprovadas."
                 : c.Action == CombatAction.React && encounter?.Pending?.Kind == StrahlVariantWindowRules.Kind ? "Defesa individual, sem aparo. Nenhuma cobrança ou rolagem antes da resolução conjunta."
@@ -448,7 +450,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                     if (!allocation.IsSuccess) return Result<CampaignAck>.Fail("strahl_variant_confirmation_unavailable");
                     combatChange = allocation.Value!;
                 }
-                var controllerHartowanie = !gm && combatChange.Action == CombatAction.ActivateHartowanie;
+                var controllerHartowanie = !gm && combatChange.Action is (CombatAction.ActivateHartowanie or CombatAction.DeactivateHartowanie);
                 var combatValidation = CombatEngine.Validate(state, combatChange);
                 if (!combatValidation.IsSuccess) return Result<CampaignAck>.Fail(controllerSalvoCommit ? "strahl_salvo_confirmation_unavailable" : controllerVariantCommit ? "strahl_variant_confirmation_unavailable" : controllerHartowanie ? "hartowanie_unavailable" : combatValidation.Error!);
                 var combat = CombatEngine.Apply(state, command.CommandId, combatChange, combatChange.Action == CombatAction.Create ? Convert.ToHexString(RandomNumberGenerator.GetBytes(32)) : null);

@@ -1,0 +1,7 @@
+# L05-D2b — Encerramento voluntário do Hartowanie
+
+Diretor confirmou D2a no DEV sem contagens e respondeu 1A + 2A: somente no próprio turno, completamente gratuito. D08 continua válido: fim voluntário antes da cobrança. Nenhum outro valor ou regra racial alterado.
+
+- Comando 31, sem renumerar ações antigas; ator único, sem parâmetros de custo, alvos ou dados físicos. Mestre com motivo e controlador com acesso conhecido passam pelo serviço existente. Motor valida o turno, ausência de resolução/fronteira pendente, sessão não pausada e possibilidade convencional de ação voluntária. Não usa ação livre genérica que marcaria Acted: preserva principal, bônus, reações, movimento e janela passiva, sem Energy ou reembolso. Retira somente a instância ativa e futuras cobranças. Eventos reservados ao mestre.
+- Prévia e confirmação revalidam autorização e estado. UI oferece encerramento no próprio turno, inclusive com bônus gasto. Estado e recibos usam a transação existente. Três testes puros e extensão dos cenários PostgreSQL/Chromium verificam custo zero, turnos, sigilo, replay, persistência e ausência de manutenção futura. Execução .NET/Chromium/PowerShell pendente DEV.
+- Guardas convencionais de resolução e impedimento corporal permanecem; não há novo mecanismo de desativação por terceiros, nem regra de arbitragem excepcional. Doskonałość, Trwanie, acesso excepcional e atribuição por fonte permanecem pendentes. Próximo: homologação integrada, checkpoint real e avaliação L06. Sem migração, push ou deploy.

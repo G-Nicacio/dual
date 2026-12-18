@@ -45,7 +45,28 @@ public static class HartowanieCombatRules
             : Activate(state, state.Revision, encounter.Id, actor, pin);
     }
 
-    // Candidato de remoção interna: autorização, momento e apresentação do comando ficam no L05-D.
+    // Encerramento voluntário aprovado: somente no próprio turno, sem consumo de ação.
+    // Não usa Spend(Free), que marcaria Acted e fecharia a janela passiva.
+    public static Result<CampaignState> PrepareDeactivation(CampaignState state, Encounter encounter, CombatChange change)
+    {
+        if (change.ActorId is not { } actor || change != new CombatChange(CombatAction.DeactivateHartowanie,
+            Reason: change.Reason, EncounterId: change.EncounterId, ActorId: actor))
+            return Result<CampaignState>.Fail("invalid_combat_command");
+        if (!encounter.Started || encounter.Ended || encounter.RuleVersion != CombatEngine.Version)
+            return Result<CampaignState>.Fail("encounter_unavailable");
+        if (state.Table?.Paused == true) return Result<CampaignState>.Fail("session_paused");
+        if (encounter.Pending is not null || encounter.RoundDue || state.Timeline?.Decision is not null
+            || state.Timeline?.ActiveRestId is not null || state.Arena?.Instance?.Trajectory is not null)
+            return Result<CampaignState>.Fail("combat_resolution_pending");
+        if (encounter.Turn?.CharacterId != actor) return Result<CampaignState>.Fail("not_your_turn");
+        var participant = encounter.Participants.SingleOrDefault(p => p.Profile.CharacterId == actor);
+        if (participant is null || !CombatValidation.Living(CombatValidation.Sheet(state, actor))
+            || CombatValidation.Restricted(participant, ActionRestriction.Body))
+            return Result<CampaignState>.Fail("combat_action_impossible");
+        return End(state, encounter.Id, actor);
+    }
+
+    // Remoção interna sem débito; o comando público passa por PrepareDeactivation.
     public static Result<CampaignState> End(CampaignState state, string encounterId, Guid actor)
     {
         var active = CombatEngine.Find(state, encounterId)?.Participants.SingleOrDefault(p => p.Profile.CharacterId == actor)?.Hartowanie;

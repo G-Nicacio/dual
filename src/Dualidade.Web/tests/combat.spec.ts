@@ -531,5 +531,20 @@ test('Hartowanie D2a: ativação confirmada, reconexão e sigilo', async ({ brow
     const other = (await f.view(f.b.request)).encounters![0];
     expect(other.participants.find(p => p.characterId === f.owned)!.hartowanieActive ?? null).toBeNull();
     expect(JSON.stringify(other)).not.toMatch(/test-hartowanie|hartowanie_activated/);
+    const stop = page.getByRole('button', { name: 'Revisar encerramento do Hartowanie' });
+    await expect(stop).toBeEnabled();
+    const activeSnapshot = JSON.stringify(await f.view());
+    await stop.click(); await expect(page.getByRole('dialog')).toContainText('Energy conhecida: 0');
+    await expect(page.getByRole('dialog')).toContainText('Recurso de ação: livre');
+    await page.keyboard.press('Escape'); expect(JSON.stringify(await f.view())).toBe(activeSnapshot);
+    await stop.click(); await page.getByRole('button', { name: 'Confirmar ação', exact: true }).click();
+    await expect.poll(async () => (await f.view(f.a.request)).encounters![0].participants.find(p => p.characterId === f.owned)!.hartowanieActive).toBe(false);
+    await expect(activate).toBeDisabled();
+    expect((await f.view()).characters.find(c => c.id === f.owned)!.sheet!.currentEnergy).toBe(750);
+    const stopped = (await f.view(f.a.request)).encounters![0];
+    expect(stopped.turn!.bonusAvailable).toBe(false); expect(stopped.turn!.mainAvailable).toBe(true);
+    await page.reload(); await page.getByRole('button', { name: 'Combate', exact: true }).click();
+    await expect(stop).toHaveCount(0); await expect(activate).toBeDisabled();
+    expect(JSON.stringify((await f.view(f.b.request)).encounters![0])).not.toMatch(/test-hartowanie|hartowanie_ended/);
   } finally { await f.close(); }
 });
