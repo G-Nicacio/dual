@@ -1465,4 +1465,124 @@ public sealed class VoxInstantTests
         Assert.False(VoxInstantRules.Supported(condition with { Targeting = condition.Targeting with { Area = "cone" } }));
     }
 
+    private static ManifestationDefinition BleedingDefinition(int grade = 3, bool area = false)
+    {
+        var d = ConditionDefinition();
+        return d with
+        {
+            Targeting = d.Targeting with { Area = area ? "gm-selected" : "" },
+            Effects = [d.Effects[0] with { VoxCondition = new("bleeding", 2, BleedingGrade: grade) }]
+        };
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(2, 3)]
+    [InlineData(3, 5)]
+    public void PeriodicVoxBleedingTicksOnlyOnNormalTargetTurnsAndExpires(int grade, int percent)
+    {
+        var d = BleedingDefinition(grade);
+        var state = Fixture(d, combat: true);
+        var initial = CombatEngineTests.Character(state, B).CurrentHp;
+        var amount = Numbers.Floor(SheetRules.HpMaximum(CombatEngineTests.Character(state, B)) * percent / 100m);
+        state = Apply(state, Cast(state, d));
+        state = Apply(state, ConditionRoll(1));
+        var condition = Assert.Single(CombatEngineTests.Encounter(state).Participants.Single(p => p.Profile.CharacterId == B).Conditions!);
+        Assert.Equal(grade, condition.Grade);
+        Assert.Equal(percent / 100m, condition.PeriodicHpFraction);
+        Assert.Equal(A, condition.SourceCharacter);
+        Assert.Equal(DamageType.Physical, condition.PeriodicType);
+        Assert.False(condition.TickOnExtraTurn);
+        Assert.Equal(initial, CombatEngineTests.Character(state, B).CurrentHp);
+        Assert.Equal(900m, CombatEngineTests.Character(state, A).CurrentEnergy);
+        state = CombatEngineTests.Do(state, new(CombatAction.EndTurn, ActorId: A));
+        Assert.Equal(initial, CombatEngineTests.Character(state, B).CurrentHp);
+        state = CombatEngineTests.Do(state, new(CombatAction.ExtraTurn, TargetId: B));
+        state = CombatEngineTests.Do(state, new(CombatAction.EndTurn, ActorId: B));
+        Assert.Equal(initial - amount, CombatEngineTests.Character(state, B).CurrentHp);
+        Assert.True(CombatEngineTests.Encounter(state).Turn!.Extra);
+        state = CombatEngineTests.Do(state, new(CombatAction.EndTurn, ActorId: B));
+        Assert.Equal(initial - amount, CombatEngineTests.Character(state, B).CurrentHp);
+        Assert.Equal(1, Assert.Single(CombatEngineTests.Encounter(state).Participants.Single(p => p.Profile.CharacterId == B).Conditions!).Remaining);
+        state = CombatEngineTests.Do(state, new(CombatAction.EndTurn, ActorId: A));
+        state = CombatEngineTests.Do(state, new(CombatAction.EndTurn, ActorId: B));
+        Assert.Equal(initial - 2 * amount, CombatEngineTests.Character(state, B).CurrentHp);
+        Assert.Empty(CombatEngineTests.Encounter(state).Participants.Single(p => p.Profile.CharacterId == B).Conditions ?? []);
+        var ticks = CombatEngineTests.Encounter(state).Events!.Where(e => e.Kind == "condition_tick").ToArray();
+        Assert.Equal(2, ticks.Length);
+        Assert.All(ticks, e => { Assert.Equal(A, e.ActorId); Assert.Equal(B, e.TargetId); Assert.Equal(amount, e.Effective); });
+    }
+
+    [Fact]
+    public void PeriodicVoxBleedingResistsIndividuallyInArea()
+    {
+        var d = BleedingDefinition(area: true);
+        var state = Fixture(d, combat: true, third: true);
+        state = Apply(state, Cast(state, d) with { Targets = [B, C] });
+        state = Apply(state, AreaConditionVox(1, 20));
+        var results = Assert.Single(state.Assets!.Instances!).VoxAreaConditionResults!;
+        Assert.True(results[0].Applied);
+        Assert.True(results[1].Resisted);
+        Assert.Equal(.05m, Assert.Single(CombatEngineTests.Encounter(state).Participants.Single(p => p.Profile.CharacterId == B).Conditions!).PeriodicHpFraction);
+        Assert.Empty(CombatEngineTests.Encounter(state).Participants.Single(p => p.Profile.CharacterId == C).Conditions ?? []);
+        Assert.Equal(900m, CombatEngineTests.Character(state, A).CurrentEnergy);
+        Reject(state, AreaConditionVox(1, 20), "manifestation_effect_order");
+    }
+
+    [Fact]
+    public void PeriodicVoxBleedingPreservesExistingConditionWithoutRefresh()
+    {
+        var d = BleedingDefinition();
+        var state = Fixture(d, combat: true);
+        state = CombatEngineTests.Do(state, new(CombatAction.AddCondition, TargetId: B,
+            Condition: new("prior-bleed", "bleeding", "Fixture", Grade: 1, Remaining: 1)));
+        state = Apply(state, Cast(state, d));
+        state = Apply(state, ConditionRoll(1));
+        Assert.False(Assert.Single(state.Assets!.Instances!).VoxConditionResult!.Applied);
+        var prior = Assert.Single(CombatEngineTests.Encounter(state).Participants.Single(p => p.Profile.CharacterId == B).Conditions!);
+        Assert.Equal("prior-bleed", prior.Id);
+        Assert.Equal(.01m, prior.PeriodicHpFraction);
+        Assert.Equal(1, prior.Remaining);
+    }
+
+    [Fact]
+    public void PeriodicVoxBleedingDownedTicksExpireWithoutDamageOrDebt()
+    {
+        var d = BleedingDefinition();
+        var state = Fixture(d, combat: true);
+        state = Apply(state, Cast(state, d));
+        state = Apply(state, ConditionRoll(1));
+        var sheet = CombatEngineTests.Character(state, B);
+        sheet = HealthRules.Damage(sheet, new(HealthAction.Damage, sheet.CurrentHp!.Value, Origin: "Fixture"), "fall", 0).Value!;
+        var session = new CombatSession(state, CombatEngineTests.Encounter(state), Guid.NewGuid(), null);
+        session.SetSheet(B, sheet);
+        var ledger = JsonSerializer.Serialize(sheet.Resources!.Health);
+        CombatTurns.Tick(session, TickUnit.TargetTurn, B);
+        Assert.Equal(1, Assert.Single(session.Participant(B).Conditions!).Remaining);
+        CombatTurns.Tick(session, TickUnit.TargetTurn, B);
+        Assert.Empty(session.Participant(B).Conditions!);
+        Assert.Equal(ledger, JsonSerializer.Serialize(session.Sheet(B).Resources!.Health));
+        Assert.Equal(0m, session.Sheet(B).CurrentHp);
+        var recovered = sheet with { CurrentHp = 20, Resources = sheet.Resources! with { Health = sheet.Resources!.Health! with { Life = LifeState.Alive } } };
+        session.SetSheet(B, recovered);
+        CombatTurns.Tick(session, TickUnit.TargetTurn, B);
+        Assert.Equal(20m, session.Sheet(B).CurrentHp);
+    }
+
+    [Fact]
+    public void PeriodicVoxBleedingCatalogRequiresExplicitGradeAndNormalTargetTurn()
+    {
+        var d = BleedingDefinition();
+        Assert.True(AssetCatalogRules.ValidManifestation(d));
+        Assert.True(AssetCatalogRules.ValidManifestation(BleedingDefinition(area: true)));
+        Assert.False(AssetCatalogRules.ValidManifestation(BleedingDefinition(0)));
+        Assert.False(AssetCatalogRules.ValidManifestation(BleedingDefinition(4)));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with { Effects = [d.Effects[0] with { VoxCondition = new("bleeding", 2) }] }));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with { Effects = [d.Effects[0] with { VoxCondition = new("bleeding", 2, TickUnit.GlobalRound, BleedingGrade: 3) }] }));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with { Effects = [d.Effects[0] with { VoxCondition = new("bleeding", 0, Remove: true, BleedingGrade: 3) }] }));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with { Effects = [d.Effects[0] with { VoxCondition = new("pain", 2, BleedingGrade: 3) }] }));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with { Activation = d.Activation with { ActionCost = "reaction" } }));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with { Category = ManifestationCategory.Relic, VoxGrade = null }));
+    }
+
 }

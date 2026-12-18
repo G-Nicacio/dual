@@ -56,7 +56,9 @@ public sealed record VoxIntegrityReceipt(int Order, string ItemId, Guid OwnerId,
 // Condição convencional de duração finita, resistência binária por alvo.
 public sealed record VoxConditionSpec(string DefinitionId, int Remaining, TickUnit Unit = TickUnit.TargetTurn,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    bool Remove = false);
+    bool Remove = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? BleedingGrade = null);
 public sealed record VoxConditionCast(decimal Difficulty, AttributeKind? Attribute, string EncounterId, int Round, bool ExtraTurn, long TurnSequence,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     bool Area = false);

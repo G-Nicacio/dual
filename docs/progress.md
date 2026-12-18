@@ -1,5 +1,9 @@
 # Progresso
 
+## L03-R3b — Sangramento convencional periódico (preparado)
+
+Diretor aprovou R3a sem contagem detalhada. `VoxCondition.BleedingGrade` explícito (I–III) habilita sangramento finito por resistência, alvo único ou área arbitrada; usa o tick existente de 1/3/5% HPmax por fim de turno normal do afetado, sem novo pagamento, sem tick extra/caído/backlog, sem renovar instância vigente. Sete casos .NET preparados, não executados aqui. Não habilita DOT genérico de dados/INT, condições compostas, corrosão nem remoção de sangramento; não modifica Relíquias ou catálogo canônico. Vite após Vox. Sem push/deploy.
+
 ## L03-R3a — Remoção de condição convencional (preparado)
 
 Diretor aprovou R2c sem contagem detalhada. Modo de remoção explícito por tipo de condição comum, alvo único vivo em combate, inclusive autor, sem CD/d20. Remove apenas uma instância comum finita não independente nem periódica, preserva demais; sem alvo elegível para remoção, registra no-op sem estorno da conjuração. Ação/custo/recitação/geometria/janela existentes e recibo reservado, sem reaplicação. Cinco casos .NET preparados, não executados localmente. Sem remoção em área, sangramento, inconsciência, ressurgimento ou selos; sem alteração de definição canônica. Restante das lacunas em docs/l03-auditoria.md; Vite após Vox. Sem push/deploy.

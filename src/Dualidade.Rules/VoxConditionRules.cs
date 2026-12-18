@@ -2,7 +2,7 @@ using Dualidade.Domain;
 
 namespace Dualidade.Rules;
 
-// Condição não periódica já normalizada pelo combate, com resistência binária.
+// Condição comum ou sangramento graduado explícito, normalizados pelo combate, com resistência binária.
 // Não renova nem empilha uma condição homônima existente. Remoção explícita: uma condição comum finita, sem resistência.
 internal static class VoxConditionRules
 {
@@ -11,7 +11,9 @@ internal static class VoxConditionRules
     internal static bool ValidEffect(StructuredEffect effect) => effect.Operation == EffectOperation.Condition
         && effect.VoxCondition is { } condition && Enum.IsDefined(condition.Unit)
         && (condition.Remove ? condition.Remaining == 0 && condition.Unit == TickUnit.TargetTurn : condition.Remaining is > 0 and < int.MaxValue)
-        && condition.DefinitionId is "stunned" or "paralyzed" or "immobilized" or "silenced" or "slowed" or "exhausted" or "disoriented" or "pain" or "blind" or "dazzled"
+        && (condition.DefinitionId == "bleeding"
+            ? !condition.Remove && condition.Unit == TickUnit.TargetTurn && condition.BleedingGrade is >= 1 and <= 3
+            : condition.BleedingGrade is null && (condition.DefinitionId is "stunned" or "paralyzed" or "immobilized" or "silenced" or "slowed" or "exhausted" or "disoriented" or "pain" or "blind" or "dazzled"))
         && effect.OnResult == "always" && effect.Amount is null && effect.ReferenceId is null
         && effect.DamageKind is null && effect.Restrictions == HealingRestriction.None && effect.HealingMethod == HealingMethod.Cure
         && effect.PropertyAction is null && effect.PropertyValue is null && effect.PropertyDurationSeconds is null
@@ -120,7 +122,7 @@ internal static class VoxConditionRules
             conditionId = "vox:" + commandId.ToString("N") + (cast.Area ? ":" + targetId.ToString("N") : "");
             var session = new CombatSession(state, encounter, commandId, null);
             session.AddCondition(targetId, new(conditionId, spec.DefinitionId, instance.DefinitionSource, instance.CasterId,
-                Remaining: spec.Remaining, Unit: spec.Unit, KnownToController: true));
+                Grade: spec.BleedingGrade ?? 1, Remaining: spec.Remaining, Unit: spec.Unit, KnownToController: true));
             state = session.Finish();
         }
         return Result<Candidate>.Success(new(state, new(effect.Order, targetId, natural, total, cast.Difficulty,
