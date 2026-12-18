@@ -44,6 +44,9 @@ public static class AssetCatalogRules
             && d.Targeting.Resolution == ResolutionKind.Save && d.Activation.Kind == ActivationKind.Active
             && d.Activation.ActionCost == "main" && d.Effects is { Length: 1 } && d.Effects[0] is not null
             && VoxDamageRules.Supported(d))
+        && (!d.Targeting.VoxSharedSave || d.Category == ManifestationCategory.Vox && d.VoxGrade is not null
+            && d.Origin.EntityKind == EntityKind.Character && d.Origin.TechniqueId is null && d.Origin.RelicId is null && d.Origin.SourceId is null
+            && d.Activation.Kind == ActivationKind.Active && d.Activation.ActionCost == "main" && VoxCompositeRules.Supported(d))
         && d.Duration is not null && d.Duration.Seconds is not < 0 && new[] { "seconds", "targetTurn", "globalRound", "event", "sustained", "manual" }.Contains(d.Duration.Unit)
         && d.Effects is { Length: <= 100 } && d.Effects.All(e => e is not null && e.Order >= 0 && Enum.IsDefined(e.Operation) && Text(e.Description, 10000) && ManifestationEffects.ValidOutcome(e.OnResult)
             && (e.DamageKind is null || Enum.IsDefined(e.DamageKind.Value)) && Enum.IsDefined(e.HealingMethod) && ((int)e.Restrictions & ~7) == 0

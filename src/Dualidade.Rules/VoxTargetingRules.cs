@@ -9,7 +9,7 @@ internal static class VoxTargetingRules
     private static bool RequiresGeometry(ManifestationTargeting t) => t.RangeMetres is not null || t.LineOfSight || t.LineOfEffect;
 
     internal static bool Typed(ManifestationDefinition d) => VoxHealingRules.Supported(d) || VoxDamageRules.Supported(d)
-        || VoxIntegrityRules.Supported(d) || VoxConditionRules.Supported(d);
+        || VoxIntegrityRules.Supported(d) || VoxConditionRules.Supported(d) || VoxCompositeRules.Supported(d);
 
     internal static Result<bool> Validate(CampaignState state, Guid casterId, Guid[] targets, ManifestationDefinition definition)
     {

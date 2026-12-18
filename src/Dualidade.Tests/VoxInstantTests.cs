@@ -456,6 +456,83 @@ public sealed class VoxInstantTests
         Targeting = new(Resolution: ResolutionKind.Save, Attribute: AttributeKind.Will),
         Effects = [new(0, EffectOperation.Condition, "always", "Fixture de silêncio", VoxCondition: new("silenced", 2))]
     };
+    private static ManifestationDefinition CompositeDefinition()
+    {
+        var d = ConditionDefinition();
+        return d with
+        {
+            Targeting = d.Targeting with { VoxSharedSave = true },
+            Effects = [d.Effects[0], DamageDefinition(ResolutionKind.Save).Effects[0] with { Order = 1 }]
+        };
+    }
+
+    [Theory]
+    [InlineData(10, true, 2)]
+    [InlineData(11, false, 0)]
+    public void CompositeVoxSharesSaveAndCommitsBothEffectsOnce(int natural, bool affected, int hpLost)
+    {
+        var d = CompositeDefinition();
+        Assert.True(VoxInstantRules.Supported(d));
+        var state = Fixture(d, combat: true);
+        var hp = CombatEngineTests.Character(state, B).CurrentHp;
+        state = Apply(state, Cast(state, d));
+        state = Apply(state, DamageVox(natural));
+        var instance = Assert.Single(state.Assets!.Instances!);
+        Assert.Equal(new[] { 0, 1 }, instance.AppliedEffectOrders);
+        var condition = instance.VoxConditionResult!;
+        var damage = instance.VoxDamageResult!;
+        Assert.Equal(condition.Total, damage.Total);
+        Assert.Equal(condition.Difficulty, damage.Difficulty);
+        Assert.Equal(affected, condition.Applied);
+        Assert.Equal(affected, damage.Hit);
+        Assert.Equal((decimal)hpLost, damage.HpLost);
+        Assert.Equal(hp - hpLost, CombatEngineTests.Character(state, B).CurrentHp);
+        Assert.Equal(900m, CombatEngineTests.Character(state, A).CurrentEnergy);
+        Assert.True(TableRules.SafeBoundary(state));
+        Reject(state, DamageVox(natural), "manifestation_effect_order");
+    }
+
+    [Fact]
+    public void CompositeVoxKnownRecitationSharesAmplifiedDifficultyAndDamage()
+    {
+        var d = CompositeDefinition();
+        var state = Fixture(d, combat: true);
+        state = Apply(state, Begin(state, d));
+        state = Apply(state, Resolve(5));
+        state = Apply(state, DamageVox(13, "recitation"));
+        var instance = Assert.Single(state.Assets!.Instances!);
+        Assert.Equal(14m, instance.VoxConditionResult!.Difficulty);
+        Assert.Equal(14m, instance.VoxDamageResult!.Difficulty);
+        Assert.True(instance.VoxConditionResult!.Applied);
+        Assert.Equal(3m, instance.VoxDamageResult!.HpLost);
+        Assert.Equal(900m, CombatEngineTests.Character(state, A).CurrentEnergy);
+    }
+
+    [Fact]
+    public void CompositeVoxRejectsLateInvalidDamageWithoutPublishingCondition()
+    {
+        var d = CompositeDefinition();
+        var state = Fixture(d, combat: true);
+        state = Apply(state, Cast(state, d));
+        Reject(state, DamageVox(10) with { VoxRolls = [10, 11] }, "invalid_vox_damage_resolution");
+        Assert.Empty(CombatEngineTests.Encounter(state).Participants.Single(p => p.Profile.CharacterId == B).Conditions ?? []);
+        Assert.Empty(Assert.Single(state.Assets!.Instances!).AppliedEffectOrders ?? []);
+        Reject(state, DamageVox(10) with { EffectOrder = 1 }, "manifestation_effect_order");
+        Reject(state with { Table = new(Paused: true) }, DamageVox(10), "vox_composite_window_closed");
+        Assert.Equal(900m, CombatEngineTests.Character(state, A).CurrentEnergy);
+    }
+
+    [Fact]
+    public void CompositeVoxRequiresExplicitSharedSaveAndRejectsUnsupportedCombinations()
+    {
+        var d = CompositeDefinition();
+        Assert.False(VoxInstantRules.Supported(d with { Targeting = d.Targeting with { VoxSharedSave = false } }));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with { Targeting = d.Targeting with { Area = "gm-selected" } }));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with { Targeting = d.Targeting with { VoxHalfDamageOnSave = true } }));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with { Effects = [d.Effects[1], d.Effects[0]] }));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with { Category = ManifestationCategory.VoxZero }));
+    }
+
     private static AssetChange ConditionRoll(int natural, string id = "cast") => new(AssetAction.ApplyManifestationEffect,
         Id: id, Reason: "Fixture", CharacterId: B, EffectOrder: 0, ManualAcknowledgement: true, VoxResolutionRoll: natural);
 

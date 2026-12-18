@@ -100,7 +100,7 @@ internal static class VoxDamageRules
         return Result<AreaCandidate>.Success(new(state, receipts.ToArray()));
     }
 
-    internal static Result<Candidate> Resolve(CampaignState state, ManifestationInstance instance, StructuredEffect effect, AssetChange change)
+    internal static Result<Candidate> Resolve(CampaignState state, ManifestationInstance instance, StructuredEffect effect, AssetChange change, decimal? sharedSaveTotal = null)
     {
         if (!ValidDiceEffect(effect) || effect.VoxDice is not { } dice || effect.VoxDamageType is not { } type
             || instance.VoxDamage is not { } cast || instance.Targets is not { Length: 1 } || change.CharacterId != instance.Targets[0]
@@ -133,7 +133,7 @@ internal static class VoxDamageRules
         else if (cast.Resolution == ResolutionKind.Save && cast.SaveAttribute is { } attribute && CombatMath.Available(target, attribute))
         {
             difficulty = 11 + cast.AccuracyBonus;
-            total = natural + CombatMath.Mod(target, attribute);
+            total = sharedSaveTotal ?? (natural + CombatMath.Mod(target, attribute));
             hit = total < difficulty;
         }
         else return Result<Candidate>.Fail("vox_damage_save_attribute_unavailable");

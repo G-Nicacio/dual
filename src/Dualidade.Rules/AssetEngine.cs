@@ -345,17 +345,20 @@ public static class AssetEngine
                         var geometry = VoxTargetingRules.Validate(state, caster.Id, change.Targets ?? [], definition);
                         if (!geometry.IsSuccess) return Result<CampaignState>.Fail(geometry.Error!);
                     }
+                    var compositeVox = vox && VoxCompositeRules.Supported(definition);
                     VoxDamageCast? damageCast = null;
-                    if (vox && VoxDamageRules.Supported(definition))
+                    if (vox && (compositeVox || VoxDamageRules.Supported(definition)))
                     {
-                        var damagePreparation = VoxDamageRules.Prepare(state, caster.Id, change.Targets ?? [], definition, recitation);
+                        var damagePreparation = VoxDamageRules.Prepare(state, caster.Id, change.Targets ?? [],
+                            compositeVox ? VoxCompositeRules.DamageDefinition(definition) : definition, recitation);
                         if (!damagePreparation.IsSuccess) return Result<CampaignState>.Fail(damagePreparation.Error!);
                         damageCast = damagePreparation.Value!;
                     }
                     VoxConditionCast? conditionCast = null;
-                    if (vox && VoxConditionRules.Supported(definition))
+                    if (vox && (compositeVox || VoxConditionRules.Supported(definition)))
                     {
-                        var conditionPreparation = VoxConditionRules.Prepare(state, caster.Id, change.Targets ?? [], definition, recitation);
+                        var conditionPreparation = VoxConditionRules.Prepare(state, caster.Id, change.Targets ?? [],
+                            compositeVox ? VoxCompositeRules.ConditionDefinition(definition) : definition, recitation);
                         if (!conditionPreparation.IsSuccess) return Result<CampaignState>.Fail(conditionPreparation.Error!);
                         conditionCast = conditionPreparation.Value!;
                     }
@@ -433,6 +436,14 @@ public static class AssetEngine
                     {
                         var geometry = VoxTargetingRules.ValidateInstance(state, instance);
                         if (!geometry.IsSuccess) return Result<CampaignState>.Fail(geometry.Error!);
+                    }
+                    if (instance.VoxDamage is not null && instance.VoxCondition is not null)
+                    {
+                        if (resolvedImpact is not null) return Result<CampaignState>.Fail("invalid_vox_composite_resolution");
+                        var composite = VoxCompositeRules.Resolve(state, commandId, instance, change);
+                        if (!composite.IsSuccess) return composite;
+                        state = composite.Value!; a = state.Assets!;
+                        break;
                     }
                     if (instance.VoxCondition is { Area: true })
                     {

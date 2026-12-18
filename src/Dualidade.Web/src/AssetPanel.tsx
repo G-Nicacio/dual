@@ -211,6 +211,19 @@ export function AssetPanel({ mesa, busy, command }: { mesa: Mesa; busy: boolean;
     {gm && tab === 'Manifestações' && assets?.instances.filter(i => i.status === 0).map(i => {
       const instance = privateData?.instances?.find(p => p.id === i.id); const next = instance?.effects.filter(e => !instance.appliedEffectOrders?.includes(e.order)
         && (['always', 'manual'].includes(e.onResult) || e.onResult === instance.resolutionOutcome || instance.resolutionOutcome === 'critical' && e.onResult === 'success')).sort((a, b) => a.order - b.order)[0];
+      if (instance?.voxCondition && instance.voxDamage && next?.voxCondition) {
+        const damage = instance.voxDamage;
+        const dice = instance.effects.find(effect => effect.voxDice)?.voxDice;
+        if (!dice) return null;
+        return <details key={i.id}><summary>Resolver Vox composto de {i.definitionId} (lote único)</summary>
+          <p>Alvo fixado: {mesa.characters.find(c => c.id === instance.targets[0])?.name ?? instance.targets[0]}. Uma resistência contra CD {instance.voxCondition.difficulty}: falha aplica {next.voxCondition.definitionId} e depois dano; sucesso evita ambos.</p>
+          <p>Role {dice.count + damage.extraDice}d{dice.sides}. INT fixada {damage.intelligence}; multiplicador {damage.magnitudeMultiplier}.</p>
+          <form onSubmit={e => submit(e, d => ({ action: 24, id: i.id, effectOrder: next.order, characterId: instance.targets[0], manualAcknowledgement: d.has('manual'), voxResolutionRoll: num(d, 'voxResolutionRoll'), voxRolls: val(d, 'voxRolls').split(',').map(s => Number(s.trim())), reason: val(d, 'reason') }))}>
+            <label>Face do d20 de resistência<input name="voxResolutionRoll" type="number" min="1" max="20" step="1" required /></label>
+            <label>Faces dos dados de dano, separadas por vírgulas<input name="voxRolls" required pattern="[0-9]+( *, *[0-9]+)*" /></label>
+            <label className="checkbox"><input name="manual" type="checkbox" required />Confirmo a resistência compartilhada e os dados físicos</label>{reason}<button disabled={disabled}>Prévia das duas consequências</button>
+          </form></details>;
+      }
       if (instance?.voxHealing?.area && next?.voxDice) {
         const healing = instance.voxHealing;
         const dice = next.voxDice;

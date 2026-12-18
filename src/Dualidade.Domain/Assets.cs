@@ -62,7 +62,9 @@ public sealed record ManifestationTargeting(string Targets = "manual", decimal? 
     bool LineOfSight = false, bool LineOfEffect = false, ResolutionKind Resolution = ResolutionKind.Manual,
     AttributeKind? Attribute = null, decimal? Difficulty = null, string Defense = "",
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    bool VoxHalfDamageOnSave = false);
+    bool VoxHalfDamageOnSave = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    bool VoxSharedSave = false);
 public sealed record ManifestationDuration(decimal? Seconds = null, string Unit = "seconds", string Tick = "",
     string Termination = "manual", string Stacking = "manual", bool SurvivesAccessLoss = false);
 // Identidade estável de uma capacidade, não de toda a Técnica ou Relíquia.

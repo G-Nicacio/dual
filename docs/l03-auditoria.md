@@ -1,6 +1,6 @@
 # L03 — Reconciliação de requisitos e limites dos adaptadores
 
-Estado: R3b aprovado pelo diretor (sem contagem informada); recorte R3c preparado. Não é aceite integrado nem habilitação dos 107 Vox. Fontes: ADR 0015, `Dualidade_Codex/01_REGRAS_NORMATIVAS.md` (§9–10), `04_CATALOGO_E_IMPORTACAO.md` (§3), fase 08 e `docs/planejamento-fase-08.md` (L03, R002/R011, X08-02/X08-12). O AGENTS interno referido pelo AGENTS raiz não está na cópia local; não foi reconstruído por suposição.
+Estado: R3c aprovado pelo diretor (sem contagem informada); recorte R4 preparado. Não é aceite integrado nem habilitação dos 107 Vox. Fontes: ADR 0015, `Dualidade_Codex/01_REGRAS_NORMATIVAS.md` (§9–10), `04_CATALOGO_E_IMPORTACAO.md` (§3), fase 08 e `docs/planejamento-fase-08.md` (L03, R002/R011, X08-02/X08-12). O AGENTS interno referido pelo AGENTS raiz não está na cópia local; não foi reconstruído por suposição.
 
 | Requisito | Evidência de implementação/testes existentes | Limite a preservar |
 |---|---|---|
@@ -62,9 +62,19 @@ Estado: R3b aprovado pelo diretor (sem contagem informada); recorte R3c preparad
 - Magnitude bruta persistida na condição; o motor aplica imunidades, resistências e mitigação vigente por tick normal do afetado, dano não direto/não bloqueável, floor final, atribuição ao personagem de origem. Caído perde duração sem dano retroativo; turno extra não cobra nem reduz duração. Não renova ou empilha DOT genérico já presente (mesmo de outra definição). Campos reservados ao executor, não aceitos por AddCondition, ataques ou arena. Recibo GM registra faces e magnitude planejada, mesmo no caso resistido.
 - Seis casos .NET preparados (duas linhas de teoria e quatro fatos), não executados aqui. A rolagem fixa e política de não acumulação são opções do recorte, não regra universal. Outros tipos especiais, DOT composto, ticks por outros gatilhos, efeitos de cura periódica, seleção geométrica automática e RNG não foram habilitados. Nenhuma definição canônica/Relíquia alterada.
 
+## R4 — composição convencional explícita de condição e dano
+
+- `Targeting.VoxSharedSave` (JSON `voxSharedSave`, falso por padrão) habilita exatamente duas consequências ordenadas: condição comum finita e dano de dados, alvo único, resistência binária compartilhada. Não aceita área, meia magnitude no sucesso, condição periódica/remoção, ataque ou origem de Relíquia. Não interpreta combinações a partir de texto. O catálogo guarda a ordem explicitamente; condição é resolvida primeiro, inclusive se o dano subsequente derrubar o alvo, e ambos reutilizam o mesmo total de resistência. A regra não é universal para os 107 Vox.
+- Ação, pagamento, alcance/linhas, recitação e snapshots existentes. Uma confirmação do GM com faces físicas e d20; recibos separados, ambas etapas encerradas na mesma transação. Falha de validação em qualquer etapa não publica nem condição nem dano; o custo anterior de ativação não é estornado. Preserva bloqueios por pausa, escopo, demais instâncias pendentes e duplicação. Cinco casos .NET preparados (duas linhas de teoria e três fatos), não executados localmente.
+- Ainda não suporta composições arbitrárias, condição+dano em área, ordem inversa, resistências independentes, efeitos periódicos compostos ou reação numérica.
+
+## Plano de fechamento delimitado do L03
+
+Não criar adaptadores combinatórios até esgotar todos os poderes hipotéticos. Após R4, revisar três grupos: (1) fluxo numérico reativo e fronteiras de recitação; (2) opções de Vox 0 que exigem decisão autoral, distinguindo suporte de cadastro/arbitragem; (3) prontidão de catálogo e critérios de aceite. Área geométrica automática, RNG integrado, gatilhos/combinações especiais e importação individual não são declarados prontos; podem ser registrados como dependências de definições concretas do L11 somente com aceite explícito do diretor. Polifônico exige publicação/custo/pré-requisito confirmados. Aceite técnico do recorte não equivale a automação integral. Depois do checkpoint integrado e aceite, corrigir tamanho do bundle Vite por divisão de código, medir e regredir. Próximos lotes da fase 08 seguem `docs/planejamento-fase-08.md`: L04 Strahl; L05 Hartowanie; L06 Trwanie; L07 sol/corrosão/regeneração; L08 Relíquias/Liberação/Expansão; L09 demais capacidades raciais; L10 exceções/arbitragem; L11 importação e aceite. Fases 09–12 não autorizadas.
+
 ## Antes de declarar aceite
 
-1. Validar R3c no DEV (build, format, testes focados Vox/Asset/Manifestation/Access/Table, lint/build web, Node).
+1. Validar R4 no DEV (build, format, testes focados Vox/Asset/Manifestation/Access/Table, lint/build web, Node).
 2. Reconciliar as lacunas que exigem adaptadores adicionais versus arbitragem explicitamente autorizada. Não declarar implementação integral de passivos pagos, recitação de Vox 0, automatização geral, geometria/área, efeitos compostos, remoção ampla/periodicidade de condições, RNG ou talentos não publicados. CJ-POLIFONICO continua ID técnico, sem publicação/nível/custo definidos.
 3. Executar `scripts/verify.ps1 -RequireDatabase -EndToEnd` com bancos descartáveis distintos. Registrar contagens efetivamente observadas, falhas/pulos e reexecuções; não somar testes repetidos como se fossem novos. Validar fronteiras de acesso, pausa, reconexão, sobrecarga e projeção em conjunto. L03 não está fechado só por passar o checkpoint focado.
 4. Catálogo canônico: importação individual exige fonte/revisão, aprovação, compatibilidade e teste específico (L11). Nenhum dos 107 foi habilitado em massa por L03; não confundir a existência de executor com aprovação de uma ficha.

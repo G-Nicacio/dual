@@ -73,6 +73,7 @@ public static class VoxRecitationRules
             || (r.UseMovement && !HasItinerant(state, sheet))
             || CapabilitySealRules.Blocked(state, r.CasterId, r.Definition.Id)
             || Definition(state, r) is not { } definition || !VoxInstantRules.Supported(definition)) return false;
+        if (VoxCompositeRules.Supported(definition) && !VoxCompositeRules.ValidateTarget(state, r.CasterId, r.Targets, definition).IsSuccess) return false;
         if (VoxDamageRules.Supported(definition) && !VoxDamageRules.ValidateTarget(state, r.CasterId, r.Targets, definition).IsSuccess) return false;
         if (VoxConditionRules.Supported(definition) && !VoxConditionRules.ValidateTarget(state, r.CasterId, r.Targets, definition).IsSuccess) return false;
         if (VoxIntegrityRules.Supported(definition) && (!VoxIntegrityRules.ValidateTarget(state, r.Targets, r.Parameters).IsSuccess

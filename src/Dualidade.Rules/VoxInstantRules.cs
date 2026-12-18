@@ -12,7 +12,7 @@ public static class VoxInstantRules
         && string.IsNullOrWhiteSpace(d.Activation.Trigger)
         && (!d.Targeting.VoxHalfDamageOnSave || VoxDamageRules.Supported(d))
         && (d.Targeting.Resolution == ResolutionKind.Manual && (d.Effects.All(e => e.Operation == EffectOperation.Manual) || VoxHealingRules.Supported(d) || VoxIntegrityRules.Supported(d))
-            || VoxDamageRules.Supported(d) || VoxConditionRules.Supported(d));
+            || VoxDamageRules.Supported(d) || VoxConditionRules.Supported(d) || VoxCompositeRules.Supported(d));
 
     public static bool SupportedReaction(ManifestationDefinition d) => SupportedManual(d)
         && !d.Targeting.VoxHalfDamageOnSave
@@ -38,6 +38,11 @@ public static class VoxInstantRules
         if (CapabilitySealRules.Blocked(state, casterId, definition.Id)) return Result<CampaignState>.Fail("capability_sealed");
         if (!Supported(definition)) return Result<CampaignState>.Fail("vox_cast_requires_adapter");
         var sheet = state.Characters.Single(c => c.Id == casterId).Sheet!;
+        if (VoxCompositeRules.Supported(definition))
+        {
+            var eligible = VoxCompositeRules.ValidateTarget(state, casterId, change.Targets ?? [], definition);
+            if (!eligible.IsSuccess) return Result<CampaignState>.Fail(eligible.Error!);
+        }
         if (VoxDamageRules.Supported(definition))
         {
             var eligible = VoxDamageRules.ValidateTarget(state, casterId, change.Targets ?? [], definition);

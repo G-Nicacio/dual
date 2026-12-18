@@ -1,5 +1,9 @@
 # Progresso
 
+## L03-R4 — Composição convencional por resistência compartilhada (preparado)
+
+Diretor aprovou R3c sem contagem detalhada. Adaptador explícito `VoxSharedSave`: condição comum finita seguida de dano, alvo único e resistência binária única; condição e dano na mesma confirmação, recibos separados e custo inicial único. Reutiliza snapshots, geometria e recitação; falha tardia não publica a primeira consequência. Cinco casos .NET preparados, não executados aqui. Sem área, meia magnitude, DOT/remoção composta, ordem inversa ou combinações arbitrárias. Nenhuma definição canônica alterada. Plano delimitado de fechamento e dependências em docs/l03-auditoria.md; Vite após aceite L03. Sem push/deploy.
+
 ## L03-R3c — Dano periódico convencional por dados (preparado)
 
 Diretor aprovou R3b sem contagem detalhada. Adaptador explícito `vox-periodic-damage`: dados físicos rolados uma vez na resolução, INT/maestria/amp fixadas no cast, resistência binária, magnitude bruta fixa por tick normal do alvo, tipos físico/radiante/outro, duração finita, alvo único ou área arbitrada com rolagem compartilhada. Usa motor periódico existente, sem tick extra/caído, sem novo débito, sem renovar DOT genérico vigente; rejeita injeção por condição manual. Seis casos .NET preparados, não executados aqui. Sem alteração de catálogo canônico/Relíquias. Efeitos compostos, outros gatilhos/tipos e demais lacunas conforme auditoria. Vite depois do fechamento Vox. Sem push/deploy.
