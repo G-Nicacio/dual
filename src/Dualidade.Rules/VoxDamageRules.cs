@@ -70,9 +70,9 @@ internal static class VoxDamageRules
 
     internal sealed record AreaCandidate(CampaignState State, VoxDamageReceipt[] Receipts);
 
-    internal static Result<AreaCandidate> ResolveArea(CampaignState state, ManifestationInstance instance, StructuredEffect effect, AssetChange change)
+    internal static Result<AreaCandidate> ResolveArea(CampaignState state, ManifestationInstance instance, StructuredEffect effect, AssetChange change, VoxAreaExclusion[] exclusions)
     {
-        if (instance.VoxDamage is not { Area: true, Resolution: ResolutionKind.Save }
+        if (instance.VoxDamage is not { Area: true, Resolution: ResolutionKind.Save } cast
             || change.VoxAreaSaves is not { Length: > 0 and <= 100 } saves || saves.Length != instance.Targets.Length
             || saves.Any(s => s is null || s.Natural is < 1 or > 20) || saves.Select(s => s.TargetId).Distinct().Count() != saves.Length
             || !saves.Select(s => s.TargetId).ToHashSet().SetEquals(instance.Targets)
@@ -81,11 +81,16 @@ internal static class VoxDamageRules
                 EffectOrder: effect.Order, ManualAcknowledgement: true, VoxRolls: rolls, VoxAreaSaves: saves))
             return Result<AreaCandidate>.Fail("invalid_vox_area_resolution");
         if (!TableRules.SafeBoundary(state, instance.Id)) return Result<AreaCandidate>.Fail("vox_damage_window_closed");
-        // Um único conjunto de dados de dano; resistência individual de cada alvo fixado.
-        // Nenhuma consequência é publicada se qualquer alvo do lote falhar na validação.
+        if (!ValidDiceEffect(effect) || effect.VoxDice is not { } dice
+            || rolls.Length != dice.Count + cast.ExtraDice || rolls.Any(r => r < 1 || r > dice.Sides))
+            return Result<AreaCandidate>.Fail("invalid_vox_damage_resolution");
+        var window = ValidateWindow(state, instance, cast);
+        if (!window.IsSuccess) return Result<AreaCandidate>.Fail(window.Error!);
+        // Shared dice and fixed targets. A geometric exclusion is not a transaction error.
         var receipts = new List<VoxDamageReceipt>();
         foreach (var target in instance.Targets)
         {
+            if (exclusions.Any(e => e.TargetId == target)) continue;
             var single = instance with { Targets = [target] };
             var resolution = Resolve(state, single, effect, change with
             {
@@ -100,6 +105,19 @@ internal static class VoxDamageRules
         return Result<AreaCandidate>.Success(new(state, receipts.ToArray()));
     }
 
+    private static Result<Encounter> ValidateWindow(CampaignState state, ManifestationInstance instance, VoxDamageCast cast)
+    {
+        var encounter = (state.Encounters ?? []).SingleOrDefault(e => e.Id == cast.EncounterId && e.Started && !e.Ended);
+        if (state.Table?.Paused == true || encounter is null || encounter.Round != cast.Round || encounter.RoundDue
+            || TurnSequence(encounter) != cast.TurnSequence || instance.ActivationTrace?.ScopeId != encounter.ScopeId
+            || encounter.Pending is not null || encounter.Turn is not { } turn || turn.CharacterId != instance.CasterId || turn.Extra != cast.ExtraTurn
+            || state.Timeline?.Decision is not null || state.Timeline?.ActiveRestId is not null || state.Arena?.Instance?.Trajectory is not null
+            || instance.Targets.Any(t => !encounter.Participants.Any(p => p.Profile.CharacterId == t))
+            || !(state.Assets?.Scopes ?? []).Any(s => s.Id == encounter.ScopeId && s.End is null))
+            return Result<Encounter>.Fail("vox_damage_window_closed");
+        return Result<Encounter>.Success(encounter);
+    }
+
     internal static Result<Candidate> Resolve(CampaignState state, ManifestationInstance instance, StructuredEffect effect, AssetChange change, decimal? sharedSaveTotal = null)
     {
         if (!ValidDiceEffect(effect) || effect.VoxDice is not { } dice || effect.VoxDamageType is not { } type
@@ -111,14 +129,9 @@ internal static class VoxDamageRules
                 VoxRolls: rolls, VoxResolutionRoll: change.VoxResolutionRoll))
             return Result<Candidate>.Fail("invalid_vox_damage_resolution");
         var targetId = instance.Targets[0];
-        var encounter = (state.Encounters ?? []).SingleOrDefault(e => e.Id == cast.EncounterId && e.Started && !e.Ended);
-        if (state.Table?.Paused == true || encounter is null || encounter.Round != cast.Round || encounter.RoundDue
-            || TurnSequence(encounter) != cast.TurnSequence || instance.ActivationTrace?.ScopeId != encounter.ScopeId
-            || encounter.Pending is not null || encounter.Turn is not { } turn || turn.CharacterId != instance.CasterId || turn.Extra != cast.ExtraTurn
-            || state.Timeline?.Decision is not null || state.Timeline?.ActiveRestId is not null || state.Arena?.Instance?.Trajectory is not null
-            || !encounter.Participants.Any(p => p.Profile.CharacterId == targetId)
-            || !(state.Assets?.Scopes ?? []).Any(s => s.Id == encounter.ScopeId && s.End is null))
-            return Result<Candidate>.Fail("vox_damage_window_closed");
+        var window = ValidateWindow(state, instance, cast);
+        if (!window.IsSuccess) return Result<Candidate>.Fail(window.Error!);
+        var encounter = window.Value!;
         var target = CombatValidation.Sheet(state, targetId);
         var profile = CombatValidation.Participant(encounter, targetId).Profile;
         decimal total; decimal difficulty; bool hit; bool critical = false;

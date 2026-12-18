@@ -432,7 +432,14 @@ public static class AssetEngine
                     if (change.VoxAreaSaves is not null && instance.VoxDamage is not { Area: true } && instance.VoxCondition is not { Area: true }
                         || change.VoxAreaHealingTargets is not null && instance.VoxHealing is not { Area: true })
                         return Result<CampaignState>.Fail("invalid_vox_area_resolution");
-                    if (instance.VoxHealing is not null || instance.VoxDamage is not null || instance.VoxIntegrity is not null || instance.VoxCondition is not null)
+                    VoxAreaExclusion[] exclusions = [];
+                    if (instance.VoxDamage is { Area: true } || instance.VoxCondition is { Area: true } || instance.VoxHealing is { Area: true })
+                    {
+                        var areaGeometry = VoxTargetingRules.AreaExclusions(state, instance);
+                        if (!areaGeometry.IsSuccess) return Result<CampaignState>.Fail(areaGeometry.Error!);
+                        exclusions = areaGeometry.Value!;
+                    }
+                    else if (instance.VoxHealing is not null || instance.VoxDamage is not null || instance.VoxIntegrity is not null || instance.VoxCondition is not null)
                     {
                         var geometry = VoxTargetingRules.ValidateInstance(state, instance);
                         if (!geometry.IsSuccess) return Result<CampaignState>.Fail(geometry.Error!);
@@ -448,24 +455,24 @@ public static class AssetEngine
                     if (instance.VoxCondition is { Area: true })
                     {
                         if (resolvedImpact is not null) return Result<CampaignState>.Fail("invalid_vox_area_condition_resolution");
-                        var conditionArea = VoxConditionRules.ResolveArea(state, commandId, instance, nextEffect, change);
+                        var conditionArea = VoxConditionRules.ResolveArea(state, commandId, instance, nextEffect, change, exclusions);
                         if (!conditionArea.IsSuccess) return Result<CampaignState>.Fail(conditionArea.Error!);
                         var candidate = conditionArea.Value!;
                         state = candidate.State;
                         a = state.Assets!;
                         var current = a.Instances!.Single(i => i.Id == instance.Id);
-                        a = a with { Instances = Upsert(a.Instances, current with { AppliedEffectOrders = [.. applied, nextEffect.Order], VoxAreaConditionResults = candidate.Receipts }, i => i.Id) };
+                        a = a with { Instances = Upsert(a.Instances, current with { AppliedEffectOrders = [.. applied, nextEffect.Order], VoxAreaConditionResults = candidate.Receipts, VoxAreaExclusions = exclusions }, i => i.Id) };
                         break;
                     }
                     if (instance.VoxHealing is { Area: true })
                     {
                         if (resolvedImpact is not null) return Result<CampaignState>.Fail("invalid_vox_area_healing_resolution");
-                        var healingArea = VoxHealingRules.ResolveArea(state, commandId, instance, nextEffect, change);
+                        var healingArea = VoxHealingRules.ResolveArea(state, commandId, instance, nextEffect, change, exclusions);
                         if (!healingArea.IsSuccess) return Result<CampaignState>.Fail(healingArea.Error!);
                         var candidate = healingArea.Value!;
                         state = candidate.State;
                         a = state.Assets!;
-                        a = a with { Instances = Upsert(a.Instances, instance with { AppliedEffectOrders = [.. applied, nextEffect.Order], VoxAreaHealingResults = candidate.Receipts }, i => i.Id) };
+                        a = a with { Instances = Upsert(a.Instances, instance with { AppliedEffectOrders = [.. applied, nextEffect.Order], VoxAreaHealingResults = candidate.Receipts, VoxAreaExclusions = exclusions }, i => i.Id) };
                         break;
                     }
                     if (instance.VoxCondition is not null)
@@ -494,12 +501,12 @@ public static class AssetEngine
                     if (instance.VoxDamage is { Area: true })
                     {
                         if (resolvedImpact is not null) return Result<CampaignState>.Fail("invalid_vox_area_resolution");
-                        var areaResult = VoxDamageRules.ResolveArea(state, instance, nextEffect, change);
+                        var areaResult = VoxDamageRules.ResolveArea(state, instance, nextEffect, change, exclusions);
                         if (!areaResult.IsSuccess) return Result<CampaignState>.Fail(areaResult.Error!);
                         var areaCandidate = areaResult.Value!;
                         state = areaCandidate.State;
                         a = state.Assets!;
-                        a = a with { Instances = Upsert(a.Instances, instance with { AppliedEffectOrders = [.. applied, nextEffect.Order], VoxAreaDamageResults = areaCandidate.Receipts }, i => i.Id) };
+                        a = a with { Instances = Upsert(a.Instances, instance with { AppliedEffectOrders = [.. applied, nextEffect.Order], VoxAreaDamageResults = areaCandidate.Receipts, VoxAreaExclusions = exclusions }, i => i.Id) };
                         break;
                     }
                     if (instance.VoxDamage is not null)

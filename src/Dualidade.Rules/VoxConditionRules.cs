@@ -79,6 +79,18 @@ internal static class VoxConditionRules
             d.Targeting.Attribute, encounter.Id, encounter.Round, turn.Extra, sequence, Area(d), periodic));
     }
 
+    private static Result<Encounter> ValidateWindow(CampaignState state, ManifestationInstance instance, VoxConditionCast cast)
+    {
+        var encounter = (state.Encounters ?? []).SingleOrDefault(e => e.Id == cast.EncounterId && e.Started && !e.Ended);
+        if (state.Table?.Paused == true || !TableRules.SafeBoundary(state, instance.Id) || encounter is null
+            || encounter.Round != cast.Round || VoxDamageRules.TurnSequence(encounter) != cast.TurnSequence
+            || encounter.Turn is not { } turn || turn.CharacterId != instance.CasterId || turn.Extra != cast.ExtraTurn
+            || instance.ActivationTrace?.ScopeId != encounter.ScopeId || instance.Targets.Any(t => !encounter.Participants.Any(p => p.Profile.CharacterId == t))
+            || !(state.Assets?.Scopes ?? []).Any(s => s.Id == encounter.ScopeId && s.End is null))
+            return Result<Encounter>.Fail("vox_condition_window_closed");
+        return Result<Encounter>.Success(encounter);
+    }
+
     internal static Result<Candidate> Resolve(CampaignState state, Guid commandId, ManifestationInstance instance, StructuredEffect effect, AssetChange change)
     {
         if (!ValidEffect(effect) || effect.VoxCondition is not { } spec || instance.VoxCondition is not { } cast
@@ -100,13 +112,9 @@ internal static class VoxConditionRules
         else if (change.VoxRolls is not null || cast.PeriodicDamage is not null)
             return Result<Candidate>.Fail("invalid_vox_condition_resolution");
         var targetId = instance.Targets[0];
-        var encounter = (state.Encounters ?? []).SingleOrDefault(e => e.Id == cast.EncounterId && e.Started && !e.Ended);
-        if (state.Table?.Paused == true || !TableRules.SafeBoundary(state, instance.Id) || encounter is null
-            || encounter.Round != cast.Round || VoxDamageRules.TurnSequence(encounter) != cast.TurnSequence
-            || encounter.Turn is not { } turn || turn.CharacterId != instance.CasterId || turn.Extra != cast.ExtraTurn
-            || instance.ActivationTrace?.ScopeId != encounter.ScopeId || !encounter.Participants.Any(p => p.Profile.CharacterId == targetId)
-            || !(state.Assets?.Scopes ?? []).Any(s => s.Id == encounter.ScopeId && s.End is null))
-            return Result<Candidate>.Fail("vox_condition_window_closed");
+        var window = ValidateWindow(state, instance, cast);
+        if (!window.IsSuccess) return Result<Candidate>.Fail(window.Error!);
+        var encounter = window.Value!;
         var target = CombatValidation.Sheet(state, targetId);
         if (!CombatValidation.Living(target) || target.Resources?.Health?.Frozen != false)
             return Result<Candidate>.Fail("vox_condition_target_unavailable");
@@ -151,18 +159,31 @@ internal static class VoxConditionRules
     internal sealed record AreaCandidate(CampaignState State, VoxConditionReceipt[] Receipts);
 
     internal static Result<AreaCandidate> ResolveArea(CampaignState state, Guid commandId, ManifestationInstance instance,
-        StructuredEffect effect, AssetChange change)
+        StructuredEffect effect, AssetChange change, VoxAreaExclusion[] exclusions)
     {
-        if (instance.VoxCondition is not { Area: true } || change.VoxAreaSaves is not { Length: > 0 and <= 100 } saves
+        if (instance.VoxCondition is not { Area: true } cast || change.VoxAreaSaves is not { Length: > 0 and <= 100 } saves
             || saves.Length != instance.Targets.Length || saves.Any(s => s is null || s.Natural is < 1 or > 20)
             || saves.Select(s => s.TargetId).Distinct().Count() != saves.Length
             || !saves.Select(s => s.TargetId).ToHashSet().SetEquals(instance.Targets) || !change.ManualAcknowledgement
             || change != new AssetChange(AssetAction.ApplyManifestationEffect, Id: change.Id, Reason: change.Reason,
                 EffectOrder: effect.Order, ManualAcknowledgement: true, VoxAreaSaves: saves, VoxRolls: change.VoxRolls))
             return Result<AreaCandidate>.Fail("invalid_vox_area_condition_resolution");
+        if (!ValidEffect(effect) || effect.VoxCondition is not { Remove: false } spec || cast.Attribute is null)
+            return Result<AreaCandidate>.Fail("invalid_vox_condition_resolution");
+        if (spec.PeriodicDamage is { } periodic)
+        {
+            if (cast.PeriodicDamage is not { } snapshot || change.VoxRolls is not { } rolls
+                || rolls.Length != periodic.Dice.Count + snapshot.ExtraDice || rolls.Any(r => r < 1 || r > periodic.Dice.Sides))
+                return Result<AreaCandidate>.Fail("invalid_vox_periodic_rolls");
+        }
+        else if (change.VoxRolls is not null || cast.PeriodicDamage is not null)
+            return Result<AreaCandidate>.Fail("invalid_vox_condition_resolution");
+        var window = ValidateWindow(state, instance, cast);
+        if (!window.IsSuccess) return Result<AreaCandidate>.Fail(window.Error!);
         var receipts = new List<VoxConditionReceipt>();
         foreach (var target in instance.Targets)
         {
+            if (exclusions.Any(e => e.TargetId == target)) continue;
             var single = instance with { Targets = [target] };
             var request = change with
             {

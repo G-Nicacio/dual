@@ -205,7 +205,6 @@ public sealed class VoxInstantTests
         Reject(state, AreaDamageVox(c: 21), "invalid_vox_area_resolution");
         Reject(state, DamageVox(10), "invalid_vox_area_resolution");
         Reject(state, resolution with { VoxRolls = [10, 11] }, "invalid_vox_damage_resolution");
-        Reject(At(state, C, new(6)), resolution, "vox_target_out_of_range");
         Assert.Null(Assert.Single(state.Assets!.Instances!).VoxAreaDamageResults);
         Assert.Empty(CombatEngineTests.Character(state, B).Resources!.Health!.Parcels!);
     }
@@ -1798,6 +1797,116 @@ public sealed class VoxInstantTests
         CombatTurns.Tick(session, TickUnit.TargetTurn, B);
         Assert.Equal(initial - 1, session.Sheet(B).CurrentHp);
         Assert.Empty(session.Participant(B).Conditions!);
+    }
+
+    [Fact]
+    public void AreaDamageExcludesOnlyTargetThatMovedOutOfRangeAfterPayment()
+    {
+        var d = AreaDamageDefinition();
+        var state = Fixture(d, combat: true, third: true);
+        var hpB = CombatEngineTests.Character(state, B).CurrentHp;
+        var hpC = CombatEngineTests.Character(state, C).CurrentHp;
+        state = Apply(state, Cast(state, d) with { Targets = [B, C] });
+        state = Apply(At(state, C, new(6)), AreaDamageVox(1, 1));
+        var instance = Assert.Single(state.Assets!.Instances!);
+        Assert.Equal(new[] { B, C }, instance.Targets);
+        Assert.Equal(B, Assert.Single(instance.VoxAreaDamageResults!).TargetId);
+        Assert.Equal(new VoxAreaExclusion(C, "vox_target_out_of_range"), Assert.Single(instance.VoxAreaExclusions!));
+        Assert.Equal(hpB - 2, CombatEngineTests.Character(state, B).CurrentHp);
+        Assert.Equal(hpC, CombatEngineTests.Character(state, C).CurrentHp);
+        Assert.Equal(900m, CombatEngineTests.Character(state, A).CurrentEnergy);
+        Reject(state, AreaDamageVox(1, 1), "manifestation_effect_order");
+    }
+
+    [Fact]
+    public void AreaDamageWallExcludesOnlyOccludedTarget()
+    {
+        var d = AreaDamageDefinition();
+        d = d with { Targeting = d.Targeting with { RangeMetres = 10, LineOfEffect = true } };
+        var state = At(VoxArena(Fixture(d, combat: true, third: true), []), C, new(2, 5));
+        var map = state.Arena!.Instance!;
+        state = state with
+        {
+            Arena = state.Arena! with
+            {
+                Instance = map with
+                {
+                    Profiles = [.. map.Profiles, new NavigationProfile(C, SpatialTests.Body, [NavigationMode.Walk], "Fixture")]
+                }
+            }
+        };
+        state = Apply(state, Cast(state, d) with { Targets = [B, C] });
+        map = state.Arena!.Instance!;
+        state = state with { Arena = state.Arena! with { Instance = map with { DynamicEntities = [SpatialTests.Wall()] } } };
+        var hpB = CombatEngineTests.Character(state, B).CurrentHp;
+        var hpC = CombatEngineTests.Character(state, C).CurrentHp;
+        state = Apply(state, AreaDamageVox(1, 1));
+        var instance = Assert.Single(state.Assets!.Instances!);
+        Assert.Equal(C, Assert.Single(instance.VoxAreaDamageResults!).TargetId);
+        Assert.Equal(new VoxAreaExclusion(B, "vox_line_of_effect_unavailable"), Assert.Single(instance.VoxAreaExclusions!));
+        Assert.Equal(hpB, CombatEngineTests.Character(state, B).CurrentHp);
+        Assert.Equal(hpC - 2, CombatEngineTests.Character(state, C).CurrentHp);
+        Assert.Equal(900m, CombatEngineTests.Character(state, A).CurrentEnergy);
+    }
+
+    [Fact]
+    public void AreaDamageAllExcludedStillValidatesCommandAndConsumesEffectOnce()
+    {
+        var d = AreaDamageDefinition();
+        var state = Fixture(d, combat: true, third: true);
+        state = Apply(state, Cast(state, d) with { Targets = [B, C] });
+        state = At(At(state, B, new(6)), C, new(7));
+        var request = AreaDamageVox(1, 1);
+        Reject(state, request with { VoxRolls = [11, 10] }, "invalid_vox_damage_resolution");
+        Reject(state, request with { VoxAreaSaves = [new(B, 1), new(A, 1)] }, "invalid_vox_area_resolution");
+        Reject(state with { Table = new(Paused: true) }, request, "vox_damage_window_closed");
+        state = Apply(state, request);
+        var instance = Assert.Single(state.Assets!.Instances!);
+        Assert.Empty(instance.VoxAreaDamageResults!);
+        Assert.Equal(new[] { B, C }, instance.VoxAreaExclusions!.Select(e => e.TargetId));
+        Assert.Equal(new[] { 0 }, instance.AppliedEffectOrders);
+        Assert.Equal(900m, CombatEngineTests.Character(state, A).CurrentEnergy);
+        Assert.Empty(CombatEngineTests.Character(state, B).Resources!.Health!.Parcels!);
+        Assert.Empty(CombatEngineTests.Character(state, C).Resources!.Health!.Parcels!);
+        Reject(state, request, "manifestation_effect_order");
+    }
+
+    [Fact]
+    public void AreaHealingExcludesBlockedTargetWithoutTouchingItsLedger()
+    {
+        var d = HealingDefinition() with { Targeting = new(Area: "gm-selected", RangeMetres: 5) };
+        var state = WoundAreaTarget(WoundAreaTarget(Fixture(d, combat: true, third: true), B), C, HealingRestriction.NoCure);
+        state = Apply(state, Cast(state, d) with { Targets = [B, C] });
+        state = At(state, C, new(6));
+        state = Apply(state, AreaHealVox());
+        var instance = Assert.Single(state.Assets!.Instances!);
+        Assert.Equal(B, Assert.Single(instance.VoxAreaHealingResults!).TargetId);
+        Assert.Equal(C, Assert.Single(instance.VoxAreaExclusions!).TargetId);
+        Assert.Equal(18m, Assert.Single(CombatEngineTests.Character(state, B).Resources!.Health!.Parcels!).Remaining);
+        Assert.Equal(20m, Assert.Single(CombatEngineTests.Character(state, C).Resources!.Health!.Parcels!).Remaining);
+        Assert.Equal(900m, CombatEngineTests.Character(state, A).CurrentEnergy);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AreaConditionAndPeriodicDamageExcludeOnlyUnreachableTargets(bool periodic)
+    {
+        var d = periodic ? PeriodicDefinition(area: true) : AreaConditionDefinition();
+        d = d with { Targeting = d.Targeting with { RangeMetres = 5 } };
+        var state = Fixture(d, combat: true, third: true);
+        state = Apply(state, Cast(state, d) with { Targets = [B, C] });
+        state = At(state, C, new(6));
+        var request = AreaConditionVox(1, 1) with { VoxRolls = periodic ? [10, 10] : null };
+        if (periodic)
+            Reject(At(state, B, new(7)), request with { VoxRolls = [11, 10] }, "invalid_vox_periodic_rolls");
+        state = Apply(state, request);
+        var instance = Assert.Single(state.Assets!.Instances!);
+        Assert.True(Assert.Single(instance.VoxAreaConditionResults!).Applied);
+        Assert.Equal(C, Assert.Single(instance.VoxAreaExclusions!).TargetId);
+        Assert.Single(CombatEngineTests.Encounter(state).Participants.Single(p => p.Profile.CharacterId == B).Conditions!);
+        Assert.Empty(CombatEngineTests.Encounter(state).Participants.Single(p => p.Profile.CharacterId == C).Conditions ?? []);
+        Assert.Equal(900m, CombatEngineTests.Character(state, A).CurrentEnergy);
     }
 
 }

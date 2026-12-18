@@ -101,3 +101,7 @@ Não criar adaptadores combinatórios até esgotar todos os poderes hipotéticos
 3. Executar `scripts/verify.ps1 -RequireDatabase -EndToEnd` com bancos descartáveis distintos. Registrar contagens efetivamente observadas, falhas/pulos e reexecuções; não somar testes repetidos como se fossem novos. Validar fronteiras de acesso, pausa, reconexão, sobrecarga e projeção em conjunto. L03 não está fechado só por passar o checkpoint focado.
 4. Catálogo canônico: importação individual exige fonte/revisão, aprovação, compatibilidade e teste específico (L11). Nenhum dos 107 foi habilitado em massa por L03; não confundir a existência de executor com aprovação de uma ficha.
 5. Após fechamento de Vox, tratar o aviso Vite por divisão de bundle/medição e regressão, não aumento cosmético do limite. Não iniciar outro lote sobrenatural sem autorização; sem push/deploy.
+
+## HF pós-aceite — alvos que perdem geometria
+
+QA Dot, aceito pelo diretor em 17/12/2026 (ADR 0016). Substitui a rejeição coletiva apenas na aplicação de área já paga: erros de alcance/linha de visão/efeito tornam-se exclusão individual registrada; todos excluídos consome a consequência sem reembolso. A lista original e a exigência de dados para todos permanecem. Erros de janela, escopo, dados e aplicação de alvos alcançáveis continuam atômicos; cura de excluído não inspeciona parcelas semanticamente. Dano/condição/periodicidade/cura cobertos por regressões preparadas; não altera recitação antes do pagamento nem alvo único. Testes DEV pendentes.

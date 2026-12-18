@@ -61,6 +61,22 @@ internal static class VoxTargetingRules
         return Result<bool>.Success(true);
     }
 
+    // The selected targets remain immutable. Only a legitimate geometric miss at resolution
+    // is an exclusion; missing scope/definition/arena or invalid state still rejects the command.
+    internal static Result<VoxAreaExclusion[]> AreaExclusions(CampaignState state, ManifestationInstance instance)
+    {
+        var exclusions = new List<VoxAreaExclusion>();
+        foreach (var target in instance.Targets)
+        {
+            var result = ValidateInstance(state, instance with { Targets = [target] });
+            if (result.IsSuccess) continue;
+            if (result.Error is not ("vox_target_out_of_range" or "vox_line_of_sight_unavailable" or "vox_line_of_effect_unavailable"))
+                return Result<VoxAreaExclusion[]>.Fail(result.Error!);
+            exclusions.Add(new(target, result.Error!));
+        }
+        return Result<VoxAreaExclusion[]>.Success(exclusions.ToArray());
+    }
+
     internal static Result<bool> ValidateInstance(CampaignState state, ManifestationInstance instance)
     {
         var definition = (state.Assets?.Catalog?.Manifestations ?? []).SingleOrDefault(d => d.Id == instance.DefinitionId && d.Version == instance.DefinitionVersion);

@@ -19,6 +19,7 @@ public sealed class StrahlFixtureTests
 
     [Theory]
     [InlineData(500, 50, LifeState.Alive)]
+    [InlineData(450, 0, LifeState.Dying)]
     [InlineData(400, 0, LifeState.Dead)]
     public void R001_ShotPrecedesVitalSettlement(int hp, int remaining, LifeState life)
     {
@@ -68,10 +69,9 @@ public sealed class StrahlFixtureTests
     }
 
     [Fact]
-    public void RejectsBeforeCommitForEqualityFrozenRangeActionOrIneligibleDeficit()
+    public void RejectsBeforeCommitForFrozenRangeActionOrIneligibleDeficit()
     {
         var caster = Sheet(450); var before = JsonSerializer.Serialize(caster);
-        Assert.Equal("vital_payment_boundary_pending", Fire(caster).Error);
         var frozen = caster with { CurrentEnergy = 7000, Resources = caster.Resources! with { Health = caster.Resources!.Health! with { Frozen = true } } };
         Assert.Equal("strahl_blocked_while_frozen", Fire(frozen).Error);
         Assert.Equal("strahl_out_of_range", Fire(caster, range: 60.01m).Error);

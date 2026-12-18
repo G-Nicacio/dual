@@ -1,5 +1,24 @@
 # Progresso
 
+## Checkpoint aprovado e autorização exclusiva L04-B — 18/12/2026
+
+Diretor confirmou aprovação e sucesso das verificações DEV de L03-HF/L04-A.1/ADR0016 e dos documentos de alinhamento. Aprovações anteriores L00/L01/L02/L03, WEB-PERF-01 e L04-A preservadas. Nesta sessão apenas inspeção e git diff --check antes da consolidação; testes anteriores não reexecutados nem contagens presumidas. Atualizado AGENTS raiz; alinhamento e patches aprovados serão consolidados isoladamente, com revisão de sensíveis e ZIP de arquivos versionados.
+
+Continuidade autorizada somente para L04-B: convencional, ação principal, acesso racial/efetivo, reação defensiva e resolução conjunta de disparo/sacrifício. Sem variantes, DM01–DM04, Expert/Mestre, L04-C1 ou outros lotes. O novo pacote ficará sem commit até aprovação explícita. Estado e limites em docs/handoff.md.
+
+## Alinhamento do protocolo incremental — 18/12/2026
+
+Pacote exclusivamente documental, antes de L04-B. Diretor informou aprovação de L00/L01/L02/L03, WEB-PERF-01, L04-A, L04-A.1 e L03-HF; não autorizou implementar L04-B nesta execução. Checkout real: main/361cec8; recebidos17 arquivos rastreados modificados (+233/-36) e ADR0016 não rastreado. Alterações existentes preservadas. [Handoff](handoff.md) registra componentes presentes, decisões atuais de Strahl, estado por pacote, arquivos locais e divergências.
+
+Inspeção encontrou log histórico L03 com675.NET/PostgreSQL+10Node+51Chromium, exit0, anterior à divisão do bundle; não valida o working tree atual. L04-A.1/L03-HF têm testes preparados e aprovação informada, sem log específico localizado. Nenhum teste/build/lint/migração ou serviço executado agora; somente leitura, conferência de versões e git diff --check (exit0). AGENTS raiz e registros antigos de autorização/preparo estão desatualizados em relação ao prompt atual; não foram reescritos.
+
+Novos arquivos/edições deste pacote: apenas docs/handoff.md e este acréscimo, sem mecânica nova. Protocolo passa a exigir validação proporcional, aprovação antes de commit local e ZIP via git archive após checkpoint aprovado e revisão de sensíveis. Nenhum commit, ZIP, push/deploy ou alteração de banco nesta execução. Contexto pronto para receber o escopo de L04-B; aguardando validação do alinhamento e próximo prompt.
+
+
+## L03-HF / L04-A.1 — exclusões geométricas após pagamento e fronteira vital (preparado)
+
+Diretor confirmou L04-A e aprovou as regras de variantes, talentos e correção de área. [ADR 0016](decisions/0016-l04-strahl-17-12.md) consolida decisões e distingue números propostos do Splitter. Vox de dano, cura, condição e periódico em área revalidam por alvo na aplicação; apenas alcance/linha legítimos excluem, sem reembolso, sem remover seleção original; recibos privados GM, inclusive todos excluídos. Validações de dados e janela preservadas; parcela de excluído não é avaliada. Igualdade do custo vital com HP agora autorizada exclusivamente no candidato conjunto, com disparo antes da sobrevivência; avulso continua bloqueado. Cinco métodos de regressão de área (seis casos) e um caso adicional de fronteira vital preparados. Sem integração de Strahl real, importação ou variantes neste recorte. Execução .NET e build frontend pendentes DEV; sem push/deploy.
+
 ## L04-A — Strahl: candidato conjunto sintético (preparado)
 
 Após WEB-PERF-01 aprovado, iniciar recorte isolado do plano L04 (R001–R003, D04). Reutilizar cálculo de Energy, sobrecarga, ledger e resolução de impacto. Candidato privado de pagamento adia apenas o débito vital até o resultado do disparo; pagamento público avulso conserva bloqueio letal e igualdade. Fixture de referência 5000, alcance 60m, dano fixo maldito 800, VON + maestria de fixture, crítico convencional sem Eco. Ordem observável: compromisso de Energy, resolução do disparo (inclusive erro), liquidação vital e morte direta se sacrifício exceder HP. Custo vital não passa pela mitigação de combate. Ação principal representada somente no candidato; d20 físico informado, defesa e mitigação sintéticas. Oito casos .NET preparados, não executados localmente. Nenhum comando novo, catálogo canônico, concessão racial ou persistência. Acesso real, janela de reação, cobertura, talentos DM03/DM04, variantes, Trwanie no alvo, morte/Ressurgimento e integração de ação/arena/auditoria ainda pendentes. Igualdade e exceção importante continuam bloqueadas, sem decisão inventada. Sem push/deploy.

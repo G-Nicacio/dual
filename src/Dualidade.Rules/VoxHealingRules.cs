@@ -63,7 +63,7 @@ internal static class VoxHealingRules
     internal sealed record AreaCandidate(CampaignState State, VoxHealingReceipt[] Receipts);
 
     internal static Result<AreaCandidate> ResolveArea(CampaignState state, Guid commandId, ManifestationInstance instance,
-        StructuredEffect effect, AssetChange change)
+        StructuredEffect effect, AssetChange change, VoxAreaExclusion[] exclusions)
     {
         if (instance.VoxHealing is not { Area: true } || change.VoxAreaHealingTargets is not { Length: > 0 and <= 100 } targets
             || targets.Length != instance.Targets.Length || targets.Any(t => t is null || t.ParcelIds is not { Length: > 0 } || t.ParcelIds.Any(string.IsNullOrWhiteSpace))
@@ -88,6 +88,7 @@ internal static class VoxHealingRules
             };
             var magnitude = Magnitude(single, effect, request);
             if (!magnitude.IsSuccess) return Result<AreaCandidate>.Fail(magnitude.Error!);
+            if (exclusions.Any(e => e.TargetId == target)) continue;
             var before = state.Characters.SingleOrDefault(c => c.Id == target)?.Sheet?.CurrentHp;
             if (before is null) return Result<AreaCandidate>.Fail("health_not_recorded");
             var applied = ManifestationEffects.Apply(state, commandId, single, effect with { Amount = magnitude.Value, VoxDice = null }, request);

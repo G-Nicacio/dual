@@ -44,6 +44,7 @@ public sealed record VoxDamageCast(decimal Intelligence, int ExtraDice, decimal 
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     bool HalfDamageOnSave = false);
 public sealed record VoxAreaSave(Guid TargetId, int Natural);
+public sealed record VoxAreaExclusion(Guid TargetId, string Reason);
 public sealed record VoxDamageReceipt(int Order, Guid TargetId, int Natural, decimal Total, decimal Difficulty, bool Hit, bool Critical,
     int[] Rolls, decimal Magnitude, DamageResolution? Damage, decimal HpLost,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]

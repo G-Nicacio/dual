@@ -275,3 +275,7 @@ DM03 é desconto explícito experimental do custo vital, não defesa; DM04 modif
 ## 10. Reconciliação R16 e gates mantidos
 
 D01 seleção adiada; nenhum catálogo em massa habilitado. Vox em português, cronômetro real e erro/interrupção conforme normas§9–10. Hartowanie proteção após pagamento, upkeep fim da próxima rodada; Dosk amplia redução, não limiar; custo multiplicativo/ceil único. Trwanie aplica total agregado mantendo impactos para origem/lesão e piso final de máximo. Consentimento retirado preserva Liberação ativa, nova exige consentimento. Tabelas de regeneração pura deliberada10/11/12/13/14/15 e revisão10/12/14/16/18/20 são conflitantes/E: dados numéricos ficam desabilitados até resolver revisão; Eref padronizado não é estoque pessoal. DM04 amplia referência, composição DM03+04 aindaP. Oito gates§9 preservados; Manifestation genérica, sem novo executor/Analytics ou importação nesta rodada.
+
+## Atualização autoral de 17/12/2026 — Strahl
+
+As propostas anteriores de variantes e DM03 são substituídas pelas decisões em `docs/decisions/0016-l04-strahl-17-12.md`. DM03 agora bonifica dano por proximidade, não reduz custo vital. Só Strahl convencional admite sacrifício. DM04 tem dois usos por descanso curto e pode amplificar uma salva inteira. Números de Splitter (dano e referência inicial) continuam proposta; nenhum catálogo foi importado.
