@@ -2,12 +2,10 @@ using Dualidade.Domain;
 
 namespace Dualidade.Rules;
 
-public sealed record HartowanieBinding(DefinitionPin Definition, EnergyPolicy Activation, EnergyPolicy Maintenance, int Rank, MitigationPolicy Protection);
-public sealed record HartowanieActive(Guid CampaignId, string EncounterId, Guid ActorId, HartowanieBinding Binding, int NextDueRound);
 public sealed record HartowanieStep(CampaignState State, HartowanieActive? Active, decimal Paid = 0, string? EndReason = null);
 
-// Candidatos internos: o chamador futuro deve fornecer o pin individual aprovado pelo mestre,
-// validar o controlador e persistir estado/instância juntos. Não são comandos nem DTOs públicos.
+// Candidatos internos: o chamador deve fornecer o pin individual aprovado pelo mestre
+// e validar o controlador. HartowanieCombatRules persiste estado/instância juntos. Não são comandos nem DTOs públicos.
 public static class HartowanieLifecycleRules
 {
     public static Result<HartowanieBinding> Bind(CampaignState state, Encounter encounter, Guid actor, DefinitionPin approvedPin)

@@ -124,7 +124,7 @@ public static class CombatAttackResolution
             if (benefits is not null) components = [new(DamageType.Cursed, benefits.GrossDamage)];
             if (attack.Dice.Length > 0) components.Add(new(attack.Type, checked(diceTotal * CombatMath.Attribute(actorSheet, attack.Attribute) / 100), attack.Blockable));
             if (echo) components = components.Select(c => c with { Type = DamageType.Primordial }).ToList();
-            var mitigation = (target.Profile.Mitigations ?? []).ToList();
+            var mitigation = HartowanieCombatRules.RequireMitigations(s, targetId, components.Any(c => c.Direct)).ToList();
             if (target.Profile.ArmorId is { } armorId && CombatValidation.Equipment(s.State, targetId, armorId, ItemKind.Armor).IsSuccess)
             {
                 var armor = s.State.Assets!.Items!.Single(i => i.Id == armorId); var model = s.State.Assets.Catalog!.Items!.Single(m => m.Id == armor.ModelId && m.Version == armor.ModelVersion);

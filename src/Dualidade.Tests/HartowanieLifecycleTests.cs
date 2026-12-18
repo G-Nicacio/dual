@@ -5,7 +5,7 @@ using static Dualidade.Tests.CombatEngineTests;
 
 namespace Dualidade.Tests;
 
-public sealed class HartowanieLifecycleTests
+public sealed partial class HartowanieLifecycleTests
 {
     private const string Id = "test-hartowanie", MasteryId = "test-hartowanie-mastery", ActivationId = "test-hart-act", UpkeepId = "test-hart-upkeep";
     private static readonly DefinitionPin Pin = new(Id, "test-1");

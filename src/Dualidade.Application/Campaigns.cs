@@ -599,6 +599,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         state = VoxOriginalPassiveRules.Reconcile(state, command.CommandId);
         state = VoxRecitationRules.InterruptInvalid(state, command.CommandId);
         state = VoxRecitationRules.FreezeClocksOutsideWindow(state, now);
+        state = HartowanieCombatRules.Reconcile(state);
         state = CombatProjection.Refresh(previous, state);
         state = ArenaProjection.Refresh(previous, state);
         state = state with { Revision = checked(state.Revision + 1) };

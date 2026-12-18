@@ -1,5 +1,9 @@
 # Progresso
 
+## L05-C — Hartowanie: estado reservado e combate (preparado)
+
+Diretor confirmou L05-B sem contagens. Estado opcional por participante, adaptador interno, integração de mitigação direta e manutenção na fronteira real, encerramento e projeção reservada. Sem comandos públicos, novos IDs canônicos, Doskonałość, Trwanie ou atribuição por fonte; colisão de upkeep no mesmo instante exige arbitragem. Sete casos .NET preparados; execução DEV pendente. [Contrato](l05-c-hartowanie-combate.md).
+
 ## L05-B — Hartowanie: vínculo e ciclo sustentado (preparado)
 
 Diretor confirmou L05-A sem contagens. Novo ZIP HEAD 6e23fe7 ainda não inclui A; reconstruído A para preparar B. Adaptador puro com definição verificada e pin individual aprovado, custo bônus, acesso divino convencional, referência de upkeep por maestria, primeira cobrança no fim da rodada seguinte, falha por insuficiência encerra, fim voluntário e perda confirmada de acesso removem proteção. Fronteiras ambíguas, Aceitação sem forma, Ressurgimento e Doskonałość continuam fora. Oito casos .NET preparados; execução DEV pendente. [Contrato](l05-b-hartowanie-ciclo.md). Sem estado persistido, comandos, UI, push/deploy.

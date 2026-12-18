@@ -156,7 +156,9 @@ internal static class VoxDamageRules
         var partial = !hit && cast.Resolution == ResolutionKind.Save && cast.HalfDamageOnSave;
         if (hit || partial)
         {
-            var mitigation = (profile.Mitigations ?? []).ToList();
+            var protection = HartowanieCombatRules.Mitigations(state, encounter, targetId, true);
+            if (!protection.IsSuccess) return Result<Candidate>.Fail(protection.Error!);
+            var mitigation = protection.Value!.ToList();
             if (profile.ArmorId is { } armorId && CombatValidation.Equipment(state, targetId, armorId, ItemKind.Armor).IsSuccess)
             {
                 var armor = state.Assets!.Items!.Single(i => i.Id == armorId);

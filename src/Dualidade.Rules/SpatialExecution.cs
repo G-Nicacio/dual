@@ -201,7 +201,7 @@ public static class SpatialExecution
         if (effect.Condition is { } condition) s.AddCondition(actor, condition with { Id = s.CommandId.ToString("N") + ":" + condition.Id });
         if (effect.Damage is { Length: > 0 } damage)
         {
-            var resolved = CombatMath.Damage(damage, p.Profile.Traits ?? [], p.Profile.Mitigations ?? [], SheetRules.HpMaximum(s.Sheet(actor)));
+            var resolved = CombatMath.Damage(damage, p.Profile.Traits ?? [], HartowanieCombatRules.RequireMitigations(s, actor, damage.Any(c => c.Direct)), SheetRules.HpMaximum(s.Sheet(actor)));
             if (!resolved.IsSuccess) throw new InvalidOperationException(resolved.Error);
             CombatAttackResolution.ApplyDamage(s, actor, resolved.Value!, s.CommandId.ToString("N") + ":hazard:" + entity.Id);
         }

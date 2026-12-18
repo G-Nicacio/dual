@@ -109,12 +109,14 @@ public static class CombatTurns
         if (e.NextIndex >= e.Order.Length)
         {
             var target = e.RoundTargetTime ?? s.Time + 10;
+            HartowanieCombatRules.GuardBoundary(s, target);
             s.Encounter = s.Encounter with { RoundDue = true, RoundTargetTime = target, Turn = null };
             if (s.Time < target) s.ApplyResource(null, new(ResourceAction.AdvanceTime, Seconds: target - s.Time, Reason: "Fronteira de rodada global do encontro"));
             if (s.State.Timeline?.Decision is not null)
             { s.Event("round_paused", message: "Relógio pausado na fronteira; resolva a decisão e continue sem repetir o turno."); return; }
             Tick(s, TickUnit.GlobalRound);
             DebitAscensionRounds(s, e.Round);
+            HartowanieCombatRules.AtBoundary(s);
             s.Encounter = s.Encounter with { Round = checked(e.Round + 1), NextIndex = 0, RoundDue = false, RoundTargetTime = null, Participants = s.Encounter.Participants.Select(p => p with { ReactionsUsed = 0, CrimsonRounds = Math.Max(0, p.CrimsonRounds - 1) }).ToArray() };
             s.Event("round_started", message: "Rodada global: +10 segundos, reações renovadas uma vez.");
         }
