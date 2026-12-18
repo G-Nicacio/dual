@@ -1,5 +1,9 @@
 # Progresso
 
+## L05-D2a — Hartowanie: QA multiplayer de ativação (preparado)
+
+D1 e HF1 de nulabilidade aprovados pelo diretor no DEV, sem contagens. Novo recorte exclusivamente de testes: fluxo PostgreSQL via serviço (prévia, autorização, rollback, replay concorrente, persistência, manutenção real e sigilo) e Chromium (prévia cancelada, ativação, reconexão e projeções). Fixture com saldo inicial explicitamente conferido. Sem alteração de produção; testes novos pendentes DEV. D2b continua bloqueado pela decisão autoral de janela e custo do encerramento voluntário. Sem push/deploy.
+
 ## L05-D1 — Hartowanie: ativação autorizada (preparado)
 
 L05-C aprovado no DEV pelo diretor, sem contagens. Discriminador tipado, pin por perfil, validação/confirmação de ação bônus e projeção restrita. Três testes puros preparados; D2 ainda depende da regra de encerramento voluntário (fora do turno/janela), testes transacionais e Chromium. [Contrato](l05-d1-hartowanie-ativacao.md).

@@ -4,7 +4,7 @@ import { login, post } from './helpers';
 import type { Mesa } from '../src/mesa';
 
 test.skip(process.env.DUALIDADE_E2E !== '1', 'Exige API e PostgreSQL fictício.');
-async function fixture(browser: Browser, ascension = false, strahlHp?: number, specialized = false, salvos = false, variants = false, variantsKnown = false) {
+async function fixture(browser: Browser, ascension = false, strahlHp?: number, specialized = false, salvos = false, variants = false, variantsKnown = false, hartowanie = false) {
   const gm = await browser.newContext(); const a = await browser.newContext(); const b = await browser.newContext();
   await login(gm.request); const userA = await login(a.request, 'a@dualidade.test'); const userB = await login(b.request, 'b@dualidade.test');
   const r = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `Combate ${crypto.randomUUID()}` });
@@ -79,8 +79,25 @@ async function fixture(browser: Browser, ascension = false, strahlHp?: number, s
     await command(17, { masteryCatalog: [{ id: 'test-strahl-mastery', name: 'Fixture', conventional: false, public: true, source: 'Fixture' }], reason: 'Fixture' });
     await command(14, { targetId: owned, sheetChange: { action: 8, masteryId: 'test-strahl-mastery', rank: 5, reason: 'Fixture' } });
   }
+  if (hartowanie) {
+    await command(14, { targetId: owned, sheetChange: { action: 14, reason: 'Fixture', racialIdentity: { origin: 3, nature: 2, source: 'Fixture' } } });
+    await command(17, { masteryCatalog: [{ id: 'test-hartowanie-mastery', name: 'Fixture', conventional: false, public: true, source: 'Fixture' }], reason: 'Fixture' });
+    await command(14, { targetId: owned, sheetChange: { action: 8, masteryId: 'test-hartowanie-mastery', rank: 5, reason: 'Fixture' } });
+    await command(18, { targetId: owned, resourceChange: { action: 1, reason: 'Fixture', configuration: { controlLevel: 2, controlOverride: .8, policies: [
+      { id: 'known', name: 'Custo aprovado', source: 'COMBAT_HIDDEN_SOURCE', version: 'test-1', category: 0, referenceCost: 10, knownToController: true, surchargeApplies: false },
+      { id: 'test-hart-act', name: 'Ativação', source: 'Fixture', version: 'test-1', category: 0, referenceCost: 200, knownToController: true, surchargeApplies: true, manifestationId: 'test-hartowanie' },
+      { id: 'test-hart-upkeep', name: 'Manutenção', source: 'Fixture', version: 'test-1', category: 0, referenceCost: 100, knownToController: true, surchargeApplies: false, maintenance: true, manifestationId: 'test-hartowanie' }
+    ] } } });
+    await command(19, { assetChange: { action: 0, reason: 'Fixture', catalog: { manifestations: [{
+      id: 'test-hartowanie', version: 'test-1', name: 'Hartowanie sintético', source: 'Fixture', publicDescription: '', mechanics: '', category: 2,
+      origin: { entityKind: 0 }, access: { requirements: [], masteryId: 'test-hartowanie-mastery', eligible: true, known: true }, activation: { kind: 0, actionCost: 'bonus' },
+      targeting: { targets: 'self', resolution: 4, hartowanie: true }, duration: { unit: 'sustained' }, effects: [], verified: true, visibility: 1,
+      energyPolicyIds: ['test-hart-act'], maintenancePolicyIds: ['test-hart-upkeep']
+    }] } } });
+  }
   const profiles = [owned, target, secret].map((characterId, i) => ({ characterId, position: { x: i }, source: 'COMBAT_HIDDEN_SOURCE', manualGeometryApproved: true,
     pendingAllocationApproval: 'Fixture com catálogo P01 incompleto', stanceNormalTurns: 1,
+    ...(hartowanie && characterId === owned ? { hartowanie: { id: 'test-hartowanie', version: 'test-1' } } : {}),
     ...(salvos && characterId === owned ? { strahlSalvos: ['salven', 'splitter'].map(name => ({ id: `test-${name}`, version: 'test-1' })) } : {}),
     ...(variants && characterId === owned ? { strahlVariants: [{ id: 'test-drain', version: 'test-1' }] } : {}),
     mitigations: [{ id: 'COMBAT_HIDDEN_MITIGATION', source: 'fixture', nullBelowAmount: 1 }],
@@ -490,5 +507,29 @@ test('Strahl C3: controlador declara variante conhecida e autoriza feridas', asy
     await expect.poll(async () => (await f.view()).characters.find(c => c.id === f.owned)!.sheet!.currentEnergy).toBe(31875);
     expect((await f.view()).encounters![0].events.filter(e => e.kind === 'attack')).toHaveLength(1);
     expect(JSON.stringify(await f.view(f.b.request))).not.toMatch(/test-drain|drainParcels|DRAIN_PRIVATE_FIXTURE/);
+  } finally { await f.close(); }
+});
+
+
+test('Hartowanie D2a: ativação confirmada, reconexão e sigilo', async ({ browser }) => {
+  const f = await fixture(browser, false, undefined, false, false, false, false, true);
+  try {
+    expect((await f.view()).characters.find(c => c.id === f.owned)!.sheet!.currentEnergy).toBe(1000);
+    const page = await f.a.newPage(); await page.goto('/#campaign/' + f.id); await page.getByRole('button', { name: 'Combate', exact: true }).click();
+    const activate = page.getByRole('button', { name: 'Revisar Hartowanie' });
+    const before = JSON.stringify(await f.view());
+    await activate.click(); await expect(page.getByRole('dialog')).toContainText('Energy conhecida: 250');
+    await page.keyboard.press('Escape'); expect(JSON.stringify(await f.view())).toBe(before);
+    await activate.click(); await page.getByRole('button', { name: 'Confirmar ação', exact: true }).click();
+    await expect.poll(async () => (await f.view()).characters.find(c => c.id === f.owned)!.sheet!.currentEnergy).toBe(750);
+    await expect(page.getByText('Proteção ativa.', { exact: true })).toBeVisible();
+    await page.reload(); await page.getByRole('button', { name: 'Combate', exact: true }).click();
+    await expect(page.getByText('Proteção ativa.', { exact: true })).toBeVisible();
+    await expect(activate).toHaveCount(0);
+    const own = (await f.view(f.a.request)).encounters![0];
+    expect(own.turn!.bonusAvailable).toBe(false); expect(own.turn!.mainAvailable).toBe(true);
+    const other = (await f.view(f.b.request)).encounters![0];
+    expect(other.participants.find(p => p.characterId === f.owned)!.hartowanieActive ?? null).toBeNull();
+    expect(JSON.stringify(other)).not.toMatch(/test-hartowanie|hartowanie_activated/);
   } finally { await f.close(); }
 });
