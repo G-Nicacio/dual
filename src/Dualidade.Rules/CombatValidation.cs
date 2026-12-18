@@ -101,6 +101,16 @@ public static class CombatValidation
             if (p.CounterAttackId is not null && !attacks.Any(a => a.Id == p.CounterAttackId)) return Result<CombatProfile[]>.Fail("invalid_combat_attack");
             if ((p.Heals ?? []).Any(h => h is null || !AssetCatalogRules.Text(h.Id, 100) || !AssetCatalogRules.Text(h.Name, 100) || !AssetCatalogRules.Text(h.Source)
                 || h.Amount <= 0 || h.RangeMetres < 0 || !Enum.IsDefined(h.Cost) || !Enum.IsDefined(h.Method)) || (p.Heals ?? []).Select(h => h.Id).Distinct().Count() != (p.Heals ?? []).Length) return Result<CombatProfile[]>.Fail("invalid_combat_heal");
+            if (p.StrahlSalvos is { } salvos)
+            {
+                if (salvos.Length > 100 || salvos.Any(pin => pin is null || !AssetCatalogRules.Text(pin.Id, 100) || !AssetCatalogRules.Text(pin.Version, 100))
+                    || salvos.Select(pin => pin.Id).Distinct().Count() != salvos.Length) return Result<CombatProfile[]>.Fail("invalid_combat_profiles");
+                foreach (var pin in salvos)
+                {
+                    var bound = StrahlSalvoCombatRules.Bind(state, p.CharacterId, pin);
+                    if (!bound.IsSuccess) return Result<CombatProfile[]>.Fail(bound.Error!);
+                }
+            }
             pinned.Add(p with { Attacks = attacks.ToArray() });
         }
         return Result<CombatProfile[]>.Success(pinned.ToArray());

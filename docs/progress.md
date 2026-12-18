@@ -1,5 +1,9 @@
 # Progresso
 
+## L04-C2b.2 — declaração e janelas de salvas (preparado)
+
+Diretor confirmou C2b.1 no DEV sem contagens informadas. Novo comando de combate reservado ao mestre exige perfil vinculado individualmente, política própria sem vital e pin válido. Janelas persistem por feixe, escolhas reservam somente capacidade de reação, sem cobrança/RNG até resolução; custo/revisão/geometria revalidados, cancelamento anterior ao compromisso sem débito, resolução atômica pelo candidato C2b.1. Jogadores podem responder suas janelas; não podem declarar salvas neste recorte. Interface mestre em Combate/Mesa, seleção ordenada de grupos, prévia e confirmação; reação usa painel persistente existente. 7 casos puros .NET e 1 PostgreSQL preparados; execução .NET/frontend pendente no DEV. [Contrato](l04-c2b2-salvas.md). Sem catálogo canônico, C3, push/deploy.
+
 ## L04-C2b.1 — resolução headless de salvas (preparado)
 
 Diretor confirmou C2a e aprovou consequências dos feixes sobre caído/morto; revisou crescimento do Splitter para ×1,5. Interpretados 400/4500 mantidos; [ADR0018](decisions/0018-l04-salvas-revisao.md). Candidato headless usa pin/revisão tipada, grupo compartilhado, política sem vital, ação, distância e ray existentes; uma cobrança e uma reação por feixe escolhido, acertos/críticos/mitigação e ledger pelo pipeline comum, sem Eco. Caído recebe falhas normais; morto não recebe novo impacto/RNG. Sete fatos .NET preparados e três expectativas de custo atualizadas; execução pendente no DEV. [Contrato](l04-c2b1-salvas.md). Sem comando de rede, UI, janelas persistentes, C3, push/deploy.

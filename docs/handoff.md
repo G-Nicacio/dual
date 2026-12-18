@@ -1,6 +1,6 @@
 # Handoff — Dualidade
 
-**L04-C2a aprovado pelo diretor no DEV, sem contagem informada. L04-C2b.1 preparado: curva revisada e resolução headless de impactos reais.** O comando DEV consolida apenas C2a antes de aplicar C2b.1; o hash deve ser obtido no DEV. Ver [contrato](l04-c2b1-salvas.md) e [ADR0018](decisions/0018-l04-salvas-revisao.md). Próximo: integração de declaração, janelas defensivas persistentes, autorização/projeções e UI, somente após validação. Os registros abaixo são históricos do checkpoint C1, não estado atual. Sem push/deploy, merge ou mudança de branch.
+**L04-C2b.1 aprovado pelo diretor no DEV, sem contagem informada. L04-C2b.2 preparado:** vínculo explícito de variante no perfil, declaração mestre, janelas defensivas persistentes autorizadas e resolução atômica no motor comum. O comando DEV consolida C2b.1 antes de aplicar este candidato; hash real deve ser obtido no DEV. Ver [contrato](l04-c2b2-salvas.md). Próximo: declaração direta do jogador com projeção/percepção específica e homologação das salvas, depois C3. Não inferir conhecimento por raça ou catálogo. Os registros abaixo são históricos do checkpoint C1. Sem push/deploy, merge ou troca de branch.
 
 ## Git e checkpoint
 

@@ -14,7 +14,8 @@ public static class CombatEngine
     }
     private static Result<bool> ValidateCore(CampaignState state, CombatChange change)
     {
-        if (change.StrahlAmplified && change.Action != CombatAction.Attack && !(change.Action == CombatAction.React && change.Defense == DefenseChoice.Opportunity)) return Result<bool>.Fail("invalid_strahl_choice");
+        if (change.StrahlAmplified && change.Action is not (CombatAction.Attack or CombatAction.DeclareStrahlSalvo) && !(change.Action == CombatAction.React && change.Defense == DefenseChoice.Opportunity)) return Result<bool>.Fail("invalid_strahl_choice");
+        if (change.Salvo is not null && change.Action != CombatAction.DeclareStrahlSalvo || change.SalvoWindowId is not null && change.Action != CombatAction.React) return Result<bool>.Fail("invalid_strahl_salvo");
         if (!Enum.IsDefined(change.Action) || change.Reason?.Length > 1000 || !Enum.IsDefined(change.Defense)) return Result<bool>.Fail("invalid_combat_command");
         if (change.Action is not (CombatAction.GrantResurgence or CombatAction.DamageResurgenceIntegrity)
             && (change.ResurgenceHistoryConfirmed is not null || change.ResurgenceIntegrity is not null)) return Result<bool>.Fail("invalid_combat_command");
@@ -44,6 +45,11 @@ public static class CombatEngine
             return Result<bool>.Success(true);
         }
         if (!e.Started) return Result<bool>.Fail("encounter_not_started");
+        if (change.Action == CombatAction.DeclareStrahlSalvo)
+        {
+            var salvo = StrahlSalvoWindowRules.Preview(state, e, change);
+            return salvo.IsSuccess ? Result<bool>.Success(true) : Result<bool>.Fail(salvo.Error!);
+        }
         if (change.Action is CombatAction.GrantResurgence or CombatAction.DamageResurgenceIntegrity)
         {
             var candidate = CombatResurgenceRules.Prepare(state, e, change, new Guid("00000000-0000-4000-8000-000000000001"));
@@ -82,6 +88,8 @@ public static class CombatEngine
         if (change.Action == CombatAction.React)
         {
             if (e.Pending is not { } pending || pending.ReactorId != change.ActorId) return Result<bool>.Fail("reaction_window_unavailable");
+            if (pending.Kind == StrahlSalvoWindowRules.Kind) return StrahlSalvoWindowRules.ValidateResponse(state, e, change);
+            if (change.SalvoWindowId is not null) return Result<bool>.Fail("reaction_window_unavailable");
             if (pending.Kind == "attack")
             {
                 if (VoxReactionRules.HasUnresolvedEffects(state, pending.Plan.Id)) return Result<bool>.Fail("vox_reaction_effects_pending");
@@ -136,7 +144,11 @@ public static class CombatEngine
                     }).ToArray(), []);
                 return Result<CampaignState>.Success(original with { Encounters = [.. original.Encounters ?? [], encounter] });
             }
-            var session = new CombatSession(original, Find(original, change.EncounterId)!, commandId, change.PhysicalRolls);
+            var current = Find(original, change.EncounterId)!;
+            if (change.Action == CombatAction.DeclareStrahlSalvo) return StrahlSalvoWindowRules.Begin(original, current, commandId, change);
+            if (change.Action == CombatAction.React && current.Pending?.Kind == StrahlSalvoWindowRules.Kind)
+                return StrahlSalvoWindowRules.Respond(original, current, commandId, change);
+            var session = new CombatSession(original, current, commandId, change.PhysicalRolls);
             session.Run(change); if (!session.Dice.Complete) return Result<CampaignState>.Fail("invalid_physical_rolls");
             return Result<CampaignState>.Success(session.Finish());
         }

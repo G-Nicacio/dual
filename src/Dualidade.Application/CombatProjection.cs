@@ -42,6 +42,7 @@ public static class CombatProjection
                 return gm ? current : current with
                 {
                     Source = "",
+                    StrahlSalvos = null,
                     Traits = [],
                     Mitigations = [],
                     Team = null,
@@ -63,12 +64,14 @@ public static class CombatProjection
                     && (pending.Kind == "arena-movement" ? SpatialExecution.ValidateResponse(state, e, pending, new(CombatAction.React, ActorId: pending.ReactorId, Defense: DefenseChoice.Opportunity, AttackId: id)) : CombatMovement.ValidateResponse(state, e, pending, new(CombatAction.React, ActorId: pending.ReactorId, Defense: DefenseChoice.Opportunity, AttackId: id))).IsSuccess).ToArray() : null;
                 var choices = pending.Kind == "attack" ? new[] { DefenseChoice.None, DefenseChoice.Dodge, DefenseChoice.Block, DefenseChoice.Parry, DefenseChoice.HalfBlock }
                     .Where(choice => CombatAttackResolution.ValidateDefense(state, e, pending, choice).IsSuccess).ToArray()
+                    : pending.Kind == StrahlSalvoWindowRules.Kind ? new[] { DefenseChoice.None, DefenseChoice.Dodge, DefenseChoice.Block, DefenseChoice.HalfBlock }
+                    .Where(choice => StrahlSalvoWindowRules.ValidateChoice(state, e, pending, choice).IsSuccess).ToArray()
                     : pending.Kind == "maneuver" ? new[] { DefenseChoice.None, DefenseChoice.Strength, DefenseChoice.Speed, DefenseChoice.Precision }.Where(choice => CombatManeuvers.ValidateDefense(state, e, pending.Plan, choice).IsSuccess).ToArray()
                     : eligible is { Length: 0 } ? new[] { DefenseChoice.None } : new[] { DefenseChoice.None, DefenseChoice.Opportunity };
                 window = new(pending.Plan.Id, pending.ReactorId, gm || Visible(pending.Plan.ActorId) ? pending.Plan.ActorId : null,
                     pending.Plan.TargetId is { } target && (gm || Visible(target)) ? target : null, pending.Kind, choices, eligible);
             }
-            bool VitalEvent(CombatEvent evt) => evt.Kind is "strahl_energy_committed" or "strahl_vital_settled";
+            bool VitalEvent(CombatEvent evt) => evt.Kind is "strahl_energy_committed" or "strahl_vital_settled" or "strahl_salvo_declared" or "strahl_salvo_defense_selected";
             var events = (e.Events ?? []).Where(evt => !VitalEvent(evt) || gm || evt.ActorId is { } payer && Control(payer)).Where(evt => gm || evt.Kind is not ("ascension_activated" or "ascension_deactivated" or "resurgence_granted" or "resurgence_integrity_damaged" or "resurgence_integrity_broken" or "resurgence_awakening" or "awakening_hidden") && (evt.ActorId is null || Visible(evt.ActorId.Value)) && (evt.TargetId is null || Visible(evt.TargetId.Value))
                 && (evt.ActorId is { } a && Control(a) || evt.TargetId is { } t && Control(t))).Select((evt, index) => new CombatEventView(gm ? evt.Sequence : index + 1,
                     evt.Kind, evt.ActorId, evt.TargetId, gm || VitalEvent(evt) ? evt.Message : evt.Kind,

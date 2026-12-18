@@ -35,7 +35,7 @@ function CreateEncounter({ mesa, busy, command }: { mesa: Mesa; busy: boolean; c
       } catch { setError('Confira o JSON dos perfis.'); }
     }}><label>Nome do encontro<input name="name" required maxLength={100} /></label>
       <label>Perfis aprovados (JSON)<textarea aria-describedby="combat-profile-help" value={draft} onChange={ev => setDraft(ev.target.value)} required rows={15} /></label>
-      <p id="combat-profile-help">Cada perfil exige characterId, position, source, manualGeometryApproved=true e attacks. Cada ataque exige id, name, source, version, attribute e dice. Armas referenciam weaponId; seus dados vêm da revisão verificada. Os identificadores das fichas aparecem no rascunho. O guia técnico local detalha os campos opcionais.</p>
+      <p id="combat-profile-help">Cada perfil exige characterId, position, source, manualGeometryApproved=true e attacks. Cada ataque exige id, name, source, version, attribute e dice. Armas referenciam weaponId; seus dados vêm da revisão verificada. Salvas conhecidas podem ser vinculadas por strahlSalvos (lista de id e version das definições aprovadas, com política individual). Os identificadores das fichas aparecem no rascunho. O guia técnico local detalha os campos opcionais.</p>
       <label>Fonte e decisões do mestre<textarea name="reason" required maxLength={1000} /></label><button ref={focus} disabled={busy}>Revisar encontro</button>
     </form>{error && <p role="alert">{error}</p>}
     {pending && <Confirmation title="Confirmar encontro?" confirmLabel="Criar encontro" pending={busy} returnFocusTo={focus} onClose={() => setPending(null)} onConfirm={() => { void command(pending.input, pending.revision).then(ok => { if (ok) setPending(null); }); }}><p>{pending.preview.summary}</p></Confirmation>}
@@ -52,6 +52,7 @@ function EncounterPanel({ mesa, e, busy, command, reactionOnly }: { mesa: Mesa; 
   const ownTurn = !reactionOnly && e.turn && controlled.some(p => p.characterId === e.turn!.characterId) ? e.turn : null;
   const spatial = mesa.arena?.encounterId === e.id;
   const acting = e.profiles.find(p => p.characterId === ownTurn?.characterId);
+  const salvoDefinitions = (acting?.strahlSalvos ?? []).flatMap(pin => (mesa.assets?.private?.catalog?.manifestations ?? []).filter(d => d.id === pin.id && d.version === pin.version && d.verified && d.targeting?.strahlSalvo != null));
   const ascension = mesa.isGameMaster && ownTurn ? mesa.characters.find(c => c.id === ownTurn.characterId)?.sheet?.private : null;
   const stage = ascension?.racialIdentity?.stage;
   const ascensionLimit = stage === 1 ? 3 : stage === 2 ? 6 : stage === 3 ? 10 : null;
@@ -65,7 +66,7 @@ function EncounterPanel({ mesa, e, busy, command, reactionOnly }: { mesa: Mesa; 
     setError(''); setLoading(true);
     try {
       const chosen = typeof change.attackId === 'string' ? (change.action === 3 ? reactor : acting)?.attacks.find(a => a.id === change.attackId) : null;
-      const combatChange = { ...change, ...(chosen?.strahl && amplify && (chosen.strahlAmplificationUses ?? 0) > 0 ? { strahlAmplified: true } : {}), encounterId: e.id, ...(mesa.isGameMaster ? { reason, ...(physical.trim() ? { physicalRolls: JSON.parse(physical) as unknown } : {}), ...(firstEcho ? { authorizeFirstEcho: true } : {}) } : {}) };
+      const combatChange = { ...change, ...(chosen?.strahl && amplify && (chosen.strahlAmplificationUses ?? 0) > 0 ? { strahlAmplified: true } : {}), encounterId: e.id, ...(mesa.isGameMaster ? { reason, ...(physical.trim() ? { physicalRolls: JSON.parse(physical) as unknown } : {}), ...(firstEcho && change.action !== 28 && e.reaction?.kind !== 'strahl-salvo' ? { authorizeFirstEcho: true } : {}) } : {}) };
       const input: Command = { action: 20, targetId: typeof change.actorId === 'string' ? change.actorId : undefined, combatChange };
       const preview = await api<Preview>(`/api/campaigns/${mesa.id}/combat-preview`, { ...input, commandId: crypto.randomUUID(), expectedRevision: e.revision });
       setPending({ input, preview, revision: e.revision });
@@ -84,14 +85,15 @@ function EncounterPanel({ mesa, e, busy, command, reactionOnly }: { mesa: Mesa; 
       <details><summary>Dados físicos e primeiro Eco</summary><p>Somente o mestre informa faces naturais, em ordem de consumo. O servidor calcula modificadores e consequências. Deixe vazio para dados digitais.</p>
         <label>Rolagens físicas (JSON)<textarea placeholder={'[{"sides":20,"value":15}]'} value={physical} onChange={ev => setPhysical(ev.target.value)} /></label><label className="checkbox"><input type="checkbox" checked={firstEcho} onChange={ev => setFirstEcho(ev.target.checked)} />Autorizar primeiro Eco narrativo se elegível</label></details></fieldset>}
     {!e.started && mesa.isGameMaster && action('Revisar iniciativa', 1)}
-    {e.reaction && !e.ended && <fieldset><legend>Reação pendente de {name(e.reaction.reactorId)}</legend><p>Escolha antes da resolução. A prévia não revela a rolagem futura.</p>
-      <form onSubmit={ev => { const d = data(ev); const defense = Number(d.get('defense')); void review({ action: 3, actorId: e.reaction!.reactorId, defense, ...(e.reaction!.kind.includes('movement') && defense === 8 ? { attackId: text(d, 'attackId') } : {}) }); }}>
+    {e.reaction && !e.ended && <fieldset><legend>Reação pendente de {name(e.reaction.reactorId)}</legend><p>Escolha antes da resolução. A prévia não revela a rolagem futura. {e.reaction.kind === 'strahl-salvo' && 'Esta escolha vale somente para este feixe. Energy, ação, reações e impactos serão liquidados juntos após todas as escolhas.'}</p>
+      <form onSubmit={ev => { const d = data(ev); const defense = Number(d.get('defense')); void review({ action: 3, actorId: e.reaction!.reactorId, defense, ...(e.reaction!.kind === 'strahl-salvo' ? { salvoWindowId: e.reaction!.id } : {}), ...(e.reaction!.kind.includes('movement') && defense === 8 ? { attackId: text(d, 'attackId') } : {}) }); }}>
         <label>Defesa<select name="defense">{e.reaction.choices.map(c => <option key={c} value={c}>{defenseNames[c]}</option>)}</select></label>
         {e.reaction.kind.includes('movement') && opportunityAttacks && opportunityAttacks.length > 0 && <label>Ataque de oportunidade<select name="attackId">{opportunityAttacks.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
         <StrahlAmplification remaining={opportunityAttacks?.find(a => a.strahl)?.strahlAmplificationUses} checked={amplify} onChange={setAmplify} /><button disabled={disabled || mesa.table?.paused}>Revisar reação</button></form></fieldset>}
     {ownTurn && !e.reaction && !e.ended && <fieldset disabled={mesa.table?.paused}><legend>Ações de {name(ownTurn.characterId)}</legend><p>Principal: {ownTurn.mainAvailable ? 'disponível' : 'usada'} · Bônus: {ownTurn.bonusAvailable ? 'disponível' : 'usado'} · Movimento: {ownTurn.movementRemaining} m</p>
       {!spatial && <form onSubmit={ev => { const d = data(ev); void review({ action: 2, actorId: ownTurn.characterId, targetId: text(d, 'target'), attackId: text(d, 'attack'), ...(text(d, 'region') ? { regionId: text(d, 'region') } : {}) }); }}>
         <StrahlAmplification remaining={acting?.attacks.find(a => a.strahl)?.strahlAmplificationUses} checked={amplify} onChange={setAmplify} /><label>Ataque<select name="attack" required>{acting?.attacks.map(a => <option key={a.id} value={a.id}>{a.name} ({a.reachMetres ?? 2} m)</option>)}</select></label><label>Alvo do ataque<select name="target" required>{targets(ownTurn.characterId)}</select></label><label>Região direcionada (opcional)<input name="region" /></label><button disabled={disabled}>Revisar ataque</button></form>}
+      {mesa.isGameMaster && salvoDefinitions.length > 0 && <StrahlSalvoForm key={ownTurn.characterId} definitions={salvoDefinitions} candidates={e.participants.filter(p => p.characterId !== ownTurn.characterId).map(p => ({ id: p.characterId, name: name(p.characterId) }))} disabled={disabled || !ownTurn.mainAvailable} onReview={(salvo, amplified) => void review({ action: 28, actorId: ownTurn.characterId, salvo, strahlAmplified: amplified })} />}
       {finiteAscension && !e.private?.roundDue && <fieldset><legend>Ascensão convencional (reservado)</legend>
         <p>Forma: {ascension?.conventionalAscensionActive === true ? 'Ativa' : ascension?.conventionalAscensionActive === false ? 'Inativa' : 'Não confirmada'}. Rodadas restantes: {remainingAscension ?? 'Desconhecidas'} (antes do débito pendente).</p>
         {ascension?.conventionalAscensionActive === true ? action('Desativar Ascensão', 24) : ascension?.conventionalAscensionActive === false && remainingAscension !== null && remainingAscension > 0 ? <><p>Ativação: {stage === 3 ? 'ação bônus' : 'uma ação inteira de movimento'}. Sem custo de Energy.</p>{action('Ativar Ascensão', 23)}</> : <p>Confirme a forma e o orçamento disponível na ficha antes de ativar.</p>}
@@ -120,9 +122,38 @@ function EncounterPanel({ mesa, e, busy, command, reactionOnly }: { mesa: Mesa; 
     {!reactionOnly && <><h3>Eventos autorizados</h3><ol aria-label="Eventos de combate">{e.events.map(evt => <li key={evt.sequence}>{evt.kind === 'correction' ? 'Correção auditada' : evt.kind === 'rules_migrated' ? 'Revisões migradas' : evt.kind === 'teams_changed' ? 'Alianças atualizadas' : eventNames[evt.kind] ?? 'Evento'}{evt.actorId && ` · ${name(evt.actorId)}`}{evt.natural !== null && ` · d20 ${evt.natural}`}{evt.attackTotal !== null && ` · total ${evt.attackTotal}`}{(evt.kind === 'awakening' || evt.kind === 'awakening_hidden' || evt.kind === 'resurgence_awakening') && (evt.hit ? ' · despertou' : ' · permanece inconsciente')}{evt.critical && ' · crítico'}{evt.echo && ' · Eco'}{evt.effective !== null && ` · HP efetivo ${evt.effective}`}{evt.kind.startsWith('strahl_') && ` · ${evt.message}`}{evt.corrected && ' · resultado corrigido'}</li>)}</ol></>}
     {loading && <p role="status">Revalidando ação…</p>}{error && <p role="alert" className="error">{error}</p>}
     {pending && pending.revision === e.revision && (mesa.isGameMaster || controlled.some(p => p.characterId === pending.input.targetId)) && <Confirmation title="Confirmar ação de combate?" confirmLabel="Confirmar ação" pending={busy} returnFocusTo={focus} onClose={() => setPending(null)} onConfirm={() => { void command(pending.input, pending.revision).then(ok => { if (ok) { setPending(null); setPhysical(''); setFirstEcho(false); } }); }}>
-      <CombatVitals preview={pending.preview} /><p>{pending.preview.summary}</p><p>Recurso de ação: {pending.preview.actionCost === null ? 'sem débito de principal/bônus' : ['principal', 'bônus', 'livre'][pending.preview.actionCost]}. Energy conhecida: {pending.preview.energyCost}. Movimento: {pending.preview.movementCost} m. {pending.preview.spendsReaction ? 'Consome uma reação.' : ''}</p>
+      <CombatVitals preview={pending.preview} /><p>{pending.preview.summary}</p><p>Recurso de ação: {pending.preview.actionCost === null ? 'sem débito de principal/bônus' : ['principal', 'bônus', 'livre'][pending.preview.actionCost]}. Energy conhecida: {pending.preview.energyCost}. Movimento: {pending.preview.movementCost} m. {pending.preview.spendsReaction ? e.reaction?.kind === 'strahl-salvo' ? 'Reserva uma reação para este feixe, se disponível na resolução.' : 'Consome uma reação.' : ''}</p>
       {pending.revision !== e.revision && <p role="alert">O encontro mudou. Feche a prévia e revise novamente.</p>}
     </Confirmation>}
   </>;
 }
 function Coordinates() { return <div className="actions">{['x', 'y', 'z'].map(axis => <label key={axis}>Coordenada {axis.toUpperCase()}<input name={axis} type="number" step="any" defaultValue="0" required /></label>)}</div>; }
+
+function StrahlSalvoForm({ definitions, candidates, disabled, onReview }: {
+  definitions: { id: string; version: string; name: string; targeting?: { strahlSalvo?: number | null } }[];
+  candidates: { id: string; name: string }[]; disabled: boolean;
+  onReview: (salvo: { definition: { id: string; version: string }; targets: string[] }, amplified: boolean) => void;
+}) {
+  const [selected, setSelected] = useState(0);
+  const [groups, setGroups] = useState([{ target: candidates[0]?.id ?? '', count: 1 }]);
+  const [amplified, setAmplified] = useState(false);
+  const definition = definitions[selected] ?? definitions[0];
+  const single = definition.targeting?.strahlSalvo === 0;
+  const active = single ? groups.slice(0, 1) : groups;
+  const total = active.reduce((n, g) => n + g.count, 0);
+  // Guarda de alocação da UI, superior ao número representável pela curva decimal ×1,5.
+  const valid = total > 0 && total <= 150 && active.every(g => Number.isInteger(g.count) && g.count > 0 && candidates.some(c => c.id === g.target));
+  return <fieldset><legend>Salvas de Strahl (mestre)</legend>
+    <form onSubmit={ev => { ev.preventDefault(); if (valid) onReview({ definition: { id: definition.id, version: definition.version }, targets: active.flatMap(g => Array<string>(g.count).fill(g.target)) }, amplified); }}>
+      <label>Variante<select value={selected} onChange={ev => setSelected(Number(ev.target.value))}>{definitions.map((d, i) => <option key={`${d.id}:${d.version}`} value={i}>{d.name}</option>)}</select></label>
+      <p>{single ? 'Todos os feixes vão para o mesmo alvo.' : 'Os grupos são disparados na ordem abaixo; o mesmo alvo pode aparecer mais de uma vez.'} Sem sacrifício vital. A resolução não aproxima o conjurador automaticamente.</p>
+      {active.map((g, i) => <div key={i} className="actions"><label>Alvo do grupo {i + 1}<select required value={g.target} onChange={ev => setGroups(old => old.map((x, j) => j === i ? { ...x, target: ev.target.value } : x))}>{candidates.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+        <label>Feixes do grupo {i + 1}<input type="number" min={1} max={150} step={1} required value={g.count} onChange={ev => setGroups(old => old.map((x, j) => j === i ? { ...x, count: Number(ev.target.value) } : x))} /></label>
+        {!single && groups.length > 1 && <button type="button" onClick={() => setGroups(old => old.filter((_, j) => i !== j))}>Remover grupo {i + 1}</button>}</div>)}
+      {!single && groups.length < 150 && <button type="button" onClick={() => setGroups(old => [...old, { target: candidates[0]?.id ?? '', count: 1 }])}>Adicionar grupo de feixes</button>}
+      <label className="checkbox"><input type="checkbox" checked={amplified} onChange={ev => setAmplified(ev.target.checked)} />Ativar DM04 para a salva inteira (se adquirido e disponível)</label>
+      <p>Total: {total} feixes. Dados físicos só na confirmação que efetivamente resolve a salva; deixe vazios nas escolhas intermediárias.</p>
+      <button disabled={disabled || !valid}>Revisar salva</button>
+    </form>
+  </fieldset>;
+}

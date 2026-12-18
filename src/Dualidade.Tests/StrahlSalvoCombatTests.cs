@@ -8,16 +8,16 @@ namespace Dualidade.Tests;
 
 public sealed class StrahlSalvoCombatTests
 {
-    private static readonly DefinitionPin Pin = new("fixture-salvo-combat", "test-1");
-    private const string Cost = "fixture-salvo-cost";
-    private static ManifestationDefinition Variant(StrahlSalvoKind kind) => Definition with
+    internal static readonly DefinitionPin Pin = new("fixture-salvo-combat", "test-1");
+    internal const string Cost = "fixture-salvo-cost";
+    internal static ManifestationDefinition Variant(StrahlSalvoKind kind) => Definition with
     {
         Id = Pin.Id,
         EnergyPolicyIds = [Cost],
         Targeting = Definition.Targeting with { StrahlSalvo = kind, Targets = kind == StrahlSalvoKind.Salvenstrahl ? "one" : "multiple" },
         Effects = [Definition.Effects[0] with { Amount = kind == StrahlSalvoKind.Salvenstrahl ? 800 : 400 }]
     };
-    private static CampaignState Fixture(StrahlSalvoKind kind = StrahlSalvoKind.Salvenstrahl, CombatProfile? defender = null)
+    internal static CampaignState Fixture(StrahlSalvoKind kind = StrahlSalvoKind.Salvenstrahl, CombatProfile? defender = null)
     {
         var s = Ready(1000, 4000, defender);
         s = WithCaster(s, sheet => sheet with
