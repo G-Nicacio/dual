@@ -1192,4 +1192,112 @@ public sealed class VoxInstantTests
         var next = ClockCommand(restored, AssetAction.PauseVoxRecitationClock, 5);
         Assert.Equal(5m, Assert.Single(next.Assets!.Recitations!).Clock!.ElapsedSeconds);
     }
+    private static CampaignState WoundAreaTarget(CampaignState state, Guid target, HealingRestriction restriction = HealingRestriction.None)
+    {
+        var wound = HealthRules.Damage(CombatEngineTests.Character(state, target),
+            new(HealthAction.Damage, 20, Origin: "Fixture", Restrictions: restriction), "wound", 0);
+        Assert.True(wound.IsSuccess, wound.Error);
+        return state with { Characters = state.Characters.Select(c => c.Id == target ? c with { Sheet = wound.Value! } : c).ToList() };
+    }
+
+    private static AssetChange AreaHealVox(string id = "cast") => new(AssetAction.ApplyManifestationEffect,
+        Id: id, Reason: "Fixture", EffectOrder: 0, ManualAcknowledgement: true, VoxRolls: [10, 10],
+        VoxAreaHealingTargets: [new(B, ["wound"]), new(C, ["wound"])]);
+
+    [Fact]
+    public void AreaHealingRecitedSharesDiceAndPaysOnlyOnce()
+    {
+        var d = HealingDefinition() with { Targeting = new(Area: "gm-selected", RangeMetres: 5) };
+        var state = WoundAreaTarget(WoundAreaTarget(Fixture(d, combat: true, third: true), B), C);
+        var hpB = CombatEngineTests.Character(state, B).CurrentHp;
+        var hpC = CombatEngineTests.Character(state, C).CurrentHp;
+        state = Apply(state, Begin(state, d) with { Targets = [B, C] });
+        state = Apply(state, Resolve(5));
+        state = Apply(state, AreaHealVox("recitation"));
+        var receipts = Assert.Single(state.Assets!.Instances!).VoxAreaHealingResults!;
+        Assert.Equal(new[] { B, C }, receipts.Select(r => r.TargetId));
+        Assert.All(receipts, r => { Assert.Equal(3m, r.Magnitude); Assert.Equal(3m, r.HpRestored); });
+        Assert.Equal(hpB + 3, CombatEngineTests.Character(state, B).CurrentHp);
+        Assert.Equal(hpC + 3, CombatEngineTests.Character(state, C).CurrentHp);
+        Assert.Equal(900m, CombatEngineTests.Character(state, A).CurrentEnergy);
+        Reject(state, AreaHealVox("recitation"), "manifestation_effect_order");
+    }
+
+    [Fact]
+    public void AreaHealingRejectsInvalidTargetsAndRollsBackRestrictedParcel()
+    {
+        var d = HealingDefinition() with { Targeting = new(Area: "gm-selected", RangeMetres: 5) };
+        var state = WoundAreaTarget(WoundAreaTarget(Fixture(d, combat: true, third: true), B), C, HealingRestriction.NoCure);
+        var cast = Cast(state, d) with { Targets = [B, C] };
+        Reject(At(state, C, new(6)), cast, "vox_target_out_of_range");
+        state = Apply(state, cast);
+        var resolve = AreaHealVox();
+        Reject(state, resolve with { VoxAreaHealingTargets = [new(B, ["wound"])] }, "invalid_vox_area_healing_resolution");
+        Reject(state, resolve with { VoxAreaHealingTargets = [new(B, ["wound"]), new(A, ["wound"])] }, "invalid_vox_area_healing_resolution");
+        Reject(state, resolve with { VoxRolls = [11, 10] }, "invalid_vox_healing_resolution");
+        Reject(state with { Table = new(Paused: true) }, resolve, "vox_healing_window_closed");
+        Reject(state, resolve, "healing_restricted");
+        Assert.Null(Assert.Single(state.Assets!.Instances!).VoxAreaHealingResults);
+        Assert.Equal(20m, Assert.Single(CombatEngineTests.Character(state, B).Resources!.Health!.Parcels!).Remaining);
+    }
+
+    private static ManifestationDefinition AreaConditionDefinition()
+    {
+        var d = ConditionDefinition();
+        return d with { Targeting = d.Targeting with { Area = "gm-selected", RangeMetres = 5 } };
+    }
+
+    private static AssetChange AreaConditionVox(int b = 10, int c = 11) => new(AssetAction.ApplyManifestationEffect,
+        Id: "cast", Reason: "Fixture", EffectOrder: 0, ManualAcknowledgement: true, VoxAreaSaves: [new(B, b), new(C, c)]);
+
+    [Fact]
+    public void AreaConditionUsesIndividualSavesAndSinglePayment()
+    {
+        var d = AreaConditionDefinition();
+        var state = Fixture(d, combat: true, third: true);
+        state = Apply(state, Cast(state, d) with { Targets = [B, C] });
+        state = Apply(state, AreaConditionVox());
+        var receipts = Assert.Single(state.Assets!.Instances!).VoxAreaConditionResults!;
+        Assert.Equal(new[] { B, C }, receipts.Select(r => r.TargetId));
+        Assert.True(receipts[0].Applied);
+        Assert.True(receipts[1].Resisted);
+        Assert.Equal("silenced", Assert.Single(CombatEngineTests.Encounter(state).Participants.Single(p => p.Profile.CharacterId == B).Conditions!).DefinitionId);
+        Assert.Empty(CombatEngineTests.Encounter(state).Participants.Single(p => p.Profile.CharacterId == C).Conditions ?? []);
+        Assert.Equal(900m, CombatEngineTests.Character(state, A).CurrentEnergy);
+        Reject(state, AreaConditionVox(), "manifestation_effect_order");
+    }
+
+    [Fact]
+    public void AreaConditionRejectsLateInvalidTargetAtomically()
+    {
+        var d = AreaConditionDefinition();
+        var state = Fixture(d, combat: true, third: true);
+        state = Apply(state, Cast(state, d) with { Targets = [B, C] });
+        Reject(state, AreaConditionVox() with { VoxAreaSaves = [new(B, 1), new(B, 1)] }, "invalid_vox_area_condition_resolution");
+        Reject(state, AreaConditionVox(c: 21), "invalid_vox_area_condition_resolution");
+        Reject(state, ConditionRoll(1), "invalid_vox_area_condition_resolution");
+        var sheet = CombatEngineTests.Character(state, C);
+        state = state with
+        {
+            Characters = state.Characters.Select(c => c.Id == C ? c with
+            {
+                Sheet = sheet with { Resources = sheet.Resources! with { Health = sheet.Resources!.Health! with { Frozen = true } } }
+            } : c).ToList()
+        };
+        Reject(state, AreaConditionVox(1, 1), "vox_condition_target_unavailable");
+        Assert.Empty(CombatEngineTests.Encounter(state).Participants.Single(p => p.Profile.CharacterId == B).Conditions ?? []);
+        Assert.Null(Assert.Single(state.Assets!.Instances!).VoxAreaConditionResults);
+    }
+
+    [Fact]
+    public void AreaSupportDoesNotInferGeometryFromArbitraryText()
+    {
+        var heal = HealingDefinition() with { Targeting = new(Area: "gm-selected") };
+        var condition = AreaConditionDefinition();
+        Assert.True(VoxInstantRules.Supported(heal));
+        Assert.True(VoxInstantRules.Supported(condition));
+        Assert.False(VoxInstantRules.Supported(heal with { Targeting = heal.Targeting with { Area = "sphere" } }));
+        Assert.False(VoxInstantRules.Supported(condition with { Targeting = condition.Targeting with { Area = "cone" } }));
+    }
+
 }

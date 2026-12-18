@@ -30,7 +30,10 @@ public sealed record VoxRecitationTrace(decimal ElapsedSeconds, int CommittedAct
 public sealed record VoxReactionRequest(string WindowId, decimal? ElapsedSeconds = null, decimal? WindowSeconds = null, bool? Correct = null);
 
 // Registro reservado da cura convencional, fixado na conclusão da conjuração.
-public sealed record VoxHealingCast(decimal Intelligence, int MasteryRank, int ExtraDice, decimal MagnitudeMultiplier);
+public sealed record VoxHealingCast(decimal Intelligence, int MasteryRank, int ExtraDice, decimal MagnitudeMultiplier,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    bool Area = false);
+public sealed record VoxAreaHealingTarget(Guid TargetId, string[] ParcelIds);
 public sealed record VoxHealingReceipt(int Order, Guid TargetId, int[] Rolls, decimal Magnitude, decimal HpRestored);
 
 // Resolução ofensiva convencional; valores do conjurador fixados no cast. Área arbitrada pelo GM usa um lote atômico.
@@ -46,8 +49,10 @@ public sealed record VoxDamageReceipt(int Order, Guid TargetId, int Natural, dec
 public sealed record VoxIntegrityReceipt(int Order, string ItemId, Guid OwnerId, bool Repair, int[] Rolls,
     decimal Magnitude, decimal Before, decimal After);
 
-// Condição convencional de duração finita, resistência binária e alvo único.
+// Condição convencional de duração finita, resistência binária por alvo.
 public sealed record VoxConditionSpec(string DefinitionId, int Remaining, TickUnit Unit = TickUnit.TargetTurn);
-public sealed record VoxConditionCast(decimal Difficulty, AttributeKind Attribute, string EncounterId, int Round, bool ExtraTurn, long TurnSequence);
+public sealed record VoxConditionCast(decimal Difficulty, AttributeKind Attribute, string EncounterId, int Round, bool ExtraTurn, long TurnSequence,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    bool Area = false);
 public sealed record VoxConditionReceipt(int Order, Guid TargetId, int Natural, decimal Total, decimal Difficulty,
     bool Resisted, bool Applied, string DefinitionId, string? ConditionId);

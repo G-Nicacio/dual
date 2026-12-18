@@ -77,7 +77,7 @@ public static class VoxRecitationRules
         if (VoxConditionRules.Supported(definition) && !VoxConditionRules.ValidateTarget(state, r.CasterId, r.Targets, definition).IsSuccess) return false;
         if (VoxIntegrityRules.Supported(definition) && (!VoxIntegrityRules.ValidateTarget(state, r.Targets, r.Parameters).IsSuccess
             || !CombatMath.Available(sheet, AttributeKind.Intelligence) || CombatMath.Attribute(sheet, AttributeKind.Intelligence) <= 0)) return false;
-        if (VoxHealingRules.Supported(definition) && (!VoxHealingRules.ValidTarget(state, r.Targets)
+        if (VoxHealingRules.Supported(definition) && (!VoxHealingRules.ValidTargets(state, r.Targets, definition)
             || !CombatMath.Available(sheet, AttributeKind.Intelligence))) return false;
         if (r.UseMasterBonus && (r.UseMovement || !VoxRules.IsMaster(sheet) || !sheet.VoxMasterBonusUsed || definition.VoxGrade is not (>= 0 and <= 3))) return false;
         return VoxRules.PrepareCast(sheet, sheet.VoxKnowledge, definition, true).IsSuccess;

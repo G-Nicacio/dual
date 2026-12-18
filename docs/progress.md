@@ -1,5 +1,9 @@
 # Progresso
 
+## L03-R2b.2 — Cura e condições em área arbitrada (preparado)
+
+Diretor aprovou R2b.1 revisado sem contagem detalhada. Cura e condição convencionais `gm-selected` com alvos fixados, geometria por alvo e lote atômico: rolagem compartilhada e parcelas individuais para cura, resistência individual e preservação de condição vigente para condição. Recibos e prévia reservados ao GM, pagamento único. Cinco fatos .NET preparados, não executados aqui. Sem geometria automática, efeitos compostos ou remoção/periodicidade. Vite após fechamento do Vox. Sem push/deploy.
+
 ## L03-R2b.1 — Dano em área arbitrada (preparado)
 
 Diretor confirmou R2a sem contagem detalhada. Adaptador convencional `gm-selected` com resistência binária, 1–100 alvos distintos fixados na ativação; geometria declarada validada por alvo. Uma rolagem de magnitude, resistências individuais, um pagamento, aplicação conjunta atômica e recibos GM. Sem seleção por forma/centro/raio ou cura/condição de área. Seis regressões .NET preparadas, não executadas aqui. Próximo: ampliar recortes de área e reconciliar lacunas restantes, depois auditoria e Vite. Sem push/deploy.

@@ -15,7 +15,7 @@ internal static class VoxTargetingRules
     {
         var targeting = definition.Targeting;
         if (!RequiresGeometry(targeting)) return Result<bool>.Success(true);
-        if (VoxDamageRules.Area(definition) && targets.Length > 1)
+        if ((VoxDamageRules.Area(definition) || VoxConditionRules.Area(definition) || VoxHealingRules.Area(definition)) && targets.Length > 1)
         {
             foreach (var targetId in targets)
             {

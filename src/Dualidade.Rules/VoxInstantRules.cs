@@ -53,7 +53,7 @@ public static class VoxInstantRules
             if (!CombatMath.Available(sheet, AttributeKind.Intelligence) || CombatMath.Attribute(sheet, AttributeKind.Intelligence) <= 0)
                 return Result<CampaignState>.Fail("vox_integrity_intelligence_unavailable");
         }
-        if (VoxHealingRules.Supported(definition) && !VoxHealingRules.ValidTarget(state, change.Targets ?? []))
+        if (VoxHealingRules.Supported(definition) && !VoxHealingRules.ValidTargets(state, change.Targets ?? [], definition))
             return Result<CampaignState>.Fail("vox_healing_single_target_required");
         if (VoxHealingRules.Supported(definition) && !CombatMath.Available(sheet, AttributeKind.Intelligence))
             return Result<CampaignState>.Fail("vox_healing_intelligence_unavailable");

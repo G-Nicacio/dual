@@ -17,28 +17,39 @@ internal static class VoxConditionRules
         && effect.TargetProperty is null && effect.CapabilitySeal is null
         && effect.VoxDice is null && effect.VoxDamageType is null && effect.VoxIntegrityRepair is null;
 
+    internal static bool Area(ManifestationDefinition d) => d.Targeting.Area == "gm-selected" && d.Targeting.Resolution == ResolutionKind.Save;
+
     internal static bool Supported(ManifestationDefinition d) => d.Effects is { Length: 1 } && ValidEffect(d.Effects[0])
         && string.IsNullOrWhiteSpace(d.Activation.Trigger) && d.Targeting.Resolution == ResolutionKind.Save
         && d.Targeting.Attribute is not null && d.Targeting.Difficulty is null && string.IsNullOrWhiteSpace(d.Targeting.Defense)
-        && string.IsNullOrWhiteSpace(d.Targeting.Area);
+        && (string.IsNullOrWhiteSpace(d.Targeting.Area) || Area(d));
 
     internal static Result<Encounter> ValidateTarget(CampaignState state, Guid casterId, Guid[] targets, ManifestationDefinition d)
     {
-        if (!VoxHealingRules.ValidTarget(state, targets) || targets[0] == casterId)
+        if (Area(d))
+        {
+            if (targets.Length is < 1 or > 100 || targets.Distinct().Count() != targets.Length
+                || targets.Contains(casterId) || targets.Any(t => !VoxHealingRules.ValidTarget(state, [t])))
+                return Result<Encounter>.Fail("vox_area_targets_invalid");
+        }
+        else if (!VoxHealingRules.ValidTarget(state, targets) || targets[0] == casterId)
             return Result<Encounter>.Fail("vox_condition_single_target_required");
         var encounter = (state.Encounters ?? []).SingleOrDefault(e => e.Started && !e.Ended);
         if (encounter is null || encounter.RuleVersion != CombatEngine.Version
             || !encounter.Participants.Any(p => p.Profile.CharacterId == casterId)
-            || !encounter.Participants.Any(p => p.Profile.CharacterId == targets[0]))
+            || targets.Any(t => !encounter.Participants.Any(p => p.Profile.CharacterId == t)))
             return Result<Encounter>.Fail("vox_condition_requires_encounter");
         var caster = CombatValidation.Sheet(state, casterId);
-        var target = CombatValidation.Sheet(state, targets[0]);
         if (!CombatMath.Available(caster, AttributeKind.Intelligence) || CombatMath.Attribute(caster, AttributeKind.Intelligence) <= 0)
             return Result<Encounter>.Fail("vox_condition_intelligence_unavailable");
-        if (!CombatValidation.Living(target) || target.Resources?.Health?.Frozen != false)
-            return Result<Encounter>.Fail("vox_condition_target_unavailable");
-        if (d.Targeting.Attribute is not { } attribute || !CombatMath.Available(target, attribute))
-            return Result<Encounter>.Fail("vox_condition_save_attribute_unavailable");
+        foreach (var targetId in targets)
+        {
+            var target = CombatValidation.Sheet(state, targetId);
+            if (!CombatValidation.Living(target) || target.Resources?.Health?.Frozen != false)
+                return Result<Encounter>.Fail("vox_condition_target_unavailable");
+            if (d.Targeting.Attribute is not { } attribute || !CombatMath.Available(target, attribute))
+                return Result<Encounter>.Fail("vox_condition_save_attribute_unavailable");
+        }
         return Result<Encounter>.Success(encounter);
     }
 
@@ -54,7 +65,7 @@ internal static class VoxConditionRules
         var preparation = VoxRules.PrepareCast(sheet, sheet.VoxKnowledge, d, recitation is not null);
         if (!preparation.IsSuccess) return Result<VoxConditionCast>.Fail(preparation.Error!);
         return Result<VoxConditionCast>.Success(new(11 + CombatMath.Mod(sheet, AttributeKind.Intelligence) + preparation.Value!.AccuracyBonus,
-            d.Targeting.Attribute!.Value, encounter.Id, encounter.Round, turn.Extra, sequence));
+            d.Targeting.Attribute!.Value, encounter.Id, encounter.Round, turn.Extra, sequence, Area(d)));
     }
 
     internal static Result<Candidate> Resolve(CampaignState state, Guid commandId, ManifestationInstance instance, StructuredEffect effect, AssetChange change)
@@ -82,7 +93,7 @@ internal static class VoxConditionRules
         string? conditionId = null;
         if (!resisted && !(CombatValidation.Participant(encounter, targetId).Conditions ?? []).Any(c => c.DefinitionId == spec.DefinitionId))
         {
-            conditionId = "vox:" + commandId.ToString("N");
+            conditionId = "vox:" + commandId.ToString("N") + (cast.Area ? ":" + targetId.ToString("N") : "");
             var session = new CombatSession(state, encounter, commandId, null);
             session.AddCondition(targetId, new(conditionId, spec.DefinitionId, instance.DefinitionSource, instance.CasterId,
                 Remaining: spec.Remaining, Unit: spec.Unit, KnownToController: true));
@@ -90,5 +101,35 @@ internal static class VoxConditionRules
         }
         return Result<Candidate>.Success(new(state, new(effect.Order, targetId, natural, total, cast.Difficulty,
             resisted, conditionId is not null, spec.DefinitionId, conditionId)));
+    }
+
+    internal sealed record AreaCandidate(CampaignState State, VoxConditionReceipt[] Receipts);
+
+    internal static Result<AreaCandidate> ResolveArea(CampaignState state, Guid commandId, ManifestationInstance instance,
+        StructuredEffect effect, AssetChange change)
+    {
+        if (instance.VoxCondition is not { Area: true } || change.VoxAreaSaves is not { Length: > 0 and <= 100 } saves
+            || saves.Length != instance.Targets.Length || saves.Any(s => s is null || s.Natural is < 1 or > 20)
+            || saves.Select(s => s.TargetId).Distinct().Count() != saves.Length
+            || !saves.Select(s => s.TargetId).ToHashSet().SetEquals(instance.Targets) || !change.ManualAcknowledgement
+            || change != new AssetChange(AssetAction.ApplyManifestationEffect, Id: change.Id, Reason: change.Reason,
+                EffectOrder: effect.Order, ManualAcknowledgement: true, VoxAreaSaves: saves))
+            return Result<AreaCandidate>.Fail("invalid_vox_area_condition_resolution");
+        var receipts = new List<VoxConditionReceipt>();
+        foreach (var target in instance.Targets)
+        {
+            var single = instance with { Targets = [target] };
+            var request = change with
+            {
+                CharacterId = target,
+                VoxAreaSaves = null,
+                VoxResolutionRoll = saves.Single(s => s.TargetId == target).Natural
+            };
+            var applied = Resolve(state, commandId, single, effect, request);
+            if (!applied.IsSuccess) return Result<AreaCandidate>.Fail(applied.Error!);
+            state = applied.Value!.State;
+            receipts.Add(applied.Value!.Receipt);
+        }
+        return Result<AreaCandidate>.Success(new(state, receipts.ToArray()));
     }
 }
