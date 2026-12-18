@@ -1,6 +1,6 @@
 # L03 — Reconciliação de requisitos e limites dos adaptadores
 
-Estado: R2b.1 aprovado pelo diretor (sem contagem informada); recorte R2b.2 preparado. Não é aceite integrado nem habilitação dos 107 Vox. Fontes: ADR 0015, `Dualidade_Codex/01_REGRAS_NORMATIVAS.md` (§9–10), `04_CATALOGO_E_IMPORTACAO.md` (§3), fase 08 e `docs/planejamento-fase-08.md` (L03, R002/R011, X08-02/X08-12). O AGENTS interno referido pelo AGENTS raiz não está na cópia local; não foi reconstruído por suposição.
+Estado: R2b.2 aprovado pelo diretor (sem contagem informada); recorte R2c preparado. Não é aceite integrado nem habilitação dos 107 Vox. Fontes: ADR 0015, `Dualidade_Codex/01_REGRAS_NORMATIVAS.md` (§9–10), `04_CATALOGO_E_IMPORTACAO.md` (§3), fase 08 e `docs/planejamento-fase-08.md` (L03, R002/R011, X08-02/X08-12). O AGENTS interno referido pelo AGENTS raiz não está na cópia local; não foi reconstruído por suposição.
 
 | Requisito | Evidência de implementação/testes existentes | Limite a preservar |
 |---|---|---|
@@ -12,7 +12,7 @@ Estado: R2b.1 aprovado pelo diretor (sem contagem informada); recorte R2b.2 prep
 | Vox 0 | VoxOriginalRules, VoxOriginalExecutionRules, VoxOriginalTests | Autoria única por personagem na campanha, estudo GM, rank próprio; identidade de indivíduo entre campanhas e originalidade narrativa não são provadas pelo software |
 | Editor e consequências | VoxOriginalEffectRules, ManifestationEffects, CapabilitySealRules, VoxOriginalExecutionTests | Propriedades, selo de identidade existente, âncora de uma cópia, GM; não é simulador de causalidade, nem editor universal de atributos/ações/condições compostas |
 | Modos de Vox 0 | VoxOriginalPassiveRules, VoxOriginalAutomaticRules, VoxOriginalSustainedRules, VoxOriginalExecutionTests, assets.spec.ts | Passivo sem custo, automático no turno próprio, sustentação finita, propriedade independente reservada própria; outros modos somente cadastro |
-| Cura, dano, integridade e condição convencionais | VoxHealingRules, VoxDamageRules, VoxIntegrityRules, VoxConditionRules, VoxInstantTests | Alvo único, exceto dano/cura/condição de área arbitrada R2b.1–2; dados físicos, alcance e linhas explícitos, sem reações numéricas/efeitos parciais/periodicidade; parâmetros não suportados devem permanecer desabilitados |
+| Cura, dano, integridade e condição convencionais | VoxHealingRules, VoxDamageRules, VoxIntegrityRules, VoxConditionRules, VoxInstantTests | Alvo único, exceto dano/cura/condição de área arbitrada R2b.1–2; dados físicos, alcance e linhas explícitos, sem reações numéricas/periodicidade; meia magnitude opcional R2c; parâmetros não suportados devem permanecer desabilitados |
 | Sigilo e origem | AssetProjection, AssetCatalogRules, VoxLearningRules | Maelgrave é técnica de Relíquia, não Vox; lista de adaptadores para GM não é autorização por personagem |
 
 ## R1 — discrepâncias verificadas e correções
@@ -38,9 +38,15 @@ Estado: R2b.1 aprovado pelo diretor (sem contagem informada); recorte R2b.2 prep
 - Mesmo identificador explícito `gm-selected`, 1–100 alvos distintos fixados. Cura manual usa uma magnitude compartilhada, parcelas explícitas por alvo e ledger existente; permite incluir o autor. Condição por resistência binária exclui o autor, exige encontro moderno e alvos vivos; preserva condição homônima vigente sem renovação. Alcance/linhas são revalidados por alvo. Cura mantém fronteira segura e escopo vigente do executor anterior; condição mantém janela do turno de conclusão.
 - Lote atômico, sem segundo pagamento. Alvo/parcelas inválidos, resistência forjada ou falha tardia não publicam efeitos parciais. Recibos por alvo reservados ao GM. Cura exige seleção não vazia de parcelas de cada alvo; não automatiza a escolha de feridas ou o tratamento de alvos sem parcelas. Não inclui área automática, efeitos compostos, condições periódicas/remoção, dano parcial ou RNG. Cinco fatos .NET preparados, execução no DEV.
 
+## R2c — meia magnitude em resistência bem-sucedida (opção explícita)
+
+- `Targeting.VoxHalfDamageOnSave` (JSON `voxHalfDamageOnSave`, falso por padrão) só é aceito em dano convencional tipado, ativo, de ação principal e por resistência. Ataque, condição, cura, efeito manual e origem de Relíquia não recebem essa opção. Não altera nenhuma definição canônica nem presume que sucesso em resistência sempre cause dano.
+- A configuração é fixada na conclusão do cast. Sucesso (inclusive empate) reduz magnitude bruta pela metade antes de imunidades, resistências, mitigação e arredondamento final; falha mantém magnitude completa. Não é acerto nem crítico, e o recibo `Partial` distingue o resultado, mesmo quando a imunidade zera o dano. Área arbitrada usa o mesmo cálculo por alvo, atomicidade e pagamento único. Prévia do GM mostra a regra e o resultado.
+- Cinco casos .NET preparados (duas linhas de teoria e três fatos), não executados localmente. Mantém os comportamentos binários de definições existentes. Outros percentuais, efeitos compostos, periodicidade, remoção de condições, seleção espacial automática e defesa reativa numérica continuam não habilitados. A opção requer aprovação individual no catálogo, não é novo cânone universal.
+
 ## Antes de declarar aceite
 
-1. Validar R2b.2 no DEV (build, format, testes focados Vox/Asset/Manifestation/Access/Table, lint/build web, Node).
+1. Validar R2c no DEV (build, format, testes focados Vox/Asset/Manifestation/Access/Table, lint/build web, Node).
 2. Reconciliar as lacunas que exigem adaptadores adicionais versus arbitragem explicitamente autorizada. Não declarar implementação integral de passivos pagos, recitação de Vox 0, automatização geral, geometria/área, efeitos compostos, remoção/periodicidade de condições, RNG ou talentos não publicados. CJ-POLIFONICO continua ID técnico, sem publicação/nível/custo definidos.
 3. Executar `scripts/verify.ps1 -RequireDatabase -EndToEnd` com bancos descartáveis distintos. Registrar contagens efetivamente observadas, falhas/pulos e reexecuções; não somar testes repetidos como se fossem novos. Validar fronteiras de acesso, pausa, reconexão, sobrecarga e projeção em conjunto. L03 não está fechado só por passar o checkpoint focado.
 4. Catálogo canônico: importação individual exige fonte/revisão, aprovação, compatibilidade e teste específico (L11). Nenhum dos 107 foi habilitado em massa por L03; não confundir a existência de executor com aprovação de uma ficha.

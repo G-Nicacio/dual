@@ -1,5 +1,9 @@
 # Progresso
 
+## L03-R2c — Meia magnitude por resistência (preparado)
+
+Diretor aprovou R2b.2 sem contagem detalhada. Dano convencional por resistência pode declarar explicitamente `VoxHalfDamageOnSave`; padrão binário preservado, configuração fixada no cast, metade da magnitude bruta antes das mitigações e floor, recibos distinguem sucesso com dano parcial. Alvo único e área arbitrada; nenhum novo pagamento ou crítico. Cinco casos .NET preparados, não executados aqui. Sem alterar definições canônicas, outros percentuais ou efeitos compostos. Pendências e aceite em `docs/l03-auditoria.md`. Vite depois de Vox. Sem push/deploy.
+
 ## L03-R2b.2 — Cura e condições em área arbitrada (preparado)
 
 Diretor aprovou R2b.1 revisado sem contagem detalhada. Cura e condição convencionais `gm-selected` com alvos fixados, geometria por alvo e lote atômico: rolagem compartilhada e parcelas individuais para cura, resistência individual e preservação de condição vigente para condição. Recibos e prévia reservados ao GM, pagamento único. Cinco fatos .NET preparados, não executados aqui. Sem geometria automática, efeitos compostos ou remoção/periodicidade. Vite após fechamento do Vox. Sem push/deploy.

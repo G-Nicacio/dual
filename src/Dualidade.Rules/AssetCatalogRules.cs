@@ -39,6 +39,11 @@ public static class AssetCatalogRules
         && d.Origin is not null && Enum.IsDefined(d.Origin.EntityKind) && d.Access is not null && d.Access.Requirements is { Length: <= 100 }
         && d.Access.Requirements.All(r => Text(r, 1000)) && d.Activation is not null && Enum.IsDefined(d.Activation.Kind)
         && d.Targeting is not null && Enum.IsDefined(d.Targeting.Resolution) && d.Targeting.RangeMetres is not < 0 && (d.Targeting.Attribute is null || Enum.IsDefined(d.Targeting.Attribute.Value))
+        && (!d.Targeting.VoxHalfDamageOnSave || d.Category == ManifestationCategory.Vox && d.VoxGrade is not null
+            && d.Origin.EntityKind == EntityKind.Character && d.Origin.TechniqueId is null && d.Origin.RelicId is null && d.Origin.SourceId is null
+            && d.Targeting.Resolution == ResolutionKind.Save && d.Activation.Kind == ActivationKind.Active
+            && d.Activation.ActionCost == "main" && d.Effects is { Length: 1 } && d.Effects[0] is not null
+            && VoxDamageRules.Supported(d))
         && d.Duration is not null && d.Duration.Seconds is not < 0 && new[] { "seconds", "targetTurn", "globalRound", "event", "sustained", "manual" }.Contains(d.Duration.Unit)
         && d.Effects is { Length: <= 100 } && d.Effects.All(e => e is not null && e.Order >= 0 && Enum.IsDefined(e.Operation) && Text(e.Description, 10000) && ManifestationEffects.ValidOutcome(e.OnResult)
             && (e.DamageKind is null || Enum.IsDefined(e.DamageKind.Value)) && Enum.IsDefined(e.HealingMethod) && ((int)e.Restrictions & ~7) == 0

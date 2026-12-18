@@ -294,6 +294,92 @@ public sealed class VoxInstantTests
         Assert.False(receipt.Critical);
     }
 
+    [Theory]
+    [InlineData(10, false, 2)]
+    [InlineData(11, true, 1)]
+    public void DiceDamageOptionalHalfOnSavePreservesFullMagnitudeAndReceipt(int natural, bool partial, int expected)
+    {
+        var d = DamageDefinition(ResolutionKind.Save);
+        d = d with { Targeting = d.Targeting with { VoxHalfDamageOnSave = true } };
+        var state = Fixture(d, combat: true);
+        var hp = CombatEngineTests.Character(state, B).CurrentHp;
+        state = Apply(state, Cast(state, d));
+        Assert.True(Assert.Single(state.Assets!.Instances!).VoxDamage!.HalfDamageOnSave);
+        state = Apply(state, DamageVox(natural));
+        var receipt = Assert.Single(state.Assets!.Instances!).VoxDamageResult!;
+        Assert.Equal(!partial, receipt.Hit);
+        Assert.Equal(partial, receipt.Partial);
+        Assert.False(receipt.Critical);
+        Assert.Equal(2m, receipt.Magnitude);
+        Assert.Equal((decimal)expected, receipt.HpLost);
+        Assert.Equal(hp - expected, CombatEngineTests.Character(state, B).CurrentHp);
+        Assert.Equal(900m, CombatEngineTests.Character(state, A).CurrentEnergy);
+        Reject(state, DamageVox(natural), "manifestation_effect_order");
+    }
+
+    [Fact]
+    public void AreaDamageOptionalHalfOnSaveUsesIndependentOutcomesAndOnePayment()
+    {
+        var d = AreaDamageDefinition();
+        d = d with { Targeting = d.Targeting with { VoxHalfDamageOnSave = true } };
+        var state = Fixture(d, combat: true, third: true);
+        var hpB = CombatEngineTests.Character(state, B).CurrentHp;
+        var hpC = CombatEngineTests.Character(state, C).CurrentHp;
+        state = Apply(state, Cast(state, d) with { Targets = [B, C] });
+        state = Apply(state, AreaDamageVox());
+        var receipts = Assert.Single(state.Assets!.Instances!).VoxAreaDamageResults!;
+        Assert.False(receipts[0].Partial);
+        Assert.True(receipts[1].Partial);
+        Assert.Equal(2m, receipts[0].HpLost);
+        Assert.Equal(1m, receipts[1].HpLost);
+        Assert.Equal(hpB - 2, CombatEngineTests.Character(state, B).CurrentHp);
+        Assert.Equal(hpC - 1, CombatEngineTests.Character(state, C).CurrentHp);
+        Assert.Equal(900m, CombatEngineTests.Character(state, A).CurrentEnergy);
+    }
+
+    [Fact]
+    public void OptionalHalfOnSaveAppliesAfterRecitationAndBeforeTypedImmunity()
+    {
+        var d = AreaDamageDefinition();
+        d = d with { Targeting = d.Targeting with { VoxHalfDamageOnSave = true } };
+        var state = Fixture(d, combat: true, third: true);
+        var encounter = CombatEngineTests.Encounter(state);
+        state = state with
+        {
+            Encounters = [encounter with { Participants = encounter.Participants.Select(p => p.Profile.CharacterId == C
+                ? p with { Profile = p.Profile with { Traits = [new(DamageType.Physical, Immune: true)] } } : p).ToArray() }]
+        };
+        state = Apply(state, Begin(state, d) with { Targets = [B, C] });
+        state = Apply(state, Resolve(5));
+        state = Apply(state, AreaDamageVox(14, 14, "recitation"));
+        var receipts = Assert.Single(state.Assets!.Instances!).VoxAreaDamageResults!;
+        Assert.True(receipts[0].Partial);
+        Assert.True(receipts[1].Partial);
+        Assert.Equal(3m, receipts[0].Magnitude);
+        Assert.Equal(1m, receipts[0].HpLost);
+        Assert.Equal(0m, receipts[1].HpLost);
+        Assert.Equal(0m, receipts[1].Damage!.Final);
+    }
+
+    [Fact]
+    public void OptionalHalfOnSaveRejectsAttackConditionManualAndForeignDefinitions()
+    {
+        var attack = DamageDefinition();
+        attack = attack with { Targeting = attack.Targeting with { VoxHalfDamageOnSave = true } };
+        var condition = ConditionDefinition();
+        condition = condition with { Targeting = condition.Targeting with { VoxHalfDamageOnSave = true } };
+        var manual = Definition() with { Targeting = new(VoxHalfDamageOnSave: true) };
+        var save = DamageDefinition(ResolutionKind.Save);
+        save = save with { Targeting = save.Targeting with { VoxHalfDamageOnSave = true } };
+        Assert.True(AssetCatalogRules.ValidManifestation(save));
+        Assert.True(VoxInstantRules.Supported(save));
+        foreach (var invalid in new[] { attack, condition, manual, save with { Category = ManifestationCategory.Relic, VoxGrade = null } })
+        {
+            Assert.False(AssetCatalogRules.ValidManifestation(invalid));
+            Assert.False(VoxInstantRules.Supported(invalid));
+        }
+    }
+
     [Fact]
     public void KnownRecitedDamagePinsAmplificationAndUsesImpactLedger()
     {

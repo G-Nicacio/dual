@@ -2,7 +2,7 @@ using Dualidade.Domain;
 
 namespace Dualidade.Rules;
 
-// Ataque contra CA passiva ou resistência binária por atributo. Área arbitrada: somente resistência.
+// Ataque contra CA passiva ou resistência por atributo, com meia magnitude opcional no sucesso. Área arbitrada: somente resistência.
 // Dados físicos declarados pelo mestre. Sem Eco, reação defensiva ou anatomia automática.
 internal static class VoxDamageRules
 {
@@ -21,6 +21,7 @@ internal static class VoxDamageRules
     internal static bool Supported(ManifestationDefinition d) => d.Effects is { Length: 1 } && ValidDiceEffect(d.Effects[0])
         && string.IsNullOrWhiteSpace(d.Activation.Trigger) && (string.IsNullOrWhiteSpace(d.Targeting.Area) || Area(d))
         && d.Targeting.Difficulty is null && string.IsNullOrWhiteSpace(d.Targeting.Defense)
+        && (!d.Targeting.VoxHalfDamageOnSave || d.Targeting.Resolution == ResolutionKind.Save)
         && (d.Targeting.Resolution == ResolutionKind.Attack && (d.Targeting.Attribute is null or AttributeKind.Intelligence)
             || d.Targeting.Resolution == ResolutionKind.Save && d.Targeting.Attribute is not null);
 
@@ -64,7 +65,7 @@ internal static class VoxDamageRules
         var p = preparation.Value!;
         return Result<VoxDamageCast>.Success(new(CombatMath.Attribute(sheet, AttributeKind.Intelligence), p.ExtraDice,
             p.MagnitudeMultiplier, CombatMath.Mod(sheet, AttributeKind.Intelligence) + p.AccuracyBonus, d.Targeting.Resolution,
-            d.Targeting.Resolution == ResolutionKind.Save ? d.Targeting.Attribute : null, encounter.Id, encounter.Round, turn.Extra, sheet.Level, sequence, Area(d)));
+            d.Targeting.Resolution == ResolutionKind.Save ? d.Targeting.Attribute : null, encounter.Id, encounter.Round, turn.Extra, sheet.Level, sequence, Area(d), d.Targeting.VoxHalfDamageOnSave));
     }
 
     internal sealed record AreaCandidate(CampaignState State, VoxDamageReceipt[] Receipts);
@@ -139,7 +140,8 @@ internal static class VoxDamageRules
         var magnitude = checked(rolls.Sum() * cast.Intelligence / 100m * cast.MagnitudeMultiplier);
         DamageResolution? resolved = null;
         decimal lost = 0;
-        if (hit)
+        var partial = !hit && cast.Resolution == ResolutionKind.Save && cast.HalfDamageOnSave;
+        if (hit || partial)
         {
             var mitigation = (profile.Mitigations ?? []).ToList();
             if (profile.ArmorId is { } armorId && CombatValidation.Equipment(state, targetId, armorId, ItemKind.Armor).IsSuccess)
@@ -149,7 +151,7 @@ internal static class VoxDamageRules
                 if (model.Defense is { } defense) mitigation.Add(new("armor:" + armorId, model.Source, defense.MitigationFraction));
             }
             var damage = CombatMath.Damage([new(type, magnitude)], profile.Traits ?? [], mitigation.ToArray(), SheetRules.HpMaximum(target),
-                offensiveMultiplier: critical ? CombatMath.CriticalMultiplier(cast.Level, false, profile.CriticalExtraResistance) : 1);
+                offensiveMultiplier: partial ? .5m : critical ? CombatMath.CriticalMultiplier(cast.Level, false, profile.CriticalExtraResistance) : 1);
             if (!damage.IsSuccess) return Result<Candidate>.Fail(damage.Error!);
             resolved = damage.Value!;
             var impactId = instance.Id + ":effect:" + effect.Order + (cast.Area ? ":" + targetId.ToString("N") : "");
@@ -162,6 +164,6 @@ internal static class VoxDamageRules
             lost = candidate.Applied;
             state = state with { Characters = state.Characters.Select(c => c.Id == targetId ? c with { Sheet = candidate.Sheet } : c).ToList() };
         }
-        return Result<Candidate>.Success(new(state, new(effect.Order, targetId, natural, total, difficulty, hit, critical, rolls.ToArray(), magnitude, resolved, lost)));
+        return Result<Candidate>.Success(new(state, new(effect.Order, targetId, natural, total, difficulty, hit, critical, rolls.ToArray(), magnitude, resolved, lost, partial)));
     }
 }
