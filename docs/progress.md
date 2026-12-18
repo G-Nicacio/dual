@@ -1,5 +1,9 @@
 # Progresso
 
+## L04-C3a — fundação das variantes restantes (preparado)
+
+Diretor solicitou continuidade após C2b.3, sem resultados detalhados. Candidatos puros de Vernichtung/Lebensraub com pagamento e talentos, drenagem baseada no HP efetivamente perdido e alocação explícita; sem catálogo ou execução real. Nove casos .NET preparados, não executados aqui. [Contrato](l04-c3a-variantes.md). Registradas ideias de encontros pré-configurados, cutscenes, bots e modo roguelike/laboratório de builds em [backlog](ideias-futuras.md), sem autorização de implementação futura antecipada. QA integrado pendente; sem push/deploy.
+
 ## L04-C2b.3 — autorização por controlador e percepção (preparado)
 
 Diretor confirmou C2b.2 revisado no DEV, sem contagens/estado PostgreSQL específico. Variante conhecida individualmente e política visível projetadas somente ao controlador; seleção de alvo validada por espectador, inclusive arena. Prévia usa geometria percebida sem consultar saúde privada do alvo; confirmação e resolução revalidam estado real, com falha genérica e sem débito antes do compromisso. Mudanças na cena percebida invalidam revisão de combate dos controladores de salvas, sem usar revisão geométrica global. UI habilitada, dois fatos puros, um PostgreSQL novo e um Chromium preparados. [Contrato](l04-c2b3-salvas.md). Execução .NET/frontend/PG/Chromium pendente no DEV. Sem novas regras de dano, publicação canônica, C3, push/deploy.

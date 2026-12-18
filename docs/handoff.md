@@ -1,6 +1,6 @@
 # Handoff — Dualidade
 
-**L04-C2b.2 revisado aprovado pelo diretor no DEV, sem contagens ou confirmação específica do PostgreSQL. L04-C2b.3 preparado:** controlador pode declarar variantes conhecidas, somente alvos percebidos/autorizados; prévia na cena percebida, confirmação na cena real com recusa genérica sem cobrança. Ver [contrato](l04-c2b3-salvas.md). O comando DEV consolida C2b.2 antes de aplicar este candidato; hash real deve ser obtido no DEV. Próximo: concluir regressões PostgreSQL/Chromium se pendentes, aceite C2 e C3. Não inferir conhecimento por raça ou catálogo. Registros abaixo históricos do checkpoint C1. Sem push/deploy, merge ou troca de branch.
+**L04-C2b.3 recebido para continuidade (resultados DEV não detalhados). L04-C3a preparado:** candidatos de pagamento, talentos e drenagem de HP imediato, sem execução real de novas variantes. Ver [contrato](l04-c3a-variantes.md). Verificar C2b.3 no DEV antes de consolidar; QA integrado PostgreSQL/Chromium ainda pendente de confirmação. Próximo: geometria, defesas e integração real. [Backlog futuro](ideias-futuras.md) registrado a pedido do diretor, sem GO de implementação. Registros abaixo históricos do checkpoint C1. Sem push/deploy, merge ou troca de branch.
 
 ## Git e checkpoint
 
