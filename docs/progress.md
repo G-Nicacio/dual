@@ -1,5 +1,9 @@
 # Progresso
 
+## L05-B — Hartowanie: vínculo e ciclo sustentado (preparado)
+
+Diretor confirmou L05-A sem contagens. Novo ZIP HEAD 6e23fe7 ainda não inclui A; reconstruído A para preparar B. Adaptador puro com definição verificada e pin individual aprovado, custo bônus, acesso divino convencional, referência de upkeep por maestria, primeira cobrança no fim da rodada seguinte, falha por insuficiência encerra, fim voluntário e perda confirmada de acesso removem proteção. Fronteiras ambíguas, Aceitação sem forma, Ressurgimento e Doskonałość continuam fora. Oito casos .NET preparados; execução DEV pendente. [Contrato](l05-b-hartowanie-ciclo.md). Sem estado persistido, comandos, UI, push/deploy.
+
 ## L05-A — Hartowanie, fixture pessoal (preparado)
 
 L04-QA após HF1 confirmado pelo diretor; snapshot `6e23fe7` recebido. HF1 corrige estoque/saldo inicial das fixtures Chromium C2/C3; não altera regras de produção. A contagem final não foi enviada. L04 aceito no recorte funcional já entregue; representação gráfica do cilindro e classificação definitiva da cura do Lebensraub permanecem pendentes.
