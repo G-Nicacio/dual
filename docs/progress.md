@@ -1,5 +1,9 @@
 # Progresso
 
+## L03-R6 — Prontidão de catálogo e revisão de limites (preparado)
+
+Diretor confirmou R5 revisado, sem contagem detalhada. Bloquear origem estrangeira em Vox de grau explícito mesmo sem efeito numérico. Arbitragem convencional e modos de Vox 0 não anunciam execução de geometria/resolução estruturada sem adaptador; ativo com alvo self exige o autor. Prévia e catálogo GM distinguem compatibilidade por revisão, sem inferir acesso; ajuda de área convencional atualizada. Quatro fatos .NET preparados, não executados aqui. Proposta de escopo de aceite em docs/l03-auditoria.md: dependências concretas e catálogo no L11, sem declarar lacunas implementadas. Aguardar decisão do diretor e checkpoint integrado com contagens observadas. Vite após fechamento, sem push/deploy.
+
 ## L03-R5 — Autocura reativa tipada (preparado)
 
 Diretor confirmou R4 sem contagem detalhada. Adaptador de autocura de dados em reação ao ataque pendente: autor como único alvo, definição explícita, mesmo pagamento e snapshot INT/maestria/recitação; confirmação das parcelas antes de resolver o ataque. Fronteira segura desconsidera somente a própria janela e instância, sem retirar Pending do estado real. Cancelar o ataque encerra autocura ainda não entregue, sem estorno; cura entregue permanece. Seis casos .NET preparados (três linhas de teoria e três fatos), não executados localmente. Sem defesa numérica de CA/mitigação, contramagia, reação de terceiros ou simultaneidade reativa durante recitação. Próximo: R6 e decisão de escopo sobre lacunas dependentes de definições, depois auditoria integrada e Vite. Sem push/deploy.

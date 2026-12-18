@@ -12,7 +12,7 @@ public static class VoxOriginalPassiveRules
         && d.Access.Requirements.Length == 0 && d.Origin == new ManifestationOrigin(EntityKind.Character)
         && d.InheritsId is null && d.Activation.Kind == ActivationKind.Passive && d.Activation.ActionCost == "none"
         && string.IsNullOrWhiteSpace(d.Activation.Recitation) && string.IsNullOrWhiteSpace(d.Activation.Trigger)
-        && d.Targeting.Targets == "self" && d.Targeting.Resolution == ResolutionKind.Manual
+        && d.Targeting.Targets == "self" && VoxTargetingRules.Arbitrated(d.Targeting)
         && d.Duration.Unit == "manual" && d.Duration.Seconds is null && !d.Duration.SurvivesAccessLoss
         && (d.EnergyPolicyIds ?? []).Length == 0 && (d.MaintenancePolicyIds ?? []).Length == 0
         && d.MaximumUses is null && d.CooldownSeconds is null

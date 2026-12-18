@@ -14,7 +14,7 @@ public static class VoxOriginalExecutionRules
         && d.Access.Requirements.Length == 0 && d.Origin == new ManifestationOrigin(EntityKind.Character)
         && d.InheritsId is null && d.Activation.Kind == ActivationKind.Active && d.Activation.ActionCost == "main"
         && string.IsNullOrWhiteSpace(d.Activation.Recitation) && string.IsNullOrWhiteSpace(d.Activation.Trigger)
-        && d.Targeting.Resolution == ResolutionKind.Manual && d.Duration.Unit == "manual" && d.Duration.Seconds is null
+        && VoxTargetingRules.Arbitrated(d.Targeting) && d.Duration.Unit == "manual" && d.Duration.Seconds is null
         && (d.MaintenancePolicyIds ?? []).Length == 0 && d.MaximumUses is null && d.CooldownSeconds is null
         && d.Effects.All(e => (e.OnResult is "always" or "manual")
             && (e.Operation is EffectOperation.Manual or EffectOperation.Damage or EffectOperation.Heal
@@ -30,6 +30,8 @@ public static class VoxOriginalExecutionRules
             || (change.Targets ?? []).Distinct().Count() != (change.Targets ?? []).Length)
             return Result<CampaignState>.Fail("invalid_vox_original_cast_command");
         if (!Supported(d)) return Result<CampaignState>.Fail("vox_original_requires_adapter");
+        if (d.Targeting.Targets == "self" && (change.Targets is not { Length: 1 } selfTargets || selfTargets[0] != casterId))
+            return Result<CampaignState>.Fail("invalid_manifestation_target");
         var sheet = state.Characters.Single(c => c.Id == casterId).Sheet!;
         if (!VoxRules.ValidKnowledge(sheet.VoxKnowledge) || sheet.VoxKnowledge?.Original is not { } original
             || original.CreatorId != casterId || d.VoxOriginalCreatorId != casterId

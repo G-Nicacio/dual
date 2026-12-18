@@ -711,4 +711,36 @@ public sealed class VoxOriginalExecutionTests
         Assert.Empty(AssetProjection.Project(state, Guid.NewGuid(), false).Instances);
     }
 
+    [Fact]
+    public void OriginalModesDoNotSilentlyIgnoreUnsupportedStructuredGeometry()
+    {
+        var active = Definition();
+        var passive = Passive();
+        var automatic = Automatic();
+        var sustained = Sustained();
+        Assert.True(VoxOriginalExecutionRules.Supported(active));
+        Assert.True(VoxOriginalPassiveRules.Supported(passive));
+        Assert.True(VoxOriginalAutomaticRules.Supported(automatic));
+        Assert.True(VoxOriginalExecutionRules.Supported(sustained));
+        Assert.False(VoxOriginalPassiveRules.Supported(passive with { Targeting = passive.Targeting with { LineOfSight = true } }));
+        Assert.False(VoxOriginalAutomaticRules.Supported(automatic with { Targeting = automatic.Targeting with { Area = "sphere" } }));
+        Assert.False(VoxOriginalExecutionRules.Supported(sustained with { Targeting = sustained.Targeting with { LineOfEffect = true } }));
+        var incompatible = active with { Targeting = active.Targeting with { RangeMetres = 1 } };
+        Assert.False(VoxOriginalExecutionRules.Supported(incompatible));
+        var state = Fixture(incompatible, combat: true);
+        Assert.Empty(AssetProjection.Project(state, Guid.NewGuid(), true).ExecutableOriginalDefinitions!);
+        Reject(state, Cast(state), "vox_original_requires_adapter");
+        Assert.True(CombatEngineTests.Encounter(state).Turn!.MainAvailable);
+    }
+
+    [Fact]
+    public void OriginalDeclaredSelfRejectsOtherTargetBeforePayment()
+    {
+        var state = Fixture(Definition() with { Targeting = new(Targets: "self") }, combat: true);
+        Reject(state, Cast(state), "invalid_manifestation_target");
+        Assert.True(CombatEngineTests.Encounter(state).Turn!.MainAvailable);
+        var cast = Apply(state, Cast(state) with { Targets = [A] });
+        Assert.Equal(A, Assert.Single(Assert.Single(cast.Assets!.Instances!).Targets));
+    }
+
 }

@@ -11,13 +11,13 @@ public static class VoxInstantRules
     public static bool Supported(ManifestationDefinition d) => SupportedManual(d) && d.Activation.ActionCost == "main"
         && string.IsNullOrWhiteSpace(d.Activation.Trigger)
         && (!d.Targeting.VoxHalfDamageOnSave || VoxDamageRules.Supported(d))
-        && (d.Targeting.Resolution == ResolutionKind.Manual && (d.Effects.All(e => e.Operation == EffectOperation.Manual) || VoxHealingRules.Supported(d) || VoxIntegrityRules.Supported(d))
+        && (d.Targeting.Resolution == ResolutionKind.Manual && (VoxTargetingRules.Arbitrated(d.Targeting) && d.Effects.All(e => e.Operation == EffectOperation.Manual) || VoxHealingRules.Supported(d) || VoxIntegrityRules.Supported(d))
             || VoxDamageRules.Supported(d) || VoxConditionRules.Supported(d) || VoxCompositeRules.Supported(d));
 
     public static bool SupportedReaction(ManifestationDefinition d) => SupportedManual(d)
         && !d.Targeting.VoxHalfDamageOnSave
         && d.Targeting.Resolution == ResolutionKind.Manual && d.Activation.ActionCost == "reaction" && d.Activation.Trigger == "incoming-attack"
-        && (d.Effects.All(e => e.Operation == EffectOperation.Manual) || VoxHealingRules.SupportedReaction(d));
+        && (VoxTargetingRules.Arbitrated(d.Targeting) && d.Effects.All(e => e.Operation == EffectOperation.Manual) || VoxHealingRules.SupportedReaction(d));
 
     private static bool SupportedManual(ManifestationDefinition d) => VoxLearningRules.Published(d)
         && d.ManualOnly && d.Access.Eligible && !d.Access.RequiresRelease && d.Access.Requirements.Length == 0

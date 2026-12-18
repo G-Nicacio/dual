@@ -1,6 +1,6 @@
 # L03 — Reconciliação de requisitos e limites dos adaptadores
 
-Estado: R4 aprovado pelo diretor (sem contagem informada); recorte R5 preparado. Não é aceite integrado nem habilitação dos 107 Vox. Fontes: ADR 0015, `Dualidade_Codex/01_REGRAS_NORMATIVAS.md` (§9–10), `04_CATALOGO_E_IMPORTACAO.md` (§3), fase 08 e `docs/planejamento-fase-08.md` (L03, R002/R011, X08-02/X08-12). O AGENTS interno referido pelo AGENTS raiz não está na cópia local; não foi reconstruído por suposição.
+Estado: R5 revisado aprovado pelo diretor (sem contagem informada); R6 preparado, aguardando validação e decisão de escopo. Não é aceite integrado nem habilitação dos 107 Vox. Fontes: ADR 0015, `Dualidade_Codex/01_REGRAS_NORMATIVAS.md` (§9–10), `04_CATALOGO_E_IMPORTACAO.md` (§3), fase 08 e `docs/planejamento-fase-08.md` (L03, R002/R011, X08-02/X08-12). O AGENTS interno referido pelo AGENTS raiz não está na cópia local; não foi reconstruído por suposição.
 
 | Requisito | Evidência de implementação/testes existentes | Limite a preservar |
 |---|---|---|
@@ -73,13 +73,30 @@ Estado: R4 aprovado pelo diretor (sem contagem informada); recorte R5 preparado.
 - Suporte restrito a `incoming-attack`, ação de reação, um único efeito de cura de dados válido, resolução manual e sem área. Alvo único obrigatório: o próprio reator. Usa a mesma curva de Energy, INT/maestria e amplificação conhecida, com faces e parcelas declaradas pelo GM. O ataque continua pendente, sem novo gasto de ação principal ou reação na aplicação. Escopo, geometria, janela, pausa e outras pendências são verificados; a exceção de fronteira só desconsidera a própria instância e seu ataque na cópia de verificação.
 - Ataque não pode resolver antes da confirmação ou encerramento da consequência. Cancelamento do ataque encerra autocura não entregue, sem estornar a reação ou o custo; não desfaz cura já entregue. Não permite combinar esquiva/bloqueio/aparo com a reação de Vox na mesma janela. Seis casos .NET preparados (três linhas de teoria e três fatos), não executados neste ambiente. Não concede escudo, bônus CA, mitigação, dano reativo, contramagia, cura de terceiros ou simultaneidade com recitação. Nenhuma definição canônica alterada; não assumir que todo Vox de cura tem gatilho reativo.
 
+## R6 — prontidão por revisão e bloqueio de parâmetros sem executor
+
+- Definições convencionais com grau explícito exigem origem independente de personagem, inclusive efeitos apenas narrativos. A validação não reclassifica técnica ou Relíquia como Vox. Legados sem grau continuam separados, não são candidatos ao executor convencional; não migrar automaticamente.
+- Arbitragem convencional (principal e reação) e os quatro modos de Vox 0 rejeitam alcance, área, linhas, dificuldade, defesa ou outras opções estruturadas de resolução sem adaptador. O texto narrativo continua sujeito a arbitragem. O ativo de Vox 0 com alvo `self` exige exatamente o autor. Sem débito ou gasto de ação no comando recusado. Não se acrescenta suporte espacial novo a Vox 0.
+- Catálogo e prévia de importação apresentam a compatibilidade por revisão com base nas listas GM do servidor, distinguindo rascunho, legado, somente cadastro, arbitragem ou execução tipada. Não inferem acesso do personagem nem publicam o catálogo. Texto de ajuda corrige a afirmação obsoleta de que não há área convencional. Quatro fatos .NET preparados, não executados localmente.
+
+## Proposta de escopo para aceite do diretor (não aprovada ainda)
+
+| Lacuna | Encaminhamento proposto, sem declarar suporte |
+|---|---|
+| 107 definições, 195 talentos e Polifônico | L11: fonte e versão por definição, regras/custo/nível/pre-requisitos explícitos, teste de execução; o ID técnico CJ-POLIFONICO não constitui publicação. |
+| Vox 0 fora dos quatro adaptadores limitados | Cadastro/arbitragem explícita; efeitos de atributos/ações, recitação, passivo pago, sustentação sem duração e gatilhos novos exigem caso autoral concreto antes de habilitar. |
+| Reações | Escudo/CA, mitigação, contramagia, terceiros, simultaneidade reativa: somente com adaptador específico e teste da janela, sem presumir equivalência à autocura. |
+| Área, percepção e combinações | Seleção pelo GM nos adaptadores `gm-selected`; geometria automática de formas, percepções especiais, composição além de condição+dano por resistência compartilhada exigem definições concretas. |
+| Periodicidade e resolução | Dados físicos informados pelo GM; RNG integrado, outros tipos/gatilhos de DOT, cura periódica, remoção complexa e demais exceções não implementados. |
+| Critério de aceite | Aceitar infraestrutura e recortes testados, não automação integral. Lacunas associadas a ficha concreta devem ser reavaliadas no L11 (ou antes se bloquearem outro lote); nenhum uso silencioso de modo sem adaptador. |
+
 ## Plano de fechamento delimitado do L03
 
 Não criar adaptadores combinatórios até esgotar todos os poderes hipotéticos. Após R4, revisar três grupos: (1) fluxo numérico reativo e fronteiras de recitação; (2) opções de Vox 0 que exigem decisão autoral, distinguindo suporte de cadastro/arbitragem; (3) prontidão de catálogo e critérios de aceite. Área geométrica automática, RNG integrado, gatilhos/combinações especiais e importação individual não são declarados prontos; podem ser registrados como dependências de definições concretas do L11 somente com aceite explícito do diretor. Polifônico exige publicação/custo/pré-requisito confirmados. Aceite técnico do recorte não equivale a automação integral. Depois do checkpoint integrado e aceite, corrigir tamanho do bundle Vite por divisão de código, medir e regredir. Próximos lotes da fase 08 seguem `docs/planejamento-fase-08.md`: L04 Strahl; L05 Hartowanie; L06 Trwanie; L07 sol/corrosão/regeneração; L08 Relíquias/Liberação/Expansão; L09 demais capacidades raciais; L10 exceções/arbitragem; L11 importação e aceite. Fases 09–12 não autorizadas.
 
 ## Antes de declarar aceite
 
-1. Validar R5 no DEV (build, format, testes focados Vox/Asset/Manifestation/Access/Table, lint/build web, Node).
+1. R5 revisado confirmado pelo diretor; validar R6 no DEV, depois registrar o checkpoint integrado com contagens reais.
 2. Reconciliar as lacunas que exigem adaptadores adicionais versus arbitragem explicitamente autorizada. Não declarar implementação integral de passivos pagos, recitação de Vox 0, automatização geral, geometria/área, efeitos compostos, remoção ampla/periodicidade de condições, RNG ou talentos não publicados. CJ-POLIFONICO continua ID técnico, sem publicação/nível/custo definidos.
 3. Executar `scripts/verify.ps1 -RequireDatabase -EndToEnd` com bancos descartáveis distintos. Registrar contagens efetivamente observadas, falhas/pulos e reexecuções; não somar testes repetidos como se fossem novos. Validar fronteiras de acesso, pausa, reconexão, sobrecarga e projeção em conjunto. L03 não está fechado só por passar o checkpoint focado.
 4. Catálogo canônico: importação individual exige fonte/revisão, aprovação, compatibilidade e teste específico (L11). Nenhum dos 107 foi habilitado em massa por L03; não confundir a existência de executor com aprovação de uma ficha.

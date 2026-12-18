@@ -16,7 +16,7 @@ public static class VoxOriginalAutomaticRules
         && d.Access.Requirements.Length == 0 && d.Origin == new ManifestationOrigin(EntityKind.Character)
         && d.InheritsId is null && d.Activation.Kind == ActivationKind.Automatic && d.Activation.ActionCost == "none"
         && d.Activation.Trigger == NormalTurnStart && string.IsNullOrWhiteSpace(d.Activation.Recitation)
-        && d.Targeting.Targets == "self" && d.Targeting.Resolution == ResolutionKind.Manual
+        && d.Targeting.Targets == "self" && VoxTargetingRules.Arbitrated(d.Targeting)
         && d.Duration.Unit == "event" && d.Duration.Seconds is null && d.Duration.SurvivesAccessLoss
         && (d.EnergyPolicyIds ?? []).Length <= 1 && (d.MaintenancePolicyIds ?? []).Length == 0
         && d.MaximumUses is null && d.CooldownSeconds is null && d.Effects.Length == 1

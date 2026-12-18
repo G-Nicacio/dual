@@ -8,6 +8,13 @@ internal static class VoxTargetingRules
 {
     private static bool RequiresGeometry(ManifestationTargeting t) => t.RangeMetres is not null || t.LineOfSight || t.LineOfEffect;
 
+    // Arbitragem não é autorização para ignorar parâmetros estruturados sem adaptador.
+    // Targets permanece descritivo, exceto nos adaptadores que exigem alvo próprio.
+    internal static bool Arbitrated(ManifestationTargeting t) => t.Resolution == ResolutionKind.Manual
+        && !RequiresGeometry(t) && string.IsNullOrWhiteSpace(t.Area) && t.Attribute is null
+        && t.Difficulty is null && string.IsNullOrWhiteSpace(t.Defense)
+        && !t.VoxHalfDamageOnSave && !t.VoxSharedSave;
+
     internal static bool Typed(ManifestationDefinition d) => VoxHealingRules.Supported(d) || VoxHealingRules.SupportedReaction(d) || VoxDamageRules.Supported(d)
         || VoxIntegrityRules.Supported(d) || VoxConditionRules.Supported(d) || VoxCompositeRules.Supported(d);
 
