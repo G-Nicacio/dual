@@ -1,5 +1,9 @@
 # Progresso
 
+## L03-R3a — Remoção de condição convencional (preparado)
+
+Diretor aprovou R2c sem contagem detalhada. Modo de remoção explícito por tipo de condição comum, alvo único vivo em combate, inclusive autor, sem CD/d20. Remove apenas uma instância comum finita não independente nem periódica, preserva demais; sem alvo elegível para remoção, registra no-op sem estorno da conjuração. Ação/custo/recitação/geometria/janela existentes e recibo reservado, sem reaplicação. Cinco casos .NET preparados, não executados localmente. Sem remoção em área, sangramento, inconsciência, ressurgimento ou selos; sem alteração de definição canônica. Restante das lacunas em docs/l03-auditoria.md; Vite após Vox. Sem push/deploy.
+
 ## L03-R2c — Meia magnitude por resistência (preparado)
 
 Diretor aprovou R2b.2 sem contagem detalhada. Dano convencional por resistência pode declarar explicitamente `VoxHalfDamageOnSave`; padrão binário preservado, configuração fixada no cast, metade da magnitude bruta antes das mitigações e floor, recibos distinguem sucesso com dano parcial. Alvo único e área arbitrada; nenhum novo pagamento ou crítico. Cinco casos .NET preparados, não executados aqui. Sem alterar definições canônicas, outros percentuais ou efeitos compostos. Pendências e aceite em `docs/l03-auditoria.md`. Vite depois de Vox. Sem push/deploy.

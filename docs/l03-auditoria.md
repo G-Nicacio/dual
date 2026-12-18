@@ -1,6 +1,6 @@
 # L03 — Reconciliação de requisitos e limites dos adaptadores
 
-Estado: R2b.2 aprovado pelo diretor (sem contagem informada); recorte R2c preparado. Não é aceite integrado nem habilitação dos 107 Vox. Fontes: ADR 0015, `Dualidade_Codex/01_REGRAS_NORMATIVAS.md` (§9–10), `04_CATALOGO_E_IMPORTACAO.md` (§3), fase 08 e `docs/planejamento-fase-08.md` (L03, R002/R011, X08-02/X08-12). O AGENTS interno referido pelo AGENTS raiz não está na cópia local; não foi reconstruído por suposição.
+Estado: R2c aprovado pelo diretor (sem contagem informada); recorte R3a preparado. Não é aceite integrado nem habilitação dos 107 Vox. Fontes: ADR 0015, `Dualidade_Codex/01_REGRAS_NORMATIVAS.md` (§9–10), `04_CATALOGO_E_IMPORTACAO.md` (§3), fase 08 e `docs/planejamento-fase-08.md` (L03, R002/R011, X08-02/X08-12). O AGENTS interno referido pelo AGENTS raiz não está na cópia local; não foi reconstruído por suposição.
 
 | Requisito | Evidência de implementação/testes existentes | Limite a preservar |
 |---|---|---|
@@ -44,10 +44,16 @@ Estado: R2b.2 aprovado pelo diretor (sem contagem informada); recorte R2c prepar
 - A configuração é fixada na conclusão do cast. Sucesso (inclusive empate) reduz magnitude bruta pela metade antes de imunidades, resistências, mitigação e arredondamento final; falha mantém magnitude completa. Não é acerto nem crítico, e o recibo `Partial` distingue o resultado, mesmo quando a imunidade zera o dano. Área arbitrada usa o mesmo cálculo por alvo, atomicidade e pagamento único. Prévia do GM mostra a regra e o resultado.
 - Cinco casos .NET preparados (duas linhas de teoria e três fatos), não executados localmente. Mantém os comportamentos binários de definições existentes. Outros percentuais, efeitos compostos, periodicidade, remoção de condições, seleção espacial automática e defesa reativa numérica continuam não habilitados. A opção requer aprovação individual no catálogo, não é novo cânone universal.
 
+## R3a — remoção convencional de uma condição comum
+
+- Modo explícito `VoxCondition.Remove`, `Remaining = 0`, `Unit = TargetTurn`, resolução manual sem resistência e alvo único vivo em encontro moderno (pode ser o autor). Reutiliza ação, pagamento, recitação, escopo, geometria e fronteira segura; não remove condições por simples cura de HP. O tipo fixado na definição é um dos tipos comuns já aceitos pelo executor de aplicação.
+- Remove apenas uma instância correspondente comum, finita, não periódica e não independente. Preserva os demais tipos, instâncias independentes/permanentes/periódicas, inconsciência, ressurgimento e sangramento. Se não houver instância elegível, registra ausência de efeito sem devolver o pagamento anterior. Recibo reservado indica remoção e identidade da condição, sem apresentar CD/d20 (campos numéricos legados zerados nesse modo). Sem segundo débito ou reaplicação.
+- Cinco casos .NET preparados (três fatos e duas linhas de teoria), não executados aqui. Não habilita remoção em área, purificação geral, condições compostas, efeito periódico ou remoção de selos. Política de remoção restrita é opção de adaptador, não cânone universal; cada definição deve ser aprovada individualmente no L11.
+
 ## Antes de declarar aceite
 
-1. Validar R2c no DEV (build, format, testes focados Vox/Asset/Manifestation/Access/Table, lint/build web, Node).
-2. Reconciliar as lacunas que exigem adaptadores adicionais versus arbitragem explicitamente autorizada. Não declarar implementação integral de passivos pagos, recitação de Vox 0, automatização geral, geometria/área, efeitos compostos, remoção/periodicidade de condições, RNG ou talentos não publicados. CJ-POLIFONICO continua ID técnico, sem publicação/nível/custo definidos.
+1. Validar R3a no DEV (build, format, testes focados Vox/Asset/Manifestation/Access/Table, lint/build web, Node).
+2. Reconciliar as lacunas que exigem adaptadores adicionais versus arbitragem explicitamente autorizada. Não declarar implementação integral de passivos pagos, recitação de Vox 0, automatização geral, geometria/área, efeitos compostos, remoção ampla/periodicidade de condições, RNG ou talentos não publicados. CJ-POLIFONICO continua ID técnico, sem publicação/nível/custo definidos.
 3. Executar `scripts/verify.ps1 -RequireDatabase -EndToEnd` com bancos descartáveis distintos. Registrar contagens efetivamente observadas, falhas/pulos e reexecuções; não somar testes repetidos como se fossem novos. Validar fronteiras de acesso, pausa, reconexão, sobrecarga e projeção em conjunto. L03 não está fechado só por passar o checkpoint focado.
 4. Catálogo canônico: importação individual exige fonte/revisão, aprovação, compatibilidade e teste específico (L11). Nenhum dos 107 foi habilitado em massa por L03; não confundir a existência de executor com aprovação de uma ficha.
 5. Após fechamento de Vox, tratar o aviso Vite por divisão de bundle/medição e regressão, não aumento cosmético do limite. Não iniciar outro lote sobrenatural sem autorização; sem push/deploy.

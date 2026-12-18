@@ -539,6 +539,85 @@ public sealed class VoxInstantTests
         Assert.False(AssetCatalogRules.ValidManifestation(d with { Category = ManifestationCategory.Relic, VoxGrade = null }));
     }
 
+    private static ManifestationDefinition RemovalDefinition() => Definition() with
+    {
+        Effects = [new(0, EffectOperation.Condition, "always", "Fixture de remoção", VoxCondition: new("pain", 0, Remove: true))]
+    };
+
+    private static AssetChange RemovalRequest(Guid target, string id = "cast") => new(AssetAction.ApplyManifestationEffect,
+        Id: id, Reason: "Fixture", CharacterId: target, EffectOrder: 0, ManualAcknowledgement: true);
+
+    [Fact]
+    public void RemovalVoxRemovesOnlyAuthorizedOrdinaryConditionWithoutSecondPayment()
+    {
+        var d = RemovalDefinition();
+        var state = Fixture(d, combat: true);
+        state = CombatEngineTests.Do(state, new(CombatAction.AddCondition, TargetId: B, Condition: new("ordinary", "pain", "Fixture", Remaining: 3)));
+        state = CombatEngineTests.Do(state, new(CombatAction.AddCondition, TargetId: B, Condition: new("independent", "pain", "Fixture", Remaining: 3, Independent: true)));
+        state = CombatEngineTests.Do(state, new(CombatAction.AddCondition, TargetId: B, Condition: new("other", "slowed", "Fixture", Remaining: 3)));
+        state = Apply(state, Cast(state, d));
+        var request = RemovalRequest(B);
+        Reject(state, request with { VoxResolutionRoll = 20 }, "invalid_vox_condition_resolution");
+        Reject(state, request with { CharacterId = A }, "invalid_vox_condition_resolution");
+        Reject(state, request with { ManualAcknowledgement = false }, "invalid_vox_condition_resolution");
+        Reject(state with { Table = new(Paused: true) }, request, "vox_condition_window_closed");
+        state = Apply(state, request);
+        var receipt = Assert.Single(state.Assets!.Instances!).VoxConditionResult!;
+        Assert.True(receipt.Removal);
+        Assert.True(receipt.Applied);
+        Assert.Equal("ordinary", receipt.ConditionId);
+        var conditions = CombatEngineTests.Encounter(state).Participants.Single(p => p.Profile.CharacterId == B).Conditions!;
+        Assert.Equal(2, conditions.Length);
+        Assert.Contains(conditions, c => c.Id == "independent");
+        Assert.Contains(conditions, c => c.Id == "other");
+        Assert.Equal(900m, CombatEngineTests.Character(state, A).CurrentEnergy);
+        Reject(state, request, "manifestation_effect_order");
+    }
+
+    [Theory]
+    [InlineData(int.MaxValue, 0)]
+    [InlineData(3, 1)]
+    public void RemovalVoxPreservesPermanentAndPeriodicConditions(int remaining, int periodic)
+    {
+        var d = RemovalDefinition();
+        var state = Fixture(d, combat: true);
+        state = CombatEngineTests.Do(state, new(CombatAction.AddCondition, TargetId: B,
+            Condition: new("protected", "pain", "Fixture", Remaining: remaining, PeriodicHpFraction: periodic)));
+        state = Apply(state, Cast(state, d));
+        state = Apply(state, RemovalRequest(B));
+        var receipt = Assert.Single(state.Assets!.Instances!).VoxConditionResult!;
+        Assert.True(receipt.Removal);
+        Assert.False(receipt.Applied);
+        Assert.Null(receipt.ConditionId);
+        Assert.Equal("protected", Assert.Single(CombatEngineTests.Encounter(state).Participants.Single(p => p.Profile.CharacterId == B).Conditions!).Id);
+        Assert.Equal(900m, CombatEngineTests.Character(state, A).CurrentEnergy);
+    }
+
+    [Fact]
+    public void RemovalVoxAllowsSelfWithoutResistance()
+    {
+        var d = RemovalDefinition();
+        var state = Fixture(d, combat: true);
+        state = CombatEngineTests.Do(state, new(CombatAction.AddCondition, TargetId: A, Condition: new("own", "pain", "Fixture", Remaining: 3)));
+        state = Apply(state, Cast(state, d) with { Targets = [A] });
+        state = Apply(state, RemovalRequest(A));
+        Assert.True(Assert.Single(state.Assets!.Instances!).VoxConditionResult!.Applied);
+        Assert.Empty(CombatEngineTests.Encounter(state).Participants.Single(p => p.Profile.CharacterId == A).Conditions ?? []);
+    }
+
+    [Fact]
+    public void RemovalVoxCatalogRequiresExplicitSupportedTypeAndManualResolution()
+    {
+        var d = RemovalDefinition();
+        Assert.True(AssetCatalogRules.ValidManifestation(d));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with { Effects = [d.Effects[0] with { VoxCondition = new("unconscious", 0, Remove: true) }] }));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with { Effects = [d.Effects[0] with { VoxCondition = new("bleeding", 0, Remove: true) }] }));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with { Effects = [d.Effects[0] with { VoxCondition = new("pain", 2, Remove: true) }] }));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with { Targeting = new(Resolution: ResolutionKind.Save, Attribute: AttributeKind.Will) }));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with { Targeting = new(Area: "gm-selected") }));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with { Origin = new(EntityKind.Relic, RelicId: "fixture") }));
+    }
+
     private static ManifestationDefinition IntegrityDefinition(bool repair = false) => Definition() with
     {
         Effects = [new(0, EffectOperation.Integrity, "always", "Fixture integridade", VoxDice: new(2, 10), VoxIntegrityRepair: repair)]
