@@ -1,5 +1,9 @@
 # Progresso
 
+## L03-R5 — Autocura reativa tipada (preparado)
+
+Diretor confirmou R4 sem contagem detalhada. Adaptador de autocura de dados em reação ao ataque pendente: autor como único alvo, definição explícita, mesmo pagamento e snapshot INT/maestria/recitação; confirmação das parcelas antes de resolver o ataque. Fronteira segura desconsidera somente a própria janela e instância, sem retirar Pending do estado real. Cancelar o ataque encerra autocura ainda não entregue, sem estorno; cura entregue permanece. Seis casos .NET preparados (três linhas de teoria e três fatos), não executados localmente. Sem defesa numérica de CA/mitigação, contramagia, reação de terceiros ou simultaneidade reativa durante recitação. Próximo: R6 e decisão de escopo sobre lacunas dependentes de definições, depois auditoria integrada e Vite. Sem push/deploy.
+
 ## L03-R4 — Composição convencional por resistência compartilhada (preparado)
 
 Diretor aprovou R3c sem contagem detalhada. Adaptador explícito `VoxSharedSave`: condição comum finita seguida de dano, alvo único e resistência binária única; condição e dano na mesma confirmação, recibos separados e custo inicial único. Reutiliza snapshots, geometria e recitação; falha tardia não publica a primeira consequência. Cinco casos .NET preparados, não executados aqui. Sem área, meia magnitude, DOT/remoção composta, ordem inversa ou combinações arbitrárias. Nenhuma definição canônica alterada. Plano delimitado de fechamento e dependências em docs/l03-auditoria.md; Vite após aceite L03. Sem push/deploy.

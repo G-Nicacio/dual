@@ -372,7 +372,7 @@ public static class AssetEngine
                         integrityCast = preparation.Value!;
                     }
                     VoxHealingCast? healingCast = null;
-                    if (vox && VoxHealingRules.Supported(definition))
+                    if (vox && (VoxHealingRules.Supported(definition) || reactiveVox && VoxHealingRules.SupportedReaction(definition)))
                     {
                         if (!VoxHealingRules.ValidTargets(state, change.Targets ?? [], definition)) return Result<CampaignState>.Fail("vox_healing_single_target_required");
                         var healingPreparation = VoxHealingRules.Prepare(caster.Sheet!, definition, recitation);
@@ -520,7 +520,9 @@ public static class AssetEngine
                     if (nextEffect.VoxDice is not null)
                     {
                         if (resolvedImpact is not null) return Result<CampaignState>.Fail("invalid_vox_healing_resolution");
-                        if (state.Table?.Paused == true || !TableRules.SafeBoundary(state, instance.Id)
+                        var safeHealingWindow = instance.VoxReaction is null
+                            ? TableRules.SafeBoundary(state, instance.Id) : VoxReactionRules.HealingWindowOpen(state, instance);
+                        if (state.Table?.Paused == true || !safeHealingWindow
                             || !(state.Assets?.Scopes ?? []).Any(scope => scope.Id == instance.ActivationTrace?.ScopeId && scope.End is null))
                             return Result<CampaignState>.Fail("vox_healing_window_closed");
                         var magnitude = VoxHealingRules.Magnitude(instance, nextEffect, change);

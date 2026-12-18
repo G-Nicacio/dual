@@ -15,8 +15,14 @@ internal static class VoxHealingRules
 
     internal static bool Area(ManifestationDefinition d) => d.Targeting.Area == "gm-selected" && d.Targeting.Resolution == ResolutionKind.Manual;
 
-    internal static bool Supported(ManifestationDefinition d) => string.IsNullOrWhiteSpace(d.Activation.Trigger)
-        && d.Targeting.Resolution == ResolutionKind.Manual && (string.IsNullOrWhiteSpace(d.Targeting.Area) || Area(d))
+    internal static bool Supported(ManifestationDefinition d) => string.IsNullOrWhiteSpace(d.Activation.Trigger) && SupportedShape(d);
+
+    // A reação numérica neste recorte é autocura única, antes da resolução do ataque.
+    internal static bool SupportedReaction(ManifestationDefinition d) => d.Activation.ActionCost == "reaction"
+        && d.Activation.Trigger == "incoming-attack" && string.IsNullOrWhiteSpace(d.Targeting.Area)
+        && d.Effects is { Length: 1 } && SupportedShape(d);
+
+    private static bool SupportedShape(ManifestationDefinition d) => d.Targeting.Resolution == ResolutionKind.Manual && (string.IsNullOrWhiteSpace(d.Targeting.Area) || Area(d))
         && d.Targeting.Attribute is null && d.Targeting.Difficulty is null && string.IsNullOrWhiteSpace(d.Targeting.Defense)
         && d.Effects.Count(e => e.VoxDice is not null) == 1
         && d.Effects.All(e => e.Operation == EffectOperation.Manual || ValidDiceEffect(e))

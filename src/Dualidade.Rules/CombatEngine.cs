@@ -280,7 +280,9 @@ public sealed class CombatSession
                 Encounter = Encounter with { ExtraTurns = [.. Encounter.ExtraTurns ?? [], c.TargetId.Value] }; Event("extra_turn_granted", target: c.TargetId, message: c.Reason!); break;
             case CombatAction.Delay: CombatTurns.Delay(this); break;
             case CombatAction.End: CombatTurns.End(this, c); break;
-            case CombatAction.CancelPending: Encounter = Encounter with { Pending = null }; Event("pending_cancelled", message: c.Reason!); break;
+            case CombatAction.CancelPending:
+                State = VoxReactionRules.CancelHealing(State, Encounter);
+                Encounter = Encounter with { Pending = null }; Event("pending_cancelled", message: c.Reason!); break;
             case CombatAction.ResolveRecovery: CombatTurns.Recovery(this, c); break;
             default: throw new InvalidOperationException("invalid_combat_command");
         }

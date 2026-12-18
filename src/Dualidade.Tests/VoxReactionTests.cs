@@ -143,4 +143,100 @@ public sealed class VoxReactionTests
         next = Apply(next, new(AssetAction.ApplyManifestationEffect, Id: "reaction", Reason: "Fixture", EffectOrder: 0, ManualAcknowledgement: true));
         Assert.True(CombatEngine.Validate(next, new(CombatAction.React, ActorId: B)).IsSuccess);
     }
+
+    private static ManifestationDefinition HealingDefinition() => Definition() with
+    {
+        Effects = [new(0, EffectOperation.Heal, "always", "Fixture cura reativa", VoxDice: new(2, 10))]
+    };
+
+    private static CampaignState WoundedReaction(bool known = true, HealingRestriction restriction = HealingRestriction.None)
+    {
+        var state = Fixture(known, definition: HealingDefinition());
+        var wound = HealthRules.Damage(CombatEngineTests.Character(state, B),
+            new(HealthAction.Damage, 20, Origin: "Fixture", Restrictions: restriction), "reactive-wound", 0);
+        Assert.True(wound.IsSuccess, wound.Error);
+        return state with { Characters = state.Characters.Select(c => c.Id == B ? c with { Sheet = wound.Value! } : c).ToList() };
+    }
+
+    private static AssetChange Heal(params int[] rolls) => new(AssetAction.ApplyManifestationEffect,
+        Id: "reaction", Reason: "Fixture", CharacterId: B, EffectOrder: 0, HealingParcelIds: ["reactive-wound"],
+        ManualAcknowledgement: true, VoxRolls: rolls);
+
+    [Theory]
+    [InlineData(true, false, 2)]
+    [InlineData(true, true, 3)]
+    [InlineData(false, true, 2)]
+    public void NumericSelfHealingResolvesBeforeAttackWithOnePaymentAndReaction(bool known, bool recite, int expected)
+    {
+        var state = WoundedReaction(known);
+        var hp = CombatEngineTests.Character(state, B).CurrentHp;
+        var e = CombatEngineTests.Encounter(state);
+        var next = Apply(state, recite ? Cast(state, 2m, 2m, true) : Cast(state));
+        Assert.Equal("vox_reaction_effects_pending", CombatEngine.Validate(next, new(CombatAction.React, ActorId: B)).Error);
+        next = Apply(next, Heal(10, 10));
+        var receipt = Assert.Single(next.Assets!.Instances!).VoxHealingResult!;
+        Assert.Equal((decimal)expected, receipt.Magnitude);
+        Assert.Equal((decimal)expected, receipt.HpRestored);
+        Assert.Equal(hp + expected, CombatEngineTests.Character(next, B).CurrentHp);
+        Assert.Equal(900m, CombatEngineTests.Character(next, B).CurrentEnergy);
+        Assert.Equal(1, Used(next));
+        Assert.Equal(e.Turn, CombatEngineTests.Encounter(next).Turn);
+        Assert.Equal(e.Pending!.Plan, CombatEngineTests.Encounter(next).Pending!.Plan);
+        Assert.Equal(e.RandomCursor, CombatEngineTests.Encounter(next).RandomCursor);
+        Reject(next, Heal(10, 10), "manifestation_effect_order");
+        Assert.True(CombatEngine.Validate(next, new(CombatAction.React, ActorId: B)).IsSuccess);
+        Assert.Equal("combat_reaction_unavailable", CombatEngine.Validate(next, new(CombatAction.React, ActorId: B, Defense: DefenseChoice.Dodge)).Error);
+        next = CombatEngineTests.Do(next, new(CombatAction.React, ActorId: B, Defense: DefenseChoice.None, PhysicalRolls: [new(20, 1)]));
+        Assert.Null(CombatEngineTests.Encounter(next).Pending);
+        Assert.Equal(1, Used(next));
+        Assert.Equal(hp + expected, CombatEngineTests.Character(next, B).CurrentHp);
+    }
+
+    [Fact]
+    public void NumericReactionRejectsOtherTargetsInvalidFacesAndPausedOrStaleWindow()
+    {
+        var state = WoundedReaction();
+        Reject(state, Cast(state) with { Targets = [A] }, "vox_reaction_self_healing_required");
+        Reject(state, Cast(state) with { Targets = [A, B] }, "vox_reaction_self_healing_required");
+        var next = Apply(state, Cast(state));
+        Reject(next, Heal(11, 10), "invalid_vox_healing_resolution");
+        Reject(next, Heal(10, 10) with { CharacterId = A }, "invalid_vox_healing_resolution");
+        Reject(next with { Table = new(Paused: true) }, Heal(10, 10), "vox_healing_window_closed");
+        var encounter = CombatEngineTests.Encounter(next);
+        Reject(next with { Encounters = [encounter with { Pending = null }] }, Heal(10, 10), "vox_healing_window_closed");
+        var assets = next.Assets!;
+        var instance = Assert.Single(assets.Instances!);
+        Reject(next with { Assets = assets with { Instances = [instance, instance with { Id = "other" }] } },
+            Heal(10, 10), "vox_healing_window_closed");
+        Assert.Equal(900m, CombatEngineTests.Character(next, B).CurrentEnergy);
+    }
+
+    [Fact]
+    public void CancellingIncomingAttackClosesUnresolvedHealingWithoutRefund()
+    {
+        var state = WoundedReaction();
+        var hp = CombatEngineTests.Character(state, B).CurrentHp;
+        var cast = Apply(state, Cast(state));
+        var next = CombatEngineTests.Do(cast, new(CombatAction.CancelPending));
+        Assert.Null(CombatEngineTests.Encounter(next).Pending);
+        Assert.Equal(InstanceStatus.Ended, Assert.Single(next.Assets!.Instances!).Status);
+        Assert.Equal(hp, CombatEngineTests.Character(next, B).CurrentHp);
+        Assert.Equal(900m, CombatEngineTests.Character(next, B).CurrentEnergy);
+        Assert.Equal(1, Used(next));
+        Assert.True(TableRules.SafeBoundary(next));
+        Reject(next, Heal(10, 10), "manifestation_unavailable");
+    }
+
+    [Fact]
+    public void NumericReactionPreservesHealingRestrictionsAndRejectsUnsupportedArea()
+    {
+        var state = WoundedReaction(restriction: HealingRestriction.NoCure);
+        var cast = Apply(state, Cast(state));
+        Reject(cast, Heal(10, 10), "healing_restricted");
+        var d = HealingDefinition();
+        Assert.True(VoxInstantRules.SupportedReaction(d));
+        Assert.False(VoxInstantRules.Supported(d));
+        Assert.False(VoxInstantRules.SupportedReaction(d with { Targeting = d.Targeting with { Area = "gm-selected" } }));
+        Assert.False(VoxInstantRules.SupportedReaction(d with { Effects = [.. d.Effects, new(1, EffectOperation.Manual, "always", "Fixture")] }));
+    }
 }

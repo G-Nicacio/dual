@@ -2,8 +2,8 @@ using Dualidade.Domain;
 
 namespace Dualidade.Rules;
 
-// Recorte manual: resposta única do alvo a ataque declarado, sem resolver o ataque
-// ou fingir que a janela ficcional dura uma rodada inteira. Outros gatilhos ficam fechados.
+// Resposta única do alvo a ataque declarado, sem resolver o ataque ou presumir
+// uma rodada inteira de janela ficcional. Autocura tipada ou arbitragem manual.
 public static class VoxReactionRules
 {
     internal sealed record Candidate(CampaignState State, VoxRecitationTrace? Trace, string? Failure = null);
@@ -42,6 +42,15 @@ public static class VoxReactionRules
             return Result<Candidate>.Fail("manifestation_unavailable");
         var sheet = CombatValidation.Sheet(state, caster);
         var participant = CombatValidation.Participant(encounter, caster);
+        if (VoxHealingRules.SupportedReaction(definition))
+        {
+            if (change.Targets is not { Length: 1 } targets || targets[0] != caster || !VoxHealingRules.ValidTarget(state, targets))
+                return Result<Candidate>.Fail("vox_reaction_self_healing_required");
+            if (!CombatMath.Available(sheet, AttributeKind.Intelligence) || CombatMath.Attribute(sheet, AttributeKind.Intelligence) <= 0)
+                return Result<Candidate>.Fail("vox_healing_intelligence_unavailable");
+            var geometry = VoxTargetingRules.Validate(state, caster, targets, definition);
+            if (!geometry.IsSuccess) return Result<Candidate>.Fail(geometry.Error!);
+        }
         if (!CombatValidation.Living(sheet) || sheet.Resources?.Health?.Frozen != false
             || sheet.Resurgence is { AwaitingAwakening: true } or { RemainingIntegrity: > 0 }
             || CombatValidation.Restricted(participant, ActionRestriction.Reaction | ActionRestriction.Body | (recite ? ActionRestriction.Speech : ActionRestriction.None))
@@ -82,6 +91,38 @@ public static class VoxReactionRules
                 change.Reason + " [" + change.VoxReaction!.WindowId + ": " + failure + "]")]
             }
         });
+    }
+
+    // Desconsidera somente a própria janela e a própria consequência para verificar a fronteira.
+    // Nunca remove Pending do estado que será confirmado.
+    internal static bool HealingWindowOpen(CampaignState state, ManifestationInstance instance)
+    {
+        if (instance.VoxReaction is not { } request || instance.VoxHealing is not { Area: false }
+            || instance.Targets.Length != 1 || instance.Targets[0] != instance.CasterId || state.Table?.Paused == true)
+            return false;
+        var active = (state.Encounters ?? []).Where(e => e.Started && !e.Ended).ToArray();
+        if (active.Length != 1 || active[0].RuleVersion != CombatEngine.Version || active[0].ScopeId != instance.ActivationTrace?.ScopeId
+            || active[0].Pending is not { Kind: "attack", VoxReactionUsed: true } pending
+            || pending.Plan.Id != request.WindowId || pending.ReactorId != instance.CasterId || pending.Plan.TargetId != instance.CasterId)
+            return false;
+        return TableRules.SafeBoundary(state with { Encounters = state.Encounters!.Select(e => e.Id == active[0].Id ? e with { Pending = null } : e).ToArray() }, instance.Id);
+    }
+
+    internal static CampaignState CancelHealing(CampaignState state, Encounter encounter)
+    {
+        if (encounter.Pending is not { Kind: "attack" } pending || state.Assets is not { Instances: { } instances } assets) return state;
+        bool Outstanding(ManifestationInstance i) => i.Status == InstanceStatus.Active && i.VoxHealing is not null
+            && i.VoxReaction?.WindowId == pending.Plan.Id && i.ActivationTrace?.ScopeId == encounter.ScopeId
+            && i.Effects.Any(e => ManifestationEffects.Matches(e, i.ResolutionOutcome) && !(i.AppliedEffectOrders ?? []).Contains(e.Order));
+        if (!instances.Any(Outstanding)) return state;
+        return state with
+        {
+            Assets = assets with
+            {
+                Instances = instances.Select(i => Outstanding(i)
+            ? i with { End = state.Timeline?.Seconds ?? 0, Status = InstanceStatus.Ended } : i).ToArray()
+            }
+        };
     }
 
     internal static bool HasUnresolvedEffects(CampaignState state, string windowId) => (state.Assets?.Instances ?? []).Any(i =>
