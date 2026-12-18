@@ -11,9 +11,12 @@ internal static class VoxConditionRules
     internal static bool ValidEffect(StructuredEffect effect) => effect.Operation == EffectOperation.Condition
         && effect.VoxCondition is { } condition && Enum.IsDefined(condition.Unit)
         && (condition.Remove ? condition.Remaining == 0 && condition.Unit == TickUnit.TargetTurn : condition.Remaining is > 0 and < int.MaxValue)
-        && (condition.DefinitionId == "bleeding"
-            ? !condition.Remove && condition.Unit == TickUnit.TargetTurn && condition.BleedingGrade is >= 1 and <= 3
-            : condition.BleedingGrade is null && (condition.DefinitionId is "stunned" or "paralyzed" or "immobilized" or "silenced" or "slowed" or "exhausted" or "disoriented" or "pain" or "blind" or "dazzled"))
+        && (condition.DefinitionId == "vox-periodic-damage"
+            ? !condition.Remove && condition.Unit == TickUnit.TargetTurn && condition.BleedingGrade is null
+                && condition.PeriodicDamage is { Dice: { Count: >= 1 and <= 100, Sides: >= 2 and <= 1000 }, Type: DamageType.Physical or DamageType.Radiant or DamageType.Other }
+            : condition.PeriodicDamage is null && (condition.DefinitionId == "bleeding"
+                ? !condition.Remove && condition.Unit == TickUnit.TargetTurn && condition.BleedingGrade is >= 1 and <= 3
+                : condition.BleedingGrade is null && (condition.DefinitionId is "stunned" or "paralyzed" or "immobilized" or "silenced" or "slowed" or "exhausted" or "disoriented" or "pain" or "blind" or "dazzled")))
         && effect.OnResult == "always" && effect.Amount is null && effect.ReferenceId is null
         && effect.DamageKind is null && effect.Restrictions == HealingRestriction.None && effect.HealingMethod == HealingMethod.Cure
         && effect.PropertyAction is null && effect.PropertyValue is null && effect.PropertyDurationSeconds is null
@@ -69,8 +72,11 @@ internal static class VoxConditionRules
         var sheet = CombatValidation.Sheet(state, casterId);
         var preparation = VoxRules.PrepareCast(sheet, sheet.VoxKnowledge, d, recitation is not null);
         if (!preparation.IsSuccess) return Result<VoxConditionCast>.Fail(preparation.Error!);
-        return Result<VoxConditionCast>.Success(new(d.Effects[0].VoxCondition!.Remove ? 0 : 11 + CombatMath.Mod(sheet, AttributeKind.Intelligence) + preparation.Value!.AccuracyBonus,
-            d.Targeting.Attribute, encounter.Id, encounter.Round, turn.Extra, sequence, Area(d)));
+        var p = preparation.Value!;
+        var spec = d.Effects[0].VoxCondition!;
+        var periodic = spec.PeriodicDamage is null ? null : new VoxPeriodicCast(CombatMath.Attribute(sheet, AttributeKind.Intelligence), p.ExtraDice, p.MagnitudeMultiplier);
+        return Result<VoxConditionCast>.Success(new(spec.Remove ? 0 : 11 + CombatMath.Mod(sheet, AttributeKind.Intelligence) + p.AccuracyBonus,
+            d.Targeting.Attribute, encounter.Id, encounter.Round, turn.Extra, sequence, Area(d), periodic));
     }
 
     internal static Result<Candidate> Resolve(CampaignState state, Guid commandId, ManifestationInstance instance, StructuredEffect effect, AssetChange change)
@@ -81,7 +87,17 @@ internal static class VoxConditionRules
             || (spec.Remove ? cast.Attribute is not null || cast.Area || change.VoxResolutionRoll is not null
                 : cast.Attribute is null || change.VoxResolutionRoll is not (>= 1 and <= 20))
             || change != new AssetChange(AssetAction.ApplyManifestationEffect, Id: change.Id, Reason: change.Reason,
-                CharacterId: change.CharacterId, EffectOrder: effect.Order, ManualAcknowledgement: true, VoxResolutionRoll: change.VoxResolutionRoll))
+                CharacterId: change.CharacterId, EffectOrder: effect.Order, ManualAcknowledgement: true, VoxResolutionRoll: change.VoxResolutionRoll, VoxRolls: change.VoxRolls))
+            return Result<Candidate>.Fail("invalid_vox_condition_resolution");
+        decimal? periodicMagnitude = null;
+        if (spec.PeriodicDamage is { } periodic)
+        {
+            if (cast.PeriodicDamage is not { } snapshot || change.VoxRolls is not { } rolls
+                || rolls.Length != periodic.Dice.Count + snapshot.ExtraDice || rolls.Any(r => r < 1 || r > periodic.Dice.Sides))
+                return Result<Candidate>.Fail("invalid_vox_periodic_rolls");
+            periodicMagnitude = checked(rolls.Sum() * snapshot.Intelligence / 100m * snapshot.MagnitudeMultiplier);
+        }
+        else if (change.VoxRolls is not null || cast.PeriodicDamage is not null)
             return Result<Candidate>.Fail("invalid_vox_condition_resolution");
         var targetId = instance.Targets[0];
         var encounter = (state.Encounters ?? []).SingleOrDefault(e => e.Id == cast.EncounterId && e.Started && !e.Ended);
@@ -99,7 +115,7 @@ internal static class VoxConditionRules
             // Sem remover condições independentes, permanentes, periódicas ou de ressurgimento.
             var conditions = CombatValidation.Participant(encounter, targetId).Conditions ?? [];
             var index = Array.FindIndex(conditions, c => c.DefinitionId == spec.DefinitionId && !c.Independent
-                && c.Remaining is > 0 and < int.MaxValue && c.PeriodicHpFraction == 0 && c.Id != CombatResurgenceRules.AwakeningConditionId);
+                && c.Remaining is > 0 and < int.MaxValue && c.PeriodicHpFraction == 0 && c.VoxPeriodicMagnitude is null && c.Id != CombatResurgenceRules.AwakeningConditionId);
             var removable = index >= 0 ? conditions[index] : null;
             if (removable is not null)
             {
@@ -122,11 +138,14 @@ internal static class VoxConditionRules
             conditionId = "vox:" + commandId.ToString("N") + (cast.Area ? ":" + targetId.ToString("N") : "");
             var session = new CombatSession(state, encounter, commandId, null);
             session.AddCondition(targetId, new(conditionId, spec.DefinitionId, instance.DefinitionSource, instance.CasterId,
-                Grade: spec.BleedingGrade ?? 1, Remaining: spec.Remaining, Unit: spec.Unit, KnownToController: true));
+                Grade: spec.BleedingGrade ?? 1, Remaining: spec.Remaining, Unit: spec.Unit, KnownToController: true,
+                PeriodicType: spec.PeriodicDamage?.Type ?? DamageType.Physical, VoxPeriodicMagnitude: periodicMagnitude),
+                allowVoxPeriodic: periodicMagnitude is not null);
             state = session.Finish();
         }
         return Result<Candidate>.Success(new(state, new(effect.Order, targetId, natural, total, cast.Difficulty,
-            resisted, conditionId is not null, spec.DefinitionId, conditionId)));
+            resisted, conditionId is not null, spec.DefinitionId, conditionId,
+            PeriodicRolls: change.VoxRolls?.ToArray(), PeriodicMagnitude: periodicMagnitude)));
     }
 
     internal sealed record AreaCandidate(CampaignState State, VoxConditionReceipt[] Receipts);
@@ -139,7 +158,7 @@ internal static class VoxConditionRules
             || saves.Select(s => s.TargetId).Distinct().Count() != saves.Length
             || !saves.Select(s => s.TargetId).ToHashSet().SetEquals(instance.Targets) || !change.ManualAcknowledgement
             || change != new AssetChange(AssetAction.ApplyManifestationEffect, Id: change.Id, Reason: change.Reason,
-                EffectOrder: effect.Order, ManualAcknowledgement: true, VoxAreaSaves: saves))
+                EffectOrder: effect.Order, ManualAcknowledgement: true, VoxAreaSaves: saves, VoxRolls: change.VoxRolls))
             return Result<AreaCandidate>.Fail("invalid_vox_area_condition_resolution");
         var receipts = new List<VoxConditionReceipt>();
         foreach (var target in instance.Targets)

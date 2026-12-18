@@ -20,7 +20,9 @@ public sealed record AnatomyRegion(string Id, string Name, bool Functional = tru
 public sealed record ConditionInstance(string Id, string DefinitionId, string Source, Guid? SourceCharacter = null, int Grade = 1,
     int Remaining = 1, TickUnit Unit = TickUnit.TargetTurn, bool Independent = false, bool TickOnExtraTurn = false,
     ActionRestriction Restrictions = ActionRestriction.None, decimal MovementMultiplier = 1, decimal PhysicalPenalty = 0,
-    decimal PeriodicHpFraction = 0, DamageType PeriodicType = DamageType.Physical, bool KnownToController = false);
+    decimal PeriodicHpFraction = 0, DamageType PeriodicType = DamageType.Physical, bool KnownToController = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    decimal? VoxPeriodicMagnitude = null);
 public sealed record CombatAttack(string Id, string Name, string Source, string Version, AttributeKind Attribute, DiceTerm[] Dice,
     DamageComponent[]? FixedDamage = null, string? WeaponId = null, string? MasteryId = null, decimal ReachMetres = 2,
     bool Melee = true, bool ParryCompatible = true, bool Blockable = true, bool EchoEligible = false, bool Area = false,

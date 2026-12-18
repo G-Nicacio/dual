@@ -58,7 +58,7 @@ public static class AssetCatalogRules
                 || VoxOriginalEffectRules.ValidPropertyEffect(e))
             && (e.VoxCondition is null || d.Category == ManifestationCategory.Vox && d.VoxGrade is not null
                 && d.Origin.EntityKind == EntityKind.Character && d.Origin.TechniqueId is null && d.Origin.RelicId is null && d.Origin.SourceId is null
-                && VoxConditionRules.ValidEffect(e) && (!(e.VoxCondition.Remove || e.VoxCondition.BleedingGrade is not null) || d.Activation.Kind == ActivationKind.Active
+                && VoxConditionRules.ValidEffect(e) && (!(e.VoxCondition.Remove || e.VoxCondition.BleedingGrade is not null || e.VoxCondition.PeriodicDamage is not null) || d.Activation.Kind == ActivationKind.Active
                     && d.Activation.ActionCost == "main" && VoxConditionRules.Supported(d)))
             && (e.VoxDamageType is null || e.VoxDice is not null && VoxDamageRules.ValidDiceEffect(e))
             && (e.VoxIntegrityRepair is null || VoxIntegrityRules.ValidDiceEffect(e))

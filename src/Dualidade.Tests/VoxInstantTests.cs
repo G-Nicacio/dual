@@ -1585,4 +1585,142 @@ public sealed class VoxInstantTests
         Assert.False(AssetCatalogRules.ValidManifestation(d with { Category = ManifestationCategory.Relic, VoxGrade = null }));
     }
 
+    private static ManifestationDefinition PeriodicDefinition(bool area = false)
+    {
+        var d = ConditionDefinition();
+        return d with
+        {
+            Targeting = d.Targeting with { Area = area ? "gm-selected" : "" },
+            Effects = [d.Effects[0] with { VoxCondition = new("vox-periodic-damage", 2,
+                PeriodicDamage: new(new(2, 10), DamageType.Other)) }]
+        };
+    }
+
+    [Theory]
+    [InlineData(false, 2)]
+    [InlineData(true, 3)]
+    public void PeriodicDiceVoxPinsMagnitudeAndTicksWithoutExtraTurnOrPayment(bool recite, int amount)
+    {
+        var d = PeriodicDefinition();
+        var state = Fixture(d, combat: true);
+        var initial = CombatEngineTests.Character(state, B).CurrentHp;
+        if (recite)
+        {
+            state = Apply(state, Begin(state, d));
+            state = Apply(state, Resolve(5));
+        }
+        else state = Apply(state, Cast(state, d));
+        state = state with
+        {
+            Characters = state.Characters.Select(c => c.Id == A ? c with
+            {
+                Sheet = c.Sheet! with
+                {
+                    Attributes = c.Sheet!.Attributes.Select(a => a.Kind == AttributeKind.Intelligence ? a with { NaturalValue = 100 } : a).ToArray()
+                }
+            } : c).ToList()
+        };
+        var request = ConditionRoll(1, recite ? "recitation" : "cast") with { VoxRolls = [10, 10] };
+        Reject(state, request with { VoxRolls = [11, 10] }, "invalid_vox_periodic_rolls");
+        state = Apply(state, request);
+        var receipt = Assert.Single(state.Assets!.Instances!).VoxConditionResult!;
+        Assert.Equal((decimal)amount, receipt.PeriodicMagnitude);
+        Assert.Equal(new[] { 10, 10 }, receipt.PeriodicRolls);
+        Assert.Equal(initial, CombatEngineTests.Character(state, B).CurrentHp);
+        Assert.Equal(900m, CombatEngineTests.Character(state, A).CurrentEnergy);
+        Reject(state, request, "manifestation_effect_order");
+        state = CombatEngineTests.Do(state, new(CombatAction.EndTurn, ActorId: A));
+        state = CombatEngineTests.Do(state, new(CombatAction.ExtraTurn, TargetId: B));
+        state = CombatEngineTests.Do(state, new(CombatAction.EndTurn, ActorId: B));
+        Assert.Equal(initial - amount, CombatEngineTests.Character(state, B).CurrentHp);
+        state = CombatEngineTests.Do(state, new(CombatAction.EndTurn, ActorId: B));
+        Assert.Equal(initial - amount, CombatEngineTests.Character(state, B).CurrentHp);
+        state = CombatEngineTests.Do(state, new(CombatAction.EndTurn, ActorId: A));
+        state = CombatEngineTests.Do(state, new(CombatAction.EndTurn, ActorId: B));
+        Assert.Equal(initial - 2 * amount, CombatEngineTests.Character(state, B).CurrentHp);
+        Assert.Empty(CombatEngineTests.Encounter(state).Participants.Single(p => p.Profile.CharacterId == B).Conditions ?? []);
+        var ticks = CombatEngineTests.Encounter(state).Events!.Where(e => e.Kind == "condition_tick").ToArray();
+        Assert.Equal(2, ticks.Length);
+        Assert.All(ticks, e => { Assert.Equal(A, e.ActorId); Assert.Equal(B, e.TargetId); });
+    }
+
+    [Fact]
+    public void PeriodicDiceVoxAreaSharesRollsAndRespectsIndividualSaves()
+    {
+        var d = PeriodicDefinition(area: true);
+        var state = Fixture(d, Sheet(d) with { Masteries = [new("vox", 2, 0)] }, combat: true, third: true);
+        state = Apply(state, Cast(state, d) with { Targets = [B, C] });
+        Reject(state, AreaConditionVox(1, 20), "invalid_vox_periodic_rolls");
+        state = Apply(state, AreaConditionVox(1, 20) with { VoxRolls = [10, 10, 10, 10] });
+        var receipts = Assert.Single(state.Assets!.Instances!).VoxAreaConditionResults!;
+        Assert.True(receipts[0].Applied);
+        Assert.True(receipts[1].Resisted);
+        Assert.All(receipts, r => Assert.Equal(4m, r.PeriodicMagnitude));
+        Assert.Equal(4m, Assert.Single(CombatEngineTests.Encounter(state).Participants.Single(p => p.Profile.CharacterId == B).Conditions!).VoxPeriodicMagnitude);
+        Assert.Empty(CombatEngineTests.Encounter(state).Participants.Single(p => p.Profile.CharacterId == C).Conditions ?? []);
+        Assert.Equal(900m, CombatEngineTests.Character(state, A).CurrentEnergy);
+    }
+
+    [Fact]
+    public void PeriodicDiceVoxCatalogAndManualConditionDoNotAllowBypass()
+    {
+        var d = PeriodicDefinition();
+        Assert.True(AssetCatalogRules.ValidManifestation(d));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with { Effects = [d.Effects[0] with { VoxCondition = new("vox-periodic-damage", 2) }] }));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with
+        {
+            Effects = [d.Effects[0] with { VoxCondition = new("bleeding", 2,
+            BleedingGrade: 1, PeriodicDamage: new(new(2, 10), DamageType.Other)) }]
+        }));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with
+        {
+            Effects = [d.Effects[0] with { VoxCondition = new("vox-periodic-damage", 2,
+            PeriodicDamage: new(new(2, 10), DamageType.Cursed)) }]
+        }));
+        Assert.False(AssetCatalogRules.ValidManifestation(d with { Category = ManifestationCategory.Relic, VoxGrade = null }));
+        Assert.False(CombatValidation.Condition(new("fake", "vox-periodic-damage", "Fixture", Remaining: 2, VoxPeriodicMagnitude: 100)));
+        Assert.False(CombatValidation.Condition(new("fake", "pain", "Fixture", Remaining: 2, VoxPeriodicMagnitude: 100)));
+        var state = Fixture(d, combat: true);
+        var forged = new CombatChange(CombatAction.AddCondition, TargetId: B,
+            Condition: new("fake", "vox-periodic-damage", "Fixture", Remaining: 2, VoxPeriodicMagnitude: 100), Reason: "Fixture");
+        Assert.Equal("invalid_combat_condition", CombatEngine.Apply(state, Guid.NewGuid(), forged).Error);
+    }
+
+    [Fact]
+    public void PeriodicDiceVoxDownedTicksExpireWithoutDebt()
+    {
+        var d = PeriodicDefinition();
+        var state = Fixture(d, combat: true);
+        state = Apply(state, Cast(state, d));
+        state = Apply(state, ConditionRoll(1) with { VoxRolls = [10, 10] });
+        var sheet = CombatEngineTests.Character(state, B);
+        sheet = HealthRules.Damage(sheet, new(HealthAction.Damage, sheet.CurrentHp!.Value, Origin: "Fixture"), "fall", 0).Value!;
+        var session = new CombatSession(state, CombatEngineTests.Encounter(state), Guid.NewGuid(), null);
+        session.SetSheet(B, sheet);
+        var ledger = JsonSerializer.Serialize(sheet.Resources!.Health);
+        CombatTurns.Tick(session, TickUnit.TargetTurn, B);
+        Assert.Equal(1, Assert.Single(session.Participant(B).Conditions!).Remaining);
+        CombatTurns.Tick(session, TickUnit.TargetTurn, B);
+        Assert.Empty(session.Participant(B).Conditions!);
+        Assert.Equal(ledger, JsonSerializer.Serialize(session.Sheet(B).Resources!.Health));
+    }
+
+    [Fact]
+    public void PeriodicDiceVoxUsesCurrentMitigationPerTick()
+    {
+        var d = PeriodicDefinition();
+        var state = Fixture(d, combat: true);
+        state = Apply(state, Cast(state, d));
+        state = Apply(state, ConditionRoll(1) with { VoxRolls = [10, 10] });
+        var session = new CombatSession(state, CombatEngineTests.Encounter(state), Guid.NewGuid(), null);
+        var initial = session.Sheet(B).CurrentHp;
+        session.SetParticipant(B, p => p with { Profile = p.Profile with { Traits = [new(DamageType.Other, Immune: true)] } });
+        CombatTurns.Tick(session, TickUnit.TargetTurn, B);
+        Assert.Equal(initial, session.Sheet(B).CurrentHp);
+        session.SetParticipant(B, p => p with { Profile = p.Profile with { Traits = [new(DamageType.Other, Resistant: true)] } });
+        CombatTurns.Tick(session, TickUnit.TargetTurn, B);
+        Assert.Equal(initial - 1, session.Sheet(B).CurrentHp);
+        Assert.Empty(session.Participant(B).Conditions!);
+    }
+
 }

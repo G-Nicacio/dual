@@ -58,11 +58,21 @@ public sealed record VoxConditionSpec(string DefinitionId, int Remaining, TickUn
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     bool Remove = false,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    int? BleedingGrade = null);
+    int? BleedingGrade = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    VoxPeriodicDamageSpec? PeriodicDamage = null);
+public sealed record VoxPeriodicDamageSpec(DiceTerm Dice, DamageType Type);
+public sealed record VoxPeriodicCast(decimal Intelligence, int ExtraDice, decimal MagnitudeMultiplier);
 public sealed record VoxConditionCast(decimal Difficulty, AttributeKind? Attribute, string EncounterId, int Round, bool ExtraTurn, long TurnSequence,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    bool Area = false);
+    bool Area = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    VoxPeriodicCast? PeriodicDamage = null);
 public sealed record VoxConditionReceipt(int Order, Guid TargetId, int Natural, decimal Total, decimal Difficulty,
     bool Resisted, bool Applied, string DefinitionId, string? ConditionId,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    bool Removal = false);
+    bool Removal = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int[]? PeriodicRolls = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    decimal? PeriodicMagnitude = null);

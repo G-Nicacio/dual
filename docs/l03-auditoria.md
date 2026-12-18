@@ -1,6 +1,6 @@
 # L03 — Reconciliação de requisitos e limites dos adaptadores
 
-Estado: R3a aprovado pelo diretor (sem contagem informada); recorte R3b preparado. Não é aceite integrado nem habilitação dos 107 Vox. Fontes: ADR 0015, `Dualidade_Codex/01_REGRAS_NORMATIVAS.md` (§9–10), `04_CATALOGO_E_IMPORTACAO.md` (§3), fase 08 e `docs/planejamento-fase-08.md` (L03, R002/R011, X08-02/X08-12). O AGENTS interno referido pelo AGENTS raiz não está na cópia local; não foi reconstruído por suposição.
+Estado: R3b aprovado pelo diretor (sem contagem informada); recorte R3c preparado. Não é aceite integrado nem habilitação dos 107 Vox. Fontes: ADR 0015, `Dualidade_Codex/01_REGRAS_NORMATIVAS.md` (§9–10), `04_CATALOGO_E_IMPORTACAO.md` (§3), fase 08 e `docs/planejamento-fase-08.md` (L03, R002/R011, X08-02/X08-12). O AGENTS interno referido pelo AGENTS raiz não está na cópia local; não foi reconstruído por suposição.
 
 | Requisito | Evidência de implementação/testes existentes | Limite a preservar |
 |---|---|---|
@@ -12,7 +12,7 @@ Estado: R3a aprovado pelo diretor (sem contagem informada); recorte R3b preparad
 | Vox 0 | VoxOriginalRules, VoxOriginalExecutionRules, VoxOriginalTests | Autoria única por personagem na campanha, estudo GM, rank próprio; identidade de indivíduo entre campanhas e originalidade narrativa não são provadas pelo software |
 | Editor e consequências | VoxOriginalEffectRules, ManifestationEffects, CapabilitySealRules, VoxOriginalExecutionTests | Propriedades, selo de identidade existente, âncora de uma cópia, GM; não é simulador de causalidade, nem editor universal de atributos/ações/condições compostas |
 | Modos de Vox 0 | VoxOriginalPassiveRules, VoxOriginalAutomaticRules, VoxOriginalSustainedRules, VoxOriginalExecutionTests, assets.spec.ts | Passivo sem custo, automático no turno próprio, sustentação finita, propriedade independente reservada própria; outros modos somente cadastro |
-| Cura, dano, integridade e condição convencionais | VoxHealingRules, VoxDamageRules, VoxIntegrityRules, VoxConditionRules, VoxInstantTests | Alvo único, exceto dano/cura/condição de área arbitrada R2b.1–2; dados físicos, alcance e linhas explícitos, sem reações numéricas; periodicidade restrita ao sangramento explícito R3b; meia magnitude opcional R2c; parâmetros não suportados devem permanecer desabilitados |
+| Cura, dano, integridade e condição convencionais | VoxHealingRules, VoxDamageRules, VoxIntegrityRules, VoxConditionRules, VoxInstantTests | Alvo único, exceto dano/cura/condição de área arbitrada R2b.1–2; dados físicos, alcance e linhas explícitos, sem reações numéricas; periodicidade de sangramento R3b e dano por dados R3c; meia magnitude opcional R2c; parâmetros não suportados devem permanecer desabilitados |
 | Sigilo e origem | AssetProjection, AssetCatalogRules, VoxLearningRules | Maelgrave é técnica de Relíquia, não Vox; lista de adaptadores para GM não é autorização por personagem |
 
 ## R1 — discrepâncias verificadas e correções
@@ -56,9 +56,15 @@ Estado: R3a aprovado pelo diretor (sem contagem informada); recorte R3b preparad
 - Reutiliza a resistência individual e pagamento único, alvo único/área arbitrada, sem renovação/empilhamento ou aumento de grau de sangramento já presente neste adaptador. A condição aplicada tem duração própria e não cobra manutenção. A interface informa grau, duração e frequência. Não altera a regra geral de tratamento de feridas nem habilita remoção do sangramento por R3a.
 - Sete casos .NET preparados (três linhas de teoria e quatro fatos), não executados aqui. Não habilita DOT de dados/INT, outros efeitos periódicos, corrosão, condições compostas ou seleção automática. Política de aplicação/renovação restrita do adaptador, sujeita à aprovação da definição no L11; nenhuma mudança de origem ou cânone individual.
 
+## R3c — dano periódico convencional por dados
+
+- `VoxCondition.PeriodicDamage` com `DefinitionId = "vox-periodic-damage"`, duração finita em `TargetTurn`, sem remoção, dados homogêneos e tipo físico/radiante/outro. Mantém CD de condição, resistência binária, um pagamento, geometria e janela já existentes. Dados extras, INT e amplificação fixados na conclusão; GM declara uma única rolagem de magnitude (inclusive se resistido), compartilhada por todos os alvos e ticks. Sem dano imediato ou nova rolagem no tick.
+- Magnitude bruta persistida na condição; o motor aplica imunidades, resistências e mitigação vigente por tick normal do afetado, dano não direto/não bloqueável, floor final, atribuição ao personagem de origem. Caído perde duração sem dano retroativo; turno extra não cobra nem reduz duração. Não renova ou empilha DOT genérico já presente (mesmo de outra definição). Campos reservados ao executor, não aceitos por AddCondition, ataques ou arena. Recibo GM registra faces e magnitude planejada, mesmo no caso resistido.
+- Seis casos .NET preparados (duas linhas de teoria e quatro fatos), não executados aqui. A rolagem fixa e política de não acumulação são opções do recorte, não regra universal. Outros tipos especiais, DOT composto, ticks por outros gatilhos, efeitos de cura periódica, seleção geométrica automática e RNG não foram habilitados. Nenhuma definição canônica/Relíquia alterada.
+
 ## Antes de declarar aceite
 
-1. Validar R3b no DEV (build, format, testes focados Vox/Asset/Manifestation/Access/Table, lint/build web, Node).
+1. Validar R3c no DEV (build, format, testes focados Vox/Asset/Manifestation/Access/Table, lint/build web, Node).
 2. Reconciliar as lacunas que exigem adaptadores adicionais versus arbitragem explicitamente autorizada. Não declarar implementação integral de passivos pagos, recitação de Vox 0, automatização geral, geometria/área, efeitos compostos, remoção ampla/periodicidade de condições, RNG ou talentos não publicados. CJ-POLIFONICO continua ID técnico, sem publicação/nível/custo definidos.
 3. Executar `scripts/verify.ps1 -RequireDatabase -EndToEnd` com bancos descartáveis distintos. Registrar contagens efetivamente observadas, falhas/pulos e reexecuções; não somar testes repetidos como se fossem novos. Validar fronteiras de acesso, pausa, reconexão, sobrecarga e projeção em conjunto. L03 não está fechado só por passar o checkpoint focado.
 4. Catálogo canônico: importação individual exige fonte/revisão, aprovação, compatibilidade e teste específico (L11). Nenhum dos 107 foi habilitado em massa por L03; não confundir a existência de executor com aprovação de uma ficha.

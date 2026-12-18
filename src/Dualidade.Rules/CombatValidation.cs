@@ -82,9 +82,14 @@ public static class CombatValidation
         }
         return Result<CombatProfile[]>.Success(pinned.ToArray());
     }
-    public static bool Condition(ConditionInstance c) => c is not null && AssetCatalogRules.Text(c.Id, 100) && c.Id != CombatResurgenceRules.AwakeningConditionId && AssetCatalogRules.Text(c.DefinitionId, 100)
+    public static bool Condition(ConditionInstance c, bool allowVoxPeriodic = false) => c is not null && AssetCatalogRules.Text(c.Id, 100) && c.Id != CombatResurgenceRules.AwakeningConditionId && AssetCatalogRules.Text(c.DefinitionId, 100)
         && AssetCatalogRules.Text(c.Source) && c.Grade is >= 1 and <= 3 && c.Remaining > 0 && Enum.IsDefined(c.Unit) && ((int)c.Restrictions & ~63) == 0
-        && c.MovementMultiplier is >= 0 and <= 1 && c.PeriodicHpFraction is >= 0 and <= 1 && Enum.IsDefined(c.PeriodicType);
+        && c.MovementMultiplier is >= 0 and <= 1 && c.PeriodicHpFraction is >= 0 and <= 1 && Enum.IsDefined(c.PeriodicType)
+        && (c.DefinitionId == "vox-periodic-damage"
+            ? allowVoxPeriodic && c.VoxPeriodicMagnitude is > 0 && c.PeriodicHpFraction == 0 && c.Unit == TickUnit.TargetTurn
+                && !c.Independent && !c.TickOnExtraTurn && c.Remaining < int.MaxValue
+                && c.PeriodicType is DamageType.Physical or DamageType.Radiant or DamageType.Other
+            : c.VoxPeriodicMagnitude is null);
     public static Result<SheetState> Payment(SheetState sheet, string[]? ids, bool crimson = false)
     {
         if ((ids?.Length ?? 0) == 0) return Result<SheetState>.Success(sheet);

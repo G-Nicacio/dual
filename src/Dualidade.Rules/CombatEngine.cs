@@ -177,9 +177,9 @@ public sealed class CombatSession
         Encounter = Encounter with { Turn = spent.Turn };
         SetSheet(t.CharacterId, spent.Sheet);
     }
-    public void AddCondition(Guid target, ConditionInstance condition)
+    public void AddCondition(Guid target, ConditionInstance condition, bool allowVoxPeriodic = false)
     {
-        if (!CombatValidation.Condition(condition)) throw new InvalidOperationException("invalid_combat_condition");
+        if (!CombatValidation.Condition(condition, allowVoxPeriodic)) throw new InvalidOperationException("invalid_combat_condition");
         condition = CombatConditions.Normalize(condition);
         // D03: somente inconsciência explícita encerra a forma convencional aqui.
         // Moribundo, atordoamento e HP zero não comprovam inconsciência.

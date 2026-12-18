@@ -1,5 +1,9 @@
 # Progresso
 
+## L03-R3c — Dano periódico convencional por dados (preparado)
+
+Diretor aprovou R3b sem contagem detalhada. Adaptador explícito `vox-periodic-damage`: dados físicos rolados uma vez na resolução, INT/maestria/amp fixadas no cast, resistência binária, magnitude bruta fixa por tick normal do alvo, tipos físico/radiante/outro, duração finita, alvo único ou área arbitrada com rolagem compartilhada. Usa motor periódico existente, sem tick extra/caído, sem novo débito, sem renovar DOT genérico vigente; rejeita injeção por condição manual. Seis casos .NET preparados, não executados aqui. Sem alteração de catálogo canônico/Relíquias. Efeitos compostos, outros gatilhos/tipos e demais lacunas conforme auditoria. Vite depois do fechamento Vox. Sem push/deploy.
+
 ## L03-R3b — Sangramento convencional periódico (preparado)
 
 Diretor aprovou R3a sem contagem detalhada. `VoxCondition.BleedingGrade` explícito (I–III) habilita sangramento finito por resistência, alvo único ou área arbitrada; usa o tick existente de 1/3/5% HPmax por fim de turno normal do afetado, sem novo pagamento, sem tick extra/caído/backlog, sem renovar instância vigente. Sete casos .NET preparados, não executados aqui. Não habilita DOT genérico de dados/INT, condições compostas, corrosão nem remoção de sangramento; não modifica Relíquias ou catálogo canônico. Vite após Vox. Sem push/deploy.

@@ -50,9 +50,9 @@ public static class CombatTurns
             {
                 if (c.Id == CombatResurgenceRules.AwakeningConditionId || c.Unit != unit || extra && !c.TickOnExtraTurn) { keep.Add(c); continue; }
                 // Conventional periodic effects keep expiring while downed; suppressed ticks are never owed.
-                if (c.PeriodicHpFraction > 0 && s.Sheet(id).Resources!.Health!.Life == LifeState.Alive)
+                if ((c.PeriodicHpFraction > 0 || c.VoxPeriodicMagnitude is > 0) && s.Sheet(id).Resources!.Health!.Life == LifeState.Alive)
                 {
-                    var amount = Numbers.Floor(SheetRules.HpMaximum(s.Sheet(id)) * c.PeriodicHpFraction);
+                    var amount = c.VoxPeriodicMagnitude ?? Numbers.Floor(SheetRules.HpMaximum(s.Sheet(id)) * c.PeriodicHpFraction);
                     var damage = CombatMath.Damage([new(c.PeriodicType, amount, false, false)], p.Profile.Traits ?? [], p.Profile.Mitigations ?? [], SheetRules.HpMaximum(s.Sheet(id))).Value!;
                     var applied = CombatAttackResolution.ApplyDamage(s, id, damage, $"{c.Id}:{unit}:{s.Encounter.Events?.Length}",
                         source: c.SourceCharacter is { } origin && origin != Guid.Empty ? new(CharacterId: origin) : null);
