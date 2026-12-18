@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && npm run check:bundle",
+    "check:bundle": "node scripts/check-bundle.mjs",
     "lint": "eslint . --max-warnings 0",
     "test": "playwright test"
   },

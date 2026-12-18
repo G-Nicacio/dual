@@ -1,13 +1,14 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { lazy, useRef, useState, type FormEvent } from 'react';
 import { Confirmation } from './components';
 import { surfaces, type Mesa, type Command } from './mesa';
-import { SheetEditor } from './SheetEditor';
-import { SheetCatalogEditor } from './SheetCatalogEditor';
+import { DeferredPanel } from './DeferredPanel';
 import { RestPanel, RestResults } from './RestPanel';
-import { AssetPanel } from './AssetPanel';
 import { CombatPanel } from './CombatPanel';
 import { ArenaPanel } from './ArenaPanel';
 import { TablePanel, PersistentReaction } from './TablePanel';
+const SheetEditor = lazy(() => import('./SheetEditor').then(module => ({ default: module.SheetEditor })));
+const SheetCatalogEditor = lazy(() => import('./SheetCatalogEditor').then(module => ({ default: module.SheetCatalogEditor })));
+const AssetPanel = lazy(() => import('./AssetPanel').then(module => ({ default: module.AssetPanel })));
 function form(event: FormEvent<HTMLFormElement>) { event.preventDefault(); return new FormData(event.currentTarget); }
 function val(data: FormData, name: string) { return String(data.get(name) ?? ''); }
 export function CampaignPanel({ mesa, busy, command, inviteLink, initialCharacter }: {
@@ -28,7 +29,7 @@ export function CampaignPanel({ mesa, busy, command, inviteLink, initialCharacte
         {mesa.characters.length === 0 && <p>Nenhuma ficha disponível nesta campanha.</p>}</div> : character ? <section className="panel">
           <button onClick={() => setSelected('')}>Voltar às fichas</button><h2>{character.name}</h2><p className="multiline">{character.publicNotes}</p>
           {character.shortcutId && <button onClick={() => setSelected(character.shortcutId!)}>Abrir ficha vinculada</button>}
-          {character.canControl && <SheetEditor key={character.id} mesa={mesa} character={character} busy={busy} command={command} />}
+          {character.canControl && <DeferredPanel key={character.id} label="ficha"><SheetEditor key={character.id} mesa={mesa} character={character} busy={busy} command={command} /></DeferredPanel>}
           {character.canControl && <form key={`${character.id}:${mesa.isGameMaster ? mesa.revision : character.revision}`} onSubmit={e => {
             const data = form(e); const input: Command = { action: 1, targetId: character.id, playerNotes: val(data, 'playerNotes') };
             if (mesa.isGameMaster) Object.assign(input, { name: val(data, 'name'), publicNotes: val(data, 'publicNotes'), gmNotes: val(data, 'gmNotes'), shortcutId: val(data, 'shortcutId') || undefined, clearShortcut: !val(data, 'shortcutId'), campaignVisible: data.has('visible') });
@@ -48,12 +49,12 @@ export function CampaignPanel({ mesa, busy, command, inviteLink, initialCharacte
     </>}
     {(tab === 'Registros' || tab === 'Ajuda') && <div className="cards">{mesa.entries.filter(e => (tab === 'Ajuda' ? e.surface === 4 : e.surface !== 4) && e.title.toLowerCase().includes(query.toLowerCase())).map(e => <article className="panel" key={e.id}><p className="eyebrow">{surfaces[e.surface]}</p><h2>{e.title}</h2><p className="multiline">{e.body}</p></article>)}<p className="muted">Apenas informações disponíveis para você aparecem aqui.</p></div>}
     {tab === 'Tempo e descanso' && mesa.isGameMaster && <RestPanel mesa={mesa} busy={busy} command={command} />}
-    {tab === 'Inventário e catálogos' && <AssetPanel mesa={mesa} busy={busy} command={command} />}
+    {tab === 'Inventário e catálogos' && <DeferredPanel label="inventário e catálogos"><AssetPanel mesa={mesa} busy={busy} command={command} /></DeferredPanel>}
     {tab === 'Arena' && <ArenaPanel mesa={mesa} busy={busy} command={command} />}
     {tab === 'Mesa' && <TablePanel mesa={mesa} busy={busy} command={command} navigate={(section, character) => { setTab(section); setSelected(character ?? ''); }} />}
     {tab === 'Combate' && <CombatPanel mesa={mesa} busy={busy} command={command} />}
     {tab === 'Administração' && mesa.isGameMaster && <>
-      <SheetCatalogEditor mesa={mesa} busy={busy} command={command} />
+      <DeferredPanel label="catálogo de fichas"><SheetCatalogEditor mesa={mesa} busy={busy} command={command} /></DeferredPanel>
       <section className="panel"><h2>Campanha</h2><form onSubmit={e => { const data = form(e); void command({ action: 11, name: val(data, 'name') }); }}><label>Nome da campanha<input name="name" defaultValue={mesa.name} required maxLength={100} /></label><button disabled={busy}>Renomear campanha</button></form></section>
       <section className="panel"><h2>Convites e participantes</h2><form onSubmit={e => { const data = form(e); void command({ action: 9, email: val(data, 'email') }); }}><label>E-mail da conta convidada<input type="email" name="email" required maxLength={254} /></label><button disabled={busy}>Gerar convite</button></form>
         {inviteLink && <label>Link privado do convite<textarea readOnly value={inviteLink} onFocus={e => e.target.select()} /><span className="muted">Compartilhe com a pessoa convidada. Válido por 48 horas, uma utilização.</span></label>}

@@ -1,5 +1,9 @@
 # Progresso
 
+## WEB-PERF-01 — Aceite L03 e divisão do bundle Vite (preparado)
+
+Diretor confirmou sucesso do checkpoint integrado R6 e aprovou o escopo de infraestrutura de Vox em 17/12/2026; L03 aceito nesse recorte, catálogo e adaptadores especializados permanecem pendentes conforme `docs/l03-auditoria.md`. Contagens finais não informadas; não reutilizar as do L02. A seguir, conforme solicitação do diretor, divisão de código via React lazy/Suspense para campanha, diagnóstico, editor de ficha, catálogo de fichas e inventário. Projeção, navegação principal, reação persistente e resultado de descanso preservados; erro de carga apresenta recuperação explícita, sem reenvio automático. Limite original de 500 kB permanece: build mede cada JS minificado e gzip e falha se algum exceder 500.000 bytes. Última medida observada no DEV foi 501,47 kB (138,01 kB gzip) no C3c; não representa a baseline R6. Novas medidas e duas regressões Chromium de carga tardia/erro dependem do DEV. Sem mudança em regras, dependências, banco, push ou deploy. L04 não iniciado.
+
 ## L03-R6 — Prontidão de catálogo e revisão de limites (preparado)
 
 Diretor confirmou R5 revisado, sem contagem detalhada. Bloquear origem estrangeira em Vox de grau explícito mesmo sem efeito numérico. Arbitragem convencional e modos de Vox 0 não anunciam execução de geometria/resolução estruturada sem adaptador; ativo com alvo self exige o autor. Prévia e catálogo GM distinguem compatibilidade por revisão, sem inferir acesso; ajuda de área convencional atualizada. Quatro fatos .NET preparados, não executados aqui. Proposta de escopo de aceite em docs/l03-auditoria.md: dependências concretas e catálogo no L11, sem declarar lacunas implementadas. Aguardar decisão do diretor e checkpoint integrado com contagens observadas. Vite após fechamento, sem push/deploy.

@@ -276,3 +276,30 @@ test('Vox 0 passivo e automático não são conjuração, mesmo com adaptador', 
     await expect(page.getByText('Adaptador automático: início do turno normal próprio', { exact: false }).filter({ visible: true })).toBeVisible();
   } finally { await f.close(); }
 });
+
+test('bundle: inventário carrega sob demanda sem bloquear navegação da campanha', async ({ browser }) => {
+  const f = await fixture(browser);
+  let release: () => void = () => {};
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  try {
+    const page = await f.player.newPage();
+    const modulePath = /\/src\/AssetPanel\.tsx(?:\?|$)/;
+    let requests = 0;
+    page.on('request', request => { if (modulePath.test(request.url())) requests++; });
+    await page.goto(`/#campaign/${f.id}`);
+    const inventory = page.getByRole('button', { name: 'Inventário e catálogos', exact: true });
+    await expect(inventory).toBeVisible();
+    await expect(page.getByRole('button', { name: /Inventário A/ })).toBeVisible();
+    expect(requests).toBe(0);
+    await page.route(modulePath, async route => { await gate; await route.continue(); });
+    await inventory.click();
+    await expect(page.getByRole('status').filter({ hasText: 'Carregando inventário e catálogos…' })).toBeVisible();
+    await expect.poll(() => requests).toBeGreaterThan(0);
+    await page.getByRole('button', { name: 'Fichas', exact: true }).click();
+    await expect(page.getByRole('button', { name: /Inventário A/ })).toBeVisible();
+    release();
+    await inventory.click();
+    await expect(page.getByRole('article', { name: 'Item Consumível de teste', exact: true })).toContainText('2 unidades');
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  } finally { release(); await f.close(); }
+});

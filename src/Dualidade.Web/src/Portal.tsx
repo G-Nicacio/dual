@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { lazy, useEffect, useRef, useState, type FormEvent } from 'react';
 import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr';
 import { api, ApiError } from './api';
-import { FoundationApp } from './Foundation';
-import { CampaignPanel } from './CampaignPanel';
+import { DeferredPanel } from './DeferredPanel';
 import type { User, Mesa, Command } from './mesa';
 import { ProjectionInbox, type ProjectionPacket } from './projection-stream';
+const FoundationApp = lazy(() => import('./Foundation').then(module => ({ default: module.FoundationApp })));
+const CampaignPanel = lazy(() => import('./CampaignPanel').then(module => ({ default: module.CampaignPanel })));
 type Summary = { id: string; name: string };
 const message = (e: unknown) => e instanceof Error ? e.message : 'Não foi possível concluir.';
 export function Portal() {
@@ -97,7 +98,7 @@ export function Portal() {
       <label>E-mail<input name="email" type="email" autoComplete="username" required maxLength={254} /></label>
       <label>Senha<input name="password" type="password" autoComplete="current-password" required maxLength={128} /></label>
       <button className="primary" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button></form>{error && <p role="alert" className="error">{error}</p>}</main></div>;
-  if (diagnostic) return <><div className="diagnostic-bar"><button onClick={() => setDiagnostic(false)}>Voltar às campanhas</button></div><FoundationApp /></>;
+  if (diagnostic) return <><div className="diagnostic-bar"><button onClick={() => setDiagnostic(false)}>Voltar às campanhas</button></div><DeferredPanel label="diagnóstico"><FoundationApp /></DeferredPanel></>;
   return <div className={light ? 'app light' : 'app'}>
     <a className="skip" href="#main">Pular para o conteúdo</a>
     <header><a className="brand" href="#main"><span className="sigil" aria-hidden="true">◐</span> DUALIDADE<span className="studio">STUDIOS / MESA DIGITAL</span></a>
@@ -118,7 +119,7 @@ export function Portal() {
         {error && <div role="alert" className="error"><p>{error}</p>{selected && <button onClick={() => { setMesa(null); setEpoch(n => n + 1); }}>Reconectar</button>}</div>}
         {!selected && <div className="intro"><p className="eyebrow">SEU LUGAR À MESA</p><h1>Histórias compartilhadas.<br />Segredos bem guardados.</h1><p>Escolha uma campanha para continuar ou crie uma nova mesa.</p></div>}
         {selected && !mesa && !error && <p role="status">Conectando à campanha…</p>}
-        {mesa && <CampaignPanel key={mesa.id} mesa={mesa} busy={busy} command={command} inviteLink={inviteLink} initialCharacter={route?.[1] === mesa.id ? route[2] : undefined} />}
+        {mesa && <DeferredPanel key={mesa.id} label="campanha"><CampaignPanel key={mesa.id} mesa={mesa} busy={busy} command={command} inviteLink={inviteLink} initialCharacter={route?.[1] === mesa.id ? route[2] : undefined} /></DeferredPanel>}
         <footer>Dualidade Studios · Cada pessoa vê apenas o que lhe foi confiado.</footer>
       </main></div>
   </div>;

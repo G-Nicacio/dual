@@ -60,3 +60,14 @@ test('loading, erro recuperável e layout móvel', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Tentar novamente' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+
+test('bundle: falha de módulo de diagnóstico não derruba a navegação', async ({ page }) => {
+  await page.route(/\/src\/Foundation\.tsx(?:\?|$)/, route => route.abort('failed'));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Diagnóstico local' }).click();
+  await expect(page.getByRole('alert')).toContainText('Não foi possível abrir diagnóstico.');
+  await expect(page.getByRole('button', { name: 'Recarregar página' })).toBeVisible();
+  await page.getByRole('button', { name: 'Voltar às campanhas' }).click();
+  await expect(page.getByRole('button', { name: 'Diagnóstico local' })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
