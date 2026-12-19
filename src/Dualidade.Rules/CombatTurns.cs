@@ -71,7 +71,15 @@ public static class CombatTurns
         var turn = s.Encounter.Turn!; var actor = turn.CharacterId;
         var wasLiving = CombatValidation.Living(s.Sheet(actor));
         var wasResurgenceAwakening = s.Sheet(actor).Resurgence is { AwaitingAwakening: true };
+        RegenerationCombatRules.GuardEndTurn(s);
         Tick(s, TickUnit.TargetTurn, actor, turn.Extra);
+        if (RegenerationCombatRules.AtEndTurn(s, wasLiving, wasResurgenceAwakening)) return;
+        CompleteEndTurn(s, wasLiving, wasResurgenceAwakening);
+    }
+    internal static decimal DeathFailureLimit(SheetState sheet) => 3 + Math.Max(0, Numbers.Floor(CombatMath.Mod(sheet, AttributeKind.Will) / 3));
+    public static void CompleteEndTurn(CombatSession s, bool wasLiving, bool wasResurgenceAwakening)
+    {
+        var actor = s.Encounter.Turn!.CharacterId;
         var sheet = s.Sheet(actor); var health = sheet.Resources!.Health!;
         if (health.Life == LifeState.Dying && health.DeathFailures >= 3 + Math.Max(0, Numbers.Floor(CombatMath.Mod(sheet, AttributeKind.Will) / 3)))
             s.SetSheet(actor, sheet with { Resources = sheet.Resources with { Health = health with { Life = LifeState.Dead } } });
@@ -109,9 +117,11 @@ public static class CombatTurns
         if (e.NextIndex >= e.Order.Length)
         {
             var target = e.RoundTargetTime ?? s.Time + 10;
+            RacialBoundaryRules.GuardCombat(s, target);
             TrwanieCombatRules.GuardBoundary(s, target);
             HartowanieCombatRules.GuardBoundary(s, target);
             s.Encounter = s.Encounter with { RoundDue = true, RoundTargetTime = target, Turn = null };
+            s.State = s.State with { Encounters = s.State.Encounters!.Select(current => current.Id == s.Encounter.Id ? s.Encounter : current).ToArray() };
             if (s.Time < target) s.ApplyResource(null, new(ResourceAction.AdvanceTime, Seconds: target - s.Time, Reason: "Fronteira de rodada global do encontro"));
             if (s.State.Timeline?.Decision is not null)
             { s.Event("round_paused", message: "Relógio pausado na fronteira; resolva a decisão e continue sem repetir o turno."); return; }

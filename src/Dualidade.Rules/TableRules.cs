@@ -10,7 +10,7 @@ public static class TableRules
 
     // Ao resolver uma manifestação, sua própria etapa pendente não é um conflito.
     internal static bool SafeBoundary(CampaignState s, string? resolvingManifestationId) => s.Arena?.Instance?.Trajectory is null && s.Timeline?.Decision is null && s.Timeline?.ActiveRestId is null
-        && !(s.Encounters ?? []).Any(e => e.Pending is not null || e.RoundDue || (e.Recoveries?.Length ?? 0) > 0)
+        && !(s.Encounters ?? []).Any(e => e.Pending is not null || e.RegenerationWindow is not null || e.RoundDue || (e.Recoveries?.Length ?? 0) > 0)
         && !(s.Assets?.Instances ?? []).Any(i => i.Id != resolvingManifestationId && i.Status == InstanceStatus.Active && i.Effects.Any(effect => ManifestationEffects.Matches(effect, i.ResolutionOutcome) && !(i.AppliedEffectOrders ?? []).Contains(effect.Order)));
     public static bool CombatArbitration(CombatAction action) => action is CombatAction.AddCondition or CombatAction.RemoveCondition or CombatAction.ExtraTurn or CombatAction.CancelPending or CombatAction.ResolveRecovery or CombatAction.End;
     public static Result<CampaignState> Apply(CampaignState state, Guid command, TableChange change)

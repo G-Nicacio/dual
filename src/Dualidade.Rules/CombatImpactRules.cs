@@ -29,6 +29,7 @@ public static class CombatImpactRules
                     damage.Components.Select((c, i) => new AppliedImpactComponent(c, 0, sources?[i])).ToArray()));
             if (sheet.Resources?.Health is not { } health || sheet.CurrentHp is not { } before || before < 0)
                 return Result<CombatImpactCandidate>.Fail("health_not_recorded");
+            sheet = CorrosionRules.Capture(sheet, damage, id, time, sources);
             if (health.Frozen)
             {
                 var deferred = damage.Components.Select((c, i) => new DeferredHealthComponent(id + ":" + i,
@@ -58,6 +59,7 @@ public static class CombatImpactRules
             return Result<CombatImpactCandidate>.Success(new(next, id, time, applied, damage.Final - applied, components));
         }
         catch (OverflowException) { return Result<CombatImpactCandidate>.Fail("numeric_overflow"); }
+        catch (InvalidOperationException error) { return Result<CombatImpactCandidate>.Fail(error.Message); }
     }
 
     // Conservar o rateio convencional existente quando válido. No clamp por HP,
@@ -83,7 +85,7 @@ public static class CombatImpactRules
         return allocated;
     }
 
-    private static bool ValidSource(DamageComponentSource source) => Enum.IsDefined(source.Nature)
+    private static bool ValidSource(DamageComponentSource source) => Enum.IsDefined(source.Nature) && (source.Recovery is null || Enum.IsDefined(source.Recovery.Value))
         && source.CharacterId != Guid.Empty
         && (source.InstanceId is null || !string.IsNullOrWhiteSpace(source.InstanceId))
         && (source.DefinitionId is null && source.DefinitionVersion is null

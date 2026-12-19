@@ -66,7 +66,7 @@ public static class ResourceTime
         return result with { Uses = (result.Uses ?? []).Select(u => u with { After = current.FirstOrDefault(c => c.Id == u.Id)?.After ?? u.After }).ToArray() };
     }
     private static void SetSheet(CampaignState state, Guid id, SheetState sheet)
-    { var index = state.Characters.FindIndex(c => c.Id == id); state.Characters[index] = state.Characters[index] with { Sheet = sheet }; }
+    { var index = state.Characters.FindIndex(c => c.Id == id); state.Characters[index] = state.Characters[index] with { Sheet = CorrosionRules.Reconcile(state.Characters[index].Sheet!, sheet) }; }
     // ADR 0014: encerrar forma convencional confirmada antes de iniciar/retomar descanso.
     // Assimilação e forma desconhecida não são convertidas em forma convencional inativa.
     private static Result<bool> EndAscensionsForRest(CampaignState state, RestParticipantPlan[] plans)
@@ -236,9 +236,11 @@ public static class ResourceTime
             }
             foreach (var seal in state.Assets?.CapabilitySeals ?? [])
                 if (seal.ExpiresAt is { } expiry && expiry > now && seal.ReleasedAt is null) next = Math.Min(next, expiry);
-            var needsRound = state.Characters.Any(c => c.Sheet?.Resources is { } r && ((r.ManifestationOverloads ?? []).Any(o => o.Accumulations > 0 || o.UsedThisRound) || r.ActedThisRound || r.PassiveWindowRound is not null));
+            var needsRound = state.Characters.Any(c => c.Sheet?.Resources is { } r && (RacialBoundaryRules.NeedsRounds(c.Sheet!) || (r.ManifestationOverloads ?? []).Any(o => o.Accumulations > 0 || o.UsedThisRound) || r.ActedThisRound || r.PassiveWindowRound is not null));
             var round = needsRound ? checked((Numbers.Floor(now / 10) + 1) * 10) : end;
             if (needsRound) next = Math.Min(next, round);
+            var racialGuard = RacialBoundaryRules.Guard(state, now, next);
+            if (!racialGuard.IsSuccess) return Result<CampaignState>.Fail(racialGuard.Error!);
             var rest = Active(state);
             if (rest is not null)
             {
@@ -268,6 +270,12 @@ public static class ResourceTime
                 foreach (var character in state.Characters.ToArray())
                     if (character.Sheet?.Resources is { } resources)
                         SetSheet(state, character.Id, character.Sheet with { Resources = EnergyRules.NextRound(resources) });
+            if (needsRound && next == round)
+            {
+                var racial = RacialBoundaryRules.Tick(state, next);
+                if (!racial.IsSuccess) return racial;
+                state = racial.Value!;
+            }
             state = VoxOriginalSustainedRules.Reconcile(state, commandId);
             var due = (state.Timeline!.Effects ?? []).Where(e => e.ExpiresAt <= next || e.NextMaintenanceAt <= next).OrderBy(e => e.ExpiresAt <= next ? 0 : 1).ThenBy(e => e.Id, StringComparer.Ordinal).ToArray();
             // Fronteira atômica: nenhuma cobrança ganha prioridade implícita se outra falhar no mesmo instante.

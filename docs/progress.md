@@ -1,5 +1,17 @@
 # Progresso
 
+## L07-QA2 - aceite integrado
+
+L07 (sol ambiental, corrosao maldita e regeneracao) homologado e aprovado pelo diretor em 19/12/2026 no recorte entregue: **980 .NET/PostgreSQL + 10 Node + 66 Chromium = 1056 aprovados, zero falhas/pulos**. QA1 de dados fisicos e sigilo incluido. [Relatorio final](l07-qa-relatorio.md). Colisoes isoladas, Expert em salvas/variantes/trajetorias e neurologia permanecem pendentes. L08 exige novo GO; sem push/deploy. Registros anteriores sao historicos.
+
+## L07-REG — candidato para QA, 19/12/2026
+
+Diretor autorizou regeneração incremental e resolveu vital/parcial/Moribundo/Expert/Mestre, incluindo a opçãoB antes da sobrevivência no fim do turno normal. Base b7a587a, branch codex/l04-b; os32 arquivos SOL/COR foram preservados com snapshot e hashes antes de editar. Implementados motor, automática paga, deliberada bônus, anatomia, Expert e janela vital persistente, com revisão/autorização/rollback/replay e sigilo. [Relatório REG](l07-regeneracao-relatorio.md) e [ADR0022](decisions/0022-l07-regeneracao.md) registram escopo, limites, inventário e exportação segura. **970 .NET/PostgreSQL +10 Node +66 Chromium =1046 testes aprovados, zero falhas/pulos**. Build, formato global, seed sintético, lint e bundle aprovados (maior chunk307,41kB, teto500kB; total558,21kB). Homologação final exit0. Parar para auditoria e aceite; sem stage/commit/push/deploy ou L08. Registros anteriores abaixo são históricos.
+
+## L07-SOL/COR — candidato para QA, 19/12/2026
+
+Base aprovada `b7a587a`, branch `codex/l04-b`, working tree inicialmente limpa. Implementados exclusivamente sol ambiental e Corrosão Maldita: floor por tick0,15/0,075, exposição autoritativa ao fim da rodada global e drenagem antes da manutenção com saldo restante. Fronteiras sem prioridade autoral continuam isoladas; L06/P07 preservados. **931 .NET/PostgreSQL +10 Node +65 Chromium =1006 testes aprovados, zero falhas/pulos**. Build, formato global, seed sintético, lint e orçamento de bundle aprovados. [Relatório](l07-sol-corrosao-relatorio.md) contém evidências, inventário, limitações e perguntas remanescentes; [ADR0021](decisions/0021-l07-sol-corrosao.md) registra as decisões. Parar para auditoria do Leonardo e aceite do diretor. Sem stage/commit/push/deploy; regeneração e L08 não autorizados. Registros anteriores abaixo são históricos.
+
 ## L06-QA.3 - aceite integrado
 
 L06 (Trwanie) homologado no DEV e aprovado para consolidacao local pelo diretor. Base anterior `d833dfa`, branch `codex/l04-b`. **904 .NET/PostgreSQL + 10 Node + 64 Chromium = 978 testes aprovados, zero falhas/pulos**. Build, formato global, lint, seed sintetico e bundle aprovados. [Relatorio final](l06-qa-relatorio.md) registra as quatro decisoes finais, escopo e limites. Os registros anteriores sao historicos. L07 exige autorizacao separada; sem push/deploy.

@@ -10,6 +10,7 @@ public static class ResourceEngine
     public static Result<CampaignState> Apply(CampaignState original, Guid commandId, Guid? targetId, ResourceChange change)
     {
         if (!Enum.IsDefined(change.Action) || change.Reason?.Length > 1000) return Result<CampaignState>.Fail("invalid_resource_command");
+        if (change.Exposure is not null && change.Action != ResourceAction.SetSolarExposure) return Result<CampaignState>.Fail("invalid_resource_command");
         var state = original with { Characters = original.Characters.ToList(), Timeline = original.Timeline ?? new() };
         try
         {
@@ -37,7 +38,7 @@ public static class ResourceEngine
                 case ResourceAction.Configure:
                     if (change.Action == ResourceAction.Initialize && sheet.Resources is not null) return Result<CampaignState>.Fail("resources_already_initialized");
                     var input = change.Configuration ?? new();
-                    if (input.Health is not null || input.Overload != 0 || input.RecoveryRemainder != 0 || input.PaidThisRound || input.ActedThisRound || input.PassiveWindowRound is not null || (input.Passive?.Length ?? 0) != 0 || input.ManifestationOverloads is not null || input.PolicyBindings is not null)
+                    if (input.Regeneration is not null || input.RacialEffects is not null || input.Health is not null || input.Overload != 0 || input.RecoveryRemainder != 0 || input.PaidThisRound || input.ActedThisRound || input.PassiveWindowRound is not null || (input.Passive?.Length ?? 0) != 0 || input.ManifestationOverloads is not null || input.PolicyBindings is not null)
                         return Result<CampaignState>.Fail("invalid_resource_configuration");
                     var current = sheet.Resources ?? new(Health: HealthRules.Initialize(sheet));
                     if (input.ControlLevel is < 0 or > 4 || input.ControlOverride is { } requestedControl && requestedControl != current.ControlOverride && EnergyRules.LegacyControl(requestedControl) is null)
@@ -105,6 +106,11 @@ public static class ResourceEngine
                         || (sheet.Resources.ManifestationOverloads ?? []).Any(c => !change.Overloads.Contains(c)))
                         return Result<CampaignState>.Fail("invalid_overload_resolution");
                     sheet = sheet with { Resources = sheet.Resources with { Overload = 0, PaidThisRound = false, ManifestationOverloads = change.Overloads } }; break;
+                case ResourceAction.SetSolarExposure:
+                    if (change.Exposure is not { } exposure || !Enum.IsDefined(exposure.Incidence) || !AssetCatalogRules.Text(exposure.Source)
+                        || change != new ResourceChange(ResourceAction.SetSolarExposure, Reason: change.Reason, Exposure: exposure)) return Result<CampaignState>.Fail("invalid_solar_exposure");
+                    sheet = sheet with { Resources = sheet.Resources! with { RacialEffects = (sheet.Resources.RacialEffects ?? new()) with { Exposure = exposure } } };
+                    break;
                 case ResourceAction.RegisterTimedEffect:
                     if (change.Effect is not { } effect || effect.CharacterId != character.Id || string.IsNullOrWhiteSpace(effect.Id) || string.IsNullOrWhiteSpace(effect.Source)
                         || !Enum.IsDefined(effect.Kind) || effect.Kind is TimedEffectKind.PropertyExpiry or TimedEffectKind.ManifestationExpiry || effect.ManifestationInstanceId is not null || effect.PropertyId is not null || effect.ExpiresAt < time || effect.NextMaintenanceAt < time || effect.IntervalSeconds <= 0

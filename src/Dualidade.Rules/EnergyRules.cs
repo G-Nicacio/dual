@@ -87,7 +87,9 @@ public static class EnergyRules
         policy.Category == EnergyCategory.Strahl
             ? PayCore(original, [policy], false, time, true)
             : Result<EnergyUseOutcome>.Fail("invalid_energy_policy");
-    private static Result<EnergyUseOutcome> PayCore(SheetState original, EnergyPolicy[] policies, bool simultaneous, decimal time, bool deferVital)
+    internal static Result<EnergyUseOutcome> PayRegeneration(SheetState sheet, EnergyPolicy policy, decimal time, bool vital) =>
+        PayCore(sheet, [policy], false, time, false, vital);
+    private static Result<EnergyUseOutcome> PayCore(SheetState original, EnergyPolicy[] policies, bool simultaneous, decimal time, bool deferVital, bool regenerationVital = false)
     {
         if (original.Resources is null || original.CurrentEnergy is null || policies.Length == 0 || policies.Length > 100) return Result<EnergyUseOutcome>.Fail("resources_not_initialized");
         if (policies.Any(p => p is null || !ValidatePolicy(p).IsSuccess)) return Result<EnergyUseOutcome>.Fail("invalid_energy_policy");
@@ -107,7 +109,7 @@ public static class EnergyRules
             }
             foreach (var policy in policies)
             {
-                if (!policy.Maintenance && sheet.Resources!.Health!.Life is LifeState.Dead or LifeState.Dying or LifeState.Unrecorded) return Result<EnergyUseOutcome>.Fail("health_state_blocks_use");
+                if (!policy.Maintenance && !(regenerationVital && sheet.Resources!.Health!.Life == LifeState.Dying) && sheet.Resources!.Health!.Life is LifeState.Dead or LifeState.Dying or LifeState.Unrecorded) return Result<EnergyUseOutcome>.Fail("health_state_blocks_use");
                 var valid = ValidatePolicy(policy); if (!valid.IsSuccess) return Result<EnergyUseOutcome>.Fail(valid.Error!);
                 var cost = Cost(policy, derived.Value!, OverloadFor(simultaneous ? original.Resources : sheet.Resources!, policy));
                 if (policy.Origin == EnergyOrigin.Ambient)
@@ -167,13 +169,13 @@ public static class EnergyRules
             }
         };
         var health = HealthRules.ReconcileMaximum(before, sheet, temporaryConstitution);
-        return health;
+        return health.IsSuccess ? Result<SheetState>.Success(CorrosionRules.Reconcile(before, health.Value!)) : health;
     }
     public static Result<bool> Validate(SheetState sheet)
     {
         if (sheet.Resources is not { } state) return Result<bool>.Success(true);
         var derived = Derive(sheet); if (!derived.IsSuccess) return Result<bool>.Fail(derived.Error!);
-        if (state.ControlLevel is < 0 or > 4 || state.ControlOverride is < 0 or > 1
+        if (!RacialBoundaryRules.Valid(state.RacialEffects) || state.ControlLevel is < 0 or > 4 || state.ControlOverride is < 0 or > 1
             || sheet.CurrentEnergy is null || sheet.CurrentEnergy < 0 || sheet.CurrentEnergy > derived.Value!.Reserve || state.Overload < 0
             || state.RecoveryRemainder < 0 || state.RecoveryRemainder >= RecoveryDenominator || state.Health is null
             || (state.Passive ?? []).Any(a => a is null || a.Attribute is < AttributeKind.Strength or > AttributeKind.Precision || a.Amount < 0)
@@ -199,7 +201,7 @@ public static class EnergyRules
                 gm ? Manifestation(p) : null, NeedsOverloadResolution(state) && p.SurchargeApplies && p.ReferenceCost > 0 ? null : OverloadFor(state, p), KnownCost(sheet, p))).ToArray(),
             (state.Counters ?? []).Where(c => gm || c.KnownToController).ToArray(),
             gm ? new(derived.Stock, derived.Protected, state.Health, state.Policies ?? [], state.ControlOverride, state.LimitAdjustment, state.VitalPaymentEligible,
-                state.ManifestationOverloads ?? [], NeedsOverloadResolution(state), state.Overload, state.PaidThisRound) : null,
+                state.ManifestationOverloads ?? [], NeedsOverloadResolution(state), state.Overload, state.PaidThisRound, state.RacialEffects) : null,
             ControlLevel(sheet), ControlLevel(sheet) is null, state.Health.Frozen);
     }
 }

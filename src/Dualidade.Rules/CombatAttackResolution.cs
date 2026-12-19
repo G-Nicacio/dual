@@ -152,12 +152,12 @@ public static class CombatAttackResolution
             }
             impact = ApplyImpact(s, targetId, resolved, plan.Id, critical, new(CharacterId: plan.ActorId,
                 DefinitionId: attack.Strahl?.Id, DefinitionVersion: attack.Strahl?.Version,
-                Nature: attack.Strahl is null ? DamageSourceNature.Unspecified : DamageSourceNature.Demonic), deferredAnatomy.ToArray());
+                Nature: attack.Strahl is null ? DamageSourceNature.Unspecified : DamageSourceNature.Demonic, Recovery: attack.Recovery), deferredAnatomy.ToArray());
             (applied, excess) = (impact?.Applied ?? 0, impact?.Overkill ?? 0);
             foreach (var condition in attack.OnHitConditions ?? []) s.AddCondition(targetId, condition with { Id = plan.Id + ":" + condition.Id, SourceCharacter = plan.ActorId });
         }
         s.SetParticipant(plan.ActorId, p => p with { HelpedBy = null }); s.SetParticipant(targetId, p => p with { FeintedBy = p.FeintedBy == plan.ActorId ? null : p.FeintedBy });
-        s.Event(plan.Counter ? "counter_attack" : opportunity ? "opportunity_attack" : "attack", plan.ActorId, targetId, hit ? "Ataque acertou." : "Ataque não acertou.",
+        s.Event(s.Encounter.RegenerationWindow?.ImpactId == plan.Id ? "attack_awaits_regeneration" : plan.Counter ? "counter_attack" : opportunity ? "opportunity_attack" : "attack", plan.ActorId, targetId, s.Encounter.RegenerationWindow?.ImpactId == plan.Id ? "Ataque acertou; impacto aguarda a decisão de regeneração." : hit ? "Ataque acertou." : "Ataque não acertou.",
             new(0, s.CommandId, s.Time, "attack", Rolls: s.Dice.Rolls.Skip(rollStart).ToArray(), Natural: natural, AttackTotal: total, Hit: hit, Critical: critical,
                 Echo: echo, EchoDie: echoDie, Damage: resolved, Effective: applied, Overkill: excess, RegionId: region, AnatomyProtected: protectedAnatomy));
         if (strahl is not null)
@@ -202,6 +202,8 @@ public static class CombatAttackResolution
     {
         if (damage.Final <= 0) return null;
         var sources = source is null ? null : damage.Components.Select(_ => (DamageComponentSource?)source).ToArray();
+        if (RegenerationCombatRules.TryExpert(s, target, damage, id, critical, sources))
+            return new(s.Sheet(target), id, s.Time, 0, 0, damage.Components.Select((c, i) => new AppliedImpactComponent(c, 0, sources?[i], true)).ToArray(), true);
         var result = CombatImpactRules.ApplyResolved(s.Sheet(target), damage, id, s.Time, critical, sources, anatomy);
         if (!result.IsSuccess) throw new InvalidOperationException(result.Error);
         var candidate = result.Value!;

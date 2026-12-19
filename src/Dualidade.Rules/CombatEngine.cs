@@ -14,6 +14,7 @@ public static class CombatEngine
     }
     private static Result<bool> ValidateCore(CampaignState state, CombatChange change, bool controllerSalvoPreview, SpatialScene? perceivedScene)
     {
+        if (change.Action is not (CombatAction.Regenerate or CombatAction.ResolveRegeneration) && (change.Regeneration is not null || change.RegenerationWindowId is not null || change.RegenerationAccepted is not null)) return Result<bool>.Fail("invalid_regeneration_request");
         if (change.Action != CombatAction.ChooseDivineMaintenance && (change.DivineMaintenanceId is not null || change.DivineMaintenancePriority is not null))
             return Result<bool>.Fail("invalid_combat_command");
         if (change.StrahlAmplified && change.Action is not (CombatAction.Attack or CombatAction.DeclareStrahlSalvo or CombatAction.DeclareStrahlVariant) && !(change.Action == CombatAction.React && change.Defense == DefenseChoice.Opportunity)) return Result<bool>.Fail("invalid_strahl_choice");
@@ -49,6 +50,9 @@ public static class CombatEngine
             return Result<bool>.Success(true);
         }
         if (!e.Started) return Result<bool>.Fail("encounter_not_started");
+        if (change.Action == CombatAction.ResolveRegeneration) return RegenerationCombatRules.Validate(state, e, change);
+        if (e.RegenerationWindow is not null) return Result<bool>.Fail("regeneration_window_pending");
+        if (change.Action == CombatAction.Regenerate) return RegenerationCombatRules.Validate(state, e, change);
         if (change.Action == CombatAction.ChooseDivineMaintenance) return DivineMaintenanceBoundary.ValidateChoice(state, e, change);
         if (e.DivineMaintenance is not null) return Result<bool>.Fail("combat_resolution_pending");
         if (change.TrwanieWindowId is not null && change.Action != CombatAction.ActivateReactiveTrwanie) return Result<bool>.Fail("invalid_combat_command");
@@ -230,7 +234,7 @@ public sealed class CombatSession
     }
     public SheetState Sheet(Guid id) => CombatValidation.Sheet(State, id);
     public Participant Participant(Guid id) => CombatValidation.Participant(State, Encounter, id);
-    public void SetSheet(Guid id, SheetState sheet) { var index = State.Characters.FindIndex(c => c.Id == id); State.Characters[index] = State.Characters[index] with { Sheet = sheet }; }
+    public void SetSheet(Guid id, SheetState sheet) { var index = State.Characters.FindIndex(c => c.Id == id); State.Characters[index] = State.Characters[index] with { Sheet = CorrosionRules.Reconcile(State.Characters[index].Sheet!, sheet) }; }
     public void SetParticipant(Guid id, Func<Participant, Participant> update) => Encounter = Encounter with { Participants = Encounter.Participants.Select(p => p.Profile.CharacterId == id ? update(p) : p).ToArray() };
     public void Event(string kind, Guid? actor = null, Guid? target = null, string message = "", CombatEvent? details = null)
     {
@@ -294,6 +298,8 @@ public sealed class CombatSession
         var actor = c.ActorId ?? Encounter.Turn?.CharacterId ?? Encounter.Participants[0].Profile.CharacterId;
         switch (c.Action)
         {
+            case CombatAction.Regenerate: RegenerationCombatRules.Deliberate(this, c); break;
+            case CombatAction.ResolveRegeneration: RegenerationCombatRules.Respond(this, c); break;
             case CombatAction.Start: CombatTurns.Start(this); break;
             case CombatAction.ContinueRound: CombatTurns.ContinueRound(this); break;
             case CombatAction.ChooseDivineMaintenance: CombatTurns.ChooseDivineMaintenance(this, c); break;

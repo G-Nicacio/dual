@@ -178,12 +178,12 @@ Escudos (bônus modelo Bloqueio/Aparo): broquel0/3, redondo2/1, triangular3/0, o
 | Manifestação | Contrato de teste |
 |---|---|
 | Strahl | Principal,60m, VON+maestria no acerto, dano fixo maldito800, ref5000, ignora limite, sem Eco; híbrido elegível converte déficit em HP. Expert ignora cobertura parcial/elevada; Mestre reação quando inimigo entra alcance melee. Variantes próprias compartilham maestria. |
-| Regeneração | Puro automática inclusive inconsciente quando aplicável e deliberada bônus; híbrido deliberada ascendido/assimilado. Automática pura e deliberada híbrida 5–10% HPmax por rank; deliberada pura10–20%; custo ref `1.5*Eref*HPcurado/HPmax` mais reconstrução anatômica, depois controle. Solar não regenerável; divino custo3×. Expert reação uma vez/curto antes de queda por golpe; Mestre metade custo anatômico adicional, reparo cerebral possível sem reset de contador. |
+| Regeneração | L07-REG definitivo: puro automática5/6/7/8/9/10%, deliberada10/12/14/16/18/20%; híbrido deliberada5/6/7/8/9/10%. Eref1000+700×(N−1), HP1,5×Eref×curado/HPmax. Divino3× por parcela/anatomia; Solar inelegível. HP parcial pagável, taxas fixas integrais. Deliberada bônus/sobrecarga; automática fim do turno normal sem ação/sobrecarga, somente vivo. Moribundo usa janela vital especial antes da sobrevivência, taxa40%Eref mais HP, desconto Mestre aplicável. Expert uma reação/curto, limite deliberado, precisa terminar golpe com HP positivo. |
 | Instinto | Puro+6, híbrido ascendido+3, humano0; fora orçamento perícia, não reação extra. |
 | Blutspur | Bônus300, contato sangue, direção aproximada 100+20/rank m,1h, Expert24h, Mestre posição exata dentro alcance. |
 | Höllenschrei | Reação1500, r8m, maldito, VON resistência, 2d6 escalonado por VON + dados conforme maestria; falha dano integral/interrompe, sucesso metade/continua; Expert12m, Mestre falha suprime reação. Afeta aliados, não Eco. |
 
-Sacrifício vital `ceil(déficit/Cref*HPmax)`; não mitigável por resistência/Bloqueio, resolve queda depois do disparo. Sol direto puro drena10% R por rodada, híbrido ascendido5%; tick começando zero causa20%/10% HPmax. Híbrido humano/assimilado imune ao efeito racial. Não solar artificial/lunar/divino automaticamente. Dano solar de golpe separado da exposição. Arte Demoníaca: Versiegelung (selar), Jenseitsruf (comunicação planos), Fluchbindung (maldição), Nachhall (vestígios), Übertragung (transferência), Höllentor (portal), Beschwörung (invocação pelo nome sem obediência), Verbannung (banir ao Inferno). Rito em alemão, símbolos/procedimento corretos, fator infernal fora do Inferno; deusa pura incompatível, erro invalida. Execução narrativa/manual; sem slots/maestria.
+Sacrifício vital `ceil(déficit/Cref*HPmax)`; não mitigável por resistência/Bloqueio, resolve queda depois do disparo. Sol direto puro drena10% R por rodada, híbrido ascendido5%; tick começando zero causa20%/10% HPmax. Híbrido humano/assimilado imune ao efeito racial. Não solar artificial/lunar/divino automaticamente. Dano solar de golpe separado da exposição. Decisão autoral de19/12/2026: exposição exclusivamente no fim da rodada global, sem integração de tempo; drenagem solar antes das manutenções, que consultam o saldo restante. Nuvens0,5 e ausência de incidência0. Outras prioridades simultâneas continuam pendentes. Arte Demoníaca: Versiegelung (selar), Jenseitsruf (comunicação planos), Fluchbindung (maldição), Nachhall (vestígios), Übertragung (transferência), Höllentor (portal), Beschwörung (invocação pelo nome sem obediência), Verbannung (banir ao Inferno). Rito em alemão, símbolos/procedimento corretos, fator infernal fora do Inferno; deusa pura incompatível, erro invalida. Execução narrativa/manual; sem slots/maestria.
 
 ## 6. Arsenal divino — referência mecânica
 
@@ -274,8 +274,25 @@ DM03 é desconto explícito experimental do custo vital, não defesa; DM04 modif
 
 ## 10. Reconciliação R16 e gates mantidos
 
-D01 seleção adiada; nenhum catálogo em massa habilitado. Vox em português, cronômetro real e erro/interrupção conforme normas§9–10. Hartowanie proteção após pagamento, upkeep fim da próxima rodada; Dosk amplia redução, não limiar; custo multiplicativo/ceil único. Trwanie aplica total agregado mantendo impactos para origem/lesão e piso final de máximo. Consentimento retirado preserva Liberação ativa, nova exige consentimento. Tabelas de regeneração pura deliberada10/11/12/13/14/15 e revisão10/12/14/16/18/20 são conflitantes/E: dados numéricos ficam desabilitados até resolver revisão; Eref padronizado não é estoque pessoal. DM04 amplia referência, composição DM03+04 aindaP. Oito gates§9 preservados; Manifestation genérica, sem novo executor/Analytics ou importação nesta rodada.
+D01 seleção adiada; nenhum catálogo em massa habilitado. Vox em português, cronômetro real e erro/interrupção conforme normas§9–10. Hartowanie proteção após pagamento, upkeep fim da próxima rodada; Dosk amplia redução, não limiar; custo multiplicativo/ceil único. Trwanie aplica total agregado mantendo impactos para origem/lesão e piso final de máximo. Consentimento retirado preserva Liberação ativa, nova exige consentimento. L07-REG posterior fecha a tabela pura deliberada10/12/14/16/18/20 e Eref1000+700×(N−1); números experimentais anteriores foram substituídos. DM04 amplia referência, composição DM03+04 aindaP. Oito gates§9 preservados; Manifestation genérica, sem novo executor/Analytics ou importação nesta rodada.
 
 ## Atualização autoral de 17/12/2026 — Strahl
 
 As propostas anteriores de variantes e DM03 são substituídas pelas decisões em `docs/decisions/0016-l04-strahl-17-12.md`. DM03 agora bonifica dano por proximidade, não reduz custo vital. Só Strahl convencional admite sacrifício. DM04 tem dois usos por descanso curto e pode amplificar uma salva inteira. Números de Splitter (dano e referência inicial) continuam proposta; nenhum catálogo foi importado.
+
+### L07-COR — decisão autoral de19/12/2026
+
+Corrosão usa a base maldita direta após mitigação e antes do clamp de HP: três ticks globais, cada um com floor(base×0,15) em deusa pura ou floor(base×0,075) em híbrido divino legitimamente ascendido. Sem acumular, transportar ou compensar restos. Base100 híbrido=7+7+7=21; base600 pura=90+90+90. Estes efeitos raciais não importam conteúdo canônico adicional não constituíam autorização de regeneração; o contrato posterior L07-REG é registrado abaixo.
+
+### L07-REG — contrato de catálogo
+
+
+
+
+Regeneração usa Manifestation genérica racial, targeting.regeneration=true, alvo self, resolução automática, ativação active/bonus, duração event, sem efeitos ou políticas de custo estático: o executor calcula Eref/custos, maestria e acesso na ficha autoritativa. Perfil fixa id/version, definição verificada, conhecida e elegível; catálogo incompleto permanece desabilitado. Não há módulo por personagem nem importação canônica em massa.
+
+Custos anatômicos2/5/10/15/25/40% de Eref para superficial/fratura/muscular grave/mão-pé/braço-perna/órgão vital; divino3×, desconto Mestre50% no adicional. Vital usa40% com desconto, além do HP, sem inventar ferimento. Consultar o contrato normativo L07-REG para a janela persistente anterior à sobrevivência, parcialidade de HP e Expert.
+
+**Mestre — Reconstrução Seletiva (descrição pública):**
+
+O usuário consegue direcionar precisamente sua regeneração para estruturas anatômicas específicas, reduzindo pela metade o custo adicional de reconstrução anatômica e permitindo a recuperação cerebral especializada.

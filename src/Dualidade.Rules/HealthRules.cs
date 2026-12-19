@@ -11,7 +11,8 @@ public static class HealthRules
         var health = sheet.Resources!.Health!;
         if (!Enum.IsDefined(health.Life) || !TrwanieRules.ValidState(sheet, health) || health.UnattributedDeficit < 0 || health.DeathFailures < 0
             || health.Life == LifeState.Alive && sheet.CurrentHp is not > 0 || health.Life is LifeState.Dying or LifeState.Dead && sheet.CurrentHp != 0 && !health.Frozen
-            || (health.Parcels ?? []).Any(p => p is null || string.IsNullOrWhiteSpace(p.Id) || p.Applied < 0 || p.Remaining < 0 || p.Remaining > p.Applied || !Enum.IsDefined(p.Kind) || ((int)p.Restrictions & ~7) != 0)
+            || (health.Parcels ?? []).Any(p => p is null || string.IsNullOrWhiteSpace(p.Id) || p.Applied < 0 || p.Remaining < 0 || p.Remaining > p.Applied || !Enum.IsDefined(p.Kind) || p.Recovery is { } ro && !Enum.IsDefined(ro) || ((int)p.Restrictions & ~7) != 0)
+            || (health.Injuries ?? []).Any(i => i.Regeneration is { } r && (!Enum.IsDefined(r.Kind) || !Enum.IsDefined(r.Origin)))
             || (health.Parcels ?? []).Select(p => p.Id).Distinct().Count() != (health.Parcels ?? []).Length) return Result<bool>.Fail("invalid_health_state");
         return Result<bool>.Success(true);
     }
@@ -50,7 +51,7 @@ public static class HealthRules
         if (health.Frozen) return TrwanieRules.Queue(sheet, new(id, time, [new(id, command.Kind, command.Origin, command.Amount, command.Restrictions)], command.Critical));
         var applied = Math.Min(sheet.CurrentHp.Value, command.Amount); var hp = sheet.CurrentHp.Value - applied;
         var restrictions = command.Restrictions | (command.Kind == HealthParcelKind.Solar ? HealingRestriction.NoRegeneration : HealingRestriction.None);
-        var parcels = applied > 0 ? new[] { new HealthParcel(id, command.Kind, command.Origin, applied, applied, restrictions, time) } : [];
+        var parcels = applied > 0 ? new[] { new HealthParcel(id, command.Kind, command.Origin, applied, applied, restrictions, time, Recovery: command.Recovery) } : [];
         health = health with
         {
             Life = hp == 0 ? LifeState.Dying : health.Life,
@@ -62,7 +63,7 @@ public static class HealthRules
     public static Result<SheetState> Apply(SheetState sheet, HealthCommand command, string id, decimal time)
     {
         var state = sheet.Resources!; var health = state.Health!;
-        if (!Enum.IsDefined(command.Action)) return Result<SheetState>.Fail("invalid_health_command");
+        if (!Enum.IsDefined(command.Action) || command.Recovery is { } recoveryOrigin && !Enum.IsDefined(recoveryOrigin)) return Result<SheetState>.Fail("invalid_health_command");
         if (command.Action == HealthAction.Damage) return Damage(sheet, command, id, time);
         if (health.Frozen && command.Action == HealthAction.Heal)
             return command.Amount > 0 && Enum.IsDefined(command.Method) && (command.ParcelIds is null || command.ParcelIds.Distinct().Count() == command.ParcelIds.Length)
@@ -76,8 +77,13 @@ public static class HealthRules
             case HealthAction.MarkDead:
                 sheet = sheet with { CurrentHp = 0 }; health = health with { Life = LifeState.Dead }; break;
             case HealthAction.RecordInjury:
-                if (command.Injury is not { } injury || string.IsNullOrWhiteSpace(injury.Id) || string.IsNullOrWhiteSpace(injury.Region) || string.IsNullOrWhiteSpace(injury.Condition)) return Result<SheetState>.Fail("invalid_health_command");
+                if (command.Injury is not { } injury || string.IsNullOrWhiteSpace(injury.Id) || string.IsNullOrWhiteSpace(injury.Region) || string.IsNullOrWhiteSpace(injury.Condition) || injury.Regeneration is { } regen && (!Enum.IsDefined(regen.Kind) || !Enum.IsDefined(regen.Origin) || regen.Reconstructed)) return Result<SheetState>.Fail("invalid_health_command");
                 health = health with { Injuries = [.. (health.Injuries ?? []).Where(i => i.Id != injury.Id), injury] }; break;
+            case HealthAction.ClassifyRegeneration:
+                if (command.Recovery is not { } recovery || !Enum.IsDefined(recovery) || command.ParcelIds is not { Length: > 0 }
+                    || command.ParcelIds.Any(id => !(health.Parcels ?? []).Any(p => p.Id == id)) || string.IsNullOrWhiteSpace(command.Origin))
+                    return Result<SheetState>.Fail("invalid_health_command");
+                health = health with { Parcels = (health.Parcels ?? []).Select(p => command.ParcelIds.Contains(p.Id) ? p with { Recovery = recovery } : p).ToArray() }; break;
             case HealthAction.RegisterPriorWound:
                 if (command.Amount <= 0 || command.Amount > health.UnattributedDeficit || string.IsNullOrWhiteSpace(command.Origin) || !Enum.IsDefined(command.Kind) || ((int)command.Restrictions & ~7) != 0) return Result<SheetState>.Fail("invalid_health_command");
                 health = health with

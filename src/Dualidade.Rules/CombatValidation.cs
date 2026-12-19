@@ -61,6 +61,9 @@ public static class CombatValidation
             if ((p.Anatomy ?? []).Any(r => r is null || !AssetCatalogRules.Text(r.Id, 100) || r.Severity is < 0 or > 3 || r.TemporaryReconstruction) || (p.Anatomy ?? []).Select(r => r.Id).Distinct().Count() != (p.Anatomy ?? []).Length
                 || (p.Traits ?? []).Any(t => t is null || !Enum.IsDefined(t.Type)) || (p.Mitigations ?? []).Any(m => m is null || !AssetCatalogRules.Text(m.Id, 100) || !AssetCatalogRules.Text(m.Source)
                     || m.Reduction is < 0 or > 1 || m.NullBelowAmount < 0 || m.NullBelowHpFraction is < 0 or > 1)) return Result<CombatProfile[]>.Fail("invalid_combat_profiles");
+            if (p.Regeneration is { } regeneration && (!AssetCatalogRules.Text(regeneration.Id, 100) || !AssetCatalogRules.Text(regeneration.Version, 100)
+                || !(state.Assets?.Catalog?.Manifestations ?? []).Any(d => d.Id == regeneration.Id && d.Version == regeneration.Version && d.Verified && d.Access.Eligible && d.Access.Known && AssetCatalogRules.ValidManifestation(d) && RegenerationRules.ValidDefinition(d))))
+                return Result<CombatProfile[]>.Fail("regeneration_unavailable");
             var attacks = new List<CombatAttack>();
             foreach (var attack in p.Attacks)
             {
@@ -71,7 +74,7 @@ public static class CombatValidation
                     if (!bound.IsSuccess) return Result<CombatProfile[]>.Fail(bound.Error!);
                     attacks.Add(bound.Value!); continue;
                 }
-                if (!AssetCatalogRules.Text(attack.Id, 100) || !AssetCatalogRules.Text(attack.Name, 100) || !AssetCatalogRules.Text(attack.Source) || !AssetCatalogRules.Text(attack.Version, 100)
+                if (attack.Recovery is { } recovery && !Enum.IsDefined(recovery) || !AssetCatalogRules.Text(attack.Id, 100) || !AssetCatalogRules.Text(attack.Name, 100) || !AssetCatalogRules.Text(attack.Source) || !AssetCatalogRules.Text(attack.Version, 100)
                     || !Enum.IsDefined(attack.Attribute) || !Enum.IsDefined(attack.Cost) || !Enum.IsDefined(attack.Type) || attack.ReachMetres < 0 || attack.Dice is null
                     || attack.Dice.Length > 32 || attack.Dice.Any(d => d is null || d.Count is <= 0 or > 1000 || d.Sides <= 0)
                     || (attack.FixedDamage ?? []).Any(d => d is null || d.Amount < 0 || !Enum.IsDefined(d.Type)) || (attack.FixedDamage?.Length ?? 0) > 32

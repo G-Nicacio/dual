@@ -294,6 +294,7 @@ public static class AssetEngine
                     if (change.DefinitionVersion is not null && change.DefinitionVersion != pin?.Version) return Result<CampaignState>.Fail("manifestation_revision_pinned");
                     if (definition is null || !definition.Verified || !definition.Access.Eligible || !definition.ManualOnly || (a.Instances ?? []).Any(i => i.Id == id)
                         || !state.Characters.Any(c => c.Id == change.CharacterId && c.Sheet is not null)) return Result<CampaignState>.Fail("manifestation_unavailable");
+                    if (definition.Targeting.Regeneration) return Result<CampaignState>.Fail("regeneration_executor_required");
                     if (definition.Targeting.Hartowanie) return Result<CampaignState>.Fail("hartowanie_executor_required");
                     if (CapabilitySealRules.Blocked(state, change.CharacterId!.Value, definition.Id))
                         return Result<CampaignState>.Fail("capability_sealed");

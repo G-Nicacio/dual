@@ -142,8 +142,16 @@ Fonte: pacote00–04, D01–D13; matriz e divergências em `docs/reconciliacao-r
 - D01 seleção de playtest adiada.195 talentos/107 descrições recuperados não são importação/habilitação.
 - D03 Ascensão3/6/10 por rodada GLOBAL10s, sem débito extra por turno extra; desconexão individual não pausa mesa. Inconsciência encerra Ascensão normal. Ressurgimento exige morte verdadeira e elegibilidade, não simples Moribundo; sem dupla recarga. Aceitação fixa duas capacidades na evolução (≤500 experimental); primeira fração de rodada aberta.
 - D04 qualquer usuário legítimo de Strahl com energia demoníaca pode sacrificar; acima do HP disponível dispara e morre diretamente. Exceção de importante por mestre, detalhes dos blocos100/equivalência pendentes. Trwanie proíbe TODO Strahl, mesmo sem sacrifício. DM04 também amplia referência do denominador; DM03+04/ceil final ainda proposta. Executor futuro: fundação atual não deve fingir disparo/óbito integrado.
-- D05 regeneração automática prioriza parcela elegível mais barata, deliberada escolhe explicitamente; origem divina3× inclusive anatomia; solar inelegível. Eref é referência padronizada, não estoque pessoal. Tabelas puras deliberadas10/11/12/13/14/15 versus revisão C43050–43061 de10/12/14/16/18/20 conflitam experimentalmente: bloquear números sem escolher silenciosamente.
-- D06 sol por rodada global, nuvem50%, sombra sem incidência0; positivo→zero não transbordaHP; sol atinge caído. Corrosão base pós-mitigação PRÉ-clamp,45% pura/22,5% híbrida em3rodadas sem recursão. DOT convencional/corrosão/sangramento não causam dano no caído, mas duração corre sem backlog. Fim de Ascensão divina remove corrosão e bloqueia reentrada até fim original. Arredondamento/ordens simultâneas pendentes. Tipo Solar genérico não implementa exposição ambiental.
+- D05 regeneração: decisões definitivas L07-REG de19/12/2026 ao final deste documento substituem a disputa entre tabelas experimentais; referência, custos, cura parcial, vital, Expert e Mestre fechados pelo diretor.
+- D06 sol por rodada global, nuvem50%, sombra sem incidência0; positivo→zero não transbordaHP; sol atinge caído. Corrosão base pós-mitigação PRÉ-clamp, em3rodadas sem recursão. DOT convencional/corrosão/sangramento não causam dano no caído, mas duração corre sem backlog. Fim de Ascensão divina remove corrosão e bloqueia reentrada até fim original. As três decisões L07 abaixo substituem pendências anteriores de arredondamento/exposição/solar versus manutenção. Tipo Solar genérico e exposição ambiental são mecanismos distintos.
+
+**Decisões definitivas do diretor — L07-SOL/COR (19/12/2026):**
+
+1. Corrosão: aplicar **floor individualmente a cada tick**, sobre a base de dano maldito direto elegível após defesas/mitigações e antes do clamp por HP. Deusa pura: `floor(base × 0,15)` por rodada; híbrido divino legitimamente ascendido: `floor(base × 0,075)` por rodada; **três ticks**. Não acumular, transportar ou compensar restos fracionários. Base100 no híbrido produz **7+7+7=21**, não uma distribuição inteira de22,5. Base600 na pura produz90+90+90=270. Anulação integral não gera instância; residual não gera corrosão nova. Preservar instâncias independentes, origem/atacante/manifestação/impacto e agenda original. Forma humana e Assimilação não têm essa suscetibilidade. Perder ticks enquanto Moribundo não gera backlog.
+2. Exposição solar: considerar **somente o estado autoritativo no fim da rodada global**. Sem integração de tempo, médias ou proporcionalização de períodos de sol/sombra. Demônio puro drena10% de R; híbrido demoníaco ascendido5%. Se o tick começou com saldo positivo, drenar até0 sem dano de HP por excedente. Se começou com saldo0, causar20% do HPmax ao puro ou10% ao híbrido vulnerável. Nuvens multiplicam por0,5; ausência de incidência por0. Não consumir estoque verdadeiro/protegido, gerar Eco, sobrecarga ou gasto de ação. Aparência, horário, posição e luz artificial/lunar/divina não provam exposição solar. Identidade/forma excepcionais sem contrato não são inferidas.
+3. Prioridade: processar a **drenagem solar antes das cobranças de manutenção** na mesma fronteira global. A manutenção consulta o saldo realmente restante. Manter atomicidade, retomada persistente e ausência de duplicação. Essa prioridade **não define a ordem de outros efeitos simultâneos**: recuperação, expiração de forma/CON, dano/queda, liquidação de Trwanie e fontes concorrentes sem regra continuam delimitados.
+
+No recorte original SOL/COR, regeneração não estava autorizada. A autorização posterior L07-REG consta ao final; Doskonałość e lotes posteriores continuam fora do escopo. Os ledgers de saúde, dano solar e P07 permanecem conforme contratos homologados.
 - D07 Trwanie: HP congelado, cura/Eco descartados; limiar/mitigação antes do armazenamento. Final agrega todo dano num impacto para HP/sobrevivência (400+200+150=750), conserva proveniência/anatomia individual, sem remitigação. Neutralização persistente do máximo vinculada à redução de origem conforme §4/P07 resolvida; remoção completa restaura o máximo normal sem duplicação. Novas reduções cumulativas e ordens simultâneas não arbitradas continuam isoladas.
 - D08 Hartowanie pessoal: proteção após pagar ativação; primeira manutenção no fim da próxima rodada global, falha encerra, fim voluntário antes da cobrança. Dosk amplia redução, não limiar5%;40→50 é exemplo experimental, não coeficiente universal. Fatores multiplicativos, ceil final:75*.85*1.15=73,3125→74 antes de controle. Sem executor racial nesta rodada.
 - D10 Expansão: tratamento remove CD e lesão/bloqueio, nunca contador; lesão rola antes de abrir, domínio lesionado não abre. Consumo da falha permanece aberto.
@@ -153,3 +161,36 @@ Fonte: pacote00–04, D01–D13; matriz e divergências em `docs/reconciliacao-r
 ## 11. Decisão autoral posterior — Strahl e Vox em área (17/12/2026)
 
 ADR `docs/decisions/0016-l04-strahl-17-12.md` substitui os trechos conflitantes de D04: sacrifício vital somente no Strahl convencional; igualdade dispara e entra em sobrevivência, superior dispara e morre (exceções importantes permanecem arbitradas). Mestre reativo somente convencional. Variantes e DM01–DM04 revisados no ADR, sem importação. Vox em área já pago exclui individualmente alvos que perderam geometria, preservando cobrança única e atomicidade de erros técnicos.
+
+## L07-REG — decisões definitivas de19/12/2026
+
+Estas decisões do diretor substituem as propostas experimentais conflitantes de D05/P06/Q08-09. Regeneração foi autorizada separadamente de SOL/COR; L08 continua não autorizada.
+
+| Rank | Puro automática | Puro deliberada | Híbrido deliberada |
+| --- | --- | --- | --- |
+|0|5%|10%|5%|
+|1|6%|12%|6%|
+|2|7%|14%|7%|
+|3|8%|16%|8%|
+|4|9%|18%|9%|
+|5|10%|20%|10%|
+
+Percentuais são limites por utilização sobre HPmax, sem overheal; a deliberada pura pode complementar a automática. Acesso híbrido requer aptidão/forma legítima, incluindo Assimilação demoníaca; aparência e identidade desconhecida não concedem capacidade.
+
+Eref =1000+700×(N−1): níveis1/3/6/10 usam1000/2400/4500/7300. Referência independe de estoque, reserva e saldo. HP custa1,5×Eref×HP efetivamente regenerado/HPmax. Origem divina triplica apenas as parcelas correspondentes, inclusive anatomia; Solar é inelegível. Tipo Radiante não prova origem divina. Origem desconhecida requer arbitragem explícita, preservando as demais parcelas. Automática prioriza elegíveis de menor custo; deliberada seleciona suas próprias parcelas em ordem explícita. Não regenerar overkill nem apagar dívida inelegível.
+
+Aplicar Controle, Limite e arredondamento energético convencionais, conservando precisão intermediária. Se o saldo ou o Limite não permitir todo o limite percentual, regenerar parcialmente o HP efetivamente pagável. Não financiar com sacrifício, estoque protegido ou Eco. Taxas fixas de reconstrução exigem pagamento integral, nunca reconstrução completa por pagamento parcial.
+
+Reconstrução anatômica é independente do HP e pode ocorrer com HP cheio, mediante ferimento persistido e evidência explícita: superficial2%, fratura5%, muscular grave10%, mão/pé15%, braço/perna25%, órgão vital40% de Eref. Divino3× somente na parte correspondente. Mestre reduz pela metade o custo adicional anatômico. Cura de HP não reconstrói de graça, não cria anatomia ou adaptações. Registros insuficientes não autorizam inferir classificação.
+
+Automática é exclusiva do puro, no fim do próprio turno normal, sem ação nem sobrecarga, com pagamento. Inconsciência convencional com HP positivo não a impede. Não ocorre incondicionalmente em Moribundo, em turno extra ou após morte verdadeira. Deliberada usa bônus no próprio turno e sobrecarga convencional da manifestação. Sob Trwanie, HP continua congelado e cura é descartada sem crédito futuro; pagamentos/exceções sem política permanecem isolados.
+
+**Recuperação vital, opção B:** no fim do turno normal de demônio Moribundo elegível, antes da sobrevivência, abrir janela especial persistente. O controlador escolhe explicitamente. Não usa bônus nem dá acesso a ações convencionais. Exige taxa vital integral de40% de Eref, com desconto anatômico de Mestre, além do custo de HP suficiente para ficar positivo. Não requer lesão vital específica e não cria lesão fictícia. Sucesso encerra Moribundo e dispensa o teste daquela fronteira. Recusa ou insuficiência conserva Moribundo e segue o teste normal. Não oferecer em extra ou após morte verdadeira; não executar uma segunda automática na mesma fronteira. Reconexão, prévia cancelada, concorrência e retomada não repetem cura, pagamentos ou sobrevivência.
+
+**Expert, rank4+: Instinto de Sobrevivência.** Uma vez por descanso curto, quando um golpe reduziria HP a zero, pode consumir reação para regenerar antes de Moribundo. Usa o limite deliberado da raça/maestria e o custo energético correspondente. Somente evita Moribundo se o resultado conjunto do golpe e da recuperação deixar HP positivo; não repetir golpe ou formar cadeia de reações. O contador é restaurado pelo descanso curto legítimo existente, sem cura por descanso.
+
+**Mestre, rank5: Reconstrução Seletiva.** Descrição pública definitiva:
+
+O usuário consegue direcionar precisamente sua regeneração para estruturas anatômicas específicas, reduzindo pela metade o custo adicional de reconstrução anatômica e permitindo a recuperação cerebral especializada.
+
+Recuperação cerebral é reconhecida, mas seus efeitos neurológicos dependem dos contratos pertinentes de L08; não foram implementados neste recorte. Estas decisões não criam prioridade universal com sol, periódicos, expiração de forma ou outros efeitos. SOL/COR, Trwanie/P07 e restrições de saúde permanecem preservados.

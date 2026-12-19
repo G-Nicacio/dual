@@ -21,7 +21,7 @@ public sealed record CampaignCommand(Guid CommandId, long ExpectedRevision, Camp
 public sealed record CampaignAck(Guid CommandId, Guid? CreatedId = null, string? ProtectedInviteCode = null);
 public sealed record CampaignReceipt(string Fingerprint, CampaignAck Ack);
 public sealed record CombatPreview(CampaignView View, string Summary, CombatCost? ActionCost, decimal EnergyCost, decimal MovementCost, bool SpendsReaction,
-    decimal VitalCost = 0, LifeState? LifeAfter = null, StrahlBenefits? Strahl = null);
+    decimal VitalCost = 0, LifeState? LifeAfter = null, StrahlBenefits? Strahl = null, RegenerationQuote? Regeneration = null);
 public interface IInviteCodec
 {
     string Protect(string code);
@@ -69,6 +69,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         if (c.TargetId is { } target && !state.Characters.Any(ch => ch.Id == target && AccessPolicy.CanView(state, actor, ch))) return "not_found";
         var encounter = CombatEngine.Find(state, c.EncounterId); var profile = encounter?.Participants.FirstOrDefault(p => p.Profile.CharacterId == id)?.Profile;
         if (profile is null || encounter is null) return "not_found";
+        if (c.Action is (CombatAction.Regenerate or CombatAction.ResolveRegeneration) && RegenerationAccess.KnownPin(state, profile) is null) return "regeneration_unavailable";
         if (c.Action is (CombatAction.ActivateHartowanie or CombatAction.DeactivateHartowanie) && !HartowanieAccess.CanActivate(state, actor, profile)) return "hartowanie_unavailable";
         if (c.Action is CombatAction.ActivateTrwanie or CombatAction.DeactivateTrwanie or CombatAction.ActivateReactiveTrwanie)
             if (TrwanieAccess.KnownPin(state, profile) is null) return "trwanie_unavailable";
@@ -124,6 +125,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         var valid = CombatEngine.Validate(tx.State, c, controllerSalvo || controllerVariant, perceived);
         if (!valid.IsSuccess) return Result<CombatPreview>.Fail(c.Action is (CombatAction.ActivateHartowanie or CombatAction.DeactivateHartowanie) && !AccessPolicy.IsGameMaster(tx.State, actor.Id) ? "hartowanie_unavailable" : c.Action is (CombatAction.ActivateTrwanie or CombatAction.DeactivateTrwanie or CombatAction.ActivateReactiveTrwanie) && !AccessPolicy.IsGameMaster(tx.State, actor.Id) ? "trwanie_unavailable" : valid.Error!);
         CombatCost? cost = null; decimal energy = 0, movement = 0, vital = 0; LifeState? life = null;
+        RegenerationQuote? regeneration = null;
         StrahlBenefits? benefits = null;
         var variantTargets = 0;
         var profile = encounter?.Participants.FirstOrDefault(p => p.Profile.CharacterId == c.ActorId);
@@ -142,6 +144,15 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                     benefits = StrahlTalentRules.Benefits(tx.State, encounter!, plan);
                 }
                 else energy = sheet.CurrentEnergy!.Value - CombatValidation.Payment(sheet, attack.EnergyPolicyIds, profile.CrimsonRounds > 0).Value!.CurrentEnergy!.Value;
+            }
+            else if (c.Action is CombatAction.Regenerate or CombatAction.ResolveRegeneration)
+            {
+                if (c.Action == CombatAction.Regenerate || c.RegenerationAccepted == true)
+                {
+                    var quote = RegenerationCombatRules.Quote(tx.State, encounter!, c);
+                    if (quote.IsSuccess) { regeneration = quote.Value!; energy = regeneration.EnergyCost; }
+                }
+                cost = c.Action == CombatAction.Regenerate ? CombatCost.Bonus : null;
             }
             else if (c.Action is CombatAction.ActivateTrwanie or CombatAction.ActivateReactiveTrwanie or CombatAction.DeactivateTrwanie)
             {
@@ -190,7 +201,8 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
             }
         }
         return Result<CombatPreview>.Success(new(AccessPolicy.Project(tx.State, actor.Id)!,
-            c.Action == CombatAction.ActivateTrwanie ? "Trwanie: ação bônus, pagamento antes do congelamento; duração e manutenção globais conforme maestria."
+            c.Action is (CombatAction.Regenerate or CombatAction.ResolveRegeneration) ? "Regeneração: cura e custo calculados pelo servidor. Taxas fixas exigem pagamento integral; janela vital sem bônus, antes da sobrevivência. Recusa ou insuficiência vital prossegue para o teste normal."
+                : c.Action == CombatAction.ActivateTrwanie ? "Trwanie: ação bônus, pagamento antes do congelamento; duração e manutenção globais conforme maestria."
                 : c.Action == CombatAction.ActivateReactiveTrwanie ? "Trwanie Expert: compromete uma reação e Energy antes de conhecer o acerto. Não devolve recursos se o ataque errar; não permite outra defesa para este ataque."
                 : c.Action == CombatAction.DeactivateTrwanie ? "Trwanie: encerramento gratuito no próprio turno; liquidação única do dano acumulado."
                 : c.Action == CombatAction.ActivateHartowanie ? "Hartowanie: ação bônus e pagamento de ativação. Proteção após confirmação; primeira manutenção no fim da próxima rodada global."
@@ -204,7 +216,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 : c.Action == CombatAction.DeclareStrahlSalvo ? "Salva: uma principal, custo total e uma sobrecarga. Nenhum HP financia a salva. As escolhas defensivas precedem a cobrança e todos os impactos."
                 : c.Action == CombatAction.React && encounter?.Pending?.Kind == StrahlSalvoWindowRules.Kind ? "Escolha para um único feixe. Nenhuma rolagem foi antecipada; a reação só é debitada se disponível na resolução conjunta."
                 : "A confirmação revalida o estado. Nenhum dado foi rolado. Ataques aguardam a reação antes de cobrar e resolver; consequências de dados físicos só entram pelo mestre.", cost, energy, movement,
-            c.Action == CombatAction.ActivateReactiveTrwanie || c.Action == CombatAction.React && encounter?.Pending?.Kind is ("attack" or StrahlSalvoWindowRules.Kind or StrahlVariantWindowRules.Kind) && c.Defense != DefenseChoice.None || c.Action == CombatAction.React && c.Defense == DefenseChoice.Opportunity, vital, life, benefits));
+            c.Action == CombatAction.ResolveRegeneration && c.RegenerationAccepted == true && encounter?.RegenerationWindow?.Mode == RegenerationMode.Expert || c.Action == CombatAction.ActivateReactiveTrwanie || c.Action == CombatAction.React && encounter?.Pending?.Kind is ("attack" or StrahlSalvoWindowRules.Kind or StrahlVariantWindowRules.Kind) && c.Defense != DefenseChoice.None || c.Action == CombatAction.React && c.Defense == DefenseChoice.Opportunity, vital, life, benefits, regeneration));
     }
     private static bool InCombat(CampaignState state, Guid? id) => (state.Encounters ?? []).Any(e => e.Started && !e.Ended && e.Participants.Any(p => p.Profile.CharacterId == id));
     private static string? AssetPermission(CampaignState state, Guid actor, CampaignCommand command)
@@ -251,7 +263,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         if (!gm)
         {
             if (change.Action is not (ResourceAction.Pay or ResourceAction.AllocatePassive) || change.Configuration is not null || change.Health is not null
-                || change.Effect is not null || change.Rest is not null || change.Approvals is not null || change.Seconds != 0 || change.Reason is not null || change.Balance is not null || change.Overloads is not null) return "forbidden";
+                || change.Effect is not null || change.Rest is not null || change.Approvals is not null || change.Seconds != 0 || change.Reason is not null || change.Balance is not null || change.Overloads is not null || change.Exposure is not null) return "forbidden";
             var policies = state.Characters.Single(c => c.Id == command.TargetId).Sheet?.Resources?.Policies ?? [];
             if (change.PolicyIds?.Any(id => !policies.Any(p => p.Id == id && p.KnownToController)) == true) return "energy_policy_unavailable";
         }

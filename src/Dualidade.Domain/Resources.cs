@@ -10,13 +10,13 @@ public enum LifeState { Unrecorded, Alive, Dying, Dead }
 public enum HealthParcelKind { Conventional, Solar, Cursed, Other, VitalCost }
 [Flags] public enum HealingRestriction { None = 0, NoRegeneration = 1, NoCure = 2, MasterDecision = 4 }
 public enum HealingMethod { Cure, Regeneration }
-public enum HealthAction { Initialize, Damage, Heal, RegisterPriorWound, ReconcileLedger, MarkDead, RecordInjury, BeginTrwanie, EndTrwanie }
+public enum HealthAction { Initialize, Damage, Heal, RegisterPriorWound, ReconcileLedger, MarkDead, RecordInjury, BeginTrwanie, EndTrwanie, ClassifyRegeneration }
 public enum TimedEffectKind { Maintenance, ModifierExpiry, Decision, PropertyExpiry, ManifestationExpiry }
 public enum RestStatus { Active, Paused, Completed, Cancelled }
 public enum ResourceAction
 {
     Initialize, Configure, Pay, AllocatePassive, OpenPassiveWindow, ClosePassiveWindow,
-    Health, RegisterTimedEffect, CancelTimedEffect, AdvanceTime, Rest, ContinueRest, CancelRest, ResolveDecision, ApproveRestUses, SetBalance, ResolveOverloads
+    Health, RegisterTimedEffect, CancelTimedEffect, AdvanceTime, Rest, ContinueRest, CancelRest, ResolveDecision, ApproveRestUses, SetBalance, ResolveOverloads, SetSolarExposure
 }
 public sealed record EnergyPolicy(string Id, string Name, string Version, EnergyCategory Category, decimal ReferenceCost,
     bool KnownToController = false, EnergyOrigin Origin = EnergyOrigin.Own, decimal? ControlOverride = null,
@@ -30,12 +30,12 @@ public sealed record RestUseCounter(string Id, string Name, int Value, int Maxim
 // Proveniência reservada produzida pelo motor; ausência não prova origem convencional.
 public enum DamageSourceNature { Unspecified, Divine, Demonic }
 public sealed record DamageComponentSource(Guid? CharacterId = null, string? InstanceId = null,
-    string? DefinitionId = null, string? DefinitionVersion = null, DamageSourceNature Nature = DamageSourceNature.Unspecified);
+    string? DefinitionId = null, string? DefinitionVersion = null, DamageSourceNature Nature = DamageSourceNature.Unspecified, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] RecoveryOrigin? Recovery = null);
 public sealed record ImpactParcelTrace(string ImpactId, DamageType? Type = null, bool? Direct = null, DamageComponentSource? Source = null);
 public sealed record HealthParcel(string Id, HealthParcelKind Kind, string Origin, decimal Applied, decimal Remaining,
     HealingRestriction Restrictions, decimal GameTime,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ImpactParcelTrace? Impact = null);
-public sealed record InjuryRecord(string Id, string Region, string Condition, bool Neurological = false);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ImpactParcelTrace? Impact = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] RecoveryOrigin? Recovery = null);
+public sealed record InjuryRecord(string Id, string Region, string Condition, bool Neurological = false, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] RegenerationInjury? Regeneration = null);
 public sealed record DeferredAnatomy(string RegionId, int Severity, bool Aimed, decimal MaximumAtImpact);
 public sealed record DeferredHealthComponent(string Id, HealthParcelKind Kind, string Origin, decimal Amount,
     HealingRestriction Restrictions, DamageType? Type = null, bool? Direct = null, DamageComponentSource? Source = null);
@@ -56,13 +56,14 @@ public sealed record ResourceState(decimal? ControlOverride = null, decimal Limi
     int Overload = 0, bool PaidThisRound = false, bool ActedThisRound = false, decimal RecoveryRemainder = 0,
     decimal? PassiveWindowRound = null, PassiveAllocation[]? Passive = null, EnergyPolicy[]? Policies = null,
     RestUseCounter[]? Counters = null, HealthState? Health = null, ManifestationOverload[]? ManifestationOverloads = null,
-    EnergyPolicyBinding[]? PolicyBindings = null, int? ControlLevel = null);
+    EnergyPolicyBinding[]? PolicyBindings = null, int? ControlLevel = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] RacialEffectsState? RacialEffects = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] RegenerationState? Regeneration = null);
 public sealed record EnergyDerived(decimal Stock, decimal Protected, decimal Reserve, decimal Limit, decimal Control, decimal PassivePool);
 public sealed record EnergyUseOutcome(SheetState Sheet, decimal OwnCost, decimal AmbientCost, decimal VitalCost);
 public sealed record HealthCommand(HealthAction Action, decimal Amount = 0, HealthParcelKind Kind = HealthParcelKind.Conventional,
     string Origin = "", HealingRestriction Restrictions = HealingRestriction.None, HealingMethod Method = HealingMethod.Cure,
     string[]? ParcelIds = null, decimal[]? Allocations = null, decimal? InitialHp = null,
-    decimal? UnattributedDeficit = null, InjuryRecord? Injury = null, bool Critical = false);
+    decimal? UnattributedDeficit = null, InjuryRecord? Injury = null, bool Critical = false, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] RecoveryOrigin? Recovery = null);
 public sealed record TimedResourceEffect(string Id, Guid CharacterId, TimedEffectKind Kind, decimal ExpiresAt,
     decimal? NextMaintenanceAt = null, decimal IntervalSeconds = 10, string? PolicyId = null, string? ModifierId = null,
     bool Dangerous = false, string Source = "", EnergyPolicy? PinnedPolicy = null, string? PropertyId = null,
@@ -85,13 +86,14 @@ public sealed record ResourceChange(ResourceAction Action, ResourceState? Config
     bool Simultaneous = false, PassiveAllocation[]? Passive = null, HealthCommand? Health = null,
     TimedResourceEffect? Effect = null, string? EffectId = null, decimal Seconds = 0, RestRequest? Rest = null,
     Guid? RestId = null, RestApproval[]? Approvals = null, bool Approve = false, string? Reason = null, decimal? Balance = null,
-    ManifestationOverload[]? Overloads = null);
+    ManifestationOverload[]? Overloads = null, SolarExposure? Exposure = null);
 public sealed record EnergyPolicyView(string Id, string Name, decimal ReferenceCost, bool Maintenance, string? ManifestationId = null,
     int? Overload = null, decimal? EffectiveCost = null);
 public sealed record ResourcePrivateView(decimal Stock, decimal Protected, HealthState Health, EnergyPolicy[] Policies,
     decimal? ControlOverride = null, decimal LimitAdjustment = 0, bool VitalPaymentEligible = false,
     ManifestationOverload[]? ManifestationOverloads = null, bool OverloadResolutionRequired = false,
-    int LegacyOverload = 0, bool LegacyPaidThisRound = false);
+    int LegacyOverload = 0, bool LegacyPaidThisRound = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] RacialEffectsState? RacialEffects = null);
 public sealed record ResourceView(decimal Reserve, decimal Limit, decimal Control, int Overload, decimal Balance,
     PassiveAllocation[] Passive, decimal PassivePool, bool PassiveWindowOpen, LifeState Life, EnergyPolicyView[] Policies,
     RestUseCounter[] Counters, ResourcePrivateView? Private, int? ControlLevel = null, bool ControlResolutionRequired = false,

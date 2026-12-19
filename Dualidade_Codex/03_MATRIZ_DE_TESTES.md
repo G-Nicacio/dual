@@ -90,8 +90,11 @@ Resultados esperados, não testes já executados. Transformar em unidade, integr
 | L06-D |08| Ativação bônus3000, controle50/80/95/100%, ranks0–5, manutenção400 e encerramento | Custos6000/3750/3158/3000; não pagar parcialmente em falha; durações2/3/4/5/5/5; primeira manutenção fim da próxima rodada; não cobrar na expiração; falha encerra/liquida uma vez. Fim voluntário gratuito no próprio turno; sem renovar ativo ou reiniciar fila. Turno extra e reconexão não antecipam relógio. |
 | L06-E |08| Expert rank4/5 antes do acerto; Mestre rank5 com membro/órgão ausente | Escolha antes de RNG/acerto, persistida na mesma janela; uma reação/um pagamento, sem bônus nem outra defesa. Erro não devolve; acerto é diferido. Mestre usa sobreposição temporária, sem alterar anatomia real ou conceder HP/equipamento/ações; ao fim perde funcionalidade reconstruída. Neuro preservado. Cobrir PostgreSQL, concorrência/rollback, Chromium, hub/exportação e catálogo sem vazamento. |
 | R008 |08| sol drena saldo300→0 | sem dano HP nesse tick; próximo tick zero causa dano |
+| L07-SOL-FIM |08| mudar sol→sombra ou sombra→sol no meio da rodada | considerar exclusivamente estado no fim; sem média, integração ou proporcionalização; leitura, extra-turno, reconexão e replay não criam ticks |
+| L07-SOL-MAN |08| saldo1200, drenagem solar1000, manutenção400 na mesma fronteira | restam200 antes da manutenção; esta não paga com saldo anterior. Pausa/rollback/retomada persistem sem repetir o tick ou a corrosão concomitante; após saldo500 e aprovação, restam100 |
+| L07-COR-PRE |08| deusa pura100HP recebe1000 maldito mitigado para600 | base600 antes do clamp, ticks90/90/90; Moribundo não sofre residual, mas duração avança sem backlog. Hartowanie não mitiga ticks; Trwanie guarda original+residual sem corrosão recursiva na saída |
 | R009 |08| deusa pura recebe100 maldito | residual45 em3 ticks, sem recursão |
-| R010 |08| híbrido divino ascendido recebe100 maldito | residual22,5 antes de política de arredondamento; assimilado/forma humana0 |
+| R010 |08| híbrido divino ascendido recebe100 maldito | decisão definitiva: floor(100×0,075)=7 em cada um dos3ticks; total21, sem carregar/compensar frações; assimilado/forma humana0 |
 | R011 |08| recitação 8s vs janela3s | não completa a tempo |
 | R012 |08| alternar Ascensão repetidamente | não renova orçamento de tempo |
 | R013 |08| consentimento Liberação negado | não ativa; confirmar negação antes de efetivar |
@@ -162,7 +165,7 @@ Revisões anteriores preservadas no Git30683c8. Esta tabela classifica expectati
 |---|---|---|
 | R001–R004 | F: adaptadores Strahl/Vox/exceção ainda ausentes; fundação de custo não prova executor | L03/L04/L10; D02/D04 |
 | R005–R007/P07-L06 | D07 fecha máximo e agregado; P07 posterior fecha persistência e remoção com proveniência; D05 fecha elegibilidade. Novas reduções cumulativas/colisões/tabela/regra mista continuam isoladas | L06/L07 |
-| R008–R010 | F: D06 fecha agenda global/base pré-clamp/caído; frações e fontes concorrentes B | L07 |
+| R008–R010 | D06 e L07 fecham agenda global, base pré-clamp, caído e floor individual por tick. Fontes concorrentes/ordens não arbitradas continuam delimitadas | L07 |
 | R011 | F:8s em3s inválido também com cronômetro real D02 | L03 |
 | R012 | F: global/extra/inconsciente fechados; primeira fração B | L02/D03 |
 | R013 | R guard existente testado; F execução completa de Liberação | R3/L08/D09 |
@@ -202,3 +205,18 @@ Revisões anteriores preservadas no Git30683c8. Esta tabela classifica expectati
 | REV-18 | Pausa/reconexão/correção/três visões | Table/Access/Arena e navegador; relógios raciais continuamF |
 
 F08-01–16 e AN-01–07 do pacote02§7 são critérios FUTUROS mapeados no plano e mapa de telemetria; não criar testes executáveis para capacidades inexistentes. Nenhum lote08 nemAnalytics autorizado.
+
+## L07-REG — aceites definitivos
+
+| ID | Cenário | Resultado esperado |
+| --- | --- | --- |
+| REG-A | Ranks0–5, puro/híbrido e ErefN1/3/6/10, estoques distintos | Tetos5–10/10–20/5–10%; Eref1000/2400/4500/7300 independe do estoque; Controle/ceil/Limite convencionais |
+| REG-P | Energy40, puroN1/HPmax1000, controle100% | HP parcial26, custo39; taxa anatômica/vital fixa insuficiente não reconstrói nem cobra parcialmente |
+| REG-L | Parcelas normais/divinas/solares/desconhecidas; Radiante sem origem | Somente elegíveis; divino3× por parte, automática escolhe barata, deliberada seleciona; Solar não é lavado por classificação; desconhecida exige evidência |
+| REG-B | Fim normal, extra, inconsciência positiva, morto, pausa/reconexão | Automática paga uma vez sem ação/sobrecarga, pode funcionar inconsciente vivo, nunca extra/morto ou Moribundo incondicional |
+| REG-V | Moribundo sem lesão vital, rank5N1, HP100 | Janela persistente antes do teste; taxa200+HP150=350; cura100 e vivo, sem bônus/lesão fictícia/teste/segunda automática. Prévia cancelada/replay não duplicam |
+| REG-V-N | Recusa ou insuficiência vital, extra/morte | Recusa/insuficiência preserva saldo/HP antes de fazer um teste normal; extra/morto não oferecem janela. Escolha não libera ações convencionais |
+| REG-D | Reconstrução com HP cheio, seis classes, divino/Mestre | Taxas2/5/10/15/25/40%; divino3× somente na anatomia pertinente; Mestre metade. Sem reconstrução grátis, parcial, membro novo ou efeito neurológico |
+| REG-E | HP500, golpe600, Expert puro rank4 | Limite180, custo270, final80 vivo; golpe680 não é evitado pois final seria0. Reação/uso por curto preservados, sem repetir golpe; descanso restaura uso sem HP |
+| REG-TX | Prévia, revisão, rollback outbox, quatro confirmações concorrentes, novo serviço, revogação | Uma cura/cobrança/uso/sobrevivência; estado inteiro revertido em falha; autorização HTTP/hub/exportação sem fontes/ledgers de terceiros |
+| REG-X | Trwanie/P07 e SOL/COR; fronteiras sem ordem autoral | Cura não guardada, sem pagamento presumido sob congelamento; SOL/COR preservados, sem instituir prioridade universal ou antecipar L08 |

@@ -1,9 +1,10 @@
+export type RacialEffects = { exposure?: { incidence: number; source: string } | null; lastSolarTick?: { at: number; beforeEnergy: number; afterEnergy: number; damage: number } | null; corrosions?: { id: string; impactId: string; base: number; tickDamage: number; remaining: number; nextTickAt: number; expiresAt: number; purged: boolean }[] | null; corrosionBlockedUntil: number; pending?: { impactId: string; reason: string }[] | null };
 export type Policy = { id: string; name: string; version: string; category: number; referenceCost: number; knownToController: boolean; origin: number;
   controlOverride: number | null; surchargeApplies: boolean; maintenance: boolean; ignoreLimit: boolean; vitalPayment: boolean; ecoEligible: boolean; ambientApproved: boolean; source: string; manifestationId?: string | null };
 export type ManifestationOverload = { manifestationId: string; accumulations: number; usedThisRound: boolean };
 export type Parcel = { id: string; kind: number; origin: string; applied: number; remaining: number; restrictions: number; gameTime: number };
 export type Health = { life: number; lastMaximum: number; unattributedDeficit: number; requiresArbitration: boolean; frozen: boolean; deathFailures: number;
-  parcels: Parcel[] | null; injuries: { id: string; region: string; condition: string; neurological: boolean }[] | null;
+  parcels: Parcel[] | null; injuries: { id: string; region: string; condition: string; neurological: boolean; regeneration?: { kind: number; origin: number; reconstructed: boolean } | null }[] | null;
   trwanie?: { frozenHp: number; impacts: { id: string; at: number; components: { amount: number; origin: string }[] }[] } | null;
   trwanieSettlements?: { id: string; total: number; applied: number; overkill: number; attributionPending: boolean }[] | null;
   maximumNeutralizations?: { settlementId: string; amount: number; source: { id: string }; released: boolean }[] | null };
@@ -11,7 +12,7 @@ export type Resources = { reserve: number; limit: number; control: number; contr
   passive: { attribute: number; amount: number }[]; policies: { id: string; name: string; referenceCost: number; maintenance: boolean; manifestationId?: string | null; overload?: number | null; effectiveCost?: number | null }[];
   counters: { id: string; name: string; value: number; maximum: number; recharge: number; reset: number; knownToController: boolean }[];
   private: { stock: number; protected: number; health: Health; policies: Policy[]; controlOverride: number | null; limitAdjustment: number; vitalPaymentEligible: boolean;
-    manifestationOverloads?: ManifestationOverload[]; overloadResolutionRequired?: boolean; legacyOverload?: number; legacyPaidThisRound?: boolean } | null };
+    manifestationOverloads?: ManifestationOverload[]; overloadResolutionRequired?: boolean; legacyOverload?: number; legacyPaidThisRound?: boolean; racialEffects?: RacialEffects | null } | null };
 export type RestResult = { characterId: string; beforeEnergy: number; afterEnergy: number; beforeHp: number | null; afterHp: number | null; usesPending: boolean; usesDecided: boolean; uses?: { id: string; name: string; before: number | null; after: number | null; knownToController: boolean }[] | null };
 export type RestRecord = { restId: string; start: number; targetEnd: number; status: number; results: RestResult[] };
 export type Timeline = { seconds: number; rests: RestRecord[]; private: { decision: { effectId: string; characterId: string; at: number; reason: string } | null;

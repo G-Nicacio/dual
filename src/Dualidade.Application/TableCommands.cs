@@ -12,7 +12,7 @@ public sealed partial class CampaignService
         : !AccessPolicy.IsGameMaster(s, actor) ? "forbidden" : command.TableChange is null ? "invalid_table_command" : null;
     private static string? PauseGuard(CampaignState s, Guid actor, CampaignCommand c)
     {
-        if ((s.Encounters ?? []).Any(e => e.DivineMaintenance is not null)
+        if ((s.Encounters ?? []).Any(e => e.DivineMaintenance is not null || e.RegenerationWindow is not null)
             && c.Action is CampaignAction.Resources or CampaignAction.Assets or CampaignAction.ChangeSheet or CampaignAction.Arena
                 or CampaignAction.ImportTalents or CampaignAction.ImportMasteries or CampaignAction.SetMasteryCosts)
             return "combat_resolution_pending";

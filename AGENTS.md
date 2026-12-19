@@ -1,5 +1,9 @@
 # Engenharia da Dualidade
 
+## L07-QA2 - aceite integrado
+
+L07 (sol ambiental, corrosao maldita e regeneracao) homologado e aprovado pelo diretor em 19/12/2026 no recorte entregue: **980 .NET/PostgreSQL + 10 Node + 66 Chromium = 1056 aprovados, zero falhas/pulos**. QA1 de dados fisicos e sigilo incluido. [Relatorio final](docs/l07-qa-relatorio.md). Colisoes isoladas, Expert em salvas/variantes/trajetorias e neurologia permanecem pendentes. L08 exige novo GO; sem push/deploy. Registros anteriores sao historicos.
+
 ## L06-QA.3 - aceite integrado
 
 L06 (Trwanie) homologado no DEV e aprovado para consolidacao local pelo diretor. Base anterior `d833dfa`, branch `codex/l04-b`. **904 .NET/PostgreSQL + 10 Node + 64 Chromium = 978 testes aprovados, zero falhas/pulos**. Build, formato global, lint, seed sintetico e bundle aprovados. [Relatorio final](docs/l06-qa-relatorio.md) registra as quatro decisoes finais, escopo e limites. Os registros anteriores sao historicos. L07 exige autorizacao separada; sem push/deploy.
