@@ -219,17 +219,60 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
             c.Action == CombatAction.ResolveRegeneration && c.RegenerationAccepted == true && encounter?.RegenerationWindow?.Mode == RegenerationMode.Expert || c.Action == CombatAction.ActivateReactiveTrwanie || c.Action == CombatAction.React && encounter?.Pending?.Kind is ("attack" or StrahlSalvoWindowRules.Kind or StrahlVariantWindowRules.Kind) && c.Defense != DefenseChoice.None || c.Action == CombatAction.React && c.Defense == DefenseChoice.Opportunity, vital, life, benefits, regeneration));
     }
     private static bool InCombat(CampaignState state, Guid? id) => (state.Encounters ?? []).Any(e => e.Started && !e.Ended && e.Participants.Any(p => p.Profile.CharacterId == id));
+    private static bool ReleaseCommand(AssetChange? change) => change?.Action is AssetAction.ActivateRelicRelease or AssetAction.EndRelicRelease;
+    private static string? ReleaseEncounterId(CampaignState state, Guid? bearer) => (state.Encounters ?? [])
+        .FirstOrDefault(e => e.Started && !e.Ended && e.Participants.Any(p => p.Profile.CharacterId == bearer))?.Id;
+    private static long AssetRevision(CampaignState state, Guid actor, CampaignCommand command) =>
+        AccessPolicy.IsGameMaster(state, actor) ? state.Revision
+        : (ReleaseCommand(command.AssetChange) || ImpositionCommand(command.AssetChange)) && ReleaseEncounterId(state, command.TargetId) is { } encounterId
+            ? CombatProjection.Revision(state, actor, encounterId)
+            : state.Characters.Single(c => c.Id == command.TargetId).Revision;
+    private static bool ImpositionCommand(AssetChange? change) => change?.Action == AssetAction.ActivateImposition;
+    private static AssetChange ResolveControllerRelease(CampaignState state, AssetChange change, bool gm) =>
+        !gm && change.Action is AssetAction.ActivateRelicRelease or AssetAction.ActivateImposition
+            ? change with
+            {
+                ScopeId = (state.Encounters ?? []).FirstOrDefault(e => e.Started && !e.Ended)?.ScopeId,
+                Targets = [change.CharacterId!.Value]
+            }
+            : change;
+    private static string? ControllerReleasePermission(CampaignState state, Guid actor, CampaignCommand command, AssetChange change)
+    {
+        if (change.CharacterId is not { } bearer || command.TargetId != bearer || !AccessPolicy.CanControl(state, actor, bearer)
+            || command.CommandId == Guid.Empty || command != new CampaignCommand(command.CommandId, command.ExpectedRevision,
+                CampaignAction.Assets, TargetId: bearer, AssetChange: change)) return "forbidden";
+        var view = AssetProjection.Project(state, actor, false);
+        if (change.Action == AssetAction.EndRelicRelease)
+        {
+            if (change != new AssetChange(AssetAction.EndRelicRelease, Id: change.Id, CharacterId: bearer, Reason: change.Reason)) return "forbidden";
+            // A instância histórica continua apta para replay; nunca testar existência de fonte oculta.
+            return view.Instances.Any(i => i.Id == change.Id && i.CasterId == bearer
+                && view.Definitions.Any(d => d.Id == i.DefinitionId && d.Version == i.DefinitionVersion && d.Category == ManifestationCategory.Release)) ? null : "forbidden";
+        }
+        if (change != new AssetChange(AssetAction.ActivateRelicRelease, Id: change.Id, CharacterId: bearer, Reason: change.Reason,
+            DefinitionId: change.DefinitionId, DefinitionVersion: change.DefinitionVersion, BondId: change.BondId)) return "forbidden";
+        var definition = view.Definitions.SingleOrDefault(d => d.Id == change.DefinitionId && d.Version == change.DefinitionVersion);
+        var sheet = state.Characters.SingleOrDefault(c => c.Id == bearer)?.Sheet;
+        if (definition is null || definition.Category != ManifestationCategory.Release || definition.Targeting.Targets != "self"
+            || definition.Effects.Length != 0 || (definition.MaintenancePolicyIds ?? []).Length != 0
+            || !view.Relics.Any(r => r.Id == definition.Origin.RelicId && r.BearerId == bearer && r.BondId == change.BondId)
+            || !(definition.EnergyPolicyIds ?? []).All(id => (sheet?.Resources?.Policies ?? []).Any(p => p.Id == id && p.KnownToController)))
+            return "forbidden";
+        return null;
+    }
     private static string? AssetPermission(CampaignState state, Guid actor, CampaignCommand command)
     {
         if (!AccessPolicy.IsMember(state, actor)) return "not_found";
         if (command.Action != CampaignAction.Assets || command.AssetChange is not { } change) return "invalid_asset_command";
         if (AccessPolicy.IsGameMaster(state, actor))
         {
-            if (change.Action is (AssetAction.ResolveManifestationImmediate or AssetAction.RecordScheduledManifestation or AssetAction.CastKnownVox or AssetAction.BeginVoxRecitation or AssetAction.ResolveVoxRecitation or AssetAction.CancelVoxRecitation or AssetAction.StartVoxRecitationClock or AssetAction.PauseVoxRecitationClock or AssetAction.CastReactiveVox or AssetAction.CastOriginalVox)
+            if (change.Action is (AssetAction.ResolveManifestationImmediate or AssetAction.RecordScheduledManifestation or AssetAction.CastKnownVox or AssetAction.BeginVoxRecitation or AssetAction.ResolveVoxRecitation or AssetAction.CancelVoxRecitation or AssetAction.StartVoxRecitationClock or AssetAction.PauseVoxRecitationClock or AssetAction.CastReactiveVox or AssetAction.CastOriginalVox or AssetAction.ActivateRelicRelease or AssetAction.EndRelicRelease or AssetAction.ActivateImposition)
                 && (command.CommandId == Guid.Empty || change.CharacterId is null || command.TargetId != change.CharacterId))
                 return "invalid_asset_command";
             return null;
         }
+        if (ImpositionCommand(change)) return ControllerImpositionPermission(state, actor, command, change);
+        if (ReleaseCommand(change)) return ControllerReleasePermission(state, actor, command, change);
         if (command.UserId is not null || command.Name is not null || command.GmNotes is not null || command.SheetChange is not null || command.ResourceChange is not null) return "forbidden";
         if (change.Action is not (AssetAction.MoveItem or AssetAction.ConsumeItem)) return "forbidden";
         var item = (state.Assets?.Items ?? []).FirstOrDefault(i => i.Id == change.Id);
@@ -246,10 +289,14 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         await using var tx = await store.Begin(campaign, ct); var error = AssetPermission(tx.State, actor.Id, command);
         if (error is not null) return Result<CampaignView>.Fail(error);
         var paused = PauseGuard(tx.State, actor.Id, command); if (paused is not null) return Result<CampaignView>.Fail(paused);
-        var revision = AccessPolicy.IsGameMaster(tx.State, actor.Id) ? tx.State.Revision : tx.State.Characters.Single(c => c.Id == command.TargetId).Revision;
+        var gm = AccessPolicy.IsGameMaster(tx.State, actor.Id);
+        var revision = AssetRevision(tx.State, actor.Id, command);
         if (command.ExpectedRevision != revision) return Result<CampaignView>.Fail("stale_revision");
-        var result = AssetEngine.Apply(tx.State, command.CommandId, command.AssetChange!, clock.GetUtcNow());
-        return result.IsSuccess ? Result<CampaignView>.Success(AccessPolicy.Project(result.Value!, actor.Id)!) : Result<CampaignView>.Fail(result.Error!);
+        var resolved = ResolveControllerRelease(tx.State, command.AssetChange!, gm);
+        var result = ImpositionCommand(resolved) ? ImpositionRules.Preview(tx.State, command.CommandId, resolved)
+            : AssetEngine.Apply(tx.State, command.CommandId, resolved, clock.GetUtcNow());
+        return result.IsSuccess ? Result<CampaignView>.Success(AccessPolicy.Project(result.Value!, actor.Id)!)
+            : Result<CampaignView>.Fail(!gm && ImpositionCommand(command.AssetChange) ? "imposition_unavailable" : !gm && ReleaseCommand(command.AssetChange) ? "relic_release_unavailable" : result.Error!);
     }
     private static string? ResourcePermission(CampaignState state, Guid actor, CampaignCommand command)
     {
@@ -432,7 +479,8 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 return Result<CampaignAck>.Fail("forbidden");
         }
         else if (!accepting && !gm) return Result<CampaignAck>.Fail("forbidden");
-        if (!gm && command.Action is CampaignAction.Resources or CampaignAction.Assets && InCombat(state, command.TargetId)) return Result<CampaignAck>.Fail("use_combat_command");
+        if (!gm && command.Action is CampaignAction.Resources or CampaignAction.Assets && InCombat(state, command.TargetId)
+            && !(command.Action == CampaignAction.Assets && (ReleaseCommand(command.AssetChange) || ImpositionCommand(command.AssetChange)))) return Result<CampaignAck>.Fail("use_combat_command");
         if (command.CommandId == Guid.Empty || !Enum.IsDefined(command.Action) || !Enum.IsDefined(command.Surface)) return Result<CampaignAck>.Fail("invalid_command");
         if (new[] { command.Name, command.PublicNotes, command.PlayerNotes, command.GmNotes, command.Body, command.Email, command.InviteCode }.Any(s => s?.Length > 10000))
             return Result<CampaignAck>.Fail("invalid_command");
@@ -443,7 +491,8 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
             return ReceiptMatches(receipt, command, fingerprint) ? Result<CampaignAck>.Success(receipt.Ack) : Result<CampaignAck>.Fail("idempotency_conflict");
         var paused = PauseGuard(state, actor.Id, command); if (paused is not null) return Result<CampaignAck>.Fail(paused);
         var expected = command.Action == CampaignAction.Arena ? ArenaProjection.Revision(state, actor.Id) : command.Action == CampaignAction.Combat ? CombatProjection.Revision(state, actor.Id, command.CombatChange!.EncounterId)
-            : command.Action is (CampaignAction.EditCharacter or CampaignAction.ChangeSheet or CampaignAction.Resources or CampaignAction.Assets) && !gm ? character!.Revision : state.Revision;
+            : command.Action == CampaignAction.Assets ? AssetRevision(state, actor.Id, command)
+            : command.Action is (CampaignAction.EditCharacter or CampaignAction.ChangeSheet or CampaignAction.Resources) && !gm ? character!.Revision : state.Revision;
         if (!accepting && command.ExpectedRevision != expected) return Result<CampaignAck>.Fail("stale_revision");
         Guid? created = null; Guid? auditTarget = command.TargetId; string? protectedCode = null; string? auditDetail = null;
         var now = clock.GetUtcNow();
@@ -499,8 +548,8 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 }
                 break;
             case CampaignAction.Assets:
-                var assets = AssetEngine.Apply(state, command.CommandId, command.AssetChange!, now);
-                if (!assets.IsSuccess) return Result<CampaignAck>.Fail(assets.Error!);
+                var assets = AssetEngine.Apply(state, command.CommandId, ResolveControllerRelease(state, command.AssetChange!, gm), now);
+                if (!assets.IsSuccess) return Result<CampaignAck>.Fail(!gm && ImpositionCommand(command.AssetChange) ? "imposition_unavailable" : !gm && ReleaseCommand(command.AssetChange) ? "relic_release_unavailable" : assets.Error!);
                 var nextAssets = assets.Value!;
                 foreach (var old in state.Characters)
                 {

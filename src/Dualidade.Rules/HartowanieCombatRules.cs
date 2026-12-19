@@ -108,7 +108,7 @@ public static class HartowanieCombatRules
         foreach (var p in s.Encounter.Participants)
             if (p.Hartowanie is { } active && active.NextDueRound == s.Encounter.Round
                 && (s.State.Timeline?.Effects ?? []).Any(e => e.CharacterId == p.Profile.CharacterId
-                    && e.NextMaintenanceAt == target && e.ExpiresAt > target))
+                    && e.NextMaintenanceAt == target && (e.ExpiresAt is null || e.ExpiresAt > target)))
                 throw new InvalidOperationException("hartowanie_boundary_requires_arbitration");
     }
 

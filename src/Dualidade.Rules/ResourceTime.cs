@@ -53,11 +53,17 @@ public static class ResourceTime
         {
             VoxMasterBonusUsed = false,
             Talents = sheet.Talents.Select(t => Restore(t.RestRecharge) ? t with { RemainingUses = t.MaxUses } : t).ToArray(),
-            Resources = sheet.Resources! with { Counters = (sheet.Resources!.Counters ?? []).Select(c => Restore(c.Recharge) ? c with { Value = c.Reset == CounterReset.Zero ? 0 : c.Maximum } : c).ToArray() }
+            Resources = sheet.Resources! with
+            {
+                Counters = (sheet.Resources!.Counters ?? []).Select(c => Restore(c.Recharge) ? c with { Value = c.Reset == CounterReset.Zero ? 0 : c.Maximum } : c).ToArray(),
+                Imposition = eligibility == RestEligibility.Long && sheet.Resources!.Imposition is { } imposition
+                    ? imposition with { Attempts = 0 } : sheet.Resources!.Imposition
+            }
         }, eligibility);
     }
     private static RestUseResult[] UseSnapshot(SheetState sheet) => [
         .. (sheet.Resources!.Counters ?? []).Select(c => new RestUseResult("counter:" + c.Id, c.Name, c.Value, c.Value, c.KnownToController)),
+        .. (sheet.Resources!.Imposition is { } imposition ? new[] { new RestUseResult("imposition:attempts", "Imposição — tentativas", imposition.Attempts, imposition.Attempts, false) } : Array.Empty<RestUseResult>()),
         .. sheet.Talents.Where(t => t.MaxUses is not null).Select(t => new RestUseResult("talent:" + t.DefinitionId, t.DefinitionId, t.RemainingUses, t.RemainingUses, true)),
         .. (VoxRules.IsMaster(sheet) || sheet.VoxMasterBonusUsed ? new[] { new RestUseResult("mastery:vox-bonus", "Vox — ação bônus de Mestre", sheet.VoxMasterBonusUsed ? 0 : 1, sheet.VoxMasterBonusUsed ? 0 : 1, true) } : Array.Empty<RestUseResult>())];
     private static RestParticipantResult UsesAt(CampaignState state, RestParticipantResult result)
@@ -178,8 +184,7 @@ public static class ResourceTime
         {
             if (!ManifestationScheduleRules.Matches(state, effect)) return Result<CampaignState>.Fail("invalid_manifestation_schedule");
             if (now >= effect.ExpiresAt)
-                return AssetEngine.Apply(state, commandId, new(AssetAction.EndManifestation, Id: effect.ManifestationInstanceId,
-                    Reason: "Expiração da agenda fixada"));
+                return AssetEngine.EndLifecycleInstance(state, commandId, effect.ManifestationInstanceId!, "Expiração da agenda fixada");
         }
         if (effect.Kind == TimedEffectKind.PropertyExpiry)
         {
@@ -204,9 +209,12 @@ public static class ResourceTime
         if (now >= effect.ExpiresAt) return Result<CampaignState>.Success(RemoveEffect(state, effect.Id));
         var policy = effect.PinnedPolicy ?? (sheet.Resources!.Policies ?? []).FirstOrDefault(p => p.Id == effect.PolicyId);
         if (policy is null) return Result<CampaignState>.Fail("energy_policy_unavailable");
-        var payment = EnergyRules.Pay(sheet, [policy], false, now);
+        var payment = EnergyRules.Pay(sheet, effect.MaintenanceGroup ?? [policy], effect.MaintenanceGroup is not null, now);
         if (!payment.IsSuccess)
         {
+            if ((payment.Error is "insufficient_energy" or "energy_limit_exceeded") && state.Assets is { } assets
+                && (assets.Instances ?? []).Any(i => i.Id == effect.ManifestationInstanceId && RelicReleaseRules.IsRoot(assets, i)))
+                return AssetEngine.EndLifecycleInstance(state, commandId, effect.ManifestationInstanceId!, "Manutenção de Liberação inviável: " + payment.Error);
             if ((payment.Error is "insufficient_energy" or "energy_limit_exceeded")
                 && (state.Assets?.Instances ?? []).Any(i => i.Id == effect.ManifestationInstanceId && VoxOriginalSustainedRules.IsSustained(i)))
                 return AssetEngine.Apply(state, commandId, new(AssetAction.EndManifestation, Id: effect.ManifestationInstanceId,
@@ -214,6 +222,8 @@ public static class ResourceTime
             return Result<CampaignState>.Fail(payment.Error!);
         }
         if (!authorized && (payment.Value!.VitalCost > 0 || sheet.CurrentHp > 0 && payment.Value.Sheet.CurrentHp == 0)) return Result<CampaignState>.Fail("time_decision_required");
+        if (effect.ExpiresAt is null && (effect.IntervalSeconds > decimal.MaxValue - now || now + effect.IntervalSeconds <= now))
+            return Result<CampaignState>.Fail("invalid_manifestation_schedule");
         SetSheet(state, effect.CharacterId, payment.Value!.Sheet);
         state = state with { Timeline = state.Timeline with { Effects = (state.Timeline.Effects ?? []).Select(e => e.Id == effect.Id ? e with { NextMaintenanceAt = checked(now + e.IntervalSeconds) } : e).ToArray() } };
         return Result<CampaignState>.Success(state);
@@ -222,6 +232,8 @@ public static class ResourceTime
     {
         state = state with { Characters = state.Characters.ToList() };
         if (state.Timeline!.Decision is not null) return Result<CampaignState>.Fail("time_decision_pending");
+        if ((state.Timeline.Effects ?? []).Any(e => e.ExpiresAt is null && (e.ManifestationInstanceId is null || !ManifestationScheduleRules.Matches(state, e))))
+            return Result<CampaignState>.Fail("invalid_manifestation_schedule");
         state = VoxOriginalSustainedRules.Reconcile(state, commandId);
         var iterations = 0;
         while (state.Timeline!.Seconds < end || (state.Timeline.Effects ?? []).Any(e => e.ExpiresAt <= state.Timeline.Seconds || e.NextMaintenanceAt <= state.Timeline.Seconds))
@@ -231,8 +243,8 @@ public static class ResourceTime
             var effects = state.Timeline.Effects ?? [];
             foreach (var effect in effects)
             {
-                next = Math.Min(next, effect.ExpiresAt);
-                if (effect.NextMaintenanceAt is { } at && at < effect.ExpiresAt) next = Math.Min(next, at);
+                if (effect.ExpiresAt is { } expiry) next = Math.Min(next, expiry);
+                if (effect.NextMaintenanceAt is { } at && (effect.ExpiresAt is null || at < effect.ExpiresAt)) next = Math.Min(next, at);
             }
             foreach (var seal in state.Assets?.CapabilitySeals ?? [])
                 if (seal.ExpiresAt is { } expiry && expiry > now && seal.ReleasedAt is null) next = Math.Min(next, expiry);
@@ -283,7 +295,8 @@ public static class ResourceTime
             foreach (var effect in due)
             {
                 if ((frontier.Assets?.Instances ?? []).Any(i => i.Id == effect.ManifestationInstanceId
-                    && VoxOriginalSustainedRules.IsSustained(i) && i.Status == InstanceStatus.Ended)) continue;
+                    && i.Status == InstanceStatus.Ended && (VoxOriginalSustainedRules.IsSustained(i)
+                        || i.BondId is not null && !(frontier.Timeline!.Effects ?? []).Any(e => e.Id == effect.Id)))) continue;
                 var changed = ProcessEffect(frontier, effect, false, commandId);
                 if (!changed.IsSuccess) return Pause(state, effect, changed.Error!);
                 frontier = changed.Value!;

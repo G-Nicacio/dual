@@ -1,5 +1,11 @@
 # Formato dos catálogos da fase 04
 
+## Extensões L08-QA FINAL
+
+Liberação mantém instância genérica e origem Relic; Imposição mantém o valor serializado Expansion e origem da técnica própria. Controlador só executa diretamente o recorte self conhecido sem efeitos/manutenção e com custos conhecidos; o servidor resolve contexto e revalida todas as referências. Prévia de Imposição não sorteia ou expõe tentativa futura.
+
+`Relic.releaseConstraint` opcional, restrito ao mestre, possui `groupId` e `source`; mesma identidade de grupo impede Liberações simultâneas. Não associar nomes, nem inventar IDs canônicos. Uma raiz de Liberação agendada pode fixar `maintenanceGroup` interno de políticas Relic próprias na mesma cadência explícita. O cliente não registra esse grupo como efeito temporal genérico; ele deriva das políticas verificadas da revisão. Pagamento simultâneo, integral e fixado; campos nulos omitidos mantêm compatibilidade JSON. Cadências independentes e raízes temporizadas com efeitos estruturados continuam sem adaptador. [Contrato e limites L08](l08-qa-relatorio.md).
+
 Importação exclusiva do mestre, com prévia e confirmação. Estes exemplos são **fixtures sintéticas de engenharia, sem valor canônico**; não são carregados automaticamente. Referência exata dos campos/enums: `src/Dualidade.Domain/Assets.cs`. Campos desconhecidos e scripts são recusados; toda revisão tem ID, versão e fonte. Visibilidade: 0 mestre, 1 controlador autorizado, 2 campanha. Não inclua segredo no texto de uma definição compartilhada.
 
 Um lote mínimo para exercitar uma arma e propriedades:
@@ -55,7 +61,7 @@ Manifestação manual mínima, para importar em outro lote:
 }
 ```
 
-Categorias: 0 Vox, 1 Vox0, 2 racial, 3 Arte Demoníaca, 4 inata, 5 Relíquia, 6 Expansão, 7 Liberação, 8 especial. Inata/Expansão referenciam `origin.techniqueId` existente; Relíquia/Liberação referenciam `origin.relicId` existente, vínculo e consentimento. Maestria, requisitos, conhecimento e elegibilidade são dados distintos; o mestre arbitra o que ainda não tem execução automática.
+Categorias: 0 Vox, 1 Vox0, 2 racial, 3 Arte Demoníaca, 4 inata, 5 Relíquia, 6 Imposição, 7 Liberação, 8 especial. A categoria 6 conserva o discriminador numérico e o símbolo legado C# `ManifestationCategory.Expansion` para compatibilidade; não é uma segunda categoria. Inata/Imposição referenciam `origin.techniqueId` existente; Relíquia/Liberação referenciam `origin.relicId` existente, vínculo e consentimento. Maestria, requisitos, conhecimento e elegibilidade são dados distintos; o mestre arbitra o que ainda não tem execução automática.
 
 Efeitos: 0 manual, 1 dano, 2 cura, 3 energia, 4 condição, 5 anatomia, 6 propriedade, 7 movimento, 8 entidade, 9 acesso, 10 integridade. Dano/cura exigem `amount>0`; energia aceita ajuste explícito limitado à reserva; integridade positiva desgasta, negativa repara cópia não destruída. Propriedade usa `referenceId`, `propertyAction` (0 apagar, 1 escrever, 2 ambos) e `propertyValue` tipado. Cura escolhe parcelas e usa o método/restrições da revisão. Condição de combate/movimento/entidade/acesso permanecem reconhecimento manual, sem fingir que foram executados.
 

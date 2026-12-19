@@ -15,11 +15,20 @@ public static class ManifestationLifecycleRules
 {
     // Um único candidato puro: se o plano não puder ser preparado, descartar a ativação e o custo.
     // Não aceitar instância histórica para reconstruir manutenção com políticas atuais.
-    public static Result<ManifestationLifecycleCandidate> Prepare(CampaignState original, long expectedRevision, Guid commandId, AssetChange activation)
+    public static Result<ManifestationLifecycleCandidate> Prepare(CampaignState original, long expectedRevision, Guid commandId, AssetChange activation) =>
+        PrepareCore(original, expectedRevision, commandId, activation, false);
+
+    internal static Result<ManifestationLifecycleCandidate> PrepareRelease(CampaignState original, long expectedRevision, Guid commandId, AssetChange activation) =>
+        PrepareCore(original, expectedRevision, commandId, activation, true);
+
+    internal static Result<ManifestationLifecycleCandidate> PrepareImposition(CampaignState original, long expectedRevision, Guid commandId, AssetChange activation) =>
+        PrepareCore(original, expectedRevision, commandId, activation, false, true);
+
+    private static Result<ManifestationLifecycleCandidate> PrepareCore(CampaignState original, long expectedRevision, Guid commandId, AssetChange activation, bool releaseStep, bool impositionStep = false)
     {
         if (original.Revision != expectedRevision) return Result<ManifestationLifecycleCandidate>.Fail("stale_revision");
         if (activation.Action != AssetAction.RecordManifestation) return Result<ManifestationLifecycleCandidate>.Fail("invalid_manifestation_commit");
-        var activated = AssetEngine.Apply(original, commandId, activation);
+        var activated = impositionStep ? AssetEngine.ApplyImpositionStep(original, commandId, activation) : releaseStep ? AssetEngine.ApplyReleaseStep(original, commandId, activation) : AssetEngine.Apply(original, commandId, activation);
         if (!activated.IsSuccess) return Result<ManifestationLifecycleCandidate>.Fail(activated.Error!);
         var candidate = activated.Value!;
         var plan = PreparePlan(candidate, commandId, activation.Id ?? commandId.ToString("N"));

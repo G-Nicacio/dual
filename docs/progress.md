@@ -1,4 +1,68 @@
+## L08 — aceite e consolidação autorizados na Operação L09
+
+Diretor aceitou o recorte L08 e autorizou commit local/ZIP do HEAD após conferir integridade. Os73 hashes corresponderam ao manifesto final, sem divergência funcional; índice vazio e auditoria de sensíveis sem achados em459 caminhos. Checkpoint independente antes da L09, com baseline1138 testes preservado. Operação L09 autoriza implementação e homologação dos recortes definidos, sem stage/commit do candidato L09 ou implementação L10/L11. A consolidação e o ZIP serão identificados no relatório L09 e manifesto externo; não inserir hash autorreferente neste commit. Sem push/deploy.
+
+## Histórico L08-QA FINAL — candidato homologado localmente
+
+19/12/2026. Autorização L08-QA FINAL sobre HEAD `ae5ee16`/`codex/l04-b`, preservando os64 caminhos recebidos em `.tools/l08-qa-inicial`. **1059 .NET/PostgreSQL + 10 Node + 69 Chromium = 1138 aprovados, zero falhas/pulos**, comando integral exit0 em422,24s. Build/formato global/lint/TypeScript/seed/bundle passaram; maior chunk309,44kB. Bancos sintéticos separados UTF8, sem tocar no DEV.
+
+Corrigidos resultado futuro na prévia de Imposição, seleção indireta por colisão de fim de turno e restauração de checkpoint que apagaria cérebro ou recuperaria acesso revogado. Complementos: manutenção conjunta explícita de Liberação, controle direto de Imposição self conhecida e incompatibilidade declarativa por identidade/fonte, sem cadastrar Thalya/Cronos. [Relatório completo e limitações](l08-qa-relatorio.md), [ADR0023](decisions/0023-l08-liberacao-imposicao-qa.md), [plano L09 somente documental](planejamento-l09.md). Código e testes parados para QA; nenhum stage/commit/push/deploy ou ZIP do HEAD. Aguardar aceite explícito do diretor. Os registros abaixo são históricos, inclusive antigos avisos de DEV pendente superados pelo aceite de origem1125 e pelo resultado atual1138.
+
+## Histórico L08-F/HF1 — recuperação cerebral especializada
+
+D1/E-HF1 aceito pelo diretor: 1044 .NET/PostgreSQL + 10 Node, zero falhas/pulos; build/formato/lint/bundle (309,02 kB), 55 caminhos pendentes, sem Chromium. [F — contrato e testes](l08-f-regeneracao-cerebral.md) inclui teste solicitado pelo QA: segunda tentativa lesionada, recuperação, terceira tentativa com 10% e descanso longo sem cura. Diretor confirmou a taxa vital de 40% Eref, metade em Mestre (20% antes de Controle/sobrecarga), ação bônus deliberada, inclusive cooldown sem lesão. DEV F: 1048/1049 .NET/PostgreSQL; HF1 corrige fixture de autorização (oculta `not_found`, visível sem controle `forbidden`), preservando a regra de sigilo e todas as regressões. Suíte integrada pendente no DEV. Pacto Thalya/Cronos e adaptadores de efeitos complexos continuam isolados; não autorizar L09, commit/push/deploy antes do aceite e da revisão das pendências.
+
+Registros anteriores são históricos.
+
+## L08-D1/E — candidato após C2 aprovado no DEV
+
+C2 aprovado: 1038 .NET/PostgreSQL + 10 Node, zero falhas/pulos, build/formato/lint/bundle (308,53 kB); 51 caminhos pendentes. D1/E prepara executor de Imposição, estado cerebral e descanso; ver [contrato, escopo e limites](l08-d1-e-imposicao.md). DEV pendente; F e QA não concluídos. Sem stage/commit/push/deploy.
+
 # Progresso
+
+## L08-C2 — ciclos e controle do portador (preparado)
+
+B2b/C1 aceito: 1032 .NET/PostgreSQL, 10 Node, frontend verde, 43 caminhos pendentes, sem Chromium. Diretor confirmou fim voluntário sempre gratuito, inclusive fora de combate. [C2](l08-c2-liberacao.md): manutenção indefinida, instantânea fixa atômica, fim fora de combate e controlador no recorte simples; seis novos casos preparados. DEV pendente, sem stage/commit/push/deploy. Registros abaixo são históricos.
+
+## L08-B2b/C1 — abertura paga e ciclo (preparado)
+
+B2a aprovado no DEV: 164 .NET/PostgreSQL, 10 Node, zero falhas/pulos, build/formato/lint/bundle verdes; 39 caminhos pendentes. A pedido do diretor, agrupamos abertura transacional, encerramento voluntário e ciclo finito em segundos no [contrato B2b/C1](l08-b2b-c1-liberacao.md). Cinco regressões preparadas; suíte .NET/PostgreSQL completa, Node e frontend pendentes no DEV. Outros relógios e efeitos estruturados temporizados, manutenção indefinida, instantânea, controlador e pacto permanecem pendentes. Sem stage/commit/push/deploy. Registros abaixo são históricos.
+
+## L08-B2a — ação e fronteira do executor (preparado)
+
+B1 aprovado no DEV: 162 .NET/PostgreSQL, 10 Node, build/formato/lint e bundle verdes; 37 caminhos pendentes. Diretor decidiu movimento sempre, encerramento voluntário gratuito no próprio turno sem restituição. [Contrato B2a](l08-b2a-fronteira.md): candidato atualizado e entradas manuais de abertura tipada/combate bloqueadas; registro legado sem política e fora de encontro preservado. Testes puros e PostgreSQL de recusa sem recibo preparados. B2b abertura transacional e C ciclo/encerramento ainda pendentes. Sem stage/commit/push/deploy. Registros abaixo são históricos.
+
+## L08-B1 — candidato de abertura de Liberação (preparado)
+
+A4b aprovado no DEV: 156 .NET/PostgreSQL, 10 Node, build/formato/lint/bundle verdes; 35 caminhos pendentes, HEAD ae5ee16. [Contrato B1](l08-b1-liberacao.md): candidato puro combina vínculo, origem, conhecimento, consentimento, ação e Energy em uma abertura sem risco neurológico; seis casos preparados, DEV pendente. B2 persistência, bloqueio do desvio manual e C ciclo/efeitos ainda não implementados. Sem stage/commit/push/deploy. Registros abaixo são históricos.
+
+## L08-A4b — revelação progressiva (preparado)
+
+A4a aprovado no DEV: 153 .NET/PostgreSQL, 10 Node, build/formato/lint/bundle verdes; 32 caminhos pendentes, HEAD ae5ee16. [Contrato A4b](l08-a4b-revelacao.md): comando GM e UI registram conhecimento individual do vínculo com revisão explícita, sem consentimento automático ou prova retroativa de uso. Três regressões preparadas (uma PostgreSQL); DEV pendente. B executor de Liberação e neurologia ainda pendentes. Sem stage/commit/push/deploy. Registros abaixo são históricos.
+
+## L08-A4a — consentimento e conhecimento (preparado)
+
+A3 aprovado no DEV: 149 .NET/PostgreSQL, 10 Node, build/formato/lint/bundle verdes; 30 caminhos pendentes, HEAD ae5ee16. [Contrato A4a](l08-a4a-consentimento.md): manifestação dependente conhecida de Liberação ativa não é vetada pela retirada unilateral; nova Liberação continua exigindo consentimento. Projeção exige conhecimento e vínculo autorizado, sem inferir revelação de efeito independente. Quatro regressões preparadas (uma PostgreSQL); DEV pendente. A4b revelação progressiva, B executor de Liberação e neurologia ainda pendentes. Sem stage/commit/push/deploy. Registros abaixo são históricos.
+
+## L08-A3 — origem e titularidade (preparado)
+
+A2-QA passou no DEV: 50 .NET/PostgreSQL (duas corridas reais), 10 Node, 24 caminhos pendentes, HEAD ae5ee16; sem falhas/pulos. [Contrato A3](l08-a3-origem.md): valida categoria, alma titular e fonte Relíquia após herança/importação e em execução; fecha abertura genérica da Imposição sem implementar executor. Compatibilidade de registro de Relíquia sem TechniqueId explícito preservada; consentimento/Liberação paga e estado neurológico continuam pendentes. Seis casos puros e um PostgreSQL preparados; validação focada DEV com banco descartável e frontend pendente. Sem commit/push/deploy. Registros abaixo são históricos.
+
+## L08-A2-QA — concorrência PostgreSQL (preparado)
+
+A2 passou no DEV: 46 .NET focados e 10 Node, formato/build aprovados, 22 caminhos pendentes. Dot solicitou teste de corrida real. [Contrato](l08-a2-qa-db.md): duas novas regressões PostgreSQL com lock observado, revisão atualizada, replay e persistência de vínculo/evento/recibo/outbox; sem alteração de produção. Execução DEV pendente; banco descartável obrigatório, sem commit/push/deploy. A3 após QA.
+
+## L08-A2 — exclusividade de vínculo (preparado)
+
+D0-R2 passou no DEV: 42 .NET focados, 10 Node, formato/build/lint e bundle aprovados; 20 caminhos pendentes sobre ae5ee16. Diretor confirmou sucesso de Imposição com movimento, tentativa sem turno intacto e Liberação de Maelgrave selada (desbloqueia Escrever). A2 fecha somente exclusividade bilateral de novos vínculos, preserva legado e A1/D0. [Contrato](l08-a2-vinculos.md), quatro novos casos preparados; execução DEV pendente. Sem commit/push/deploy; sem executor de Liberação/Imposição. Registros anteriores são históricos.
+
+## L08-D0-R2 — tabela de Imposição (preparado)
+
+L08-A1 passou no DEV: build/formato, 27 .NET focados e 10 Node sem falhas/pulos; seis caminhos pendentes, sem homologação integrada. Diretor aprovou Imposição (“Impor”) como nome da antiga Expansão de Domínio. Diretor resolveu P13: tentativa válida frustrada por lesão perde o turno inteiro (principal, bônus e movimento restantes), Energy integral, contador+1 e CD imediato. Baseline de risco e intervalo mantida para playtest. [Contrato D0](l08-d0-imposicao.md): cálculo puro, 15 casos .NET preparados, sem executor/RNG/estado persistido ou nova regra de descanso. A1 preservado sem commit; D0 aguarda teste e aceite.
+
+## L08-A1 — integridade do vínculo e Liberação (preparado)
+
+19/12/2026. GO do diretor para L08 após L07 consolidado em `ae5ee16`. Recorte inicial: fechamento de estado de Liberação por destruição registrada, preservando consentimento, vínculo, maestria e instâncias explicitamente independentes. Quatro regressões .NET preparadas; execução DEV pendente. [Contrato](l08-a1-vinculos.md). Não habilita executor automático de Liberação ou Expansão, nem altera custos. Sem commit/push/deploy; aguardar aceite.
 
 ## L07-QA2 - aceite integrado
 

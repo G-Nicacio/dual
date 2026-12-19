@@ -52,22 +52,28 @@ public sealed record HealthState(LifeState Life = LifeState.Unrecorded, decimal 
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] TrwanieState? Trwanie = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] TrwanieSettlement[]? TrwanieSettlements = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] MaximumNeutralization[]? MaximumNeutralizations = null);
+// Estado da própria técnica inata, separado dos vínculos de Relíquias.
+public sealed record ImpositionAttemptRecord(Guid CommandId, decimal At, int Attempt, int RiskPercent, int? Percentile, bool Injured, decimal EnergyPaid);
+public sealed record ImpositionState(int Attempts = 0, string? ActiveInstanceId = null,
+    decimal? ActiveCooldownRounds = null, decimal? CooldownUntil = null, string? InjuryId = null,
+    ImpositionAttemptRecord? LastAttempt = null);
 public sealed record ResourceState(decimal? ControlOverride = null, decimal LimitAdjustment = 0, bool VitalPaymentEligible = false,
     int Overload = 0, bool PaidThisRound = false, bool ActedThisRound = false, decimal RecoveryRemainder = 0,
     decimal? PassiveWindowRound = null, PassiveAllocation[]? Passive = null, EnergyPolicy[]? Policies = null,
     RestUseCounter[]? Counters = null, HealthState? Health = null, ManifestationOverload[]? ManifestationOverloads = null,
     EnergyPolicyBinding[]? PolicyBindings = null, int? ControlLevel = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] RacialEffectsState? RacialEffects = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] RegenerationState? Regeneration = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] RacialEffectsState? RacialEffects = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] RegenerationState? Regeneration = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ImpositionState? Imposition = null);
 public sealed record EnergyDerived(decimal Stock, decimal Protected, decimal Reserve, decimal Limit, decimal Control, decimal PassivePool);
 public sealed record EnergyUseOutcome(SheetState Sheet, decimal OwnCost, decimal AmbientCost, decimal VitalCost);
 public sealed record HealthCommand(HealthAction Action, decimal Amount = 0, HealthParcelKind Kind = HealthParcelKind.Conventional,
     string Origin = "", HealingRestriction Restrictions = HealingRestriction.None, HealingMethod Method = HealingMethod.Cure,
     string[]? ParcelIds = null, decimal[]? Allocations = null, decimal? InitialHp = null,
     decimal? UnattributedDeficit = null, InjuryRecord? Injury = null, bool Critical = false, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] RecoveryOrigin? Recovery = null);
-public sealed record TimedResourceEffect(string Id, Guid CharacterId, TimedEffectKind Kind, decimal ExpiresAt,
+public sealed record TimedResourceEffect(string Id, Guid CharacterId, TimedEffectKind Kind, decimal? ExpiresAt,
     decimal? NextMaintenanceAt = null, decimal IntervalSeconds = 10, string? PolicyId = null, string? ModifierId = null,
     bool Dangerous = false, string Source = "", EnergyPolicy? PinnedPolicy = null, string? PropertyId = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ManifestationInstanceId = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ManifestationInstanceId = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] EnergyPolicy[]? MaintenanceGroup = null);
 public sealed record ActivityInterval(decimal StartOffset, decimal EndOffset, ActivityKind Activity, ActivityKind? WatchAs = null);
 public sealed record RestParticipantPlan(Guid CharacterId, ActivityInterval[] Activities, decimal RecoveryMultiplier = 1,
     RestEligibility Eligibility = RestEligibility.Undecided, bool Interrupted = false, string Conditions = "",
@@ -93,7 +99,8 @@ public sealed record ResourcePrivateView(decimal Stock, decimal Protected, Healt
     decimal? ControlOverride = null, decimal LimitAdjustment = 0, bool VitalPaymentEligible = false,
     ManifestationOverload[]? ManifestationOverloads = null, bool OverloadResolutionRequired = false,
     int LegacyOverload = 0, bool LegacyPaidThisRound = false,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] RacialEffectsState? RacialEffects = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] RacialEffectsState? RacialEffects = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ImpositionState? Imposition = null);
 public sealed record ResourceView(decimal Reserve, decimal Limit, decimal Control, int Overload, decimal Balance,
     PassiveAllocation[] Passive, decimal PassivePool, bool PassiveWindowOpen, LifeState Life, EnergyPolicyView[] Policies,
     RestUseCounter[] Counters, ResourcePrivateView? Private, int? ControlLevel = null, bool ControlResolutionRequired = false,

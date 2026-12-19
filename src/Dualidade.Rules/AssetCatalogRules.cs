@@ -37,6 +37,7 @@ public static class AssetCatalogRules
         && (d.VoxGrade is null || d.Category == ManifestationCategory.Vox && d.VoxGrade is >= 0 and <= 9)
         && (d.VoxOriginalCreatorId is null || d.Category == ManifestationCategory.VoxZero && d.VoxOriginalCreatorId != Guid.Empty && d.ManualOnly && d.Visibility == AssetVisibility.MasterOnly)
         && d.Origin is not null && Enum.IsDefined(d.Origin.EntityKind) && d.Access is not null && d.Access.Requirements is { Length: <= 100 }
+        && TechniqueOriginRules.ValidShape(d)
         && (d.VoxGrade is null || d.Origin == new ManifestationOrigin(EntityKind.Character))
         && d.Access.Requirements.All(r => Text(r, 1000)) && d.Activation is not null && Enum.IsDefined(d.Activation.Kind)
         && d.Targeting is not null && Enum.IsDefined(d.Targeting.Resolution) && d.Targeting.RangeMetres is not < 0 && (d.Targeting.Attribute is null || Enum.IsDefined(d.Targeting.Attribute.Value))

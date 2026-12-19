@@ -175,7 +175,7 @@ public static class EnergyRules
     {
         if (sheet.Resources is not { } state) return Result<bool>.Success(true);
         var derived = Derive(sheet); if (!derived.IsSuccess) return Result<bool>.Fail(derived.Error!);
-        if (!RacialBoundaryRules.Valid(state.RacialEffects) || state.ControlLevel is < 0 or > 4 || state.ControlOverride is < 0 or > 1
+        if (!ImpositionRules.Valid(state.Imposition) || !RacialBoundaryRules.Valid(state.RacialEffects) || state.ControlLevel is < 0 or > 4 || state.ControlOverride is < 0 or > 1
             || sheet.CurrentEnergy is null || sheet.CurrentEnergy < 0 || sheet.CurrentEnergy > derived.Value!.Reserve || state.Overload < 0
             || state.RecoveryRemainder < 0 || state.RecoveryRemainder >= RecoveryDenominator || state.Health is null
             || (state.Passive ?? []).Any(a => a is null || a.Attribute is < AttributeKind.Strength or > AttributeKind.Precision || a.Amount < 0)
@@ -201,7 +201,7 @@ public static class EnergyRules
                 gm ? Manifestation(p) : null, NeedsOverloadResolution(state) && p.SurchargeApplies && p.ReferenceCost > 0 ? null : OverloadFor(state, p), KnownCost(sheet, p))).ToArray(),
             (state.Counters ?? []).Where(c => gm || c.KnownToController).ToArray(),
             gm ? new(derived.Stock, derived.Protected, state.Health, state.Policies ?? [], state.ControlOverride, state.LimitAdjustment, state.VitalPaymentEligible,
-                state.ManifestationOverloads ?? [], NeedsOverloadResolution(state), state.Overload, state.PaidThisRound, state.RacialEffects) : null,
+                state.ManifestationOverloads ?? [], NeedsOverloadResolution(state), state.Overload, state.PaidThisRound, state.RacialEffects, state.Imposition) : null,
             ControlLevel(sheet), ControlLevel(sheet) is null, state.Health.Frozen);
     }
 }

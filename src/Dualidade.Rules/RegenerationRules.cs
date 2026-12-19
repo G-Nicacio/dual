@@ -15,6 +15,17 @@ public static class RegenerationRules
     public static bool Eligible(HealthParcel p) => p.Remaining > 0 && Origin(p) is RecoveryOrigin.Conventional or RecoveryOrigin.Divine
         && (p.Restrictions & (HealingRestriction.NoRegeneration | HealingRestriction.MasterDecision)) == 0;
     public static bool Eligible(InjuryRecord i) => !i.Neurological && i.Regeneration is { Reconstructed: false, Origin: RecoveryOrigin.Conventional or RecoveryOrigin.Divine };
+    // A recuperação especializada nunca trata outras lesões neurológicas por inferência.
+    public static bool CerebralAvailable(SheetState sheet, int rank, decimal at)
+    {
+        var status = sheet.Resources?.Imposition;
+        if (rank != 5 || status is null || !ImpositionRules.Valid(status) || status.ActiveInstanceId is not null
+            || sheet.Resources?.Health is not { Frozen: false, Life: LifeState.Alive } health) return false;
+        if (status.InjuryId is { } id)
+            return (health.Injuries ?? []).Count(i => i.Id == id) == 1
+                && (health.Injuries ?? []).Any(i => i.Id == id && i.Neurological && i.Regeneration is null);
+        return status.CooldownUntil > at;
+    }
     public static decimal AnatomyCost(ReconstructionKind kind) => kind switch
     {
         ReconstructionKind.Superficial => .02m,
@@ -52,7 +63,7 @@ public static class RegenerationRules
         SurchargeApplies: mode != RegenerationMode.Automatic, Maintenance: mode == RegenerationMode.Automatic,
         Source: "Decisão autoral L07-REG", ManifestationId: id);
     public static Result<RegenerationQuote> Quote(SheetState sheet, int rank, string manifestation, RegenerationMode mode,
-        RegenerationRequest? request, decimal? control = null)
+        RegenerationRequest? request, decimal? control = null, decimal? at = null)
     {
         try
         {
@@ -72,6 +83,9 @@ public static class RegenerationRules
             if (request is null || request.ParcelIds is null || request.InjuryIds is null || request.Hp < 0 || request.Hp != Numbers.Floor(request.Hp)
                 || request.ParcelIds.Length > 1000 || request.InjuryIds.Length > 100 || request.ParcelIds.Distinct().Count() != request.ParcelIds.Length
                 || request.InjuryIds.Distinct().Count() != request.InjuryIds.Length) return Result<RegenerationQuote>.Fail("invalid_regeneration_request");
+            var cerebral = request.Cerebral == true;
+            if (cerebral && (mode != RegenerationMode.Deliberate || at is null || !CerebralAvailable(sheet, rank, at.Value)))
+                return Result<RegenerationQuote>.Fail("regeneration_cerebral_unavailable");
             var parcels = (health.Parcels ?? []).ToArray();
             var chosen = mode == RegenerationMode.Automatic ? parcels.Where(Eligible).OrderBy(p => Origin(p) == RecoveryOrigin.Divine ? 3 : 1).ThenBy(p => p.GameTime).ThenBy(p => p.Id, StringComparer.Ordinal).ToArray()
                 : request.ParcelIds.Select(id => parcels.SingleOrDefault(p => p.Id == id)).ToArray();
@@ -81,7 +95,7 @@ public static class RegenerationRules
                 return Result<RegenerationQuote>.Fail("regeneration_injury_requires_arbitration");
             var reference = Reference(sheet.Level); var discount = rank == 5 ? .5m : 1;
             var fixedCost = injuries.Sum(i => AnatomyCost(i!.Regeneration!.Kind) * reference * discount * (i.Regeneration.Origin == RecoveryOrigin.Divine ? 3 : 1))
-                + (mode == RegenerationMode.Vital ? .4m * reference * discount : 0);
+                + (mode == RegenerationMode.Vital || cerebral ? AnatomyCost(ReconstructionKind.VitalOrgan) * reference * discount : 0);
             var derived = EnergyRules.Derive(sheet); if (!derived.IsSuccess) return Result<RegenerationQuote>.Fail(derived.Error!);
             var prototype = Policy(manifestation, 1, mode, control);
             if (EnergyRules.NeedsOverloadResolution(sheet.Resources!) && prototype.SurchargeApplies) return Result<RegenerationQuote>.Fail("manifestation_overload_resolution_required");
@@ -104,8 +118,8 @@ public static class RegenerationRules
             while (low < high) { var mid = Numbers.Floor((low + high + 1) / 2); if (Cost(Ref(mid)) <= budget) low = mid; else high = mid - 1; }
             // O motor comum também cura o resto fracionário quando o ledger/déficit termina antes de1HP.
             if (wanted > low && Cost(Ref(wanted)) <= budget) low = wanted;
-            if (low == 0 && (injuries.Length == 0 || mode == RegenerationMode.Vital)) return Result<RegenerationQuote>.Fail("regeneration_nothing_recoverable");
-            return Result<RegenerationQuote>.Success(new(request.Hp, cap, low, Ref(low), Cost(Ref(low)), Allocate(low), request.InjuryIds, mode));
+            if (low == 0 && !cerebral && (injuries.Length == 0 || mode == RegenerationMode.Vital)) return Result<RegenerationQuote>.Fail("regeneration_nothing_recoverable");
+            return Result<RegenerationQuote>.Success(new(request.Hp, cap, low, Ref(low), Cost(Ref(low)), Allocate(low), request.InjuryIds, mode, cerebral ? true : null));
         }
         catch (OverflowException) { return Result<RegenerationQuote>.Fail("numeric_overflow"); }
         catch (InvalidOperationException error) { return Result<RegenerationQuote>.Fail(error.Message); }
@@ -114,7 +128,7 @@ public static class RegenerationRules
         RegenerationRequest request, string id, decimal at, decimal? control = null)
     {
         if ((sheet.Resources?.Regeneration?.Receipts ?? []).Any(r => r.Id == id)) return Result<SheetState>.Fail("regeneration_already_resolved");
-        var quote = Quote(sheet, rank, manifestation, mode, request, control); if (!quote.IsSuccess) return Result<SheetState>.Fail(quote.Error!);
+        var quote = Quote(sheet, rank, manifestation, mode, request, control, at); if (!quote.IsSuccess) return Result<SheetState>.Fail(quote.Error!);
         var q = quote.Value!;
         var paid = EnergyRules.PayRegeneration(sheet, Policy(manifestation, q.ReferenceCost, mode, control), at, mode == RegenerationMode.Vital);
         if (!paid.IsSuccess) return Result<SheetState>.Fail(paid.Error!);
@@ -128,7 +142,13 @@ public static class RegenerationRules
         {
             Resources = sheet.Resources! with
             {
-                Health = sheet.Resources!.Health! with { Injuries = (sheet.Resources.Health.Injuries ?? []).Select(i => q.InjuryIds.Contains(i.Id) ? i with { Regeneration = i.Regeneration! with { Reconstructed = true } } : i).ToArray() },
+                Health = sheet.Resources!.Health! with
+                {
+                    Injuries = (sheet.Resources.Health.Injuries ?? [])
+                    .Where(i => q.Cerebral != true || i.Id != sheet.Resources.Imposition!.InjuryId)
+                    .Select(i => q.InjuryIds.Contains(i.Id) ? i with { Regeneration = i.Regeneration! with { Reconstructed = true } } : i).ToArray()
+                },
+                Imposition = q.Cerebral == true ? sheet.Resources.Imposition! with { InjuryId = null, CooldownUntil = null } : sheet.Resources.Imposition,
                 Regeneration = new([.. sheet.Resources.Regeneration?.Receipts ?? [], new(id, mode, at, q)])
             }
         });

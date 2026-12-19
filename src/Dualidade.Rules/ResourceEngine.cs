@@ -38,7 +38,7 @@ public static class ResourceEngine
                 case ResourceAction.Configure:
                     if (change.Action == ResourceAction.Initialize && sheet.Resources is not null) return Result<CampaignState>.Fail("resources_already_initialized");
                     var input = change.Configuration ?? new();
-                    if (input.Regeneration is not null || input.RacialEffects is not null || input.Health is not null || input.Overload != 0 || input.RecoveryRemainder != 0 || input.PaidThisRound || input.ActedThisRound || input.PassiveWindowRound is not null || (input.Passive?.Length ?? 0) != 0 || input.ManifestationOverloads is not null || input.PolicyBindings is not null)
+                    if (input.Imposition is not null || input.Regeneration is not null || input.RacialEffects is not null || input.Health is not null || input.Overload != 0 || input.RecoveryRemainder != 0 || input.PaidThisRound || input.ActedThisRound || input.PassiveWindowRound is not null || (input.Passive?.Length ?? 0) != 0 || input.ManifestationOverloads is not null || input.PolicyBindings is not null)
                         return Result<CampaignState>.Fail("invalid_resource_configuration");
                     var current = sheet.Resources ?? new(Health: HealthRules.Initialize(sheet));
                     if (input.ControlLevel is < 0 or > 4 || input.ControlOverride is { } requestedControl && requestedControl != current.ControlOverride && EnergyRules.LegacyControl(requestedControl) is null)
@@ -113,7 +113,7 @@ public static class ResourceEngine
                     break;
                 case ResourceAction.RegisterTimedEffect:
                     if (change.Effect is not { } effect || effect.CharacterId != character.Id || string.IsNullOrWhiteSpace(effect.Id) || string.IsNullOrWhiteSpace(effect.Source)
-                        || !Enum.IsDefined(effect.Kind) || effect.Kind is TimedEffectKind.PropertyExpiry or TimedEffectKind.ManifestationExpiry || effect.ManifestationInstanceId is not null || effect.PropertyId is not null || effect.ExpiresAt < time || effect.NextMaintenanceAt < time || effect.IntervalSeconds <= 0
+                        || !Enum.IsDefined(effect.Kind) || effect.Kind is TimedEffectKind.PropertyExpiry or TimedEffectKind.ManifestationExpiry || effect.ManifestationInstanceId is not null || effect.MaintenanceGroup is not null || effect.PropertyId is not null || effect.ExpiresAt is null || effect.ExpiresAt < time || effect.NextMaintenanceAt < time || effect.IntervalSeconds <= 0
                         || (state.Timeline.Effects ?? []).Any(e => e.Id == effect.Id)) return Result<CampaignState>.Fail("invalid_timed_effect");
                     if (effect.Kind == TimedEffectKind.Maintenance && (effect.NextMaintenanceAt is null || !(sheet.Resources!.Policies ?? []).Any(p => p.Id == effect.PolicyId && p.Maintenance))) return Result<CampaignState>.Fail("invalid_timed_effect");
                     if (effect.Kind == TimedEffectKind.ModifierExpiry && !sheet.Modifiers.Any(m => m.Id == effect.ModifierId && m.Layer == ModifierLayer.Temporary && m.Active)) return Result<CampaignState>.Fail("invalid_timed_effect");

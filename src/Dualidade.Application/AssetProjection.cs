@@ -29,7 +29,12 @@ public static class AssetProjection
         var models = (catalog.Items ?? []).Where(m => gm || m.Verified && (m.Visibility == AssetVisibility.Campaign
             || m.Visibility == AssetVisibility.Controller && items.Any(i => i.ModelId == m.Id && i.ModelVersion == m.Version))).ToArray();
         // Não enviar definições com referências a fontes ocultas, nem mesmo para renderizar uma lista vazia.
-        bool IndependentKnown(ManifestationDefinition d) => d.Duration.SurvivesAccessLoss && (a.Instances ?? []).Any(i => i.DefinitionId == d.Id && i.DefinitionVersion == d.Version && Control(i.CasterId) && i.Status == InstanceStatus.Active);
+        bool RelicKnown(ManifestationDefinition d) => (a.Bonds ?? []).Any(b => b.End is null && Control(b.BearerId)
+            && (a.Relics ?? []).Any(r => r.Id == b.RelicId && r.Integrity > 0)
+            && AssetEngine.RelicManifestationKnown(a, b, d));
+        bool IndependentKnown(ManifestationDefinition d) => d.Duration.SurvivesAccessLoss && (a.Instances ?? []).Any(i => i.DefinitionId == d.Id && i.DefinitionVersion == d.Version && Control(i.CasterId) && i.Status == InstanceStatus.Active
+            && (d.Origin.RelicId is null || (a.Bonds ?? []).Any(b => b.Id == i.BondId && b.BearerId == i.CasterId
+                && AssetEngine.RelicManifestationKnown(a, b, d))));
         var knownSalvos = (state.Encounters ?? []).Where(e => !e.Ended).SelectMany(e => e.Participants)
             .Where(p => Control(p.Profile.CharacterId)).SelectMany(p => StrahlSalvoAccess.KnownPins(state, p.Profile)).ToHashSet();
         var knownVariants = (state.Encounters ?? []).Where(e => !e.Ended).SelectMany(e => e.Participants)
@@ -40,7 +45,9 @@ public static class AssetProjection
             .Where(p => Control(p.Profile.CharacterId)).Select(p => TrwanieAccess.KnownPin(state, p.Profile)).OfType<DefinitionPin>().ToHashSet();
         var knownRegeneration = (state.Encounters ?? []).Where(e => !e.Ended).SelectMany(e => e.Participants)
             .Where(p => Control(p.Profile.CharacterId)).Select(p => RegenerationAccess.KnownPin(state, p.Profile)).OfType<DefinitionPin>().ToHashSet();
-        var definitions = (catalog.Manifestations ?? []).Where(d => gm || d.Verified && Visible(d.Visibility, d.Access.Known && controlled.Any())
+        var definitions = (catalog.Manifestations ?? []).Where(d => gm || d.Verified
+            && Visible(d.Visibility, d.Origin.RelicId is null ? d.Access.Known && controlled.Any() : RelicKnown(d) || IndependentKnown(d))
+            && (d.Origin.RelicId is null || RelicKnown(d) || IndependentKnown(d))
             && (d.Targeting.StrahlSalvo is null || d.Visibility == AssetVisibility.Campaign || knownSalvos.Contains(new(d.Id, d.Version)))
             && (d.Targeting.StrahlVariant is null || d.Visibility == AssetVisibility.Campaign || knownVariants.Contains(new(d.Id, d.Version)))
             && (!d.Targeting.Hartowanie || d.Visibility == AssetVisibility.Campaign || knownHartowanie.Contains(new(d.Id, d.Version)))
@@ -48,7 +55,8 @@ public static class AssetProjection
             && (!d.Targeting.Regeneration || d.Visibility == AssetVisibility.Campaign || knownRegeneration.Contains(new(d.Id, d.Version)))
             && (d.Origin.TechniqueId is null || techniques.Any(t => t.Id == d.Origin.TechniqueId) || IndependentKnown(d)) && (d.Origin.RelicId is null || relics.Any(r => r.Id == d.Origin.RelicId) || IndependentKnown(d))
             && (d.InheritsId is null || (catalog.Manifestations ?? []).Any(p => p.Id == d.InheritsId && p.Version == d.InheritsVersion && p.Visibility >= d.Visibility)))
-            .Select(d => !gm && d.Targeting.Regeneration ? d with { Source = "", Mechanics = "" } : d).ToArray();
+            .Select(d => !gm && d.Origin.RelicId is not null ? d with { InheritsId = null, InheritsVersion = null, ExplicitOverrides = null }
+                : !gm && d.Targeting.Regeneration ? d with { Source = "", Mechanics = "" } : d).ToArray();
         bool EntityVisible(EntityProperty p) => p.EntityKind switch
         {
             EntityKind.Character => Guid.TryParse(p.EntityId, out var id) && Control(id),

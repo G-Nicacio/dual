@@ -46,7 +46,7 @@ public static class RacialBoundaryRules
                 return Result<bool>.Fail("racial_boundary_requires_arbitration");
             // HP e Energy comutam enquanto o alvo permanece vivo e não há encerramento de Trwanie.
             if (corrosion > 0 && s.Resources!.Health is { Frozen: false, Life: LifeState.Alive } && s.CurrentHp <= corrosion
-                && (due.Any(e => e.NextMaintenanceAt == next && e.ExpiresAt > next) || p?.Hartowanie is { } hart && hart.NextDueRound == encounter!.Round))
+                && (due.Any(e => e.NextMaintenanceAt == next && (e.ExpiresAt is null || e.ExpiresAt > next)) || p?.Hartowanie is { } hart && hart.NextDueRound == encounter!.Round))
                 return Result<bool>.Fail("racial_boundary_requires_arbitration");
         }
         return Result<bool>.Success(true);

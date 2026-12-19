@@ -63,6 +63,7 @@ public static class TableRules
     }
     public static CampaignState Restore(CampaignState current, CampaignState saved, Guid command, Guid[] invalidated, string reason)
     {
+        if (L08RestorationRules.Barrier(current, saved) is { } barrier) throw new InvalidOperationException(barrier);
         var restored = current with
         {
             Characters = current.Characters.Select(c => c with { Sheet = saved.Characters.Single(old => old.Id == c.Id).Sheet }).ToList(),

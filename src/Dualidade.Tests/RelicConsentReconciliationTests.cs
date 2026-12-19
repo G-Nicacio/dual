@@ -67,6 +67,63 @@ public sealed class RelicConsentReconciliationTests
         Assert.Equal("relic_consent_required", AssetEngine.Apply(state, Guid.NewGuid(), Use("next-release", "release")).Error);
     }
     [Fact]
+    public void ActiveReleaseKeepsKnownDependentUseButNotAnotherReleaseAfterWithdrawal()
+    {
+        var state = Apply(Fixture(), new(AssetAction.SetRelease, Id: "bond", Release: true));
+        state = Apply(state, new(AssetAction.SetConsent, Id: "bond", Consent: false));
+        state = Apply(state, Use("known-dependent", "release-dependent"));
+        Assert.True(state.Assets!.Bonds!.Single().Release);
+        Assert.Null(state.Assets!.Bonds!.Single().LearnedManifestations);
+        Assert.Equal("relic_consent_required", AssetEngine.Apply(state, Guid.NewGuid(), Use("new-release", "release")).Error);
+        state = Apply(state, new(AssetAction.SetRelease, Id: "bond", Release: false));
+        Assert.Equal(InstanceStatus.Ended, state.Assets!.Instances!.Single().Status);
+        Assert.Equal("relic_consent_required", AssetEngine.Apply(state, Guid.NewGuid(), Use("closed", "release-dependent")).Error);
+    }
+
+    [Fact]
+    public void UnknownDependentIsNotAuthorizedByActiveReleaseAlone()
+    {
+        var state = Fixture();
+        var unknown = Definition("unknown-dependent") with { Access = new([], Eligible: true, RequiresRelease: true) };
+        state = Apply(state, new(AssetAction.ImportCatalog, Catalog: new(Manifestations: [unknown])));
+        state = Apply(state, new(AssetAction.EndScope, Id: "scope"));
+        state = Apply(state, new(AssetAction.StartScope, Id: "scope2"));
+        state = Apply(state, new(AssetAction.SetRelease, Id: "bond", Release: true));
+        state = Apply(state, new(AssetAction.SetConsent, Id: "bond", Consent: false));
+        var before = JsonSerializer.Serialize(state);
+        Assert.Equal("relic_consent_required", AssetEngine.Apply(state, Guid.NewGuid(), Use("unknown", unknown.Id) with { ScopeId = "scope2" }).Error);
+        Assert.Equal(before, JsonSerializer.Serialize(state));
+    }
+
+    [Fact]
+    public void ProjectionRequiresRevelationAndCorrectBondEvenForCampaignVisibleDefinitions()
+    {
+        var state = Fixture();
+        state = Apply(state, new(AssetAction.SaveTechnique, Technique: state.Assets!.Techniques!.Single() with { Visibility = AssetVisibility.Campaign }));
+        state = Apply(state, new(AssetAction.SaveRelic, Relic: state.Assets!.Relics!.Single() with { Visibility = AssetVisibility.Campaign }));
+        var revealed = Definition("revealed") with { Visibility = AssetVisibility.Controller, Access = new([], Eligible: true) };
+        var hidden = Definition("private-unknown") with { Visibility = AssetVisibility.Campaign, Access = new([], Eligible: true), Duration = new(SurvivesAccessLoss: true) };
+        var shared = Definition("shared-known") with { Visibility = AssetVisibility.Campaign };
+        state = Apply(state, new(AssetAction.ImportCatalog, Catalog: new(Manifestations: [revealed, hidden, shared])));
+        state = Apply(state, new(AssetAction.EndBond, Id: "bond"));
+        state = Apply(state, new(AssetAction.BindRelic, Id: "revealed-bond", RelicId: "relic", CharacterId: Bearer, Consent: true, ManifestationIds: [revealed.Id]));
+        state = Apply(state, new(AssetAction.EndScope, Id: "scope"));
+        state = Apply(state, new(AssetAction.StartScope, Id: "scope2"));
+        state = Apply(state, Use("hidden-instance", hidden.Id, "revealed-bond") with { ScopeId = "scope2" });
+        var view = AccessPolicy.Project(state, Player)!.Assets!;
+        Assert.Contains(view.Definitions, d => d.Id == revealed.Id);
+        Assert.Contains(view.Definitions, d => d.Id == shared.Id);
+        Assert.DoesNotContain(view.Definitions, d => d.Id == hidden.Id);
+        Assert.DoesNotContain(view.Instances, i => i.Id == "hidden-instance");
+        Assert.Contains(AccessPolicy.Project(state, Gm)!.Assets!.Definitions, d => d.Id == hidden.Id);
+        state = Apply(state, new(AssetAction.EndBond, Id: "revealed-bond"));
+        state = Apply(state, new(AssetAction.BindRelic, Id: "other-bond", RelicId: "relic", CharacterId: Other, Consent: true));
+        Assert.Empty(AccessPolicy.Project(state, Player)!.Assets!.Definitions);
+        Assert.Equal(InstanceStatus.Active, state.Assets!.Instances!.Single().Status);
+        Assert.Empty(AccessPolicy.Project(state, Player)!.Assets!.Instances);
+    }
+
+    [Fact]
     public void LearningDoesNotGrantAnotherBondBearerTechniqueOrDestroyedRelicAccess()
     {
         var state = Apply(Fixture(), Use("first"));
@@ -171,4 +228,58 @@ public sealed class RelicConsentReconciliationTests
         Assert.Null(state.Assets!.Bonds!.Single(b => b.Id == "back").LearnedManifestations);
         Assert.Equal("relic_consent_required", AssetEngine.Apply(state, Guid.NewGuid(), Use("unproven-back", bond: "back")).Error);
     }
+    [Fact]
+    public void DestroyedRelicCannotOpenReleaseEvenWithConsent()
+    {
+        var state = Fixture();
+        state = Apply(state, new(AssetAction.SaveRelic, Relic: state.Assets!.Relics!.Single() with { Integrity = 0 }));
+        var before = JsonSerializer.Serialize(state);
+        var rejected = AssetEngine.Apply(state, Guid.NewGuid(), new(AssetAction.SetRelease, Id: "bond", Release: true, Reason: "Fixture"));
+        Assert.Equal("relic_bond_unavailable", rejected.Error);
+        Assert.Equal(before, JsonSerializer.Serialize(state));
+        Assert.False(state.Assets!.Bonds!.Single().Release);
+    }
+    [Fact]
+    public void DestructionClearsReleaseButNotConsentOrBondHistory()
+    {
+        var state = Apply(Fixture(), new(AssetAction.SetRelease, Id: "bond", Release: true));
+        state = Apply(state, Use("active", "release"));
+        state = Apply(state, new(AssetAction.SaveRelic, Relic: state.Assets!.Relics!.Single() with { Integrity = 0 }));
+        var bond = state.Assets!.Bonds!.Single();
+        Assert.False(bond.Release);
+        Assert.True(bond.Consent);
+        Assert.Null(bond.End);
+        Assert.Equal(InstanceStatus.Ended, state.Assets.Instances!.Single().Status);
+    }
+    [Fact]
+    public void DestructionPreservesExplicitlyIndependentReleaseEffect()
+    {
+        var state = Fixture();
+        var independent = Definition("independent") with { Category = ManifestationCategory.Release, Duration = new(SurvivesAccessLoss: true) };
+        state = Apply(state, new(AssetAction.ImportCatalog, Catalog: new(Manifestations: [independent])));
+        state = Apply(state, new(AssetAction.EndScope, Id: "scope"));
+        state = Apply(state, new(AssetAction.StartScope, Id: "scope2"));
+        state = Apply(state, new(AssetAction.SetRelease, Id: "bond", Release: true));
+        state = Apply(state, Use("independent-use", "independent") with { ScopeId = "scope2" });
+        state = Apply(state, new(AssetAction.SaveRelic, Relic: state.Assets!.Relics!.Single() with { Integrity = 0 }));
+        Assert.False(state.Assets!.Bonds!.Single().Release);
+        Assert.Equal(InstanceStatus.Active, state.Assets.Instances!.Single().Status);
+    }
+    [Fact]
+    public void RebindingWithConsentDoesNotRestorePriorReleaseOrLearning()
+    {
+        var state = Apply(Fixture(), Use("common-first"));
+        state = Apply(state, new(AssetAction.SetRelease, Id: "bond", Release: true));
+        state = Apply(state, Use("release-first", "release"));
+        state = Apply(state, new(AssetAction.EndBond, Id: "bond"));
+        state = Apply(state, new(AssetAction.BindRelic, Id: "back", RelicId: "relic", CharacterId: Bearer, Consent: true));
+        var bond = state.Assets!.Bonds!.Single(b => b.Id == "back");
+        Assert.False(bond.Release);
+        Assert.Null(bond.LearnedManifestations);
+        Assert.Equal("relic_consent_required", AssetEngine.Apply(state, Guid.NewGuid(), Use("unopened", "release", "back")).Error);
+        state = Apply(state, new(AssetAction.SetRelease, Id: "back", Release: true));
+        state = Apply(state, Use("new-release", "release", "back"));
+        Assert.Equal(InstanceStatus.Active, state.Assets!.Instances!.Single(x => x.Id == "new-release").Status);
+    }
+
 }

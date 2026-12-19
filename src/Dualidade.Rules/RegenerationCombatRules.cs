@@ -19,7 +19,7 @@ public static class RegenerationCombatRules
             var candidate = ExpertSheet(sheet, e.RegenerationWindow!, state.Timeline?.Seconds ?? 0);
             if (!candidate.IsSuccess) return Result<RegenerationQuote>.Fail(candidate.Error!); sheet = candidate.Value!;
         }
-        var quote = RegenerationRules.Quote(sheet, rank.Value, p.Profile.Regeneration!.Id, mode, request, Control(sheet, p));
+        var quote = RegenerationRules.Quote(sheet, rank.Value, p.Profile.Regeneration!.Id, mode, request, Control(sheet, p), state.Timeline?.Seconds ?? 0);
         if (quote.IsSuccess && mode == RegenerationMode.Expert && quote.Value!.HealedHp <= Math.Max(0, e.RegenerationWindow!.Damage!.Final - CombatValidation.Sheet(state, actor).CurrentHp!.Value))
             return Result<RegenerationQuote>.Fail("regeneration_expert_insufficient");
         return quote;
@@ -43,7 +43,7 @@ public static class RegenerationCombatRules
                 ? PhysicalSurvival(state, actor, c, !quote.IsSuccess) : Result<bool>.Fail(quote.Error!);
         }
         if (c.PhysicalRolls is not null) return Result<bool>.Fail("invalid_physical_rolls");
-        if (e.RegenerationWindow is not null || e.Pending is not null || state.Arena?.Instance?.Trajectory is not null
+        if (e.RegenerationWindow is not null || e.Pending is not null || e.DivineMaintenance is not null || state.Arena?.Instance?.Trajectory is not null
             || e.Turn?.CharacterId != actor || c.RegenerationWindowId is not null || c.RegenerationAccepted is not null)
             return Result<bool>.Fail("combat_resolution_pending");
         var p = CombatValidation.Participant(state, e, actor); var sheet = CombatValidation.Sheet(state, actor);

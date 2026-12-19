@@ -1,5 +1,7 @@
 # Fase 08 — Arsenal sobrenatural, raças e exceções
 
+Estado atual L08-QA FINAL: auditoria autorizada do candidato A–F sobre `ae5ee16`; aceite DEV de origem informado pelo diretor =1125 testes. [Relatório final do candidato](../../docs/l08-qa-relatorio.md) e [ADR0023](../../docs/decisions/0023-l08-liberacao-imposicao-qa.md) superam as marcações históricas de autorização/DEV pendente abaixo. Escopo atual inclui Relíquias, Liberação, Imposição e recuperação cerebral, com modalidades explicitamente delimitadas. Não inclui implementação L09. Aguardar aceite final antes de stage, commit ou ZIP do HEAD; sem push/deploy.
+
 **Dependências:** 04–07.
 
 
@@ -16,7 +18,7 @@ Atualização autoral L06-D/E (18/12/2026): Trwanie bônus com referência3000 (
 
 - Hartowanie (Fortificação Divina): manifestação racial sustentada de mitigação corporal, com ativação e manutenção energéticas, maestria individual e redução percentual de dano direto. Expert reduz manutenção; Mestre anula impactos abaixo do limiar percentual do HP máximo, após mitigações. Reutilizar as operações genéricas do motor de combate da Fase 05. Respeitar acesso racial, restrições de dano, Trwanie, Corrosão Maldita e registro de dano prevenido. Valores e fórmulas conforme catálogo e regras normativas.
 
-- Relíquias: acesso dinâmico por vínculo, solicitação/consentimento, maestria própria do portador, forma e Liberação por vínculo, mundo interior narrativo sem XP de amizade. Técnica e alma independentes; destruição de Relíquia conforme regras de lore e integridade, não tratar como item comum. Expansão: contador desde descanso, cooldown e lesão neurológica distintos; lesão não sela Relíquia. Domínio usa técnica inata; Liberação depende de autorização. Não criar novas técnicas inatas de mortal selado.
+- Relíquias: acesso dinâmico por vínculo, solicitação/consentimento, maestria própria do portador, forma e Liberação por vínculo, mundo interior narrativo sem XP de amizade. Técnica e alma independentes; destruição de Relíquia conforme regras de lore e integridade, não tratar como item comum. Imposição: contador desde descanso, cooldown e lesão neurológica distintos; lesão não sela Relíquia. Imposição exterioriza a mente e usa exclusivamente a técnica inata do próprio autor; falha por lesão perde o turno inteiro, Energy, contador+1 e inicia cooldown. Liberação usa exclusivamente a técnica da Relíquia e depende de consentimento a cada ativação, sempre usa ação de movimento e permite encerramento voluntário gratuito no próprio turno sem restituição (quando não instantânea), sem risco neurológico, contador ou cooldown de Imposição. A infraestrutura de manifestação pode ser compartilhada, nunca o gate de origem ou a fadiga. Não criar novas técnicas inatas de mortal selado.
 - Exceções: Clarividência (energia ambiente, controle 100%, ignora sobretaxa, sem Eco de ambiente puro); Maelgrave/Retomada conforme fase 04; Direito de Conquista pode zerar CA inclusive reação, sem abolir 1 natural. Cronos, Zyra, Thalya e outras capacidades conceituais registradas em dados com arbitragem; não simular causalidade ou futuros reais. Lore superior à automatização.
 
 ## Aceite

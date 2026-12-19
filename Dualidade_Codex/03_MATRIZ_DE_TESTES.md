@@ -2,6 +2,27 @@
 
 Resultados esperados, não testes já executados. Transformar em unidade, integração, E2E e replay conforme fase. Fixtures não são personagens canônicos. Todos os testes anteriores continuam rodando em fases posteriores.
 
+## Acréscimos L08-QA FINAL
+
+Evidências efetivamente executadas e contagens consolidadas no [relatório L08](../docs/l08-qa-relatorio.md). Preservar integralmente os testes A–F existentes, inclusive segunda tentativa5% lesionada → recuperação → terceira10% com face6–10 e descanso longo que zera contador sem curar lesão. Novos testes são fixtures sintéticas, não conteúdo autoral.
+
+| ID | Camada | Entrada/ação | Resultado esperado e teste executável |
+|---|---|---|---|
+| L08-QAF01 | .NET, dois casos | Prévia da segunda tentativa com próxima face que lesiona ou não | Sem RNG/cursor, tentativa, lesão ou abertura futura; pagamento previsto; confirmação resolve face real. `ImpositionPreviewNeverDrawsOrDisclosesTheUpcomingRisk` |
+| L08-QAF02 | .NET, dois casos | Colisão de periódicos/regeneração que impediria fim do turno, faces favorável e desfavorável | Mesmo erro antes do risco e sem mutação/cobrança. `UnresolvedRegenerationBoundaryIsRejectedBeforeRiskRegardlessOfUpcomingFace` |
+| L08-QAF03 | .NET, dois casos | Expoente representável em rodadas mas overflow em segundos; relógio próximo do máximo | Recusa prévia/confirmada sem pagamento/RNG/contador. `ImpositionRejectsCooldownUnitOrAbsoluteTimeOverflowBeforeAnyPayment` |
+| L08-QAF04 | .NET | Duas manutenções da mesma Liberação, políticas atuais removidas e reconexão por serialização | Cobra revisões fixadas conjuntamente; insuficiência não cobra parcialmente; perda de vínculo remove agenda e não cobra depois. `ReleaseMaintenanceGroupPaysTogetherPinsRevisionsAndNeverPartPays` |
+| L08-QAF05 | .NET | Duas Relíquias com o mesmo grupo autoral explícito | Incompatibilidade independente de nomes, sem débito; encerrar a anterior permite nova ativação. `DeclaredReleaseIncompatibilityUsesStableIdentityNotDisplayNames` |
+| L08-QAF06 | .NET | Restaurar checkpoint antes da tentativa, revogação ou revelação | Barreira cerebral/de acesso; snapshot equivalente admitido. `RestoreCannotEraseImpositionHistoryOrReopenRevokedRelicAccess` |
+| L08-QAF07 | PostgreSQL | Controlador/terceiro, prévia, falha de outbox, quatro confirmações concorrentes, novo serviço, correção e revogação antes de replay | Uma falha legítima paga uma vez; rollback integral; nenhum resultado antecipado, correção que apagaria tentativas recusada; replay revogado negado. `ControllerImpositionValidatesWithoutRiskPeekAndPersistsOnceWithCurrentPermissions` |
+| L08-QAF08 | Chromium/API | Revelar Liberação desconhecida, cancelar, confirmar, replay/revisão obsoleta, retirar consentimento, reconectar e encerrar | Movimento consumido, bônus/principal preservados, sem refund, ativa não vetada retroativamente; novo vínculo não herda; terceiro sem dados ocultos. `tests/l08.spec.ts` |
+| L08-QAF09 | Chromium/API | Imposição self conhecida, recuperação cerebral e tentativas legítimas até lesão | Sucesso e falha reais; taxa200 antes de Controle/sobrecarga efetiva; bônus, histórico e contador preservados; falha termina turno normal; nenhum seed/resultado do cliente. `tests/l08.spec.ts` |
+| L08-QAF10 | Chromium/API | Pausar ou revogar enquanto há prévia de Imposição | Confirmação recusada sem débito/risco; reconexão e hub atualizam acesso; prévia some após revogação. `tests/l08.spec.ts` |
+
+R013/R014, R015–R027, P006/P008, F001/F002 e S001–S005 continuam como regressões transversais. Estes acréscimos não habilitam relógios/efeitos/custos/colisões ainda delimitados ou L09.
+
+## Matriz acumulada anterior
+
 | ID | Fase | Entrada / ação | Resultado esperado |
 |---|---:|---|---|
 | F001 |00| repetir commandId | 1 mutação; resultado original |
@@ -98,7 +119,7 @@ Resultados esperados, não testes já executados. Transformar em unidade, integr
 | R011 |08| recitação 8s vs janela3s | não completa a tempo |
 | R012 |08| alternar Ascensão repetidamente | não renova orçamento de tempo |
 | R013 |08| consentimento Liberação negado | não ativa; confirmar negação antes de efetivar |
-| R014 |08| lesão de Domínio tratada | Remove bloqueio e cooldown; contador/risco preservados; rolagem de lesão antes de abrir e lesionado não abre |
+| R014 |08| lesão de Imposição tratada | Remove bloqueio e cooldown; contador/risco preservados; rolagem de lesão antes de abrir e lesionado não abre |
 | R015 |08| Hartowanie Leigo, dano direto1000 | recebe850 |
 | R016 |08| Hartowanie Mestre, HPmax5000, dano direto400 | reduz para240 e anula integralmente |
 | R017 |08| Hartowanie Mestre, HPmax5000, dano direto500 | recebe300; limiar não atingido |
@@ -152,6 +173,7 @@ A007 substitui a antiga expectativa de conversão Marcial (C19565–19570/C19880
 | RC-C01 |04| Comum revelada já usada no mesmo vínculo, consentimento retirado | Novo uso permitido se acesso/vínculo/integridade válidos |
 | RC-C02 |04| Nova Liberação após anterior com consentimento negado | Recusa antes de custo/efeito; uso comum anterior não remove requisito |
 | RC-C03 |04| Outro portador/vínculo/Relíquia ou legado ambíguo | Não herda prova de uso sem fonte inequívoca; respeita conhecimento/restrição |
+| RC-C04 |08| Novo vínculo com Relíquia ou portador já vinculado | Recusa atômica; distintos pares permitidos; fim explícito permite novo vínculo; não escolher vínculo legado automaticamente |
 | RC-X01 |00–07| Pausa, correção segura, outbox falha, reconexão, duas abas | Estados novos restaurados atomicamente, RNG/permissões/histórico preservados e recibo aplicado uma vez |
 | RC-D01 |doc/08 futura| Truque aprendido porN1 | Ocupa1 dos5 slots, custo0/semamp; recitação não acrescenta custo; não implementado L03 nesta rodada |
 
@@ -169,7 +191,7 @@ Revisões anteriores preservadas no Git30683c8. Esta tabela classifica expectati
 | R011 | F:8s em3s inválido também com cronômetro real D02 | L03 |
 | R012 | F: global/extra/inconsciente fechados; primeira fração B | L02/D03 |
 | R013 | R guard existente testado; F execução completa de Liberação | R3/L08/D09 |
-| R014 | F: removeCD e bloqueio sem contador; lesão antes de abrir. Consumo da falha B | L08/D10 |
+| R014 | F: removeCD e bloqueio sem contador; lesão antes de abrir; falha perde o turno inteiro (principal, bônus e movimento restantes)/Energy/contador e inicia CD da tentativa. Baseline de risco e CD aprovada para playtest | L08/D10 |
 | R015–R020 | R somente infraestrutura genérica já testada; F ativação/acesso/manutenção racial | L05/D08 |
 | R021–R022 | F integração Hart/corrosão; R suspensão de periódico no caído já existente | L05/L07/D06/D08 |
 | R023 | R cálculo genérico; F upkeep racial e composição | L05/L09/D08 |
@@ -220,3 +242,10 @@ F08-01–16 e AN-01–07 do pacote02§7 são critérios FUTUROS mapeados no plan
 | REG-E | HP500, golpe600, Expert puro rank4 | Limite180, custo270, final80 vivo; golpe680 não é evitado pois final seria0. Reação/uso por curto preservados, sem repetir golpe; descanso restaura uso sem HP |
 | REG-TX | Prévia, revisão, rollback outbox, quatro confirmações concorrentes, novo serviço, revogação | Uma cura/cobrança/uso/sobrevivência; estado inteiro revertido em falha; autorização HTTP/hub/exportação sem fontes/ledgers de terceiros |
 | REG-X | Trwanie/P07 e SOL/COR; fronteiras sem ordem autoral | Cura não guardada, sem pagamento presumido sob congelamento; SOL/COR preservados, sem instituir prioridade universal ou antecipar L08 |
+
+### L08-F — regressões de recuperação cerebral (candidatas)
+
+- R014-F1: RNG força lesão da 2ª Imposição (5%), cura especializada remove lesão/CD, 3ª Imposição conserva 10% (d100 entre 6 e 10 prova nova lesão); sem HP fictício, sem reiniciar contador.
+- R014-F2: descanso longo zera contador sem curar lesão; cooldown vencido não equivale a cura; Relíquia permanece independente.
+- R014-F3: Mestre deliberada, pagamento integral, outras lesões preservadas; recusar automática/Expert, rank inferior, pagamento parcial e duplicidade.
+- R014-F4: recuperação de cooldown sem lesão; R014-F5: PostgreSQL, prévia/rollback/replay/revogação e terceira tentativa com risco preservado; ficha oculta retorna `not_found`, ficha visível sem controle retorna `forbidden`, ambos sem mutação nem acesso ao recibo.

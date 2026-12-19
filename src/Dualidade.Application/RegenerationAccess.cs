@@ -25,11 +25,13 @@ public static class RegenerationAccess
                 c.Type == DamageType.Solar ? HealthParcelKind.Solar : HealthParcelKind.Conventional, "", c.Amount, c.Amount, c.Restrictions, 0,
                 new(w.ImpactId!, c.Type, c.Direct, w.Sources?[i])))
                 .Where(RegenerationRules.Eligible).Select(p => new RegenerationParcelOption(p.Id, p.Remaining)).ToArray() : [];
+        var available = RegenerationRules.Bind(state, e, p.Profile.CharacterId).IsSuccess;
         return new(rank.Value, pure ? Numbers.Floor(max * RegenerationRules.Fraction(true, rank.Value, RegenerationMode.Automatic)) : 0,
             Numbers.Floor(max * RegenerationRules.Fraction(pure, rank.Value, RegenerationMode.Deliberate)), RegenerationRules.Reference(sheet.Level),
             [.. (health.Parcels ?? []).Where(RegenerationRules.Eligible).Select(p => new RegenerationParcelOption(p.Id, p.Remaining)), .. incoming],
             (health.Injuries ?? []).Where(RegenerationRules.Eligible).Select(i => new RegenerationInjuryOption(i.Id, i.Region, i.Regeneration!.Kind)).ToArray(),
-            pure, RegenerationRules.Bind(state, e, p.Profile.CharacterId).IsSuccess, rank.Value == 5 ? RegenerationRules.MasterDescription : "");
+            pure, available, rank.Value == 5 ? RegenerationRules.MasterDescription : "",
+            available && RegenerationRules.CerebralAvailable(sheet, rank.Value, state.Timeline?.Seconds ?? 0) ? true : null);
     }
     public static RegenerationWindowView? Window(CampaignState state, Encounter e, bool gm, Func<Guid, bool> control)
     {

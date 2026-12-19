@@ -12,9 +12,9 @@ export type Resources = { reserve: number; limit: number; control: number; contr
   passive: { attribute: number; amount: number }[]; policies: { id: string; name: string; referenceCost: number; maintenance: boolean; manifestationId?: string | null; overload?: number | null; effectiveCost?: number | null }[];
   counters: { id: string; name: string; value: number; maximum: number; recharge: number; reset: number; knownToController: boolean }[];
   private: { stock: number; protected: number; health: Health; policies: Policy[]; controlOverride: number | null; limitAdjustment: number; vitalPaymentEligible: boolean;
-    manifestationOverloads?: ManifestationOverload[]; overloadResolutionRequired?: boolean; legacyOverload?: number; legacyPaidThisRound?: boolean; racialEffects?: RacialEffects | null } | null };
+    manifestationOverloads?: ManifestationOverload[]; overloadResolutionRequired?: boolean; legacyOverload?: number; legacyPaidThisRound?: boolean; racialEffects?: RacialEffects | null; imposition?: { attempts: number; activeInstanceId?: string | null; activeCooldownRounds?: number | null; cooldownUntil?: number | null; injuryId?: string | null; lastAttempt?: { attempt: number; riskPercent: number; percentile?: number | null; injured: boolean; energyPaid: number } | null } | null } | null };
 export type RestResult = { characterId: string; beforeEnergy: number; afterEnergy: number; beforeHp: number | null; afterHp: number | null; usesPending: boolean; usesDecided: boolean; uses?: { id: string; name: string; before: number | null; after: number | null; knownToController: boolean }[] | null };
 export type RestRecord = { restId: string; start: number; targetEnd: number; status: number; results: RestResult[] };
 export type Timeline = { seconds: number; rests: RestRecord[]; private: { decision: { effectId: string; characterId: string; at: number; reason: string } | null;
-  effects: { id: string; characterId: string; kind: number; expiresAt: number; nextMaintenanceAt: number | null; policyId: string | null; modifierId: string | null; source: string }[];
+  effects: { id: string; characterId: string; kind: number; expiresAt: number | null; nextMaintenanceAt: number | null; policyId: string | null; modifierId: string | null; source: string }[];
   rests: { id: string; status: number }[] } | null };

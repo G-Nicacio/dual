@@ -1,5 +1,9 @@
 # Engenharia da Dualidade
 
+## L08 consolidacao e Operacao L09
+
+Diretor aprovou o recorte L08 para consolidacao local apos conferencia integral do manifesto: 73 caminhos, baseline1138 testes (1059 .NET/PostgreSQL +10 Node +69 Chromium), zero falhas/pulos. Autorizou commit local em portugues e ZIP exclusivamente do HEAD aprovado. Relatorio: docs/l08-qa-relatorio.md. Operacao L09 autoriza os recortes de arsenais raciais com contrato suficiente e homologacao; L09 permanece candidato sem stage/commit ate novo aceite. Planejar L10 apenas; nao implementar L10/L11, nao fazer push/deploy. Registros anteriores sao historicos e nao revogam esta autorizacao posterior. Preservar limitacoes L08 e fontes autorais.
+
 ## L07-QA2 - aceite integrado
 
 L07 (sol ambiental, corrosao maldita e regeneracao) homologado e aprovado pelo diretor em 19/12/2026 no recorte entregue: **980 .NET/PostgreSQL + 10 Node + 66 Chromium = 1056 aprovados, zero falhas/pulos**. QA1 de dados fisicos e sigilo incluido. [Relatorio final](docs/l07-qa-relatorio.md). Colisoes isoladas, Expert em salvas/variantes/trajetorias e neurologia permanecem pendentes. L08 exige novo GO; sem push/deploy. Registros anteriores sao historicos.

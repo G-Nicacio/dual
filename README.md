@@ -1,6 +1,6 @@
 # Dualidade
 
-Mesa web para mestrar o RPG autoral Dualidade. **Fases 00–06 aprovadas; fase 07 implementada e verificada localmente**, aguardando QA. Fase 08 não iniciada. Sem push ou deploy.
+Mesa web para mestrar o RPG autoral Dualidade. **Fases 00–07 e recorte L08 aprovados**, preservando as limitações de cada entrega. L08 homologado com1138 testes e autorizado para consolidação local; [relatório e limites](docs/l08-qa-relatorio.md). Operação L09 autorizada como candidato separado, sem commit até novo aceite. L10 somente planejamento. Sem push ou deploy. As seções de entregas anteriores abaixo são históricas.
 
 O pacote original reservado está em [Dualidade_Codex](Dualidade_Codex/README.md), preservado localmente fora dos commits. O conteúdo e a lore pertencem ao autor. A plataforma tem login, campanhas, fichas, Energy/tempo/saúde, patrimônio, duelo headless e arena com navegação autoritativa e conhecimento filtrado. Manifestações canônicas continuam nas fases correspondentes.
 

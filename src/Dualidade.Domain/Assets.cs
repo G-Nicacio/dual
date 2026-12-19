@@ -15,7 +15,7 @@ public enum AssetAction
 {
     ImportCatalog, SaveSoul, SaveTechnique, AssignTechnique, SaveRelic, BindRelic, EndBond, SetConsent,
     Retake, CreateItem, MoveItem, WearItem, RepairItem, ConsumeItem, SaveEntity, RegisterProperty, ChangeProperty,
-    RestoreProperty, StartScope, EndScope, RecordManifestation, EndManifestation, RecordConquest, SetRelease, ApplyManifestationEffect, SeparateEquipment, ResolveManifestationImmediate, RecordScheduledManifestation, CastKnownVox, BeginVoxRecitation, ResolveVoxRecitation, CancelVoxRecitation, StartVoxRecitationClock, PauseVoxRecitationClock, CastReactiveVox, CastOriginalVox, ReleaseCapabilitySeal
+    RestoreProperty, StartScope, EndScope, RecordManifestation, EndManifestation, RecordConquest, SetRelease, ApplyManifestationEffect, SeparateEquipment, ResolveManifestationImmediate, RecordScheduledManifestation, CastKnownVox, BeginVoxRecitation, ResolveVoxRecitation, CancelVoxRecitation, StartVoxRecitationClock, PauseVoxRecitationClock, CastReactiveVox, CastOriginalVox, ReleaseCapabilitySeal, RevealRelicManifestation, ActivateRelicRelease, EndRelicRelease, ActivateImposition
 }
 public enum PropertyAction { Erase, Write, EraseAndWrite }
 public sealed record DiceTerm(int Count, int Sides);
@@ -36,10 +36,14 @@ public sealed record Technique(string Id, string Name, string Concept, string De
 public sealed record TechniqueOwnership(string TechniqueId, string SoulId);
 public sealed record Relic(string Id, string Name, string OriginalSoulId, string Personality, string History, string InnerWorld,
     string Form, decimal Integrity, decimal MaximumIntegrity, string NarrativeReserve = "", AssetVisibility Visibility = AssetVisibility.MasterOnly,
-    PhysicalPropertyOverlay[]? Overlays = null);
+    PhysicalPropertyOverlay[]? Overlays = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ReleaseIncompatibility? ReleaseConstraint = null);
+public sealed record ReleaseIncompatibility(string GroupId, string Source);
 public sealed record RelicManifestationLearning(string DefinitionId, string DefinitionVersion, string? TechniqueId, string InstanceId);
+public sealed record RelicManifestationRevelation(string DefinitionId, string DefinitionVersion, string? TechniqueId, Guid CommandId, decimal At);
 public sealed record RelicBond(string Id, string RelicId, Guid BearerId, decimal Start, decimal? End, string PersonalizedForm,
-    string[] ManifestationIds, bool Consent, bool Release = false, string Notes = "", RelicManifestationLearning[]? LearnedManifestations = null);
+    string[] ManifestationIds, bool Consent, bool Release = false, string Notes = "", RelicManifestationLearning[]? LearnedManifestations = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    RelicManifestationRevelation[]? Revelations = null);
 public sealed record GenericEntity(string Id, string Name, EntityKind Kind, Guid? ControllerCharacterId = null,
     AssetVisibility Visibility = AssetVisibility.MasterOnly);
 public sealed record PropertyValue(decimal? Number = null, string? Text = null, bool? Boolean = null);
@@ -120,8 +124,8 @@ public sealed record ManifestationActivationTrace(Guid CampaignId, long BaseRevi
     string RuleVersion, ManifestationOrigin Origin, string? ValidatedBondId, string DefinitionFingerprint,
     EnergyPolicy[] PaymentPolicies, int FingerprintVersion = 1);
 // Agenda explícita de um adaptador autorizado; não inferida de texto livre.
-public sealed record ManifestationSchedule(string EffectId, decimal ExpiresAt, decimal? FirstMaintenanceAt,
-    decimal? IntervalSeconds, EnergyPolicy? MaintenancePolicy);
+public sealed record ManifestationSchedule(string EffectId, decimal? ExpiresAt, decimal? FirstMaintenanceAt,
+    decimal? IntervalSeconds, EnergyPolicy? MaintenancePolicy, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] EnergyPolicy[]? MaintenanceGroup = null);
 public sealed record ManifestationInstance(string Id, string DefinitionId, string DefinitionVersion, Guid CasterId,
     string? BondId, Guid[] Targets, string Space, string Parameters, decimal OwnCostPaid, decimal AmbientCostPaid,
     decimal VitalCostPaid, decimal Start, decimal? End, InstanceStatus Status, string[] Dependencies, StructuredEffect[] Effects,

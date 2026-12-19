@@ -39,6 +39,7 @@ public sealed partial class CampaignService
             var after = current.Audit.Where(a => a.Sequence > saved.Revision).ToArray();
             if (after.Any(a => !Undoable(a.Action) && a.Action is not ("Table.Pause" or "Table.Resume"))
                 || !saved.Characters.Select(c => c.Id).Order().SequenceEqual(current.Characters.Select(c => c.Id).Order())) return Result<PreparedTable>.Fail("correction_barrier");
+            if (L08RestorationRules.Barrier(current, saved) is { } l08Barrier) return Result<PreparedTable>.Fail(l08Barrier);
             // Não atravessar uma concessão irreversível, nem restaurar um flag legado divergente.
             if (current.Characters.Any(ch =>
             {
