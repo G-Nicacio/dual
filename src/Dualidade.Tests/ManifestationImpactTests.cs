@@ -121,7 +121,7 @@ public sealed class ManifestationImpactTests
     }
 
     [Fact]
-    public void ZeroImpactDoesNotCreateParcelsAndFrozenImpactRemainsBlocked()
+    public void ZeroImpactDoesNotCreateParcelsAndFrozenImpactIsDeferred()
     {
         var sheet = CombatEngineTests.Sheet();
         var frozen = sheet with { Resources = sheet.Resources! with { Health = sheet.Resources!.Health! with { Frozen = true } } };
@@ -129,8 +129,8 @@ public sealed class ManifestationImpactTests
         Assert.Same(frozen, CombatImpactRules.ApplyResolved(frozen, zero, "zero", 0).Value!.Sheet);
         var snapshot = JsonSerializer.Serialize(frozen);
         var failure = CombatImpactRules.ApplyResolved(frozen, Resolve([new(DamageType.Physical, 10)]), "impact", 0);
-        Assert.Equal("frozen_health_requires_phase08", failure.Error);
-        Assert.Null(failure.Value);
+        Assert.True(failure.IsSuccess, failure.Error); Assert.True(failure.Value!.Deferred);
+        Assert.Equal(frozen.CurrentHp, failure.Value.Sheet.CurrentHp); Assert.Single(failure.Value.Sheet.Resources!.Health!.Trwanie!.Impacts);
         Assert.Equal(snapshot, JsonSerializer.Serialize(frozen));
     }
 

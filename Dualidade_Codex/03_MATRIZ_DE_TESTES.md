@@ -81,7 +81,14 @@ Resultados esperados, não testes já executados. Transformar em unidade, integr
 | R004 |08| Clarividência ambiente puro, crítico | sem Eco, sem sobretaxa |
 | R005 |08| Trwanie HP600/1000; teto1500→1000; dano200 solar, cura100 | HP600 congelado, termina400/1000, sem cura guardada |
 | R006 |08| após R005, 400 ferimentos convencionais+200 solares, regen500 | recupera no máximo400 convencional |
+| L06-QA2a-1 |08| Fim de encontro com Trwanie ativo, revisão antiga manual ou encounter, dano200 | liquida uma vez, sem upkeep adicional; prévia pura; registro arbitrado explícito também termina |
+| L06-QA2a-2 |08| Expert contra oportunidade/contra-ataque | não oferece nova reação; comando inválido não cobra nem rola |
+| L06-QA2a-3 |08| Mestre, braço reconstruído, impacto destrutivo1200 | braço funcional durante Trwanie; dano1200 diferido; ao fim perde sobreposição e liquida uma vez |
+| L06-QA2b |08| Hartowanie e Trwanie com manutenções simultâneas e saldo insuficiente | jogador escolhe prioridade, sem escolha automática; executor pendente |
 | R007 |08| HP atual congelado e teto cai abaixo | não clampa HP durante Trwanie |
+| P07-L06 |08| 600/1000→Trwanie→maldição −600 máximo→diferir200→encerrar→curar500→remover completamente maldição | 600/400 congelado; fim400/600; cura600/600; remover origem dá máximo1000, nunca1200. Dano, rodadas e reconexão não desfazem neutralização. Replay/remoção repetida/reaplicação não duplicam restauração nem reativam neutralização encerrada. Outros modificadores legítimos preservados; novas reduções cumulativas não arbitradas isoladas. |
+| L06-D |08| Ativação bônus3000, controle50/80/95/100%, ranks0–5, manutenção400 e encerramento | Custos6000/3750/3158/3000; não pagar parcialmente em falha; durações2/3/4/5/5/5; primeira manutenção fim da próxima rodada; não cobrar na expiração; falha encerra/liquida uma vez. Fim voluntário gratuito no próprio turno; sem renovar ativo ou reiniciar fila. Turno extra e reconexão não antecipam relógio. |
+| L06-E |08| Expert rank4/5 antes do acerto; Mestre rank5 com membro/órgão ausente | Escolha antes de RNG/acerto, persistida na mesma janela; uma reação/um pagamento, sem bônus nem outra defesa. Erro não devolve; acerto é diferido. Mestre usa sobreposição temporária, sem alterar anatomia real ou conceder HP/equipamento/ações; ao fim perde funcionalidade reconstruída. Neuro preservado. Cobrir PostgreSQL, concorrência/rollback, Chromium, hub/exportação e catálogo sem vazamento. |
 | R008 |08| sol drena saldo300→0 | sem dano HP nesse tick; próximo tick zero causa dano |
 | R009 |08| deusa pura recebe100 maldito | residual45 em3 ticks, sem recursão |
 | R010 |08| híbrido divino ascendido recebe100 maldito | residual22,5 antes de política de arredondamento; assimilado/forma humana0 |
@@ -122,7 +129,7 @@ Resultados esperados, não testes já executados. Transformar em unidade, integr
 | U002 |12| tutorial treino | sem XP, dano ou consumo de campanha |
 | U003 |12| backup/restore em staging | estado e versões recuperáveis |
 
-Somente casos residuais de P05/P06/P07/P08/P09/P14 exigem decisão: núcleos resolvidos por R16 não voltam a bloquear. Não escrever teste que cristaliza uma proposta não aprovada. Testar ainda fronteiras 0, mínimos, máximos, valores negativos, estoque 2 milhões+, tipos mistos e concorrência. O CI deve reportar execução real e falhas, não apenas quantidade de testes escritos.
+Somente casos residuais de P05/P06/P08/P09/P14 e colisões/novas reduções sem regra específica exigem decisão: núcleos resolvidos por R16 e P07 resolvida em18/12/2026 não voltam a bloquear. Não escrever teste que cristaliza uma proposta não aprovada. Testar ainda fronteiras 0, mínimos, máximos, valores negativos, estoque 2 milhões+, tipos mistos e concorrência. O CI deve reportar execução real e falhas, não apenas quantidade de testes escritos.
 
 ## Reconciliação retroativa — critérios esperados, não resultados executados
 
@@ -154,7 +161,7 @@ Revisões anteriores preservadas no Git30683c8. Esta tabela classifica expectati
 | Critérios | Classe/alcance atual | Rastreabilidade |
 |---|---|---|
 | R001–R004 | F: adaptadores Strahl/Vox/exceção ainda ausentes; fundação de custo não prova executor | L03/L04/L10; D02/D04 |
-| R005–R007 | F: D07 fecha piso máximo e agregado; D05 fecha elegibilidade; persistência do piso/tabela/regra mista B | L06/L07 |
+| R005–R007/P07-L06 | D07 fecha máximo e agregado; P07 posterior fecha persistência e remoção com proveniência; D05 fecha elegibilidade. Novas reduções cumulativas/colisões/tabela/regra mista continuam isoladas | L06/L07 |
 | R008–R010 | F: D06 fecha agenda global/base pré-clamp/caído; frações e fontes concorrentes B | L07 |
 | R011 | F:8s em3s inválido também com cronômetro real D02 | L03 |
 | R012 | F: global/extra/inconsciente fechados; primeira fração B | L02/D03 |

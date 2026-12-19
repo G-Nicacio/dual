@@ -220,10 +220,10 @@ public sealed class VoxInstantTests
         {
             Characters = state.Characters.Select(c => c.Id == C ? c with
             {
-                Sheet = sheet with { Resources = sheet.Resources! with { Health = sheet.Resources!.Health! with { Frozen = true } } }
+                Sheet = sheet with { CurrentHp = 0, Resources = sheet.Resources! with { Health = sheet.Resources!.Health! with { Life = LifeState.Dead } } }
             } : c).ToList()
         };
-        Reject(state, AreaDamageVox(10, 10), "frozen_health_requires_phase08");
+        Reject(state, AreaDamageVox(10, 10), "dead_no_revival");
         Assert.Empty(CombatEngineTests.Character(state, B).Resources!.Health!.Parcels!);
         Assert.Null(Assert.Single(state.Assets!.Instances!).VoxAreaDamageResults);
     }
@@ -1522,7 +1522,7 @@ public sealed class VoxInstantTests
         {
             Characters = state.Characters.Select(c => c.Id == C ? c with
             {
-                Sheet = sheet with { Resources = sheet.Resources! with { Health = sheet.Resources!.Health! with { Frozen = true } } }
+                Sheet = sheet with { CurrentHp = 0, Resources = sheet.Resources! with { Health = sheet.Resources!.Health! with { Life = LifeState.Dead } } }
             } : c).ToList()
         };
         Reject(state, AreaConditionVox(1, 1), "vox_condition_target_unavailable");

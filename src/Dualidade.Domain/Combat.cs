@@ -1,12 +1,13 @@
 namespace Dualidade.Domain;
 
-public enum CombatAction { Create, Start, Attack, React, EndTurn, Move, Stance, Dash, Disengage, Help, Maneuver, Heal, AddCondition, RemoveCondition, ExtraTurn, Delay, End, CancelPending, ResolveRecovery, Interact, StandUp, AllocatePassive, ContinueRound, ActivateAscension, DeactivateAscension, GrantResurgence, DamageResurgenceIntegrity, AssistAwakening, DeclareStrahlSalvo, DeclareStrahlVariant, ActivateHartowanie, DeactivateHartowanie }
+public enum CombatAction { Create, Start, Attack, React, EndTurn, Move, Stance, Dash, Disengage, Help, Maneuver, Heal, AddCondition, RemoveCondition, ExtraTurn, Delay, End, CancelPending, ResolveRecovery, Interact, StandUp, AllocatePassive, ContinueRound, ActivateAscension, DeactivateAscension, GrantResurgence, DamageResurgenceIntegrity, AssistAwakening, DeclareStrahlSalvo, DeclareStrahlVariant, ActivateHartowanie, DeactivateHartowanie, ActivateTrwanie, DeactivateTrwanie, ActivateReactiveTrwanie, ChooseDivineMaintenance }
 public enum ArmorKind { None, Light, Medium, Heavy }
 public enum DefenseChoice { None, Dodge, Block, Parry, HalfBlock, Strength, Speed, Precision, Opportunity }
 public enum ManeuverKind { Grapple, Trip, Push, Pull, Disarm, Feint, Immobilize, Escape, Throw }
 public enum DamageType { Physical, Solar, Cursed, Radiant, Primordial, Other }
 public enum CombatCost { Main, Bonus, Free }
 public enum TickUnit { TargetTurn, GlobalRound }
+public enum ConditionNature { Unspecified, BodilyConsequence, Neurological, Mental, Spiritual, ExternalRestraint }
 [Flags] public enum ActionRestriction { None = 0, Main = 1, Bonus = 2, Movement = 4, Reaction = 8, Body = 16, Speech = 32 }
 public sealed record Position3(decimal X, decimal Y = 0, decimal Z = 0);
 public sealed record DamageTrait(DamageType Type, bool Immune = false, bool Resistant = false, bool Vulnerable = false);
@@ -16,13 +17,16 @@ public sealed record MitigationPolicy(string Id, string Source, decimal Reductio
 public sealed record DamageResolution(decimal Gross, decimal Typed, decimal Blocked, decimal Mitigated, decimal Prevented, decimal Final,
     DamageComponent[] Components);
 public sealed record DefenseValues(decimal Passive, decimal Dodge, decimal Block, decimal Parry);
-public sealed record AnatomyRegion(string Id, string Name, bool Functional = true, int Severity = 0);
+public sealed record AnatomyRegion(string Id, string Name, bool Functional = true, int Severity = 0,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Neurological = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool TemporaryReconstruction = false);
 public sealed record ConditionInstance(string Id, string DefinitionId, string Source, Guid? SourceCharacter = null, int Grade = 1,
     int Remaining = 1, TickUnit Unit = TickUnit.TargetTurn, bool Independent = false, bool TickOnExtraTurn = false,
     ActionRestriction Restrictions = ActionRestriction.None, decimal MovementMultiplier = 1, decimal PhysicalPenalty = 0,
     decimal PeriodicHpFraction = 0, DamageType PeriodicType = DamageType.Physical, bool KnownToController = false,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    decimal? VoxPeriodicMagnitude = null);
+    decimal? VoxPeriodicMagnitude = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] ConditionNature Nature = ConditionNature.Unspecified);
 public sealed record CombatAttack(string Id, string Name, string Source, string Version, AttributeKind Attribute, DiceTerm[] Dice,
     DamageComponent[]? FixedDamage = null, string? WeaponId = null, string? MasteryId = null, decimal ReachMetres = 2,
     bool Melee = true, bool ParryCompatible = true, bool Blockable = true, bool EchoEligible = false, bool Area = false,
@@ -50,7 +54,9 @@ public sealed record CombatProfile(Guid CharacterId, Position3 Position, string 
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     DefinitionPin[]? StrahlVariants = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    DefinitionPin? Hartowanie = null);
+    DefinitionPin? Hartowanie = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    DefinitionPin? Trwanie = null);
 public sealed record TurnState(Guid CharacterId, bool MainAvailable = true, bool BonusAvailable = true, decimal MovementRemaining = 0,
     bool Stance = false, bool Disengaging = false, bool Acted = false, bool Extra = false, bool FreeInteractionAvailable = true,
     decimal MovementSpent = 0, int MovementGrants = 0);
@@ -60,7 +66,9 @@ public sealed record Participant(CombatProfile Profile, decimal Initiative = 0, 
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     int? AwakeningAssist = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    HartowanieActive? Hartowanie = null);
+    HartowanieActive? Hartowanie = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    TrwanieActive? Trwanie = null);
 public sealed record ActionPlan(string Id, Guid ActorId, Guid? TargetId = null, string? AttackId = null,
     ManeuverKind? Maneuver = null, Position3? Destination = null, string? RegionId = null, bool Counter = false, Position3? OpportunityPosition = null, AttributeKind? ManeuverAttribute = null, string? PaymentApproval = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool StrahlAmplified = false,
@@ -77,8 +85,10 @@ public sealed record PendingResolution(ActionPlan Plan, Guid ReactorId, string K
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     PendingStrahlSalvo? StrahlSalvo = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    PendingStrahlVariant? StrahlVariant = null);
-public sealed record ReactionWindow(string Id, Guid ReactorId, Guid? ActorId, Guid? TargetId, string Kind, DefenseChoice[] Choices, string[]? EligibleAttackIds = null);
+    PendingStrahlVariant? StrahlVariant = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool TrwanieReactionUsed = false);
+public sealed record ReactionWindow(string Id, Guid ReactorId, Guid? ActorId, Guid? TargetId, string Kind, DefenseChoice[] Choices, string[]? EligibleAttackIds = null,
+    bool TrwanieAvailable = false, bool TrwanieCommitted = false);
 public sealed record PendingRecovery(string Id, Guid CharacterId, decimal Amount, string Source);
 public sealed record EncounterRevision(Guid ActorId, long Revision);
 public sealed record CombatEvent(long Sequence, Guid CommandId, decimal At, string Kind, Guid? ActorId = null, Guid? TargetId = null,
@@ -88,7 +98,9 @@ public sealed record CombatEvent(long Sequence, Guid CommandId, decimal At, stri
 public sealed record Encounter(string Id, string Name, string RuleVersion, string Seed, long RandomCursor, Participant[] Participants,
     Guid[] Order, int NextIndex = 0, int Round = 1, TurnState? Turn = null, PendingResolution? Pending = null,
     Guid[]? ExtraTurns = null, bool RoundDue = false, bool Started = false, bool Ended = false,
-    CombatEvent[]? Events = null, PendingRecovery[]? Recoveries = null, string? ScopeId = null, EncounterRevision[]? Revisions = null, decimal? RoundTargetTime = null);
+    CombatEvent[]? Events = null, PendingRecovery[]? Recoveries = null, string? ScopeId = null, EncounterRevision[]? Revisions = null, decimal? RoundTargetTime = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    DivineMaintenanceDecision? DivineMaintenance = null);
 public sealed record CombatChange(CombatAction Action, string? Reason = null, string? EncounterId = null, string? Name = null,
     CombatProfile[]? Profiles = null, Guid? ActorId = null, Guid? TargetId = null, string? AttackId = null,
     DefenseChoice Defense = DefenseChoice.None, Position3? Destination = null, ManeuverKind? Maneuver = null,
@@ -108,17 +120,26 @@ public sealed record CombatChange(CombatAction Action, string? Reason = null, st
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     StrahlVariantDeclaration? Variant = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    string? VariantWindowId = null);
+    string? VariantWindowId = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? TrwanieWindowId = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? DivineMaintenanceId = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    DivineMaintenancePriority? DivineMaintenancePriority = null);
 public sealed record StrahlBenefits(int Mastery, bool IgnoresCover, bool EntryReaction, decimal AccuracyBonus, decimal ProximityMultiplier,
     decimal GrossDamage, int? AmplificationRemaining, bool Amplified);
 public sealed record CombatParticipantView(Guid CharacterId, Position3? Position, decimal? Initiative, int? ReactionsRemaining,
     ConditionInstance[]? Conditions, AnatomyRegion[]? Anatomy,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    bool? HartowanieActive = null);
+    bool? HartowanieActive = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] TrwanieView? Trwanie = null);
 public sealed record CombatEventView(long Sequence, string Kind, Guid? ActorId, Guid? TargetId, string Message,
     int? Natural = null, decimal? AttackTotal = null, bool? Hit = null, bool? Critical = null, bool? Echo = null, decimal? Effective = null, bool Corrected = false);
 public sealed record StrahlDrainOption(string Id, decimal Remaining);
 public sealed record StrahlDrainAllocation(Guid CharacterId, StrahlDrainOption[] Options);
 public sealed record CombatView(string Id, string Name, int Round, bool Started, bool Ended, Guid? ActiveCharacterId,
     long Revision, CombatParticipantView[] Participants, TurnState? Turn, ReactionWindow? Reaction,
-    CombatEventView[] Events, CombatProfile[] Profiles, PendingRecovery[] Recoveries, Encounter? Private, StrahlDrainAllocation[]? DrainAllocations = null);
+    CombatEventView[] Events, CombatProfile[] Profiles, PendingRecovery[] Recoveries, Encounter? Private, StrahlDrainAllocation[]? DrainAllocations = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    DivineMaintenanceDecision? DivineMaintenance = null);

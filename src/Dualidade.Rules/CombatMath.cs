@@ -19,7 +19,7 @@ public static class CombatMath
     }
     public static decimal Movement(SheetState sheet, Participant participant)
     {
-        var conditions = participant.Conditions ?? [];
+        var conditions = TrwanieRules.Effective(sheet, participant).Conditions ?? [];
         if (!Available(sheet, AttributeKind.Speed) || conditions.Any(c => (c.Restrictions & (ActionRestriction.Movement | ActionRestriction.Body)) != 0) || conditions.Any(c => c.DefinitionId == "grappled")) return 0;
         var amount = Math.Max(1, 9 + Mod(sheet, AttributeKind.Speed));
         foreach (var condition in conditions) amount = checked(amount * condition.MovementMultiplier);

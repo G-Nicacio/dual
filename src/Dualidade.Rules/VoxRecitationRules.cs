@@ -53,7 +53,7 @@ public static class VoxRecitationRules
         if (state.Characters.SingleOrDefault(c => c.Id == actor)?.Sheet is not { } sheet || !HasItinerant(state, sheet))
             return Result<decimal>.Fail("vox_itinerant_talent_required");
         var participant = CombatValidation.Participant(encounter, actor);
-        if (CombatValidation.Restricted(participant, ActionRestriction.Movement | ActionRestriction.Body | ActionRestriction.Speech))
+        if (CombatValidation.Restricted(TrwanieRules.Effective(sheet, participant), ActionRestriction.Movement | ActionRestriction.Body | ActionRestriction.Speech))
             return Result<decimal>.Fail("combat_action_impossible");
         // Igual à Ascensão: uma unidade inteira da capacidade atual, inclusive se houve Dash.
         var movement = CombatMovement.Maximum(state, encounter, actor);
@@ -66,9 +66,9 @@ public static class VoxRecitationRules
         if (!encounter.Started || encounter.Ended || encounter.ScopeId != r.ScopeId || encounter.RuleVersion != CombatEngine.Version
             || encounter.Participants.SingleOrDefault(p => p.Profile.CharacterId == r.CasterId) is not { } participant
             || state.Characters.SingleOrDefault(c => c.Id == r.CasterId)?.Sheet is not { } sheet
-            || !CombatValidation.Living(sheet) || sheet.Resources?.Health?.Frozen != false
+            || !CombatValidation.Living(sheet)
             || sheet.Resurgence is { AwaitingAwakening: true } or { RemainingIntegrity: > 0 }
-            || CombatValidation.Restricted(participant, ActionRestriction.Speech
+            || CombatValidation.Restricted(TrwanieRules.Effective(sheet, participant), ActionRestriction.Speech
                 | (r.UseMovement ? ActionRestriction.Movement | ActionRestriction.Body : r.UseMasterBonus ? ActionRestriction.Bonus : ActionRestriction.Main))
             || (r.UseMovement && !HasItinerant(state, sheet))
             || CapabilitySealRules.Blocked(state, r.CasterId, r.Definition.Id)

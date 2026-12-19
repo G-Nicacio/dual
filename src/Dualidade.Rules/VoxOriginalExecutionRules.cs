@@ -41,7 +41,7 @@ public static class VoxOriginalExecutionRules
             return Result<CampaignState>.Fail("vox_racial_access_unavailable");
         if (VoxRecitationRules.Pending(state, casterId) is not null)
             return Result<CampaignState>.Fail("vox_recitation_in_progress");
-        if (!CombatValidation.Living(sheet) || sheet.Resources?.Health?.Frozen != false
+        if (!CombatValidation.Living(sheet)
             || sheet.Resurgence is { AwaitingAwakening: true } or { RemainingIntegrity: > 0 })
             return Result<CampaignState>.Fail("combat_action_impossible");
         foreach (var effect in d.Effects.Where(VoxOriginalEffectRules.FixedReference))

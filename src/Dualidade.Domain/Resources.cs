@@ -10,7 +10,7 @@ public enum LifeState { Unrecorded, Alive, Dying, Dead }
 public enum HealthParcelKind { Conventional, Solar, Cursed, Other, VitalCost }
 [Flags] public enum HealingRestriction { None = 0, NoRegeneration = 1, NoCure = 2, MasterDecision = 4 }
 public enum HealingMethod { Cure, Regeneration }
-public enum HealthAction { Initialize, Damage, Heal, RegisterPriorWound, ReconcileLedger, MarkDead, RecordInjury }
+public enum HealthAction { Initialize, Damage, Heal, RegisterPriorWound, ReconcileLedger, MarkDead, RecordInjury, BeginTrwanie, EndTrwanie }
 public enum TimedEffectKind { Maintenance, ModifierExpiry, Decision, PropertyExpiry, ManifestationExpiry }
 public enum RestStatus { Active, Paused, Completed, Cancelled }
 public enum ResourceAction
@@ -36,8 +36,22 @@ public sealed record HealthParcel(string Id, HealthParcelKind Kind, string Origi
     HealingRestriction Restrictions, decimal GameTime,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ImpactParcelTrace? Impact = null);
 public sealed record InjuryRecord(string Id, string Region, string Condition, bool Neurological = false);
+public sealed record DeferredAnatomy(string RegionId, int Severity, bool Aimed, decimal MaximumAtImpact);
+public sealed record DeferredHealthComponent(string Id, HealthParcelKind Kind, string Origin, decimal Amount,
+    HealingRestriction Restrictions, DamageType? Type = null, bool? Direct = null, DamageComponentSource? Source = null);
+public sealed record DeferredHealthImpact(string Id, decimal At, DeferredHealthComponent[] Components, bool Critical = false, DeferredAnatomy[]? Anatomy = null);
+public sealed record MaximumReductionSource(string Id, AttributeModifier? Modifier = null, PhysicalPropertyOverlay? Property = null,
+    AttributeAllocation? Constitution = null, AttributeAllocation? PreviousConstitution = null);
+public sealed record MaximumNeutralization(string SettlementId, decimal At, decimal Amount, MaximumReductionSource Source, bool Released = false);
+public sealed record TrwanieState(decimal FrozenHp, decimal? StartedAt, string Source, DeferredHealthImpact[] Impacts,
+    MaximumReductionSource[]? MaximumSourcesAtEntry = null, int? MasteryRank = null);
+public sealed record TrwanieSettlement(string Id, decimal At, decimal FrozenHp, decimal Total, decimal Applied, decimal Overkill,
+    decimal Maximum, DeferredHealthImpact[] Impacts, bool AttributionPending, HealthParcel[]? PriorParcels = null, decimal PriorUnattributedDeficit = 0);
 public sealed record HealthState(LifeState Life = LifeState.Unrecorded, decimal LastMaximum = 0, decimal UnattributedDeficit = 0,
-    bool RequiresArbitration = false, bool Frozen = false, int DeathFailures = 0, HealthParcel[]? Parcels = null, InjuryRecord[]? Injuries = null);
+    bool RequiresArbitration = false, bool Frozen = false, int DeathFailures = 0, HealthParcel[]? Parcels = null, InjuryRecord[]? Injuries = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] TrwanieState? Trwanie = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] TrwanieSettlement[]? TrwanieSettlements = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] MaximumNeutralization[]? MaximumNeutralizations = null);
 public sealed record ResourceState(decimal? ControlOverride = null, decimal LimitAdjustment = 0, bool VitalPaymentEligible = false,
     int Overload = 0, bool PaidThisRound = false, bool ActedThisRound = false, decimal RecoveryRemainder = 0,
     decimal? PassiveWindowRound = null, PassiveAllocation[]? Passive = null, EnergyPolicy[]? Policies = null,
@@ -80,7 +94,8 @@ public sealed record ResourcePrivateView(decimal Stock, decimal Protected, Healt
     int LegacyOverload = 0, bool LegacyPaidThisRound = false);
 public sealed record ResourceView(decimal Reserve, decimal Limit, decimal Control, int Overload, decimal Balance,
     PassiveAllocation[] Passive, decimal PassivePool, bool PassiveWindowOpen, LifeState Life, EnergyPolicyView[] Policies,
-    RestUseCounter[] Counters, ResourcePrivateView? Private, int? ControlLevel = null, bool ControlResolutionRequired = false);
+    RestUseCounter[] Counters, ResourcePrivateView? Private, int? ControlLevel = null, bool ControlResolutionRequired = false,
+    bool Frozen = false);
 public sealed record RestResultView(Guid RestId, decimal Start, decimal TargetEnd, RestStatus Status, RestParticipantResult[] Results);
 public sealed record TimelinePrivateView(TimedResourceEffect[] Effects, PendingTimeDecision? Decision, RestRecord[] Rests);
 public sealed record TimelineView(decimal Seconds, RestResultView[] Rests, TimelinePrivateView? Private);

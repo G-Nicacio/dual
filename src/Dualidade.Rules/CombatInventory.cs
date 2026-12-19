@@ -15,7 +15,7 @@ public static class CombatInventory
         if (!InventoryRules.CanStack(model.Kind) && item.Quantity != 1) return Result<bool>.Fail("equipment_stack_requires_separation");
         if (model.Kind == ItemKind.Armor) return Result<bool>.Fail("armor_change_requires_narrative_resolution");
         if (c.Consume && !InventoryRules.CanStack(model.Kind) || !c.Consume && !new[] { "mão", "mochila", "cinto", "chão" }.Contains(c.ItemPosition)) return Result<bool>.Fail("invalid_combat_interaction");
-        return CombatValidation.Cost(e.Turn!, CombatValidation.Participant(e, c.ActorId!.Value), Cost(item, c, e.Turn!));
+        return CombatValidation.Cost(e.Turn!, CombatValidation.Participant(state, e, c.ActorId!.Value), Cost(item, c, e.Turn!));
     }
     public static void Apply(CombatSession s, CombatChange c)
     {

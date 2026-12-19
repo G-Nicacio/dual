@@ -96,7 +96,7 @@ public static class StrahlSalvoCombatRules
             {
                 var targetId = salvo.Targets[i];
                 var target = encounter.Participants.FirstOrDefault(p => p.Profile.CharacterId == targetId);
-                if (target is null || !controllerPreview && original.Characters.FirstOrDefault(c => c.Id == targetId)?.Sheet?.Resources?.Health is not { Frozen: false, Life: LifeState.Alive or LifeState.Dying })
+                if (target is null || !controllerPreview && original.Characters.FirstOrDefault(c => c.Id == targetId)?.Sheet?.Resources?.Health is not { Life: LifeState.Alive or LifeState.Dying })
                     return Result<StrahlSalvoPrepared>.Fail("invalid_combat_target");
                 if (ArenaRules.Attached(original, encounter))
                 {

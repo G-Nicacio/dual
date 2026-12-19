@@ -99,7 +99,7 @@ public static class CombatTurns
         s.Event("turn_ended", actor);
         Next(s);
     }
-    private static void Next(CombatSession s)
+    private static void Next(CombatSession s, bool resumeDivine = false)
     {
         var e = s.Encounter;
         if ((e.ExtraTurns?.Length ?? 0) > 0)
@@ -109,13 +109,19 @@ public static class CombatTurns
         if (e.NextIndex >= e.Order.Length)
         {
             var target = e.RoundTargetTime ?? s.Time + 10;
+            TrwanieCombatRules.GuardBoundary(s, target);
             HartowanieCombatRules.GuardBoundary(s, target);
             s.Encounter = s.Encounter with { RoundDue = true, RoundTargetTime = target, Turn = null };
             if (s.Time < target) s.ApplyResource(null, new(ResourceAction.AdvanceTime, Seconds: target - s.Time, Reason: "Fronteira de rodada global do encontro"));
             if (s.State.Timeline?.Decision is not null)
             { s.Event("round_paused", message: "Relógio pausado na fronteira; resolva a decisão e continue sem repetir o turno."); return; }
-            Tick(s, TickUnit.GlobalRound);
-            DebitAscensionRounds(s, e.Round);
+            if (!resumeDivine)
+            {
+                Tick(s, TickUnit.GlobalRound);
+                DebitAscensionRounds(s, e.Round);
+            }
+            if (!DivineMaintenanceBoundary.Process(s)) return;
+            TrwanieCombatRules.AtBoundary(s);
             HartowanieCombatRules.AtBoundary(s);
             s.Encounter = s.Encounter with { Round = checked(e.Round + 1), NextIndex = 0, RoundDue = false, RoundTargetTime = null, Participants = s.Encounter.Participants.Select(p => p with { ReactionsUsed = 0, CrimsonRounds = Math.Max(0, p.CrimsonRounds - 1) }).ToArray() };
             s.Event("round_started", message: "Rodada global: +10 segundos, reações renovadas uma vez.");
@@ -149,6 +155,11 @@ public static class CombatTurns
         }
     }
     public static void ContinueRound(CombatSession s) => Next(s);
+    public static void ChooseDivineMaintenance(CombatSession s, CombatChange c)
+    {
+        DivineMaintenanceBoundary.Choose(s, c);
+        Next(s, resumeDivine: true);
+    }
     public static void Delay(CombatSession s)
     {
         var e = s.Encounter; if (e.Turn!.Extra || e.Turn.Acted || e.NextIndex >= e.Order.Length) throw new InvalidOperationException("cannot_delay_turn");
@@ -157,7 +168,7 @@ public static class CombatTurns
     }
     public static Result<bool> ValidateHeal(CampaignState state, Encounter e, CombatChange c)
     {
-        var p = CombatValidation.Participant(e, c.ActorId!.Value); var heal = (p.Profile.Heals ?? []).FirstOrDefault(h => h.Id == c.HealId);
+        var p = CombatValidation.Participant(state, e, c.ActorId!.Value); var heal = (p.Profile.Heals ?? []).FirstOrDefault(h => h.Id == c.HealId);
         if (heal is null || c.TargetId is null || !e.Participants.Any(x => x.Profile.CharacterId == c.TargetId)) return Result<bool>.Fail("combat_heal_unavailable");
         var cost = CombatValidation.Cost(e.Turn!, p, heal.Cost, heal.RequiresBody); if (!cost.IsSuccess) return cost;
         if (CombatMath.Distance(p.Profile.Position, CombatValidation.Participant(e, c.TargetId.Value).Profile.Position) > heal.RangeMetres) return Result<bool>.Fail("combat_target_out_of_range");
@@ -197,6 +208,14 @@ public static class CombatTurns
             }
             s.SetSheet(id, sheet);
         }
+        var ending = s.Encounter.Participants.Where(p => p.Trwanie is not null
+            || s.Sheet(p.Profile.CharacterId).Resources?.Health is { Frozen: true, Trwanie: not null }).Select(p => p.Profile.CharacterId).ToArray();
+        var snapshot = s.State with { Encounters = s.State.Encounters!.Select(e => e.Id == s.Encounter.Id ? s.Encounter : e).ToArray() };
+        var trwanie = TrwanieCombatRules.EndEncounter(snapshot, s.Encounter);
+        if (!trwanie.IsSuccess) throw new InvalidOperationException(trwanie.Error);
+        s.State = trwanie.Value!;
+        s.Encounter = CombatEngine.Find(s.State, s.Encounter.Id)!;
+        foreach (var actor in ending) s.Event("trwanie_ended", actor, message: "trwanie_encounter_end");
         if (s.Encounter.ScopeId is { } scope) s.ApplyAsset(new(AssetAction.EndScope, Id: scope, Reason: "Encerramento do encontro: " + c.Reason));
         s.Encounter = s.Encounter with
         {

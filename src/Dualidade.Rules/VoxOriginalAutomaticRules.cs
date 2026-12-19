@@ -38,7 +38,7 @@ public static class VoxOriginalAutomaticRules
         var scope = (assets.Scopes ?? []).SingleOrDefault(x => x.Id == scopeId && x.End is null);
         if (definition is null || !Supported(definition) || definition.VoxOriginalCreatorId != actor
             || definition.Access.MasteryId != original.MasteryId || scope is null || !scope.Pins.Contains(original.Definition)) return;
-        if (!CombatValidation.Living(sheet) || sheet.Resources?.Health?.Frozen != false
+        if (!CombatValidation.Living(sheet)
             || sheet.Resurgence is { AwaitingAwakening: true } or { RemainingIntegrity: > 0 }
             || RacialAccessRules.Inspect(sheet).Vox != RacialEligibility.Eligible
             || CapabilitySealRules.Blocked(s.State, actor, definition.Id)

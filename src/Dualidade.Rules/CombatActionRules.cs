@@ -25,9 +25,10 @@ public static class CombatActionRules
         var characters = original.Characters.Where(c => c.Id == actorId).ToArray();
         if (participants.Length != 1 || characters.Length != 1 || characters[0].Sheet is not { } sheet || !CombatValidation.Living(sheet))
             return Result<CampaignState>.Fail("combat_action_impossible");
-        if (requiresSpeech && CombatValidation.Restricted(participants[0], ActionRestriction.Speech))
+        var participant = TrwanieRules.Effective(sheet, participants[0]);
+        if (requiresSpeech && CombatValidation.Restricted(participant, ActionRestriction.Speech))
             return Result<CampaignState>.Fail("combat_action_impossible");
-        var valid = CombatValidation.Cost(turn, participants[0], cost, requiresBody);
+        var valid = CombatValidation.Cost(turn, participant, cost, requiresBody);
         if (!valid.IsSuccess) return Result<CampaignState>.Fail(valid.Error!);
         var spent = Spend(turn, sheet, cost);
         return Result<CampaignState>.Success(original with

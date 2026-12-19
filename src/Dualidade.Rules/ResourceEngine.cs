@@ -85,6 +85,8 @@ public static class ResourceEngine
                 case ResourceAction.ClosePassiveWindow:
                     sheet = sheet with { Resources = sheet.Resources! with { PassiveWindowRound = null, ActedThisRound = true } }; break;
                 case ResourceAction.Health:
+                    if (change.Health is { Action: HealthAction.BeginTrwanie or HealthAction.EndTrwanie } transition)
+                        return TrwanieRules.Transition(state, character.Id, transition, commandId.ToString("N"));
                     if (change.Health is null) return Result<CampaignState>.Fail("invalid_health_command");
                     var health = HealthRules.Apply(sheet, change.Health, commandId.ToString("N"), time);
                     if (!health.IsSuccess) return Result<CampaignState>.Fail(health.Error!);

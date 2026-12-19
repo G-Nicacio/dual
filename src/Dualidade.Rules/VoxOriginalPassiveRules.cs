@@ -38,7 +38,7 @@ public static class VoxOriginalPassiveRules
     {
         var sheet = state.Characters.SingleOrDefault(c => c.Id == author)?.Sheet;
         if (sheet is null || !VoxRules.ValidKnowledge(sheet.VoxKnowledge) || sheet.VoxKnowledge?.Original is not { } original
-            || original.CreatorId != author || !CombatValidation.Living(sheet) || sheet.Resources?.Health?.Frozen != false
+            || original.CreatorId != author || !CombatValidation.Living(sheet)
             || sheet.Resurgence is { AwaitingAwakening: true } or { RemainingIntegrity: > 0 }
             || RacialAccessRules.Inspect(sheet).Vox != RacialEligibility.Eligible
             || CapabilitySealRules.Blocked(state, author, original.Definition.Id)) return null;

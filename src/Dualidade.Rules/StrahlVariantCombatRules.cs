@@ -125,7 +125,7 @@ public static class StrahlVariantCombatRules
                 }
                 targets = [target];
             }
-            if (!controllerPreview && targets.Any(id => CombatValidation.Sheet(original, id).Resources?.Health is not { Frozen: false, Life: LifeState.Alive or LifeState.Dying }))
+            if (!controllerPreview && targets.Any(id => CombatValidation.Sheet(original, id).Resources?.Health is not { Life: LifeState.Alive or LifeState.Dying }))
                 return Result<StrahlVariantPrepared>.Fail("invalid_combat_target");
             return Result<StrahlVariantPrepared>.Success(new(encounter, before, attack, variant, targets));
         }

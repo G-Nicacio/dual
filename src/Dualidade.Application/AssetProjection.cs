@@ -36,10 +36,13 @@ public static class AssetProjection
             .Where(p => Control(p.Profile.CharacterId)).SelectMany(p => StrahlVariantAccess.KnownPins(state, p.Profile)).ToHashSet();
         var knownHartowanie = (state.Encounters ?? []).Where(e => !e.Ended).SelectMany(e => e.Participants)
             .Where(p => Control(p.Profile.CharacterId)).Select(p => HartowanieAccess.KnownPin(state, p.Profile)).OfType<DefinitionPin>().ToHashSet();
+        var knownTrwanie = (state.Encounters ?? []).Where(e => !e.Ended).SelectMany(e => e.Participants)
+            .Where(p => Control(p.Profile.CharacterId)).Select(p => TrwanieAccess.KnownPin(state, p.Profile)).OfType<DefinitionPin>().ToHashSet();
         var definitions = (catalog.Manifestations ?? []).Where(d => gm || d.Verified && Visible(d.Visibility, d.Access.Known && controlled.Any())
             && (d.Targeting.StrahlSalvo is null || d.Visibility == AssetVisibility.Campaign || knownSalvos.Contains(new(d.Id, d.Version)))
             && (d.Targeting.StrahlVariant is null || d.Visibility == AssetVisibility.Campaign || knownVariants.Contains(new(d.Id, d.Version)))
             && (!d.Targeting.Hartowanie || d.Visibility == AssetVisibility.Campaign || knownHartowanie.Contains(new(d.Id, d.Version)))
+            && (!d.Targeting.Trwanie || d.Visibility == AssetVisibility.Campaign || knownTrwanie.Contains(new(d.Id, d.Version)))
             && (d.Origin.TechniqueId is null || techniques.Any(t => t.Id == d.Origin.TechniqueId) || IndependentKnown(d)) && (d.Origin.RelicId is null || relics.Any(r => r.Id == d.Origin.RelicId) || IndependentKnown(d))
             && (d.InheritsId is null || (catalog.Manifestations ?? []).Any(p => p.Id == d.InheritsId && p.Version == d.InheritsVersion && p.Visibility >= d.Visibility))).ToArray();
         bool EntityVisible(EntityProperty p) => p.EntityKind switch

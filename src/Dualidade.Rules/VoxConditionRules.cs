@@ -53,7 +53,7 @@ internal static class VoxConditionRules
         foreach (var targetId in targets)
         {
             var target = CombatValidation.Sheet(state, targetId);
-            if (!CombatValidation.Living(target) || target.Resources?.Health?.Frozen != false)
+            if (!CombatValidation.Living(target))
                 return Result<Encounter>.Fail("vox_condition_target_unavailable");
             if (!d.Effects[0].VoxCondition!.Remove && (d.Targeting.Attribute is not { } attribute || !CombatMath.Available(target, attribute)))
                 return Result<Encounter>.Fail("vox_condition_save_attribute_unavailable");
@@ -116,7 +116,7 @@ internal static class VoxConditionRules
         if (!window.IsSuccess) return Result<Candidate>.Fail(window.Error!);
         var encounter = window.Value!;
         var target = CombatValidation.Sheet(state, targetId);
-        if (!CombatValidation.Living(target) || target.Resources?.Health?.Frozen != false)
+        if (!CombatValidation.Living(target))
             return Result<Candidate>.Fail("vox_condition_target_unavailable");
         if (spec.Remove)
         {

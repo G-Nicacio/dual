@@ -86,7 +86,7 @@ public static class ArenaRules
             var map = state.Arena?.Instance; var e = CombatEngine.Find(state, map?.EncounterId);
             if (map is null || e is null || !e.Started || e.Ended) return Result<SpatialPlan>.Fail("spatial_map_unavailable");
             if (c.ActorId is not { } actor || e.Turn?.CharacterId != actor || !map.Profiles.Any(p => p.CharacterId == actor)) return Result<SpatialPlan>.Fail("not_your_turn");
-            var participant = CombatValidation.Participant(e, actor); var sheet = CombatValidation.Sheet(state, actor);
+            var participant = CombatValidation.Participant(state, e, actor); var sheet = CombatValidation.Sheet(state, actor);
             if (e.Pending is not null || map.Trajectory is not null && c.Action != ArenaAction.Continue) return Result<SpatialPlan>.Fail("spatial_trajectory_pending");
             if (!CombatValidation.Living(sheet)) return Result<SpatialPlan>.Fail("combat_action_impossible");
             var profile = map.Profiles.Single(p => p.CharacterId == actor); profile = profile with { Source = "", IntangibleObstacleIds = (profile.IntangibleObstacleIds ?? []).Where(id => perceived.Entities.Any(en => en.Id == id)).ToArray(), PositionKnownToCharacters = null };

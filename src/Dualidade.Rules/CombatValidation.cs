@@ -30,6 +30,7 @@ public static class CombatValidation
     }
     public static SheetState Sheet(CampaignState state, Guid character) => state.Characters.Single(c => c.Id == character).Sheet!;
     public static Participant Participant(Encounter encounter, Guid character) => encounter.Participants.Single(p => p.Profile.CharacterId == character);
+    public static Participant Participant(CampaignState state, Encounter encounter, Guid character) => TrwanieRules.Effective(Sheet(state, character), Participant(encounter, character));
     public static bool Living(SheetState sheet) => sheet.Resources?.Health?.Life == LifeState.Alive && sheet.CurrentHp > 0;
     public static bool Restricted(Participant p, ActionRestriction mask) => (p.Conditions ?? []).Any(c => (c.Restrictions & mask) != 0);
     public static bool ShieldAvailable(CampaignState state, CombatProfile profile) => profile.ShieldId is { } id
@@ -49,7 +50,7 @@ public static class CombatValidation
         foreach (var p in profiles)
         {
             var sheet = state.Characters.FirstOrDefault(c => c.Id == p.CharacterId)?.Sheet;
-            if (sheet?.Resources?.Health is null || sheet.Resources.Health.Life is LifeState.Unrecorded or LifeState.Dead || sheet.Resources.Health.Frozen
+            if (sheet?.Resources?.Health is null || sheet.Resources.Health.Life is LifeState.Unrecorded or LifeState.Dead
                 || !AssetCatalogRules.Text(p.Source) || p.Position is null || !p.ManualGeometryApproved || !Enum.IsDefined(p.Armor) || p.ReactionCapacity < 0
                 || p.CriticalExtraResistance is < 0 or > 1 || p.ApprovedLoadMultiplier is < 0 or > 1 || p.StanceNormalTurns is <= 0 or int.MaxValue
                 || p.ThrowRangeMetres is <= 0 || (p.ManeuverApprovals ?? []).Any(a => a is null || !Enum.IsDefined(a.Kind) || !profiles.Any(target => target.CharacterId == a.TargetId) || !AssetCatalogRules.Text(a.Source))
@@ -57,7 +58,7 @@ public static class CombatValidation
                 || p.Attacks.Select(a => a.Id).Distinct().Count() != p.Attacks.Length || p.InitiativeSkill is not ("reflexes" or "instinct")) return Result<CombatProfile[]>.Fail("invalid_combat_profiles");
             foreach (var equipment in new[] { Equipment(state, p.CharacterId, p.ArmorId, ItemKind.Armor), Equipment(state, p.CharacterId, p.ShieldId, ItemKind.Shield) })
                 if (!equipment.IsSuccess) return Result<CombatProfile[]>.Fail(equipment.Error!);
-            if ((p.Anatomy ?? []).Any(r => r is null || !AssetCatalogRules.Text(r.Id, 100) || r.Severity is < 0 or > 3) || (p.Anatomy ?? []).Select(r => r.Id).Distinct().Count() != (p.Anatomy ?? []).Length
+            if ((p.Anatomy ?? []).Any(r => r is null || !AssetCatalogRules.Text(r.Id, 100) || r.Severity is < 0 or > 3 || r.TemporaryReconstruction) || (p.Anatomy ?? []).Select(r => r.Id).Distinct().Count() != (p.Anatomy ?? []).Length
                 || (p.Traits ?? []).Any(t => t is null || !Enum.IsDefined(t.Type)) || (p.Mitigations ?? []).Any(m => m is null || !AssetCatalogRules.Text(m.Id, 100) || !AssetCatalogRules.Text(m.Source)
                     || m.Reduction is < 0 or > 1 || m.NullBelowAmount < 0 || m.NullBelowHpFraction is < 0 or > 1)) return Result<CombatProfile[]>.Fail("invalid_combat_profiles");
             var attacks = new List<CombatAttack>();
@@ -125,13 +126,16 @@ public static class CombatValidation
                 || !(state.Assets?.Catalog?.Manifestations ?? []).Any(d => d.Id == hart.Id && d.Version == hart.Version
                     && d.Verified && d.Access.Eligible && d.Access.Known && AssetCatalogRules.ValidManifestation(d) && d.Targeting.Hartowanie)
                 || (p.Mitigations ?? []).Any(m => m.Id == hart.Id))) return Result<CombatProfile[]>.Fail("hartowanie_definition_unavailable");
+            if (p.Trwanie is { } trwanie && !(state.Assets?.Catalog?.Manifestations ?? []).Any(d => d.Id == trwanie.Id && d.Version == trwanie.Version
+                && d.Verified && d.Access.Known && d.Access.Eligible && AssetCatalogRules.ValidManifestation(d) && d.Targeting.Trwanie))
+                return Result<CombatProfile[]>.Fail("trwanie_definition_unavailable");
             pinned.Add(p with { Attacks = attacks.ToArray() });
         }
         return Result<CombatProfile[]>.Success(pinned.ToArray());
     }
     public static bool Condition(ConditionInstance c, bool allowVoxPeriodic = false) => c is not null && AssetCatalogRules.Text(c.Id, 100) && c.Id != CombatResurgenceRules.AwakeningConditionId && AssetCatalogRules.Text(c.DefinitionId, 100)
         && AssetCatalogRules.Text(c.Source) && c.Grade is >= 1 and <= 3 && c.Remaining > 0 && Enum.IsDefined(c.Unit) && ((int)c.Restrictions & ~63) == 0
-        && c.MovementMultiplier is >= 0 and <= 1 && c.PeriodicHpFraction is >= 0 and <= 1 && Enum.IsDefined(c.PeriodicType)
+        && c.MovementMultiplier is >= 0 and <= 1 && c.PeriodicHpFraction is >= 0 and <= 1 && Enum.IsDefined(c.PeriodicType) && Enum.IsDefined(c.Nature)
         && (c.DefinitionId == "vox-periodic-damage"
             ? allowVoxPeriodic && c.VoxPeriodicMagnitude is > 0 && c.PeriodicHpFraction == 0 && c.Unit == TickUnit.TargetTurn
                 && !c.Independent && !c.TickOnExtraTurn && c.Remaining < int.MaxValue
@@ -159,6 +163,7 @@ public static class CombatValidation
         if (actor is null || target is null || plan.ActorId == plan.TargetId) return Result<bool>.Fail("invalid_combat_target");
         var attack = actor.Profile.Attacks.FirstOrDefault(a => a.Id == plan.AttackId); if (attack is null) return Result<bool>.Fail("combat_attack_unavailable");
         var sheet = Sheet(state, plan.ActorId); var victim = Sheet(state, target.Profile.CharacterId);
+        actor = TrwanieRules.Effective(sheet, actor); target = TrwanieRules.Effective(victim, target);
         if (attack.Strahl is not null)
         {
             if (plan.Counter || reaction && (!plan.StrahlReaction || CombatMath.Mastery(sheet, attack.MasteryId) != 5)) return Result<bool>.Fail("strahl_main_action_required");
@@ -169,7 +174,7 @@ public static class CombatValidation
             attack = bound.Value!;
             if (sheet.Resources?.Health?.Frozen == true) return Result<bool>.Fail("strahl_blocked_while_frozen");
         }
-        if (!Living(sheet) || victim.Resources?.Health?.Life is LifeState.Dead or LifeState.Unrecorded || victim.Resources?.Health?.Frozen == true || !CombatMath.Available(sheet, attack.Attribute)
+        if (!Living(sheet) || victim.Resources?.Health?.Life is LifeState.Dead or LifeState.Unrecorded || !CombatMath.Available(sheet, attack.Attribute)
             || attack.RequiresBody && Restricted(actor, ActionRestriction.Body) || attack.RequiresSpeech && Restricted(actor, ActionRestriction.Speech)
             || (attack.RequiredRegions ?? []).Any(id => !(actor.Anatomy ?? []).Any(r => r.Id == id && r.Functional))) return Result<bool>.Fail("combat_action_impossible");
         if (!reaction)

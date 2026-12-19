@@ -9,7 +9,7 @@ public static class HealthRules
     public static Result<bool> Validate(SheetState sheet)
     {
         var health = sheet.Resources!.Health!;
-        if (!Enum.IsDefined(health.Life) || health.UnattributedDeficit < 0 || health.DeathFailures < 0
+        if (!Enum.IsDefined(health.Life) || !TrwanieRules.ValidState(sheet, health) || health.UnattributedDeficit < 0 || health.DeathFailures < 0
             || health.Life == LifeState.Alive && sheet.CurrentHp is not > 0 || health.Life is LifeState.Dying or LifeState.Dead && sheet.CurrentHp != 0 && !health.Frozen
             || (health.Parcels ?? []).Any(p => p is null || string.IsNullOrWhiteSpace(p.Id) || p.Applied < 0 || p.Remaining < 0 || p.Remaining > p.Applied || !Enum.IsDefined(p.Kind) || ((int)p.Restrictions & ~7) != 0)
             || (health.Parcels ?? []).Select(p => p.Id).Distinct().Count() != (health.Parcels ?? []).Length) return Result<bool>.Fail("invalid_health_state");
@@ -18,6 +18,12 @@ public static class HealthRules
     public static Result<SheetState> ReconcileMaximum(SheetState before, SheetState after, bool temporary)
     {
         var health = after.Resources!.Health!; var maximum = SheetRules.HpMaximum(after);
+        if (!TrwanieMaximumRules.PermittedChange(before, after)) return Result<SheetState>.Fail("trwanie_new_maximum_interaction_requires_arbitration");
+        health = health with
+        {
+            MaximumNeutralizations = health.MaximumNeutralizations?.Select(n => !n.Released && TrwanieMaximumRules.Active(before, n.Source)
+            && !TrwanieMaximumRules.Active(after, n.Source) ? n with { Released = true } : n).ToArray()
+        };
         if (health.Frozen) return Result<SheetState>.Success(after with { Resources = after.Resources with { Health = health with { LastMaximum = maximum } } });
         var oldMaximum = before.Resources?.Health?.LastMaximum ?? SheetRules.HpMaximum(before);
         decimal? hp = after.CurrentHp;
@@ -25,6 +31,12 @@ public static class HealthRules
         if (health.Life is LifeState.Dead or LifeState.Dying) hp = 0;
         var changed = oldMaximum != maximum;
         var debt = (health.Parcels ?? []).Sum(p => p.Remaining) + health.UnattributedDeficit;
+        // Remover a origem de P07 pode reabrir déficit anterior ao congelamento.
+        // Reservá-lo sem escolher cura/origem ou ressuscitar parcelas já consumidas.
+        var released = (before.Resources?.Health?.MaximumNeutralizations ?? []).Any(n => !n.Released
+            && (health.MaximumNeutralizations ?? []).Any(a => a.SettlementId == n.SettlementId && a.Released));
+        if (released && hp is { } currentHp && maximum - currentHp > debt)
+            health = health with { UnattributedDeficit = health.UnattributedDeficit + maximum - currentHp - debt };
         var needsDecision = health.RequiresArbitration || changed && hp is { } known && (debt > maximum - known || before.CurrentHp == 0 && maximum > oldMaximum);
         health = health with { LastMaximum = maximum, Life = health.Life == LifeState.Alive && hp == 0 ? LifeState.Dying : health.Life, RequiresArbitration = needsDecision };
         return Result<SheetState>.Success(after with { CurrentHp = hp, Resources = after.Resources with { Health = health } });
@@ -33,9 +45,9 @@ public static class HealthRules
     {
         var state = sheet.Resources!; var health = state.Health!;
         if (sheet.CurrentHp is null || health.Life == LifeState.Unrecorded) return Result<SheetState>.Fail("health_not_recorded");
-        if (health.Frozen) return Result<SheetState>.Fail("frozen_health_requires_phase08");
         if (command.Amount <= 0 || string.IsNullOrWhiteSpace(command.Origin) || command.Origin.Length > 1000 || !Enum.IsDefined(command.Kind) || ((int)command.Restrictions & ~7) != 0) return Result<SheetState>.Fail("invalid_health_command");
         if (health.Life == LifeState.Dead) return Result<SheetState>.Fail("dead_no_revival");
+        if (health.Frozen) return TrwanieRules.Queue(sheet, new(id, time, [new(id, command.Kind, command.Origin, command.Amount, command.Restrictions)], command.Critical));
         var applied = Math.Min(sheet.CurrentHp.Value, command.Amount); var hp = sheet.CurrentHp.Value - applied;
         var restrictions = command.Restrictions | (command.Kind == HealthParcelKind.Solar ? HealingRestriction.NoRegeneration : HealingRestriction.None);
         var parcels = applied > 0 ? new[] { new HealthParcel(id, command.Kind, command.Origin, applied, applied, restrictions, time) } : [];
@@ -52,7 +64,10 @@ public static class HealthRules
         var state = sheet.Resources!; var health = state.Health!;
         if (!Enum.IsDefined(command.Action)) return Result<SheetState>.Fail("invalid_health_command");
         if (command.Action == HealthAction.Damage) return Damage(sheet, command, id, time);
-        if (health.Frozen) return Result<SheetState>.Fail("frozen_health_requires_phase08");
+        if (health.Frozen && command.Action == HealthAction.Heal)
+            return command.Amount > 0 && Enum.IsDefined(command.Method) && (command.ParcelIds is null || command.ParcelIds.Distinct().Count() == command.ParcelIds.Length)
+                ? Result<SheetState>.Success(sheet) : Result<SheetState>.Fail("invalid_health_command");
+        if (health.Frozen && command.Action != HealthAction.RecordInjury) return Result<SheetState>.Fail("trwanie_health_operation_requires_arbitration");
         switch (command.Action)
         {
             case HealthAction.Initialize:

@@ -1,5 +1,38 @@
 # Handoff — Dualidade
 
+## L06-QA.3 - aceite integrado
+
+L06 (Trwanie) homologado no DEV e aprovado para consolidacao local pelo diretor. Base anterior `d833dfa`, branch `codex/l04-b`. **904 .NET/PostgreSQL + 10 Node + 64 Chromium = 978 testes aprovados, zero falhas/pulos**. Build, formato global, lint, seed sintetico e bundle aprovados. [Relatorio final](l06-qa-relatorio.md) registra as quatro decisoes finais, escopo e limites. Os registros anteriores sao historicos. L07 exige autorizacao separada; sem push/deploy.
+
+## L06-QA2b.3 — Homologação da escolha divina (preparado)
+
+QA2b.2 aprovada no DEV: 6 novos casos .NET, 51 regressões, 10 Node, build/formato/lint/web e bundle 305,12 kB aprovados; 87 caminhos pendentes, HEAD real `d833dfa`. QA2b.3 acrescenta um caso PostgreSQL via serviço e um cenário Chromium para a decisão de manutenção, sem mudança de produção. [Contrato](l06-qa2b3.md). Homologação integrada prevista 904 .NET/PostgreSQL + 10 Node + 64 Chromium = 978, não observada neste ambiente. Sem stage/commit/push/deploy; aguardar resultados e aceite explícito antes de consolidar L06. L07 bloqueado.
+
+## L06-QA2b.2 — Decisão de manutenção persistente (preparado)
+
+QA2b.1 aprovado no DEV: 8 novos casos, 43 regressões e 10 Node; sem commit. QA2b.2 integra escolha simultânea, janela privada, comando autorizado e UI; 6 casos .NET novos preparados, execução DEV pendente. Ver [contrato](l06-qa2b2.md). QA real PostgreSQL/Chromium e homologação permanecem pendentes. Não iniciar L07, sem stage/commit/push/deploy.
+
+## Continuidade atual — L06-QA2b.1 (candidato puro)
+
+QA2a aprovado pelo diretor: build/format verdes, 43 .NET focados e 10 Node, zero falhas/pulos; HEAD real `d833dfa`, 77 caminhos pendentes, sem stage/commit. QA2b.1 prepara candidato puro de pagamento conjunto Hartowanie/Trwanie, com soma do Limite, cotação individual, decisão explícita quando apenas uma manutenção pode ser paga, ausência de débito em prévia e distinção entre insuficiência e erro técnico. Oito casos .NET preparados. [Contrato](l06-qa2b1.md). Ainda não ligado à fronteira global: decisão persistida, transporte, autorização, retomada e UI seguem QA2b.2+. Guard anterior preservado; sem L07, commit, push/deploy.
+
+## L06-QA2a — fechamento e regressões (preparado)
+
+Diretor confirmou quatro decisões pós-D/E: prioridade de manutenção Hartowanie/Trwanie por escolha do controlador quando saldo insuficiente; Expert não reage a oportunidades/contra-ataques; membros reconstruídos indestrutíveis durante Trwanie; encerramento imediato ao fim do encontro. QA2a implementa os três últimos e registra a primeira; QA2b precisa de escolha persistente/autorizada na fronteira e permanece pendente. Baseline real d833dfa + candidato Codex de 76 arquivos, 955 testes reportados. [Contrato QA2a](l06-qa2a.md). Sete casos .NET preparados, execução DEV pendente. Sem commit, push ou deploy. Não iniciar L07.
+
+
+## Continuidade atual — L06-D/E, 18/12/2026
+
+HEAD continua `d833dfa` em `codex/l04-b`, sem commit. Diretor aceitou o núcleo A/B/C como base e autorizou D/E/homologação; preservar todo o diff local. Implementados ciclo convencional, custo3000/upkeep400, duração limitada por rank, fim gratuito no próprio turno, Expert antes de RNG na janela atual e Mestre por anatomia efetiva temporária. [Relatório atualizado](l06-trwanie-relatorio.md) e [ADR0020](decisions/0020-l06-trwanie-ciclo-expert-mestre.md) descrevem testes, fonte, limitação e perguntas agrupadas. P07 continua resolvida. **Homologação integrada: 882 .NET/PostgreSQL +10 Node +63 Chromium =955, zero falhas/pulados.** Build completo, formato global, lint e bundle aprovados; logs `.tools/l06-de-acceptance-final.log` e `.tools/l06-de-dotnet-post-audit.log`. Parar para QA do Leonardo; não iniciar L07/L08+, não fazer commit/push/deploy. Relatos anteriores abaixo são históricos.
+
+## Estado atual — L06 candidato, 18/12/2026
+
+HEAD continua `d833dfa`, branch `codex/l04-b`; alterações L06 locais, sem commit. Diretor autorizou somente L06 e resolveu P07 durante a execução: elevação do máximo persistente vinculada à redução original; remoção completa da maldição restaura o máximo normal, nunca soma o ajuste duas vezes. Núcleo implementado com fila/recibo, supressão física declarada e integração aos caminhos existentes de combate/Recursos. [Relatório](l06-trwanie-relatorio.md) contém resultados reais, limites, testes e arquivos; [ADR 0019](decisions/0019-l06-trwanie-proveniencia.md) detalha a proveniência. Não ampliar novas reduções cumulativas ou prioridades simultâneas sem regra. Parar para QA; sem L07, commit, push ou deploy. Consolidar commit em português e checkpoint somente após aprovação explícita, conforme protocolo incremental vigente.
+
+Validação integrada final: **860 .NET/PostgreSQL + 10 Node + 62 Chromium = 932**, sem falhas/pulados. Build completo, formato e lint aprovados. Log `.tools/l06-acceptance.log`; PostgreSQL descartável encerrado ao fim, dados e logs preservados. QA do candidato ainda pendente.
+
+Os parágrafos abaixo registram entregas anteriores, não o estado do candidato L06.
+
 L05-QA: suite integrada DEV concluida com sucesso. .NET/PostgreSQL: 847; Node: 10; Chromium: 61; total: 918. Consulte docs/l05-qa-relatorio.md para escopo e pendencias. L06 aguarda aceite do diretor.
 
 **Checkpoint DEV `6e23fe7` (branch `codex/l04-b`):** proprietário informou sucesso do L04-QA após HF1; ZIP real formatado recebido e verificado. Contagem final não recebida; último log antes de HF1 tinha 808/808 .NET, 10/10 Node e 57/60 Chromium. HF1 presente no ZIP. Desenho do cilindro e classificação definitiva da cura do Lebensraub pendentes. L05-A aprovado pelo diretor sem contagens; o ZIP HEAD ainda é 6e23fe7. L05-B aprovado no DEV pelo diretor, sem contagens; reconstruído A+B para preparar [L05-C](l05-c-hartowanie-combate.md). Consolidar B aprovado antes de aplicar C; o estado reservado integra proteção e fronteira global; comandos, UI e homologação pendentes. Sem push/deploy. L05-C aprovado pelo diretor, sem contagens. L05-D1 preparado: ativação autorizada e UI, D2 aguarda decisão do encerramento voluntário; ainda sem QA multiplayer. D1 + HF1 aprovados pelo diretor sem contagens; D2a preparado apenas para testes multiplayer da ativação, incluindo manutenção e reconexão. D2a aprovado pelo diretor sem contagens. D2b preparado: diretor escolheu próprio turno e gratuito; validação/execução de encerramento, UI e testes. [Contrato](l05-d2b-hartowanie-encerramento.md). QA integrado pendente. Registros abaixo são históricos e não descrevem HEAD atual.

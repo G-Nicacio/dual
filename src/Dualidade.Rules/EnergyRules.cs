@@ -200,6 +200,6 @@ public static class EnergyRules
             (state.Counters ?? []).Where(c => gm || c.KnownToController).ToArray(),
             gm ? new(derived.Stock, derived.Protected, state.Health, state.Policies ?? [], state.ControlOverride, state.LimitAdjustment, state.VitalPaymentEligible,
                 state.ManifestationOverloads ?? [], NeedsOverloadResolution(state), state.Overload, state.PaidThisRound) : null,
-            ControlLevel(sheet), ControlLevel(sheet) is null);
+            ControlLevel(sheet), ControlLevel(sheet) is null, state.Health.Frozen);
     }
 }

@@ -83,7 +83,7 @@ public static class StrahlVariantWindowRules
             var target = v.Targets[i];
             var pending = new PendingResolution(new(WindowId(v.DeclarationId, i), actor, target), target, Kind,
                 StrahlVariant: v with { TargetIndex = i });
-            if (new[] { DefenseChoice.Dodge, DefenseChoice.Block, DefenseChoice.HalfBlock }.Any(d => ValidateChoice(state, e, pending, d).IsSuccess))
+            if (new[] { DefenseChoice.Dodge, DefenseChoice.Block, DefenseChoice.HalfBlock }.Any(d => ValidateChoice(state, e, pending, d).IsSuccess) || TrwanieCombatRules.CanReactivate(state, e, pending))
                 return pending;
         }
         return null;

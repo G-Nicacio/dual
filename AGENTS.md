@@ -1,5 +1,9 @@
 # Engenharia da Dualidade
 
+## L06-QA.3 - aceite integrado
+
+L06 (Trwanie) homologado no DEV e aprovado para consolidacao local pelo diretor. Base anterior `d833dfa`, branch `codex/l04-b`. **904 .NET/PostgreSQL + 10 Node + 64 Chromium = 978 testes aprovados, zero falhas/pulos**. Build, formato global, lint, seed sintetico e bundle aprovados. [Relatorio final](docs/l06-qa-relatorio.md) registra as quatro decisoes finais, escopo e limites. Os registros anteriores sao historicos. L07 exige autorizacao separada; sem push/deploy.
+
 L05-QA: suite integrada DEV concluida com sucesso. .NET/PostgreSQL: 847; Node: 10; Chromium: 61; total: 918. Consulte docs/l05-qa-relatorio.md para escopo e pendencias. L06 aguarda aceite do diretor.
 
 As instruções de `Dualidade_Codex/AGENTS.md` se aplicam a todo o código deste repositório.

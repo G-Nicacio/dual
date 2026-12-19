@@ -102,7 +102,9 @@ public sealed class ManifestationCombatCompositionTests
     [Fact]
     public void FailedImpactDiscardsActionAndPaymentCandidates()
     {
-        Rejected(Fixture(frozen: true), "frozen_health_requires_phase08");
+        var frozen = Fixture(frozen: true); var queued = Prepare(frozen, Guid.NewGuid()); Assert.True(queued.IsSuccess, queued.Error);
+        Assert.Equal(CombatEngineTests.Character(frozen, B).CurrentHp, CombatEngineTests.Character(queued.Value!, B).CurrentHp);
+        Assert.Single(CombatEngineTests.Character(queued.Value!, B).Resources!.Health!.Trwanie!.Impacts);
         Rejected(Fixture(), "invalid_combat_damage", Damage() with { Final = 16 });
     }
 

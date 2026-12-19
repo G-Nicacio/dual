@@ -8,7 +8,7 @@ public static class CombatMovement
         ? Math.Max(0, checked(Maximum(state, e, turn.CharacterId) * (1 + turn.MovementGrants) - turn.MovementSpent)) : 0;
     public static decimal Maximum(CampaignState state, Encounter encounter, Guid actor)
     {
-        var p = CombatValidation.Participant(encounter, actor); var sheet = CombatValidation.Sheet(state, actor);
+        var p = CombatValidation.Participant(state, encounter, actor); var sheet = CombatValidation.Sheet(state, actor);
         var load = InventoryRules.Load(actor, sheet, state.Assets?.Items ?? []);
         var multiplier = load.Incomplete ? p.Profile.ApprovedLoadMultiplier ?? 0 : load.WeightKg > load.TransportKg ? 0 : load.WeightKg > load.ComfortableKg ? .5m : 1;
         return CombatMath.Movement(sheet, p) * multiplier;

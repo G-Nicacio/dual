@@ -28,7 +28,7 @@ public static class HartowanieFixtureRules
 
     public static Result<HartowanieFixtureActivation> Activate(SheetState sheet, int rank, bool bonusAvailable, decimal time)
     {
-        if (!bonusAvailable || time < 0 || sheet.Resources?.Health is not { Life: LifeState.Alive, Frozen: false }
+        if (!bonusAvailable || time < 0 || sheet.Resources?.Health is not { Life: LifeState.Alive }
             || sheet.CurrentHp is not > 0)
             return Result<HartowanieFixtureActivation>.Fail("invalid_hartowanie_fixture_activation");
         var valid = EnergyRules.Validate(sheet);

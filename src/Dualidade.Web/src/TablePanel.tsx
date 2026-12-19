@@ -24,7 +24,7 @@ export function TablePanel({ mesa, busy, command, navigate }: Props & { navigate
     <details className="help"><summary>Manifestações autorizadas e ajuda</summary><p>Execução canônica permanece nas fases correspondentes. Use o registro manual aprovado pelo mestre.</p><ul>{mesa.assets?.definitions.map(d => <li key={`${d.id}:${d.version}`}>{d.name} · {d.version} · {d.publicDescription}</li>)}</ul><button onClick={() => navigate('Ajuda')}>Abrir ajuda disponível</button></details>
     {mesa.isGameMaster && <TableControls mesa={mesa} busy={busy} command={command} />}
     {mesa.arena?.mapId && <ArenaPanel mesa={mesa} busy={busy} command={command} />}
-    {(!mesa.arena?.mapId || !e?.reaction) && <CombatPanel mesa={mesa} busy={busy} command={command} />}
+    {(!mesa.arena?.mapId || !(e?.reaction || e?.divineMaintenance)) && <CombatPanel mesa={mesa} busy={busy} command={command} />}
     {mesa.isGameMaster && <div className="actions"><button onClick={() => navigate('Tempo e descanso')}>Preparar descanso coletivo</button><button onClick={() => navigate('Administração')}>Conhecimento e participantes</button><button onClick={() => navigate('Inventário e catálogos')}>Itens, consentimento e manifestações manuais</button></div>}
   </section>;
 }
@@ -79,11 +79,11 @@ function TableControls({ mesa, busy, command }: Props) {
 }
 
 export function PersistentReaction({ mesa, busy, command, inline }: Props & { inline: boolean }) {
-  const e = mesa.encounters?.find(e => !e.ended && e.reaction); const key = e?.reaction ? `${e.id}:${e.reaction.id ?? e.reaction.kind + e.reaction.reactorId}` : '';
+  const e = mesa.encounters?.find(e => !e.ended && (e.reaction || e.divineMaintenance)); const maintenance = e?.divineMaintenance; const key = maintenance ? `${e!.id}:${maintenance.id}` : e?.reaction ? `${e.id}:${e.reaction.id ?? e.reaction.kind + e.reaction.reactorId}` : '';
   const [dismissed, setDismissed] = useState(''); const ref = useRef<HTMLElement | null>(null); const visible = Boolean(key && !inline && dismissed !== key);
   useEffect(() => { if (visible) ref.current?.focus(); }, [visible, key]);
   if (!key) return null;
-  return <><div className="reaction-notice"><span>{mesa.table?.paused ? 'Reação preservada durante a pausa.' : 'Há uma reação aguardando sua escolha.'}</span>{!inline && !visible && <button onClick={() => setDismissed('')}>Abrir reação pendente</button>}</div>
-    {visible && <section ref={ref} tabIndex={-1} className="reaction-popup" role="dialog" aria-modal="false" aria-label="Reação persistente"><button onClick={() => setDismissed(key)}>Recolher reação</button><p>Esta janela permanece na mesa se você recarregar ou trocar de seção. Fechar apenas recolhe o painel.</p><CombatPanel mesa={mesa} busy={busy} command={command} reactionOnly /></section>}
+  return <><div className="reaction-notice"><span>{maintenance ? (mesa.table?.paused ? 'Escolha de manutenção preservada durante a pausa.' : 'Há uma manutenção aguardando sua escolha.') : mesa.table?.paused ? 'Reação preservada durante a pausa.' : 'Há uma reação aguardando sua escolha.'}</span>{!inline && !visible && <button onClick={() => setDismissed('')}>{maintenance ? 'Abrir escolha de manutenção' : 'Abrir reação pendente'}</button>}</div>
+    {visible && <section ref={ref} tabIndex={-1} className="reaction-popup" role="dialog" aria-modal="false" aria-label={maintenance ? 'Escolha de manutenção persistente' : 'Reação persistente'}><button onClick={() => setDismissed(key)}>{maintenance ? 'Recolher escolha' : 'Recolher reação'}</button><p>Esta janela permanece na mesa se você recarregar ou trocar de seção. Fechar apenas recolhe o painel.</p><CombatPanel mesa={mesa} busy={busy} command={command} reactionOnly /></section>}
   </>;
 }

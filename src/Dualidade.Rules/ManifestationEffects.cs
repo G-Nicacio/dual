@@ -80,6 +80,11 @@ public static class ManifestationEffects
             var result = HealthRules.Apply(sheet, health, effectId, time);
             if (!result.IsSuccess) return Result<CampaignState>.Fail(result.Error!);
             var next = result.Value!;
+            if (effect.Operation == EffectOperation.Damage && next.Resources!.Health!.Frozen)
+            {
+                var ledger = next.Resources.Health; var source = new DamageComponentSource(instance.CasterId, instance.Id, instance.DefinitionId, instance.DefinitionVersion);
+                next = next with { Resources = next.Resources with { Health = ledger with { Trwanie = ledger.Trwanie! with { Impacts = ledger.Trwanie.Impacts.Select(i => i.Id == effectId ? i with { Components = i.Components.Select(c => c with { Source = source }).ToArray() } : i).ToArray() } } } };
+            }
             if (effect.Operation == EffectOperation.Damage && next.CurrentHp < sheet.CurrentHp)
             {
                 // Arbitragem legada não informa tipo elemental, natureza ou dano direto/residual.

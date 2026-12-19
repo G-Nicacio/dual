@@ -91,7 +91,7 @@ public static class HartowanieLifecycleRules
         var bound = Bind(state, encounter, actor, approvedPin);
         if (!bound.IsSuccess) return Result<HartowanieStep>.Fail(bound.Error!);
         var sheet = CombatValidation.Sheet(state, actor);
-        if (sheet.Resources?.Health is not { Frozen: false, Life: LifeState.Alive })
+        if (sheet.Resources?.Health is not { Life: LifeState.Alive })
             return Result<HartowanieStep>.Fail("combat_action_impossible");
         var valid = EnergyRules.Validate(sheet);
         if (!valid.IsSuccess) return Result<HartowanieStep>.Fail(valid.Error!);
@@ -121,7 +121,7 @@ public static class HartowanieLifecycleRules
             return Result<HartowanieStep>.Fail("hartowanie_boundary_requires_arbitration");
         var sheet = CombatValidation.Sheet(state, active.ActorId);
         // Trwanie/fronteiras com outras consequências ainda dependem de arbitragem.
-        if (sheet.Resources?.Health is not { Frozen: false, Life: LifeState.Alive })
+        if (sheet.Resources?.Health is not { Life: LifeState.Alive })
             return Result<HartowanieStep>.Fail("hartowanie_boundary_requires_arbitration");
         var valid = EnergyRules.Validate(sheet);
         if (!valid.IsSuccess) return Result<HartowanieStep>.Fail(valid.Error!);

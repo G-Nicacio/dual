@@ -14,6 +14,8 @@ public static class CombatEngine
     }
     private static Result<bool> ValidateCore(CampaignState state, CombatChange change, bool controllerSalvoPreview, SpatialScene? perceivedScene)
     {
+        if (change.Action != CombatAction.ChooseDivineMaintenance && (change.DivineMaintenanceId is not null || change.DivineMaintenancePriority is not null))
+            return Result<bool>.Fail("invalid_combat_command");
         if (change.StrahlAmplified && change.Action is not (CombatAction.Attack or CombatAction.DeclareStrahlSalvo or CombatAction.DeclareStrahlVariant) && !(change.Action == CombatAction.React && change.Defense == DefenseChoice.Opportunity)) return Result<bool>.Fail("invalid_strahl_choice");
         if (change.Salvo is not null && change.Action != CombatAction.DeclareStrahlSalvo || change.SalvoWindowId is not null && change.Action != CombatAction.React) return Result<bool>.Fail("invalid_strahl_salvo");
         if (change.Variant is not null && change.Action != CombatAction.DeclareStrahlVariant || change.VariantWindowId is not null && change.Action != CombatAction.React
@@ -40,13 +42,21 @@ public static class CombatEngine
             foreach (var p in e.Participants)
             {
                 var s = CombatValidation.Sheet(state, p.Profile.CharacterId);
-                if (s.Resources?.Health is null || s.Resources.Health.Frozen || s.Resources.Health.Life is LifeState.Dead or LifeState.Unrecorded
+                if (s.Resources?.Health is null || s.Resources.Health.Life is LifeState.Dead or LifeState.Unrecorded
                     || !SheetRules.CanEnterEncounter(s) && string.IsNullOrWhiteSpace(p.Profile.PendingAllocationApproval)) return Result<bool>.Fail("pending_allocation");
                 if (!CombatMath.Available(s, AttributeKind.Speed)) return Result<bool>.Fail("combat_action_impossible");
             }
             return Result<bool>.Success(true);
         }
         if (!e.Started) return Result<bool>.Fail("encounter_not_started");
+        if (change.Action == CombatAction.ChooseDivineMaintenance) return DivineMaintenanceBoundary.ValidateChoice(state, e, change);
+        if (e.DivineMaintenance is not null) return Result<bool>.Fail("combat_resolution_pending");
+        if (change.TrwanieWindowId is not null && change.Action != CombatAction.ActivateReactiveTrwanie) return Result<bool>.Fail("invalid_combat_command");
+        if (change.Action is CombatAction.ActivateTrwanie or CombatAction.DeactivateTrwanie or CombatAction.ActivateReactiveTrwanie)
+        {
+            var trwanie = TrwanieCombatRules.Prepare(state, e, change);
+            return trwanie.IsSuccess ? Result<bool>.Success(true) : Result<bool>.Fail(trwanie.Error!);
+        }
         if (change.Action == CombatAction.ActivateHartowanie)
         {
             var candidate = HartowanieCombatRules.PrepareActivation(state, e, change);
@@ -83,7 +93,8 @@ public static class CombatEngine
                 var settled = CombatAscensionRules.SettleEncounter(participantSheet, e.Id, e.Round);
                 if (!settled.IsSuccess) return Result<bool>.Fail(settled.Error!);
             }
-            return Result<bool>.Success(true);
+            var trwanieEnd = TrwanieCombatRules.EndEncounter(state, e);
+            return trwanieEnd.IsSuccess ? Result<bool>.Success(true) : Result<bool>.Fail(trwanieEnd.Error!);
         }
         if (change.Action is CombatAction.ActivateAscension or CombatAction.DeactivateAscension)
         {
@@ -123,6 +134,7 @@ public static class CombatEngine
         if (e.Pending is not null) return Result<bool>.Fail("combat_resolution_pending");
         if (e.Turn?.CharacterId != change.ActorId) return Result<bool>.Fail("not_your_turn");
         var participant = CombatValidation.Participant(e, change.ActorId!.Value); var sheet = CombatValidation.Sheet(state, change.ActorId.Value);
+        participant = TrwanieRules.Effective(sheet, participant);
         if (change.Action == CombatAction.EndTurn) return Result<bool>.Success(true);
         if (!CombatValidation.Living(sheet)) return Result<bool>.Fail("combat_action_impossible");
         if (change.Action == CombatAction.AllocatePassive)
@@ -164,6 +176,14 @@ public static class CombatEngine
                 return Result<CampaignState>.Success(original with { Encounters = [.. original.Encounters ?? [], encounter] });
             }
             var current = Find(original, change.EncounterId)!;
+            if (change.Action is CombatAction.ActivateTrwanie or CombatAction.DeactivateTrwanie or CombatAction.ActivateReactiveTrwanie)
+            {
+                var candidate = TrwanieCombatRules.Prepare(original, current, change, commandId.ToString("N"));
+                if (!candidate.IsSuccess) return candidate;
+                var trwanieSession = new CombatSession(candidate.Value!, Find(candidate.Value!, current.Id)!, commandId, null);
+                trwanieSession.Event(change.Action == CombatAction.DeactivateTrwanie ? "trwanie_ended" : "trwanie_activated", change.ActorId);
+                return Result<CampaignState>.Success(trwanieSession.Finish());
+            }
             if (change.Action == CombatAction.ActivateHartowanie)
             {
                 var candidate = HartowanieCombatRules.PrepareActivation(original, current, change);
@@ -209,7 +229,7 @@ public sealed class CombatSession
         State = state with { Characters = state.Characters.ToList() }; Encounter = encounter; CommandId = commandId; Dice = new(encounter.Seed, encounter.RandomCursor, physical);
     }
     public SheetState Sheet(Guid id) => CombatValidation.Sheet(State, id);
-    public Participant Participant(Guid id) => CombatValidation.Participant(Encounter, id);
+    public Participant Participant(Guid id) => CombatValidation.Participant(State, Encounter, id);
     public void SetSheet(Guid id, SheetState sheet) { var index = State.Characters.FindIndex(c => c.Id == id); State.Characters[index] = State.Characters[index] with { Sheet = sheet }; }
     public void SetParticipant(Guid id, Func<Participant, Participant> update) => Encounter = Encounter with { Participants = Encounter.Participants.Select(p => p.Profile.CharacterId == id ? update(p) : p).ToArray() };
     public void Event(string kind, Guid? actor = null, Guid? target = null, string message = "", CombatEvent? details = null)
@@ -265,7 +285,9 @@ public sealed class CombatSession
                 p.AwakeningAssist is not null && !CombatAwakeningRules.Eligible(Sheet(p.Profile.CharacterId), p) ? p with { AwakeningAssist = null } : p).ToArray()
             };
         if (Encounter.Turn is { } turn) Encounter = Encounter with { Turn = turn with { MovementRemaining = CombatMovement.Remaining(State, Encounter) } };
-        return HartowanieCombatRules.Reconcile(VoxRecitationRules.InterruptInvalid(VoxOriginalPassiveRules.Reconcile(State with { Encounters = (State.Encounters ?? []).Select(e => e.Id == Encounter.Id ? Encounter : e).ToArray() }, CommandId), CommandId));
+        var trwanie = TrwanieCombatRules.Reconcile(HartowanieCombatRules.Reconcile(VoxRecitationRules.InterruptInvalid(VoxOriginalPassiveRules.Reconcile(State with { Encounters = (State.Encounters ?? []).Select(e => e.Id == Encounter.Id ? Encounter : e).ToArray() }, CommandId), CommandId)));
+        if (!trwanie.IsSuccess) throw new InvalidOperationException(trwanie.Error);
+        return trwanie.Value!;
     }
     public void Run(CombatChange c)
     {
@@ -274,6 +296,7 @@ public sealed class CombatSession
         {
             case CombatAction.Start: CombatTurns.Start(this); break;
             case CombatAction.ContinueRound: CombatTurns.ContinueRound(this); break;
+            case CombatAction.ChooseDivineMaintenance: CombatTurns.ChooseDivineMaintenance(this, c); break;
             case CombatAction.Attack:
                 var declared = Participant(actor).Profile.Attacks.Single(a => a.Id == c.AttackId);
                 var plan = new ActionPlan(CommandId.ToString("N"), actor, c.TargetId, c.AttackId, RegionId: c.RegionId,

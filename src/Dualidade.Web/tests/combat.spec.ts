@@ -4,7 +4,7 @@ import { login, post } from './helpers';
 import type { Mesa } from '../src/mesa';
 
 test.skip(process.env.DUALIDADE_E2E !== '1', 'Exige API e PostgreSQL fictício.');
-async function fixture(browser: Browser, ascension = false, strahlHp?: number, specialized = false, salvos = false, variants = false, variantsKnown = false, hartowanie = false) {
+async function fixture(browser: Browser, ascension = false, strahlHp?: number, specialized = false, salvos = false, variants = false, variantsKnown = false, hartowanie = false, trwanie = false) {
   const gm = await browser.newContext(); const a = await browser.newContext(); const b = await browser.newContext();
   await login(gm.request); const userA = await login(a.request, 'a@dualidade.test'); const userB = await login(b.request, 'b@dualidade.test');
   const r = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `Combate ${crypto.randomUUID()}` });
@@ -24,15 +24,15 @@ async function fixture(browser: Browser, ascension = false, strahlHp?: number, s
   await command(2, { targetId: owned, userId: userA.id }); await command(2, { targetId: target, userId: userB.id });
   for (const targetId of [owned, target, secret]) {
     // At level 1 with VON 10 and no manipulation points, only 10% of stock is usable.
-    const highEnergyStrahl = targetId === owned && strahlHp !== undefined && (salvos || variants);
+    const highEnergyStrahl = targetId === owned && strahlHp !== undefined && (salvos || variants) || targetId === owned && trwanie;
     await command(14, { targetId, sheetChange: { action: 0 } });
-    await command(14, { targetId, sheetChange: { action: 2, secrets: { energyStock: highEnergyStrahl ? 1_000_000 : 100_000, realRace: 'COMBAT_HIDDEN_RACE' }, reason: 'Fixture', ...(strahlHp !== undefined && targetId === owned ? { attributes: Array.from({ length: 6 }, (_, kind) => ({ kind, naturalValue: kind === 2 ? 320 : 10, naturalBudgetCost: 0, investedPoints: 0 })) } : {}) } });
-    await command(14, { targetId, sheetChange: { action: 12, currentHp: strahlHp !== undefined && targetId === owned ? strahlHp : 70, currentEnergy: strahlHp !== undefined && targetId === owned ? (highEnergyStrahl ? 40000 : 4000) : 1000, reason: 'Fixture' } });
+    await command(14, { targetId, sheetChange: { action: 2, secrets: { energyStock: highEnergyStrahl ? 1_000_000 : 100_000, realRace: 'COMBAT_HIDDEN_RACE' }, reason: 'Fixture', ...((strahlHp !== undefined || trwanie) && targetId === owned ? { attributes: Array.from({ length: 6 }, (_, kind) => ({ kind, naturalValue: kind === 2 ? 320 : 10, naturalBudgetCost: 0, investedPoints: 0 })) } : {}) } });
+    await command(14, { targetId, sheetChange: { action: 12, currentHp: targetId === owned && trwanie ? 600 : strahlHp !== undefined && targetId === owned ? strahlHp : 70, currentEnergy: targetId === owned && trwanie ? (hartowanie ? 4500 : 20000) : strahlHp !== undefined && targetId === owned ? (highEnergyStrahl ? 40000 : 4000) : 1000, reason: 'Fixture' } });
     await command(18, { targetId, resourceChange: { action: 0, configuration: { controlOverride: 1, policies: [
       { id: 'known', name: 'Custo aprovado', source: 'COMBAT_HIDDEN_SOURCE', version: 'test-1', category: 0, referenceCost: 10, knownToController: true, surchargeApplies: false },
       { id: 'COMBAT_HIDDEN_POLICY', name: 'COMBAT_HIDDEN_POLICY', source: 'fixture', version: 'test-1', category: 0, referenceCost: 1 }
     ] }, reason: 'Fixture' } });
-    if (highEnergyStrahl) {
+    if (highEnergyStrahl && !trwanie) {
       expect((await view()).characters.find(c => c.id === owned)!.sheet!.currentEnergy,
         'Fixture Strahl: saldo após a reconciliação inicial da reserva').toBe(40000);
     }
@@ -81,7 +81,7 @@ async function fixture(browser: Browser, ascension = false, strahlHp?: number, s
   }
   if (hartowanie) {
     await command(14, { targetId: owned, sheetChange: { action: 14, reason: 'Fixture', racialIdentity: { origin: 3, nature: 2, source: 'Fixture' } } });
-    await command(17, { masteryCatalog: [{ id: 'test-hartowanie-mastery', name: 'Fixture', conventional: false, public: true, source: 'Fixture' }], reason: 'Fixture' });
+    await command(17, { masteryCatalog: [{ id: 'test-hartowanie-mastery', name: 'Fixture', conventional: false, public: true, source: 'Fixture' }, ...(trwanie ? [{ id: 'test-divine-fixture-mastery', name: 'Fixture', conventional: false, public: true, source: 'Fixture' }] : [])], reason: 'Fixture' });
     await command(14, { targetId: owned, sheetChange: { action: 8, masteryId: 'test-hartowanie-mastery', rank: 5, reason: 'Fixture' } });
     await command(18, { targetId: owned, resourceChange: { action: 1, reason: 'Fixture', configuration: { controlLevel: 2, controlOverride: .8, policies: [
       { id: 'known', name: 'Custo aprovado', source: 'COMBAT_HIDDEN_SOURCE', version: 'test-1', category: 0, referenceCost: 10, knownToController: true, surchargeApplies: false },
@@ -95,13 +95,34 @@ async function fixture(browser: Browser, ascension = false, strahlHp?: number, s
       energyPolicyIds: ['test-hart-act'], maintenancePolicyIds: ['test-hart-upkeep']
     }] } } });
   }
+  if (trwanie) {
+    if (!hartowanie) await command(14, { targetId: owned, sheetChange: { action: 14, reason: 'Fixture', racialIdentity: { origin: 3, nature: 2, source: 'Fixture' } } });
+    if (!hartowanie) await command(17, { masteryCatalog: [{ id: 'test-divine-fixture-mastery', name: 'Fixture', conventional: false, public: true, source: 'Fixture' }], reason: 'Fixture' });
+    await command(14, { targetId: owned, sheetChange: { action: 8, masteryId: 'test-divine-fixture-mastery', rank: 5, reason: 'Fixture' } });
+    await command(18, { targetId: owned, resourceChange: { action: 1, reason: 'Fixture', configuration: { controlLevel: 2, controlOverride: .8, policies: [
+      { id: 'known', name: 'Custo aprovado', source: 'COMBAT_HIDDEN_SOURCE', version: 'test-1', category: 0, referenceCost: 10, knownToController: true, surchargeApplies: false },
+      ...(hartowanie ? [
+        { id: 'test-hart-act', name: 'Ativação', source: 'Fixture', version: 'test-1', category: 0, referenceCost: 200, knownToController: true, surchargeApplies: true, manifestationId: 'test-hartowanie' },
+        { id: 'test-hart-upkeep', name: 'Manutenção', source: 'Fixture', version: 'test-1', category: 0, referenceCost: 100, knownToController: true, surchargeApplies: false, maintenance: true, manifestationId: 'test-hartowanie' }
+      ] : []),
+      { id: 'test-trwanie-act', name: 'Ativação', source: 'Fixture', version: 'test-1', category: 0, referenceCost: 3000, knownToController: true, surchargeApplies: true, manifestationId: 'test-trwanie' },
+      { id: 'test-trwanie-upkeep', name: 'Manutenção', source: 'Fixture', version: 'test-1', category: 0, referenceCost: 400, knownToController: true, surchargeApplies: false, maintenance: true, manifestationId: 'test-trwanie' }
+    ] } } });
+    await command(19, { assetChange: { action: 0, reason: 'Fixture', catalog: { manifestations: [{
+      id: 'test-trwanie', version: 'test-1', name: 'Trwanie sintético', source: 'Fixture', publicDescription: '', mechanics: '', category: 2,
+      origin: { entityKind: 0 }, access: { requirements: [], masteryId: 'test-divine-fixture-mastery', eligible: true, known: true }, activation: { kind: 0, actionCost: 'bonus' },
+      targeting: { targets: 'self', resolution: 4, trwanie: true }, duration: { unit: 'globalRound', tick: 'end', termination: 'encounter' }, effects: [], verified: true, visibility: 1,
+      energyPolicyIds: ['test-trwanie-act'], maintenancePolicyIds: ['test-trwanie-upkeep']
+    }] } } });
+  }
   const profiles = [owned, target, secret].map((characterId, i) => ({ characterId, position: { x: i }, source: 'COMBAT_HIDDEN_SOURCE', manualGeometryApproved: true,
+    ...(trwanie && characterId === owned ? { trwanie: { id: 'test-trwanie', version: 'test-1' }, anatomy: [{ id: 'right-arm', name: 'Braço ausente', functional: false, severity: 3 }] } : {}),
     pendingAllocationApproval: 'Fixture com catálogo P01 incompleto', stanceNormalTurns: 1,
     ...(hartowanie && characterId === owned ? { hartowanie: { id: 'test-hartowanie', version: 'test-1' } } : {}),
     ...(salvos && characterId === owned ? { strahlSalvos: ['salven', 'splitter'].map(name => ({ id: `test-${name}`, version: 'test-1' })) } : {}),
     ...(variants && characterId === owned ? { strahlVariants: [{ id: 'test-drain', version: 'test-1' }] } : {}),
     mitigations: [{ id: 'COMBAT_HIDDEN_MITIGATION', source: 'fixture', nullBelowAmount: 1 }],
-    attacks: [{ id: 'hit', name: 'Golpe de teste', source: 'COMBAT_HIDDEN_SOURCE', version: 'test-1', attribute: 0, dice: [], fixedDamage: [{ type: 0, amount: 5 }], energyPolicyIds: strahlHp !== undefined && characterId === owned ? ['strahl-cost'] : ['known'], knownToController: true,
+    attacks: [{ id: 'hit', name: 'Golpe de teste', source: 'COMBAT_HIDDEN_SOURCE', version: 'test-1', attribute: 0, dice: [], fixedDamage: [{ type: 0, amount: hartowanie && trwanie && characterId === target ? 200 : 5 }], energyPolicyIds: strahlHp !== undefined && characterId === owned ? ['strahl-cost'] : ['known'], knownToController: true,
       ...(strahlHp !== undefined && characterId === owned ? { strahl: { id: 'test-strahl', version: 'test-1' } } : {}) },
       { id: 'COMBAT_HIDDEN_ATTACK', name: 'COMBAT_HIDDEN_ATTACK', source: 'fixture', version: 'test-1', attribute: 0, dice: [], fixedDamage: [{ type: 0, amount: 1 }] }] }));
   await command(20, { combatChange: { action: 0, name: 'Duelo aprovado', reason: 'Fixture', profiles } });
@@ -546,5 +567,116 @@ test('Hartowanie D2a: ativação confirmada, reconexão e sigilo', async ({ brow
     await page.reload(); await page.getByRole('button', { name: 'Combate', exact: true }).click();
     await expect(stop).toHaveCount(0); await expect(activate).toBeDisabled();
     expect(JSON.stringify((await f.view(f.b.request)).encounters![0])).not.toMatch(/test-hartowanie|hartowanie_ended/);
+  } finally { await f.close(); }
+});
+
+test('L06 D/E: ativação, reconstrução Mestre, Expert persistente e liquidação multiplayer', async ({ browser }) => {
+  const f = await fixture(browser, false, undefined, false, false, false, false, false, true);
+  try {
+    const page = await f.a.newPage(); const frames: string[] = [];
+    const spectator = await f.b.newPage(); spectator.on('websocket', ws => ws.on('framereceived', frame => frames.push(String(frame.payload))));
+    await page.goto('/#campaign/' + f.id); await page.getByRole('button', { name: 'Combate', exact: true }).click();
+    await spectator.goto('/#campaign/' + f.id); await spectator.getByRole('button', { name: 'Combate', exact: true }).click();
+    const before = JSON.stringify(await f.view());
+    await page.getByRole('button', { name: 'Revisar ativação de Trwanie', exact: true }).click();
+    await expect(page.getByRole('dialog')).toContainText('Energy conhecida: 3750');
+    await page.keyboard.press('Escape'); expect(JSON.stringify(await f.view())).toBe(before);
+    await page.getByRole('button', { name: 'Revisar ativação de Trwanie', exact: true }).click();
+    await page.getByRole('button', { name: 'Confirmar ação', exact: true }).click();
+    await expect.poll(async () => (await f.view()).characters.find(c => c.id === f.owned)!.sheet!.currentEnergy).toBe(16250);
+    let own = (await f.view(f.a.request)).encounters![0].participants.find(p => p.characterId === f.owned)!;
+    expect(own.trwanie!.active).toBe(true); expect(own.trwanie!.maximumRounds).toBe(5);
+    expect(own.anatomy![0].functional).toBe(true); expect(own.anatomy![0].temporaryReconstruction).toBe(true);
+    await page.reload(); await page.getByRole('button', { name: 'Combate', exact: true }).click();
+    await expect(page.getByText(/reconstrução temporária Mestre/)).toBeVisible();
+    const other = (await f.view(f.b.request)).encounters![0]; expect(other.participants.find(p => p.characterId === f.owned)!.trwanie ?? null).toBeNull();
+    expect(JSON.stringify(other)).not.toMatch(/test-trwanie|trwanie_activated/);
+    await page.getByRole('button', { name: 'Revisar encerramento de Trwanie', exact: true }).click();
+    await expect(page.getByRole('dialog')).toContainText('Energy conhecida: 0');
+    await page.getByRole('button', { name: 'Confirmar ação', exact: true }).click();
+    await expect.poll(async () => (await f.view(f.a.request)).encounters![0].participants.find(p => p.characterId === f.owned)!.trwanie!.active).toBe(false);
+    own = (await f.view(f.a.request)).encounters![0].participants.find(p => p.characterId === f.owned)!;
+    expect(own.anatomy![0].functional).toBe(false); expect(own.anatomy![0].severity).toBe(3);
+    // Fresh round restores reaction/bonus without altering Energy; first activation's overload decays only by the real clock.
+    for (let round = 0; round < 2; round++) for (const actorId of [f.owned, f.target, f.secret])
+      await f.command(20, { combatChange: { action: 4, actorId, reason: 'Rodada sintética' } });
+    await f.command(20, { combatChange: { action: 4, actorId: f.owned, reason: 'Fixture' } });
+    await f.command(20, { combatChange: { action: 2, actorId: f.target, targetId: f.owned, attackId: 'hit', reason: 'Fixture' } });
+    await expect(page.getByRole('button', { name: 'Revisar Trwanie Expert como reação', exact: true })).toBeVisible();
+    const cursor = (await f.view()).encounters![0].private!.randomCursor;
+    await page.getByRole('button', { name: 'Revisar Trwanie Expert como reação', exact: true }).click();
+    await expect(page.getByRole('dialog')).toContainText('Consome uma reação');
+    await page.getByRole('button', { name: 'Confirmar ação', exact: true }).click();
+    await expect.poll(async () => (await f.view(f.a.request)).encounters![0].reaction!.trwanieCommitted).toBe(true);
+    expect((await f.view()).encounters![0].private!.randomCursor).toBe(cursor);
+    await page.reload(); await page.getByRole('button', { name: 'Combate', exact: true }).click();
+    await expect(page.getByText(/Reação já comprometida/)).toBeVisible();
+    expect((await f.view()).characters.find(c => c.id === f.owned)!.sheet!.currentEnergy).toBe(12500);
+    expect((await f.view(f.a.request)).encounters![0].reaction!.choices).toEqual([0]);
+    await f.command(20, { combatChange: { action: 3, actorId: f.owned, defense: 0, physicalRolls: [{ sides: 20, value: 15 }], reason: 'Acerto após escolha Expert' } });
+    expect((await f.view()).characters.find(c => c.id === f.owned)!.sheet!.currentHp).toBe(600);
+    expect((await f.view()).characters.find(c => c.id === f.owned)!.sheet!.resources!.private!.health.trwanie!.impacts).toHaveLength(1);
+    for (const actorId of [f.target, f.secret]) await f.command(20, { combatChange: { action: 4, actorId, reason: 'Fixture' } });
+    await expect(page.getByRole('button', { name: 'Revisar encerramento de Trwanie', exact: true })).toBeEnabled();
+    await page.getByRole('button', { name: 'Revisar encerramento de Trwanie', exact: true }).click();
+    await page.getByRole('button', { name: 'Confirmar ação', exact: true }).click();
+    await expect.poll(async () => (await f.view()).characters.find(c => c.id === f.owned)!.sheet!.currentHp).toBe(595);
+    expect(frames.some(frame => /test-trwanie|trwanie_activated|trwanie_ended/.test(frame))).toBe(false);
+    expect(await (await f.b.request.get(`${f.path}/export`)).text()).not.toContain('test-trwanie');
+  } finally { await f.close(); }
+});
+
+
+test('Manutenção divina: escolha privada, prévia cancelada, reconexão e liquidação única', async ({ browser }) => {
+  const f = await fixture(browser, false, undefined, false, false, false, false, true, true);
+  try {
+    const page = await f.a.newPage(); const spectator = await f.b.newPage();
+    const frames: string[] = [];
+    spectator.on('websocket', socket => socket.on('framereceived', frame => frames.push(frame.payload.toString())));
+    await page.goto('/#campaign/' + f.id); await page.getByRole('button', { name: 'Combate', exact: true }).click();
+    await spectator.goto('/#campaign/' + f.id); await spectator.getByRole('button', { name: 'Combate', exact: true }).click();
+    await f.command(20, { combatChange: { action: 30, actorId: f.owned, reason: 'Fixture' } });
+    await f.command(20, { combatChange: { action: 4, actorId: f.owned, reason: 'Fixture' } });
+    await f.command(20, { combatChange: { action: 2, actorId: f.target, targetId: f.owned, attackId: 'hit', reason: 'Fixture' } });
+    const reaction = (await f.view(f.a.request)).encounters![0].reaction!;
+    expect(reaction.trwanieAvailable).toBe(true);
+    await f.command(20, { combatChange: { action: 34, actorId: f.owned, trwanieWindowId: reaction.id, reason: 'Fixture' } });
+    await f.command(20, { combatChange: { action: 3, actorId: f.owned, defense: 0, physicalRolls: [{ sides: 20, value: 15 }], reason: 'Fixture' } });
+    for (const actorId of [f.target, f.secret, f.owned, f.target, f.secret]) await f.command(20, { combatChange: { action: 4, actorId, reason: 'Fixture' } });
+    const waiting = await f.view(); const e = waiting.encounters![0]; const offer = e.divineMaintenance!;
+    expect(e.round).toBe(2); expect(e.turn).toBeNull(); expect(waiting.timeline!.seconds).toBe(20);
+    const sheet = waiting.characters.find(c => c.id === f.owned)!.sheet!;
+    expect(sheet.currentEnergy).toBe(500); expect(sheet.currentHp).toBe(600);
+    expect(sheet.resources!.private!.health.trwanie!.impacts.flatMap(i => i.components).reduce((sum, c) => sum + c.amount, 0)).toBe(120);
+    expect(offer.offer).toMatchObject({ hartowanieCost: 94, trwanieCost: 500, canKeepHartowanie: true, canKeepTrwanie: true, canKeepBoth: false });
+    expect((await f.view(f.a.request)).encounters![0].divineMaintenance).toEqual(offer);
+    expect((await f.view(f.b.request)).encounters![0].divineMaintenance ?? null).toBeNull();
+    expect((await f.combat({ action: 35, divineMaintenanceId: offer.id, divineMaintenancePriority: 2 }, f.owned, f.b.request)).status()).toBe(403);
+    const keep = page.getByRole('button', { name: 'Revisar manter Trwanie (500 Energy)', exact: true });
+    await expect(keep).toBeVisible();
+    await expect(spectator.getByRole('button', { name: /Revisar manter/ })).toHaveCount(0);
+    await keep.click(); await expect(page.getByRole('dialog')).toContainText('Energy conhecida: 500');
+    await page.keyboard.press('Escape'); await expect(page.getByRole('button', { name: 'Confirmar ação', exact: true })).toHaveCount(0);
+    expect(JSON.stringify(await f.view())).toBe(JSON.stringify(waiting));
+    await page.reload(); await page.getByRole('button', { name: 'Combate', exact: true }).click();
+    await expect(keep).toBeVisible();
+    expect((await f.view(f.a.request)).encounters![0].divineMaintenance!.id).toBe(offer.id);
+    await keep.click(); await expect(page.getByRole('dialog')).toContainText('Hartowanie termina');
+    await page.getByRole('button', { name: 'Confirmar ação', exact: true }).click();
+    await expect.poll(async () => (await f.view()).encounters![0].round).toBe(3);
+    const resumed = await f.view(); const next = resumed.encounters![0];
+    expect(next.divineMaintenance ?? null).toBeNull(); expect(next.turn!.characterId).toBe(f.owned); expect(resumed.timeline!.seconds).toBe(20);
+    const own = next.participants.find(p => p.characterId === f.owned)!;
+    expect(own.hartowanieActive).toBe(false); expect(own.trwanie!.active).toBe(true);
+    expect(resumed.characters.find(c => c.id === f.owned)!.sheet!.currentEnergy).toBe(0);
+    expect(resumed.characters.find(c => c.id === f.owned)!.sheet!.currentHp).toBe(600);
+    await expect(keep).toHaveCount(0);
+    for (const actorId of [f.owned, f.target, f.secret]) await f.command(20, { combatChange: { action: 4, actorId, reason: 'Fixture' } });
+    const ended = await f.view(); const health = ended.characters.find(c => c.id === f.owned)!.sheet!;
+    expect(ended.encounters![0].round).toBe(4); expect(ended.timeline!.seconds).toBe(30);
+    expect(health.currentHp).toBe(480); expect(health.currentEnergy).toBe(0);
+    expect(health.resources!.private!.health.trwanieSettlements).toHaveLength(1);
+    expect(frames.some(frame => frame.includes(offer.id))).toBe(false);
+    expect(await (await f.b.request.get(`${f.path}/export`)).text()).not.toContain(offer.id);
   } finally { await f.close(); }
 });

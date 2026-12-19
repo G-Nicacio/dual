@@ -2,6 +2,20 @@ export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 const errors: Record<string, string> = {
+  trwanie_entry_unavailable: 'Trwanie exige HP conhecido e estado vivo, sem congelamento já ativo.',
+  divine_maintenance_unavailable: 'Escolha de manutenção indisponível. Revise o estado autorizado da rodada.',
+  divine_maintenance_choice_required: 'A rodada aguarda a escolha de manutenção.',
+  trwanie_unavailable: 'Trwanie indisponível nesta janela ou sem acesso autorizado.',
+  trwanie_definition_unavailable: 'Definição de Trwanie indisponível.',
+  trwanie_already_active: 'Trwanie já está ativo; a fila não pode ser reiniciada.',
+  trwanie_boundary_requires_arbitration: 'A fronteira de Trwanie exige arbitragem de efeitos simultâneos.',
+  trwanie_reaction_unavailable: 'Ativação reativa de Trwanie indisponível antes deste acerto.',
+  trwanie_not_active: 'Não há congelamento de Trwanie a encerrar.',
+  duplicate_deferred_impact: 'Este impacto já foi registrado. Nenhuma cobrança ou dano foi duplicado.',
+  trwanie_transition_requires_arbitration: 'Resolva a janela, trajetória ou decisão temporal antes de registrar esta transição.',
+  trwanie_maximum_sources_require_arbitration: 'A redução tem múltiplas origens ou não pode ser vinculada com segurança. O encerramento exige arbitragem localizada.',
+  trwanie_new_maximum_interaction_requires_arbitration: 'Esta nova alteração cumulativa do HP máximo ainda exige decisão. A neutralização já registrada foi preservada.',
+  trwanie_health_operation_requires_arbitration: 'Esta operação de saúde não pode alterar o HP congelado. Registre o encerramento antes de arbitrar essa consequência.',
   historical_class_resolution_required: 'O mestre precisa confirmar a classe histórica antes de autorizar progressão geral deste registro legado.',
   historical_class_cannot_regress: 'A classe histórica Sobrenatural não pode ser rebaixada ao perder acesso.',
   manifestation_overload_resolution_required: 'A sobrecarga deste registro legado precisa de reconciliação explícita do mestre.',

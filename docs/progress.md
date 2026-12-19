@@ -1,5 +1,34 @@
 # Progresso
 
+## L06-QA.3 - aceite integrado
+
+L06 (Trwanie) homologado no DEV e aprovado para consolidacao local pelo diretor. Base anterior `d833dfa`, branch `codex/l04-b`. **904 .NET/PostgreSQL + 10 Node + 64 Chromium = 978 testes aprovados, zero falhas/pulos**. Build, formato global, lint, seed sintetico e bundle aprovados. [Relatorio final](l06-qa-relatorio.md) registra as quatro decisoes finais, escopo e limites. Os registros anteriores sao historicos. L07 exige autorizacao separada; sem push/deploy.
+
+## L06-QA2b.3 — Homologação da escolha divina (preparado)
+
+QA2b.2 aprovada no DEV: 6 novos casos .NET, 51 regressões, 10 Node, build/formato/lint/web e bundle 305,12 kB aprovados; 87 caminhos pendentes, HEAD real `d833dfa`. QA2b.3 acrescenta um caso PostgreSQL via serviço e um cenário Chromium para a decisão de manutenção, sem mudança de produção. [Contrato](l06-qa2b3.md). Homologação integrada prevista 904 .NET/PostgreSQL + 10 Node + 64 Chromium = 978, não observada neste ambiente. Sem stage/commit/push/deploy; aguardar resultados e aceite explícito antes de consolidar L06. L07 bloqueado.
+
+## L06-QA2b.2 — Decisão de manutenção persistente (preparado)
+
+QA2b.1 aprovado no DEV: 8 novos casos, 43 regressões e 10 Node; sem commit. QA2b.2 integra escolha simultânea, janela privada, comando autorizado e UI; 6 casos .NET novos preparados, execução DEV pendente. Ver [contrato](l06-qa2b2.md). QA real PostgreSQL/Chromium e homologação permanecem pendentes. Não iniciar L07, sem stage/commit/push/deploy.
+
+## L06-QA2b.1 — prioridade de manutenção (preparado)
+
+QA2a aprovado pelo diretor: build/format verdes, 43 .NET focados e 10 Node, zero falhas/pulos; HEAD real `d833dfa`, 77 caminhos pendentes, sem stage/commit. QA2b.1 prepara candidato puro de pagamento conjunto Hartowanie/Trwanie, com soma do Limite, cotação individual, decisão explícita quando apenas uma manutenção pode ser paga, ausência de débito em prévia e distinção entre insuficiência e erro técnico. Oito casos .NET preparados. [Contrato](l06-qa2b1.md). Ainda não ligado à fronteira global: decisão persistida, transporte, autorização, retomada e UI seguem QA2b.2+. Guard anterior preservado; sem L07, commit, push/deploy.
+
+## L06-QA2a — fechamento e regressões (preparado)
+
+Diretor confirmou quatro decisões pós-D/E: prioridade de manutenção Hartowanie/Trwanie por escolha do controlador quando saldo insuficiente; Expert não reage a oportunidades/contra-ataques; membros reconstruídos indestrutíveis durante Trwanie; encerramento imediato ao fim do encontro. QA2a implementa os três últimos e registra a primeira; QA2b precisa de escolha persistente/autorizada na fronteira e permanece pendente. Baseline real d833dfa + candidato Codex de 76 arquivos, 955 testes reportados. [Contrato QA2a](l06-qa2a.md). Sete casos .NET preparados, execução DEV pendente. Sem commit, push ou deploy. Não iniciar L07.
+
+
+## L06-D/E — ciclo, Expert e Mestre (candidato para QA)
+
+18/12/2026. A/B/C aceito pelo diretor como base, preservado em HEAD `d833dfa` com diff local. Continuidade D/E implementada: pin/maestria/acesso divino individual, bônus ref3000, upkeep ref400, duração2/3/4/5/5/5, encerramento gratuito no próprio turno, Expert na janela existente antes do acerto e Mestre por sobreposição funcional sem cura. Fila/liquidação/P07 preservados; catálogo/projeções filtrados pelo vínculo autorizado. Foco22 .NET/PostgreSQL e1 Chromium passou; **homologação integrada local: 882 .NET/PostgreSQL +10 Node +63 Chromium =955, zero falhas/pulados; build, formato e lint aprovados**, com evidências no [relatório L06](l06-trwanie-relatorio.md). [ADR0020](decisions/0020-l06-trwanie-ciclo-expert-mestre.md) detalha relógio e limites. Não iniciar L07/L08+; aguardar QA do Leonardo e aceite do diretor, sem commit/push/deploy. Seções A/B/C abaixo são históricas.
+
+## L06 — Trwanie e P07 (candidato para QA, 18/12/2026)
+
+Base `d833dfa`. Implementado o núcleo autorizado A/B/C: congelamento absoluto, fila de impactos já mitigados, cura descartada, supressão física explícita, bloqueio neurológico preservado, Strahl do conjurador bloqueado e liquidação única. P07 encerrada autoralmente: máximo persistente com proveniência; remover a maldição restaura o máximo normal, sem duplicação ou acúmulo. **Validação integrada local: 860 .NET/PostgreSQL + 10 Node + 62 Chromium = 932, zero falhas/pulados; build, formato e lint passaram.** Sem automatizar custo/duração/maestria, conteúdo Mestre, Doskonałość, corrosão ou colisões não arbitradas. [Relatório e verificações](l06-trwanie-relatorio.md), [ADR 0019](decisions/0019-l06-trwanie-proveniencia.md). Sem commit, push ou deploy; não iniciar L07. Registros anteriores abaixo são históricos.
+
 L05-QA: suite integrada DEV concluida com sucesso. .NET/PostgreSQL: 847; Node: 10; Chromium: 61; total: 918. Consulte docs/l05-qa-relatorio.md para escopo e pendencias. L06 aguarda aceite do diretor.
 
 ## L05-D2b — Hartowanie: encerramento voluntário (preparado)

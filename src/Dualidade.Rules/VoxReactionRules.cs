@@ -24,7 +24,7 @@ public static class VoxReactionRules
         if (state.Table?.Paused == true) return Result<Candidate>.Fail("session_paused");
         var active = (state.Encounters ?? []).Where(e => e.Started && !e.Ended).ToArray();
         if (active.Length != 1 || active[0].RuleVersion != CombatEngine.Version || active[0].ScopeId != change.ScopeId
-            || active[0].Pending is not { Kind: "attack", VoxReactionUsed: false } pending
+            || active[0].Pending is not { Kind: "attack", VoxReactionUsed: false, TrwanieReactionUsed: false } pending
             || pending.Plan.Id != request.WindowId || pending.ReactorId != caster || pending.Plan.TargetId != caster)
             return Result<Candidate>.Fail("reaction_window_unavailable");
         var encounter = active[0];
@@ -41,7 +41,7 @@ public static class VoxReactionRules
             || (state.Assets?.Recitations ?? []).Any(r => r.Id == attemptId))
             return Result<Candidate>.Fail("manifestation_unavailable");
         var sheet = CombatValidation.Sheet(state, caster);
-        var participant = CombatValidation.Participant(encounter, caster);
+        var participant = CombatValidation.Participant(state, encounter, caster);
         if (VoxHealingRules.SupportedReaction(definition))
         {
             if (change.Targets is not { Length: 1 } targets || targets[0] != caster || !VoxHealingRules.ValidTarget(state, targets))
@@ -51,9 +51,9 @@ public static class VoxReactionRules
             var geometry = VoxTargetingRules.Validate(state, caster, targets, definition);
             if (!geometry.IsSuccess) return Result<Candidate>.Fail(geometry.Error!);
         }
-        if (!CombatValidation.Living(sheet) || sheet.Resources?.Health?.Frozen != false
+        if (!CombatValidation.Living(sheet)
             || sheet.Resurgence is { AwaitingAwakening: true } or { RemainingIntegrity: > 0 }
-            || CombatValidation.Restricted(participant, ActionRestriction.Reaction | ActionRestriction.Body | (recite ? ActionRestriction.Speech : ActionRestriction.None))
+            || CombatValidation.Restricted(TrwanieRules.Effective(sheet, participant), ActionRestriction.Reaction | ActionRestriction.Body | (recite ? ActionRestriction.Speech : ActionRestriction.None))
             || participant.ReactionsUsed >= participant.Profile.ReactionCapacity)
             return Result<Candidate>.Fail("combat_reaction_unavailable");
         if (VoxRecitationRules.Pending(state, caster) is not null) return Result<Candidate>.Fail("vox_recitation_in_progress");

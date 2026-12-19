@@ -2,12 +2,12 @@ using Dualidade.Domain;
 
 namespace Dualidade.Rules;
 
-public sealed record AppliedImpactComponent(DamageComponent Resolved, decimal Applied, DamageComponentSource? Source)
+public sealed record AppliedImpactComponent(DamageComponent Resolved, decimal Applied, DamageComponentSource? Source, bool Deferred = false)
 {
-    public decimal Overkill => Resolved.Amount - Applied;
+    public decimal Overkill => Deferred ? 0 : Resolved.Amount - Applied;
 }
 public sealed record CombatImpactCandidate(SheetState Sheet, string ImpactId, decimal At, decimal Applied, decimal Overkill,
-    AppliedImpactComponent[] Components);
+    AppliedImpactComponent[] Components, bool Deferred = false);
 
 public static class CombatImpactRules
 {
@@ -15,7 +15,7 @@ public static class CombatImpactRules
     // não cobra vitalidade e não aplica novamente imunidade/bloqueio/mitigação.
     // Parcelas aplicadas conservam metadados reservados; não são parâmetros de rede.
     public static Result<CombatImpactCandidate> ApplyResolved(SheetState sheet, DamageResolution damage, string id,
-        decimal time, bool critical = false, DamageComponentSource?[]? sources = null)
+        decimal time, bool critical = false, DamageComponentSource?[]? sources = null, DeferredAnatomy[]? anatomy = null)
     {
         try
         {
@@ -29,6 +29,16 @@ public static class CombatImpactRules
                     damage.Components.Select((c, i) => new AppliedImpactComponent(c, 0, sources?[i])).ToArray()));
             if (sheet.Resources?.Health is not { } health || sheet.CurrentHp is not { } before || before < 0)
                 return Result<CombatImpactCandidate>.Fail("health_not_recorded");
+            if (health.Frozen)
+            {
+                var deferred = damage.Components.Select((c, i) => new DeferredHealthComponent(id + ":" + i,
+                    c.Type == DamageType.Solar ? HealthParcelKind.Solar : c.Type == DamageType.Cursed ? HealthParcelKind.Cursed : HealthParcelKind.Conventional,
+                    "Combate " + id + ":" + c.Type, c.Amount, c.Restrictions, c.Type, c.Direct, sources?[i])).ToArray();
+                var queued = TrwanieRules.Queue(sheet, new(id, time, deferred, critical, anatomy));
+                return queued.IsSuccess ? Result<CombatImpactCandidate>.Success(new(queued.Value!, id, time, 0, 0,
+                    damage.Components.Select((c, i) => new AppliedImpactComponent(c, 0, sources?[i], true)).ToArray(), true))
+                    : Result<CombatImpactCandidate>.Fail(queued.Error!);
+            }
             var originalParcels = health.Parcels ?? [];
             // Um impacto misto continua sendo um único dano para HP e sobrevivência.
             var result = HealthRules.Damage(sheet, new(HealthAction.Damage, damage.Final, Origin: "Combate " + id, Critical: critical), id, time);

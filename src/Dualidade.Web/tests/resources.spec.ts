@@ -3,7 +3,7 @@ import process from 'node:process';
 import { login, post } from './helpers';
 import type { Mesa } from '../src/mesa';
 test.skip(process.env.DUALIDADE_E2E !== '1', 'Exige API e PostgreSQL fictício.');
-async function fixture(browser: Browser) {
+async function fixture(browser: Browser, hp = 23, constitution?: number) {
   const gm = await browser.newContext(); const a = await browser.newContext(); const b = await browser.newContext();
   await login(gm.request); const actor = await login(a.request, 'a@dualidade.test'); await login(b.request, 'b@dualidade.test');
   const response = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `Descanso teste ${crypto.randomUUID()}` });
@@ -20,8 +20,9 @@ async function fixture(browser: Browser) {
   for (const targetId of [owned, secret]) {
     await command(14, { targetId, sheetChange: { action: 0 } });
     const sheet = (await view()).characters.find(c => c.id === targetId)!.sheet!;
-    await command(14, { targetId, sheetChange: { action: 2, secrets: { ...sheet.private!.secrets, energyStock: 10000, realRace: 'REST_HIDDEN_RACE' }, reason: 'Fixture reservada' } });
-    await command(14, { targetId, sheetChange: { action: 12, currentHp: 23, currentEnergy: 0, reason: 'Fixture parcial' } });
+    await command(14, { targetId, sheetChange: { action: 2, secrets: { ...sheet.private!.secrets, energyStock: 10000, realRace: 'REST_HIDDEN_RACE' },
+      attributes: constitution === undefined ? undefined : sheet.private!.naturalAllocations.map(a => ({ ...a, naturalValue: a.kind === 2 ? constitution : 10, naturalBudgetCost: 0 })), reason: 'Fixture reservada' } });
+    await command(14, { targetId, sheetChange: { action: 12, currentHp: hp, currentEnergy: 0, reason: 'Fixture parcial' } });
     await command(18, { targetId, resourceChange: { action: 0, configuration: { controlOverride: 1, policies: [
       { id: 'known', name: 'Uso sintético', version: 'test-1', category: 0, referenceCost: 10, knownToController: true, surchargeApplies: false, source: 'REST_HIDDEN_SOURCE' },
       { id: 'REST_HIDDEN_POLICY', name: 'REST_HIDDEN_CAPABILITY', version: 'test-1', category: 0, referenceCost: 1, source: 'fixture' }],
@@ -52,6 +53,55 @@ test('R16: controle por categoria mantém prévia, custo, HUD e sigilo após rec
     const player = (await f.view(f.a.request)).characters.find(c => c.id === f.owned)!.sheet!.resources!;
     expect(player.controlLevel).toBe(3); expect(player.private).toBeNull(); expect(player.policies).toHaveLength(1);
     expect(JSON.stringify(await f.view(f.a.request))).not.toMatch(/REST_HIDDEN_POLICY|REST_HIDDEN_SOURCE|REST_HIDDEN_RACE/);
+  } finally { await f.close(); }
+});
+
+test('L06/P07: Trwanie confirma uma liquidação, persiste máximo e remove só a neutralização da maldição', async ({ browser }) => {
+  const f = await fixture(browser, 600, 320);
+  try {
+    const gm = await f.gm.newPage(); const owner = await f.a.newPage(); const frames: string[] = [];
+    owner.on('websocket', ws => ws.on('framereceived', frame => frames.push(String(frame.payload))));
+    await gm.goto(`/#campaign/${f.id}/character/${f.owned}`); await owner.goto(`/#campaign/${f.id}/character/${f.owned}`);
+    const panel = gm.getByRole('region', { name: 'Energy e saúde', exact: true });
+    const ownPanel = owner.getByRole('region', { name: 'Energy e saúde', exact: true });
+    await panel.getByText('Trwanie — registro arbitrado do mestre', { exact: true }).click();
+    await panel.getByLabel('Fonte e decisão de Trwanie').fill('TRWANIE_PRIVATE_SOURCE');
+    const before = JSON.stringify(await f.view());
+    await panel.getByRole('button', { name: 'Prévia do congelamento de Trwanie', exact: true }).click();
+    await expect(gm.getByRole('dialog')).toBeVisible(); await gm.keyboard.press('Escape');
+    expect(JSON.stringify(await f.view())).toBe(before);
+    await expect(panel.getByRole('button', { name: 'Prévia do congelamento de Trwanie', exact: true })).toBeFocused();
+    await panel.getByRole('button', { name: 'Prévia do congelamento de Trwanie', exact: true }).click();
+    await gm.getByRole('button', { name: 'Confirmar recursos', exact: true }).click();
+    await expect(ownPanel).toContainText('HP congelado em 600/1000');
+    await f.command(14, { targetId: f.owned, sheetChange: { action: 4, modifier: {
+      id: 'TRWANIE_PRIVATE_CURSE', attribute: 2, layer: 0, operation: 0, value: -200, priority: 0, active: true }, reason: 'Maldição sintética' } });
+    expect((await f.resource({ action: 6, health: { action: 1, amount: 200, origin: 'TRWANIE_PRIVATE_IMPACT' }, reason: 'Impacto sintético' })).status()).toBe(200);
+    expect((await f.resource({ action: 6, health: { action: 2, amount: 500 }, reason: 'Cura descartada' })).status()).toBe(200);
+    await expect(ownPanel).toContainText('HP congelado em 600/400');
+    await expect(panel).toContainText('Impactos diferidos: 1; total: 200');
+    await owner.reload(); await expect(ownPanel).toContainText('HP congelado em 600/400');
+    await expect(ownPanel.getByText('Trwanie — registro arbitrado do mestre', { exact: true })).toHaveCount(0);
+    expect((await f.resource({ action: 6, health: { action: 8, origin: 'forjado' }, reason: 'forjado' }, f.owned, f.a.request)).status()).toBe(403);
+    await panel.getByLabel('Fonte e decisão de Trwanie').fill('Fim arbitrado');
+    await panel.getByRole('button', { name: 'Prévia do encerramento de Trwanie', exact: true }).click();
+    await expect(gm.getByRole('dialog')).toContainText('600 → 400');
+    await expect(gm.getByRole('dialog')).toContainText('400 → 600');
+    await gm.getByRole('button', { name: 'Confirmar recursos', exact: true }).click();
+    await expect(panel).toContainText('Última liquidação: 200 de dano agregado; perda efetiva 200');
+    await gm.reload();
+    const settled = (await f.view()).characters.find(c => c.id === f.owned)!.sheet!;
+    expect(settled.currentHp).toBe(400); expect(settled.hpMaximum).toBe(600);
+    const parcel = settled.resources!.private!.health.parcels!.find(p => p.origin === 'TRWANIE_PRIVATE_IMPACT')!.id;
+    expect((await f.resource({ action: 6, health: { action: 2, amount: 500, parcelIds: [parcel] }, reason: 'Cura posterior' })).status()).toBe(200);
+    expect((await f.view()).characters.find(c => c.id === f.owned)!.sheet!.currentHp).toBe(600);
+    await f.command(14, { targetId: f.owned, sheetChange: { action: 5, modifierId: 'TRWANIE_PRIVATE_CURSE', reason: 'Remoção completa' } });
+    await owner.reload(); const final = (await f.view(f.a.request)).characters.find(c => c.id === f.owned)!.sheet!;
+    expect(final.hpMaximum).toBe(1000); expect(final.currentHp).toBe(600);
+    expect((await f.view()).characters.find(c => c.id === f.owned)!.sheet!.resources!.private!.health.unattributedDeficit).toBe(400);
+    expect(JSON.stringify(await f.view(f.a.request))).not.toContain('TRWANIE_PRIVATE');
+    expect(await (await f.a.request.get(`${f.path}/export`)).text()).not.toContain('TRWANIE_PRIVATE');
+    expect(frames.join('')).not.toContain('TRWANIE_PRIVATE');
   } finally { await f.close(); }
 });
 test('E009/E010: descanso individual, prévia pura, replay, popup e revogação sem revelar participantes', async ({ browser }) => {

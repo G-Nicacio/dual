@@ -90,7 +90,7 @@ export function ArenaPanel({ mesa, busy, command }: { mesa: Mesa; busy: boolean;
           <label>Alvo localizado<select name="target" required>{arena.tokens.filter(t => t.characterId !== actor.characterId).map(t => <option key={t.characterId} value={t.characterId}>{name(t.characterId)}</option>)}</select></label><label className="checkbox"><input type="checkbox" name="partial" />Se não alcançar, revisar somente aproximação parcial</label><button disabled={busy || loading}>Revisar movimento e ataque</button></form>
         {arena.trajectory?.actorId === actor.characterId && <div className="actions"><button disabled={busy || loading} onClick={() => void review({ action: 7, actorId: actor.characterId })}>Revisar continuação</button><button disabled={busy || loading} onClick={() => void review({ action: 8, actorId: actor.characterId })}>Revisar cancelamento do trajeto</button></div>}
       </fieldset>}
-      {encounter?.reaction && <CombatPanel mesa={mesa} busy={busy} command={command} />}
+      {(encounter?.reaction || encounter?.divineMaintenance) && <CombatPanel mesa={mesa} busy={busy} command={command} />}
     </>}
     {mesa.isGameMaster && <details><summary>Preparar ou editar arena (mestre)</summary><p>Dimensões, modos e percepção exigem aprovação explícita. Uma revisão de mapa é imutável; obstáculos dinâmicos são alterados na instância.</p>
       <button onClick={() => setMapDraft(JSON.stringify({ id: crypto.randomUUID(), version: '1', name: '', source: '', bounds: { minimum: { x: -10, y: -10, z: 0 }, maximum: { x: 30, y: 20, z: 10 } }, settings: { resolution: .5, tolerance: .00001, maximumNodes: 100000 }, entities: [] }, null, 2))}>Criar rascunho de mapa</button>

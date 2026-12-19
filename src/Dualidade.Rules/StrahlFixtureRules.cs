@@ -25,7 +25,7 @@ public static class StrahlFixtureRules
         if (!mainAvailable || natural is < 1 or > 20 || time < 0 || string.IsNullOrWhiteSpace(impactId)
             || impactId.Length > 100 || defense < 0 || ReferenceEquals(caster, target))
             return Result<StrahlFixtureOutcome>.Fail("invalid_strahl_fixture");
-        if (caster.Resources?.Health is not { Life: LifeState.Alive } casterHealth || target.Resources?.Health is not { Life: LifeState.Alive, Frozen: false } targetHealth
+        if (caster.Resources?.Health is not { Life: LifeState.Alive } casterHealth || target.Resources?.Health is not { Life: LifeState.Alive } targetHealth
             || caster.CurrentHp is not > 0 || target.CurrentHp is not > 0)
             return Result<StrahlFixtureOutcome>.Fail("invalid_strahl_fixture_health");
         if (casterHealth.Frozen) return Result<StrahlFixtureOutcome>.Fail("strahl_blocked_while_frozen");

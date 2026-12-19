@@ -71,6 +71,8 @@ public static class SheetRules
         catch (InvalidOperationException error) { return Result<AttributeDerived[]>.Fail(error.Message); }
     }
     public static decimal HpMaximum(SheetState sheet)
+        => checked(NaturalHpMaximum(sheet) + TrwanieMaximumRules.Contribution(sheet));
+    public static decimal NaturalHpMaximum(SheetState sheet)
     {
         var derived = Derive(sheet); if (!derived.IsSuccess) throw new ArgumentException(derived.Error);
         decimal growth = 1; for (var i = 1; i < sheet.Level; i++) growth *= 1.5m;

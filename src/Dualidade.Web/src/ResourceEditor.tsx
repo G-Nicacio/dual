@@ -1,3 +1,4 @@
+import { TrwanieStatus } from './TrwanieStatus';
 import type { FormEvent } from 'react';
 import type { Character, Command, Mesa } from './mesa';
 import { useResourcePreview } from './ResourcePreview';
@@ -13,6 +14,7 @@ export function ResourceEditor({ mesa, character, busy, command }: { mesa: Mesa;
     catch { preview.setError('Confira os dados e o formato JSON antes de gerar a prévia.'); }
   }
   return <section className="sheet" aria-label="Energy e saúde"><h3>Energy e saúde</h3>{preview.error && !preview.modal && <p role="alert" className="error">{preview.error}</p>}
+    {resource && <TrwanieStatus frozen={resource.frozen === true} hp={sheet.currentHp} maximum={sheet.hpMaximum} health={gm ? resource.private?.health : undefined} disabled={disabled} register={(action, reason, focus) => void preview.prepare({ action: 6, health: { action, origin: reason }, reason }, focus)} />}
     {!resource ? <><p>Recursos ainda não inicializados. Estoque verdadeiro deve ser registrado pelo mestre; nenhum saldo é preenchido por leitura.</p>{gm && <button disabled={disabled} onClick={e => void preview.prepare({ action: 0, reason: 'Inicialização explícita pelo mestre' }, e.currentTarget)}>Prévia: inicializar recursos</button>}</> : <>
       <dl><dt>Saldo / reserva acessível</dt><dd>{resource.balance} / {resource.reserve}</dd><dt>Limite por uso simultâneo</dt><dd>{resource.limit}</dd><dt>Controle</dt><dd>{resource.controlResolutionRequired ? 'Legado a resolver pelo mestre' : resource.controlLevel === 0 ? 'Especial / não aplicável' : `Nível ${resource.controlLevel} · ${resource.control * 100}%`}</dd><dt>Estado de saúde</dt><dd>{['Não informado', 'Vivo', 'Moribundo', 'Morto'][resource.life]}</dd></dl>
       <details className="help"><summary>Ajuda: Energy e tempo</summary><p>Custos vêm das políticas aprovadas pelo mestre. A parcela protegida não é saldo utilizável. Usos sequenciais não esgotam um limite por turno; simultâneos somam demanda. Sobrecusto só decai na rodada global, de 10 segundos. Não há rolagem ou reembolso futuro de Eco nesta prévia.</p></details>

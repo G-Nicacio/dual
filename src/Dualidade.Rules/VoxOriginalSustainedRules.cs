@@ -81,7 +81,7 @@ public static class VoxOriginalSustainedRules
         var sheet = state.Characters.SingleOrDefault(c => c.Id == i.CasterId)?.Sheet;
         if (sheet is null || !VoxRules.ValidKnowledge(sheet.VoxKnowledge) || sheet.VoxKnowledge?.Original is not { } original
             || original.CreatorId != i.CasterId || original.Definition != new DefinitionPin(i.DefinitionId, i.DefinitionVersion)
-            || !CombatValidation.Living(sheet) || sheet.Resources?.Health?.Frozen != false
+            || !CombatValidation.Living(sheet)
             || sheet.Resurgence is { AwaitingAwakening: true } or { RemainingIntegrity: > 0 }
             || RacialAccessRules.Inspect(sheet).Vox != RacialEligibility.Eligible
             || CapabilitySealRules.Blocked(state, i.CasterId, i.DefinitionId)) return false;

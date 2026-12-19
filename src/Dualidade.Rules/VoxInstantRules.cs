@@ -76,7 +76,7 @@ public static class VoxInstantRules
             return Result<CampaignState>.Fail("manifestation_unavailable");
         var preparation = VoxRules.PrepareCast(sheet, sheet.VoxKnowledge, definition, recite);
         if (!preparation.IsSuccess) return Result<CampaignState>.Fail(preparation.Error!);
-        if (!CombatValidation.Living(sheet) || sheet.Resources?.Health?.Frozen != false
+        if (!CombatValidation.Living(sheet)
             || sheet.Resurgence is { AwaitingAwakening: true } or { RemainingIntegrity: > 0 })
             return Result<CampaignState>.Fail("combat_action_impossible");
         if (change.VoxUseMasterBonus && (!VoxRules.IsMaster(sheet) || definition.VoxGrade is not (>= 0 and <= 3) || sheet.VoxMasterBonusUsed))

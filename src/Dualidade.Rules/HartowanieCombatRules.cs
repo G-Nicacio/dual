@@ -61,7 +61,7 @@ public static class HartowanieCombatRules
         if (encounter.Turn?.CharacterId != actor) return Result<CampaignState>.Fail("not_your_turn");
         var participant = encounter.Participants.SingleOrDefault(p => p.Profile.CharacterId == actor);
         if (participant is null || !CombatValidation.Living(CombatValidation.Sheet(state, actor))
-            || CombatValidation.Restricted(participant, ActionRestriction.Body))
+            || CombatValidation.Restricted(TrwanieRules.Effective(CombatValidation.Sheet(state, actor), participant), ActionRestriction.Body))
             return Result<CampaignState>.Fail("combat_action_impossible");
         return End(state, encounter.Id, actor);
     }

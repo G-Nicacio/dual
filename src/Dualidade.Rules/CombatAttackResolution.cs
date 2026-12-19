@@ -5,19 +5,20 @@ namespace Dualidade.Rules;
 public static class CombatAttackResolution
 {
     public static bool CanReact(CombatSession s, Participant p) => CombatValidation.Living(s.Sheet(p.Profile.CharacterId))
-        && !CombatValidation.Restricted(p, ActionRestriction.Reaction | ActionRestriction.Body) && p.ReactionsUsed < p.Profile.ReactionCapacity;
+        && !CombatValidation.Restricted(TrwanieRules.Effective(s.Sheet(p.Profile.CharacterId), p), ActionRestriction.Reaction | ActionRestriction.Body) && p.ReactionsUsed < p.Profile.ReactionCapacity;
     public static Result<bool> ValidateDefense(CampaignState state, Encounter e, PendingResolution pending, DefenseChoice choice)
     {
         if (choice == DefenseChoice.None) return Result<bool>.Success(true);
-        if (pending.VoxReactionUsed) return Result<bool>.Fail("combat_reaction_unavailable");
+        if (pending.VoxReactionUsed || pending.TrwanieReactionUsed) return Result<bool>.Fail("combat_reaction_unavailable");
         var attack = CombatValidation.Participant(e, pending.Plan.ActorId).Profile.Attacks.Single(a => a.Id == pending.Plan.AttackId);
         return ValidateDefenseForAttack(state, e, pending, choice, attack);
     }
     internal static Result<bool> ValidateDefenseForAttack(CampaignState state, Encounter e, PendingResolution pending, DefenseChoice choice, CombatAttack attack)
     {
         if (choice == DefenseChoice.None) return Result<bool>.Success(true);
-        if (pending.VoxReactionUsed) return Result<bool>.Fail("combat_reaction_unavailable");
+        if (pending.VoxReactionUsed || pending.TrwanieReactionUsed) return Result<bool>.Fail("combat_reaction_unavailable");
         var p = CombatValidation.Participant(e, pending.ReactorId); var sheet = CombatValidation.Sheet(state, pending.ReactorId);
+        p = TrwanieRules.Effective(sheet, p);
         if (!CombatValidation.Living(sheet) || CombatValidation.Restricted(p, ActionRestriction.Reaction | ActionRestriction.Body) || p.ReactionsUsed >= p.Profile.ReactionCapacity) return Result<bool>.Fail("combat_reaction_unavailable");
         if (choice == DefenseChoice.Dodge && !CombatMath.Available(sheet, AttributeKind.Speed)
             || choice is DefenseChoice.Block or DefenseChoice.HalfBlock && !CombatMath.Available(sheet, AttributeKind.Constitution)
@@ -116,6 +117,7 @@ public static class CombatAttackResolution
         }
         CombatImpactCandidate? impact = null;
         DamageResolution? resolved = null; decimal applied = 0, excess = 0; string? region = plan.RegionId; var protectedAnatomy = false;
+        var deferredAnatomy = new List<DeferredAnatomy>();
         if (hit)
         {
             decimal diceTotal = 0;
@@ -143,14 +145,14 @@ public static class CombatAttackResolution
                     if (protection > total - aimedPenalty)
                     {
                         var replacement = target.Anatomy!.FirstOrDefault(r => r.Functional && r.Id != region);
-                        if (replacement is not null) { protectedAnatomy = true; if (attack.PenetratesProtection) Injury(s, targetId, region, resolved.Final, plan.RegionId is not null); region = replacement.Id; }
+                        if (replacement is not null) { protectedAnatomy = true; if (attack.PenetratesProtection) Injury(s, targetId, region, resolved.Final, plan.RegionId is not null, deferredAnatomy); region = replacement.Id; }
                     }
                 }
-                Injury(s, targetId, region, resolved.Final, plan.RegionId is not null);
+                Injury(s, targetId, region, resolved.Final, plan.RegionId is not null, deferredAnatomy);
             }
             impact = ApplyImpact(s, targetId, resolved, plan.Id, critical, new(CharacterId: plan.ActorId,
                 DefinitionId: attack.Strahl?.Id, DefinitionVersion: attack.Strahl?.Version,
-                Nature: attack.Strahl is null ? DamageSourceNature.Unspecified : DamageSourceNature.Demonic));
+                Nature: attack.Strahl is null ? DamageSourceNature.Unspecified : DamageSourceNature.Demonic), deferredAnatomy.ToArray());
             (applied, excess) = (impact?.Applied ?? 0, impact?.Overkill ?? 0);
             foreach (var condition in attack.OnHitConditions ?? []) s.AddCondition(targetId, condition with { Id = plan.Id + ":" + condition.Id, SourceCharacter = plan.ActorId });
         }
@@ -168,7 +170,7 @@ public static class CombatAttackResolution
         Wear(s, plan.ActorId, attack.WeaponId, actorSheet.Level);
         if (defense is DefenseChoice.Block or DefenseChoice.HalfBlock && target.Profile.ShieldId is { } shield && CombatValidation.ShieldAvailable(s.State, target.Profile))
             Wear(s, targetId, shield, actorSheet.Level * (total > defenses.Block && defense != DefenseChoice.HalfBlock ? 2 : 1) * (target.Profile.ShieldExpert ? .5m : 1));
-        if (hit && applied > 0) Wear(s, targetId, target.Profile.ArmorId, actorSheet.Level);
+        if (hit && (applied > 0 || impact?.Deferred == true)) Wear(s, targetId, target.Profile.ArmorId, actorSheet.Level);
         if (defense == DefenseChoice.Parry && !hit && !plan.Counter && natural != 20 && target.Profile.CounterAttackId is { } counter)
         {
             var counterPlan = new ActionPlan(plan.Id + ":counter", targetId, plan.ActorId, counter, Counter: true);
@@ -182,10 +184,11 @@ public static class CombatAttackResolution
         var preferred = value <= 2 ? "head" : value <= 6 ? "torso" : value <= 10 ? "abdomen" : value <= 12 ? "right-arm" : value <= 14 ? "left-arm" : value <= 17 ? "right-leg" : "left-leg";
         return anatomy.FirstOrDefault(r => r.Id == preferred)?.Id ?? anatomy[(value - 1) % anatomy.Length].Id;
     }
-    private static void Injury(CombatSession s, Guid target, string? region, decimal damage, bool aimed)
+    private static void Injury(CombatSession s, Guid target, string? region, decimal damage, bool aimed, List<DeferredAnatomy> deferred)
     {
         var max = SheetRules.HpMaximum(s.Sheet(target)); if (region is null || damage <= max * (aimed ? .25m : .5m)) return;
         var severity = damage > max ? 3 : damage > max * .75m ? 2 : 1;
+        if (s.Sheet(target).Resources!.Health!.Frozen) { deferred.Add(new(region, severity, aimed, max)); return; }
         s.SetParticipant(target, p => p with { Anatomy = (p.Anatomy ?? []).Select(r => r.Id == region ? r with { Severity = Math.Max(r.Severity, severity), Functional = r.Functional && severity < 2 } : r).ToArray() });
         var result = HealthRules.Apply(s.Sheet(target), new(HealthAction.RecordInjury, Injury: new("combat:" + region, region, severity == 3 ? "destruída" : severity == 2 ? "incapacitada" : "comprometida")), "injury", s.Time);
         if (!result.IsSuccess) throw new InvalidOperationException(result.Error); s.SetSheet(target, result.Value!);
@@ -195,11 +198,11 @@ public static class CombatAttackResolution
         var impact = ApplyImpact(s, target, damage, id, critical, source);
         return (impact?.Applied ?? 0, impact?.Overkill ?? 0);
     }
-    private static CombatImpactCandidate? ApplyImpact(CombatSession s, Guid target, DamageResolution damage, string id, bool critical, DamageComponentSource? source)
+    private static CombatImpactCandidate? ApplyImpact(CombatSession s, Guid target, DamageResolution damage, string id, bool critical, DamageComponentSource? source, DeferredAnatomy[]? anatomy = null)
     {
         if (damage.Final <= 0) return null;
         var sources = source is null ? null : damage.Components.Select(_ => (DamageComponentSource?)source).ToArray();
-        var result = CombatImpactRules.ApplyResolved(s.Sheet(target), damage, id, s.Time, critical, sources);
+        var result = CombatImpactRules.ApplyResolved(s.Sheet(target), damage, id, s.Time, critical, sources, anatomy);
         if (!result.IsSuccess) throw new InvalidOperationException(result.Error);
         var candidate = result.Value!;
         s.SetSheet(target, candidate.Sheet);
