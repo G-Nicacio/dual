@@ -147,6 +147,10 @@ public static class AssetEngine
     private static Result<CampaignState> ApplyCore(CampaignState original, Guid commandId, AssetChange change,
         DamageResolution? resolvedImpact = null, DamageSourceNature nature = DamageSourceNature.Unspecified, VoxRecitationTrace? recitation = null, DateTimeOffset? wallClockNow = null, bool releaseStep = false, bool impositionStep = false)
     {
+        if (change.Arbitration is { } evidence && (!ArbitrationRules.Valid(evidence)
+            || change.Action is not (AssetAction.ChangeProperty or AssetAction.RestoreProperty or AssetAction.WearItem or AssetAction.RepairItem
+                or AssetAction.ApplyManifestationEffect or AssetAction.RecordManifestation or AssetAction.EndManifestation or AssetAction.Retake or AssetAction.RecordConquest)))
+            return Result<CampaignState>.Fail("invalid_arbitration_evidence");
         if (!Enum.IsDefined(change.Action) || !AssetCatalogRules.Text(change.Reason)) return Result<CampaignState>.Fail("reason_required");
         if ((change.VoxRolls is not null || change.VoxResolutionRoll is not null || change.VoxAreaSaves is not null || change.VoxAreaHealingTargets is not null) && change.Action != AssetAction.ApplyManifestationEffect)
             return Result<CampaignState>.Fail("invalid_asset_command");
@@ -694,7 +698,7 @@ public static class AssetEngine
             }
             OwnershipTransfer? transfer = change.Action is AssetAction.Retake or AssetAction.AssignTechnique ? new(change.TechniqueId!,
                 (original.Assets?.Ownership ?? []).FirstOrDefault(o => o.TechniqueId == change.TechniqueId)?.SoulId, change.SoulId!) : null;
-            state = state with { Assets = a with { History = [.. a.History ?? [], new(commandId, recitation is null || change.Action == AssetAction.CastReactiveVox ? change.Action.ToString() : "CastRecitedVox", id, now, change.Reason!, transfer)] } };
+            state = state with { Assets = a with { History = [.. a.History ?? [], new(commandId, recitation is null || change.Action == AssetAction.CastReactiveVox ? change.Action.ToString() : "CastRecitedVox", id, now, change.Reason!, transfer, change.Arbitration)] } };
             if (change.Action == AssetAction.CastOriginalVox)
             {
                 var scheduled = VoxOriginalSustainedRules.Attach(state, id);

@@ -165,7 +165,9 @@ public sealed record ManifestationInstance(string Id, string DefinitionId, strin
     VoxAreaExclusion[]? VoxAreaExclusions = null);
 public sealed record ConqueredProperty(string Id, string SoulId, string PropertyId, string AuthorizedException, decimal At);
 public sealed record OwnershipTransfer(string TechniqueId, string? PreviousSoulId, string NewSoulId);
-public sealed record AssetHistory(Guid CommandId, string Action, string EntityId, decimal At, string Reason, OwnershipTransfer? Transfer = null);
+public sealed record ArbitrationEvidence(string Source, string Revision, string Consequence, string Lifecycle, string Reversal);
+public sealed record AssetHistory(Guid CommandId, string Action, string EntityId, decimal At, string Reason, OwnershipTransfer? Transfer = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ArbitrationEvidence? Arbitration = null);
 public sealed record AssetCatalog(ItemModel[]? Items = null, ManifestationDefinition[]? Manifestations = null, PropertyDefinition[]? Properties = null);
 public sealed record AssetState(AssetCatalog? Catalog = null, SoulRecord[]? Souls = null, Technique[]? Techniques = null,
     TechniqueOwnership[]? Ownership = null, Relic[]? Relics = null, RelicBond[]? Bonds = null, ItemInstance[]? Items = null,
@@ -202,7 +204,8 @@ public sealed record AssetChange(AssetAction Action, string? Id = null, string? 
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     VoxAreaSave[]? VoxAreaSaves = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    VoxAreaHealingTarget[]? VoxAreaHealingTargets = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] BloodSampleEvidence? BloodSample = null);
+    VoxAreaHealingTarget[]? VoxAreaHealingTargets = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] BloodSampleEvidence? BloodSample = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ArbitrationEvidence? Arbitration = null);
 public sealed record ItemView(string Id, string Name, string ModelId, string ModelVersion, Guid OwnerCharacterId, string Position,
     string? Slot, string IntegrityBand, int Quantity, int Ammunition, decimal? WeightKg, decimal? ExactIntegrity = null, int? AccuracyBonus = null,
     bool Destroyed = false, bool NeedsSeparation = false, decimal? BaseIntegrity = null);
@@ -213,6 +216,8 @@ public sealed record PropertyView(string Id, string EntityId, EntityKind EntityK
 public sealed record ManifestationView(string Id, string DefinitionId, string DefinitionVersion, Guid CasterId, InstanceStatus Status, decimal Start, decimal? End);
 public sealed record LoadView(Guid CharacterId, decimal? WeightKg, decimal? ComfortableKg, decimal? TransportKg, decimal? LiftKg,
     bool Incomplete, string State);
+public sealed record ArbitrationAuditView(Guid Id, long Sequence, Guid ActorId, string Action, Guid? TargetId, DateTimeOffset At,
+    string? Reason, string? Detail, ArbitrationEvidence Arbitration, Guid? CommandId, Guid[]? RevertedByCorrections);
 public sealed record AssetView(ItemModel[] Models, ManifestationDefinition[] Definitions, PropertyDefinition[] PropertyDefinitions,
     ItemView[] Items, TechniqueView[] Techniques, RelicView[] Relics, PropertyView[] Properties, ManifestationView[] Instances,
     LoadView[] Loads, AssetState? Private,
@@ -225,7 +230,8 @@ public sealed record AssetView(ItemModel[] Models, ManifestationDefinition[] Def
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     DefinitionPin[]? ExecutableVoxDefinitions = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    DefinitionPin[]? ReactiveVoxDefinitions = null);
+    DefinitionPin[]? ReactiveVoxDefinitions = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ArbitrationAuditView[]? ArbitrationAudit = null);
 
 public enum TechniqueParameterKind { Damage, Range, Duration, TargetCount, EntityCount, Attribute }
 public sealed record TechniqueAmplificationParameter(string Id, TechniqueParameterKind Kind, decimal BaseValue, string Source);

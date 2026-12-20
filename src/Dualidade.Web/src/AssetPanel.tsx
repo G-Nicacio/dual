@@ -78,9 +78,20 @@ function OriginalEffectEditor({ assets, characters }: { assets?: Assets | null; 
   return <section aria-label="Consequências estruturadas de Vox 0"><h3>Consequências em ordem</h3><p>Os valores e referências são fixados pela revisão. Propriedades e itens são referências específicas; inclua o dono entre os alvos na ativação. Efeitos conceituais restantes continuam manuais.</p><input type="hidden" name="effect-count" value={count} />{Array.from({ length: count }, (_, index) => <OriginalEffectRow key={index} index={index} assets={assets} characters={characters} />)}<button type="button" disabled={count >= 100} onClick={() => setCount(n => n + 1)}>Adicionar etapa</button><button type="button" disabled={count <= 1} onClick={() => setCount(n => n - 1)}>Remover última etapa</button></section>;
 }
 function useAssetPreview(mesa: Mesa, command: (input: Command, revision?: number) => Promise<boolean>, busy: boolean) {
+  const [evidenceEnabled, setEvidenceEnabled] = useState(false);
+  const [evidence, setEvidence] = useState({ source: '', revision: '', consequence: '', lifecycle: '', reversal: '' });
+  const arbitrationEditor = mesa.isGameMaster && <details><summary>Evidência de arbitragem</summary>
+    <label><input type="checkbox" checked={evidenceEnabled} onChange={e => setEvidenceEnabled(e.target.checked)} />Anexar à próxima operação compatível</label>
+    <p>A evidência fica reservada ao mestre. A consequência segue a visibilidade da entidade. A autoridade é registrada pela sessão autenticada. Para efeitos, propriedades, integridade, Retomada e Conquista.</p>
+    {evidenceEnabled && (['source', 'revision', 'consequence', 'lifecycle', 'reversal'] as const).map((key, i) => <label key={key}>{['Fonte da decisão', 'Revisão da fonte', 'Consequência fundamentada', 'Ciclo de vida', 'Reversão legítima'][i]}<input value={evidence[key]} maxLength={key === 'revision' ? 100 : 1000} onChange={e => setEvidence(old => ({ ...old, [key]: e.target.value }))} /></label>)}
+  </details>;
   const [error, setError] = useState(''); const [loading, setLoading] = useState(false); const focus = useRef<HTMLButtonElement | null>(null);
   const [draft, setDraft] = useState<{ input: Command; revision: number; next: Mesa } | null>(null);
   async function prepare(change: Record<string, unknown>, button?: HTMLButtonElement | null, targetId?: string) {
+    if (mesa.isGameMaster && evidenceEnabled) {
+      if (![8, 11, 12, 16, 17, 20, 21, 22, 24].includes(Number(change.action)) || Object.values(evidence).some(v => !v.trim())) { setError('Complete a evidência e selecione uma operação compatível.'); return; }
+      change = { ...change, arbitration: { ...evidence } };
+    }
     focus.current = button ?? null; setError(''); setLoading(true);
     const encounter = [38, 39, 40].includes(Number(change.action)) ? mesa.encounters?.find(e => e.started && !e.ended && e.participants.some(p => p.characterId === targetId)) : undefined;
     const revision = mesa.isGameMaster ? mesa.revision! : encounter?.revision ?? mesa.characters.find(c => c.id === targetId)!.revision;
@@ -89,8 +100,9 @@ function useAssetPreview(mesa: Mesa, command: (input: Command, revision?: number
     catch (e) { setError(e instanceof Error ? e.message : 'Confira os dados.'); } finally { setLoading(false); }
   }
   const modal = draft && (mesa.isGameMaster || mesa.characters.some(c => c.id === draft.input.targetId && c.canControl)) && <Confirmation title="Confirmar catálogo ou patrimônio?" confirmLabel="Confirmar patrimônio" pending={busy} returnFocusTo={focus} onClose={() => setDraft(null)} onConfirm={() => {
-    void command(draft.input, draft.revision).then(ok => { if (ok) setDraft(null); else setError('Não foi possível confirmar. Confira o acesso/revisão; repetir após falha de rede preserva o comando.'); });
+    void command(draft.input, draft.revision).then(ok => { if (ok) { setDraft(null); setEvidenceEnabled(false); setEvidence({ source: "", revision: "", consequence: "", lifecycle: "", reversal: "" }); } else setError('Não foi possível confirmar. Confira o acesso/revisão; repetir após falha de rede preserva o comando.'); });
   }}><p>A prévia não altera o patrimônio nem cobra recursos. A confirmação revalida acesso e revisão.</p>{error && <p role="alert" className="error">{error}</p>}
+    {draft.input.assetChange?.arbitration != null && <p>Evidência de arbitragem anexada: {JSON.stringify(draft.input.assetChange.arbitration)}</p>}
     <dl><dt>Modelos e revisões</dt><dd>{mesa.assets?.models.length ?? 0} → {draft.next.assets?.models.length ?? 0}</dd><dt>Definições de manifestação</dt><dd>{mesa.assets?.definitions.length ?? 0} → {draft.next.assets?.definitions.length ?? 0}</dd><dt>Propriedades registradas</dt><dd>{mesa.assets?.properties.length ?? 0} → {draft.next.assets?.properties.length ?? 0}</dd></dl>
     {mesa.isGameMaster && draft.input.assetChange?.action === 0 && draft.next.assets?.definitions.filter(d => (d.category === 0 || d.category === 1) && !mesa.assets?.definitions.some(old => old.id === d.id && old.version === d.version)).map(d => <p key={`status-${d.id}-${d.version}`}>{d.name} · {d.version}: {voxCatalogStatus(d, draft.next.assets)} Aprovação não garante acesso nem execução individual.</p>)}
     {mesa.isGameMaster && draft.input.assetChange?.action === 0 && draft.next.assets?.definitions.filter(d => d.category === 1 && !mesa.assets?.definitions.some(old => old.id === d.id && old.version === d.version)).map(d => <section key={`${d.id}-${d.version}`}><h3>Vox 0: {d.name} · {d.version}</h3><p>Autor: {mesa.characters.find(c => c.id === d.voxOriginalCreatorId)?.name ?? d.voxOriginalCreatorId} · Maestria: {d.access?.masteryId} · {d.verified ? 'Definição aprovada' : 'Rascunho'}</p><p>{d.publicDescription}</p><p>{d.mechanics}</p><ol>{d.effects?.map(e => <li key={e.order}>{effectNames[e.operation] ?? e.operation}: {e.description}{e.referenceId && ` · referência ${e.referenceId}`}{e.targetProperty && ` · propriedade do alvo ${e.targetProperty.definitionKey} / ${e.targetProperty.definitionVersion}`}{e.amount != null && ` · valor ${e.amount}`}{e.propertyDurationSeconds != null && ` · ${e.propertyDurationSeconds} s`}{e.capabilitySeal && ` · selo de ${e.capabilitySeal.definitionId} em ${mesa.characters.find(c => c.id === e.capabilitySeal?.characterId)?.name ?? e.capabilitySeal.characterId} · ${e.capabilitySeal.durationSeconds ?? 'liberação manual'}${e.capabilitySeal.destructionAnchorItemId ? ` · âncora ${e.capabilitySeal.destructionAnchorItemId}` : ''}`}</li>)}</ol><p>Somente mestre. Não concede conhecimento nem ativa efeitos.</p></section>)}
@@ -118,7 +130,7 @@ function useAssetPreview(mesa: Mesa, command: (input: Command, revision?: number
     {draft.input.assetChange?.action === 34 && <p>Vox reativo: compromete a reação desta janela, sem resolver o ataque automaticamente. Resultado: {draft.next.assets?.private?.history?.filter(h => h.entityId === draft.input.assetChange?.id).at(-1)?.action} · {draft.next.assets?.private?.history?.filter(h => h.entityId === draft.input.assetChange?.id).at(-1)?.reason}</p>}
     {(draft.input.assetChange?.action === 20 || draft.input.assetChange?.action === 28 || draft.input.assetChange?.action === 35) && <p>Registro manual: consequências exigem confirmação individual, na ordem definida. A revisão e o custo autorizado ficam fixados no histórico.</p>}
   </Confirmation>;
-  return { prepare, modal, error, setError, loading };
+  return { prepare, modal, error, setError, loading, arbitrationEditor };
 }
 function RecitationClock({ clock }: { clock?: { elapsedSeconds: number; runningSince?: string | null } | null }) {
   const [now, setNow] = useState(() => Date.now());
@@ -141,7 +153,7 @@ function ItemCard({ item, mesa, disabled, prepare }: { item: Item; mesa: Mesa; d
     {mesa.isGameMaster && <form onSubmit={e => { e.preventDefault(); const d = new FormData(e.currentTarget); void prepare({ action: num(d, 'action'), id: item.id, amount: num(d, 'amount'), reason: val(d, 'reason') }, e.currentTarget.querySelector('button')); }}><label>Operação<select name="action"><option value="11">Desgastar esta cópia</option><option value="12">Reparar esta cópia</option></select></label><label>Valor<input name="amount" type="number" min="0.001" step="any" required /></label>{reason}<button disabled={actionDisabled}>Prévia da integridade</button></form>}
   </article>;
 }
-export function AssetPanel({ mesa, busy, command }: { mesa: Mesa; busy: boolean; command: (input: Command, revision?: number) => Promise<boolean> }) {
+function AssetPanelContext({ mesa, busy, command }: { mesa: Mesa; busy: boolean; command: (input: Command, revision?: number) => Promise<boolean> }) {
   const [tab, setTab] = useState('Inventário'); const preview = useAssetPreview(mesa, command, busy); const disabled = busy || preview.loading;
   const assets = mesa.assets; const gm = mesa.isGameMaster; const privateData = assets?.private;
   const [creationModel, setCreationModel] = useState(''); const [creationQuantity, setCreationQuantity] = useState('1');
@@ -162,7 +174,7 @@ export function AssetPanel({ mesa, busy, command }: { mesa: Mesa; busy: boolean;
   const voxPins = activeScope?.pins.map((p, i) => ({ p, i, definition: assets?.definitions.find(d => d.id === p.id && d.version === p.version) })).filter(x => assets?.executableVoxDefinitions?.some(d => d.id === x.p.id && d.version === x.p.version)) ?? [];
   const reactivePins = activeScope?.pins.map((p, i) => ({ p, i, definition: assets?.definitions.find(d => d.id === p.id && d.version === p.version) })).filter(x => assets?.reactiveVoxDefinitions?.some(d => d.id === x.p.id && d.version === x.p.version)) ?? [];
   const pendingVox = activeScope?.pins.filter(p => assets?.definitions.some(d => d.id === p.id && d.version === p.version && d.category === 0 && d.voxGrade != null) && !voxPins.some(x => x.p.id === p.id) && !reactivePins.some(x => x.p.id === p.id)) ?? [];
-  return <section className="panel" aria-label="Inventário e catálogos"><h2>Inventário e catálogos</h2>
+  return <section className="panel" aria-label="Inventário e catálogos"><h2>Inventário e catálogos</h2>{preview.arbitrationEditor}
     <nav className="tabs" aria-label="Patrimônio">{['Inventário', 'Catálogos', 'Técnicas e Relíquias', 'Propriedades', 'Manifestações'].map(t => <button key={t} aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}>{t}</button>)}</nav>
     {preview.error && !preview.modal && <p role="alert" className="error">{preview.error}</p>}
     {tab === 'Inventário' && <>{assets?.loads.map(l => <p key={l.characterId}>{mesa.characters.find(c => c.id === l.characterId)?.name}: {l.weightKg ?? 'peso desconhecido'} kg · {l.state}. Carga confortável {l.comfortableKg ?? 'não calculável'} kg, transporte {l.transportKg ?? 'não calculável'} kg, levantar {l.liftKg ?? 'não calculável'} kg.</p>)}<details className="help"><summary>Ajuda: itens e interações</summary><p>Cada cópia tem integridade e história próprias. Zero destrói a cópia; reparo exige integridade positiva. Raridade não aumenta dados de dano automaticamente. Peso/preço ausentes permanecem pendentes. Interação gratuita: um item acessível por turno; adicional e mochila usam bônus; poção usa principal, troca de armadura é narrativa, largar é livre. O mestre arbitra a ação correspondente até o motor de combate.</p></details>
@@ -313,7 +325,8 @@ export function AssetPanel({ mesa, busy, command }: { mesa: Mesa; busy: boolean;
     {gm && tab === 'Manifestações' && (privateData?.instances ?? []).filter(i => i.voxAreaExclusions?.length).map(i => <details key={`area-excluded-${i.id}`}><summary>Alvos excluídos · {i.id}</summary><ul>{i.voxAreaExclusions?.map(r => <li key={r.targetId}>{mesa.characters.find(c => c.id === r.targetId)?.name ?? r.targetId}: {areaExclusionLabel(r.reason)}</li>)}</ul><p>Energy da conjuração mantida.</p></details>)}
     {gm && tab === 'Manifestações' && (privateData?.instances ?? []).filter(i => i.voxAreaHealingResults?.length || i.voxAreaConditionResults?.length).map(i => <details key={`area-support-${i.id}`}><summary>Resultado de área · {i.id}</summary><ul>{i.voxAreaHealingResults?.map(r => <li key={r.targetId}>{mesa.characters.find(c => c.id === r.targetId)?.name ?? r.targetId}: {r.hpRestored} HP restaurados</li>)}{i.voxAreaConditionResults?.map(r => <li key={r.targetId}>{mesa.characters.find(c => c.id === r.targetId)?.name ?? r.targetId}: resistência {r.total} / CD {r.difficulty} · {r.resisted ? 'resistiu' : r.applied ? r.definitionId : 'condição preservada'}{r.applied && r.periodicMagnitude != null && ` · ${r.periodicMagnitude} de dano bruto por fim de turno normal`}</li>)}</ul></details>)}
     {gm && tab === 'Manifestações' && (privateData?.instances ?? []).filter(i => i.voxAreaDamageResults?.length).map(i => <details key={`area-result-${i.id}`}><summary>Resultado de área · {i.id}</summary><ul>{i.voxAreaDamageResults?.map(r => <li key={r.targetId}>{mesa.characters.find(c => c.id === r.targetId)?.name ?? r.targetId}: resistência {r.total} / CD {r.difficulty} · {r.hit ? `${r.hpLost} HP perdidos` : 'resistiu'}</li>)}</ul></details>)}
-    {gm && <details><summary>Histórico do patrimônio</summary><ol>{privateData?.history?.map((h, i) => <li key={`${h.commandId}-${i}`}>{h.action} · {h.entityId} · {h.reason}</li>)}</ol></details>}
+    {gm && <details><summary>Auditoria persistente de arbitragem</summary><p>Eventos de auditoria conservados após correções; não representam efeitos novamente aplicados.</p><ol>{assets?.arbitrationAudit?.map(a => <li key={a.id}>{a.revertedByCorrections == null ? <p>Correlação de comando indisponível (registro legado).</p> : a.revertedByCorrections.length ? <p>Operação revertida por correção: {a.revertedByCorrections.join(', ')}</p> : <p>Operação não invalidada por correção registrada; isto não indica efeito ativo.</p>}{a.action} · {a.targetId ?? "Entidade não informada"} · {a.reason}<p>Ator autenticado: {a.actorId} · Instante: {a.at}</p><EvidenceDetails evidence={a.arbitration} /></li>)}</ol></details>}
+    {gm && <details><summary>Histórico do patrimônio</summary><ol>{privateData?.history?.map((h, i) => <li key={`${h.commandId}-${i}`}>{h.action} · {h.entityId} · {h.reason}{h.arbitration && <EvidenceDetails evidence={h.arbitration} />}</li>)}</ol></details>}
     {preview.modal}
   </section>;
 }
@@ -325,4 +338,11 @@ function areaExclusionLabel(reason: string) {
     case 'vox_line_of_effect_unavailable': return 'sem linha de efeito';
     default: return reason;
   }
+}
+
+export function AssetPanel(props: Parameters<typeof AssetPanelContext>[0]) {
+  return <AssetPanelContext key={props.mesa.id + ':' + props.mesa.isGameMaster} {...props} />;
+}
+function EvidenceDetails({ evidence }: { evidence: import('./assets').ArbitrationEvidence }) {
+  return <dl>{Object.entries({ Fonte: evidence.source, Revisão: evidence.revision, 'Consequência fundamentada': evidence.consequence, 'Ciclo de vida': evidence.lifecycle, Reversão: evidence.reversal }).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;
 }

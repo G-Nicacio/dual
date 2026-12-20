@@ -1,3 +1,9 @@
+## L10 — evidência reservada de arbitragem e R004
+
+AssetChange aceita arbitration opcional com source, revision, consequence, lifecycle, reversal não vazios. Somente mestre, nas operações documentadas no ADR0028. Campo desconhecido ou operação incompatível não vira executor. Autoridade autenticada, comando, entidade e instante ficam na auditoria/histórico; evidência só na projeção privada. Consequência usa a visibilidade existente do recurso. Reversal/lifecycle são registro, não código nem agenda automática; use expiração/restauração legítimas.
+
+EnergyPolicy origin=1 identifica ambiente: aprovação explícita, custo com Controle100% e sem sobretaxa própria; sem saldo ambiental paralelo, Eco puro ou mutação de saldo pessoal. AmbientPosition continua reservado e validado contra Klatka; posição ausente não prova fonte interna. Source/Version/Id e trace da ativação conservam proveniência. Disponibilidade é aprovada por fonte/política, não inferida de lore.
+
 ## L09-QA-HF1 — precedência em 20/12/2026
 
 As quatro decisões complementares do diretor, em **20/12/2026**, são: (1) Bastion convencional → Fortaleza persistente → mitigações pessoais; (2) absorção proporcional por componente elegível em cada camada; (3) Klatka resolve o corpo completo dentro ou fora, com arbitragem persistente quando não houver posição válida; (4) queda sem Derrubado automático, com eventual Atletismo arbitrado pelo mestre, sem altura mínima ou CD universal inventadas. A decisão anterior de iniciativa permanece vigente e foi integrada às janelas antigas de ataque, manobra e Strahl, com revalidação entre participantes.

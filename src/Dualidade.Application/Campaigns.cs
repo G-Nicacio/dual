@@ -286,6 +286,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 return "invalid_asset_command";
             return null;
         }
+        if (change.Arbitration is not null) return "forbidden";
         if (ImpositionCommand(change)) return ControllerImpositionPermission(state, actor, command, change);
         if (ReleaseCommand(change)) return ControllerReleasePermission(state, actor, command, change);
         if (command.UserId is not null || command.Name is not null || command.GmNotes is not null || command.SheetChange is not null || command.ResourceChange is not null) return "forbidden";
@@ -720,7 +721,8 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         state = ArenaProjection.Refresh(previous, state);
         state = state with { Revision = checked(state.Revision + 1) };
         state.Audit.Add(new(Guid.NewGuid(), state.Revision, actor.Id, command.Action == CampaignAction.Table ? "Table." + command.TableChange!.Action : command.Action.ToString(), auditTarget ?? created, now, command.TableChange?.UserId ?? command.UserId, command.TableChange?.Reason ?? command.ArenaChange?.Reason ?? command.CombatChange?.Reason ?? command.AssetChange?.Reason ?? command.ResourceChange?.Reason ?? command.SheetChange?.Reason ?? command.Reason,
-            auditDetail ?? command.ArenaChange?.Action.ToString() ?? command.CombatChange?.Action.ToString() ?? command.AssetChange?.Action.ToString() ?? command.ResourceChange?.Action.ToString() ?? command.SheetChange?.Action.ToString()));
+            auditDetail ?? command.ArenaChange?.Action.ToString() ?? command.CombatChange?.Action.ToString() ?? command.AssetChange?.Action.ToString() ?? command.ResourceChange?.Action.ToString() ?? command.SheetChange?.Action.ToString(),
+            Arbitration: command.Action == CampaignAction.Assets ? command.AssetChange?.Arbitration : null, CommandId: command.CommandId));
         var ack = new CampaignAck(command.CommandId, created, protectedCode);
         if (TableRules.SafeBoundary(previous) && (Undoable(command.Action.ToString()) || command.TableChange?.Action == TableAction.Correct))
             await tx.SaveCheckpoint(previous, new(previous.Revision, command.Action.ToString(), actor.Id, now), ct);

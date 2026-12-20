@@ -1,3 +1,14 @@
+## L10 — cobertura adicional
+
+| Contrato | Casos e evidência |
+|---|---|
+| R004 | L10ExceptionTests.R004AmbientHasFullControlWithoutSurchargeOrPersonalDebit: categorias0–4, custo/contador/saldo, aprovação e Eco recusado; R004PureAmbientCriticalCannotGenerateEchoOrCreditPersonalEnergy: combate real sem Eco |
+| C014/P15/P16 | C014ZeroExpiresAndErasureDoesNotBecomeZeroOrGuaranteeNaturalOne: CA0, expiração, indisponível e natural1 |
+| Q08-21/Q08-22 | ArbitrationEvidenceIsPrivateAndCannotMakeAnInvalidOperationValid; L10ArbitrationTransactionTests: PG real, autoridade autenticada, prévia pura, rollback/outbox, concorrência/replay, revisão obsoleta, sigilo e revogação |
+| Interface/reconexão | l10.spec.ts: API+Chromium, prévia/replay, projeção reservada, recarga e editor de evidência |
+
+Retomada/Avatar/propriedades e arsenais continuam cobertos pelas regressões existentes. Contagens finais somente no relatório L10 após execução integral, sem somar repetições.
+
 ## Encerramento L09 — HF2,20/12/2026
 
 Diretor aprovou o recorte HF1 condicionado à correção residual. Kotwica não acumula no mesmo deslocamento: primeira contribuição validamente comprometida pela iniciativa prevalece; próximas ficam inelegíveis, sem cobrança ou sobrescrita. Recusa/perda de requisitos antes do compromisso permite ao próximo reagir. Deslocamento independente tem compromisso próprio. Doskonałość, Expert/Mestre e disputa original preservados. Bastion convencional/Fortaleza continuam compondo conforme HF1. [Relatório HF2](../docs/l09-qa-hf2-relatorio.md). Consolidação local autorizada após homologação integral; sem push/deploy/L10/L11. Cronos/Thalya continuam discussão autoral, sem pacto antigo cadastrado.
@@ -315,3 +326,11 @@ Fontes e modalidade efetivamente suportada: `docs/l09-inventario.md`. Parâmetro
 | L09-029 | Perda de Cisza durante decisão pendente recusa rerrolagem, permite manter resultado e encerrar sem cobrar ou avançar RNG | LostCiszaCannotRerollButCanKeepOriginalResultAndFinishThePersistentResolution |
 
 Manter as regressões de permissões, visibilidade por espectador, geometrias ocultas, movimento/agarrado/arraste, integridade vigente, Strahl/sacrifício, Hartowanie/Trwanie/P07, sol/corrosão/regeneração, Relíquias/Liberação/Imposição e restauração das fases anteriores. Não usar um teste de fixture de Klatka para declarar aprovada sua geometria canônica, nem um teste de ausência de efeito para declarar entregue um benefício qualitativo ausente.
+
+## L10-QA
+
+L10 Chromium ampliado: cinco campos, prévia, cancelamento, falha de rede/retry idêntico, confirmação única, histórico, segunda operação sem evidência, reconexão, outro controlador e troca real de campanha. AmbientQuoteDoesNotBorrowOrChangeSharedPersonalOverload cobre cotação/projeção e contador compartilhado. Teste PostgreSQL confirma auditoria GM após correção e ausência para jogador.
+
+## L10-QA-HF1
+
+ArbitrationUsesAuthenticatedAuthorityAtomicHistoryAndOutboxWithConcurrentReplay agora percorre correção pelo serviço real com PreviewTable/Approval/Execute e releitura PostgreSQL; preserva auditoria exata, identifica comando revertido e rejeita reaplicação por replay. AuditIdIsNeverMistakenForCommandAndLegacyCorrelationRemainsUnknown distingue IDs e legado. Chromium L10 inclui correção real, reconexão GM/jogador, consulta da evidência revertida e operação posterior independente não invalidada. Regressões cerebrais e incompatibilidade genérica de Liberação preservadas.

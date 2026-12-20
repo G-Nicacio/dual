@@ -1,3 +1,9 @@
+## L10 aceito para consolidação local —20/12/2026
+
+O diretor Gustavo aceitou o recorte L10-QA-HF1: **1183 .NET/PostgreSQL +10 Node +83 Chromium =1276 aprovados**, zero falhas/pulos, exit0. Integridade dos27 caminhos lógicos,527 arquivos de fonte e95 arquivos do snapshot conferida. Consolidação local em português e checkpoint exclusivamente por git archive HEAD autorizados. Fonte funcional intacta; homologação preservada sem repetição formal.
+
+Energy ambiental Controle100% sem sobrecarga pessoal, arbitragem de uso único, auditoria reservada e correlação por CommandId+intervalo de revisões homologadas. Operação revertida tem referência de correção; legado sem associação comprovada continua desconhecido; operação não invalidada não prova efeito ativo. L00–L09 preservados. Cronos/Thalya seguem discussão; Maelgrave, Apagar/Escrever e Liberação selada preservados. Sem push/deploy ou implementação L11. Avisos históricos incompatíveis abaixo estão superados.
+
 ## L09 homologado para consolidação —20/12/2026
 
 1172 .NET/PostgreSQL +10 Node +82 Chromium = 1264 aprovados; zero falhas/pulos; exit0. Condições do aceite HF2 cumpridas; consolidação e git archive autorizados. Relatório: docs/l09-qa-hf2-relatorio.md. Sem push/deploy ou implementação L10/L11.

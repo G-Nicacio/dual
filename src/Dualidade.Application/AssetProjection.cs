@@ -88,6 +88,8 @@ public static class AssetProjection
             gm ? definitions.Where(VoxOriginalPassiveRules.Supported).Select(d => new DefinitionPin(d.Id, d.Version)).ToArray() : null,
             gm ? definitions.Where(VoxOriginalAutomaticRules.Supported).Select(d => new DefinitionPin(d.Id, d.Version)).ToArray() : null,
             gm ? definitions.Where(VoxInstantRules.Supported).Select(d => new DefinitionPin(d.Id, d.Version)).ToArray() : null,
-            gm ? definitions.Where(VoxInstantRules.SupportedReaction).Select(d => new DefinitionPin(d.Id, d.Version)).ToArray() : null);
+            gm ? definitions.Where(VoxInstantRules.SupportedReaction).Select(d => new DefinitionPin(d.Id, d.Version)).ToArray() : null,
+            gm ? state.Audit.Where(a => a.Arbitration is not null).Select(a => new ArbitrationAuditView(a.Id, a.Sequence, a.ActorId, a.Action, a.TargetId, a.At, a.Reason, a.Detail, a.Arbitration!, a.CommandId,
+                a.CommandId is { } command ? (state.Table?.Corrections ?? []).Where(c => c.FromRevision < a.Sequence && a.Sequence <= c.ThroughRevision && c.InvalidatedCommands.Contains(command)).Select(c => c.CommandId).ToArray() : null)).ToArray() : null);
     }
 }

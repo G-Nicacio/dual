@@ -27,7 +27,7 @@ public static class EnergyRules
         [.. (state.PolicyBindings ?? []).Concat(policies.Select(p => new EnergyPolicyBinding(p.Id, Manifestation(p)))).Distinct()];
     public static decimal? KnownCost(SheetState sheet, EnergyPolicy policy)
     {
-        if (sheet.Resources is not { } resources || !IdentityMatches(resources, policy) || NeedsOverloadResolution(resources) && policy.SurchargeApplies && policy.ReferenceCost > 0) return null;
+        if (sheet.Resources is not { } resources || !IdentityMatches(resources, policy) || NeedsOverloadResolution(resources) && policy.Origin == EnergyOrigin.Own && policy.SurchargeApplies && policy.ReferenceCost > 0) return null;
         var derived = Derive(sheet); if (!derived.IsSuccess) return null;
         try { return Cost(policy, derived.Value!, OverloadFor(resources, policy)); }
         catch (OverflowException) { return null; }
@@ -78,9 +78,9 @@ public static class EnergyRules
     public static decimal Cost(EnergyPolicy policy, EnergyDerived derived, int overload)
     {
         if (policy.ReferenceCost == 0) return 0;
-        var control = policy.ControlOverride is { } legacy ? ControlMultiplier(LegacyControl(legacy)) : derived.Control;
+        var control = policy.Origin == EnergyOrigin.Ambient ? 1 : policy.ControlOverride is { } legacy ? ControlMultiplier(LegacyControl(legacy)) : derived.Control;
         if (control <= 0) throw new InvalidOperationException("control_resolution_required");
-        return checked(Numbers.Ceil(policy.ReferenceCost * (policy.Category == EnergyCategory.Vox ? 1 : derived.CapabilityCostMultiplier) * (1 + (policy.SurchargeApplies ? .25m * overload : 0)) / control));
+        return checked(Numbers.Ceil(policy.ReferenceCost * (policy.Category == EnergyCategory.Vox ? 1 : derived.CapabilityCostMultiplier) * (1 + (policy.Origin == EnergyOrigin.Own && policy.SurchargeApplies ? .25m * overload : 0)) / control));
     }
     public static Result<EnergyUseOutcome> Pay(SheetState original, EnergyPolicy[] policies, bool simultaneous, decimal time) =>
         PayCore(original, policies, simultaneous, time, false);
@@ -98,7 +98,7 @@ public static class EnergyRules
         if (original.Resources.Health?.Frozen == true && policies.Any(p => p.Category == EnergyCategory.Strahl))
             return Result<EnergyUseOutcome>.Fail("strahl_blocked_while_frozen");
         if (policies.Any(p => !IdentityMatches(original.Resources, p)) || policies.GroupBy(p => p.Id).Any(g => g.Select(Manifestation).Distinct().Count() > 1)) return Result<EnergyUseOutcome>.Fail("manifestation_identity_immutable");
-        if (NeedsOverloadResolution(original.Resources) && policies.Any(p => p.SurchargeApplies && p.ReferenceCost > 0))
+        if (NeedsOverloadResolution(original.Resources) && policies.Any(p => p.Origin == EnergyOrigin.Own && p.SurchargeApplies && p.ReferenceCost > 0))
             return Result<EnergyUseOutcome>.Fail("manifestation_overload_resolution_required");
         try
         {
@@ -202,7 +202,7 @@ public static class EnergyRules
         return new(derived.Reserve, derived.Limit, derived.Control, 0, sheet.CurrentEnergy ?? 0,
             state.Passive ?? [], derived.PassivePool, state.PassiveWindowRound == decimal.Floor(time / 10) && !state.ActedThisRound,
             state.Health!.Life, (state.Policies ?? []).Where(p => gm || p.KnownToController).Select(p => new EnergyPolicyView(p.Id, p.Name, p.ReferenceCost, p.Maintenance,
-                gm ? Manifestation(p) : null, NeedsOverloadResolution(state) && p.SurchargeApplies && p.ReferenceCost > 0 ? null : OverloadFor(state, p), KnownCost(sheet, p))).ToArray(),
+                gm ? Manifestation(p) : null, NeedsOverloadResolution(state) && p.Origin == EnergyOrigin.Own && p.SurchargeApplies && p.ReferenceCost > 0 ? null : p.Origin == EnergyOrigin.Ambient ? 0 : OverloadFor(state, p), KnownCost(sheet, p))).ToArray(),
             (state.Counters ?? []).Where(c => gm || c.KnownToController).ToArray(),
             gm ? new(derived.Stock, derived.Protected, state.Health, state.Policies ?? [], state.ControlOverride, state.LimitAdjustment, state.VitalPaymentEligible,
                 state.ManifestationOverloads ?? [], NeedsOverloadResolution(state), state.Overload, state.PaidThisRound, state.RacialEffects, state.Imposition) : null,

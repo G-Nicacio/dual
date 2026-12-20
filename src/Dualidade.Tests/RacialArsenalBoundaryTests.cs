@@ -58,7 +58,7 @@ public sealed partial class RacialArsenalTests
         Assert.Equal("ambient_isolation_requires_resolution", EnergyRules.Pay(sheet, [ambient], false, 0).Error);
         Assert.Equal("ambient_isolation_requires_resolution", EnergyRules.Pay(sheet, [ambient with { AmbientPosition = new(8) }], false, 0).Error);
         var inside = EnergyRules.Pay(sheet, [ambient with { AmbientPosition = new(1) }], false, 0); Assert.True(inside.IsSuccess, inside.Error);
-        Assert.Equal(sheet.CurrentEnergy, inside.Value!.Sheet.CurrentEnergy); Assert.Equal(125, inside.Value.AmbientCost);
+        Assert.Equal(sheet.CurrentEnergy, inside.Value!.Sheet.CurrentEnergy); Assert.Equal(100, inside.Value.AmbientCost); // R004/L10: Controle ambiental 100%, não o Controle pessoal 80%.
         var entry = sheet.Resources.Arsenal!.Active.Single(); state = Do(state, Use(RacialCapabilityKind.Klatka, new(Pin(RacialCapabilityKind.Klatka), End: true, ActiveId: entry.Id)));
         Assert.Null(Character(state, A).Resources!.AmbientIsolation); Assert.True(EnergyRules.Pay(Character(state, A), [ambient], false, 0).IsSuccess);
         Assert.False(ResourceEngine.Apply(state, Guid.NewGuid(), A, new(ResourceAction.Configure,

@@ -1,3 +1,28 @@
+## L10 aceito para consolidação local —20/12/2026
+
+O diretor Gustavo aceitou o recorte L10-QA-HF1: **1183 .NET/PostgreSQL +10 Node +83 Chromium =1276 aprovados**, zero falhas/pulos, exit0. Integridade dos27 caminhos lógicos,527 arquivos de fonte e95 arquivos do snapshot conferida. Consolidação local em português e checkpoint exclusivamente por git archive HEAD autorizados. Fonte funcional intacta; homologação preservada sem repetição formal.
+
+Energy ambiental Controle100% sem sobrecarga pessoal, arbitragem de uso único, auditoria reservada e correlação por CommandId+intervalo de revisões homologadas. Operação revertida tem referência de correção; legado sem associação comprovada continua desconhecido; operação não invalidada não prova efeito ativo. L00–L09 preservados. Cronos/Thalya seguem discussão; Maelgrave, Apagar/Escrever e Liberação selada preservados. Sem push/deploy ou implementação L11. Avisos históricos incompatíveis abaixo estão superados.
+
+[Encerramento e handoff L11](l10-encerramento.md) · [Relatório homologado](l10-qa-hf1-relatorio.md) · [Plano L11, somente documental](planejamento-l11.md).
+
+## L10-QA-HF1 homologado, aguardando aceite do diretor.
+
+1183 .NET/PostgreSQL +10 Node +83 Chromium =1276 aprovados, zero falhas/pulos, exit0. Base L09 preservada em158a03a, índice vazio. [Relatório HF1](l10-qa-hf1-relatorio.md) e [inventário](l10-inventario.md). Snapshot .tools/l10-qa-hf1; ZIP candidato e SHA256 externos em Downloads/Dualidade/Checkpoints. Sem stage/commit/push/deploy ou implementação L11.
+
+## L10-QA FINAL — candidato homologado, aguardando aceite do diretor.
+
+1182 .NET/PostgreSQL +10 Node +83 Chromium =1275 aprovados, zero falhas/pulos, exit0. Base L09 preservada em158a03a, índice vazio. [Relatório L10-QA](l10-qa-relatorio.md) e [inventário](l10-inventario.md). Snapshot .tools/l10-qa-final; ZIP candidato e SHA256 externos em Downloads/Dualidade/Checkpoints. Sem stage/commit/push/deploy ou implementação L11.
+
+## L10 — candidato homologado, aguardando auditoria e aceite do diretor.
+
+1181 .NET/PostgreSQL +10 Node +83 Chromium =1274 aprovados, zero falhas/pulos, exit0. Base L09 preservada em158a03a, índice vazio. [Relatório L10](l10-relatorio.md) e [inventário](l10-inventario.md). Snapshot .tools/l10-final; ZIP candidato e SHA256 externos em Downloads/Dualidade/Checkpoints. Sem stage/commit/push/deploy ou implementação L11.
+
+## Operação L10 —20/12/2026
+
+Nova autorização do diretor permite implementar/homologar L10 após L09 consolidado em158a03a, confirmado contra manifesto externo. Gates anteriores de L10 são históricos. Candidato sem stage/commit/push/deploy; L11 exclusivamente documental. [Inventário](l10-inventario.md), [relatório](l10-relatorio.md), [ADR0028](decisions/0028-l10-excecoes-arbitragem.md) e [plano L11](planejamento-l11.md).
+
+
 ## Encerramento L09 — HF2,20/12/2026
 
 Diretor aprovou o recorte HF1 condicionado à correção residual. Kotwica não acumula no mesmo deslocamento: primeira contribuição validamente comprometida pela iniciativa prevalece; próximas ficam inelegíveis, sem cobrança ou sobrescrita. Recusa/perda de requisitos antes do compromisso permite ao próximo reagir. Deslocamento independente tem compromisso próprio. Doskonałość, Expert/Mestre e disputa original preservados. Bastion convencional/Fortaleza continuam compondo conforme HF1. [Relatório HF2](l09-qa-hf2-relatorio.md). Consolidação local autorizada após homologação integral; sem push/deploy/L10/L11. Cronos/Thalya continuam discussão autoral, sem pacto antigo cadastrado.

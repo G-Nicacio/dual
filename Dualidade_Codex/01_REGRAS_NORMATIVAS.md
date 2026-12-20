@@ -1,3 +1,7 @@
+## L10 — contrato recuperado e implementação candidata,20/12/2026
+
+R004: cobrança ambiental legitimamente aprovada usa Controle100%, sem sobretaxa pessoal, Eco puro, débito ou crédito na reserva pessoal. Não prova disponibilidade infinita; mantém aprovação, pagamento, acesso e isolamento Klatka do contrato existente. Fonte sem posição comprovada não é presumida interna. Arbitragem é explícita, auditada, com evidência reservada e operações tipadas; texto não concede autorização nem é executado. Propriedade indisponível não é0; Retomada transfere sem copiar; CA0 não suprime natural1. Avatar e decisões L09 permanecem vigentes. [Inventário de escopos](../docs/l10-inventario.md) e [ADR0028](../docs/decisions/0028-l10-excecoes-arbitragem.md). Nova operação autoriza L10 candidato; L11 não implementado.
+
 ## Encerramento L09 — HF2,20/12/2026
 
 Diretor aprovou o recorte HF1 condicionado à correção residual. Kotwica não acumula no mesmo deslocamento: primeira contribuição validamente comprometida pela iniciativa prevalece; próximas ficam inelegíveis, sem cobrança ou sobrescrita. Recusa/perda de requisitos antes do compromisso permite ao próximo reagir. Deslocamento independente tem compromisso próprio. Doskonałość, Expert/Mestre e disputa original preservados. Bastion convencional/Fortaleza continuam compondo conforme HF1. [Relatório HF2](../docs/l09-qa-hf2-relatorio.md). Consolidação local autorizada após homologação integral; sem push/deploy/L10/L11. Cronos/Thalya continuam discussão autoral, sem pacto antigo cadastrado.
