@@ -4,6 +4,12 @@ namespace Dualidade.Rules;
 
 public static class SpatialCombat
 {
+    public static bool LineOfEffect(CampaignState state, Encounter e, Guid actor, Guid target)
+    {
+        if (!ArenaRules.Attached(state, e)) return true;
+        var scene = PerceptionService.Scene(state, e);
+        return SpatialService.Ray(scene, scene.Tokens.Single(t => t.CharacterId == actor), scene.Tokens.Single(t => t.CharacterId == target));
+    }
     public static Result<bool> Attack(CampaignState state, Encounter e, ActionPlan plan, CombatAttack attack)
     {
         var scene = PerceptionService.Scene(state, e); var actor = scene.Tokens.Single(t => t.CharacterId == plan.ActorId);

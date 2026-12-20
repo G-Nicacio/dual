@@ -7,7 +7,7 @@ public static class CombatMath
     public static decimal Mod(SheetState sheet, AttributeKind kind) => SheetRules.Derive(sheet).Value!.Single(a => a.Kind == kind).Modifier;
     public static decimal Attribute(SheetState sheet, AttributeKind kind) => SheetRules.Derive(sheet).Value!.Single(a => a.Kind == kind).Effective;
     public static bool Available(SheetState sheet, AttributeKind kind) => SheetRules.Derive(sheet).Value!.Single(a => a.Kind == kind).Available;
-    public static decimal Skill(SheetState sheet, string id) => sheet.Skills.Where(s => s.Id == id).Sum(s => s.Points + s.ExternalBonus);
+    public static decimal Skill(SheetState sheet, string id) => sheet.Skills.Where(s => s.Id == id).Sum(s => s.Points + s.ExternalBonus) + (id == "instinct" ? RacialCapabilityRules.InstinctBonus(sheet) : 0);
     public static int Mastery(SheetState sheet, string? id) => sheet.Masteries.FirstOrDefault(m => m.GroupId == id)?.Rank ?? 0;
     public static decimal Distance(Position3 a, Position3 b) => checked((decimal)Math.Sqrt((double)checked((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y) + (a.Z - b.Z) * (a.Z - b.Z))));
     public static DefenseValues Defense(SheetState sheet, ArmorKind armor, decimal bonus = 0, decimal blockBonus = 0, decimal parryBonus = 0, bool unavailable = false)
@@ -15,7 +15,7 @@ public static class CombatMath
         if (unavailable) return new(0, 0, 0, 0);
         var speed = Mod(sheet, AttributeKind.Speed); var con = Mod(sheet, AttributeKind.Constitution);
         var passive = armor switch { ArmorKind.None => 11 + speed, ArmorKind.Light => 13 + Numbers.Floor(.75m * speed), ArmorKind.Medium => 15 + Numbers.Floor(.5m * speed), _ => 18 + Numbers.Floor(.5m * con) };
-        passive += bonus; return new(passive, passive + Skill(sheet, "reflexes"), passive + con + blockBonus, passive + Mod(sheet, AttributeKind.Precision) + parryBonus);
+        passive += bonus + Skill(sheet, "instinct"); return new(passive, passive + Skill(sheet, "reflexes"), passive + con + blockBonus, passive + Mod(sheet, AttributeKind.Precision) + parryBonus);
     }
     public static decimal Movement(SheetState sheet, Participant participant)
     {
@@ -37,18 +37,21 @@ public static class CombatMath
         return components.Select((c, i) => c with { Amount = values[i] }).ToArray();
     }
     public static Result<DamageResolution> Damage(DamageComponent[] source, DamageTrait[] traits, MitigationPolicy[] mitigation, decimal hpMaximum,
-        decimal? attackTotal = null, decimal? blockDefense = null, bool halfBlock = false, decimal offensiveMultiplier = 1)
+        decimal? attackTotal = null, decimal? blockDefense = null, bool halfBlock = false, decimal offensiveMultiplier = 1, decimal absorption = 0, decimal persistentAbsorption = 0)
     {
         try
         {
-            if (source.Length is < 1 or > 32 || source.Any(c => c is null || c.Amount < 0 || !Enum.IsDefined(c.Type)) || offensiveMultiplier < 0
-                || traits.Any(t => t is null || !Enum.IsDefined(t.Type)) || mitigation.Any(m => m is null || m.Reduction is < 0 or > 1 || m.NullBelowAmount < 0 || m.NullBelowHpFraction is < 0 or > 1)) return Result<DamageResolution>.Fail("invalid_combat_damage");
+            if (source.Length is < 1 or > 32 || source.Any(c => c is null || c.Amount < 0 || !Enum.IsDefined(c.Type)) || offensiveMultiplier < 0 || absorption < 0 || persistentAbsorption < 0
+                || traits.Any(t => t is null || !Enum.IsDefined(t.Type)) || mitigation.Any(m => m is null || m.Reduction is < 0 or > 1 || m.FlatReduction < 0 || m.NullBelowAmount < 0 || m.NullBelowHpFraction is < 0 or > 1)) return Result<DamageResolution>.Fail("invalid_combat_damage");
             var gross = source.Sum(c => checked(c.Amount * offensiveMultiplier));
-            var typed = source.Select(c =>
+            var incoming = source.Select(c => c with { Amount = checked(c.Amount * offensiveMultiplier) }).ToArray();
+            incoming = BastionImpactRules.Reduce(incoming, absorption);
+            incoming = BastionImpactRules.Reduce(incoming, persistentAbsorption);
+            var typed = incoming.Select(c =>
             {
                 var matching = traits.Where(t => t.Type == c.Type).ToArray();
                 var factor = matching.Any(t => t.Immune) ? 0 : matching.Any(t => t.Resistant) && matching.Any(t => t.Vulnerable) ? 1 : matching.Any(t => t.Resistant) ? .5m : matching.Any(t => t.Vulnerable) ? 1.5m : 1;
-                return c with { Amount = checked(c.Amount * offensiveMultiplier * factor) };
+                return c with { Amount = checked(c.Amount * factor) };
             }).ToArray();
             var typedTotal = typed.Sum(c => c.Amount); var blockable = typed.Where(c => c.Blockable).Sum(c => c.Amount);
             var afterBlock = blockable;
@@ -73,8 +76,9 @@ public static class CombatMath
             if (components.Where(c => c.Blockable).Sum(c => c.Amount) != afterBlock)
                 return Result<DamageResolution>.Fail("numeric_overflow");
             var blocked = blockable - afterBlock;
+            if (mitigation.Any(m => m.FlatReduction > 0) && components.Length > 1) return Result<DamageResolution>.Fail("flat_mitigation_distribution_requires_arbitration");
             foreach (var policy in mitigation)
-                components = components.Select(c => (!policy.DirectOnly || c.Direct) && (policy.Type is null || c.Type == policy.Type) ? c with { Amount = checked(c.Amount * (1 - policy.Reduction)) } : c).ToArray();
+                components = components.Select(c => (!policy.DirectOnly || c.Direct) && (policy.Type is null || c.Type == policy.Type) ? c with { Amount = checked(Math.Max(0, c.Amount - policy.FlatReduction) * (1 - policy.Reduction)) } : c).ToArray();
             var mitigated = components.Sum(c => c.Amount);
             foreach (var policy in mitigation)
             {

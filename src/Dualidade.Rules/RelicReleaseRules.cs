@@ -56,7 +56,7 @@ public static class RelicReleaseRules
             return Result<CampaignState>.Fail("invalid_asset_command");
         if ((plan.Duration.Unit is "manual" or "sustained") && plan.Duration.Seconds is null
             && plan.MaintenancePolicies.Length == 0 && change.ScheduleRequest is null)
-            return Result<CampaignState>.Success(candidate.State);
+            return Result<CampaignState>.Success(RacialDeclarationRules.Open(candidate.State, actor, commandId, plan.InstanceId));
         // Uma Liberação instantânea resolve consequências fixas explicitamente
         // arbitradas e encerra na mesma transação; sem janela de acesso intermediária.
         if (plan.Duration.Unit == "seconds" && plan.Duration.Seconds == 0)

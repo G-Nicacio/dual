@@ -1,4 +1,22 @@
+## L09-QA-HF1 — precedência em 20/12/2026
+
+As quatro decisões complementares do diretor, em **20/12/2026**, são: (1) Bastion convencional → Fortaleza persistente → mitigações pessoais; (2) absorção proporcional por componente elegível em cada camada; (3) Klatka resolve o corpo completo dentro ou fora, com arbitragem persistente quando não houver posição válida; (4) queda sem Derrubado automático, com eventual Atletismo arbitrado pelo mestre, sem altura mínima ou CD universal inventadas. A decisão anterior de iniciativa permanece vigente e foi integrada às janelas antigas de ataque, manobra e Strahl, com revalidação entre participantes.
+
+[Relatório atual](l09-qa-hf1-relatorio.md) · [ADR0026](decisions/0026-l09-qa-hf1.md). Candidato homologado, aguardando auditoria e aceite do diretor, sem stage/commit/push/deploy/L10/L11. Registros anteriores incompatíveis são históricos. Cronos/Thalya seguem discussão autoral, sem cadastro do pacto antigo.
+
+## Precedência L09-QA FINAL — diretor,20/12/2026
+
+As sete famílias de decisões (Cisza; Klatka; Bastion; Rozbicie mundano; Doskonałość; quedas; iniciativa) estão aprovadas. Contrato, implementação efetiva, testes e limitações atuais: [relatório independente L09-QA FINAL](l09-qa-final-relatorio.md), [ADR0025](decisions/0025-l09-qa-final.md). Perguntas históricas incompatíveis abaixo estão superadas. L09 continua candidato sem stage/commit/push/deploy; L10 somente documental.
+
+Cronos/Thalya: rework em discussão, acordo voluntário, sem cadastro do pacto antigo como bloqueio sobrenatural. Preservar incompatibilidade genérica por grupo/fonte, sem fichas particulares ou mudança de Maelgrave.
+
+## Registro anterior preservado (histórico)
+
 # Planejamento técnico da Fase 08
+
+## Operação L09 — atualização posterior aos registros históricos
+
+L08 aceito, consolidado em `9dc6477` e exportado após conferir73 hashes. O diretor autorizou L09 e homologação, mantendo o candidato sem stage/commit até QA. [Relatório L09](l09-relatorio.md), [inventário](l09-inventario.md) e [ADR0024](decisions/0024-l09-arsenais-raciais.md) descrevem o recorte efetivo e as modalidades indisponíveis. Q08-16/Q08-20 possuem agora núcleo/infraestrutura entregues, mas não estão globalmente encerradas por isso. Fichas, parâmetros específicos, geometrias e prioridades ainda ausentes continuam delimitados. L10 apenas planejado, sem implementação L10/L11 ou push/deploy. Os avisos de não autorização L09 nas seções antigas foram superados por esse GO específico, sem revogar suas limitações mecânicas.
 
 ## L08-QA FINAL — estado atual e limites de autonomia
 

@@ -68,7 +68,7 @@ public static class StrahlSalvoWindowRules
             var reactor = salvo.Declaration.Targets[i];
             var pending = new PendingResolution(new(WindowId(salvo.DeclarationId, i), actor, reactor), reactor, Kind,
                 StrahlSalvo: salvo with { BeamIndex = i });
-            if (new[] { DefenseChoice.Dodge, DefenseChoice.Block, DefenseChoice.HalfBlock }.Any(d => ValidateChoice(state, e, pending, d).IsSuccess) || TrwanieCombatRules.CanReactivate(state, e, pending))
+            if (new[] { DefenseChoice.Dodge, DefenseChoice.Block, DefenseChoice.HalfBlock }.Any(d => ValidateChoice(state, e, pending, d).IsSuccess) || TrwanieCombatRules.CanReactivate(state, e, pending) || ReactionPriorityRules.HasThird(state, e, pending))
                 return pending;
         }
         return null;

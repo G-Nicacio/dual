@@ -25,10 +25,15 @@ public static class ArenaProjection
         var scene = Scene(s, actor);
         var profiles = map.Profiles.Where(p => gm || AccessPolicy.CanControl(s, actor, p.CharacterId)).Select(p =>
         {
-            if (gm) return p;
+            var effective = RacialCapabilityRules.FlightProfile(s, e, p);
+            if (gm) return effective;
             var known = (p.TeleportEnergyPolicyIds ?? []).All(id => (s.Characters.Single(c => c.Id == p.CharacterId).Sheet?.Resources?.Policies ?? []).Any(policy => policy.Id == id && policy.KnownToController));
-            return p with
+            var racialKnown = p.RacialFlight is null || RacialArsenalProjection.Known(s, actor, e.Participants.Single(n => n.Profile.CharacterId == p.CharacterId).Profile).Contains(p.RacialFlight);
+            return effective with
             {
+                RacialFlight = racialKnown ? p.RacialFlight : null,
+                Modes = racialKnown ? effective.Modes : p.Modes.Where(m => m != NavigationMode.Fly).ToArray(),
+                RacialFlightMultiplier = racialKnown ? effective.RacialFlightMultiplier : null,
                 Source = "",
                 PositionKnownToCharacters = null,
                 TeleportRange = known ? p.TeleportRange : null,

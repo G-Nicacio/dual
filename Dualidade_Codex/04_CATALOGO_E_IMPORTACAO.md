@@ -1,4 +1,26 @@
+## L09-QA-HF1 — precedência em 20/12/2026
+
+As quatro decisões complementares do diretor, em **20/12/2026**, são: (1) Bastion convencional → Fortaleza persistente → mitigações pessoais; (2) absorção proporcional por componente elegível em cada camada; (3) Klatka resolve o corpo completo dentro ou fora, com arbitragem persistente quando não houver posição válida; (4) queda sem Derrubado automático, com eventual Atletismo arbitrado pelo mestre, sem altura mínima ou CD universal inventadas. A decisão anterior de iniciativa permanece vigente e foi integrada às janelas antigas de ataque, manobra e Strahl, com revalidação entre participantes.
+
+[Relatório atual](../docs/l09-qa-hf1-relatorio.md) · [ADR0026](../docs/decisions/0026-l09-qa-hf1.md). Candidato homologado, aguardando auditoria e aceite do diretor, sem stage/commit/push/deploy/L10/L11. Registros anteriores incompatíveis são históricos. Cronos/Thalya seguem discussão autoral, sem cadastro do pacto antigo.
+
+DamageComponent.BypassesBarriers é metadado de contrato confiável em perfil aprovado pelo mestre, não autorização entregue ao controlador. Tipo/categoria ou nome de Relíquia/inata não provam elegibilidade. RemainingCapacity pertence à projeção individual de Fortaleza; fila interna/ordem/resposta de terceiros não são públicas. Detalhes e limites de manifestação manual no formato do catálogo.
+
+## Decisões L09-QA FINAL — aprovadas pelo diretor em20/12/2026
+
+Precedem as propostas/perguntas históricas incompatíveis. Cisza dura2 turnos normais próprios posteriores, Expert3, sem ativação/extras; Klatka é cubo fechado6×6×6m internos, resistência d20+Reflexos vs11+MOD(VON)+rank, manutenção no fim da próxima rodada global completa; Fortaleza Mestre principal/ref1600/capacidade2×, persistente no protegido; Bastion antes de mitigações pessoais; Rozbicie Mestre mundano tem referência/CD/alvo/integridade/fonte/motivo arbitrados pelo GM, sucesso destrói/falha25%; Doskonałość reduz residual de Kotwica pela metade, Hartowanie+10p.p., Expert/Mestre bônus opcional, Voo gratuito+50% racial, parâmetros individuais com fonte; queda floor(max(0,h−3)×HPmax/100) após a causa, geometria autoritativa; reações simultâneas seguem iniciativa fixada, salvo prioridade específica.
+
+Não cadastrar o antigo pacto Cronos/Thalya: rework ainda em discussão como acordo voluntário, sem conteúdo particular autorizado. Preservar a infraestrutura genérica de incompatibilidade. [Implementação e limites atuais](../docs/l09-qa-final-relatorio.md); [ADR0025](../docs/decisions/0025-l09-qa-final.md). L09 candidato sem stage/commit; sem push/deploy/L10/L11.
+
+## Registro anterior preservado (histórico)
+
 # Catálogos: conteúdo recuperado e plano de importação
+
+## Extensão L09 — catálogo tipado, sem importação canônica em massa
+
+Manifestation conserva revisão/fonte/aprovação/visibilidade e recebe `targeting.racial` opcional, com capacidade, regiões, duração/geometria/cadência explicitamente aprovadas e parâmetros adicionais com fonte. Perfil fixa `racialCapabilities`; arena pode vincular `racialFlight`. Políticas individuais continuam em Recursos. [Formato técnico](../docs/catalog-format.md), [inventário completo](../docs/l09-inventario.md).
+
+Os195 talentos e107 Vox não foram importados. As novas fixtures têm nomes/revisões sintéticos e não autorizam uma campanha real. Instinto/Voo/Zbrojownia não recebem maestria própria. Um recinto geométrico sintético não fixa forma canônica de Klatka; um valor experimental não define benefício individual de Doskonałość. Respeitar as decisões posteriores documentadas no relatório e manter dados incompletos indisponíveis.
 
 ## L08-QA FINAL — contrato executável atual
 

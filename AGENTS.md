@@ -1,3 +1,11 @@
+## L09 homologado para consolidação —20/12/2026
+
+1172 .NET/PostgreSQL +10 Node +82 Chromium = 1264 aprovados; zero falhas/pulos; exit0. Condições do aceite HF2 cumpridas; consolidação e git archive autorizados. Relatório: docs/l09-qa-hf2-relatorio.md. Sem push/deploy ou implementação L10/L11.
+
+## Encerramento L09 — HF2,20/12/2026
+
+Diretor aprovou o recorte HF1 condicionado à correção residual. Kotwica não acumula no mesmo deslocamento: primeira contribuição validamente comprometida pela iniciativa prevalece; próximas ficam inelegíveis, sem cobrança ou sobrescrita. Recusa/perda de requisitos antes do compromisso permite ao próximo reagir. Deslocamento independente tem compromisso próprio. Doskonałość, Expert/Mestre e disputa original preservados. Bastion convencional/Fortaleza continuam compondo conforme HF1. [Relatório HF2](docs/l09-qa-hf2-relatorio.md). Consolidação local autorizada após homologação integral; sem push/deploy/L10/L11. Cronos/Thalya continuam discussão autoral, sem pacto antigo cadastrado.
+
 # Engenharia da Dualidade
 
 ## L08 consolidacao e Operacao L09

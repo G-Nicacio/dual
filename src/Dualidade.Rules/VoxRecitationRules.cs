@@ -97,6 +97,12 @@ public static class VoxRecitationRules
         };
     }
 
+    public static CampaignState InterruptActor(CampaignState state, Guid command, Guid actor)
+    {
+        foreach (var recitation in (state.Assets?.Recitations ?? []).Where(r => r.CasterId == actor).ToArray())
+            state = Close(state, command, recitation, "interrupted", "Interrupção explícita da recitação");
+        return state;
+    }
     public static CampaignState InterruptInvalid(CampaignState state, Guid commandId)
     {
         foreach (var r in state.Assets?.Recitations ?? [])

@@ -60,10 +60,12 @@ public static class CombatValidation
                 if (!equipment.IsSuccess) return Result<CombatProfile[]>.Fail(equipment.Error!);
             if ((p.Anatomy ?? []).Any(r => r is null || !AssetCatalogRules.Text(r.Id, 100) || r.Severity is < 0 or > 3 || r.TemporaryReconstruction) || (p.Anatomy ?? []).Select(r => r.Id).Distinct().Count() != (p.Anatomy ?? []).Length
                 || (p.Traits ?? []).Any(t => t is null || !Enum.IsDefined(t.Type)) || (p.Mitigations ?? []).Any(m => m is null || !AssetCatalogRules.Text(m.Id, 100) || !AssetCatalogRules.Text(m.Source)
-                    || m.Reduction is < 0 or > 1 || m.NullBelowAmount < 0 || m.NullBelowHpFraction is < 0 or > 1)) return Result<CombatProfile[]>.Fail("invalid_combat_profiles");
+                    || m.FlatReduction < 0 || m.Reduction is < 0 or > 1 || m.NullBelowAmount < 0 || m.NullBelowHpFraction is < 0 or > 1)) return Result<CombatProfile[]>.Fail("invalid_combat_profiles");
             if (p.Regeneration is { } regeneration && (!AssetCatalogRules.Text(regeneration.Id, 100) || !AssetCatalogRules.Text(regeneration.Version, 100)
                 || !(state.Assets?.Catalog?.Manifestations ?? []).Any(d => d.Id == regeneration.Id && d.Version == regeneration.Version && d.Verified && d.Access.Eligible && d.Access.Known && AssetCatalogRules.ValidManifestation(d) && RegenerationRules.ValidDefinition(d))))
                 return Result<CombatProfile[]>.Fail("regeneration_unavailable");
+            if ((p.RacialCapabilities ?? []).Any(pin => pin is null || !(state.Assets?.Catalog?.Manifestations ?? []).Any(d => d.Id == pin.Id && d.Version == pin.Version && d.Verified && RacialCapabilityRules.ValidDefinition(d)))
+                || (p.RacialCapabilities ?? []).Distinct().Count() != (p.RacialCapabilities ?? []).Length) return Result<CombatProfile[]>.Fail("racial_capability_unavailable");
             var attacks = new List<CombatAttack>();
             foreach (var attack in p.Attacks)
             {
@@ -82,23 +84,9 @@ public static class CombatValidation
                     || (attack.OnHitConditions ?? []).Any(c => !Condition(c))) return Result<CombatProfile[]>.Fail("invalid_combat_attack");
                 if (attack.WeaponId is { } weapon)
                 {
-                    var usable = Equipment(state, p.CharacterId, weapon, ItemKind.Weapon); if (!usable.IsSuccess) return Result<CombatProfile[]>.Fail(usable.Error!);
-                    var item = state.Assets!.Items!.Single(i => i.Id == weapon); var model = state.Assets.Catalog!.Items!.Single(m => m.Id == item.ModelId && m.Version == item.ModelVersion);
-                    if (model.Weapon is not { } data || !data.AllowedAttributes.Contains(attack.Attribute) || data.Dice.Length != 1) return Result<CombatProfile[]>.Fail("weapon_profile_requires_arbitration");
-                    var rank = CombatMath.Mastery(sheet, data.Family);
-                    attacks.Add(attack with
-                    {
-                        Dice = data.Dice.Select(d => d with { Count = checked(d.Count + Math.Min(rank, 3)) }).ToArray(),
-                        FixedDamage = [],
-                        MasteryId = data.Family,
-                        ReachMetres = data.ReachMetres,
-                        AccuracyBonus = model.Rarity,
-                        MasteryRank = rank,
-                        RequiresAmmunition = data.Family is "bows" or "crossbows" or "firearms" || attack.RequiresAmmunition,
-                        RequiredRegions = attack.RequiredRegions ?? [],
-                        Source = model.Source,
-                        Version = model.Version
-                    });
+                    var bound = CombatEquipmentRules.BindWeapon(state, p.CharacterId, attack);
+                    if (!bound.IsSuccess) return Result<CombatProfile[]>.Fail(bound.Error!);
+                    attacks.Add(bound.Value!);
                 }
                 else attacks.Add(attack with { MasteryRank = CombatMath.Mastery(sheet, attack.MasteryId) });
             }
@@ -151,7 +139,7 @@ public static class CombatValidation
         if (ids!.Distinct().Count() != ids!.Length || policies.Any(p => p is null || p.Maintenance || p.Category is EnergyCategory.Strahl)) return Result<SheetState>.Fail("combat_energy_policy_unavailable");
         if (policies.Any(p => p!.ReferenceCost > 0 && (p.ControlOverride is { } legacy ? EnergyRules.LegacyControl(legacy) is null or 0 : EnergyRules.ControlLevel(sheet) is null or 0)))
             return Result<SheetState>.Fail("control_resolution_required");
-        var paid = EnergyRules.Pay(sheet, policies.Select(p => crimson && p!.Origin == EnergyOrigin.Own ? p! with { ControlOverride = Math.Max(p!.ControlOverride ?? EnergyRules.Derive(sheet).Value!.Control, .95m) } : p!).ToArray(), true, 0);
+        var paid = EnergyRules.Pay(sheet, policies.Select(p => crimson && p!.Origin == EnergyOrigin.Own ? p! with { ControlOverride = Math.Max(p!.ControlOverride ?? EnergyRules.Derive(sheet).Value!.Control, RacialCapabilityRules.Doskonalosc(sheet) ? 1 : .95m) } : p!).ToArray(), true, 0);
         return paid.IsSuccess ? Result<SheetState>.Success(paid.Value!.Sheet) : Result<SheetState>.Fail(paid.Error!);
     }
     public static Result<bool> Cost(TurnState turn, Participant participant, CombatCost cost, bool requiresBody = true)

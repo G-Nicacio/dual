@@ -4,7 +4,7 @@ namespace Dualidade.Rules;
 
 public static class RegenerationCombatRules
 {
-    private static decimal? Control(SheetState sheet, Participant p) => p.CrimsonRounds > 0 ? Math.Max(EnergyRules.Derive(sheet).Value!.Control, .95m) : null;
+    private static decimal? Control(SheetState sheet, Participant p) => p.CrimsonRounds > 0 ? Math.Max(EnergyRules.Derive(sheet).Value!.Control, RacialCapabilityRules.Doskonalosc(sheet) ? 1 : .95m) : null;
     public static RegenerationRequest MaximumRequest(SheetState sheet, decimal maximum) => new(maximum,
         (sheet.Resources?.Health?.Parcels ?? []).Where(RegenerationRules.Eligible).OrderBy(p => RegenerationRules.Origin(p) == RecoveryOrigin.Divine ? 3 : 1)
             .ThenBy(p => p.GameTime).ThenBy(p => p.Id, StringComparer.Ordinal).Select(p => p.Id).ToArray(), []);

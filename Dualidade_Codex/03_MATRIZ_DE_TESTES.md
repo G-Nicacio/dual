@@ -1,3 +1,31 @@
+## Encerramento L09 — HF2,20/12/2026
+
+Diretor aprovou o recorte HF1 condicionado à correção residual. Kotwica não acumula no mesmo deslocamento: primeira contribuição validamente comprometida pela iniciativa prevalece; próximas ficam inelegíveis, sem cobrança ou sobrescrita. Recusa/perda de requisitos antes do compromisso permite ao próximo reagir. Deslocamento independente tem compromisso próprio. Doskonałość, Expert/Mestre e disputa original preservados. Bastion convencional/Fortaleza continuam compondo conforme HF1. [Relatório HF2](../docs/l09-qa-hf2-relatorio.md). Consolidação local autorizada após homologação integral; sem push/deploy/L10/L11. Cronos/Thalya continuam discussão autoral, sem pacto antigo cadastrado.
+
+## L09-QA-HF1 — precedência em 20/12/2026
+
+As quatro decisões complementares do diretor, em **20/12/2026**, são: (1) Bastion convencional → Fortaleza persistente → mitigações pessoais; (2) absorção proporcional por componente elegível em cada camada; (3) Klatka resolve o corpo completo dentro ou fora, com arbitragem persistente quando não houver posição válida; (4) queda sem Derrubado automático, com eventual Atletismo arbitrado pelo mestre, sem altura mínima ou CD universal inventadas. A decisão anterior de iniciativa permanece vigente e foi integrada às janelas antigas de ataque, manobra e Strahl, com revalidação entre participantes.
+
+[Relatório atual](../docs/l09-qa-hf1-relatorio.md) · [ADR0026](../docs/decisions/0026-l09-qa-hf1.md). Candidato homologado, aguardando auditoria e aceite do diretor, sem stage/commit/push/deploy/L10/L11. Registros anteriores incompatíveis são históricos. Cronos/Thalya seguem discussão autoral, sem cadastro do pacto antigo.
+
+| Frente | Casos novos e rastreabilidade |
+|---|---|
+| A | Hf1ConventionalThenFortressThenPersonalMitigationsMatches180; Hf1CompositeAbsorptionConservesEachLayerAndExcludesResidualAndBypass; Strahl, salvas, variantes/drenagem, Vox área/ataque, Höllenschrei, reflexão e Trwanie nos arquivos RacialArsenalHf1*Tests/VoxHf1BastionTests |
+| B | Hf1KlatkaAlwaysLeavesACompleteBodyInsideOrOutside; Hf1MultiplePartiallyIntersectedBodiesResolveInInitiativeWithoutTouchingAnOutsideBody; Hf1OccupiedExternalDestinationIsRefusedAndAnUnoccupiedContinuousEscapeIsOffered; corpo7m, voo e obstáculo sem posição |
+| C | Hf1PriorityUsesInitiativeInsteadOfUuidAndDefersPaymentUntilValidCommitment; Hf1PriorityPersistsAcrossRealConcurrentTransactionsRollbackReconnectAndRevocation; salva sem reação do alvo; escolha defensiva de manobra preservada |
+| D | Hf1FourMetreFallDoesNotAddProneAndPreservesIndependentProne; Hf1RealAttackDisablesWingsThenCompletesBeforeOneFallWithoutAutomaticProne |
+| Chromium | Quatro cenários L09-HF1 em l09.spec.ts: três impactos+reforço, corpo parcial, voo→ataque→queda e três reatores; prévia/confirmação/reconexão/replay reais |
+
+Os cinco testes de reprodução do código recebido estão isolados nas evidências; não integram nem inflam a contagem de homologação do candidato.
+
+## Decisões L09-QA FINAL — aprovadas pelo diretor em20/12/2026
+
+Precedem as propostas/perguntas históricas incompatíveis. Cisza dura2 turnos normais próprios posteriores, Expert3, sem ativação/extras; Klatka é cubo fechado6×6×6m internos, resistência d20+Reflexos vs11+MOD(VON)+rank, manutenção no fim da próxima rodada global completa; Fortaleza Mestre principal/ref1600/capacidade2×, persistente no protegido; Bastion antes de mitigações pessoais; Rozbicie Mestre mundano tem referência/CD/alvo/integridade/fonte/motivo arbitrados pelo GM, sucesso destrói/falha25%; Doskonałość reduz residual de Kotwica pela metade, Hartowanie+10p.p., Expert/Mestre bônus opcional, Voo gratuito+50% racial, parâmetros individuais com fonte; queda floor(max(0,h−3)×HPmax/100) após a causa, geometria autoritativa; reações simultâneas seguem iniciativa fixada, salvo prioridade específica.
+
+Não cadastrar o antigo pacto Cronos/Thalya: rework ainda em discussão como acordo voluntário, sem conteúdo particular autorizado. Preservar a infraestrutura genérica de incompatibilidade. [Implementação e limites atuais](../docs/l09-qa-final-relatorio.md); [ADR0025](../docs/decisions/0025-l09-qa-final.md). L09 candidato sem stage/commit; sem push/deploy/L10/L11.
+
+## Registro anterior preservado (histórico)
+
 # Matriz de testes acumulativa — QA / Dot
 
 Resultados esperados, não testes já executados. Transformar em unidade, integração, E2E e replay conforme fase. Fixtures não são personagens canônicos. Todos os testes anteriores continuam rodando em fases posteriores.
@@ -249,3 +277,41 @@ F08-01–16 e AN-01–07 do pacote02§7 são critérios FUTUROS mapeados no plan
 - R014-F2: descanso longo zera contador sem curar lesão; cooldown vencido não equivale a cura; Relíquia permanece independente.
 - R014-F3: Mestre deliberada, pagamento integral, outras lesões preservadas; recusar automática/Expert, rank inferior, pagamento parcial e duplicidade.
 - R014-F4: recuperação de cooldown sem lesão; R014-F5: PostgreSQL, prévia/rollback/replay/revogação e terceira tentativa com risco preservado; ficha oculta retorna `not_found`, ficha visível sem controle retorna `forbidden`, ambos sem mutação nem acesso ao recibo.
+
+## L09 — arsenais raciais (candidato)
+
+Fontes e modalidade efetivamente suportada: `docs/l09-inventario.md`. Parâmetros sintéticos/experimentais não concedem conhecimento nem cânone. Evidência/contagens reais no `docs/l09-relatorio.md`; baseline L08 preservado. Ações mestre/controlador usam o mesmo motor; negações não publicam motivo reservado.
+
+| ID | Critério mensurável | Teste executável / integração |
+|---|---|---|
+| L09-001 | Instinto puro6/híbrido3/humano0 fora do orçamento, sem acumular/reação extra; ficha projetada não revela bônus racial | InstinctIsDerivedOutsideBudgetAndNeverAddsAReaction; HybridInstinctDependsOnRealFormAndHasNoAccumulation; regressões de sigilo racial anteriores |
+| L09-002 | Doskonałość paga antes do benefício; Controle até4/especial0 intacto, Limite×1,5 sem criar saldo; encerramento preserva demais fontes | DoskonaloscPaysBeforeBenefitsAndEndsOnlyItsContributionWithoutRefill; DoskonaloscCannotFinanceItsActivationWithFutureLimitOrPromoteSpecialZero |
+| L09-003 | Voo vertical consome movimento, revalida asas/natureza; perda em altitude recusa trajeto incompatível sem dano/queda inventados | FlightUsesVerticalBudgetAndRevalidatesWingsAndNatureWithoutInventingAFall; FlightLossInAltitudeStopsMovementWithoutInventingFallDamageOrFreeHover |
+| L09-004 | Só Voo racial recebe velocidade×1,5; não recarrega movimento nem acelera voo manual | DoskonaloscIncreasesOnlyRacialFlightSpeedAndDoesNotRefillMovement |
+| L09-005 | Przeskok destino inválido é atômico; não cobra terreno/oportunidade intermediária | PrzeskokHasAtomicCostDestinationAndNoOpportunityOrTerrainCharge |
+| L09-006 | Reação Expert revalida alcance, cobra uma vez, evita ataque sem devolver ação nem rolar acerto impossível | ExpertPrzeskokEvadesAfterOriginalAttackAndCommitsActionWithoutUnusedRolls |
+| L09-007 | Prévia não aplica perigo do destino; confirmação usa impacto existente uma vez | TeleportPreviewDoesNotApplyDestinationHazardButConfirmationUsesSharedImpactOnce |
+| L09-008 | Kotwica reduz somente distância forçada e preserva disputa/reação/pagamento; destino é legal | KotwicaReducesOnlyTheForcedDisplacementAndDoesNotEraseTheContest (rank0/5) |
+| L09-009 | Bastion absorve capacidade uma vez; excedente passa, reconexão não cobra de novo; composição sem ordem é recusada antes de pagar | BastionAbsorbsOneImpactAfterCommittedReactionWithoutDuplicatePayment; BastionRefusesUnarbitratedMitigationLayerBeforePaying |
+| L09-010 | Odbicie paga ambos uma vez, fixa total original e permite nova defesa, sem cadeia/segundo ataque sorteado | ReflectionPinsTheOriginalAttackPaysBothSidesOnceAndCannotReflectAgain |
+| L09-011 | Höllenschrei usa fórmula/rank completos, atinge aliados, interrompe pendente/concentração sem apagar atos anteriores | HollenschreiUsesFullFormulaHitsAlliesAndInterruptsOnlyPendingOrConcentratingState |
+| L09-012 | Cisza Mestre persiste escolha, usa uma rerrolagem conservando melhor resultado; sem RNG na prévia | CiszaMasterDecisionPersistsAndRerollsExactlyOnceWithoutPreviewRandomness |
+| L09-013 | Klatka fixa cadência e geometria; isolamento bilateral, falha de manutenção remove todos os painéis sem cobrança parcial/tardia | KlatkaPinsCadenceAndGeometryClosesBothWaysAndEndsEveryPanelWithoutLateCharge |
+| L09-014 | Cliente não escolhe livremente primeira cobrança; aprisionamento sem fuga completa é recusado; agenda racial não é cancelada por Recursos genérico | KlatkaRejectsClientChosenMaintenanceAndMissingEscapePolicyAtomically; RacialScheduleCannotBeCancelledThroughGenericResourceCommand |
+| L09-015 | Expert isolamento bloqueia fonte ambiental externa/desconhecida, permite fonte interna comprovada e cessa ao remover recinto | ExpertKlatkaRejectsUnprovenExternalAmbientEnergyButPermitsRecordedInternalSource |
+| L09-016 | Rozbicie usa criador/custo/integridade vigentes; sucesso encerra tudo, falha25% para todos, uma rolagem | RozbicieUsesCreatorReferenceAndRollOnceThenUpdatesWholeStructureAndSchedule |
+| L09-017 | Expert contato abre janela persistente; construção aparece só como geometria autorizada; uma reação sem consumir turno próprio | ExpertRozbicieHasPersistentContactWindowAndPaysOneReactionWithoutConsumingOwnTurn |
+| L09-018 | Blutspur exige amostra, separa identidade e indicação, respeita alcance/tempo/Expert/Mestre após reconexão | BlutspurRequiresRecordedSampleNeverGrantsIdentityAndExpiresAfterReconnect |
+| L09-019 | Zbrojownia cria uma peça, modelo imutável, integridade própria e ataque convencional radiante/divino; dissipar não reembolsa | ZbrojowniaCreatesIndividualReviewedWeaponsAndAvailableConventionalAttacksWithoutExtraMastery |
+| L09-020 | Munição cobra um projétil, é consumida no arco convencional, mantém origem e Eco legítimo sem recobrar criação | MaterializedAmmunitionPaysOneProjectileAndUsesConventionalBowWithOwnEnergyEcoFilters |
+| L09-021 | Generic manifestation/configuração/agenda/faces excedentes não contornam ação, origem, pagamento, duração ou RNG | CommonManualManifestationCannotBypassRacialActionAndPayment; PhysicalExcessAndForgedArsenalConfigurationRollbackWithoutCostOrRng; UnmappedRacialDurationAndInvalidAmplificationNeverBecomeExecutableDefinitions |
+| L09-022 | Aceitação exige mapeamento explícito na revisão, natureza/referência/forma conhecidos; nome de tela não concede acesso | AcceptanceRequiresExplicitRevisionMappingRatherThanMatchingTheDisplayName |
+| L09-023 | Trwanie ganha só2 rodadas; remover amplificação liquida duração já vencida; fila/P07 não remitigados | TrwanieReceivesOnlyTwoAdditionalRoundsAndSettlesWhenAmplificationIsRemoved; regressões L06/P07 |
+| L09-024 | Redução Hartowanie só com parâmetro aprovado, sem ampliar limiar estrito5%; encerrar restaura somente contribuição | DoskonaloscAmplifiesOnlyExplicitlyApprovedReductionAndPreservesStrictThreshold |
+| L09-025 | Serviço/PG: prévia imutável, falha de outbox rollback integral,4 confirmações concorrentes/recibo=1 cobrança, nova instância de serviço, pausa/correção/revogação | DoskonaloscPreviewRollbackConcurrentReceiptReconnectPauseAndRevocationUseOneTransaction |
+| L09-026 | Serviço/PG: sangue somente mestre, prévia sem indicação/origem, confirmação sem identidade/ficha reservada | BloodEvidenceIsGmOnlyAndPreviewNeverReleasesTrackingBeforeConfirmation |
+| L09-027 | Chromium/API/PG: Doskonałość cancelamento/replay/reconexão/revogação, voo vertical, materialização/dissipação, sangue/indicação autorizada | Quatro testes próprios em `src/Dualidade.Web/tests/l09.spec.ts`, repetidos na suíte integral |
+| L09-028 | Duas manutenções do mesmo ator, uma racial: pausa persistente sem prioridade por ID, sem pagamento parcial; encerrar fonte concorrente e retomar cobra uma vez | CompetingRacialMaintenanceNeverChoosesPriorityByEffectIdOrPartPays |
+| L09-029 | Perda de Cisza durante decisão pendente recusa rerrolagem, permite manter resultado e encerrar sem cobrar ou avançar RNG | LostCiszaCannotRerollButCanKeepOriginalResultAndFinishThePersistentResolution |
+
+Manter as regressões de permissões, visibilidade por espectador, geometrias ocultas, movimento/agarrado/arraste, integridade vigente, Strahl/sacrifício, Hartowanie/Trwanie/P07, sol/corrosão/regeneração, Relíquias/Liberação/Imposição e restauração das fases anteriores. Não usar um teste de fixture de Klatka para declarar aprovada sua geometria canônica, nem um teste de ausência de efeito para declarar entregue um benefício qualitativo ausente.

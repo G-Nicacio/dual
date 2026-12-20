@@ -11,7 +11,8 @@ public static class PerceptionService
         var entities = Entities(map).Where(e => master || e.Public || (e.KnownToCharacters ?? []).Intersect(controlled).Any()).Select(e => master ? e : e with
         {
             Source = "",
-            Properties = [],
+            Rupture = null,
+            Properties = (e.Properties ?? []).Where(property => property == "mundane").ToArray(),
             KnownToCharacters = null,
             Triggered = e.Trigger?.Known == true && e.Triggered,
             Trigger = e.Trigger is { Known: true } trigger ? trigger with { Source = "" } : null

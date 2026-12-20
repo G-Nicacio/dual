@@ -81,7 +81,7 @@ public static class StrahlRules
         }
         if (policy.ControlOverride is { } legacy ? EnergyRules.LegacyControl(legacy) is null or 0 : EnergyRules.ControlLevel(sheet) is null or 0)
             return Result<EnergyUseOutcome>.Fail("control_resolution_required");
-        if (crimson) policy = policy with { ControlOverride = Math.Max(policy.ControlOverride ?? EnergyRules.Derive(sheet).Value!.Control, .95m) };
+        if (crimson) policy = policy with { ControlOverride = Math.Max(policy.ControlOverride ?? EnergyRules.Derive(sheet).Value!.Control, RacialCapabilityRules.Doskonalosc(sheet) ? 1 : .95m) };
         // D04/ADR0016: o acesso legítimo convencional já prova a aptidão vital.
         // Não conceder nem persistir o antigo flag de arbitragem do pagamento avulso.
         var candidate = sheet with { Resources = sheet.Resources! with { VitalPaymentEligible = true } };

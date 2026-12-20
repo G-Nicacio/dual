@@ -77,7 +77,7 @@ public static class StrahlSalvoRules
         // Uma política temporária, mesma identidade estável, um ceil e uma sobrecarga pelo motor de Energy.
         // A política armazenada não é alterada e nunca se habilita pagamento vital para variantes.
         policy = policy with { ReferenceCost = reference.Value };
-        if (crimson) policy = policy with { ControlOverride = Math.Max(EnergyRules.ControlMultiplier(control), .95m) };
+        if (crimson) policy = policy with { ControlOverride = Math.Max(EnergyRules.ControlMultiplier(control), RacialCapabilityRules.Doskonalosc(sheet) ? 1 : .95m) };
         var payment = EnergyRules.Pay(sheet, [policy], false, time);
         if (!payment.IsSuccess) return Result<StrahlSalvoCandidate>.Fail(payment.Error!);
         var paid = payment.Value!;

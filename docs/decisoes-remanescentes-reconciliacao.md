@@ -1,3 +1,17 @@
+## L09-QA-HF1 — precedência em 20/12/2026
+
+As quatro decisões complementares do diretor, em **20/12/2026**, são: (1) Bastion convencional → Fortaleza persistente → mitigações pessoais; (2) absorção proporcional por componente elegível em cada camada; (3) Klatka resolve o corpo completo dentro ou fora, com arbitragem persistente quando não houver posição válida; (4) queda sem Derrubado automático, com eventual Atletismo arbitrado pelo mestre, sem altura mínima ou CD universal inventadas. A decisão anterior de iniciativa permanece vigente e foi integrada às janelas antigas de ataque, manobra e Strahl, com revalidação entre participantes.
+
+[Relatório atual](l09-qa-hf1-relatorio.md) · [ADR0026](decisions/0026-l09-qa-hf1.md). Candidato homologado, aguardando auditoria e aceite do diretor, sem stage/commit/push/deploy/L10/L11. Registros anteriores incompatíveis são históricos. Cronos/Thalya seguem discussão autoral, sem cadastro do pacto antigo.
+
+## Precedência L09-QA FINAL — diretor,20/12/2026
+
+As sete famílias de decisões (Cisza; Klatka; Bastion; Rozbicie mundano; Doskonałość; quedas; iniciativa) estão aprovadas. Contrato, implementação efetiva, testes e limitações atuais: [relatório independente L09-QA FINAL](l09-qa-final-relatorio.md), [ADR0025](decisions/0025-l09-qa-final.md). Perguntas históricas incompatíveis abaixo estão superadas. L09 continua candidato sem stage/commit/push/deploy; L10 somente documental.
+
+Cronos/Thalya: rework em discussão, acordo voluntário, sem cadastro do pacto antigo como bloqueio sobrenatural. Preservar incompatibilidade genérica por grupo/fonte, sem fichas particulares ou mudança de Maelgrave.
+
+## Registro anterior preservado (histórico)
+
 # Pauta residual após R16 — 16/12/2026
 
 Atualização L08-QA FINAL: os avisos de ausência de autorização nesta pauta são históricos. L00–L08 receberam autorizações posteriores nos recortes registrados, sem GO de L09. As decisões de Liberação, Imposição e recuperação cerebral estão fechadas pelo diretor; não voltar a perguntar ação, risco, taxa cerebral, descanso sem cura, preservação de contador, consentimento da ativa ou vínculo de conhecimento. O [relatório L08](l08-qa-relatorio.md) distingue ausência factual de conteúdo, lacuna técnica e arbitragem residual. Identidades do pacto Thalya/Cronos e fichas individuais não foram inventadas; colisões sem regra permanecem delimitadas.
@@ -23,3 +37,8 @@ Substitui a pauta de15/12 preservada no Git30683c8. Fontes: pacote01 D01–D13,0
 D01: **seleção de playtest adiada**, sem pergunta a cobrar agora.195 talentos/107descrições/20respostas recuperados; completude executável e oito gates continuam. Tipos/DTO/serialização/transação são engenharia, não perguntas de lore.
 
 Legados sem classe/controle/sobrecarga/prova exigem decisão explícita por registro com motivo. Não inferir Marcial, arredondar percentuais, distribuir contador global ou copiar consentimento. Auditoria Dot/Leozão pendente; reunião autoral não é GO da08.
+
+
+## Atualização Operação L09
+
+As perguntas históricas de D/Q08 sobre o arsenal foram cruzadas com as fontes completas e o GO posterior. O [inventário L09](l09-inventario.md) e o fim do [relatório](l09-relatorio.md) substituem a lista genérica para esse recorte. Instinto/Voo, ausência de maestria Zbrojownia, revisão Rozbicie, Przeskok como teleporte, escolha de Doskonałość e Controle discreto não são novas perguntas. As lacunas factuais/autorais e técnicas estão separadas; não declarar Q08-16/Q08-20 encerradas globalmente, nem reabrir decisões já confirmadas dos lotes anteriores. L09 segue candidato sem stage/commit; L10 só planejado.

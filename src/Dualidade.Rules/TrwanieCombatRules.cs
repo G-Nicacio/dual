@@ -5,7 +5,8 @@ namespace Dualidade.Rules;
 public static class TrwanieCombatRules
 {
     public static EnergyPolicy ContextPolicy(SheetState sheet, Participant p, EnergyPolicy policy) => p.CrimsonRounds > 0
-        ? policy with { ControlOverride = Math.Max(EnergyRules.Derive(sheet).Value!.Control, .95m) } : policy;
+        ? policy with { ControlOverride = Math.Max(EnergyRules.Derive(sheet).Value!.Control, RacialCapabilityRules.Doskonalosc(sheet) ? 1 : .95m) } : policy;
+    public static int EffectiveExpiry(SheetState sheet, TrwanieActive active) => checked(active.ExpiryRound + (RacialCapabilityRules.Doskonalosc(sheet) ? 2 : 0));
     public static int Duration(int rank) => rank is >= 0 and <= 5 ? Math.Min(2 + rank, 5) : throw new ArgumentOutOfRangeException(nameof(rank));
     public static bool ValidDefinition(ManifestationDefinition d) => d.Category == ManifestationCategory.Racial
         && d.Origin == new ManifestationOrigin(EntityKind.Character) && d.Access is { RequiresRelease: false }
@@ -158,7 +159,7 @@ public static class TrwanieCombatRules
     internal static void GuardBoundary(CombatSession s, decimal target)
     {
         foreach (var p in s.Encounter.Participants)
-            if (p.Trwanie is { } a && (s.Encounter.Round >= a.NextDueRound || s.Encounter.Round >= a.ExpiryRound)
+            if (p.Trwanie is { } a && (s.Encounter.Round >= a.NextDueRound || s.Encounter.Round >= EffectiveExpiry(s.Sheet(a.ActorId), a))
                 && (s.State.Timeline?.Effects ?? []).Any(x => x.CharacterId == p.Profile.CharacterId
                     && (x.ExpiresAt == target || x.NextMaintenanceAt == target))) throw new InvalidOperationException("trwanie_boundary_requires_arbitration");
     }
@@ -172,10 +173,10 @@ public static class TrwanieCombatRules
         foreach (var p in s.Encounter.Participants.ToArray())
         {
             if (p.Trwanie is not { } a) continue;
-            if (p.Profile.Trwanie != a.Binding.Definition || s.Encounter.Round > a.ExpiryRound) throw new InvalidOperationException("trwanie_binding_requires_arbitration");
+            if (p.Profile.Trwanie != a.Binding.Definition || s.Encounter.Round > EffectiveExpiry(s.Sheet(a.ActorId), a)) throw new InvalidOperationException("trwanie_binding_requires_arbitration");
             var state = s.State with { Encounters = s.State.Encounters!.Select(e => e.Id == s.Encounter.Id ? s.Encounter : e).ToArray() };
             string? end = null;
-            if (s.Encounter.Round >= a.ExpiryRound) end = "trwanie_duration_end";
+            if (s.Encounter.Round >= EffectiveExpiry(s.Sheet(a.ActorId), a)) end = "trwanie_duration_end";
             else if (s.Encounter.Round >= a.NextDueRound)
             {
                 if (s.Encounter.Round != a.NextDueRound) throw new InvalidOperationException("trwanie_boundary_requires_arbitration");
@@ -206,12 +207,12 @@ public static class TrwanieCombatRules
         foreach (var e in state.Encounters ?? []) foreach (var p in e.Participants)
         {
             if (p.Trwanie is not { } a) continue;
-            if (p.Profile.Trwanie != a.Binding.Definition || e.Round > a.ExpiryRound) return Result<CampaignState>.Fail("trwanie_binding_requires_arbitration");
+            if (p.Profile.Trwanie != a.Binding.Definition) return Result<CampaignState>.Fail("trwanie_binding_requires_arbitration");
             var sheet = CombatValidation.Sheet(state, a.ActorId); var access = RacialAccessRules.Inspect(sheet);
             var d = (state.Assets?.Catalog?.Manifestations ?? []).SingleOrDefault(d => d.Id == a.Binding.Definition.Id && d.Version == a.Binding.Definition.Version);
             var lost = access.DivineEnergy == RacialEligibility.Ineligible || CapabilitySealRules.Blocked(state, a.ActorId, a.Binding.Definition.Id)
                 || d is { Access: { Known: false } } or { Access: { Eligible: false } };
-            if (lost || e.Ended)
+            if (lost || e.Ended || e.Round > EffectiveExpiry(sheet, a))
             {
                 if (e.Pending is not null || state.Timeline?.Decision is not null) return Result<CampaignState>.Fail("trwanie_boundary_requires_arbitration");
                 var result = End(state, e, a.ActorId, "trwanie_access_or_encounter_end"); if (!result.IsSuccess) return result; state = result.Value!;

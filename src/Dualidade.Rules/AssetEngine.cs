@@ -114,7 +114,8 @@ public static class AssetEngine
         return ReferenceEquals(reconciled, next) ? ManifestationScheduleRules.RemoveEndedSchedules(next) : Synchronize(reconciled);
     }
     public static Result<CampaignState> Apply(CampaignState original, Guid commandId, AssetChange change, DateTimeOffset? now = null) =>
-        ApplyCore(original, commandId, change, wallClockNow: now);
+        (original.Encounters ?? []).Any(e => e.Pending?.Kind is "racial-manifestation" or "racial-enclosure")
+            ? Result<CampaignState>.Fail("combat_resolution_pending") : ApplyCore(original, commandId, change, wallClockNow: now);
 
     // Somente o candidato de Liberação pode abrir a flag e registrar a ativação tipada.
     // Não é um campo serializável de AssetChange nem uma permissão concedida ao mestre.
@@ -184,8 +185,12 @@ public static class AssetEngine
             return ImpositionRules.Execute(original, commandId, change);
         if (change.ScheduleRequest is not null) return Result<CampaignState>.Fail("invalid_asset_command");
         if (VoxRecitationRules.IsAction(change.Action))
-            return VoxRecitationRules.Apply(original, commandId, change, (state, activation, trace) =>
+        {
+            var recited = VoxRecitationRules.Apply(original, commandId, change, (state, activation, trace) =>
                 ApplyCore(state, commandId, activation, recitation: trace), wallClockNow);
+            return recited.IsSuccess && change.Action == AssetAction.BeginVoxRecitation
+                ? Result<CampaignState>.Success(RacialDeclarationRules.Open(recited.Value!, change.CharacterId!.Value, commandId)) : recited;
+        }
         if (change.Action == AssetAction.ResolveManifestationImmediate)
         {
             var targets = change.ImmediateTargets;
@@ -204,8 +209,15 @@ public static class AssetEngine
         var a = state.Assets!; var now = state.Timeline?.Seconds ?? 0; var id = change.Id ?? commandId.ToString("N");
         try
         {
+            if (change.BloodSample is not null && change.Action != AssetAction.RecordBloodSample) return Result<CampaignState>.Fail("invalid_asset_command");
             switch (change.Action)
             {
+                case AssetAction.RecordBloodSample:
+                    if (change.BloodSample is not { } blood || change != new AssetChange(AssetAction.RecordBloodSample, Reason: change.Reason, BloodSample: blood)
+                        || !AssetCatalogRules.Text(blood.Id, 100) || !AssetCatalogRules.Text(blood.Source)
+                        || blood.CommandId != Guid.Empty || !state.Characters.Any(c => c.Id == blood.HolderId)
+                        || !state.Characters.Any(c => c.Id == blood.TargetId) || (a.BloodSamples ?? []).Any(s => s.Id == blood.Id)) return Result<CampaignState>.Fail("invalid_blood_sample");
+                    a = a with { BloodSamples = [.. a.BloodSamples ?? [], blood with { CommandId = commandId }] }; id = blood.Id; break;
                 case AssetAction.ImportCatalog:
                     if (change.Catalog is null) return Result<CampaignState>.Fail("invalid_asset_catalog");
                     var imported = AssetCatalogRules.Import(a.Catalog ?? new(), change.Catalog); if (!imported.IsSuccess) return Result<CampaignState>.Fail(imported.Error!);
@@ -396,6 +408,7 @@ public static class AssetEngine
                     if (change.DefinitionVersion is not null && change.DefinitionVersion != pin?.Version) return Result<CampaignState>.Fail("manifestation_revision_pinned");
                     if (definition is null || !definition.Verified || !definition.Access.Eligible || !definition.ManualOnly || (a.Instances ?? []).Any(i => i.Id == id)
                         || !state.Characters.Any(c => c.Id == change.CharacterId && c.Sheet is not null)) return Result<CampaignState>.Fail("manifestation_unavailable");
+                    if (definition.Targeting.Racial is not null) return Result<CampaignState>.Fail("racial_executor_required");
                     if (definition.Targeting.Regeneration) return Result<CampaignState>.Fail("regeneration_executor_required");
                     if (definition.Targeting.Hartowanie) return Result<CampaignState>.Fail("hartowanie_executor_required");
                     if (CapabilitySealRules.Blocked(state, change.CharacterId!.Value, definition.Id))
@@ -689,7 +702,12 @@ public static class AssetEngine
                 state = scheduled.Value!;
             }
             var valid = ValidateRelations(state); if (!valid.IsSuccess) return Result<CampaignState>.Fail(valid.Error!);
-            return Result<CampaignState>.Success(VoxRecitationRules.InterruptInvalid(VoxOriginalPassiveRules.Reconcile(Synchronize(state), commandId), commandId));
+            var reconciled = VoxRecitationRules.InterruptInvalid(VoxOriginalPassiveRules.Reconcile(Synchronize(state), commandId), commandId);
+            if (change.Action == AssetAction.RecordManifestation && !releaseStep && !impositionStep && recitation is null
+                && (reconciled.Assets?.Instances ?? []).Any(i => i.Id == id && i.CasterId == change.CharacterId && i.Status == InstanceStatus.Active
+                    && (reconciled.Assets?.Catalog?.Manifestations ?? []).Any(d => d.Id == i.DefinitionId && d.Version == i.DefinitionVersion && d.Duration.RequiresConcentration == true)))
+                reconciled = RacialDeclarationRules.Open(reconciled, change.CharacterId!.Value, commandId, id);
+            return Result<CampaignState>.Success(reconciled);
         }
         catch (OverflowException) { return Result<CampaignState>.Fail("numeric_overflow"); }
         catch (InvalidOperationException) { return Result<CampaignState>.Fail("invalid_asset_reference"); }

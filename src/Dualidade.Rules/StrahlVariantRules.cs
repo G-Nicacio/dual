@@ -47,7 +47,7 @@ public static class StrahlVariantRules
             reference *= 1.5m;
         }
         policy = policy with { ReferenceCost = reference };
-        if (crimson) policy = policy with { ControlOverride = Math.Max(EnergyRules.ControlMultiplier(control), .95m) };
+        if (crimson) policy = policy with { ControlOverride = Math.Max(EnergyRules.ControlMultiplier(control), RacialCapabilityRules.Doskonalosc(sheet) ? 1 : .95m) };
         var payment = EnergyRules.Pay(sheet, [policy], false, time);
         if (!payment.IsSuccess) return Result<StrahlVariantCandidate>.Fail(payment.Error!);
         var paid = payment.Value!;

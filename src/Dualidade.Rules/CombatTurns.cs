@@ -35,6 +35,7 @@ public static class CombatTurns
     private static void BeginTurn(CombatSession s, Guid actor, bool extra)
     {
         CombatResurgenceRules.EnsureAwakeningCondition(s, actor);
+        s.SetParticipant(actor, p => p with { Conditions = (p.Conditions ?? []).Where(c => c.RemoveAtTurnStart != true).ToArray() });
         s.Encounter = s.Encounter with { Turn = new(actor, MovementRemaining: CombatMovement.Maximum(s.State, s.Encounter, actor), Extra: extra) };
         VoxRecitationRules.CommitRound(s, actor, extra);
         s.Event(extra ? "extra_turn_started" : "turn_started", actor);
@@ -104,6 +105,15 @@ public static class CombatTurns
         if (wasResurgenceAwakening) CombatResurgenceRules.AwakenAtEndOfTurn(s, actor);
         else if (wasLiving) CombatAwakeningRules.AwakenAtEndOfTurn(s, actor);
         s.SetParticipant(actor, p => p with { AwakeningAssist = null });
+        if (!s.Encounter.Turn!.Extra)
+        {
+            foreach (var active in (s.Sheet(actor).Resources?.Arsenal?.Active ?? []).Where(a => a.Kind == RacialCapabilityKind.Cisza && a.RemainingOwnTurns.HasValue).ToArray())
+            {
+                if (!active.SkipActivationTurn && active.RemainingOwnTurns <= 1) s.State = RacialArsenalCommands.End(s.State, actor, active.Id);
+                else s.State = RacialCapabilityRules.Store(s.State, actor, s.Sheet(actor).Resources!.Arsenal!.Active.Select(a => a.Id == active.Id
+                    ? a with { RemainingOwnTurns = a.RemainingOwnTurns - (a.SkipActivationTurn ? 0 : 1), SkipActivationTurn = false } : a).ToArray());
+            }
+        }
         s.Event("turn_ended", actor);
         Next(s);
     }
@@ -217,6 +227,8 @@ public static class CombatTurns
                 if (!xp.IsSuccess) throw new InvalidOperationException(xp.Error); sheet = xp.Value!;
             }
             s.SetSheet(id, sheet);
+            foreach (var active in (sheet.Resources?.Arsenal?.Active ?? []).Where(a => a.Kind == RacialCapabilityKind.Cisza).ToArray())
+                s.State = RacialArsenalCommands.End(s.State, id, active.Id);
         }
         var ending = s.Encounter.Participants.Where(p => p.Trwanie is not null
             || s.Sheet(p.Profile.CharacterId).Resources?.Health is { Frozen: true, Trwanie: not null }).Select(p => p.Profile.CharacterId).ToArray();

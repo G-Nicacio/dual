@@ -145,6 +145,7 @@ public static class ResourceTime
                 }
                 else
                 {
+                    if (effect.RacialInstanceId is not null) return Result<CampaignState>.Fail("racial_end_required");
                     if (effect.ManifestationInstanceId is not null) return Result<CampaignState>.Fail("manifestation_end_required");
                     state = RemoveEffect(state, effect.Id);
                 }
@@ -180,6 +181,14 @@ public static class ResourceTime
     private static Result<CampaignState> ProcessEffect(CampaignState state, TimedResourceEffect effect, bool authorized, Guid commandId)
     {
         var now = state.Timeline!.Seconds;
+        if (effect.Kind == TimedEffectKind.Maintenance && effect.NextMaintenanceAt <= now && (effect.ExpiresAt is null || effect.ExpiresAt > now))
+        {
+            var competing = (state.Timeline.Effects ?? []).Where(due => due.CharacterId == effect.CharacterId && due.Kind == TimedEffectKind.Maintenance
+                && due.NextMaintenanceAt <= now && (due.ExpiresAt is null || due.ExpiresAt > now)).ToArray();
+            if (competing.Length > 1 && competing.Any(due => due.RacialInstanceId is not null))
+                return Result<CampaignState>.Fail("racial_maintenance_order_requires_arbitration");
+        }
+        if (effect.RacialInstanceId is not null) return RacialArsenalExecution.ProcessEffect(state, effect, commandId);
         if (effect.ManifestationInstanceId is not null || effect.Kind == TimedEffectKind.ManifestationExpiry)
         {
             if (!ManifestationScheduleRules.Matches(state, effect)) return Result<CampaignState>.Fail("invalid_manifestation_schedule");
@@ -232,7 +241,8 @@ public static class ResourceTime
     {
         state = state with { Characters = state.Characters.ToList() };
         if (state.Timeline!.Decision is not null) return Result<CampaignState>.Fail("time_decision_pending");
-        if ((state.Timeline.Effects ?? []).Any(e => e.ExpiresAt is null && (e.ManifestationInstanceId is null || !ManifestationScheduleRules.Matches(state, e))))
+        if ((state.Timeline.Effects ?? []).Any(e => e.ExpiresAt is null && (e.RacialInstanceId is not null
+                ? !RacialArsenalExecution.Matches(state, e) : e.ManifestationInstanceId is null || !ManifestationScheduleRules.Matches(state, e))))
             return Result<CampaignState>.Fail("invalid_manifestation_schedule");
         state = VoxOriginalSustainedRules.Reconcile(state, commandId);
         var iterations = 0;
@@ -301,7 +311,7 @@ public static class ResourceTime
                 if (!changed.IsSuccess) return Pause(state, effect, changed.Error!);
                 frontier = changed.Value!;
             }
-            state = VoxOriginalPassiveRules.Reconcile(frontier, commandId);
+            state = RacialCapabilityRules.Reconcile(VoxOriginalPassiveRules.Reconcile(frontier, commandId));
             if (next == end && !(state.Timeline!.Effects ?? []).Any(e => e.ExpiresAt <= next || e.NextMaintenanceAt <= next)) break;
         }
         var completed = Active(state);
@@ -323,7 +333,7 @@ public static class ResourceTime
             state = ReplaceRest(state, completed with { Status = RestStatus.Completed, Results = results });
             state = state with { Timeline = state.Timeline! with { ActiveRestId = null } };
         }
-        return Result<CampaignState>.Success(VoxOriginalPassiveRules.Reconcile(state, commandId));
+        return Result<CampaignState>.Success(RacialCapabilityRules.Reconcile(VoxOriginalPassiveRules.Reconcile(state, commandId)));
     }
     private static Result<CampaignState> Pause(CampaignState state, TimedResourceEffect effect, string reason)
     {

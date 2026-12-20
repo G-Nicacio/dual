@@ -55,7 +55,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         if (state.Arena?.Instance is { } map && map.EncounterId == CombatEngine.Find(state, c.EncounterId)?.Id)
         {
             if (c.Action is CombatAction.Move or CombatAction.Attack) return "use_arena_planner";
-            if (map.Trajectory is not null && c.Action is not (CombatAction.React or CombatAction.CancelPending or CombatAction.AddCondition or CombatAction.RemoveCondition or CombatAction.ExtraTurn or CombatAction.ResolveRecovery)) return "spatial_trajectory_pending";
+            if (map.Trajectory is not null && c.Action is not (CombatAction.React or CombatAction.CancelPending or CombatAction.AddCondition or CombatAction.RemoveCondition or CombatAction.ExtraTurn or CombatAction.ResolveRecovery or CombatAction.UseRacialCapability or CombatAction.ResolveRacialInterruption)) return "spatial_trajectory_pending";
         }
         if (AccessPolicy.IsGameMaster(state, actor)) return string.IsNullOrWhiteSpace(c.Reason) ? "reason_required" : null;
         if (c.Action is CombatAction.Create or CombatAction.Start or CombatAction.End or CombatAction.CancelPending or CombatAction.ExtraTurn
@@ -69,6 +69,13 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         if (c.TargetId is { } target && !state.Characters.Any(ch => ch.Id == target && AccessPolicy.CanView(state, actor, ch))) return "not_found";
         var encounter = CombatEngine.Find(state, c.EncounterId); var profile = encounter?.Participants.FirstOrDefault(p => p.Profile.CharacterId == id)?.Profile;
         if (profile is null || encounter is null) return "not_found";
+        if (c.Action is CombatAction.UseRacialCapability or CombatAction.ResolveRacialInterruption)
+        {
+            if (c.Racial is null || !(c.Action == CombatAction.ResolveRacialInterruption && !c.Racial.Reroll)
+                && !RacialArsenalProjection.Known(state, actor, profile).Contains(c.Racial.Definition)) return "racial_capability_unavailable";
+            if (c.Racial.ModelId is { } model && !AssetProjection.Project(state, actor, false).Models.Any(m => m.Id == model && m.Version == c.Racial.ModelVersion)) return "racial_capability_unavailable";
+            if (c.Racial.EntityId is { } entity && !(ArenaProjection.Project(state, actor)?.Entities ?? []).Any(e => e.Id == entity)) return "racial_capability_unavailable";
+        }
         if (c.Action is (CombatAction.Regenerate or CombatAction.ResolveRegeneration) && RegenerationAccess.KnownPin(state, profile) is null) return "regeneration_unavailable";
         if (c.Action is (CombatAction.ActivateHartowanie or CombatAction.DeactivateHartowanie) && !HartowanieAccess.CanActivate(state, actor, profile)) return "hartowanie_unavailable";
         if (c.Action is CombatAction.ActivateTrwanie or CombatAction.DeactivateTrwanie or CombatAction.ActivateReactiveTrwanie)
@@ -121,9 +128,17 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
             if (!allocation.IsSuccess) return Result<CombatPreview>.Fail(allocation.Error!);
             c = allocation.Value!;
         }
-        var perceived = (controllerSalvo || controllerVariant) && encounter is not null && ArenaRules.Attached(tx.State, encounter) ? ArenaProjection.Scene(tx.State, actor.Id) : null;
+        var controllerRacialPreview = !AccessPolicy.IsGameMaster(tx.State, actor.Id) && c.Action == CombatAction.UseRacialCapability;
+        var perceived = (controllerSalvo || controllerVariant || controllerRacialPreview) && encounter is not null && ArenaRules.Attached(tx.State, encounter) ? ArenaProjection.Scene(tx.State, actor.Id) : null;
         var valid = CombatEngine.Validate(tx.State, c, controllerSalvo || controllerVariant, perceived);
-        if (!valid.IsSuccess) return Result<CombatPreview>.Fail(c.Action is (CombatAction.ActivateHartowanie or CombatAction.DeactivateHartowanie) && !AccessPolicy.IsGameMaster(tx.State, actor.Id) ? "hartowanie_unavailable" : c.Action is (CombatAction.ActivateTrwanie or CombatAction.DeactivateTrwanie or CombatAction.ActivateReactiveTrwanie) && !AccessPolicy.IsGameMaster(tx.State, actor.Id) ? "trwanie_unavailable" : valid.Error!);
+        if (!valid.IsSuccess) return Result<CombatPreview>.Fail(c.Action is (CombatAction.UseRacialCapability or CombatAction.ResolveRacialInterruption) && !AccessPolicy.IsGameMaster(tx.State, actor.Id) ? "racial_capability_unavailable" : c.Action is (CombatAction.ActivateHartowanie or CombatAction.DeactivateHartowanie) && !AccessPolicy.IsGameMaster(tx.State, actor.Id) ? "hartowanie_unavailable" : c.Action is (CombatAction.ActivateTrwanie or CombatAction.DeactivateTrwanie or CombatAction.ActivateReactiveTrwanie) && !AccessPolicy.IsGameMaster(tx.State, actor.Id) ? "trwanie_unavailable" : valid.Error!);
+        if (c.Action is CombatAction.UseRacialCapability or CombatAction.ResolveRacialInterruption)
+        {
+            if (c.Action == CombatAction.ResolveRacialInterruption) return Result<CombatPreview>.Success(new(AccessPolicy.Project(tx.State, actor.Id)!, "Escolha de concentração: nenhuma rolagem antecipada.", null, 0, 0, false));
+            var racial = RacialArsenalCommands.Prepare(tx.State, encounter!, c, command.CommandId, perceived);
+            if (!racial.IsSuccess) return Result<CombatPreview>.Fail(AccessPolicy.IsGameMaster(tx.State, actor.Id) ? racial.Error! : "racial_capability_unavailable");
+            return Result<CombatPreview>.Success(new(AccessPolicy.Project(tx.State, actor.Id)!, "Capacidade racial: ação, pagamento e modalidade validados; resultados aleatórios somente na confirmação.", racial.Value!.ActionCost, racial.Value.EnergyCost, racial.Value.MovementCost, racial.Value.Reaction));
+        }
         CombatCost? cost = null; decimal energy = 0, movement = 0, vital = 0; LifeState? life = null;
         RegenerationQuote? regeneration = null;
         StrahlBenefits? benefits = null;
@@ -532,12 +547,13 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                     if (!allocation.IsSuccess) return Result<CampaignAck>.Fail("strahl_variant_confirmation_unavailable");
                     combatChange = allocation.Value!;
                 }
+                var controllerRacial = !gm && combatChange.Action is (CombatAction.UseRacialCapability or CombatAction.ResolveRacialInterruption);
                 var controllerTrwanie = !gm && combatChange.Action is (CombatAction.ActivateTrwanie or CombatAction.DeactivateTrwanie or CombatAction.ActivateReactiveTrwanie);
                 var controllerHartowanie = !gm && combatChange.Action is (CombatAction.ActivateHartowanie or CombatAction.DeactivateHartowanie);
                 var combatValidation = CombatEngine.Validate(state, combatChange);
-                if (!combatValidation.IsSuccess) return Result<CampaignAck>.Fail(controllerSalvoCommit ? "strahl_salvo_confirmation_unavailable" : controllerVariantCommit ? "strahl_variant_confirmation_unavailable" : controllerHartowanie ? "hartowanie_unavailable" : controllerTrwanie ? "trwanie_unavailable" : combatValidation.Error!);
+                if (!combatValidation.IsSuccess) return Result<CampaignAck>.Fail(controllerSalvoCommit ? "strahl_salvo_confirmation_unavailable" : controllerVariantCommit ? "strahl_variant_confirmation_unavailable" : controllerHartowanie ? "hartowanie_unavailable" : controllerTrwanie ? "trwanie_unavailable" : controllerRacial ? "racial_capability_unavailable" : combatValidation.Error!);
                 var combat = CombatEngine.Apply(state, command.CommandId, combatChange, combatChange.Action == CombatAction.Create ? Convert.ToHexString(RandomNumberGenerator.GetBytes(32)) : null);
-                if (!combat.IsSuccess) return Result<CampaignAck>.Fail(controllerSalvoCommit ? "strahl_salvo_confirmation_unavailable" : controllerVariantCommit ? "strahl_variant_confirmation_unavailable" : controllerHartowanie ? "hartowanie_unavailable" : controllerTrwanie ? "trwanie_unavailable" : combat.Error!);
+                if (!combat.IsSuccess) return Result<CampaignAck>.Fail(controllerSalvoCommit ? "strahl_salvo_confirmation_unavailable" : controllerVariantCommit ? "strahl_variant_confirmation_unavailable" : controllerHartowanie ? "hartowanie_unavailable" : controllerTrwanie ? "trwanie_unavailable" : controllerRacial ? "racial_capability_unavailable" : combat.Error!);
                 state = combat.Value!;
                 foreach (var oldCharacter in previous.Characters)
                 {
@@ -696,7 +712,10 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         state = HartowanieCombatRules.Reconcile(state);
         var trwanieReconciled = TrwanieCombatRules.Reconcile(state);
         if (!trwanieReconciled.IsSuccess) return Result<CampaignAck>.Fail(trwanieReconciled.Error!);
-        state = trwanieReconciled.Value!;
+        state = RacialFallRules.AfterCause(RacialCapabilityRules.Reconcile(trwanieReconciled.Value!), command.CommandId);
+        var priorityState = ReactionPriorityRules.Reconcile(state, command.CommandId);
+        if (!priorityState.IsSuccess) return Result<CampaignAck>.Fail(priorityState.Error!);
+        state = priorityState.Value!;
         state = CombatProjection.Refresh(previous, state);
         state = ArenaProjection.Refresh(previous, state);
         state = state with { Revision = checked(state.Revision + 1) };

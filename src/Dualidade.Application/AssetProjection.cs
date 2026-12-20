@@ -45,6 +45,8 @@ public static class AssetProjection
             .Where(p => Control(p.Profile.CharacterId)).Select(p => TrwanieAccess.KnownPin(state, p.Profile)).OfType<DefinitionPin>().ToHashSet();
         var knownRegeneration = (state.Encounters ?? []).Where(e => !e.Ended).SelectMany(e => e.Participants)
             .Where(p => Control(p.Profile.CharacterId)).Select(p => RegenerationAccess.KnownPin(state, p.Profile)).OfType<DefinitionPin>().ToHashSet();
+        var knownRacial = (state.Encounters ?? []).Where(e => !e.Ended).SelectMany(e => e.Participants)
+            .Where(p => Control(p.Profile.CharacterId)).SelectMany(p => p.Profile.RacialCapabilities ?? []).ToHashSet();
         var definitions = (catalog.Manifestations ?? []).Where(d => gm || d.Verified
             && Visible(d.Visibility, d.Origin.RelicId is null ? d.Access.Known && controlled.Any() : RelicKnown(d) || IndependentKnown(d))
             && (d.Origin.RelicId is null || RelicKnown(d) || IndependentKnown(d))
@@ -53,10 +55,11 @@ public static class AssetProjection
             && (!d.Targeting.Hartowanie || d.Visibility == AssetVisibility.Campaign || knownHartowanie.Contains(new(d.Id, d.Version)))
             && (!d.Targeting.Trwanie || d.Visibility == AssetVisibility.Campaign || knownTrwanie.Contains(new(d.Id, d.Version)))
             && (!d.Targeting.Regeneration || d.Visibility == AssetVisibility.Campaign || knownRegeneration.Contains(new(d.Id, d.Version)))
+            && (d.Targeting.Racial is null || d.Visibility == AssetVisibility.Campaign || knownRacial.Contains(new(d.Id, d.Version)))
             && (d.Origin.TechniqueId is null || techniques.Any(t => t.Id == d.Origin.TechniqueId) || IndependentKnown(d)) && (d.Origin.RelicId is null || relics.Any(r => r.Id == d.Origin.RelicId) || IndependentKnown(d))
             && (d.InheritsId is null || (catalog.Manifestations ?? []).Any(p => p.Id == d.InheritsId && p.Version == d.InheritsVersion && p.Visibility >= d.Visibility)))
             .Select(d => !gm && d.Origin.RelicId is not null ? d with { InheritsId = null, InheritsVersion = null, ExplicitOverrides = null }
-                : !gm && d.Targeting.Regeneration ? d with { Source = "", Mechanics = "" } : d).ToArray();
+                : !gm && (d.Targeting.Regeneration || d.Targeting.Racial is not null) ? d with { Source = "", Mechanics = "", Targeting = d.Targeting with { Racial = d.Targeting.Racial is { } racial ? racial with { DurationSource = null, MaintenanceSource = null, AmplificationSource = null, Barrier = racial.Barrier is { } barrier ? barrier with { Source = "" } : null } : null } } : d).Select(d => gm ? d : d with { AmplifiableParameters = null }).ToArray();
         bool EntityVisible(EntityProperty p) => p.EntityKind switch
         {
             EntityKind.Character => Guid.TryParse(p.EntityId, out var id) && Control(id),

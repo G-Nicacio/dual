@@ -1,4 +1,42 @@
+## L09 homologado para consolidação —20/12/2026
+
+1172 .NET/PostgreSQL +10 Node +82 Chromium = 1264 aprovados; zero falhas/pulos; exit0. Condições do aceite HF2 cumpridas; consolidação e git archive autorizados. Relatório: docs/l09-qa-hf2-relatorio.md. Sem push/deploy ou implementação L10/L11.
+
+## Encerramento L09 — HF2,20/12/2026
+
+Diretor aprovou o recorte HF1 condicionado à correção residual. Kotwica não acumula no mesmo deslocamento: primeira contribuição validamente comprometida pela iniciativa prevalece; próximas ficam inelegíveis, sem cobrança ou sobrescrita. Recusa/perda de requisitos antes do compromisso permite ao próximo reagir. Deslocamento independente tem compromisso próprio. Doskonałość, Expert/Mestre e disputa original preservados. Bastion convencional/Fortaleza continuam compondo conforme HF1. [Relatório HF2](l09-qa-hf2-relatorio.md). Consolidação local autorizada após homologação integral; sem push/deploy/L10/L11. Cronos/Thalya continuam discussão autoral, sem pacto antigo cadastrado.
+
+## L09-QA-HF1 — candidato homologado em20/12/2026
+
+**1169 .NET/PostgreSQL + 10 Node + 82 Chromium = 1261 aprovados**, zero falhas/pulos, exit code0. [Evidência e limites](l09-qa-hf1-relatorio.md).
+
+As quatro decisões complementares do diretor, em **20/12/2026**, são: (1) Bastion convencional → Fortaleza persistente → mitigações pessoais; (2) absorção proporcional por componente elegível em cada camada; (3) Klatka resolve o corpo completo dentro ou fora, com arbitragem persistente quando não houver posição válida; (4) queda sem Derrubado automático, com eventual Atletismo arbitrado pelo mestre, sem altura mínima ou CD universal inventadas. A decisão anterior de iniciativa permanece vigente e foi integrada às janelas antigas de ataque, manobra e Strahl, com revalidação entre participantes.
+
+[Relatório atual](l09-qa-hf1-relatorio.md) · [ADR0026](decisions/0026-l09-qa-hf1.md). Candidato homologado, aguardando auditoria e aceite do diretor, sem stage/commit/push/deploy/L10/L11. Registros anteriores incompatíveis são históricos. Cronos/Thalya seguem discussão autoral, sem cadastro do pacto antigo.
+
+Próximo passo do diretor: auditar o candidato transportável HF1 e suas evidências, depois decidir aceite. Não consolidar automaticamente. Snapshot .tools/l09-qa-hf1; ZIP Dualidade_L09_QA_HF1_Candidato_9dc6477.zip, SHA256 externo e auditoria de entrega ao lado. O relatório HF1 substitui os limites históricos abaixo somente nos pontos expressamente implementados.
+
+## Resultado desta operação —20/12/2026
+
+Candidato validado: **1134 .NET/PostgreSQL + 10 Node + 78 Chromium = 1222 aprovados**, zero falhas/pulos, exit0. Limitações/classificação por modalidade e lacunas técnicas: [relatório independente](l09-qa-final-relatorio.md). Snapshot final .tools/l09-qa-final; candidato não consolidado, sem stage/commit/push/deploy, aguardando auditoria/aceite do diretor. L10 somente documental.
+
+## Precedência L09-QA FINAL — diretor,20/12/2026
+
+As sete famílias de decisões (Cisza; Klatka; Bastion; Rozbicie mundano; Doskonałość; quedas; iniciativa) estão aprovadas. Contrato, implementação efetiva, testes e limitações atuais: [relatório independente L09-QA FINAL](l09-qa-final-relatorio.md), [ADR0025](decisions/0025-l09-qa-final.md). Perguntas históricas incompatíveis abaixo estão superadas. L09 continua candidato sem stage/commit/push/deploy; L10 somente documental.
+
+Cronos/Thalya: rework em discussão, acordo voluntário, sem cadastro do pacto antigo como bloqueio sobrenatural. Preservar incompatibilidade genérica por grupo/fonte, sem fichas particulares ou mudança de Maelgrave.
+
+## Registro anterior preservado (histórico)
+
 ## Operação L09 — L08 aceito para checkpoint independente
+
+## Operação L09 — candidato para QA
+
+L08 consolidado separadamente em `9dc64773c09b9043cd16df4c27664bb265cb6bc639a006a5e271d282cfb61c8c`, branch `codex/l04-b`; ZIP real em Downloads/Dualidade/Checkpoints,459 arquivos, SHA256 no [relatório L09](l09-relatorio.md). Baseline1138 preservado.
+
+L09: adaptadores tipados para Instinto/Voo/Doskonałość, rastreamento/concentração, teleporte/resistência, armamentos/proteção/recinto e interrupção/reflexão/ruptura nos recortes descritos. Uma Energy, RNG/relógio/arena/transação existentes. UI para mestre/controlador, amostra reservada, prévia sem rolagem/rastreamento, origem e barreiras de restauração. [Inventário e limites](l09-inventario.md), [ADR0024](decisions/0024-l09-arsenais-raciais.md), [planejamento L10 somente documental](planejamento-l10.md). Homologação final: 1101 .NET/PostgreSQL+10 Node+73 Chromium=1184, zero falhas/pulos, exit0; relatório/logs registram duração e limites. Snapshot recuperável: `.tools/l09-final/manifest.json`, arquivos e patch sobre o HEAD L08.
+
+Não fazer stage/commit da L09 sem novo aceite. Não iniciar L10/L11; sem push/deploy. Preservar pendências e limitações L07/L08. O conjunto não autoriza inventar conteúdo faltante, converter fixture geométrica em Klatka canônica ou ampliar Expert para colisões ainda isoladas. Os registros abaixo são históricos.
 
 Autorização posterior do diretor: consolidar/exportar L08 após integridade e implementar L09 com contrato suficiente. Conferência inicial:73/73 hashes idênticos ao candidato homologado, HEAD/branch/índice corretos,459 caminhos auditados sem credencial privada detectada. Só documentação de aceite muda antes do commit L08; não repetir1138 testes sem mudança funcional. L09 permanece sem stage/commit, L10 só plano e sem L11/push/deploy. Identificação do commit e ZIP real será registrada no relatório L09 e manifesto externo. Os registros abaixo são históricos.
 

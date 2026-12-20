@@ -1,4 +1,22 @@
+## L09-QA-HF1 — precedência em 20/12/2026
+
+As quatro decisões complementares do diretor, em **20/12/2026**, são: (1) Bastion convencional → Fortaleza persistente → mitigações pessoais; (2) absorção proporcional por componente elegível em cada camada; (3) Klatka resolve o corpo completo dentro ou fora, com arbitragem persistente quando não houver posição válida; (4) queda sem Derrubado automático, com eventual Atletismo arbitrado pelo mestre, sem altura mínima ou CD universal inventadas. A decisão anterior de iniciativa permanece vigente e foi integrada às janelas antigas de ataque, manobra e Strahl, com revalidação entre participantes.
+
+[Relatório atual](../../docs/l09-qa-hf1-relatorio.md) · [ADR0026](../../docs/decisions/0026-l09-qa-hf1.md). Candidato homologado, aguardando auditoria e aceite do diretor, sem stage/commit/push/deploy/L10/L11. Registros anteriores incompatíveis são históricos. Cronos/Thalya seguem discussão autoral, sem cadastro do pacto antigo.
+
+## Decisões L09-QA FINAL — aprovadas pelo diretor em20/12/2026
+
+Precedem as propostas/perguntas históricas incompatíveis. Cisza dura2 turnos normais próprios posteriores, Expert3, sem ativação/extras; Klatka é cubo fechado6×6×6m internos, resistência d20+Reflexos vs11+MOD(VON)+rank, manutenção no fim da próxima rodada global completa; Fortaleza Mestre principal/ref1600/capacidade2×, persistente no protegido; Bastion antes de mitigações pessoais; Rozbicie Mestre mundano tem referência/CD/alvo/integridade/fonte/motivo arbitrados pelo GM, sucesso destrói/falha25%; Doskonałość reduz residual de Kotwica pela metade, Hartowanie+10p.p., Expert/Mestre bônus opcional, Voo gratuito+50% racial, parâmetros individuais com fonte; queda floor(max(0,h−3)×HPmax/100) após a causa, geometria autoritativa; reações simultâneas seguem iniciativa fixada, salvo prioridade específica.
+
+Não cadastrar o antigo pacto Cronos/Thalya: rework ainda em discussão como acordo voluntário, sem conteúdo particular autorizado. Preservar a infraestrutura genérica de incompatibilidade. [Implementação e limites atuais](../../docs/l09-qa-final-relatorio.md); [ADR0025](../../docs/decisions/0025-l09-qa-final.md). L09 candidato sem stage/commit; sem push/deploy/L10/L11.
+
+## Registro anterior preservado (histórico)
+
 # Fase 08 — Arsenal sobrenatural, raças e exceções
+
+## Operação L09 — arsenais raciais em candidato
+
+L08 consolidado em `9dc6477`; L09 autorizado em macroblocos, com Instinto e Voo explicitamente incluídos. Adaptadores e modalidades realmente entregues, fontes, testes e limites constam em [l09-relatorio.md](../../docs/l09-relatorio.md) e [l09-inventario.md](../../docs/l09-inventario.md). O discriminador racial não concede acesso ou conteúdo; geometria/tempo/parâmetros incompletos continuam sem automação implícita. L09 aguarda QA sem stage/commit. L10 somente planejado; não implementar L10/L11 nem push/deploy.
 
 Estado atual L08-QA FINAL: auditoria autorizada do candidato A–F sobre `ae5ee16`; aceite DEV de origem informado pelo diretor =1125 testes. [Relatório final do candidato](../../docs/l08-qa-relatorio.md) e [ADR0023](../../docs/decisions/0023-l08-liberacao-imposicao-qa.md) superam as marcações históricas de autorização/DEV pendente abaixo. Escopo atual inclui Relíquias, Liberação, Imposição e recuperação cerebral, com modalidades explicitamente delimitadas. Não inclui implementação L09. Aguardar aceite final antes de stage, commit ou ZIP do HEAD; sem push/deploy.
 

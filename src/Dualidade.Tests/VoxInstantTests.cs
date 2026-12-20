@@ -4,7 +4,7 @@ using Dualidade.Rules;
 
 namespace Dualidade.Tests;
 
-public sealed class VoxInstantTests
+public sealed partial class VoxInstantTests
 {
     private static readonly Guid A = CombatEngineTests.A, B = CombatEngineTests.B;
     private static readonly Guid C = Guid.Parse("00000000-0000-4000-8000-000000000014");

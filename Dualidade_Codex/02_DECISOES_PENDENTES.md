@@ -1,4 +1,28 @@
+## L09-QA-HF1 — precedência em 20/12/2026
+
+As quatro decisões complementares do diretor, em **20/12/2026**, são: (1) Bastion convencional → Fortaleza persistente → mitigações pessoais; (2) absorção proporcional por componente elegível em cada camada; (3) Klatka resolve o corpo completo dentro ou fora, com arbitragem persistente quando não houver posição válida; (4) queda sem Derrubado automático, com eventual Atletismo arbitrado pelo mestre, sem altura mínima ou CD universal inventadas. A decisão anterior de iniciativa permanece vigente e foi integrada às janelas antigas de ataque, manobra e Strahl, com revalidação entre participantes.
+
+[Relatório atual](../docs/l09-qa-hf1-relatorio.md) · [ADR0026](../docs/decisions/0026-l09-qa-hf1.md). Candidato homologado, aguardando auditoria e aceite do diretor, sem stage/commit/push/deploy/L10/L11. Registros anteriores incompatíveis são históricos. Cronos/Thalya seguem discussão autoral, sem cadastro do pacto antigo.
+
+Estão encerradas as perguntas históricas de composição convencional/Fortaleza, rateio de Bastion e corpos parcialmente intersectados. Não reabrir as sete famílias anteriores. Pergunta genuína remanescente: altura mínima e CD de Atletismo para quedas muito altas, se o diretor quiser uma automatização futura. Mitigação pessoal fixa global em múltiplos componentes continua arbitragem própria; não é dúvida sobre o rateio de Bastion.
+
+## Decisões L09-QA FINAL — aprovadas pelo diretor em20/12/2026
+
+Precedem as propostas/perguntas históricas incompatíveis. Cisza dura2 turnos normais próprios posteriores, Expert3, sem ativação/extras; Klatka é cubo fechado6×6×6m internos, resistência d20+Reflexos vs11+MOD(VON)+rank, manutenção no fim da próxima rodada global completa; Fortaleza Mestre principal/ref1600/capacidade2×, persistente no protegido; Bastion antes de mitigações pessoais; Rozbicie Mestre mundano tem referência/CD/alvo/integridade/fonte/motivo arbitrados pelo GM, sucesso destrói/falha25%; Doskonałość reduz residual de Kotwica pela metade, Hartowanie+10p.p., Expert/Mestre bônus opcional, Voo gratuito+50% racial, parâmetros individuais com fonte; queda floor(max(0,h−3)×HPmax/100) após a causa, geometria autoritativa; reações simultâneas seguem iniciativa fixada, salvo prioridade específica.
+
+Não cadastrar o antigo pacto Cronos/Thalya: rework ainda em discussão como acordo voluntário, sem conteúdo particular autorizado. Preservar a infraestrutura genérica de incompatibilidade. [Implementação e limites atuais](../docs/l09-qa-final-relatorio.md); [ADR0025](../docs/decisions/0025-l09-qa-final.md). L09 candidato sem stage/commit; sem push/deploy/L10/L11.
+
+## Registro anterior preservado (histórico)
+
 # Decisões pendentes, propostas e limites de cobertura
+
+## Operação L09 — decisões recuperadas e limites atuais
+
+O GO posterior consolidou L08 em `9dc6477` e autorizou o candidato L09, ainda sem stage/commit. [Relatório](../docs/l09-relatorio.md) e [inventário](../docs/l09-inventario.md) distinguem executores reais, infraestrutura, conteúdo factual, regra autoral e modalidade não adaptada. Q08-16/Q08-20 não significam mais ausência geral de núcleo, nem aprovação global de todas as modalidades.
+
+Não perguntar novamente: Instinto+6/+3/0, Voo gratuito/vertical normal, Controle discreto0–4, ativação prévia aos benefícios de Doskonałość, escolha exclusiva inata/Relíquia, Przeskok como teleporte com metade do alcance em Expert, Zbrojownia sem maestria própria, falha25% de Rozbicie com reação em Expert e extensão mundana em Mestre. Permanecem perguntas localizadas: relógio/fração de Cisza; forma/altura/espessura/fuga inicial/cadência inicial de Klatka; Bastion persistente e ordem das camadas; custo/CD de Rozbicie mundano; magnitudes individuais de amplificação ainda não aprovadas; perda de voo e colisões simultâneas sem prioridade. A lista precisa com cenários está no fim do relatório. Lacunas técnicas não são perguntas de game design.
+
+P07, vital opçãoB, sacrifício/disparo de Strahl, floor de corrosão, exposição solar no fim global, sol antes de manutenção e decisões L08 continuam encerradas. Pendências anteriores não relacionadas não foram apagadas. As proibições históricas de iniciar L09 abaixo foram superadas somente pela Operação L09; L10/L11 continuam sem GO.
 
 ## Atualização L08-QA FINAL
 

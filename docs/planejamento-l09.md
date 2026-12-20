@@ -1,4 +1,28 @@
+## Encerramento L09 — HF2,20/12/2026
+
+Diretor aprovou o recorte HF1 condicionado à correção residual. Kotwica não acumula no mesmo deslocamento: primeira contribuição validamente comprometida pela iniciativa prevalece; próximas ficam inelegíveis, sem cobrança ou sobrescrita. Recusa/perda de requisitos antes do compromisso permite ao próximo reagir. Deslocamento independente tem compromisso próprio. Doskonałość, Expert/Mestre e disputa original preservados. Bastion convencional/Fortaleza continuam compondo conforme HF1. [Relatório HF2](l09-qa-hf2-relatorio.md). Consolidação local autorizada após homologação integral; sem push/deploy/L10/L11. Cronos/Thalya continuam discussão autoral, sem pacto antigo cadastrado.
+
+## L09-QA-HF1 — precedência em 20/12/2026
+
+As quatro decisões complementares do diretor, em **20/12/2026**, são: (1) Bastion convencional → Fortaleza persistente → mitigações pessoais; (2) absorção proporcional por componente elegível em cada camada; (3) Klatka resolve o corpo completo dentro ou fora, com arbitragem persistente quando não houver posição válida; (4) queda sem Derrubado automático, com eventual Atletismo arbitrado pelo mestre, sem altura mínima ou CD universal inventadas. A decisão anterior de iniciativa permanece vigente e foi integrada às janelas antigas de ataque, manobra e Strahl, com revalidação entre participantes.
+
+[Relatório atual](l09-qa-hf1-relatorio.md) · [ADR0026](decisions/0026-l09-qa-hf1.md). Candidato homologado, aguardando auditoria e aceite do diretor, sem stage/commit/push/deploy/L10/L11. Registros anteriores incompatíveis são históricos. Cronos/Thalya seguem discussão autoral, sem cadastro do pacto antigo.
+
+## Precedência L09-QA FINAL — diretor,20/12/2026
+
+As sete famílias de decisões (Cisza; Klatka; Bastion; Rozbicie mundano; Doskonałość; quedas; iniciativa) estão aprovadas. Contrato, implementação efetiva, testes e limitações atuais: [relatório independente L09-QA FINAL](l09-qa-final-relatorio.md), [ADR0025](decisions/0025-l09-qa-final.md). Perguntas históricas incompatíveis abaixo estão superadas. L09 continua candidato sem stage/commit/push/deploy; L10 somente documental.
+
+Cronos/Thalya: rework em discussão, acordo voluntário, sem cadastro do pacto antigo como bloqueio sobrenatural. Preservar incompatibilidade genérica por grupo/fonte, sem fichas particulares ou mudança de Maelgrave.
+
+## Registro anterior preservado (histórico)
+
 # Plano técnico L09 — demais capacidades raciais
+
+## Operação L09 — estado atual
+
+O GO posterior do diretor autorizou os macroblocos A–D, homologação e plano L10, após consolidar L08 em `9dc6477`. O aviso de somente planejamento abaixo é histórico. Instinto e Voo integram explicitamente o macrobloco A; a omissão anterior foi corrigida no [inventário](l09-inventario.md). O candidato implementa adaptadores raciais, UI e testes nos recortes descritos no [relatório](l09-relatorio.md); modalidades incompletas ou sem adaptação não são declaradas entregues por terem um tipo. [ADR0024](decisions/0024-l09-arsenais-raciais.md).
+
+L09 permanece sem stage/commit até aceite. L10 tem [plano apenas](planejamento-l10.md); L10/L11 não implementados. Nenhum push/deploy. A tabela histórica de lacunas não deve reabrir decisões já recuperadas: Przeskok é teleporte de destino, Zbrojownia não tem maestria separada, Rozbicie falha25%/Expert reação/Mestre mundano, Controle é discreto e a escolha de Doskonałość é inata OU Relíquia. As perguntas genuínas e lacunas técnicas atuais estão separadas no relatório.
 
 Somente planejamento. A autorização L08-QA FINAL não permite implementar L09. Aguardar aceite do candidato L08 e GO específico do diretor. Não há código, catálogo canônico, migração ou teste executável de L09 entregue neste documento.
 

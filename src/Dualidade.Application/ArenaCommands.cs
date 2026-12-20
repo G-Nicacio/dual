@@ -14,6 +14,8 @@ public sealed partial class CampaignService
         if (c.Action is not (ArenaAction.Move or ArenaAction.MoveAndAttack or ArenaAction.Continue or ArenaAction.Cancel or ArenaAction.Teleport)) return "forbidden";
         if (c.ActorId is not { } id || !s.Characters.Any(ch => ch.Id == id && AccessPolicy.CanView(s, actor, ch))) return "not_found";
         if (!AccessPolicy.CanControl(s, actor, id)) return "forbidden";
+        if (c.Mode == NavigationMode.Fly && s.Arena?.Instance is { } flightMap && flightMap.Profiles.Single(p => p.CharacterId == id).RacialFlight is { } flightPin
+            && !RacialArsenalProjection.Known(s, actor, CombatEngine.Find(s, flightMap.EncounterId)!.Participants.Single(p => p.Profile.CharacterId == id).Profile).Contains(flightPin)) return "spatial_action_unavailable";
         if (command.TargetId != id || command.UserId is not null || command.Name is not null || command.GmNotes is not null || command.SheetChange is not null || command.ResourceChange is not null || command.AssetChange is not null || command.CombatChange is not null
             || c.Definition is not null || c.Profiles is not null || c.Entity is not null || c.EntityId is not null || c.MapId is not null || c.MapVersion is not null || c.EncounterId is not null || c.Reason is not null) return "forbidden";
         if (s.Arena?.Instance is not { } map || !map.Profiles.Any(p => p.CharacterId == id)) return "not_found";
@@ -72,8 +74,11 @@ public sealed partial class CampaignService
         if (!AccessPolicy.CanControl(s, actor.Id, character)) return Result<Position3[]>.Fail("forbidden");
         var map = s.Arena?.Instance; var e = CombatEngine.Find(s, map?.EncounterId);
         if (map is null || e is null || e.Turn?.CharacterId != character || !Enum.IsDefined(mode)) return Result<Position3[]>.Fail("spatial_map_unavailable");
-        var profile = map.Profiles.Single(p => p.CharacterId == character); if (!profile.Modes.Contains(mode)) return Result<Position3[]>.Fail("spatial_invalid_plan");
+        var profile = RacialCapabilityRules.FlightProfile(s, e, map.Profiles.Single(p => p.CharacterId == character));
+        if (profile.RacialFlight is { } flightPin && mode == NavigationMode.Fly && !AccessPolicy.IsGameMaster(s, actor.Id) && !RacialArsenalProjection.Known(s, actor.Id, e.Participants.Single(p => p.Profile.CharacterId == character).Profile).Contains(flightPin)) return Result<Position3[]>.Fail("spatial_action_unavailable");
+        if (!profile.Modes.Contains(mode)) return Result<Position3[]>.Fail("spatial_invalid_plan");
         var scene = ArenaProjection.Scene(s, actor.Id);
+        if (RacialCapabilityRules.FlightLossNeedsArbitration(e, profile, scene)) return Result<Position3[]>.Fail("racial_flight_loss_requires_arbitration");
         var participant = CombatValidation.Participant(e, character);
         var available = CombatValidation.Living(CombatValidation.Sheet(s, character)) && !CombatValidation.Restricted(participant, ActionRestriction.Body | ActionRestriction.Movement) ? CombatMovement.Remaining(s, e) : 0;
         return NavigationService.Reachable(scene, profile, mode, available, NavigationService.ActorFactor(e, character), SpatialMovement.Dragged(s, e, character, scene, ArenaProjection.NavigationKnowledge(s, actor.Id)));

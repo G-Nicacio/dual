@@ -1,4 +1,22 @@
+## L09-QA-HF1 — precedência em 20/12/2026
+
+As quatro decisões complementares do diretor, em **20/12/2026**, são: (1) Bastion convencional → Fortaleza persistente → mitigações pessoais; (2) absorção proporcional por componente elegível em cada camada; (3) Klatka resolve o corpo completo dentro ou fora, com arbitragem persistente quando não houver posição válida; (4) queda sem Derrubado automático, com eventual Atletismo arbitrado pelo mestre, sem altura mínima ou CD universal inventadas. A decisão anterior de iniciativa permanece vigente e foi integrada às janelas antigas de ataque, manobra e Strahl, com revalidação entre participantes.
+
+[Relatório atual](../docs/l09-qa-hf1-relatorio.md) · [ADR0026](../docs/decisions/0026-l09-qa-hf1.md). Candidato homologado, aguardando auditoria e aceite do diretor, sem stage/commit/push/deploy/L10/L11. Registros anteriores incompatíveis são históricos. Cronos/Thalya seguem discussão autoral, sem cadastro do pacto antigo.
+
+## Decisões L09-QA FINAL — aprovadas pelo diretor em20/12/2026
+
+Precedem as propostas/perguntas históricas incompatíveis. Cisza dura2 turnos normais próprios posteriores, Expert3, sem ativação/extras; Klatka é cubo fechado6×6×6m internos, resistência d20+Reflexos vs11+MOD(VON)+rank, manutenção no fim da próxima rodada global completa; Fortaleza Mestre principal/ref1600/capacidade2×, persistente no protegido; Bastion antes de mitigações pessoais; Rozbicie Mestre mundano tem referência/CD/alvo/integridade/fonte/motivo arbitrados pelo GM, sucesso destrói/falha25%; Doskonałość reduz residual de Kotwica pela metade, Hartowanie+10p.p., Expert/Mestre bônus opcional, Voo gratuito+50% racial, parâmetros individuais com fonte; queda floor(max(0,h−3)×HPmax/100) após a causa, geometria autoritativa; reações simultâneas seguem iniciativa fixada, salvo prioridade específica.
+
+Não cadastrar o antigo pacto Cronos/Thalya: rework ainda em discussão como acordo voluntário, sem conteúdo particular autorizado. Preservar a infraestrutura genérica de incompatibilidade. [Implementação e limites atuais](../docs/l09-qa-final-relatorio.md); [ADR0025](../docs/decisions/0025-l09-qa-final.md). L09 candidato sem stage/commit; sem push/deploy/L10/L11.
+
+## Registro anterior preservado (histórico)
+
 # Contrato geral de arquitetura e roadmap
+
+## Operação L09 — recorte autorizado
+
+Diretor autorizou consolidar/exportar L08 após integridade e implementar/homologar os arsenais raciais suficientemente definidos de L09, incluindo Instinto e Voo no macrobloco A. Reutilizar Manifestation, Energy única, relógio/RNG/combate/arena/inventário/transação/projeção existentes. [Relatório L09](../docs/l09-relatorio.md) delimita o candidato; [inventário](../docs/l09-inventario.md) separa fixture de conteúdo e modos indisponíveis. L09 sem stage/commit até novo aceite; L10 apenas planejado, sem L10/L11/push/deploy. Nenhuma proposta experimental vira cânone automaticamente.
 
 ## Produto
 

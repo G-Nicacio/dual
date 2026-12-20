@@ -1,6 +1,6 @@
 export type Point = { x: number; y: number; z: number };
 export type Body = { width: number; depth: number; height: number };
-export type SpatialEntity = { id: string; name: string; position: Point; body: Body; blocksMovement: boolean; blocksVision: boolean; blocksEffect: boolean; terrainMultiplier: number; coverBonus: number; integrity: number | null; active: boolean; public: boolean; source: string; trigger?: { known: boolean } | null };
+export type SpatialEntity = { id: string; name: string; position: Point; body: Body; blocksMovement: boolean; blocksVision: boolean; blocksEffect: boolean; terrainMultiplier: number; coverBonus: number; integrity: number | null; active: boolean; public: boolean; source: string; properties?: string[] | null; trigger?: { known: boolean } | null };
 export type NavigationProfile = { characterId: string; body: Body; modes: number[]; teleportRange: number | null; teleportCost: number | null };
 export type MapDefinition = { id: string; version: string; name: string; source: string; bounds: { minimum: Point; maximum: Point }; settings: { resolution: number; tolerance: number; maximumNodes: number }; entities: SpatialEntity[] };
 export type Arena = { revision: number; encounterId: string | null; mapId: string | null; mapVersion: string | null; name: string; bounds: { minimum: Point; maximum: Point } | null;

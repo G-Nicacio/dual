@@ -14,6 +14,7 @@ public static class CombatEngine
     }
     private static Result<bool> ValidateCore(CampaignState state, CombatChange change, bool controllerSalvoPreview, SpatialScene? perceivedScene)
     {
+        if (change.Racial is not null && change.Action is not (CombatAction.UseRacialCapability or CombatAction.ResolveRacialInterruption)) return Result<bool>.Fail("invalid_racial_choice");
         if (change.Action is not (CombatAction.Regenerate or CombatAction.ResolveRegeneration) && (change.Regeneration is not null || change.RegenerationWindowId is not null || change.RegenerationAccepted is not null)) return Result<bool>.Fail("invalid_regeneration_request");
         if (change.Action != CombatAction.ChooseDivineMaintenance && (change.DivineMaintenanceId is not null || change.DivineMaintenancePriority is not null))
             return Result<bool>.Fail("invalid_combat_command");
@@ -35,7 +36,7 @@ public static class CombatEngine
         if (ArenaRules.Attached(state, e))
         {
             if (change.Action is CombatAction.Move or CombatAction.Attack) return Result<bool>.Fail("use_arena_planner");
-            if (state.Arena!.Instance!.Trajectory is not null && change.Action is not (CombatAction.React or CombatAction.CancelPending or CombatAction.AddCondition or CombatAction.RemoveCondition or CombatAction.ExtraTurn or CombatAction.ResolveRecovery)) return Result<bool>.Fail("spatial_trajectory_pending");
+            if (state.Arena!.Instance!.Trajectory is not null && change.Action is not (CombatAction.React or CombatAction.CancelPending or CombatAction.AddCondition or CombatAction.RemoveCondition or CombatAction.ExtraTurn or CombatAction.ResolveRecovery or CombatAction.UseRacialCapability or CombatAction.ResolveRacialInterruption)) return Result<bool>.Fail("spatial_trajectory_pending");
         }
         if (change.Action == CombatAction.Start)
         {
@@ -50,6 +51,10 @@ public static class CombatEngine
             return Result<bool>.Success(true);
         }
         if (!e.Started) return Result<bool>.Fail("encounter_not_started");
+        if (change.Action == CombatAction.ResolveRacialInterruption) return RacialInterruptionRules.ValidateChoice(state, e, change);
+        if (e.RacialInterruption is not null) return Result<bool>.Fail("racial_interruption_pending");
+        if (change.Action == CombatAction.UseRacialCapability)
+        { var racial = RacialArsenalCommands.Prepare(state, e, change, Guid.Empty, perceivedScene); return racial.IsSuccess ? Result<bool>.Success(true) : Result<bool>.Fail(racial.Error!); }
         if (change.Action == CombatAction.ResolveRegeneration) return RegenerationCombatRules.Validate(state, e, change);
         if (e.RegenerationWindow is not null) return Result<bool>.Fail("regeneration_window_pending");
         if (change.Action == CombatAction.Regenerate) return RegenerationCombatRules.Validate(state, e, change);
@@ -120,6 +125,11 @@ public static class CombatEngine
         if (change.Action == CombatAction.React)
         {
             if (e.Pending is not { } pending || pending.ReactorId != change.ActorId) return Result<bool>.Fail("reaction_window_unavailable");
+            if (pending.Priority is not null) return ReactionPriorityRules.Validate(state, e, change);
+            if (pending.Kind == "racial-manifestation") return change.Defense == DefenseChoice.None && change.Destination is null && change.AttackId is null && change.PhysicalRolls is null ? Result<bool>.Success(true) : Result<bool>.Fail("invalid_combat_command");
+            if (pending.Kind == "racial-enclosure") return RacialFormationRules.Validate(state, e, change);
+            if (pending.Kind == "racial-construction") return change.Defense == DefenseChoice.None && change.PhysicalRolls is null ? Result<bool>.Success(true) : Result<bool>.Fail("invalid_combat_defense");
+            if (pending.Kind == "reflected-attack") return RacialReflectionRules.ValidateDefense(state, e, pending, change.Defense);
             if (pending.Kind == StrahlVariantWindowRules.Kind) return StrahlVariantWindowRules.ValidateResponse(state, e, change);
             if (change.VariantWindowId is not null) return Result<bool>.Fail("reaction_window_unavailable");
             if (pending.Kind == StrahlSalvoWindowRules.Kind) return StrahlSalvoWindowRules.ValidateResponse(state, e, change);
@@ -127,7 +137,7 @@ public static class CombatEngine
             if (pending.Kind == "attack")
             {
                 if (VoxReactionRules.HasUnresolvedEffects(state, pending.Plan.Id)) return Result<bool>.Fail("vox_reaction_effects_pending");
-                var valid = CombatValidation.Attack(state, e, pending.Plan); if (!valid.IsSuccess) return valid;
+                var valid = CombatValidation.Attack(state, e, pending.Plan, ignoreRange: pending.RacialResponse is { Kind: RacialCapabilityKind.Przeskok, Evaded: true }); if (!valid.IsSuccess) return valid;
                 return CombatAttackResolution.ValidateDefense(state, e, pending, change.Defense);
             }
             if (pending.Kind == "maneuver") return CombatManeuvers.ValidateDefense(state, e, pending.Plan, change.Defense);
@@ -180,6 +190,8 @@ public static class CombatEngine
                 return Result<CampaignState>.Success(original with { Encounters = [.. original.Encounters ?? [], encounter] });
             }
             var current = Find(original, change.EncounterId)!;
+            if (change.Action == CombatAction.React && current.Pending?.Priority is not null) return ReactionPriorityRules.Respond(original, current, commandId, change);
+            if (change.Action is CombatAction.UseRacialCapability or CombatAction.ResolveRacialInterruption) return RacialArsenalExecution.Execute(original, current, change, commandId);
             if (change.Action is CombatAction.ActivateTrwanie or CombatAction.DeactivateTrwanie or CombatAction.ActivateReactiveTrwanie)
             {
                 var candidate = TrwanieCombatRules.Prepare(original, current, change, commandId.ToString("N"));
@@ -288,8 +300,10 @@ public sealed class CombatSession
                 Participants = Encounter.Participants.Select(p =>
                 p.AwakeningAssist is not null && !CombatAwakeningRules.Eligible(Sheet(p.Profile.CharacterId), p) ? p with { AwakeningAssist = null } : p).ToArray()
             };
+        ReactionPriorityRules.Open(this);
+        RacialFallRules.Settle(this);
         if (Encounter.Turn is { } turn) Encounter = Encounter with { Turn = turn with { MovementRemaining = CombatMovement.Remaining(State, Encounter) } };
-        var trwanie = TrwanieCombatRules.Reconcile(HartowanieCombatRules.Reconcile(VoxRecitationRules.InterruptInvalid(VoxOriginalPassiveRules.Reconcile(State with { Encounters = (State.Encounters ?? []).Select(e => e.Id == Encounter.Id ? Encounter : e).ToArray() }, CommandId), CommandId)));
+        var trwanie = TrwanieCombatRules.Reconcile(HartowanieCombatRules.Reconcile(VoxRecitationRules.InterruptInvalid(VoxOriginalPassiveRules.Reconcile(RacialCapabilityRules.Reconcile(State) with { Encounters = (State.Encounters ?? []).Select(e => e.Id == Encounter.Id ? Encounter : e).ToArray() }, CommandId), CommandId)));
         if (!trwanie.IsSuccess) throw new InvalidOperationException(trwanie.Error);
         return trwanie.Value!;
     }
@@ -308,16 +322,20 @@ public sealed class CombatSession
                 var plan = new ActionPlan(CommandId.ToString("N"), actor, c.TargetId, c.AttackId, RegionId: c.RegionId,
                     PaymentApproval: CombatValidation.PaymentFingerprint(Sheet(actor), declared, Participant(actor).CrimsonRounds > 0, State, c.StrahlAmplified), StrahlAmplified: c.StrahlAmplified);
                 var target = Participant(c.TargetId!.Value);
-                if (CombatAttackResolution.CanReact(this, target)) Encounter = Encounter with { Pending = new(plan, c.TargetId.Value, "attack") };
+                if (CombatAttackResolution.CanReact(this, target) || ReactionPriorityRules.HasThird(State, Encounter, new(plan, c.TargetId.Value, "attack"))) Encounter = Encounter with { Pending = new(plan, c.TargetId.Value, "attack") };
                 else CombatAttackResolution.Resolve(this, plan, DefenseChoice.None, c.AuthorizeFirstEcho);
                 Event("attack_planned", actor, c.TargetId, "Ataque confirmado; custos e alvo serão revalidados antes da resolução."); break;
             case CombatAction.React:
                 var pending = Encounter.Pending!;
-                if (pending.Kind == "attack") CombatAttackResolution.Resolve(this, pending.Plan, c.Defense, c.AuthorizeFirstEcho);
+                if (pending.Kind == "racial-manifestation") RacialDeclarationRules.Next(this, pending);
+                else if (pending.Kind == "racial-enclosure") RacialFormationRules.Resolve(this, c);
+                else if (pending.Kind == "racial-construction") RacialContactRules.Next(this, pending);
+                else if (pending.Kind == "reflected-attack") RacialReflectionRules.Resolve(this, pending, c.Defense);
+                else if (pending.Kind == "attack") CombatAttackResolution.Resolve(this, pending.Plan, c.Defense, c.AuthorizeFirstEcho);
                 else if (pending.Kind == "maneuver") CombatManeuvers.Resolve(this, pending.Plan, c.Defense);
                 else if (pending.Kind == "arena-movement") SpatialExecution.Respond(this, pending, c);
                 else CombatMovement.Respond(this, pending, c);
-                if (pending.Kind is "attack" or "maneuver") Encounter = Encounter with { Pending = null }; break;
+                if (pending.Kind is "attack" or "maneuver" && Encounter.Pending?.Kind != "reflected-attack") Encounter = Encounter with { Pending = null }; break;
             case CombatAction.GrantResurgence:
             case CombatAction.DamageResurgenceIntegrity:
                 CombatResurgenceRules.Apply(this, c);
@@ -363,6 +381,8 @@ public sealed class CombatSession
             case CombatAction.Delay: CombatTurns.Delay(this); break;
             case CombatAction.End: CombatTurns.End(this, c); break;
             case CombatAction.CancelPending:
+                if (Encounter.Pending is { Kind: "racial-enclosure", Formation: { } formation } && RacialArsenalStructures.Find(State, formation.RootId) is { } enclosure)
+                    State = RacialArsenalCommands.End(State, enclosure.Actor, enclosure.Active.Id);
                 State = VoxReactionRules.CancelHealing(State, Encounter);
                 Encounter = Encounter with { Pending = null }; Event("pending_cancelled", message: c.Reason!); break;
             case CombatAction.ResolveRecovery: CombatTurns.Recovery(this, c); break;

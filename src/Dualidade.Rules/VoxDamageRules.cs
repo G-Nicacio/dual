@@ -165,10 +165,13 @@ internal static class VoxDamageRules
                 var model = state.Assets!.Catalog!.Items!.Single(m => m.Id == armor.ModelId && m.Version == armor.ModelVersion);
                 if (model.Defense is { } defense) mitigation.Add(new("armor:" + armorId, model.Source, defense.MitigationFraction));
             }
-            var damage = CombatMath.Damage([new(type, magnitude)], profile.Traits ?? [], mitigation.ToArray(), SheetRules.HpMaximum(target),
+            var barrierSession = new CombatSession(state, encounter, Guid.Empty, null);
+            var damage = BastionImpactRules.Resolve(barrierSession, targetId, [new(type, magnitude)], profile.Traits ?? [], mitigation.ToArray(), SheetRules.HpMaximum(target),
                 offensiveMultiplier: partial ? .5m : critical ? CombatMath.CriticalMultiplier(cast.Level, false, profile.CriticalExtraResistance) : 1);
             if (!damage.IsSuccess) return Result<Candidate>.Fail(damage.Error!);
             resolved = damage.Value!;
+            state = barrierSession.State;
+            target = CombatValidation.Sheet(state, targetId);
             var impactId = instance.Id + ":effect:" + effect.Order + (cast.Area ? ":" + targetId.ToString("N") : "");
             var impact = CombatImpactRules.ApplyResolved(target, resolved, impactId,
                 state.Timeline?.Seconds ?? 0, critical, [new DamageComponentSource(instance.CasterId, instance.Id, instance.DefinitionId, instance.DefinitionVersion)]);

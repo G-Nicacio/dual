@@ -12,7 +12,9 @@ public sealed partial class CampaignService
         : !AccessPolicy.IsGameMaster(s, actor) ? "forbidden" : command.TableChange is null ? "invalid_table_command" : null;
     private static string? PauseGuard(CampaignState s, Guid actor, CampaignCommand c)
     {
-        if ((s.Encounters ?? []).Any(e => e.DivineMaintenance is not null || e.RegenerationWindow is not null)
+        if ((s.Encounters ?? []).Any(e => e.Pending?.Kind == "racial-enclosure") && AccessPolicy.IsGameMaster(s, actor)
+            && c.Action == CampaignAction.Arena && c.ArenaChange?.Action is ArenaAction.UpsertEntity or ArenaAction.RemoveEntity or ArenaAction.PlaceToken) return null;
+        if ((s.Encounters ?? []).Any(e => e.DivineMaintenance is not null || e.RegenerationWindow is not null || e.Pending?.Kind is "racial-enclosure" or "racial-manifestation")
             && c.Action is CampaignAction.Resources or CampaignAction.Assets or CampaignAction.ChangeSheet or CampaignAction.Arena
                 or CampaignAction.ImportTalents or CampaignAction.ImportMasteries or CampaignAction.SetMasteryCosts)
             return "combat_resolution_pending";
@@ -39,6 +41,7 @@ public sealed partial class CampaignService
             var after = current.Audit.Where(a => a.Sequence > saved.Revision).ToArray();
             if (after.Any(a => !Undoable(a.Action) && a.Action is not ("Table.Pause" or "Table.Resume"))
                 || !saved.Characters.Select(c => c.Id).Order().SequenceEqual(current.Characters.Select(c => c.Id).Order())) return Result<PreparedTable>.Fail("correction_barrier");
+            if (L09RestorationRules.Barrier(current, saved) is { } l09Barrier) return Result<PreparedTable>.Fail(l09Barrier);
             if (L08RestorationRules.Barrier(current, saved) is { } l08Barrier) return Result<PreparedTable>.Fail(l08Barrier);
             // Não atravessar uma concessão irreversível, nem restaurar um flag legado divergente.
             if (current.Characters.Any(ch =>

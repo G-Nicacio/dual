@@ -1,4 +1,38 @@
+## L09-QA-HF1 — precedência em 20/12/2026
+
+As quatro decisões complementares do diretor, em **20/12/2026**, são: (1) Bastion convencional → Fortaleza persistente → mitigações pessoais; (2) absorção proporcional por componente elegível em cada camada; (3) Klatka resolve o corpo completo dentro ou fora, com arbitragem persistente quando não houver posição válida; (4) queda sem Derrubado automático, com eventual Atletismo arbitrado pelo mestre, sem altura mínima ou CD universal inventadas. A decisão anterior de iniciativa permanece vigente e foi integrada às janelas antigas de ataque, manobra e Strahl, com revalidação entre participantes.
+
+[Relatório atual](l09-qa-hf1-relatorio.md) · [ADR0026](decisions/0026-l09-qa-hf1.md). Candidato homologado, aguardando auditoria e aceite do diretor, sem stage/commit/push/deploy/L10/L11. Registros anteriores incompatíveis são históricos. Cronos/Thalya seguem discussão autoral, sem cadastro do pacto antigo.
+
+O impacto direto tipado preserva Direct, Type, Blockable e BypassesBarriers na absorção. BypassesBarriers=false é omitido no JSON; somente um contrato confiável aprovado pode estabelecer bypass. Cada camada preserva frações decimais e corrige apenas resíduo de representação, sem rateio inteiro na absorção. O floor/rateio final do motor continua posterior às mitigações. Uma mitigação pessoal fixa global de um dano composto ainda precisa distribuição própria; Bastion não cria essa regra.
+
+O estado persistido inclui PendingResolution.Priority (reator principal, ordem, índice e escolha), Bastion/PrimaryRacial comprometidos e PriorityCompleted; ausência/default não altera fingerprints legados. Formation guarda origem corporal, resultados e decisão de contato posterior. As extensões são opcionais em JSONB, sem migração SQL. Projeção individual de formação mostra arbitration/suggestedDestination; controlador não fornece lista de vítimas nem faces. Fortaleza mostra remainingCapacity somente a quem controla o portador ou ao mestre.
+
+ManifestationCombatRules.PrepareResolvedImpact recebe DamageResolution já resolvida e não absorve novamente. ManifestationEffects genérico/HealthCommand manual não possuem tipo/direto/bypass suficientes; continuam arbitragem de consequência, sem presumir escudo. Efeitos tipados de ataques de equipamento, Relíquia/inata e Vox usam o executor correspondente quando o contrato já existe. Categoria/lore não habilitam um executor novo.
+
+## L09-QA FINAL — contrato atual (20/12/2026)
+
+RacialCapabilityRequest aceita bonusActivation para Doskonałość Expert/Mestre ou fortress para Bastion Mestre. Modalidades exclusivas revalidadas pelo servidor. Cisza nova usa remainingOwnTurns/skipActivationTurn; approvedDurationSeconds é legado, não governa novas ativações. Klatka exige cubo interno6×6×6 e usa cadência global fixada pelo servidor, ignorando escolhas legadas. approvedHartowanieReduction não governa mais a contribuição de Doskonałość, que é+10p.p. universal.
+
+SpatialEntity.rupture é arbitragem GM tipada: id/referenceCost/difficulty/maximumIntegrity/source/reason/consumed, para entidade dinâmica mundane com integridade autoritativa. Não é parâmetro de comando do controlador. ItemId opcional vincula o item mundano real: backend captura itemFingerprint/ownerPosition, revalida integridade/posição e usa WearItem com overlays; materialização energética é recusada. Sem itemId, afeta apenas a entidade da arena. Arena remove o objeto reservado da projeção não-GM; o seletor recebe apenas ID/nome conhecidos. Uma tentativa consome a aprovação; nova tentativa exige nova arbitragem.
+
+ManifestationDefinition.amplifiableParameters contém id/kind/baseValue/source; kind tipado Damage0,Range1,Duration2,TargetCount3,EntityCount4,Attribute5. Revisão/fonte e técnica de origem obrigatórias; não permite Vox, qualitativos ou efeito absoluto. O helper calcula só parâmetro escolhido; não cria executor conceitual. Campos opcionais novos omitidos quando vazios preservam hashes legados. [Relatório e limitações](l09-qa-final-relatorio.md).
+
+## Registro anterior preservado (histórico)
+
 # Formato dos catálogos da fase 04
+
+## Extensões L09 — arsenal racial
+
+`ManifestationTargeting.racial` discrimina Instinct0, Flight1, Doskonalosc2, Blutspur3, Cisza4, Przeskok5, Kotwica6, Zbrojownia7, Bastion8, Klatka9, Hollenschrei10, Odbicie11 e Rozbicie12. Continua exigindo origem Character, revisão verificada, conhecida/elegível e pin no perfil/encontro. Efeitos genéricos, custos textuais não representados, cooldown/usos não adaptados ou modos conflitantes não habilitam execução.
+
+`CombatProfile.racialCapabilities` é lista de DefinitionPin; `NavigationProfile.racialFlight` é um pin de Voo, com `requiredRegions` na revisão e anatomia funcional. Instinto/Voo/Zbrojownia não têm masteryId; os demais usam maestria individual. As ações são fixadas por capacidade. O comando é UseRacialCapability38; a escolha persistente de concentração é ResolveRacialInterruption39. Manter o resultado da própria decisão não usa a capacidade e continua permitido após sua perda; rerrolar exige acesso/conhecimento vigente. O pin técnico da resposta de recusa não concede manifestação. Reutilizar prévia/confirmar de combate, sem fornecer custo, HP ou resultado no request. Dado físico fica reservado ao mestre.
+
+Contrato opcional da revisão: `approvedDurationSeconds`+`durationSource` para duração explicitamente arbitrada; `barrier` com Body/Thickness/Source e flags de geometria para fixture aprovada; `approvedMaintenanceBoundary` NextGlobalBoundary0 ou FollowingGlobalBoundary1 com `maintenanceSource` para Klatka; `ammunitionReferenceCost` para munição; `acceptanceSelectionName` para mapeamento explícito a escolha válida da Aceitação; `approvedHartowanieReduction`0–1+`amplificationSource` para redução absoluta já arbitrada, sem alterar limiar5%. Nenhum desses campos aprova cânone automaticamente. FirstMaintenanceAt do request não é um controle da cadência e é recusado.
+
+`EnergyPolicy.ambientPosition` é posição comprovada da fonte ambiental, reservada ao mestre; em recinto de isolamento, fonte não comprovada/externa é recusada. `ResourceState.arsenal` e isolamento ambiental são estados produzidos pelo motor, não aceitos como configuração genérica. Materializações mantêm prova do criador e cópias separadas; não fabricar ItemModel sem dados legítimos. O registro de sangue usa AssetAction.RecordBloodSample41 e CommandId vazio no request; o servidor grava o comando real, e apenas o mestre pode registrar. A UI fica em Técnicas e Relíquias; o controlador usa somente o rótulo autorizado da amostra.
+
+Definições podem marcar `duration.requiresConcentration` explicitamente; Höllenschrei não infere concentração por categoria/nome. Um projétil convencional só é refletível quando `CombatAttack.reflectable` está explicitamente aprovado, além do Strahl convencional suportado. Origem/natureza e refletor ficam separados no histórico; não expor esse estado bruto em projeção de jogador. [Inventário, limites e parâmetros](l09-inventario.md).
 
 ## Extensões L08-QA FINAL
 

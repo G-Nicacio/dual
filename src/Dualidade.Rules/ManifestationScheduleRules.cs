@@ -59,11 +59,12 @@ public static class ManifestationScheduleRules
             policy is null ? TimedEffectKind.ManifestationExpiry : TimedEffectKind.Maintenance,
             end, firstMaintenanceAt, intervalSeconds ?? 10, policy?.Id, Source: instance.DefinitionSource,
             PinnedPolicy: policy, ManifestationInstanceId: instance.Id, MaintenanceGroup: group);
-        return Result<CampaignState>.Success(state with
+        var attached = state with
         {
             Assets = assets with { Instances = assets.Instances!.Select(i => i.Id == instance.Id ? i with { Schedule = schedule } : i).ToArray() },
             Timeline = timeline with { Effects = [.. timeline.Effects ?? [], effect] }
-        });
+        };
+        return Result<CampaignState>.Success(RacialDeclarationRules.Open(attached, instance.CasterId, plan.ActivationCommandId, instance.Id));
     }
 
     internal static bool Matches(CampaignState state, TimedResourceEffect effect)

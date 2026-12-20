@@ -7,7 +7,7 @@ public static class SpatialExecution
     private static MapInstance Map(CombatSession s) => s.State.Arena!.Instance!;
     private static void SetMap(CombatSession s, Func<MapInstance, MapInstance> update) => s.State = s.State with { Arena = s.State.Arena! with { Instance = update(Map(s)) } };
     private static void Trajectory(CombatSession s, SpatialTrajectory? trajectory) => SetMap(s, m => m with { Trajectory = trajectory });
-    private static void Interrupt(CombatSession s, Guid actor)
+    internal static void Interrupt(CombatSession s, Guid actor)
     {
         if (Map(s).Trajectory is { LastLegalPosition: { } safe } trajectory)
         {
@@ -46,7 +46,7 @@ public static class SpatialExecution
             if (change.Action == ArenaAction.Teleport)
             {
                 var scene = PerceptionService.Scene(s.State, s.Encounter);
-                if (!SpatialService.Destination(scene, profile, plan.Path[^1])) Interrupt(s, plan.ActorId);
+                if (!SpatialService.Destination(scene, profile, plan.Path[^1]) || RacialArsenalEffects.TeleportBlocked(scene, profile, s.Participant(plan.ActorId).Profile.Position, plan.Path[^1])) Interrupt(s, plan.ActorId);
                 else
                 {
                     s.SetSheet(plan.ActorId, CombatValidation.Payment(s.Sheet(plan.ActorId), profile.TeleportEnergyPolicyIds, s.Participant(plan.ActorId).CrimsonRounds > 0).Value!);
@@ -102,16 +102,17 @@ public static class SpatialExecution
                         PaymentApproval: trajectory.StrahlPaymentApproval ?? CombatValidation.PaymentFingerprint(s.Sheet(actor), declared, p.CrimsonRounds > 0, s.State, trajectory.StrahlAmplified), StrahlAmplified: trajectory.StrahlAmplified);
                     if (!CombatValidation.Attack(s.State, s.Encounter, action).IsSuccess) { Interrupt(s, actor); return; }
                     s.Event("attack_planned", actor, target);
-                    if (CombatAttackResolution.CanReact(s, s.Participant(target))) s.Encounter = s.Encounter with { Pending = new(action, target, "attack") };
+                    if (CombatAttackResolution.CanReact(s, s.Participant(target)) || ReactionPriorityRules.HasThird(s.State, s.Encounter, new(action, target, "attack"))) s.Encounter = s.Encounter with { Pending = new(action, target, "attack") };
                     else CombatAttackResolution.Resolve(s, action, DefenseChoice.None);
                 }
                 else s.Event("spatial_movement", actor);
                 return;
             }
             if (CombatValidation.Restricted(p, ActionRestriction.Body | ActionRestriction.Movement)) { Interrupt(s, actor); return; }
-            var scene = PerceptionService.Scene(s.State, s.Encounter); var profile = Map(s).Profiles.Single(n => n.CharacterId == actor);
+            var scene = PerceptionService.Scene(s.State, s.Encounter); var profile = RacialCapabilityRules.FlightProfile(s.State, s.Encounter, Map(s).Profiles.Single(n => n.CharacterId == actor));
             var dragged = SpatialMovement.Dragged(s.State, s.Encounter, actor, scene, Map(s).Profiles.Select(p => p.CharacterId).ToArray()); var movementScene = SpatialMovement.ForActor(scene, profile, dragged);
             var from = p.Profile.Position; var to = trajectory.Path[trajectory.Index];
+            if (from != to && RacialCapabilityRules.FlightLossNeedsArbitration(s.Encounter, profile, scene)) { Interrupt(s, actor); return; }
             if (!SpatialService.ModeValid(scene, profile, from, to, trajectory.Mode) || !SpatialMovement.DraggedSegments(scene, profile, from, to, dragged)) { Interrupt(s, actor); return; }
             var factor = NavigationService.ActorFactor(s.Encounter, actor); var cost = SpatialService.Cost(scene, profile, from, to, trajectory.Mode, factor);
             if (cost > CombatMovement.Remaining(s.State, s.Encounter)) { Interrupt(s, actor); return; }
@@ -195,13 +196,13 @@ public static class SpatialExecution
             });
         }
     }
-    private static void ApplyHazard(CombatSession s, Guid actor, SpatialEntity entity)
+    internal static void ApplyHazard(CombatSession s, Guid actor, SpatialEntity entity)
     {
         var effect = entity.Trigger!; var p = s.Participant(actor);
         if (effect.Condition is { } condition) s.AddCondition(actor, condition with { Id = s.CommandId.ToString("N") + ":" + condition.Id });
         if (effect.Damage is { Length: > 0 } damage)
         {
-            var resolved = CombatMath.Damage(damage, p.Profile.Traits ?? [], HartowanieCombatRules.RequireMitigations(s, actor, damage.Any(c => c.Direct)), SheetRules.HpMaximum(s.Sheet(actor)));
+            var resolved = BastionImpactRules.Resolve(s, actor, damage, p.Profile.Traits ?? [], HartowanieCombatRules.RequireMitigations(s, actor, damage.Any(c => c.Direct)), SheetRules.HpMaximum(s.Sheet(actor)));
             if (!resolved.IsSuccess) throw new InvalidOperationException(resolved.Error);
             CombatAttackResolution.ApplyDamage(s, actor, resolved.Value!, s.CommandId.ToString("N") + ":hazard:" + entity.Id);
         }

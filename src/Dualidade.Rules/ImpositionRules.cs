@@ -154,7 +154,7 @@ public static class ImpositionRules
             { ActiveInstanceId = candidate.Plan.InstanceId, ActiveCooldownRounds = decision.Terms.CooldownRounds, CooldownUntil = null });
             var session = new CombatSession(next, next.Encounters!.Single(e => e.Id == encounter.Id) with { RandomCursor = dice.Cursor }, commandId, null);
             session.Event("imposition_opened", actor);
-            return Result<CampaignState>.Success(session.Finish());
+            return Result<CampaignState>.Success(RacialDeclarationRules.Open(session.Finish(), actor, commandId, candidate.Plan.InstanceId));
         }
         // Descartar instância, efeitos, histórico de ativação e demais mudanças do
         // candidato de sucesso. Conservar exclusivamente a cobrança validada.

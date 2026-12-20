@@ -73,7 +73,8 @@ public static class SpatialService
             var multiplier = intervals.Where(x => x.Span!.Value.Enter <= mid && x.Span.Value.Exit >= mid).Select(x => x.Entity.TerrainMultiplier).DefaultIfEmpty(1).Max();
             fraction += (cuts[i] - cuts[i - 1]) * multiplier;
         }
-        return checked(CombatMath.Distance(from, to) * fraction * actorFactor * (mode is NavigationMode.Climb or NavigationMode.Swim ? 2 : 1));
+        return checked(CombatMath.Distance(from, to) * fraction * actorFactor * (mode is NavigationMode.Climb or NavigationMode.Swim ? 2 : 1)
+            / (mode == NavigationMode.Fly ? profile.RacialFlightMultiplier ?? 1 : 1));
     }
     private static bool Supported(SpatialScene scene, NavigationProfile p, Position3 a, Position3 b)
     {

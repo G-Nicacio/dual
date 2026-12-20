@@ -9,6 +9,7 @@ public static class CombatAttackResolution
     public static Result<bool> ValidateDefense(CampaignState state, Encounter e, PendingResolution pending, DefenseChoice choice)
     {
         if (choice == DefenseChoice.None) return Result<bool>.Success(true);
+        if (pending.RacialResponse is { Kind: RacialCapabilityKind.Bastion } guard && (guard.ActorId == pending.ReactorId || choice is not DefenseChoice.Dodge)) return Result<bool>.Fail("racial_absorption_order_requires_arbitration");
         if (pending.VoxReactionUsed || pending.TrwanieReactionUsed) return Result<bool>.Fail("combat_reaction_unavailable");
         var attack = CombatValidation.Participant(e, pending.Plan.ActorId).Profile.Attacks.Single(a => a.Id == pending.Plan.AttackId);
         return ValidateDefenseForAttack(state, e, pending, choice, attack);
@@ -41,7 +42,8 @@ public static class CombatAttackResolution
     private static decimal RegionPenalty(string? id) => id is null ? 0 : id.Contains("head", StringComparison.OrdinalIgnoreCase) || id.Contains("hand", StringComparison.OrdinalIgnoreCase) || id.Contains("foot", StringComparison.OrdinalIgnoreCase) ? -5 : id.Contains("torso", StringComparison.OrdinalIgnoreCase) ? -1 : -3;
     public static void Resolve(CombatSession s, ActionPlan plan, DefenseChoice defense, bool authorizeFirstEcho = false, bool opportunity = false)
     {
-        s.Require(CombatValidation.Attack(s.State, s.Encounter, plan, plan.Counter || opportunity));
+        s.Require(CombatValidation.Attack(s.State, s.Encounter, plan, plan.Counter || opportunity,
+            ignoreRange: s.Encounter.Pending?.RacialResponse is { Kind: RacialCapabilityKind.Przeskok, Evaded: true }));
         var actor = s.Participant(plan.ActorId); var targetId = plan.TargetId!.Value;
         if (!plan.Counter && !opportunity) s.Require(ValidateDefense(s.State, s.Encounter, new(plan, targetId, "attack"), defense));
         var attack = actor.Profile.Attacks.Single(a => a.Id == plan.AttackId); var before = s.Sheet(plan.ActorId);
@@ -66,6 +68,19 @@ public static class CombatAttackResolution
             else s.State = s.State with { Assets = s.State.Assets! with { Items = s.State.Assets!.Items!.Select(i => i.Id == attack.WeaponId ? i with { Ammunition = i.Ammunition - 1, History = [.. i.History ?? [], "Disparo confirmado em combate"] } : i).ToArray() } };
         }
         if (!plan.Counter && !opportunity) s.Spend(attack.Cost);
+        if (s.Encounter.Pending?.RacialResponse is { Kind: RacialCapabilityKind.Przeskok, Evaded: true })
+        {
+            // A ação validamente declarada foi evitada por uma reação: compromisso
+            // normal, sem rolar um acerto agora impossível nem restaurar a ação.
+            s.Event("attack_evaded", plan.ActorId, message: "Ataque evitado pelo deslocamento defensivo; compromisso preservado.");
+            if (strahl is not null)
+            {
+                var settled = StrahlRules.Settle(s.Sheet(plan.ActorId), strahl.VitalCost, plan.Id, s.Time);
+                if (!settled.IsSuccess) throw new InvalidOperationException(settled.Error); s.SetSheet(plan.ActorId, settled.Value!);
+                s.Event("strahl_vital_settled", plan.ActorId);
+            }
+            return;
+        }
         ResolvePaidImpact(s, plan, defense, attack, before, payment.Value!, strahl,
             strahl is null ? null : StrahlTalentRules.Benefits(s.State, s.Encounter, plan), authorizeFirstEcho, opportunity);
     }
@@ -73,11 +88,12 @@ public static class CombatAttackResolution
     // esta fronteira não cobra Energy, ação ou DM04 novamente por impacto.
     internal static CombatImpactCandidate? ResolvePaidImpact(CombatSession s, ActionPlan plan, DefenseChoice defense, CombatAttack attack,
         SheetState before, SheetState paid, EnergyUseOutcome? strahl, StrahlBenefits? benefits,
-        bool authorizeFirstEcho = false, bool opportunity = false)
+        bool authorizeFirstEcho = false, bool opportunity = false, PinnedAttackRoll? pinnedRoll = null, Guid? reflector = null)
     {
         var actor = s.Participant(plan.ActorId); var targetId = plan.TargetId!.Value; var target = s.Participant(targetId);
+        if (CombatEquipmentRules.MaterializedSource(s.State, attack) is not null) attack = attack with { Type = DamageType.Radiant, Recovery = RecoveryOrigin.Divine };
         if (defense != DefenseChoice.None) s.SetParticipant(targetId, p => p with { ReactionsUsed = checked(p.ReactionsUsed + 1) });
-        var rollStart = s.Dice.Rolls.Count; var natural = s.Dice.Draw(20);
+        var rollStart = s.Dice.Rolls.Count; var natural = pinnedRoll?.Natural ?? s.Dice.Draw(20);
         var actorSheet = s.Sheet(plan.ActorId); var rank = attack.MasteryRank;
         var penalty = attack.Attribute <= AttributeKind.Precision ? (actor.Conditions ?? []).Sum(c => c.PhysicalPenalty) : 0;
         var aimedPenalty = RegionPenalty(plan.RegionId);
@@ -85,13 +101,16 @@ public static class CombatAttackResolution
         if (target.FeintedBy == plan.ActorId) advantageBonus += 3;
         var prone = (target.Conditions ?? []).Any(c => c.DefinitionId == "prone") ? attack.Melee ? 2 : -2 : 0;
         var total = natural + CombatMath.Mod(actorSheet, attack.Attribute) + rank + attack.AccuracyBonus + (benefits?.AccuracyBonus ?? 0) + penalty + aimedPenalty + advantageBonus + prone;
-        var defenses = Defenses(s, targetId, plan.ActorId, benefits?.IgnoresCover == true);
+        if (pinnedRoll is not null) total = pinnedRoll.Total;
+        if (pinnedRoll is null && RacialReflectionRules.TryReflect(s, plan, attack, before, paid, new(natural, total), strahl, benefits)) return null;
+        var defenses = Defenses(s, targetId, reflector ?? plan.ActorId, benefits?.IgnoresCover == true);
         var defenseValue = defense switch { DefenseChoice.Dodge => defenses.Dodge, DefenseChoice.Parry => defenses.Parry, _ => defenses.Passive };
         var hit = defense is DefenseChoice.Block or DefenseChoice.HalfBlock ? natural != 1 : CombatMath.Hit(natural, total, defenseValue);
         var critical = hit && (natural == 20 || natural >= 19 && actor.CrimsonRounds > 0);
         var ownPolicies = (attack.EnergyPolicyIds ?? []).Select(id => before.Resources!.Policies!.Single(p => p.Id == id)).ToArray();
-        var eligible = critical && attack.EchoEligible && !attack.Area && actor.Profile.MortalPlane && ownPolicies.Length > 0
-            && ownPolicies.All(p => p.Origin == EnergyOrigin.Own && p.EcoEligible && p.Category is EnergyCategory.Conventional or EnergyCategory.Relic);
+        var ownMaterialized = CombatEquipmentRules.MaterializedSource(s.State, attack)?.CreatorId == plan.ActorId;
+        var eligible = critical && (attack.EchoEligible || ownMaterialized) && !attack.Area && actor.Profile.MortalPlane
+            && (ownMaterialized || ownPolicies.Length > 0 && ownPolicies.All(p => p.Origin == EnergyOrigin.Own && p.EcoEligible && p.Category is EnergyCategory.Conventional or EnergyCategory.Relic));
         int? echoDie = null; var first = before.Secrets.Access?.FirstEcho != true;
         var echo = eligible && (first ? authorizeFirstEcho : (echoDie = s.Dice.Draw(4)) == 4);
         if (echo)
@@ -132,9 +151,9 @@ public static class CombatAttackResolution
                 var armor = s.State.Assets!.Items!.Single(i => i.Id == armorId); var model = s.State.Assets.Catalog!.Items!.Single(m => m.Id == armor.ModelId && m.Version == armor.ModelVersion);
                 if (model.Defense is { } d) mitigation.Add(new("armor:" + armorId, model.Source, d.MitigationFraction));
             }
-            var result = CombatMath.Damage(components.ToArray(), target.Profile.Traits ?? [], mitigation.ToArray(), SheetRules.HpMaximum(s.Sheet(targetId)),
+            var result = BastionImpactRules.Resolve(s, targetId, components.ToArray(), target.Profile.Traits ?? [], mitigation.ToArray(), SheetRules.HpMaximum(s.Sheet(targetId)),
                 total, defense == DefenseChoice.Block ? defenses.Block : null, defense == DefenseChoice.HalfBlock,
-                critical ? CombatMath.CriticalMultiplier(actorSheet.Level, echo, target.Profile.CriticalExtraResistance) : 1);
+                critical ? CombatMath.CriticalMultiplier(actorSheet.Level, echo, target.Profile.CriticalExtraResistance) : 1, impactId: plan.Id);
             if (!result.IsSuccess) throw new InvalidOperationException(result.Error); resolved = result.Value!;
             if (attack.AnatomyCompatible && resolved.Final > 0 && (target.Anatomy?.Length ?? 0) > 0)
             {
@@ -152,12 +171,12 @@ public static class CombatAttackResolution
             }
             impact = ApplyImpact(s, targetId, resolved, plan.Id, critical, new(CharacterId: plan.ActorId,
                 DefinitionId: attack.Strahl?.Id, DefinitionVersion: attack.Strahl?.Version,
-                Nature: attack.Strahl is null ? DamageSourceNature.Unspecified : DamageSourceNature.Demonic, Recovery: attack.Recovery), deferredAnatomy.ToArray());
+                Nature: attack.Strahl is not null ? DamageSourceNature.Demonic : CombatEquipmentRules.MaterializedSource(s.State, attack) is not null ? DamageSourceNature.Divine : DamageSourceNature.Unspecified, Recovery: attack.Recovery, ReflectorId: reflector), deferredAnatomy.ToArray());
             (applied, excess) = (impact?.Applied ?? 0, impact?.Overkill ?? 0);
             foreach (var condition in attack.OnHitConditions ?? []) s.AddCondition(targetId, condition with { Id = plan.Id + ":" + condition.Id, SourceCharacter = plan.ActorId });
         }
         s.SetParticipant(plan.ActorId, p => p with { HelpedBy = null }); s.SetParticipant(targetId, p => p with { FeintedBy = p.FeintedBy == plan.ActorId ? null : p.FeintedBy });
-        s.Event(s.Encounter.RegenerationWindow?.ImpactId == plan.Id ? "attack_awaits_regeneration" : plan.Counter ? "counter_attack" : opportunity ? "opportunity_attack" : "attack", plan.ActorId, targetId, s.Encounter.RegenerationWindow?.ImpactId == plan.Id ? "Ataque acertou; impacto aguarda a decisão de regeneração." : hit ? "Ataque acertou." : "Ataque não acertou.",
+        s.Event(s.Encounter.RegenerationWindow?.ImpactId == plan.Id ? "attack_awaits_regeneration" : plan.Counter ? "counter_attack" : opportunity ? "opportunity_attack" : "attack", reflector ?? plan.ActorId, targetId, s.Encounter.RegenerationWindow?.ImpactId == plan.Id ? "Ataque acertou; impacto aguarda a decisão de regeneração." : hit ? "Ataque acertou." : "Ataque não acertou.",
             new(0, s.CommandId, s.Time, "attack", Rolls: s.Dice.Rolls.Skip(rollStart).ToArray(), Natural: natural, AttackTotal: total, Hit: hit, Critical: critical,
                 Echo: echo, EchoDie: echoDie, Damage: resolved, Effective: applied, Overkill: excess, RegionId: region, AnatomyProtected: protectedAnatomy));
         if (strahl is not null)

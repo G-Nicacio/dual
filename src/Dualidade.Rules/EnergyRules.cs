@@ -56,8 +56,10 @@ public static class EnergyRules
             var reserve = Math.Max(0, Math.Min(stock - protectedAmount, Numbers.Floor(stock * rate)));
             var limit = Numbers.Floor(reserve * Numbers.Clamp(.10m + .005m * Math.Max(con, will) + (sheet.Resources?.LimitAdjustment ?? 0), .01m, 1));
             var passive = Math.Min(protectedAmount, Numbers.Floor(.15m * (Base(AttributeKind.Strength) + Base(AttributeKind.Speed) + Base(AttributeKind.Constitution) + Base(AttributeKind.Precision))));
-            var control = ControlMultiplier(ControlLevel(sheet));
-            return Result<EnergyDerived>.Success(new(stock, protectedAmount, reserve, limit, control, passive));
+            var level = ControlLevel(sheet); var dosk = RacialCapabilityRules.Doskonalosc(sheet);
+            var control = ControlMultiplier(dosk && level is > 0 ? Math.Min(4, level.Value + 1) : level);
+            if (dosk) limit = checked(Numbers.Floor(limit * 1.5m));
+            return Result<EnergyDerived>.Success(new(stock, protectedAmount, reserve, limit, control, passive, dosk ? 1.25m : 1));
         }
         catch (OverflowException) { return Result<EnergyDerived>.Fail("numeric_overflow"); }
     }
@@ -78,7 +80,7 @@ public static class EnergyRules
         if (policy.ReferenceCost == 0) return 0;
         var control = policy.ControlOverride is { } legacy ? ControlMultiplier(LegacyControl(legacy)) : derived.Control;
         if (control <= 0) throw new InvalidOperationException("control_resolution_required");
-        return checked(Numbers.Ceil(policy.ReferenceCost * (1 + (policy.SurchargeApplies ? .25m * overload : 0)) / control));
+        return checked(Numbers.Ceil(policy.ReferenceCost * (policy.Category == EnergyCategory.Vox ? 1 : derived.CapabilityCostMultiplier) * (1 + (policy.SurchargeApplies ? .25m * overload : 0)) / control));
     }
     public static Result<EnergyUseOutcome> Pay(SheetState original, EnergyPolicy[] policies, bool simultaneous, decimal time) =>
         PayCore(original, policies, simultaneous, time, false);
@@ -114,6 +116,8 @@ public static class EnergyRules
                 var cost = Cost(policy, derived.Value!, OverloadFor(simultaneous ? original.Resources : sheet.Resources!, policy));
                 if (policy.Origin == EnergyOrigin.Ambient)
                 {
+                    if ((sheet.Resources!.AmbientIsolation ?? []).Any(boundary => policy.AmbientPosition is not { } at || RacialCapabilityRules.InsideBoundary(boundary.Position, boundary.Body, at) != boundary.Inside))
+                        return Result<EnergyUseOutcome>.Fail("ambient_isolation_requires_resolution");
                     if (!policy.AmbientApproved) return Result<EnergyUseOutcome>.Fail("ambient_payment_requires_approval");
                     ambient += cost; sheet = sheet with { Resources = sheet.Resources! with { ActedThisRound = sheet.Resources!.ActedThisRound || !policy.Maintenance, PassiveWindowRound = policy.Maintenance ? sheet.Resources.PassiveWindowRound : null } }; continue;
                 }
@@ -175,7 +179,7 @@ public static class EnergyRules
     {
         if (sheet.Resources is not { } state) return Result<bool>.Success(true);
         var derived = Derive(sheet); if (!derived.IsSuccess) return Result<bool>.Fail(derived.Error!);
-        if (!ImpositionRules.Valid(state.Imposition) || !RacialBoundaryRules.Valid(state.RacialEffects) || state.ControlLevel is < 0 or > 4 || state.ControlOverride is < 0 or > 1
+        if (!RacialCapabilityRules.ValidState(state.Arsenal) || !ImpositionRules.Valid(state.Imposition) || !RacialBoundaryRules.Valid(state.RacialEffects) || state.ControlLevel is < 0 or > 4 || state.ControlOverride is < 0 or > 1
             || sheet.CurrentEnergy is null || sheet.CurrentEnergy < 0 || sheet.CurrentEnergy > derived.Value!.Reserve || state.Overload < 0
             || state.RecoveryRemainder < 0 || state.RecoveryRemainder >= RecoveryDenominator || state.Health is null
             || (state.Passive ?? []).Any(a => a is null || a.Attribute is < AttributeKind.Strength or > AttributeKind.Precision || a.Amount < 0)

@@ -52,6 +52,7 @@ public static class CombatManeuvers
         var attackNatural = s.Dice.Draw(20); var targetNatural = s.Dice.Draw(20);
         var attack = attackNatural + CombatMath.Mod(actorSheet, attr) + CombatMath.Skill(actorSheet, skill) + (attr <= AttributeKind.Precision ? (s.Participant(plan.ActorId).Conditions ?? []).Sum(c => c.PhysicalPenalty) : 0);
         var opposed = targetNatural + CombatMath.Mod(targetSheet, defenseAttr) + CombatMath.Skill(targetSheet, defenseSkill) + (defenseAttr <= AttributeKind.Precision ? (s.Participant(plan.TargetId.Value).Conditions ?? []).Sum(c => c.PhysicalPenalty) : 0);
+        if (s.Encounter.Pending?.RacialResponse is { Kind: RacialCapabilityKind.Kotwica } anchor && maneuver == ManeuverKind.Trip) opposed += anchor.StabilityBonus;
         s.Spend(CombatCost.Main); var success = attack > opposed;
         if (success)
         {
@@ -70,7 +71,7 @@ public static class CombatManeuvers
                 var weapon = s.Participant(target).Profile.Attacks.First(a => a.WeaponId is not null && CombatValidation.Equipment(s.State, target, a.WeaponId, ItemKind.Weapon).IsSuccess).WeaponId;
                 s.ApplyAsset(new(AssetAction.MoveItem, Id: weapon, Position: "chão", Reason: "Desarmamento em disputa de combate"));
             }
-            else s.SetParticipant(target, p => p with { Profile = p.Profile with { Position = plan.Destination! } });
+            else s.SetParticipant(target, p => p with { Profile = p.Profile with { Position = s.Encounter.Pending?.RacialResponse is { Kind: RacialCapabilityKind.Kotwica } held ? SpatialService.Lerp(p.Profile.Position, plan.Destination!, held.ForcedFraction) : plan.Destination! } });
         }
         s.Event("maneuver", plan.ActorId, plan.TargetId, success ? "Manobra bem sucedida." : "Defensor venceu a disputa, inclusive empate.",
             new(0, s.CommandId, s.Time, "maneuver", Rolls: [new(20, attackNatural), new(20, targetNatural)], Natural: attackNatural, AttackTotal: attack, Hit: success));

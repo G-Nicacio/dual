@@ -15,7 +15,7 @@ public enum AssetAction
 {
     ImportCatalog, SaveSoul, SaveTechnique, AssignTechnique, SaveRelic, BindRelic, EndBond, SetConsent,
     Retake, CreateItem, MoveItem, WearItem, RepairItem, ConsumeItem, SaveEntity, RegisterProperty, ChangeProperty,
-    RestoreProperty, StartScope, EndScope, RecordManifestation, EndManifestation, RecordConquest, SetRelease, ApplyManifestationEffect, SeparateEquipment, ResolveManifestationImmediate, RecordScheduledManifestation, CastKnownVox, BeginVoxRecitation, ResolveVoxRecitation, CancelVoxRecitation, StartVoxRecitationClock, PauseVoxRecitationClock, CastReactiveVox, CastOriginalVox, ReleaseCapabilitySeal, RevealRelicManifestation, ActivateRelicRelease, EndRelicRelease, ActivateImposition
+    RestoreProperty, StartScope, EndScope, RecordManifestation, EndManifestation, RecordConquest, SetRelease, ApplyManifestationEffect, SeparateEquipment, ResolveManifestationImmediate, RecordScheduledManifestation, CastKnownVox, BeginVoxRecitation, ResolveVoxRecitation, CancelVoxRecitation, StartVoxRecitationClock, PauseVoxRecitationClock, CastReactiveVox, CastOriginalVox, ReleaseCapabilitySeal, RevealRelicManifestation, ActivateRelicRelease, EndRelicRelease, ActivateImposition, RecordBloodSample
 }
 public enum PropertyAction { Erase, Write, EraseAndWrite }
 public sealed record DiceTerm(int Count, int Sides);
@@ -77,9 +77,9 @@ public sealed record ManifestationTargeting(string Targets = "manual", decimal? 
     StrahlVariantKind? StrahlVariant = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     bool Hartowanie = false,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Trwanie = false, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Regeneration = false);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Trwanie = false, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Regeneration = false, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] RacialCapabilitySpec? Racial = null);
 public sealed record ManifestationDuration(decimal? Seconds = null, string Unit = "seconds", string Tick = "",
-    string Termination = "manual", string Stacking = "manual", bool SurvivesAccessLoss = false);
+    string Termination = "manual", string Stacking = "manual", bool SurvivesAccessLoss = false, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] bool? RequiresConcentration = null);
 // Identidade estável de uma capacidade, não de toda a Técnica ou Relíquia.
 public sealed record CapabilitySealSpec(Guid CharacterId, string DefinitionId, decimal? DurationSeconds = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -116,7 +116,7 @@ public sealed record ManifestationDefinition(string Id, string Version, string N
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     int? VoxGrade = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    Guid? VoxOriginalCreatorId = null);
+    Guid? VoxOriginalCreatorId = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] TechniqueAmplificationParameter[]? AmplifiableParameters = null);
 public sealed record DefinitionPin(string Id, string Version);
 public sealed record CatalogScope(string Id, decimal Start, decimal? End, DefinitionPin[] Pins);
 // Evidência reservada da ativação efetivamente resolvida pelo servidor. Não é autorização de uso.
@@ -174,7 +174,7 @@ public sealed record AssetState(AssetCatalog? Catalog = null, SoulRecord[]? Soul
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     VoxRecitation[]? Recitations = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    CapabilitySeal[]? CapabilitySeals = null);
+    CapabilitySeal[]? CapabilitySeals = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] BloodSampleEvidence[]? BloodSamples = null);
 public sealed record ImmediateEffectTarget(int Order, Guid CharacterId);
 // Entrada de arbitragem explícita; custo, expiração e vínculo são resolvidos pelo servidor.
 public sealed record ManifestationScheduleRequest(decimal? FirstMaintenanceAt = null, decimal? IntervalSeconds = null);
@@ -202,7 +202,7 @@ public sealed record AssetChange(AssetAction Action, string? Id = null, string? 
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     VoxAreaSave[]? VoxAreaSaves = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    VoxAreaHealingTarget[]? VoxAreaHealingTargets = null);
+    VoxAreaHealingTarget[]? VoxAreaHealingTargets = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] BloodSampleEvidence? BloodSample = null);
 public sealed record ItemView(string Id, string Name, string ModelId, string ModelVersion, Guid OwnerCharacterId, string Position,
     string? Slot, string IntegrityBand, int Quantity, int Ammunition, decimal? WeightKg, decimal? ExactIntegrity = null, int? AccuracyBonus = null,
     bool Destroyed = false, bool NeedsSeparation = false, decimal? BaseIntegrity = null);
@@ -226,3 +226,6 @@ public sealed record AssetView(ItemModel[] Models, ManifestationDefinition[] Def
     DefinitionPin[]? ExecutableVoxDefinitions = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     DefinitionPin[]? ReactiveVoxDefinitions = null);
+
+public enum TechniqueParameterKind { Damage, Range, Duration, TargetCount, EntityCount, Attribute }
+public sealed record TechniqueAmplificationParameter(string Id, TechniqueParameterKind Kind, decimal BaseValue, string Source);

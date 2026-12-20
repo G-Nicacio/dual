@@ -21,7 +21,8 @@ public enum ResourceAction
 public sealed record EnergyPolicy(string Id, string Name, string Version, EnergyCategory Category, decimal ReferenceCost,
     bool KnownToController = false, EnergyOrigin Origin = EnergyOrigin.Own, decimal? ControlOverride = null,
     bool SurchargeApplies = true, bool Maintenance = false, bool IgnoreLimit = false, bool VitalPayment = false,
-    bool EcoEligible = false, bool AmbientApproved = false, string Source = "", string? ManifestationId = null);
+    bool EcoEligible = false, bool AmbientApproved = false, string Source = "", string? ManifestationId = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Position3? AmbientPosition = null);
 public sealed record ManifestationOverload(string ManifestationId, int Accumulations = 0, bool UsedThisRound = false);
 public sealed record EnergyPolicyBinding(string PolicyId, string ManifestationId);
 public sealed record PassiveAllocation(AttributeKind Attribute, decimal Amount);
@@ -30,7 +31,7 @@ public sealed record RestUseCounter(string Id, string Name, int Value, int Maxim
 // Proveniência reservada produzida pelo motor; ausência não prova origem convencional.
 public enum DamageSourceNature { Unspecified, Divine, Demonic }
 public sealed record DamageComponentSource(Guid? CharacterId = null, string? InstanceId = null,
-    string? DefinitionId = null, string? DefinitionVersion = null, DamageSourceNature Nature = DamageSourceNature.Unspecified, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] RecoveryOrigin? Recovery = null);
+    string? DefinitionId = null, string? DefinitionVersion = null, DamageSourceNature Nature = DamageSourceNature.Unspecified, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] RecoveryOrigin? Recovery = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Guid? ReflectorId = null);
 public sealed record ImpactParcelTrace(string ImpactId, DamageType? Type = null, bool? Direct = null, DamageComponentSource? Source = null);
 public sealed record HealthParcel(string Id, HealthParcelKind Kind, string Origin, decimal Applied, decimal Remaining,
     HealingRestriction Restrictions, decimal GameTime,
@@ -63,8 +64,9 @@ public sealed record ResourceState(decimal? ControlOverride = null, decimal Limi
     RestUseCounter[]? Counters = null, HealthState? Health = null, ManifestationOverload[]? ManifestationOverloads = null,
     EnergyPolicyBinding[]? PolicyBindings = null, int? ControlLevel = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] RacialEffectsState? RacialEffects = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] RegenerationState? Regeneration = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ImpositionState? Imposition = null);
-public sealed record EnergyDerived(decimal Stock, decimal Protected, decimal Reserve, decimal Limit, decimal Control, decimal PassivePool);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ImpositionState? Imposition = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] RacialArsenalState? Arsenal = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] AmbientIsolation[]? AmbientIsolation = null);
+public sealed record EnergyDerived(decimal Stock, decimal Protected, decimal Reserve, decimal Limit, decimal Control, decimal PassivePool, decimal CapabilityCostMultiplier = 1);
 public sealed record EnergyUseOutcome(SheetState Sheet, decimal OwnCost, decimal AmbientCost, decimal VitalCost);
 public sealed record HealthCommand(HealthAction Action, decimal Amount = 0, HealthParcelKind Kind = HealthParcelKind.Conventional,
     string Origin = "", HealingRestriction Restrictions = HealingRestriction.None, HealingMethod Method = HealingMethod.Cure,
@@ -73,7 +75,7 @@ public sealed record HealthCommand(HealthAction Action, decimal Amount = 0, Heal
 public sealed record TimedResourceEffect(string Id, Guid CharacterId, TimedEffectKind Kind, decimal? ExpiresAt,
     decimal? NextMaintenanceAt = null, decimal IntervalSeconds = 10, string? PolicyId = null, string? ModifierId = null,
     bool Dangerous = false, string Source = "", EnergyPolicy? PinnedPolicy = null, string? PropertyId = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ManifestationInstanceId = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] EnergyPolicy[]? MaintenanceGroup = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ManifestationInstanceId = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] EnergyPolicy[]? MaintenanceGroup = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? RacialInstanceId = null);
 public sealed record ActivityInterval(decimal StartOffset, decimal EndOffset, ActivityKind Activity, ActivityKind? WatchAs = null);
 public sealed record RestParticipantPlan(Guid CharacterId, ActivityInterval[] Activities, decimal RecoveryMultiplier = 1,
     RestEligibility Eligibility = RestEligibility.Undecided, bool Interrupted = false, string Conditions = "",

@@ -1,4 +1,38 @@
+## Encerramento L09 — HF2,20/12/2026
+
+Diretor aprovou o recorte HF1 condicionado à correção residual. Kotwica não acumula no mesmo deslocamento: primeira contribuição validamente comprometida pela iniciativa prevalece; próximas ficam inelegíveis, sem cobrança ou sobrescrita. Recusa/perda de requisitos antes do compromisso permite ao próximo reagir. Deslocamento independente tem compromisso próprio. Doskonałość, Expert/Mestre e disputa original preservados. Bastion convencional/Fortaleza continuam compondo conforme HF1. [Relatório HF2](../docs/l09-qa-hf2-relatorio.md). Consolidação local autorizada após homologação integral; sem push/deploy/L10/L11. Cronos/Thalya continuam discussão autoral, sem pacto antigo cadastrado.
+
+## L09-QA-HF1 — precedência em 20/12/2026
+
+As quatro decisões complementares do diretor, em **20/12/2026**, são: (1) Bastion convencional → Fortaleza persistente → mitigações pessoais; (2) absorção proporcional por componente elegível em cada camada; (3) Klatka resolve o corpo completo dentro ou fora, com arbitragem persistente quando não houver posição válida; (4) queda sem Derrubado automático, com eventual Atletismo arbitrado pelo mestre, sem altura mínima ou CD universal inventadas. A decisão anterior de iniciativa permanece vigente e foi integrada às janelas antigas de ataque, manobra e Strahl, com revalidação entre participantes.
+
+[Relatório atual](../docs/l09-qa-hf1-relatorio.md) · [ADR0026](../docs/decisions/0026-l09-qa-hf1.md). Candidato homologado, aguardando auditoria e aceite do diretor, sem stage/commit/push/deploy/L10/L11. Registros anteriores incompatíveis são históricos. Cronos/Thalya seguem discussão autoral, sem cadastro do pacto antigo.
+
+A absorção depende de impacto direto tipado e da natureza representada; residual, vital, consequência conceitual, impacto já mitigado e bypass legítimo não recebem absorção automática. Convencional reforça uma Fortaleza, sem duas Fortalezas no mesmo protegido nem múltiplos convencionais no mesmo impacto. Exemplo aprovado: 1000−200−400−100; Hartowanie40% →180. Em600 físico+400 maldito, absorção500 deixa300 físico+200 maldito. Conservar proveniência e liquidar Trwanie sem absorver novamente.
+
+Klatka mantém Reflexos e CD11+MOD(VON)+rank, cubo interno6×6×6, integridade e manutenção anteriores. Interseção de volume/painel inclui o corpo no teste: sucesso fica inteiramente fora, falha inteiramente dentro, sem dano, esmagamento, compressão ou teleporte. Servidor valida volume, ocupação, apoio, obstáculos e continuidade do reposicionamento necessário. Sem posição válida: conservar resultado/ordem, sem rerrolagem, até arbitragem GM.
+
+Queda continua floor(max(0,h−3)×HPmax/100), após a causa e uma vez. Queda4m/HPmax1000 produz10; não acrescenta Derrubado. Condições independentes permanecem. Atletismo em queda muito alta continua arbitragem explícita: não é Reflexos, não muda dano e não tem corte/CD universal definidos.
+
+## Decisões L09-QA FINAL — aprovadas pelo diretor em20/12/2026
+
+Precedem as propostas/perguntas históricas incompatíveis. Cisza dura2 turnos normais próprios posteriores, Expert3, sem ativação/extras; Klatka é cubo fechado6×6×6m internos, resistência d20+Reflexos vs11+MOD(VON)+rank, manutenção no fim da próxima rodada global completa; Fortaleza Mestre principal/ref1600/capacidade2×, persistente no protegido; Bastion antes de mitigações pessoais; Rozbicie Mestre mundano tem referência/CD/alvo/integridade/fonte/motivo arbitrados pelo GM, sucesso destrói/falha25%; Doskonałość reduz residual de Kotwica pela metade, Hartowanie+10p.p., Expert/Mestre bônus opcional, Voo gratuito+50% racial, parâmetros individuais com fonte; queda floor(max(0,h−3)×HPmax/100) após a causa, geometria autoritativa; reações simultâneas seguem iniciativa fixada, salvo prioridade específica.
+
+Não cadastrar o antigo pacto Cronos/Thalya: rework ainda em discussão como acordo voluntário, sem conteúdo particular autorizado. Preservar a infraestrutura genérica de incompatibilidade. [Implementação e limites atuais](../docs/l09-qa-final-relatorio.md); [ADR0025](../docs/decisions/0025-l09-qa-final.md). L09 candidato sem stage/commit; sem push/deploy/L10/L11.
+
+## Registro anterior preservado (histórico)
+
 # Regras normativas e bases de teste — referência única para engenharia
+
+## Reconciliação L09 — decisões autorais recuperadas
+
+Fontes e rastreabilidade: [inventário L09](../docs/l09-inventario.md). Instinto soma à perícia correspondente fora do orçamento: demônio puro+6, híbrido demoníaco na forma legítima+3, humano0; sem reação adicional ou iniciativa automática. Voo divino é gratuito, usa movimento normal/vertical e exige acesso/anatomia; não concede imunidade à queda.
+
+Doskonałość paga a abertura antes dos benefícios: Controle+1 categoria, até4/100%, sem promoção automática do0; Limite+50%, sem criar/refazer estoque ou saldo. Estado Carmesim com Doskonałość alcança100%. Amplificar parâmetros específicos, sem multiplicar todos os números de uma técnica. Escolher inata OU Relíquia, não ambas. Intensidade50+10rank% de benefício individual exige definição do parâmetro. Hartowanie não amplia o limiar estrito de Mestre5%. As parcelas de Trwanie/P07 e danos diferidos não recebem nova mitigação.
+
+A Operação L09 determina Przeskok como teleporte de destino, superando a descrição antiga de trajeto físico. Expert usa metade do alcance na modalidade de reação; Mestre não atravessa toda barreira por suposição. Zbrojownia não tem maestria independente: arma usa modelo/família/atributo/maestria convencionais, uma cópia por peça. Revisão autoral de Rozbicie: falha remove25% da integridade máxima para todos; reação ao contato é Expert; Mestre estende a objetos/estruturas mundanas, sem custo/CD arbitrariamente universalizados.
+
+Os custos/fórmulas experimentais recuperados não são congelados como balanceamento definitivo por esta entrega. Relógio de Cisza, geometria/fuga inicial/cadência de Klatka, Bastion persistente/ordem de absorção e magnitudes individuais ausentes continuam delimitados. Nenhuma fixture define essas regras. L09 não resolve exceções conceituais nem altera decisões autorais encerradas dos lotes anteriores.
 
 As decisões explícitas recentes prevalecem. Valores mecânicos abaixo são a baseline da primeira implementação/playtest, não promessa de equilíbrio. O mestre autoriza exceções; pendências em `02_DECISOES_PENDENTES.md`. Caderno Dot §§1–29 e Documento Mestre histórico fundamentam esta consolidação. As fórmulas anteriores de pressão, reforço ativo, armadura pesada 100% CON, vulnerabilidade ×2, Eco sobre crítico e bônus de Ascensão automática estão superadas.
 

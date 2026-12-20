@@ -45,6 +45,7 @@ public static class CombatProjection
                     Hartowanie = HartowanieAccess.KnownPin(state, p.Profile),
                     Trwanie = TrwanieAccess.KnownPin(state, p.Profile),
                     Regeneration = RegenerationAccess.KnownPin(state, p.Profile),
+                    RacialCapabilities = RacialArsenalProjection.Known(state, actor, p.Profile),
                     StrahlVariants = StrahlVariantAccess.KnownPins(state, p.Profile) is { Length: > 0 } knownVariants ? knownVariants : null,
                     StrahlSalvos = StrahlSalvoAccess.KnownPins(state, p.Profile) is { Length: > 0 } knownSalvos ? knownSalvos : null,
                     Traits = [],
@@ -66,7 +67,7 @@ public static class CombatProjection
                 var eligible = pending.Kind is "arena-movement" or "movement" ? (pending.EligibleAttackIds ?? (pending.Kind == "movement" ? profiles.FirstOrDefault(p => p.CharacterId == pending.ReactorId)?.Attacks.Where(a => a.Strahl is null).Select(a => a.Id).ToArray() ?? [] : [])).Where(id =>
                     profiles.Any(p => p.CharacterId == pending.ReactorId && p.Attacks.Any(a => a.Id == id))
                     && (pending.Kind == "arena-movement" ? SpatialExecution.ValidateResponse(state, e, pending, new(CombatAction.React, ActorId: pending.ReactorId, Defense: DefenseChoice.Opportunity, AttackId: id)) : CombatMovement.ValidateResponse(state, e, pending, new(CombatAction.React, ActorId: pending.ReactorId, Defense: DefenseChoice.Opportunity, AttackId: id))).IsSuccess).ToArray() : null;
-                var choices = pending.Kind == "attack" ? new[] { DefenseChoice.None, DefenseChoice.Dodge, DefenseChoice.Block, DefenseChoice.Parry, DefenseChoice.HalfBlock }
+                var choices = pending.Priority is { } priority && priority.PrimaryReactorId != pending.ReactorId ? new[] { DefenseChoice.None } : pending.Kind is "racial-construction" or "racial-enclosure" or "racial-manifestation" ? new[] { DefenseChoice.None } : pending.Kind == "reflected-attack" ? new[] { DefenseChoice.None, DefenseChoice.Dodge, DefenseChoice.Block, DefenseChoice.HalfBlock }.Where(choice => RacialReflectionRules.ValidateDefense(state, e, pending, choice).IsSuccess).ToArray() : pending.Kind == "attack" ? new[] { DefenseChoice.None, DefenseChoice.Dodge, DefenseChoice.Block, DefenseChoice.Parry, DefenseChoice.HalfBlock }
                     .Where(choice => CombatAttackResolution.ValidateDefense(state, e, pending, choice).IsSuccess).ToArray()
                     : pending.Kind == StrahlVariantWindowRules.Kind ? new[] { DefenseChoice.None, DefenseChoice.Dodge, DefenseChoice.Block, DefenseChoice.HalfBlock }
                     .Where(choice => StrahlVariantWindowRules.ValidateChoice(state, e, pending, choice).IsSuccess).ToArray()
@@ -82,7 +83,7 @@ public static class CombatProjection
             bool KnownRegeneration(CombatEvent evt) => gm || evt.TargetId is { } target && Control(target)
                 && e.Participants.Any(p => p.Profile.CharacterId == target && RegenerationAccess.KnownPin(state, p.Profile) is not null);
             string EventKind(CombatEvent evt) => evt.Kind == "attack_awaits_regeneration" && !KnownRegeneration(evt) ? "attack_pending_resolution" : evt.Kind;
-            bool VitalEvent(CombatEvent evt) => evt.Kind.StartsWith("regeneration_", StringComparison.Ordinal) || evt.Kind is "strahl_energy_committed" or "strahl_vital_settled" or "strahl_drain_settled" or "strahl_salvo_declared" or "strahl_salvo_defense_selected" or "strahl_variant_declared" or "strahl_variant_defense_selected";
+            bool VitalEvent(CombatEvent evt) => evt.Kind.StartsWith("racial_", StringComparison.Ordinal) || evt.Kind.StartsWith("regeneration_", StringComparison.Ordinal) || evt.Kind is "strahl_energy_committed" or "strahl_vital_settled" or "strahl_drain_settled" or "strahl_salvo_declared" or "strahl_salvo_defense_selected" or "strahl_variant_declared" or "strahl_variant_defense_selected";
             var events = (e.Events ?? []).Where(evt => !VitalEvent(evt) || gm || evt.ActorId is { } payer && Control(payer)).Where(evt => gm || evt.Kind is not ("ascension_activated" or "ascension_deactivated" or "resurgence_granted" or "resurgence_integrity_damaged" or "resurgence_integrity_broken" or "resurgence_awakening" or "awakening_hidden" or "hartowanie_upkeep" or "hartowanie_ended" or "hartowanie_activated" or "trwanie_activated" or "trwanie_upkeep" or "trwanie_ended") && (evt.ActorId is null || Visible(evt.ActorId.Value)) && (evt.TargetId is null || Visible(evt.TargetId.Value))
                 && (evt.ActorId is { } a && Control(a) || evt.TargetId is { } t && Control(t))).Select((evt, index) => new CombatEventView(gm ? evt.Sequence : index + 1,
                     EventKind(evt), evt.ActorId, evt.TargetId, EventKind(evt) == "attack_pending_resolution" ? "Ataque acertou; resolução pendente." : gm || VitalEvent(evt) ? evt.Message : evt.Kind,
@@ -101,7 +102,7 @@ public static class CombatProjection
                 e.Turn is { } own && (gm || Control(own.CharacterId)) ? own with { MovementRemaining = CombatMovement.Remaining(state, e) } : null, window, events, profiles,
                 gm ? e.Recoveries ?? [] : [], gm ? e : null,
                 gm || e.Ended ? null : profiles.Select(p => StrahlVariantAccess.DrainOptions(state, p)).OfType<StrahlDrainAllocation>().ToArray(),
-                e.DivineMaintenance is { } decision && (gm || Control(decision.ActorId) && profiles.Any(p => p.CharacterId == decision.ActorId && p.Hartowanie is not null && p.Trwanie is not null)) ? decision : null, RegenerationAccess.Window(state, e, gm, Control)));
+                e.DivineMaintenance is { } decision && (gm || Control(decision.ActorId) && profiles.Any(p => p.CharacterId == decision.ActorId && p.Hartowanie is not null && p.Trwanie is not null)) ? decision : null, RegenerationAccess.Window(state, e, gm, Control), RacialArsenalProjection.Project(state, e, actor), RacialArsenalProjection.Interruption(state, e, actor)));
         }
         return views.ToArray();
     }
