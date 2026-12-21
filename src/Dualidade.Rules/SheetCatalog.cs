@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Dualidade.Domain;
 
 namespace Dualidade.Rules;
@@ -11,6 +12,36 @@ public static class SheetCatalog
         new("blunt", "Contundentes", true, Public: true), new("flexible", "Flexíveis", true, Public: true), new("bows", "Arcos", true, Public: true), new("crossbows", "Bestas", true, Public: true),
         new("firearms", "Armas de fogo", true, Public: true), new("shields", "Escudos", true, Public: true), new("martial-arts", "Artes Marciais", true, Public: true), new("vox", "Vox", false, Public: true)];
     public static bool IsPublishedTalent(TalentDefinition node) => node.Public && node.Verified && !TalentRequirementRules.HasTypedPrerequisites(node);
+
+    // TalentCatalog é a seleção vigente explícita (uma revisão por ID); histórico pertence ao mesmo catálogo.
+    public static bool HistoryIncomplete(CampaignState state) => state.TalentRevisionHistoryIncomplete
+        ?? (state.TalentRevisionHistory is null && ((state.TalentCatalog ?? []).Length > 0
+            || state.Audit.Any(a => a.Action == "ImportTalents")));
+    public static TalentDefinition[] Revisions(CampaignState state) => [.. (state.TalentCatalog ?? []).Concat(state.TalentRevisionHistory ?? [])
+        .DistinctBy(t => (t.Id, t.Version))];
+    public static TalentDefinition[] HistoryAfterImport(CampaignState state, TalentDefinition[] incoming) =>
+        Revisions(state).Where(t => t.Verified && !incoming.Any(n => n.Id == t.Id && n.Version == t.Version)).ToArray();
+    public static bool ValidHistory(CampaignState state) => (state.TalentRevisionHistory ?? []).All(t => t is not null && t.Verified
+        && t.Prerequisites is not null && t.Prerequisites.All(id => !string.IsNullOrWhiteSpace(id))
+        && ValidateTalents([t with { Prerequisites = [] }]).IsSuccess)
+        && (state.TalentRevisionHistory ?? []).Select(t => (t.Id, t.Version)).Distinct().Count() == (state.TalentRevisionHistory ?? []).Length
+        && !(state.TalentRevisionHistory ?? []).Any(t => (state.TalentCatalog ?? []).Any(c => c.Id == t.Id && c.Version == t.Version
+            && JsonSerializer.Serialize(c) != JsonSerializer.Serialize(t)));
+
+    public static Result<TalentDefinition[]> PrepareImport(CampaignState state, TalentDefinition[] incoming)
+    {
+        if (!ValidHistory(state)) return Result<TalentDefinition[]>.Fail("invalid_catalog_history");
+        var valid = ValidateTalents(incoming);
+        if (!valid.IsSuccess) return Result<TalentDefinition[]>.Fail(valid.Error!);
+        if (HistoryIncomplete(state) && incoming.Any(n => n.Verified && !Revisions(state).Any(old => old.Verified && old.Id == n.Id && old.Version == n.Version)))
+            return Result<TalentDefinition[]>.Fail("talent_revision_history_incomplete");
+        if (Revisions(state).Any(old => old.Verified && incoming.Any(next => next.Id == old.Id && next.Version == old.Version
+            && JsonSerializer.Serialize(next) != JsonSerializer.Serialize(old)))) return Result<TalentDefinition[]>.Fail("catalog_revision_conflict");
+        var revisions = incoming.Concat(HistoryAfterImport(state, incoming)).ToArray();
+        if (state.Characters.Any(c => c.Sheet?.Talents.Any(t => !revisions.Any(n => n.Id == t.DefinitionId && n.Version == t.Version
+            && n.Cost == t.Cost && IsPublishedTalent(n))) == true)) return Result<TalentDefinition[]>.Fail("acquired_catalog_revision_pinned");
+        return Result<TalentDefinition[]>.Success(incoming);
+    }
 
     public static Result<bool> ValidateTalents(TalentDefinition[] nodes)
     {

@@ -28,6 +28,9 @@ public static class AccessPolicy
             c.ShortcutId is { } shortcut && visible.Any(v => v.Id == shortcut) ? shortcut : null,
             HasAssignedControl(state, actor, c.Id) ? c.Revision : 0, CanControl(state, actor, c.Id), gm ? c.CampaignVisible : null,
             HasAssignedControl(state, actor, c.Id) && c.Sheet is not null ? SheetRules.Project(c.Sheet, gm, state.Timeline?.Seconds ?? 0) : null)).ToArray();
+        var knownTalents = (state.TalentCatalog ?? []).Where(t => gm || SheetCatalog.IsPublishedTalent(t)).ToArray();
+        var executablePins = knownTalents.Length == 0 ? null : knownTalents.Where(t => TalentExecutorRules.Authorized(state, t))
+            .Select(t => new DefinitionPin(t.Id, t.Version)).ToArray();
         return new(state.Id, state.Name, gm, gm ? state.Revision : null, characters,
             state.Entries.Where(e => CanKnow(state, actor, e)).Select(e => new EntryView(e.Id, e.Surface, e.Title, e.Body, gm ? e.CampaignVisible : null)).ToArray(),
             state.Notifications.Where(n => n.RecipientId == actor && (n.CharacterId is null || visible.Any(c => c.Id == n.CharacterId))).ToArray(),
@@ -35,6 +38,7 @@ public static class AccessPolicy
             gm ? state.Invites.Select(i => new InviteView(i.Id, i.Email, i.ExpiresAt, i.Used)).ToArray() : [],
             (state.TalentCatalog ?? []).Where(t => gm || SheetCatalog.IsPublishedTalent(t)).ToArray(), state.MasteryRankCosts,
             [.. SheetCatalog.Masteries, .. (state.MasteryCatalog ?? []).Where(m => m.Public)], ResourceTime.Project(state, actor, gm), AssetProjection.Project(state, actor, gm), CombatProjection.Project(state, actor), ArenaProjection.Project(state, actor),
-            new(state.Table?.Paused ?? false, gm ? TableRules.SafeBoundary(state) : null, gm ? state.Table?.Corrections ?? [] : null));
+            new(state.Table?.Paused ?? false, gm ? TableRules.SafeBoundary(state) : null, gm ? state.Table?.Corrections ?? [] : null), gm ? state.TalentRevisionHistory : null, gm ? state.TalentExecutorAuthorizations : null,
+            executablePins);
     }
 }

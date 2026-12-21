@@ -55,6 +55,12 @@ public sealed class StrahlCombatTransactionTests
         if (specialization)
         {
             var imported = await service.Execute(campaign, gm, new(Guid.NewGuid(), (await Read()).Revision, CampaignAction.ImportTalents, TalentCatalog: StrahlSpecializationTests.Catalog, Reason: "Fixture")); Assert.True(imported.IsSuccess, imported.Error);
+            foreach (var talent in StrahlSpecializationTests.Catalog)
+            {
+                var approval = await service.Execute(campaign, gm, new(Guid.NewGuid(), (await Read()).Revision, CampaignAction.AuthorizeTalentExecutor,
+                    TalentPin: new(talent.Id, talent.Version), Reason: "Autorização operacional da fixture sintética"));
+                Assert.True(approval.IsSuccess, approval.Error);
+            }
             await Execute(CampaignAction.ChangeSheet, a, new(SheetAction.AcquireTalent, TalentId: StrahlSpecializationTests.Catalog[3].Id));
             var masteries = await service.Execute(campaign, gm, new(Guid.NewGuid(), (await Read()).Revision, CampaignAction.ImportMasteries, MasteryCatalog: [new(StrahlCombatTests.MasteryId, "Fixture", false, Public: true)], Reason: "Fixture")); Assert.True(masteries.IsSuccess, masteries.Error);
             await Execute(CampaignAction.ChangeSheet, a, new(SheetAction.GrantMastery, MasteryId: StrahlCombatTests.MasteryId, Rank: 5, Reason: "Fixture"));

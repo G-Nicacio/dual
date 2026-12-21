@@ -55,9 +55,10 @@ public static class CatalogGateRules
     // Maestrias existentes não têm revisão própria nem validador compartilhado: não inferir nenhum dos dois.
     public static Result<CatalogGateAssessment[]> Inspect(CampaignState state)
     {
-        var talents = state.TalentCatalog ?? [];
-        var validTalents = SheetCatalog.ValidateTalents(talents);
+        var validTalents = SheetCatalog.ValidateTalents(state.TalentCatalog ?? []);
+        if (!SheetCatalog.ValidHistory(state)) return Result<CatalogGateAssessment[]>.Fail("invalid_catalog_history");
         if (!validTalents.IsSuccess) return Result<CatalogGateAssessment[]>.Fail(validTalents.Error!);
+        var talents = SheetCatalog.Revisions(state);
         var catalog = state.Assets?.Catalog ?? new AssetCatalog();
         var validAssets = AssetCatalogRules.Import(new AssetCatalog(), catalog);
         if (!validAssets.IsSuccess) return Result<CatalogGateAssessment[]>.Fail(validAssets.Error!);

@@ -53,7 +53,7 @@ public static class CombatAttackResolution
             var bound = StrahlRules.Bind(s.State, plan.ActorId, attack, s.Encounter);
             if (!bound.IsSuccess) throw new InvalidOperationException(bound.Error);
             attack = bound.Value!;
-            var prepared = StrahlRules.Prepare(before, attack, actor.CrimsonRounds > 0, s.Time, s.State.TalentCatalog, plan.StrahlAmplified);
+            var prepared = StrahlRules.Prepare(before, attack, actor.CrimsonRounds > 0, s.Time, TalentExecutorRules.ExecutableRevisions(s.State), plan.StrahlAmplified);
             if (!prepared.IsSuccess) throw new InvalidOperationException(prepared.Error);
             strahl = prepared.Value!;
         }

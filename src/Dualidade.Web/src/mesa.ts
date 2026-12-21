@@ -1,13 +1,13 @@
 export type User = { id: string; email: string; displayName: string };
 export type Character = { id: string; name: string; publicNotes: string; playerNotes: string | null; gmNotes: string | null;
   shortcutId: string | null; revision: number; canControl: boolean; campaignVisible: boolean | null; sheet: Sheet | null };
-export type Mesa = { id: string; name: string; isGameMaster: boolean; revision: number | null; characters: Character[];
+export type Mesa = { talentRevisionHistory?: Talent[] | null; talentExecutorAuthorizations?: { definition: { id: string; version: string }; fingerprint: string; actorId?: string | null; reason: string }[] | null; talentExecutablePins?: { id: string; version: string }[] | null; id: string; name: string; isGameMaster: boolean; revision: number | null; characters: Character[];
   entries: { id: string; surface: number; title: string; body: string; campaignVisible: boolean | null }[]; notifications: { id: string; message: string }[];
   members: { userId: string; role: number; displayName: string }[]; invites: { id: string; email: string; used: boolean }[];
   talentCatalog: Talent[]; masteryRankCosts: number[] | null; masteryCatalog: Mastery[]; timeline?: import('./resources').Timeline; assets?: import('./assets').Assets; encounters?: import('./combat').CombatView[]; arena?: import('./arena').Arena | null;
   table?: { paused: boolean; safeBoundary: boolean | null; corrections: { commandId: string; fromRevision: number; throughRevision: number; invalidatedCommands: string[]; reason: string }[] | null } };
 export type Mastery = { id: string; name: string; conventional: boolean; shared: boolean; source: string; public: boolean };
-export type Command = { action: number; targetId?: string; userId?: string; name?: string; publicNotes?: string; playerNotes?: string;
+export type Command = { action: number; talentPin?: { id: string; version: string }; targetId?: string; userId?: string; name?: string; publicNotes?: string; playerNotes?: string;
   gmNotes?: string; campaignVisible?: boolean; shortcutId?: string; email?: string; inviteCode?: string; surface?: number; body?: string; clearShortcut?: boolean;
   sheetChange?: Record<string, unknown>; talentCatalog?: Talent[]; masteryRankCosts?: number[]; reason?: string; masteryCatalog?: Mastery[]; resourceChange?: Record<string, unknown>; assetChange?: Record<string, unknown>; combatChange?: Record<string, unknown>; arenaChange?: Record<string, unknown>; tableChange?: Record<string, unknown> };
 export const surfaces = ['Catálogo', 'Mapa', 'Histórico', 'Dados', 'Ajuda', 'Relatórios'];

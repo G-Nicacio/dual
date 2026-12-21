@@ -58,11 +58,11 @@ public static class CatalogEvidenceRules
         var inventory = CatalogGateRules.Inspect(state);
         if (!inventory.IsSuccess) return Result<CatalogRequirementReport>.Fail(inventory.Error!);
         var keys = inventory.Value!.Select(r => r.Entry.Key).ToHashSet();
-        var talentKeys = keys.Where(k => k.Kind == CatalogDefinitionKind.Talent).ToDictionary(k => k.Id);
+        var talentKeys = keys.Where(k => k.Kind == CatalogDefinitionKind.Talent).ToDictionary(k => (k.Id, k.Version));
         var assessments = new List<TalentRequirementAssessment>();
-        foreach (var talent in state.TalentCatalog ?? [])
+        foreach (var talent in SheetCatalog.Revisions(state))
         {
-            var key = talentKeys[talent.Id];
+            var key = talentKeys[(talent.Id, talent.Version)];
             var requirements = talent.TypedPrerequisites ?? [];
             if (bindings.Any(b => b.Talent == key && (b.RequirementIndex >= requirements.Length
                 || requirements[b.RequirementIndex].Kind != TalentRequirementKind.LearnedCapability)))

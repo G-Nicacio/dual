@@ -61,7 +61,7 @@ public static class StrahlRules
             [new(DamageType.Cursed, Damage)], MasteryId: definition.Access.MasteryId, ReachMetres: RangeMetres,
             Melee: false, ParryCompatible: false, EnergyPolicyIds: [policy.Id], KnownToController: attack.KnownToController,
             Type: DamageType.Cursed, MasteryRank: CombatMath.Mastery(sheet, definition.Access.MasteryId), Strahl: pin,
-            StrahlAmplificationUses: StrahlTalentRules.Acquisition(sheet, state.TalentCatalog, TalentEffectKind.StrahlDevastation)?.RemainingUses));
+            StrahlAmplificationUses: StrahlTalentRules.Acquisition(sheet, TalentExecutorRules.ExecutableRevisions(state), TalentEffectKind.StrahlDevastation)?.RemainingUses));
     }
 
     public static Result<EnergyUseOutcome> Prepare(SheetState sheet, CombatAttack attack, bool crimson, decimal time,

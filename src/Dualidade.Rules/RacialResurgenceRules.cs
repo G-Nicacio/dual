@@ -3,12 +3,39 @@ using Dualidade.Domain;
 namespace Dualidade.Rules;
 
 public sealed record ResurgencePreparation(RacialEnergyNature Nature, decimal Integrity, decimal HpTarget, decimal EnergyTarget);
+public enum ResurgenceTrigger { Instinctive, Voluntary }
+public sealed record ResurgenceTriggerAssessment(ResurgenceTrigger Trigger, RacialEligibility Eligibility, string Reason,
+    bool ActivationAvailable = false);
 
 // ADR 0014: transições reservadas de ficha; o adaptador transacional de combate ainda não as expõe.
 public static class RacialResurgenceRules
 {
     public const int AwakeningDifficulty = 30;
     public const int OrdinaryAwakeningDifficulty = 15;
+
+    // Diagnóstico puro; não concede a forma nem calcula restauração voluntária ainda não decidida.
+    public static ResurgenceTriggerAssessment AssessTrigger(SheetState sheet, ResurgenceTrigger trigger,
+        bool? alreadyUsedInCampaign, bool deliberateRequest = false, bool gameMasterApproval = false)
+    {
+        if (!Enum.IsDefined(trigger)) return new(trigger, RacialEligibility.Ineligible, "invalid_resurgence_trigger");
+        if (sheet.Resurgence is not null || alreadyUsedInCampaign == true)
+            return new(trigger, RacialEligibility.Ineligible, "resurgence_already_used_in_campaign");
+        if (alreadyUsedInCampaign is null) return new(trigger, RacialEligibility.Unknown, "resurgence_usage_not_confirmed");
+        if (trigger == ResurgenceTrigger.Instinctive)
+            return new(trigger, RacialEligibilityRules.InstinctiveResurgence(sheet), "resurgence_instinctive_requires_true_death");
+        var identity = sheet.RacialIdentity;
+        if (identity is null || !RacialIdentityRules.Validate(identity).IsSuccess || identity.Origin is null || identity.Stage is null)
+            return new(trigger, RacialEligibility.Unknown, "resurgence_identity_not_confirmed");
+        if (identity.Origin != RacialOrigin.Hybrid || identity.Stage is HybridStage.Unawareness or HybridStage.Assimilation)
+            return new(trigger, RacialEligibility.Ineligible, "resurgence_stage_ineligible");
+        if (identity.Nature == RacialEnergyNature.Divine)
+            return new(trigger, RacialEligibility.Unknown, "resurgence_voluntary_divine_policy_pending");
+        if (identity.Nature != RacialEnergyNature.Demonic)
+            return new(trigger, RacialEligibility.Unknown, "resurgence_nature_not_confirmed");
+        if (!deliberateRequest || !gameMasterApproval)
+            return new(trigger, RacialEligibility.Ineligible, "resurgence_deliberation_and_gm_approval_required");
+        return new(trigger, RacialEligibility.Eligible, "resurgence_peak_and_bot_required");
+    }
 
     public static Result<bool> Validate(SheetState sheet)
     {

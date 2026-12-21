@@ -58,7 +58,7 @@ public sealed partial class CampaignService
             var attack = participant.Profile.Attacks.Single(a => a.Id == attackId); actionCost = attack.Cost;
             if (attack.Strahl is not null)
             {
-                var paid = StrahlRules.Prepare(sheet, attack, participant.CrimsonRounds > 0, s.Timeline?.Seconds ?? 0, s.TalentCatalog, c.StrahlAmplified).Value!;
+                var paid = StrahlRules.Prepare(sheet, attack, participant.CrimsonRounds > 0, s.Timeline?.Seconds ?? 0, TalentExecutorRules.ExecutableRevisions(s), c.StrahlAmplified).Value!;
                 energy = paid.OwnCost; vital = paid.VitalCost; life = StrahlRules.LifeAfter(sheet, vital);
                 benefits = StrahlTalentRules.Benefits(s, CombatEngine.Find(s, s.Arena.Instance.EncounterId)!,
                     new("preview", participant.Profile.CharacterId, planned.Value.TargetId, attackId, StrahlAmplified: c.StrahlAmplified), actorPosition: planned.Value.Path[^1]);

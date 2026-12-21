@@ -1,3 +1,15 @@
+## L11-QA — edição vigente, histórico e executor
+
+O lote talentCatalog seleciona explicitamente uma revisão por ID. Revisões verificadas anteriores são arquivadas no mesmo agregado, sem alterar aquisições antigas. Nunca escolher versão por ordenação. Reintrodução alterada é recusada; legado com memória já perdida recusa revisão desconhecida até recuperação comprovada.
+
+Public/Verified publicam descrição, sem autorizar executor novo. Comandos GM23/24 autorizam/revogam operacionalmente um talentPin {id,version} com motivo; o servidor valida a revisão e cria o vínculo ao fingerprint/ator. Não são evidência canônica dos oito gates. Aprovações não transitam entre revisões e não habilitam geração. O editor apresenta os gates sem JSON bruto. [Contrato](decisions/0030-l11-qa-talentos-historico-gates.md).
+
+## L11 — dry-run reservado do lote
+
+POST /api/campaigns/{id}/catalog-dry-run recebe o mesmo CampaignCommand de Assets/ImportCatalog, com commandId, expectedRevision e assetChange.catalog. Apenas mestre autenticado; não é endpoint de publicação. Retorna canImport/error/records/consequences e revisão corrente, inclusive duplicatas, conflito de revisão, fontes, visibilidade, campos obrigatórios e referências inválidas. Os erros de ciclo e visibilidade vêm do mesmo importador. Payload desconhecido continua recusado pelo contrato JSON da API; não há campos para enviar evidência autoral ou de executor.
+
+A interface mostra o diagnóstico antes da confirmação. Idênticos são normalizados pelo importador existente (integridade padrão de item não cria conflito artificial). A confirmação continua em /commands e revalida lote, revisão e autoridade; relatório anterior não concede permissão. Gates desconhecidos não viram aprovação por Verified. A compatibilidade de Vox exige evidência individual adicional; outros executores não são afirmados a partir de narrativa. Inventário privado não é DTO importável.
+
 ## L10 — evidência reservada de arbitragem e R004
 
 AssetChange aceita arbitration opcional com source, revision, consequence, lifecycle, reversal não vazios. Somente mestre, nas operações documentadas no ADR0028. Campo desconhecido ou operação incompatível não vira executor. Autoridade autenticada, comando, entidade e instante ficam na auditoria/histórico; evidência só na projeção privada. Consequência usa a visibilidade existente do recurso. Reversal/lifecycle são registro, não código nem agenda automática; use expiração/restauração legítimas.
@@ -108,3 +120,5 @@ Efeitos: 0 manual, 1 dano, 2 cura, 3 energia, 4 condição, 5 anatomia, 6 propri
 `onResult` aceita `always`, `manual`, `success`, `failure`, `critical`. O resultado é declarado pelo mestre no registro manual; só suas etapas aplicáveis são confirmadas, em ordem. Crítico também habilita etapas de sucesso, sem multiplicador de dano implícito. Nenhuma rolagem ou resolução de defesa foi antecipada. Custos pagos vêm de `energyPolicyIds` registradas na ficha, nunca de um total enviado pelo cliente; `maintenancePolicyIds` e unidades de turno/evento são contratos para integração posterior.
 
 Para herdar, use `inheritsId`, `inheritsVersion`, `explicitOverrides`. Grupos possíveis: `origin`, `access`, `activation`, `targeting`, `duration`, `effects`, `energyPolicyIds`, `maintenancePolicyIds`, `maximumUses`, `cooldownSeconds`, `resourceCosts`, `presentation`. Grupo não marcado herda o pai. Ciclos e tornar pública uma definição herdada de pai reservado são recusados. Encerrar a janela de revisões e abrir outra é necessário para os próximos usos receberem a nova versão; instâncias antigas permanecem fixadas.
+
+Talentos também usam catalog-dry-run, com CampaignAction.ImportTalents e talentCatalog. SheetCatalog.PrepareImport é compartilhado pela prévia e confirmação; o editor exige confirmação com a revisão avaliada. O lote continua substituindo a edição atual, mostra remoções e protege aquisições fixadas. O contrato existente não permite duas revisões simultâneas do mesmo ID de talento; uma troca incompatível com aquisição legítima é recusada. A coexistência v1/v2 com instâncias antigas é demonstrada para manifestações, sem atribuir essa capacidade ao catálogo de talentos. Essa limitação técnica não é pendência autoral nem foi contornada por identidade inventada.

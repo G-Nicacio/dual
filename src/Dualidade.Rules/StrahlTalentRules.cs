@@ -25,11 +25,11 @@ public static class StrahlTalentRules
     {
         var sheet = CombatValidation.Sheet(state, plan.ActorId); var attack = CombatValidation.Participant(e, plan.ActorId).Profile.Attacks.Single(a => a.Id == plan.AttackId);
         var rank = CombatMath.Mastery(sheet, attack.MasteryId);
-        var proximity = Has(sheet, state.TalentCatalog, TalentEffectKind.StrahlProximity)
+        var proximity = Has(sheet, TalentExecutorRules.ExecutableRevisions(state), TalentEffectKind.StrahlProximity)
             ? Proximity(Distance(state, e, plan.ActorId, plan.TargetId!.Value, targetPosition ?? plan.OpportunityPosition, actorPosition)) : 1;
-        var factor = (Has(sheet, state.TalentCatalog, TalentEffectKind.StrahlConcentratedDamage) ? 1.15m : 1) * proximity * (plan.StrahlAmplified ? 1.5m : 1);
-        return new(rank, rank >= 4, rank >= 5, Has(sheet, state.TalentCatalog, TalentEffectKind.StrahlProjection) ? 2 : 0, proximity,
-            StrahlRules.Damage * factor, Acquisition(sheet, state.TalentCatalog, TalentEffectKind.StrahlDevastation)?.RemainingUses, plan.StrahlAmplified);
+        var factor = (Has(sheet, TalentExecutorRules.ExecutableRevisions(state), TalentEffectKind.StrahlConcentratedDamage) ? 1.15m : 1) * proximity * (plan.StrahlAmplified ? 1.5m : 1);
+        return new(rank, rank >= 4, rank >= 5, Has(sheet, TalentExecutorRules.ExecutableRevisions(state), TalentEffectKind.StrahlProjection) ? 2 : 0, proximity,
+            StrahlRules.Damage * factor, Acquisition(sheet, TalentExecutorRules.ExecutableRevisions(state), TalentEffectKind.StrahlDevastation)?.RemainingUses, plan.StrahlAmplified);
     }
     public static decimal Distance(CampaignState state, Encounter e, Guid actor, Guid target, Position3? at = null, Position3? origin = null)
     {

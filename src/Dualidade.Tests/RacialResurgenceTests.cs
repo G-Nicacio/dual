@@ -72,4 +72,46 @@ public sealed class RacialResurgenceTests
         Assert.Equal("invalid_resurgence_integrity", RacialResurgenceRules.Prepare(sheet, false, -1).Error);
         Assert.Equal("energy_stock_not_recorded", RacialResurgenceRules.Prepare(sheet with { Secrets = new() }, false).Error);
     }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(0)]
+    public void VoluntaryTriggerDoesNotRequireTrueDeathButNeverActivatesTheOrdinarySheet(int hp)
+    {
+        var sheet = Dead() with { CurrentHp = hp, Resources = Dead().Resources! with { Health = new(Life: hp == 0 ? LifeState.Dying : LifeState.Alive) } };
+        var before = JsonSerializer.Serialize(sheet);
+        var voluntary = RacialResurgenceRules.AssessTrigger(sheet, ResurgenceTrigger.Voluntary, false, true, true);
+        Assert.Equal(RacialEligibility.Eligible, voluntary.Eligibility); Assert.False(voluntary.ActivationAvailable);
+        Assert.NotEqual(RacialEligibility.Eligible, RacialResurgenceRules.AssessTrigger(sheet, ResurgenceTrigger.Instinctive, false).Eligibility);
+        Assert.Equal(before, JsonSerializer.Serialize(sheet));
+        Assert.False(RacialResurgenceRules.Prepare(sheet, false).IsSuccess);
+    }
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void VoluntaryTriggerRequiresBothDeliberationAndGameMasterApproval(bool request, bool approval)
+    {
+        var assessment = RacialResurgenceRules.AssessTrigger(Dead(), ResurgenceTrigger.Voluntary, false, request, approval);
+        Assert.Equal(RacialEligibility.Ineligible, assessment.Eligibility); Assert.False(assessment.ActivationAvailable);
+    }
+    [Fact]
+    public void BothResurgenceTriggersShareTheSameSingleCampaignOpportunity()
+    {
+        var used = Dead() with { Resurgence = new(Guid.NewGuid(), "fixture", 100, 0) };
+        foreach (var mode in Enum.GetValues<ResurgenceTrigger>())
+        {
+            Assert.Equal("resurgence_already_used_in_campaign", RacialResurgenceRules.AssessTrigger(used, mode, false, true, true).Reason);
+            Assert.Equal("resurgence_already_used_in_campaign", RacialResurgenceRules.AssessTrigger(Dead(), mode, true, true, true).Reason);
+            Assert.Equal(RacialEligibility.Unknown, RacialResurgenceRules.AssessTrigger(Dead(), mode, null, true, true).Eligibility);
+        }
+        Assert.Equal(RacialEligibility.Eligible, RacialResurgenceRules.AssessTrigger(Dead(), ResurgenceTrigger.Instinctive, false).Eligibility);
+    }
+    [Fact]
+    public void DivineVoluntaryPolicyRemainsPendingAndPeakControlContractsAreUnchanged()
+    {
+        var result = RacialResurgenceRules.AssessTrigger(Dead(nature: RacialEnergyNature.Divine), ResurgenceTrigger.Voluntary, false, true, true);
+        Assert.Equal(RacialEligibility.Unknown, result.Eligibility); Assert.Equal("resurgence_voluntary_divine_policy_pending", result.Reason);
+        Assert.False(result.ActivationAvailable); Assert.Equal(30, RacialResurgenceRules.AwakeningDifficulty);
+    }
 }

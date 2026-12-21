@@ -38,7 +38,7 @@ public static class CombatProjection
             var profiles = e.Participants.Where(p => gm || Control(p.Profile.CharacterId)).Select(p =>
             {
                 var sheet = CombatValidation.Sheet(state, p.Profile.CharacterId);
-                var current = p.Profile with { Attacks = p.Profile.Attacks.Select(a => a.Strahl is null ? a : a with { MasteryRank = CombatMath.Mastery(sheet, a.MasteryId), StrahlAmplificationUses = StrahlTalentRules.Acquisition(sheet, state.TalentCatalog, TalentEffectKind.StrahlDevastation)?.RemainingUses }).ToArray() };
+                var current = p.Profile with { Attacks = p.Profile.Attacks.Select(a => a.Strahl is null ? a : a with { MasteryRank = CombatMath.Mastery(sheet, a.MasteryId), StrahlAmplificationUses = StrahlTalentRules.Acquisition(sheet, TalentExecutorRules.ExecutableRevisions(state), TalentEffectKind.StrahlDevastation)?.RemainingUses }).ToArray() };
                 return gm ? current : current with
                 {
                     Source = "",

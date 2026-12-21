@@ -26,7 +26,7 @@ public static class VoxRecitationRules
     // Só a aquisição real de uma revisão publicada do nó recuperado habilita a exceção.
     // Nenhum efeito livre de texto, nome parecido ou solicitação do cliente concede o talento.
     private static bool HasItinerant(CampaignState state, SheetState sheet) =>
-        sheet.Talents.Any(t => t.DefinitionId == "CJ05" && (state.TalentCatalog ?? []).Any(n =>
+        sheet.Talents.Any(t => t.DefinitionId == "CJ05" && TalentExecutorRules.ExecutableRevisions(state).Any(n =>
             n.Id == t.DefinitionId && n.Version == t.Version && n.Cost == t.Cost && SheetCatalog.IsPublishedTalent(n)));
 
     // Identidade reservada para o novo talento; a publicação/aquisição continua explícita.
@@ -36,7 +36,7 @@ public static class VoxRecitationRules
         ManifestationDefinition definition)
     {
         if (!HasItinerant(state, sheet) || definition.Id == pending.Definition.Id
-            || !sheet.Talents.Any(t => t.DefinitionId == PolyphonicTalentId && (state.TalentCatalog ?? []).Any(n =>
+            || !sheet.Talents.Any(t => t.DefinitionId == PolyphonicTalentId && TalentExecutorRules.ExecutableRevisions(state).Any(n =>
                 n.Id == t.DefinitionId && n.Version == t.Version && n.Cost == t.Cost && SheetCatalog.IsPublishedTalent(n)
                 && n.Prerequisites.Contains("CJ05") && n.Prerequisites.All(id => sheet.Talents.Any(a => a.DefinitionId == id))
                 && n.MaxUses is null && n.RestRecharge == RechargeKind.None))) return false;

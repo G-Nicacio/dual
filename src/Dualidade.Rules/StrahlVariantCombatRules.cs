@@ -85,7 +85,7 @@ public static class StrahlVariantCombatRules
             if (!CombatMath.Available(before, AttributeKind.Will)) return Result<StrahlVariantPrepared>.Fail("combat_action_impossible");
             var actor = CombatValidation.Participant(encounter, actorId);
             var candidate = StrahlVariantRules.Prepare(before, kind, definition.EnergyPolicyIds![0], pin.Id,
-                original.Timeline?.Seconds ?? 0, original.TalentCatalog, amplified, actor.CrimsonRounds > 0);
+                original.Timeline?.Seconds ?? 0, TalentExecutorRules.ExecutableRevisions(original), amplified, actor.CrimsonRounds > 0);
             if (!candidate.IsSuccess) return Result<StrahlVariantPrepared>.Fail(candidate.Error!);
             var variant = candidate.Value!;
             var area = kind == StrahlVariantKind.Vernichtungsstrahl;

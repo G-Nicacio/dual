@@ -55,6 +55,17 @@ public sealed class VoxReactionTests
     private static int Used(CampaignState s) => CombatEngineTests.Encounter(s).Participants.Single(p => p.Profile.CharacterId == B).ReactionsUsed;
 
     [Fact]
+    public void R011_EightSecondRecitationCannotCompleteInThreeSecondWindow()
+    {
+        var state = Fixture(known: false);
+        var next = Apply(state, Cast(state, 8m, 3m, true));
+        Assert.Empty(next.Assets!.Instances ?? []);
+        Assert.Equal(CombatEngineTests.Character(state, B).CurrentEnergy, CombatEngineTests.Character(next, B).CurrentEnergy);
+        Assert.Equal(1, Used(next));
+        Assert.Contains(next.Assets.History!, h => h.Action == "VoxReactionFailed" && h.Reason.Contains("vox_reaction_window_exceeded"));
+    }
+
+    [Fact]
     public void KnownReactionPaysOnceAndLeavesTheAttackPendingWithoutSpendingTheAttackersAction()
     {
         var s = Fixture(); var before = JsonSerializer.Serialize(s); var change = Cast(s);

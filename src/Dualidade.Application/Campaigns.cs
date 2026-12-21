@@ -10,14 +10,15 @@ public enum CampaignAction
 {
     CreateCharacter, EditCharacter, AssignCharacter, GrantVisibility, RevokeCharacter,
     RemoveMember, CreateEntry, GrantKnowledge, RevokeKnowledge, CreateInvite, AcceptInvite, RenameCampaign, RevokeInvite, EditEntry,
-    ChangeSheet, ImportTalents, SetMasteryCosts, ImportMasteries, Resources, Assets, Combat, Arena, Table
+    ChangeSheet, ImportTalents, SetMasteryCosts, ImportMasteries, Resources, Assets, Combat, Arena, Table, AuthorizeTalentExecutor, RevokeTalentExecutor
 }
 public sealed record CampaignCommand(Guid CommandId, long ExpectedRevision, CampaignAction Action,
     Guid? TargetId = null, Guid? UserId = null, string? Name = null, string? PublicNotes = null,
     string? PlayerNotes = null, string? GmNotes = null, bool? CampaignVisible = null,
     Guid? ShortcutId = null, EntrySurface Surface = EntrySurface.Help, string? Body = null,
     string? Email = null, string? InviteCode = null, bool ClearShortcut = false, SheetChange? SheetChange = null,
-    TalentDefinition[]? TalentCatalog = null, int[]? MasteryRankCosts = null, string? Reason = null, MasteryDefinition[]? MasteryCatalog = null, ResourceChange? ResourceChange = null, AssetChange? AssetChange = null, CombatChange? CombatChange = null, ArenaChange? ArenaChange = null, TableChange? TableChange = null);
+    TalentDefinition[]? TalentCatalog = null, int[]? MasteryRankCosts = null, string? Reason = null, MasteryDefinition[]? MasteryCatalog = null, ResourceChange? ResourceChange = null, AssetChange? AssetChange = null, CombatChange? CombatChange = null, ArenaChange? ArenaChange = null, TableChange? TableChange = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DefinitionPin? TalentPin = null);
 public sealed record CampaignAck(Guid CommandId, Guid? CreatedId = null, string? ProtectedInviteCode = null);
 public sealed record CampaignReceipt(string Fingerprint, CampaignAck Ack);
 public sealed record CombatPreview(CampaignView View, string Summary, CombatCost? ActionCost, decimal EnergyCost, decimal MovementCost, bool SpendsReaction,
@@ -152,7 +153,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 var attack = profile.Profile.Attacks.Single(a => a.Id == c.AttackId); cost = c.Action == CombatAction.Attack ? attack.Cost : null;
                 if (attack.Strahl is not null)
                 {
-                    var paid = StrahlRules.Prepare(sheet, attack, profile.CrimsonRounds > 0, tx.State.Timeline?.Seconds ?? 0, tx.State.TalentCatalog, c.StrahlAmplified).Value!;
+                    var paid = StrahlRules.Prepare(sheet, attack, profile.CrimsonRounds > 0, tx.State.Timeline?.Seconds ?? 0, TalentExecutorRules.ExecutableRevisions(tx.State), c.StrahlAmplified).Value!;
                     energy = paid.OwnCost; vital = paid.VitalCost; life = StrahlRules.LifeAfter(sheet, vital);
                     var plan = c.Action == CombatAction.Attack ? new ActionPlan("preview", c.ActorId!.Value, c.TargetId, c.AttackId, StrahlAmplified: c.StrahlAmplified)
                         : StrahlMasterRules.ResponsePlan(tx.State, encounter!, encounter!.Pending!, attack, c.StrahlAmplified);
@@ -300,6 +301,34 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
             || change.ExpiresAt is not null || change.Targets is not null || change.ScopeId is not null || change.EffectOrder is not null || change.HealingParcelIds is not null || change.ManualAcknowledgement || change.ResolutionOutcome is not null || change.ImmediateTargets is not null || change.ScheduleRequest is not null || change.VoxReaction is not null || change.VoxRolls is not null || change.VoxResolutionRoll is not null || change.VoxAreaSaves is not null || change.VoxAreaHealingTargets is not null) return "forbidden";
         return null;
     }
+    private static string? CommandEnvelopeError(CampaignCommand command)
+    {
+        if (command.CommandId == Guid.Empty || !Enum.IsDefined(command.Action) || !Enum.IsDefined(command.Surface)) return "invalid_command";
+        if (new[] { command.Name, command.PublicNotes, command.PlayerNotes, command.GmNotes, command.Body, command.Email, command.InviteCode }.Any(value => value?.Length > 10000)
+            || command.Name?.Length > 100 || command.Email?.Length > 254) return "invalid_command";
+        return null;
+    }
+    public async Task<Result<CatalogImportReport>> PreviewCatalogImport(Guid campaign, UserIdentity actor, CampaignCommand command, CancellationToken ct = default)
+    {
+        await using var tx = await store.Begin(campaign, ct);
+        if (!AccessPolicy.IsMember(tx.State, actor.Id)) return Result<CatalogImportReport>.Fail("not_found");
+        if (!AccessPolicy.IsGameMaster(tx.State, actor.Id)) return Result<CatalogImportReport>.Fail("forbidden");
+        if (command.Action == CampaignAction.Assets && AssetPermission(tx.State, actor.Id, command) is { } permission) return Result<CatalogImportReport>.Fail(permission);
+        if (CommandEnvelopeError(command) is { } envelopeError) return Result<CatalogImportReport>.Fail(envelopeError);
+        var boundary = PauseGuard(tx.State, actor.Id, command);
+        if (boundary is not null) return Result<CatalogImportReport>.Fail(boundary);
+        if (command.ExpectedRevision != tx.State.Revision) return Result<CatalogImportReport>.Fail("stale_revision");
+        if (command.Action == CampaignAction.ImportTalents && string.IsNullOrWhiteSpace(command.Reason)) return Result<CatalogImportReport>.Fail("reason_required");
+        if (command.Action == CampaignAction.Assets && !AssetCatalogRules.Text(command.AssetChange?.Reason)) return Result<CatalogImportReport>.Fail("reason_required");
+        if (command.Action == CampaignAction.ImportTalents && command.TalentCatalog is { } talents)
+            return Result<CatalogImportReport>.Success(CatalogImportReports.InspectTalents(tx.State, talents));
+        if (command.Action != CampaignAction.Assets || command.AssetChange is not { Action: AssetAction.ImportCatalog, Catalog: { } catalog })
+            return Result<CatalogImportReport>.Fail("invalid_asset_command");
+        if (command.ExpectedRevision != tx.State.Revision) return Result<CatalogImportReport>.Fail("stale_revision");
+        var report = CatalogImportReports.Inspect(tx.State, catalog);
+        var exact = AssetEngine.Apply(tx.State, command.CommandId, command.AssetChange!, clock.GetUtcNow());
+        return Result<CatalogImportReport>.Success(report.CanImport && !exact.IsSuccess ? report with { CanImport = false, Error = exact.Error } : report);
+    }
     public async Task<Result<CampaignView>> PreviewAssets(Guid campaign, UserIdentity actor, CampaignCommand command, CancellationToken ct = default)
     {
         await using var tx = await store.Begin(campaign, ct); var error = AssetPermission(tx.State, actor.Id, command);
@@ -351,6 +380,8 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
     }
     private static Result<SheetState> ApplySheet(CharacterRecord character, SheetChange change, bool gm, CampaignState state, Guid commandId)
     {
+        if (change.Action == SheetAction.AcquireTalent && (state.TalentCatalog ?? []).FirstOrDefault(t => t.Id == change.TalentId) is { } candidate
+            && SheetCatalog.IsPublishedTalent(candidate) && !TalentExecutorRules.Authorized(state, candidate)) return Result<SheetState>.Fail("talent_executor_authorization_required");
         if (change.LevelExperience != 0) return Result<SheetState>.Fail(gm ? "general_experience_retired" : "forbidden");
         if (VoxLearningRules.IsAction(change.Action)) return VoxLearningRules.Prepare(state, character.Id, change, gm);
         if (change.VoxDefinition is not null) return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
@@ -497,10 +528,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         else if (!accepting && !gm) return Result<CampaignAck>.Fail("forbidden");
         if (!gm && command.Action is CampaignAction.Resources or CampaignAction.Assets && InCombat(state, command.TargetId)
             && !(command.Action == CampaignAction.Assets && (ReleaseCommand(command.AssetChange) || ImpositionCommand(command.AssetChange)))) return Result<CampaignAck>.Fail("use_combat_command");
-        if (command.CommandId == Guid.Empty || !Enum.IsDefined(command.Action) || !Enum.IsDefined(command.Surface)) return Result<CampaignAck>.Fail("invalid_command");
-        if (new[] { command.Name, command.PublicNotes, command.PlayerNotes, command.GmNotes, command.Body, command.Email, command.InviteCode }.Any(s => s?.Length > 10000))
-            return Result<CampaignAck>.Fail("invalid_command");
-        if (command.Name?.Length > 100 || command.Email?.Length > 254) return Result<CampaignAck>.Fail("invalid_command");
+        if (CommandEnvelopeError(command) is { } envelopeError) return Result<CampaignAck>.Fail(envelopeError);
         var fingerprint = Hash(JsonSerializer.Serialize(command));
         var receipt = await tx.FindReceipt(actor.Id, command.CommandId, ct);
         if (receipt is not null)
@@ -617,13 +645,15 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 break;
             case CampaignAction.ImportTalents:
                 if (command.TalentCatalog is null || string.IsNullOrWhiteSpace(command.Reason)) return Result<CampaignAck>.Fail("reason_required");
-                var catalog = SheetCatalog.ValidateTalents(command.TalentCatalog);
+                var catalog = SheetCatalog.PrepareImport(state, command.TalentCatalog);
                 if (!catalog.IsSuccess) return Result<CampaignAck>.Fail(catalog.Error!);
-                if ((state.TalentCatalog ?? []).Any(old => old.Verified && command.TalentCatalog.Any(next => next.Id == old.Id && next.Version == old.Version
-                    && JsonSerializer.Serialize(next) != JsonSerializer.Serialize(old)))) return Result<CampaignAck>.Fail("catalog_revision_conflict");
-                if (state.Characters.Any(c => c.Sheet?.Talents.Any(t => !command.TalentCatalog.Any(n => n.Id == t.DefinitionId && n.Version == t.Version && n.Cost == t.Cost && SheetCatalog.IsPublishedTalent(n))) == true))
-                    return Result<CampaignAck>.Fail("acquired_catalog_revision_pinned");
-                state = state with { TalentCatalog = command.TalentCatalog }; break;
+                state = state with { TalentRevisionHistoryIncomplete = SheetCatalog.HistoryIncomplete(state), TalentExecutorAuthorizations = TalentExecutorRules.PreserveLegacy(state), TalentRevisionHistory = SheetCatalog.HistoryAfterImport(state, command.TalentCatalog), TalentCatalog = command.TalentCatalog }; break;
+            case CampaignAction.AuthorizeTalentExecutor:
+            case CampaignAction.RevokeTalentExecutor:
+                if (command.TalentPin is null || string.IsNullOrWhiteSpace(command.Reason)) return Result<CampaignAck>.Fail("reason_required");
+                var authorization = TalentExecutorRules.SetAuthorization(state, command.TalentPin, actor.Id, command.Reason, command.Action == CampaignAction.AuthorizeTalentExecutor);
+                if (!authorization.IsSuccess) return Result<CampaignAck>.Fail(authorization.Error!);
+                state = authorization.Value!; break;
             case CampaignAction.SetMasteryCosts:
                 if (string.IsNullOrWhiteSpace(command.Reason) || command.MasteryRankCosts is not { Length: 6 } || command.MasteryRankCosts[0] != 0 || command.MasteryRankCosts.Skip(1).Any(c => c < 1)) return Result<CampaignAck>.Fail("invalid_mastery_policy");
                 state = state with { MasteryRankCosts = command.MasteryRankCosts }; break;

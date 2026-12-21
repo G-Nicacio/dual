@@ -77,6 +77,7 @@ function OriginalEffectEditor({ assets, characters }: { assets?: Assets | null; 
   const [count, setCount] = useState(1);
   return <section aria-label="Consequências estruturadas de Vox 0"><h3>Consequências em ordem</h3><p>Os valores e referências são fixados pela revisão. Propriedades e itens são referências específicas; inclua o dono entre os alvos na ativação. Efeitos conceituais restantes continuam manuais.</p><input type="hidden" name="effect-count" value={count} />{Array.from({ length: count }, (_, index) => <OriginalEffectRow key={index} index={index} assets={assets} characters={characters} />)}<button type="button" disabled={count >= 100} onClick={() => setCount(n => n + 1)}>Adicionar etapa</button><button type="button" disabled={count <= 1} onClick={() => setCount(n => n - 1)}>Remover última etapa</button></section>;
 }
+type ImportReport = { canImport: boolean; error?: string; records: { kind: string; id: string; version: string; source: string; change: string; visibility: string; executor: string; diagnostics: string[]; gates: Record<string, number> }[]; consequences: string[] };
 function useAssetPreview(mesa: Mesa, command: (input: Command, revision?: number) => Promise<boolean>, busy: boolean) {
   const [evidenceEnabled, setEvidenceEnabled] = useState(false);
   const [evidence, setEvidence] = useState({ source: '', revision: '', consequence: '', lifecycle: '', reversal: '' });
@@ -86,17 +87,24 @@ function useAssetPreview(mesa: Mesa, command: (input: Command, revision?: number
     {evidenceEnabled && (['source', 'revision', 'consequence', 'lifecycle', 'reversal'] as const).map((key, i) => <label key={key}>{['Fonte da decisão', 'Revisão da fonte', 'Consequência fundamentada', 'Ciclo de vida', 'Reversão legítima'][i]}<input value={evidence[key]} maxLength={key === 'revision' ? 100 : 1000} onChange={e => setEvidence(old => ({ ...old, [key]: e.target.value }))} /></label>)}
   </details>;
   const [error, setError] = useState(''); const [loading, setLoading] = useState(false); const focus = useRef<HTMLButtonElement | null>(null);
+  const [importReport, setImportReport] = useState<ImportReport | null>(null);
   const [draft, setDraft] = useState<{ input: Command; revision: number; next: Mesa } | null>(null);
   async function prepare(change: Record<string, unknown>, button?: HTMLButtonElement | null, targetId?: string) {
     if (mesa.isGameMaster && evidenceEnabled) {
       if (![8, 11, 12, 16, 17, 20, 21, 22, 24].includes(Number(change.action)) || Object.values(evidence).some(v => !v.trim())) { setError('Complete a evidência e selecione uma operação compatível.'); return; }
       change = { ...change, arbitration: { ...evidence } };
     }
-    focus.current = button ?? null; setError(''); setLoading(true);
+    focus.current = button ?? null; setError(''); setImportReport(null); setLoading(true);
     const encounter = [38, 39, 40].includes(Number(change.action)) ? mesa.encounters?.find(e => e.started && !e.ended && e.participants.some(p => p.characterId === targetId)) : undefined;
     const revision = mesa.isGameMaster ? mesa.revision! : encounter?.revision ?? mesa.characters.find(c => c.id === targetId)!.revision;
     const input = { action: 19, targetId: [28, 29, 30, 31, 32, 33, 34, 35, 38, 39, 40].includes(Number(change.action)) ? String(change.characterId) : targetId, assetChange: change };
-    try { setDraft({ input, revision, next: await api<Mesa>(`/api/campaigns/${mesa.id}/asset-preview`, { ...input, commandId: crypto.randomUUID(), expectedRevision: revision }) }); }
+    try {
+      if (change.action === 0) {
+        const report = await api<ImportReport>(`/api/campaigns/${mesa.id}/catalog-dry-run`, { ...input, commandId: crypto.randomUUID(), expectedRevision: revision });
+        setImportReport(report);
+        if (!report.canImport) { setError('Lote recusado: ' + report.error); return; }
+      }
+      setDraft({ input, revision, next: await api<Mesa>(`/api/campaigns/${mesa.id}/asset-preview`, { ...input, commandId: crypto.randomUUID(), expectedRevision: revision }) }); }
     catch (e) { setError(e instanceof Error ? e.message : 'Confira os dados.'); } finally { setLoading(false); }
   }
   const modal = draft && (mesa.isGameMaster || mesa.characters.some(c => c.id === draft.input.targetId && c.canControl)) && <Confirmation title="Confirmar catálogo ou patrimônio?" confirmLabel="Confirmar patrimônio" pending={busy} returnFocusTo={focus} onClose={() => setDraft(null)} onConfirm={() => {
@@ -130,7 +138,11 @@ function useAssetPreview(mesa: Mesa, command: (input: Command, revision?: number
     {draft.input.assetChange?.action === 34 && <p>Vox reativo: compromete a reação desta janela, sem resolver o ataque automaticamente. Resultado: {draft.next.assets?.private?.history?.filter(h => h.entityId === draft.input.assetChange?.id).at(-1)?.action} · {draft.next.assets?.private?.history?.filter(h => h.entityId === draft.input.assetChange?.id).at(-1)?.reason}</p>}
     {(draft.input.assetChange?.action === 20 || draft.input.assetChange?.action === 28 || draft.input.assetChange?.action === 35) && <p>Registro manual: consequências exigem confirmação individual, na ordem definida. A revisão e o custo autorizado ficam fixados no histórico.</p>}
   </Confirmation>;
-  return { prepare, modal, error, setError, loading, arbitrationEditor };
+  const importDiagnostics = mesa.isGameMaster && importReport && <section aria-label="Diagnóstico da importação"><h3>Dry-run do catálogo</h3>
+    {importReport.consequences.map(text => <p key={text}>{text}</p>)}
+    <div style={{ overflowX: 'auto', maxWidth: '100%' }}><table><thead><tr><th>Tipo / ID / revisão</th><th>Alteração</th><th>Fonte</th><th>Visibilidade / executor</th><th>Gates e pendências</th></tr></thead><tbody>{importReport.records.map((row, index) => <tr key={index}><td>{row.kind} / {row.id} / {row.version}</td><td>{{ new_record: 'Novo registro', new_revision: 'Nova revisão', identical: 'Idêntico', duplicate: 'Duplicado', revision_conflict: 'Conflito de revisão', not_evaluated: 'Corrija o lote para conferir esta revisão' }[row.change] ?? row.change}</td><td>{row.source}</td><td>{{ MasterOnly: 'Somente mestre', Controller: 'Controlador autorizado', Campaign: 'Campanha' }[row.visibility] ?? row.visibility} / {{ arbitration_required: 'Exige arbitragem', typed_vox_compatible_requires_evidence: 'Vox compatível; falta comprovação individual', executor_not_confirmed: 'Executor não confirmado', definition_evidence_required: 'Falta comprovação da definição', invalid_batch_requires_correction: 'Corrija o lote inválido' }[row.executor] ?? row.executor}</td><td>{Object.entries(row.gates).map(([gate, state]) => ({ RecoveredSource: 'Fonte recuperada', AuthorRule: 'Regra autoral', PlaytestBaseline: 'Baseline experimental', CompleteParameters: 'Parâmetros completos', TestedExecutor: 'Executor testado', EligibilityAndKnowledge: 'Elegibilidade e conhecimento', AutomaticUse: 'Uso automático', AutomaticGeneration: 'Geração futura' }[gate] ?? gate) + ': ' + (state === 2 ? 'bloqueado' : state === 1 ? 'confirmado' : 'desconhecido')).join('; ')}{(row.diagnostics ?? []).map(d => <p key={d}>{d}</p>)}</td></tr>)}</tbody></table></div>
+    </section>;
+  return { prepare, modal, error, setError, loading, arbitrationEditor, importDiagnostics };
 }
 function RecitationClock({ clock }: { clock?: { elapsedSeconds: number; runningSince?: string | null } | null }) {
   const [now, setNow] = useState(() => Date.now());
@@ -174,7 +186,7 @@ function AssetPanelContext({ mesa, busy, command }: { mesa: Mesa; busy: boolean;
   const voxPins = activeScope?.pins.map((p, i) => ({ p, i, definition: assets?.definitions.find(d => d.id === p.id && d.version === p.version) })).filter(x => assets?.executableVoxDefinitions?.some(d => d.id === x.p.id && d.version === x.p.version)) ?? [];
   const reactivePins = activeScope?.pins.map((p, i) => ({ p, i, definition: assets?.definitions.find(d => d.id === p.id && d.version === p.version) })).filter(x => assets?.reactiveVoxDefinitions?.some(d => d.id === x.p.id && d.version === x.p.version)) ?? [];
   const pendingVox = activeScope?.pins.filter(p => assets?.definitions.some(d => d.id === p.id && d.version === p.version && d.category === 0 && d.voxGrade != null) && !voxPins.some(x => x.p.id === p.id) && !reactivePins.some(x => x.p.id === p.id)) ?? [];
-  return <section className="panel" aria-label="Inventário e catálogos"><h2>Inventário e catálogos</h2>{preview.arbitrationEditor}
+  return <section className="panel" aria-label="Inventário e catálogos"><h2>Inventário e catálogos</h2>{preview.arbitrationEditor}{preview.importDiagnostics}
     <nav className="tabs" aria-label="Patrimônio">{['Inventário', 'Catálogos', 'Técnicas e Relíquias', 'Propriedades', 'Manifestações'].map(t => <button key={t} aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}>{t}</button>)}</nav>
     {preview.error && !preview.modal && <p role="alert" className="error">{preview.error}</p>}
     {tab === 'Inventário' && <>{assets?.loads.map(l => <p key={l.characterId}>{mesa.characters.find(c => c.id === l.characterId)?.name}: {l.weightKg ?? 'peso desconhecido'} kg · {l.state}. Carga confortável {l.comfortableKg ?? 'não calculável'} kg, transporte {l.transportKg ?? 'não calculável'} kg, levantar {l.liftKg ?? 'não calculável'} kg.</p>)}<details className="help"><summary>Ajuda: itens e interações</summary><p>Cada cópia tem integridade e história próprias. Zero destrói a cópia; reparo exige integridade positiva. Raridade não aumenta dados de dano automaticamente. Peso/preço ausentes permanecem pendentes. Interação gratuita: um item acessível por turno; adicional e mochila usam bônus; poção usa principal, troca de armadura é narrativa, largar é livre. O mestre arbitra a ação correspondente até o motor de combate.</p></details>

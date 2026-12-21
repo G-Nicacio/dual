@@ -554,3 +554,61 @@ test('revelação: condição e aspecto independentes, confirmação, hub, expor
     expect((await f.sheet()).sheet!.private!.avatarAcquisition).toBeTruthy();
   } finally { await f.close(); }
 });
+
+
+test('L11: talentos exigem dry-run e confirmação sem adquirir automaticamente', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}`);
+    await page.getByRole('button', { name: 'Administração', exact: true }).click();
+    await page.getByText('Importar talentos verificados', { exact: true }).click();
+    const talent = { id: 'synthetic-l11-talent', name: 'Fixture L11', category: 'fixture', cost: 1, minimumLevel: 1, prerequisites: [], description: 'Fixture', source: 'Fixture sintética', version: 'v1', verified: true, public: true };
+    await page.getByLabel('Catálogo de talentos em JSON').fill(JSON.stringify([talent]));
+    await page.getByLabel('Fonte / motivo da importação', { exact: true }).fill('Fixture L11');
+    const before = JSON.stringify(await f.view());
+    await page.getByRole('button', { name: 'Validar e importar talentos', exact: true }).click();
+    await expect(page.getByRole('region', { name: 'Diagnóstico de talentos' })).toContainText('Novo registro');
+    await expect(page.getByRole('dialog')).toBeVisible();
+    expect(JSON.stringify(await f.view())).toBe(before);
+    await page.getByRole('button', { name: 'Confirmar talentos', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    const response = await f.gm.request.get(f.path); const saved = await response.json() as { talentCatalog: { id: string }[] };
+    expect(saved.talentCatalog.some(t => t.id === talent.id)).toBe(true);
+    expect((await f.sheet()).sheet).toBeNull();
+  } finally { await f.close(); }
+});
+
+
+test('L11-QA: Public e Verified não autorizam executor novo e API exige decisão GM', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    expect((await f.change({ action: 0 })).status()).toBe(200);
+    const node = { id: 'qa-potential', version: 'v1', name: 'Fixture QA', category: 'fixture', cost: 1, minimumLevel: 1, prerequisites: [], description: 'Fixture', source: 'Fixture sintética', verified: true, public: true, effects: [{ kind: 1, description: 'Fixture', value: 1.5 }] };
+    await f.command(15, { talentCatalog: [node], reason: 'Publicação de descrição sintética' });
+    const before = JSON.stringify(await f.view());
+    const denied = await f.change({ action: 9, talentId: node.id }, f.player.request);
+    expect(denied.status()).toBe(400); expect((await denied.json()).error).toBe('talent_executor_authorization_required');
+    const fields = { talentPin: { id: node.id, version: node.version }, reason: 'Fixture autorizada pelo GM' };
+    expect((await post(f.player.request, f.path + '/commands', { commandId: crypto.randomUUID(), expectedRevision: (await f.view()).revision, action: 23, ...fields })).status()).toBe(403);
+    expect((await post(f.gm.request, f.path + '/commands', { commandId: crypto.randomUUID(), expectedRevision: (await f.view()).revision, action: 15, talentCatalog: [node], reason: 'Forjado', talentExecutorAuthorizations: [] })).status()).toBe(400);
+    expect(JSON.stringify(await f.view())).toBe(before);
+    await f.command(23, fields);
+    expect((await f.change({ action: 9, talentId: node.id }, f.player.request)).status()).toBe(200);
+    const acquired = JSON.stringify((await f.sheet()).sheet!.talents);
+    await f.command(15, { talentCatalog: [{ ...node, version: 'v2', cost: 2 }], reason: 'Seleção explícita v2' });
+    expect(JSON.stringify((await f.sheet()).sheet!.talents)).toBe(acquired);
+    expect((await f.sheet()).sheet!.talents[0].version).toBe('v1');
+    const projected = await (await f.player.request.get(f.path)).json() as Record<string, unknown>;
+    expect(projected).not.toHaveProperty('talentRevisionHistory'); expect(projected).not.toHaveProperty('talentExecutorAuthorizations');
+    await f.command(15, { talentCatalog: [{ ...node, version: 'private-v3', public: false }], reason: 'Fixture reservada' });
+    const hidden = await f.change({ action: 9, talentId: node.id }, f.player.request);
+    expect(hidden.status()).toBe(400); expect((await hidden.json()).error).toBe('talent_unavailable');
+    const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}`); await page.getByRole('button', { name: 'Administração', exact: true }).click();
+    await page.getByText('Importar talentos verificados', { exact: true }).click();
+    await page.getByLabel('Fonte / motivo da importação', { exact: true }).fill('Fixture QA');
+    await page.getByRole('button', { name: 'Validar e importar talentos', exact: true }).click();
+    await expect(page.getByRole('region', { name: 'Diagnóstico de talentos' })).toContainText('Visibilidade:');
+    await expect(page.getByRole('region', { name: 'Diagnóstico de talentos' })).toContainText('Elegibilidade/conhecimento:');
+    await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+  } finally { await f.close(); }
+});

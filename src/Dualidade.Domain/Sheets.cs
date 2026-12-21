@@ -27,6 +27,7 @@ public sealed record TalentDefinition(string Id, string Name, string Category, i
     string[] Prerequisites, string Description, string Source, string Version, bool Verified, bool Public, int? MaxUses = null, TalentEffect[]? Effects = null, RechargeKind RestRecharge = RechargeKind.None,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     TalentRequirement[]? TypedPrerequisites = null);
+public sealed record TalentExecutorAuthorization(DefinitionPin Definition, string Fingerprint, Guid? ActorId, string Reason);
 public sealed record TalentAcquisition(string DefinitionId, string Version, int Cost, decimal? BudgetPotential = null, int? MaxUses = null, int? RemainingUses = null, RechargeKind RestRecharge = RechargeKind.None);
 public sealed record SheetProfile(string Titles = "", string Portrait = "", string Biography = "", string ApparentRace = "",
     decimal? Age = null, decimal? HeightMetres = null, decimal? WeightKg = null);

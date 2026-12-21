@@ -303,3 +303,33 @@ test('bundle: inventário carrega sob demanda sem bloquear navegação da campan
     await expect(page.getByRole('alert')).toHaveCount(0);
   } finally { release(); await f.close(); }
 });
+
+
+test('L11: dry-run reservado mostra revisão e duplicata sem persistir', async ({ browser }, testInfo) => {
+  const f = await fixture(browser);
+  try {
+    const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}`);
+    await page.getByRole('button', { name: 'Inventário e catálogos', exact: true }).click();
+    await page.getByRole('button', { name: 'Catálogos', exact: true }).click();
+    await expect(page.getByLabel('Lote de catálogo em JSON')).toBeVisible();
+    const model = { id: 'l11-fixture', version: 'v1', name: 'Fixture L11', kind: 0, source: 'Fixture sintética', verified: false, visibility: 0 };
+    await page.getByLabel('Lote de catálogo em JSON').fill(JSON.stringify({ items: [model] }));
+    await page.locator('form').filter({ has: page.getByRole('button', { name: 'Validar e visualizar importação' }) }).getByLabel('Fonte / justificativa').fill('Fixture L11');
+    const before = JSON.stringify(await f.view());
+    await page.getByRole('button', { name: 'Validar e visualizar importação' }).click();
+    await expect(page.getByRole('region', { name: 'Diagnóstico da importação' })).toContainText('Novo registro');
+    await expect(page.getByRole('dialog')).toBeVisible();
+    expect(JSON.stringify(await f.view())).toBe(before);
+    const observed = await post(f.gm.request, f.path + '/catalog-dry-run', { commandId: crypto.randomUUID(), expectedRevision: (await f.view()).revision, action: 19, assetChange: { action: 0, reason: 'Fixture L11', catalog: { items: [model] } } });
+    expect(observed.status()).toBe(200);
+    await testInfo.attach('dry-run-sintetico-l11', { body: await observed.body(), contentType: 'application/json' });
+    await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await page.getByLabel('Lote de catálogo em JSON').fill(JSON.stringify({ items: [model, model] }));
+    await page.getByRole('button', { name: 'Validar e visualizar importação' }).click();
+    await expect(page.getByRole('region', { name: 'Diagnóstico da importação' })).toContainText('Duplicado');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(JSON.stringify(await f.view())).toBe(before);
+    const denied = await post(f.player.request, f.path + '/catalog-dry-run', { commandId: crypto.randomUUID(), expectedRevision: 0, action: 19, assetChange: { action: 0, catalog: { items: [model] } } });
+    expect(denied.status()).toBe(403);
+  } finally { await f.close(); }
+});

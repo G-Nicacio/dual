@@ -85,7 +85,7 @@ public static class StrahlSalvoCombatRules
             if (!CombatMath.Available(before, AttributeKind.Will)) return Result<StrahlSalvoPrepared>.Fail("combat_action_impossible");
             var actor = CombatValidation.Participant(encounter, actorId);
             var candidate = StrahlSalvoRules.Prepare(before, kind, actorId, targets, definition.EnergyPolicyIds![0], pin.Id,
-                original.Timeline?.Seconds ?? 0, original.TalentCatalog, amplified, actor.CrimsonRounds > 0);
+                original.Timeline?.Seconds ?? 0, TalentExecutorRules.ExecutableRevisions(original), amplified, actor.CrimsonRounds > 0);
             if (!candidate.IsSuccess) return Result<StrahlSalvoPrepared>.Fail(candidate.Error!);
             var salvo = candidate.Value!;
             var rank = CombatMath.Mastery(before, definition.Access.MasteryId);

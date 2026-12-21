@@ -2,6 +2,9 @@ export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 const errors: Record<string, string> = {
+  talent_revision_history_incomplete: 'Histórico legado incompleto: preserve a revisão conhecida e recupere as versões publicadas antes de introduzir outra identidade/revisão.',
+  talent_executor_authorization_required: 'Esta revisão exige autorização operacional explícita do mestre antes da aquisição.',
+  talent_executor_unavailable: 'Revisão sem executor tipado compatível para esta autorização.',
   imposition_unavailable: 'Imposição indisponível nesta janela ou sem acesso autorizado.',
   release_incompatibility: 'Há uma incompatibilidade de Liberações registrada pelo mestre.',
   imposition_correction_barrier: 'A correção atravessaria uma tentativa ou recuperação de Imposição; exige revisão específica.',

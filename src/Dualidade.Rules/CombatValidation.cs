@@ -8,7 +8,7 @@ public static class CombatValidation
     {
         if (attack.Strahl is not null)
         {
-            var strahl = StrahlRules.Prepare(sheet, attack, crimson, 0, state?.TalentCatalog, amplified);
+            var strahl = StrahlRules.Prepare(sheet, attack, crimson, 0, state is null ? null : TalentExecutorRules.ExecutableRevisions(state), amplified);
             return !strahl.IsSuccess ? "unavailable" : System.Text.Json.JsonSerializer.Serialize(new
             {
                 attack.Cost,
@@ -191,7 +191,7 @@ public static class CombatValidation
         if (!ignoreRange && ArenaRules.Attached(state, encounter)) { var spatial = SpatialCombat.Attack(state, encounter, plan, attack); if (!spatial.IsSuccess) return spatial; }
         if (attack.Strahl is not null)
         {
-            var payment = StrahlRules.Prepare(sheet, attack, actor.CrimsonRounds > 0, state.Timeline?.Seconds ?? 0, state.TalentCatalog, plan.StrahlAmplified);
+            var payment = StrahlRules.Prepare(sheet, attack, actor.CrimsonRounds > 0, state.Timeline?.Seconds ?? 0, TalentExecutorRules.ExecutableRevisions(state), plan.StrahlAmplified);
             if (!payment.IsSuccess) return Result<bool>.Fail(payment.Error!);
         }
         else

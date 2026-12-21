@@ -1,3 +1,11 @@
+# Fase 08 — encerramento definitivo aprovado
+
+Gustavo (diretor/CEO) aprovou expressamente L11-QA-HF1 após auditoria independente de Leonardo (CTO), sem defeito bloqueante ou necessidade de HF2. **Fase08 tecnicamente encerrada:1203 .NET/PostgreSQL +20 Node +86 Chromium =1309 aprovados, zero falhas/pulos, exit0,510,79s.** Os388 hashes funcionais homologados permanecem preservados. Consolidação local, push da branch de desenvolvimento, integração e push da main e checkpoint definitivo autorizados; sem deploy manual, force push, exclusão de branches ou implementação da Fase09.
+
+[Encerramento e pendências](docs/fase-08-encerramento.md) é a referência atual. Os registros abaixo são históricos; suas restrições operacionais incompatíveis foram superadas por este aceite. Conteúdo reservado continua excluído. Fase09 aguarda GO de implementação do diretor; sua preparação documental está autorizada após a consolidação integral da08.
+
+## Registros históricos preservados
+
 ## L10 aceito para consolidação local —20/12/2026
 
 O diretor Gustavo aceitou o recorte L10-QA-HF1: **1183 .NET/PostgreSQL +10 Node +83 Chromium =1276 aprovados**, zero falhas/pulos, exit0. Integridade dos27 caminhos lógicos,527 arquivos de fonte e95 arquivos do snapshot conferida. Consolidação local em português e checkpoint exclusivamente por git archive HEAD autorizados. Fonte funcional intacta; homologação preservada sem repetição formal.

@@ -105,7 +105,9 @@ public static class AssetCatalogRules
             var items = rawItems.Select(i => i.MaximumIntegrity == 0 ? i with { MaximumIntegrity = 100 * (1 << i.Rarity) } : i).ToArray();
             var definitions = incoming.Manifestations ?? []; var properties = incoming.Properties ?? [];
             if (items.Length + definitions.Length + properties.Length > 10000 || items.Any(i => i is null || !ValidItem(i))
-                || properties.Any(p => p is null || !ValidProperty(p)) || definitions.Any(d => d is null)) return Result<AssetCatalog>.Fail("invalid_asset_catalog");
+                || properties.Any(p => p is null || !ValidProperty(p)) || definitions.Any(d => d is null
+                    || d.Origin is null || d.Access is null || d.Access.Requirements is null || d.Activation is null
+                    || d.Targeting is null || d.Duration is null || d.Effects is null)) return Result<AssetCatalog>.Fail("invalid_asset_catalog");
             if (items.Select(i => (i.Id, i.Version)).Distinct().Count() != items.Length || definitions.Select(d => (d.Id, d.Version)).Distinct().Count() != definitions.Length
                 || properties.Select(p => (p.Key, p.Version)).Distinct().Count() != properties.Length) return Result<AssetCatalog>.Fail("invalid_asset_catalog");
             var resolved = new Dictionary<(string, string), ManifestationDefinition>(); var visiting = new HashSet<(string, string)>();

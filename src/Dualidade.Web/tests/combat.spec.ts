@@ -75,6 +75,7 @@ async function fixture(browser: Browser, ascension = false, strahlHp?: number, s
   if (specialized) {
     const talentCatalog = Array.from({ length: 4 }, (_, i) => ({ id: 'test-dm0' + (i + 1), name: 'Fixture DM0' + (i + 1), category: 'Fixture', cost: 1, minimumLevel: 1, prerequisites: [], description: 'Fixture', source: 'Fixture', version: 'test-1', verified: true, public: true, effects: [{ kind: i + 2, description: 'Fixture', value: i === 0 ? 2 : i === 1 ? .15 : i === 3 ? .5 : null }], maxUses: i === 3 ? 2 : null, restRecharge: i === 3 ? 1 : 0 }));
     await command(15, { talentCatalog, reason: 'Fixture' });
+    for (const t of talentCatalog) await command(23, { talentPin: { id: t.id, version: t.version }, reason: 'Autorização operacional de fixture sintética' });
     for (const t of talentCatalog) await command(14, { targetId: owned, sheetChange: { action: 9, talentId: t.id } });
     await command(17, { masteryCatalog: [{ id: 'test-strahl-mastery', name: 'Fixture', conventional: false, public: true, source: 'Fixture' }], reason: 'Fixture' });
     await command(14, { targetId: owned, sheetChange: { action: 8, masteryId: 'test-strahl-mastery', rank: 5, reason: 'Fixture' } });

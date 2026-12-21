@@ -1,3 +1,11 @@
+# Fase 08 — encerramento definitivo aprovado
+
+Gustavo (diretor/CEO) aprovou expressamente L11-QA-HF1 após auditoria independente de Leonardo (CTO), sem defeito bloqueante ou necessidade de HF2. **Fase08 tecnicamente encerrada:1203 .NET/PostgreSQL +20 Node +86 Chromium =1309 aprovados, zero falhas/pulos, exit0,510,79s.** Os388 hashes funcionais homologados permanecem preservados. Consolidação local, push da branch de desenvolvimento, integração e push da main e checkpoint definitivo autorizados; sem deploy manual, force push, exclusão de branches ou implementação da Fase09.
+
+[Encerramento e pendências](../docs/fase-08-encerramento.md) é a referência atual. Os registros abaixo são históricos; suas restrições operacionais incompatíveis foram superadas por este aceite. Conteúdo reservado continua excluído. Fase09 aguarda GO de implementação do diretor; sua preparação documental está autorizada após a consolidação integral da08.
+
+## Registros históricos preservados
+
 ## L10 — contrato recuperado e implementação candidata,20/12/2026
 
 R004: cobrança ambiental legitimamente aprovada usa Controle100%, sem sobretaxa pessoal, Eco puro, débito ou crédito na reserva pessoal. Não prova disponibilidade infinita; mantém aprovação, pagamento, acesso e isolamento Klatka do contrato existente. Fonte sem posição comprovada não é presumida interna. Arbitragem é explícita, auditada, com evidência reservada e operações tipadas; texto não concede autorização nem é executado. Propriedade indisponível não é0; Retomada transfere sem copiar; CA0 não suprime natural1. Avatar e decisões L09 permanecem vigentes. [Inventário de escopos](../docs/l10-inventario.md) e [ADR0028](../docs/decisions/0028-l10-excecoes-arbitragem.md). Nova operação autoriza L10 candidato; L11 não implementado.
@@ -248,3 +256,9 @@ Recuperação cerebral especializada (L08-F, regra aprovada pelo diretor em 19/1
 - Liberação admite cobrança conjunta de várias políticas próprias explicitamente cadastradas na mesma cadência. Pagamento é simultâneo e integral, com políticas fixadas na ativação; saldo insuficiente encerra sem débito parcial. Não inventar periodicidade independente ou prioridade entre capacidades.
 - O pacto Thalya/Cronos pode ser representado por grupo de incompatibilidade e fonte explícitos, associado a identidades estáveis pelo mestre. Nenhum nome de exibição concede ou identifica o pacto. As identidades canônicas ausentes não foram criadas. Gyro/Maelgrave: Apagar convencional e Escrever dependente da Liberação selada são o contrato atual; a interpretação histórica de Liberação permanentemente ativa está superada. Não cadastrar esses poderes sem ficha completa.
 - Correção genérica de checkpoint não pode apagar a história cerebral nem restaurar acesso, consentimento, conhecimento ou titularidade revogados. O candidato recusa tais correções com barreira explícita; não oferece uma edição implícita de fatos autorais. Recibos e replay continuam sujeitos à autorização atual.
+
+## L11-QA — preparação de gatilhos de Ressurgimento
+
+O adendo do diretor propõe entrega voluntária do controle para híbrido demoníaco elegível em circunstância excepcional arbitrada pelo mestre, sem exigir morte verdadeira nessa modalidade e sem inventar limiar de HP ou aliados. Exige solicitação deliberada/aprovação GM e usa a mesma oportunidade única por personagem/campanha; utilizar uma modalidade impede a outra. A morte verdadeira continua requisito integral do instintivo.
+
+Este recorte prepara somente contrato/diagnóstico: não habilita concessão real, não usa ficha ordinária no lugar do ápice e não implementa bot/gerador. Perda de controle, arsenal, integridade, retorno e despertar CD30 permanecem nos contratos anteriores. Restauração voluntária, equivalência divina e ação/janela continuam pendentes, conforme [ADR0031](../docs/decisions/0031-ressurgimento-voluntario-preparacao.md).
