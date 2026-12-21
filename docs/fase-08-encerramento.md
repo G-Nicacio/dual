@@ -60,3 +60,9 @@ O commit de consolidação e os HEADs efetivos, confirmação dos pushes, estrat
 Preparação documental do Gerador Automático de Fichas autorizada somente após concluir a consolidação integral da08. Implementação exige novo GO do diretor e lotes delimitados, reutilizando os contratos existentes e respeitando os oito gates, definições verificadas, elegibilidade e autorização de geração. Não cadastrar fichas particulares, habilitar talentos/Vox reais nem implementar bots. A09 depende de02–04 e08; o ápice do Ressurgimento depende também do futuro controlador da10. A aprovação da08 não resolve essas dependências automaticamente.
 
 Estado técnico definitivo:**FASE08 ENCERRADA**. Após a confirmação operacional, o ponto de parada é **FASE08 ENCERRADA, CONSOLIDADA E INTEGRADA À MAIN — FASE09 AGUARDANDO GO DE IMPLEMENTAÇÃO DO DIRETOR**.
+
+## Integração e checkpoint principal confirmados
+
+Consolidação3d061fb publicada na branch codex/l04-b e integrada à main por fast-forward, sem conflitos; novo fetch confirmou ambas as referências remotas. Checkpoint principal Dualidade_Fase08_FINAL_3d061fb.zip:547 arquivos conferidos membro a membro e por extração independente, SHA256 e092672e10c4874adbc58e2a0ec89bd3849900d19f17c1a3d05e49b880ad02af. A fonte funcional não recebeu alteração; representação Git conserva os dois casos CRLF/LF já auditados como equivalentes.
+
+Após esse checkpoint, [planejamento da09](planejamento-fase-09.md) preparado apenas como documentação em commit separado; um novo checkpoint corresponde à main mais recente. Nenhum gerador ou bot foi implementado. Relatório externo identifica ambos os checkpoints e confirma os HEADs efetivos, evitando hash autorreferente neste arquivo. **FASE08 ENCERRADA, CONSOLIDADA E INTEGRADA À MAIN — FASE09 AGUARDANDO GO DE IMPLEMENTAÇÃO DO DIRETOR**.
