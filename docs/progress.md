@@ -1,3 +1,7 @@
+## CI — correção de checkout
+
+[Relatório](ci-checkout-relatorio.md):checkout inicializa no formato Git SHA-256 do projeto e exige o HEAD exato do evento. Fonte homologada preservada; resultado GitHub e checkpoint constam do relatório externo atualizado. Fase09 continua aguardando GO de implementação.
+
 ## Fase09 — planejamento documental preparado
 
 Consolidação da08 publicada na main por fast-forward, commit3d061fb; checkpoint principal com547 arquivos conferidos contra Git e extração. [Planejamento da09](planejamento-fase-09.md) preparado em atualização exclusivamente documental, sem implementação, conteúdo real ou bot. Fase09 aguardando GO de implementação do diretor. Os HEADs finais e checkpoints correspondentes ficam no relatório externo de encerramento.

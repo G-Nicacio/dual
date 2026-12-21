@@ -22,6 +22,15 @@ jobs:
       ConnectionStrings__Dualidade: Host=127.0.0.1;Port=5432;Database=dualidade_test;Username=dualidade;Password=ci_fictional_only
     steps:
       - uses: actions/checkout@v4
+        env:
+          GIT_DEFAULT_HASH: sha256
+      - name: Conferir formato e commit do checkout
+        shell: bash
+        env:
+          EXPECTED_COMMIT: ${{ github.sha }}
+        run: |
+          test "$(git rev-parse --show-object-format)" = sha256
+          test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json

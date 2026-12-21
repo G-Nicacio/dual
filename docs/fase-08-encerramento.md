@@ -66,3 +66,7 @@ Estado técnico definitivo:**FASE08 ENCERRADA**. Após a confirmação operacion
 Consolidação3d061fb publicada na branch codex/l04-b e integrada à main por fast-forward, sem conflitos; novo fetch confirmou ambas as referências remotas. Checkpoint principal Dualidade_Fase08_FINAL_3d061fb.zip:547 arquivos conferidos membro a membro e por extração independente, SHA256 e092672e10c4874adbc58e2a0ec89bd3849900d19f17c1a3d05e49b880ad02af. A fonte funcional não recebeu alteração; representação Git conserva os dois casos CRLF/LF já auditados como equivalentes.
 
 Após esse checkpoint, [planejamento da09](planejamento-fase-09.md) preparado apenas como documentação em commit separado; um novo checkpoint corresponde à main mais recente. Nenhum gerador ou bot foi implementado. Relatório externo identifica ambos os checkpoints e confirma os HEADs efetivos, evitando hash autorreferente neste arquivo. **FASE08 ENCERRADA, CONSOLIDADA E INTEGRADA À MAIN — FASE09 AGUARDANDO GO DE IMPLEMENTAÇÃO DO DIRETOR**.
+
+## Correção da infraestrutura de checkout da CI
+
+[Relatório específico](ci-checkout-relatorio.md):formato SHA-256 explícito na inicialização do checkout e conferência de formato/HEAD do evento. Reprodução isolada confirmou a incompatibilidade anterior; fonte homologada preservada, sem implementação da09. O resultado efetivo no GitHub e o novo checkpoint da main são registrados no relatório externo atualizado, sem transformar a homologação local em alegação de CI verde.
