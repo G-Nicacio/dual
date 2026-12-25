@@ -31,7 +31,8 @@ public sealed record GenerationQuickAttributeLimit(AttributeKind Kind,
 public sealed record GenerationQuickSkillLimit(string Id,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Minimum = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Maximum = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Excluded = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Excluded = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Weight = null);
 public sealed record GenerationQuickLimits(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickAttributeLimit[]? Attributes = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickSkillLimit[]? Skills = null);
@@ -438,7 +439,7 @@ public static class GenerationQuickPreview
                 skillPreferences ??= new(StringComparer.Ordinal);
                 foreach (var limit in skillLimits)
                     skillPreferences[limit.Id] = (skillPreferences.GetValueOrDefault(limit.Id) ?? new()) with
-                    { Minimum = limit.Minimum ?? 0, Maximum = limit.Maximum ?? 10, Excluded = limit.Excluded };
+                    { Minimum = limit.Minimum ?? 0, Maximum = limit.Maximum ?? 10, Excluded = limit.Excluded, Weight = limit.Weight ?? skillPreferences.GetValueOrDefault(limit.Id)?.Weight ?? 1 };
             }
             if (selected?.SkillPins is { } skillPins)
             {
@@ -567,9 +568,11 @@ public static class GenerationQuickPreview
                 && !(limit.Minimum > limit.Maximum))
             && attributes.Select(limit => limit.Kind).Distinct().Count() == attributes.Length
             && skills.All(limit => limit is not null && SheetCatalog.Skills.Contains(limit.Id, StringComparer.Ordinal)
-                && limit.Excluded == ((limit.Minimum ?? limit.Maximum) is null)
+                && limit.Excluded == ((limit.Minimum ?? limit.Maximum ?? limit.Weight) is null)
+                && limit.Weight is not (< 1 or > 1_000_000)
                 && limit.Minimum is not (< 0 or > 10) && limit.Maximum is not (< 0 or > 10) && !(limit.Minimum > limit.Maximum)
-                && !(limit.Excluded && skillPriorities?.Contains(limit.Id, StringComparer.Ordinal) == true))
+                // Prioridade já é um peso (4×): dois pesos na mesma perícia não têm leitura única.
+                && !((limit.Excluded || limit.Weight is not null) && skillPriorities?.Contains(limit.Id, StringComparer.Ordinal) == true))
             && skills.Select(limit => limit.Id).Distinct(StringComparer.Ordinal).Count() == skills.Length;
     }
 

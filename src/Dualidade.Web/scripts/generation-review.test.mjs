@@ -738,6 +738,14 @@ test('limites: campo vazio é sem limite, e o que não tem leitura única é rec
     ['pelo menos 2', 'até 3', 'exatamente 2', 'de 0 a 3', 'excluída']);
 });
 
+test('peso por perícia: inteiro de 1 a 1.000.000, sozinho ou com limite, nunca junto da prioridade ou da exclusão', () => {
+  const form = (values, priorities) => parseLimitsForm(name => values[name] ?? '', priorities);
+  assert.deepEqual(form({ 'limit-skill-stealth-weight': '3', 'limit-skill-insight-weight': '2', 'limit-skill-insight-max': '4' }), { skills: [{ id: 'insight', maximum: 4, weight: 2 }, { id: 'stealth', weight: 3 }] });
+  for (const bad of [{ 'limit-skill-stealth-weight': '0' }, { 'limit-skill-stealth-weight': '1000001' }, { 'limit-skill-stealth-weight': '1,5' }, { 'limit-skill-stealth-weight': '2', 'limit-skill-stealth-excluded': 'on' }]) assert.equal(form(bad), null);
+  assert.equal(form({ 'limit-skill-stealth-weight': '2' }, ['stealth']), null);
+  assert.deepEqual([{ weight: 3 }, { maximum: 4, weight: 2 }].map(limitText), ['peso 3', 'até 4, peso 2']);
+});
+
 test('limites: a resposta precisa repetir e cumprir o pedido, e o template os carrega', () => {
   const limits = { attributes: [{ kind: 0, minimum: 3, maximum: 6 }], skills: [{ id: 'medicine', excluded: true }, { id: 'stealth', maximum: 2 }] };
   const preview = (base, skills, sent = limits) => ({ limits: sent, candidates: [{ slot: 0, attributes: [{ kind: 0, base }], skills }] });

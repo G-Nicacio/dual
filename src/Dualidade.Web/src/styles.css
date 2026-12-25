@@ -97,8 +97,11 @@ dialog::backdrop { background: #000a; }
 .generation-panel, .generation-panel .panel, .generation-panel .cards > * { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .generation-panel .cards { grid-template-columns: minmax(0, 1fr); }
 .generation-panel .table-review { max-width: 100%; }
-.generation-limits { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 6px 18px; }
+.generation-limits { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 6px 18px; }
 .generation-limits > div { display: grid; grid-template-columns: minmax(0, 1fr) 62px 62px auto; gap: 6px; align-items: center; }
+.generation-limits-skills { grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); }
+.generation-limits-skills > p { grid-column: 1 / -1; margin: 0; }
+.generation-limits-skills > div { grid-template-columns: minmax(0, 1fr) 62px 62px 72px auto; }
 .generation-limits > div label { display: flex; flex-direction: row; align-items: center; gap: 4px; margin: 0; overflow-wrap: normal; white-space: nowrap; }
 .generation-limits > div input { margin: 0; min-width: 0; }
 .generation-panel .actions > * { max-width: 100%; }

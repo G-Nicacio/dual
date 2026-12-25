@@ -6,8 +6,8 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 
 | Situação | Significado | Total |
 |---|---|---|
-| Pronta | Está no produto e há teste nomeado para o ponto central | 71 |
-| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 57 |
+| Pronta | Está no produto e há teste nomeado para o ponto central | 72 |
+| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 56 |
 | Núcleo | Há código com teste, mas o produto não chega até ele | 52 |
 | Falta | Não existe | 30 |
 | Autor | Depende de decisão do Gustavo | 1 |
@@ -34,7 +34,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | P03 | 6 | 2 | 1 | 1 |  |  |  |
 | P04 | 1 | 3 | 1 | 5 |  |  |  |
 | P05 | 5 | 2 | 2 | 2 |  |  |  |
-| P06 | 4 | 3 | 1 | 2 |  |  |  |
+| P06 | 5 | 2 | 1 | 2 |  |  |  |
 | P07 | 4 | 2 | 3 | 2 |  |  |  |
 | P08 | 5 | 2 | 2 | 3 |  |  |  |
 | P09 | 5 | 3 | 4 | 3 |  |  |  |
@@ -108,7 +108,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-052 | P06 | Pronta | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.BoundExternalBonusIsIndependentOfThePurchaseBudget` |  |
 | D09-053 | P06 | Pronta | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.LegalExtremeAllowsInstinctTenAndReflexesEightAndAllOtherSkillsZero` |  |
 | D09-054 | P06 | Falta |  |  | Especialização da tela só age em atributos |
-| D09-055 | P06 | Parcial | `CandidateSkillGeneration`, `GenerationQuickPreview` | `GenerationQuickPreviewTests.LimitsBoundEveryCandidateSpendTheWholeBudgetAndKeepTheOldShape` | Tela tem mínimo, máximo, valor exato e exclusão; o peso só existe como prioridade 4× |
+| D09-055 | P06 | Pronta | `CandidateSkillGeneration`, `GenerationQuickPreview` | `GenerationQuickPreviewTests.SkillWeightGuidesTheDrawWithoutGuaranteeingRanksOrBreakingLimits` | Peso, valor exato, mínimo, máximo e exclusão, todos opcionais |
 | D09-056 | P06 | Parcial | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.BalancedBuysSpendExactlyTheBudgetUsingRealSkills` | Sem refinamento conjunto com o resto da ficha |
 | D09-057 | P06 | Pronta | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.LegalExtremeAllowsInstinctTenAndReflexesEightAndAllOtherSkillsZero` |  |
 | D09-058 | P06 | Parcial | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.CognitivelyIneligibleSkillCannotBeBoughtAndCannotHideARequiredPurchase` | O bloqueio existe; competência secundária ocasional não é parâmetro |

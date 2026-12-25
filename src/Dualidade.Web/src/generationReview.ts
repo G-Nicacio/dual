@@ -16,7 +16,7 @@ export type StageSeed = { slot: number; skillsSeed?: string | null; masteriesSee
 export type QuickGenetics = { potentialChoices?: { potential: number; weight: number }[]; stockRange?: { minimum: number; maximum: number } };
 // Atributo conta natural mais investido; perícia conta os ranks comprados. Vale para todos os candidatos da receita.
 export type AttributeLimit = { kind: number; minimum?: number; maximum?: number };
-export type SkillLimit = { id: string; minimum?: number; maximum?: number; excluded?: true };
+export type SkillLimit = { id: string; minimum?: number; maximum?: number; excluded?: true; weight?: number };
 export type QuickLimits = { attributes?: AttributeLimit[]; skills?: SkillLimit[] };
 export const originPresets = {
   'hybrid-demonic-unawareness': 'Híbrido demoníaco · Desconhecimento',
@@ -452,15 +452,18 @@ export function normalizeQuickLimits(input: unknown, priorities: string[] = []):
   }
   const ids: SkillLimit[] = [];
   for (const item of skills) {
-    if (!record(item, ['id', 'minimum', 'maximum', 'excluded']) || typeof item.id !== 'string' || !skillPriorityIds.includes(item.id)) return null;
+    if (!record(item, ['id', 'minimum', 'maximum', 'excluded', 'weight']) || typeof item.id !== 'string' || !skillPriorityIds.includes(item.id)) return null;
     if (item.excluded !== undefined) {
-      if (item.excluded !== true || item.minimum !== undefined || item.maximum !== undefined || priorities.includes(item.id)) return null;
+      if (item.excluded !== true || item.minimum !== undefined || item.maximum !== undefined || item.weight !== undefined || priorities.includes(item.id)) return null;
       ids.push({ id: item.id, excluded: true });
       continue;
     }
-    const bounds = range(item, 0, 10);
+    // Prioridade já é o peso 4×: dois pesos na mesma perícia não têm leitura única.
+    if (item.weight !== undefined && (!between(item.weight, 1, 1000000) || !Number.isInteger(item.weight) || priorities.includes(item.id))) return null;
+    const free = item.minimum === undefined && item.maximum === undefined && item.weight !== undefined;
+    const bounds = free ? {} : range(item, 0, 10);
     if (!bounds) return null;
-    ids.push({ id: item.id, ...bounds });
+    ids.push({ id: item.id, ...bounds, ...(item.weight === undefined ? {} : { weight: item.weight as number }) });
   }
   if (new Set(kinds.map(item => item.kind)).size !== kinds.length || new Set(ids.map(item => item.id)).size !== ids.length) return null;
   if (!kinds.length && !ids.length) return undefined;
@@ -480,12 +483,14 @@ export function parseLimitsForm(value: (name: string) => string, priorities: str
     return { ...(minimum === undefined ? {} : { minimum }), ...(maximum === undefined ? {} : { maximum }) };
   };
   const attributes = Array.from({ length: 6 }, (_, kind) => ({ kind, ...bounds(`limit-attribute-${kind}`) })).filter(item => Object.keys(item).length > 1);
-  const skills = skillPriorityIds.map(id => ({ id, ...bounds(`limit-skill-${id}`), ...(value(`limit-skill-${id}-excluded`) ? { excluded: true } : {}) }))
+  const weight = (name: string) => { const amount = read(name); return amount === undefined ? {} : { weight: amount }; };
+  const skills = skillPriorityIds.map(id => ({ id, ...bounds(`limit-skill-${id}`), ...weight(`limit-skill-${id}-weight`), ...(value(`limit-skill-${id}-excluded`) ? { excluded: true } : {}) }))
     .filter(item => Object.keys(item).length > 1);
   return valid ? normalizeQuickLimits({ attributes, skills }, priorities) : null;
 }
-export function limitText(limit: { minimum?: number; maximum?: number; excluded?: true }): string {
-  const { minimum, maximum } = limit;
+export function limitText(limit: { minimum?: number; maximum?: number; excluded?: true; weight?: number }): string {
+  const { minimum, maximum, weight } = limit;
+  if (weight !== undefined) return minimum === undefined && maximum === undefined ? `peso ${weight}` : `${limitText({ ...limit, weight: undefined })}, peso ${weight}`;
   return limit.excluded ? 'excluída' : minimum === undefined ? `até ${maximum}` : maximum === undefined ? `pelo menos ${minimum}`
     : minimum === maximum ? `exatamente ${minimum}` : `de ${minimum} a ${maximum}`;
 }
