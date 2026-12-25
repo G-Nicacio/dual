@@ -208,16 +208,21 @@ public sealed class SheetTransactionTests
         Assert.Equal("Edição não relacionada fixture", finalSheet.Profile.Biography);
         Assert.Equal(5, SheetRules.Spent(finalSheet).Masteries);
 
-        // Learning goes through the same lock and receipt: one winner per revision, one effect per command, archive untouched.
-        CampaignCommand Train() => new(Guid.NewGuid(), final.Revision, CampaignAction.ChangeSheet, TargetId: character,
-            SheetChange: new(SheetAction.GrantExperience, LearningPercent: 60.5m, RelevantMasteries: ["bows", "long-blades"], Reason: "Treino fixture"));
-        var rivals = new[] { Train(), Train() };
+        // The archive survives a rank grant, its exact replay, a rival at the same revision and reopening the store.
+        CampaignCommand Grant() => new(Guid.NewGuid(), final.Revision, CampaignAction.ChangeSheet, TargetId: character,
+            SheetChange: new(SheetAction.GrantMastery, MasteryId: "bows", Rank: 5, Reason: "Treino fixture"));
+        var rivals = new[] { Grant(), Grant() };
         var raced = await Task.WhenAll(rivals.Select(command => service.Execute(campaign, user, command)));
         var winner = Assert.Single(rivals, command => raced[Array.IndexOf(rivals, command)].IsSuccess);
         Assert.True((await service.Execute(campaign, user, winner)).IsSuccess);
-        var trained = (await Read(new CampaignStore(db))).Characters.Single(record => record.Id == character).Sheet!;
-        Assert.Equal(new MasteryProgress("bows", 4, 77, 5, 60.5m), trained.Masteries.Single(m => m.GroupId == "bows"));
-        Assert.Equal(new MasteryProgress("long-blades", 1, 0, 0, 60.5m), trained.Masteries.Single(m => m.GroupId == "long-blades"));
+        var trained = await Read(new CampaignStore(db));
+        Assert.Equal(final.Revision + 1, trained.Revision);
+        Assert.Equal(new MasteryProgress("bows", 5, 77, 5), trained.Characters.Single(record => record.Id == character).Sheet!.Masteries.Single(m => m.GroupId == "bows"));
+
+        // Retired integer XP and the still-closed percentage award leave no event, receipt or state change.
+        Assert.Equal("mastery_experience_retired", (await Change(new(SheetAction.GrantExperience, MasteryExperience: 10, RelevantMasteries: ["bows"], Reason: "Cliente antigo"))).Error);
+        Assert.Equal("mastery_learning_pending", (await Change(new(SheetAction.GrantExperience, RelevantMasteries: ["bows"], Reason: "Cliente novo"))).Error);
+        Assert.Equal(JsonSerializer.Serialize(trained), JsonSerializer.Serialize(await Read(new CampaignStore(db))));
     }
 
     [PostgresFact]

@@ -347,8 +347,7 @@ test('ficha: prévia pura, marco idempotente, dados secretos e comandos malicios
     current = (await f.sheet(f.player.request)).sheet!;
     expect(current.level).toBe(3); expect(current.currentHp).toBe(23); expect(current.currentEnergy).toBe(17); expect(current.canEnterEncounter).toBe(false);
     expect((await f.change({ action: 11, locked: false })).status()).toBe(200);
-    expect((await f.change({ action: 6, learningPercent: 30, relevantMasteries: ['long-blades', 'bows'], reason: 'Combate fictício' })).status()).toBe(200);
-    current = (await f.sheet(f.player.request)).sheet!; expect(current.masteries.map(m => m.learningPercent)).toEqual([30, 30]);
+    expect((await f.change({ action: 6, relevantMasteries: ['long-blades', 'bows'], reason: 'Combate fictício' })).status()).toBe(400);
     expect((await f.change({ action: 7, masteryId: 'bows', rank: 1 }, f.player.request)).status()).toBe(400);
     await f.command(16, { masteryRankCosts: [0, 1, 1, 1, 1, 1], reason: 'Custos exclusivos da fixture, não cânone' });
     expect((await f.change({ action: 7, masteryId: 'bows', rank: 1 }, f.player.request)).status()).toBe(200);
@@ -467,8 +466,8 @@ test('ficha: catálogo tipado, pré-requisitos, grupos individuais e aquisição
     const playerData = await (await f.player.request.get(f.path)).text(); expect(playerData).not.toContain('PRIVATE_TALENT');
     expect((await f.sheet()).sheet!.spent.talents).toBe(2);
     await f.command(17, { masteryCatalog: [1, 2].map(n => ({ id: `fixture-individual-${n}`, name: `Manifestação individual sintética ${n}`, conventional: false, shared: false, source: 'fixture apenas', public: true })), reason: 'Grupos de teste' });
-    expect((await f.change({ action: 6, learningPercent: 30, relevantMasteries: ['fixture-individual-1', 'fixture-individual-2'], reason: 'Treino sintético' })).status()).toBe(200);
-    expect((await f.sheet()).sheet!.masteries.map(m => m.learningPercent)).toEqual([30, 30]);
+    for (const id of ['fixture-individual-1', 'fixture-individual-2']) expect((await f.change({ action: 8, masteryId: id, rank: 1, reason: 'Treino sintético' })).status()).toBe(200);
+    expect((await f.sheet()).sheet!.masteries.map(m => m.rank)).toEqual([1, 1]);
     expect((await f.change({ action: 10 }, f.player.request)).status()).toBe(400);
     expect((await f.change({ action: 11, locked: true })).status()).toBe(400);
     expect((await f.change({ action: 11, locked: true, reason: 'Ressalva explícita do mestre para fixture' })).status()).toBe(200);
@@ -665,31 +664,32 @@ test('L11-QA: Public e Verified não autorizam executor novo e API exige decisã
   } finally { await f.close(); }
 });
 
-test('ficha: progresso de maestria sobe o rank na prévia e jogador só enxerga o resultado', async ({ browser }) => {
+test('ficha: XP de maestria arquivado, concessão de progresso fechada e rank narrativo com prévia', async ({ browser }) => {
   const f = await fixture(browser);
   try {
     expect((await f.change({ action: 0 })).status()).toBe(200);
     const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}/character/${f.character}`);
     const panel = page.getByRole('region', { name: 'Ficha mecânica', exact: true });
-    const award = async (percent: string, expected: string) => {
-      const form = panel.locator('form').filter({ has: page.getByLabel('Progresso final para cada maestria (%)') });
-      if (!await form.isVisible()) await panel.getByText('Aprendizagem e treinamento narrativo', { exact: true }).click();
-      await form.getByLabel('Progresso final para cada maestria (%)').fill(percent);
-      await form.getByRole('checkbox', { name: 'Arcos' }).check();
-      await form.getByLabel('Motivo / referência do encontro').fill('Treino fictício');
-      await form.getByRole('button', { name: 'Prévia de aprendizagem' }).click();
+    await panel.getByText('Aprendizagem e treinamento narrativo', { exact: true }).click();
+    await expect(panel.getByText('O XP antigo está arquivado', { exact: false })).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Prévia de aprendizagem' })).toHaveCount(0);
+    const form = panel.locator('form').filter({ has: page.getByRole('button', { name: 'Prévia da concessão narrativa' }) });
+    const grant = async (rank: string, expected: string) => {
+      await form.getByLabel('Grupo para concessão narrativa').selectOption('bows');
+      await form.getByLabel('Novo rank').fill(rank); await form.getByLabel('Motivo do treinamento').fill('Treino fictício');
+      await form.getByRole('button', { name: 'Prévia da concessão narrativa' }).click();
       await expect(page.getByRole('region', { name: 'Prévia das maestrias' })).toHaveText(expected);
       await page.getByRole('button', { name: 'Confirmar ficha', exact: true }).click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
+      if (!await form.isVisible()) await panel.getByText('Aprendizagem e treinamento narrativo', { exact: true }).click();
     };
-    await award('85', 'Arcos: sem registro → rank 0, progresso 85,00%');
-    await award('40.25', 'Arcos: rank 0, progresso 85,00% → rank 1, progresso 25,25%');
+    await grant('1', 'Arcos: sem registro → rank 1, progresso 0,00%');
     const player = await f.player.newPage(); await player.goto(`/#campaign/${f.id}/character/${f.character}`);
-    await expect(player.getByText('Arcos: rank 1, progresso 25,25%', { exact: true })).toBeVisible();
+    await expect(player.getByText('Arcos: rank 1, progresso 0,00%', { exact: true })).toBeVisible();
     await expect(player.getByText('Aprendizagem e treinamento narrativo')).toHaveCount(0);
-    expect((await f.change({ action: 6, learningPercent: 1, relevantMasteries: ['bows'] }, f.player.request)).status()).toBe(403);
-    await award('500', 'Arcos: rank 1, progresso 25,25% → rank 5, MAX');
+    await grant('5', 'Arcos: rank 1, progresso 0,00% → rank 5, MAX');
     await expect(player.getByText('Arcos: rank 5, MAX', { exact: true })).toBeVisible();
-    expect((await f.change({ action: 6, learningPercent: 1, relevantMasteries: ['bows'], reason: 'Já no máximo' })).status()).toBe(400);
+    expect((await f.change({ action: 6, relevantMasteries: ['bows'] }, f.player.request)).status()).toBe(403);
+    expect((await f.change({ action: 6, relevantMasteries: ['bows'], reason: 'Ainda fechado' })).status()).toBe(400);
   } finally { await f.close(); }
 });

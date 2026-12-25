@@ -48,8 +48,8 @@ public sealed class R16MilestoneTests
     {
         var sheet = SheetRules.Create() with { HistoricalClass = kind, Level = cap, Secrets = new(Access: new(FirstEcho: echo)) };
         Assert.Equal("level_cap_reached", SheetRules.Change(sheet, new(SheetAction.AdvanceLevel, Reason: "Marco"), true, [], null).Error);
-        var trained = SheetRules.Change(sheet, new(SheetAction.GrantExperience, LearningPercent: 20, RelevantMasteries: ["bows"], Reason: "Treino"), true, [], null);
-        Assert.True(trained.IsSuccess, trained.Error); Assert.Equal(20, trained.Value!.Masteries.Single().LearningPercent);
+        var trained = SheetRules.Change(sheet, new(SheetAction.GrantMastery, MasteryId: "bows", Rank: 1, Reason: "Treino"), true, [], null);
+        Assert.True(trained.IsSuccess, trained.Error); Assert.Equal(1, trained.Value!.Masteries.Single().Rank);
     }
     [Fact]
     public void CheckpointLegacyExperienceDoesNotReactivateOnEchoOrAvatarEdits()

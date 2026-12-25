@@ -160,11 +160,10 @@ public static class SheetRules
         if (!gm && change.Action is not (SheetAction.Allocate or SheetAction.BuyMastery or SheetAction.AcquireTalent or SheetAction.FinishAllocation))
             return Result<SheetState>.Fail("forbidden");
         if (!gm && (change.Secrets is not null || change.Profile is not null || change.Modifier is not null || change.ModifierId is not null
-            || change.CurrentHp is not null || change.CurrentEnergy is not null || change.LevelExperience != 0 || change.MasteryExperience != 0 || change.LearningPercent is not null
+            || change.CurrentHp is not null || change.CurrentEnergy is not null || change.LevelExperience != 0 || change.MasteryExperience != 0
             || change.RelevantMasteries is not null || change.Locked || change.Reason is not null || change.HistoricalClass is not null)) return Result<SheetState>.Fail("forbidden");
         if (change.LevelExperience != 0) return Result<SheetState>.Fail("general_experience_retired");
         if (change.MasteryExperience != 0) return Result<SheetState>.Fail("mastery_experience_retired");
-        if (change.LearningPercent is not null && change.Action != SheetAction.GrantExperience) return Result<SheetState>.Fail("invalid_command");
         if (change.Disclosure is not null && change.Action != SheetAction.SetDisclosure)
             return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
         if (change.Action == SheetAction.SetDisclosure)
@@ -285,20 +284,8 @@ public static class SheetRules
                     if (!sheet.Modifiers.Any(m => m.Id == change.ModifierId)) return Result<SheetState>.Fail("invalid_modifier");
                     sheet = sheet with { Modifiers = sheet.Modifiers.Select(m => m.Id == change.ModifierId ? m with { Active = false } : m).ToArray() }; break;
                 case SheetAction.GrantExperience:
-                    // The GM states the final award; learning factors, relations and combat rewards are not applied here.
-                    if (string.IsNullOrWhiteSpace(change.Reason) || change.LearningPercent is not > 0) return Result<SheetState>.Fail("invalid_experience");
-                    var groups = change.RelevantMasteries ?? [];
-                    if (groups.Length == 0 || groups.Distinct().Count() != groups.Length || groups.Any(id => !masteryDefinitions.Any(m => m.Id == id))) return Result<SheetState>.Fail("invalid_mastery");
-                    foreach (var id in groups)
-                    {
-                        var old = sheet.Masteries.FirstOrDefault(m => m.GroupId == id) ?? new(id, 0, 0);
-                        if (old.Rank == 5) return Result<SheetState>.Fail("mastery_at_maximum");
-                        var advance = MasteryLearningPercentageAdvance.ApplyFinal(new(old.Rank, old.LearningPercent), change.LearningPercent.Value);
-                        if (!advance.IsSuccess) return Result<SheetState>.Fail("invalid_experience");
-                        var next = advance.Value!.Progress;
-                        sheet = sheet with { Masteries = [.. sheet.Masteries.Where(m => m.GroupId != id), old with { Rank = next.Rank, LearningPercent = next.PercentagePoints }] };
-                    }
-                    break;
+                    // Integer XP is archived and percentage awards only open with the combat integration (gate F).
+                    return Result<SheetState>.Fail("mastery_learning_pending");
                 case SheetAction.AdvanceLevel:
                     if (string.IsNullOrWhiteSpace(change.Reason)) return Result<SheetState>.Fail("reason_required");
                     if (Class(sheet) is null) return Result<SheetState>.Fail("historical_class_resolution_required");

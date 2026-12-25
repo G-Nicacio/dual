@@ -77,10 +77,10 @@ public sealed class VoxOriginalExecutionTests
         Assert.Contains(Group, JsonSerializer.Serialize(SheetRules.Project(next, true)));
         Assert.Equal("invalid_mastery", SheetRules.Change(sheet, buy, false, [], costs).Error);
         Assert.Equal("invalid_mastery", SheetRules.Change(Sheet(false), buy, true, [], costs).Error);
-        var xp = SheetRules.Change(next, new(SheetAction.GrantExperience, LearningPercent: 17, RelevantMasteries: [Group], Reason: "Fixture"), true, [], costs);
-        Assert.True(xp.IsSuccess, xp.Error);
-        Assert.Equal(17m, xp.Value!.Masteries.Single(m => m.GroupId == Group).LearningPercent);
-        Assert.DoesNotContain(Group, JsonSerializer.Serialize(SheetRules.Project(xp.Value!, false)));
+        var progressed = next with { Masteries = next.Masteries.Select(m => m.GroupId == Group ? m with { Experience = 17, LearningPercent = 17 } : m).ToArray() };
+        Assert.True(SheetRules.Validate(progressed).IsSuccess);
+        Assert.DoesNotContain(Group, JsonSerializer.Serialize(SheetRules.Project(progressed, false)));
+        Assert.Contains(Group, JsonSerializer.Serialize(SheetRules.Project(progressed, true)));
     }
 
     [Fact]

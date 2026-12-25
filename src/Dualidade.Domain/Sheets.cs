@@ -17,7 +17,8 @@ public sealed record AttributeModifier(string Id, AttributeKind Attribute, Modif
 public sealed record AttributeDerived(AttributeKind Kind, decimal Base, decimal Effective, decimal Modifier, bool Available = true);
 public sealed record SkillAllocation(string Id, int Points, int ExternalBonus = 0);
 // Experience is the archived integer XP from before percentage learning. Nothing earns, converts or resets it.
-// LearningPercent is the progress towards the next rank; it is omitted at zero, so older sheets keep the same JSON.
+// LearningPercent is the progress towards the next rank. No command awards it yet (gate F), and it is omitted at zero,
+// so older sheets keep the same JSON.
 public sealed record MasteryProgress(string GroupId, int Rank, long Experience, int PurchasedPoints = 0,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     decimal LearningPercent = 0);
@@ -134,6 +135,4 @@ public sealed record SheetChange(SheetAction Action, SheetProfile? Profile = nul
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     SheetDisclosure? Disclosure = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    DefinitionPin? VoxDefinition = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    decimal? LearningPercent = null);
+    DefinitionPin? VoxDefinition = null);

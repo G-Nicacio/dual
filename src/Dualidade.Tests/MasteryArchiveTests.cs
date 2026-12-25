@@ -9,8 +9,6 @@ public sealed class MasteryArchiveTests
     private static readonly int[] Costs = [0, 1, 1, 1, 1, 1];
     private static SheetState Sheet(int rank = 1, long archive = 777, decimal learning = 0) =>
         SheetRules.Create() with { Masteries = [new("bows", rank, archive, 1, learning)] };
-    private static Result<SheetState> Train(SheetState sheet, decimal? percent, params string[] groups) =>
-        SheetRules.Change(sheet, new(SheetAction.GrantExperience, LearningPercent: percent, RelevantMasteries: groups, Reason: "Treino"), true, [], Costs);
 
     [Fact]
     public void PurchaseAndGrantKeepTheArchiveAndRestartOnlyTheNewProgress()
@@ -22,24 +20,20 @@ public sealed class MasteryArchiveTests
     }
 
     [Fact]
-    public void LearningPromotesCarriesTheRestAndNeverTouchesArchiveOrPurchasedPoints()
+    public void NoCommandAwardsProgressBeforeTheCombatIntegration()
     {
-        var trained = Train(Sheet(learning: 85), 40.25m, "bows");
-        Assert.Equal(new MasteryProgress("bows", 2, 777, 1, 25.25m), trained.Value!.Masteries.Single());
-        Assert.True(SheetRules.Validate(trained.Value).IsSuccess);
-        var maximum = Train(Sheet(4, learning: 90), 500, "bows").Value!;
-        Assert.Equal(new MasteryProgress("bows", 5, 777, 1), maximum.Masteries.Single());
-        Assert.Equal("mastery_at_maximum", Train(maximum, 1, "bows").Error);
+        Result<SheetState> Award(SheetState sheet, long experience) => SheetRules.Change(sheet,
+            new(SheetAction.GrantExperience, MasteryExperience: experience, RelevantMasteries: ["bows"], Reason: "Treino"), true, [], Costs);
+        Assert.Equal("mastery_experience_retired", Award(Sheet(), 1).Error);
+        Assert.Equal("mastery_experience_retired", Award(Sheet(), -1).Error);
+        Assert.Equal("mastery_learning_pending", Award(Sheet(), 0).Error);
+        Assert.Equal("forbidden", SheetRules.Change(Sheet(), new(SheetAction.GrantExperience, RelevantMasteries: ["bows"]), false, [], Costs).Error);
     }
 
     [Fact]
-    public void InvalidOrRetiredAwardsAreRefused()
+    public void StoredProgressMustBeARepresentablePercentage()
     {
-        Assert.Equal("mastery_experience_retired", SheetRules.Change(Sheet(), new(SheetAction.GrantExperience, MasteryExperience: 1, RelevantMasteries: ["bows"], Reason: "Antigo"), true, [], Costs).Error);
-        foreach (var percent in new decimal?[] { null, 0, -1, 1.001m }) Assert.Equal("invalid_experience", Train(Sheet(), percent, "bows").Error);
-        Assert.Equal("invalid_mastery", Train(Sheet(), 1).Error);
-        Assert.Equal("forbidden", SheetRules.Change(Sheet(), new(SheetAction.BuyMastery, MasteryId: "bows", Rank: 2, LearningPercent: 1), false, [], Costs).Error);
-        Assert.Equal("invalid_command", SheetRules.Change(Sheet(), new(SheetAction.BuyMastery, MasteryId: "bows", Rank: 2, LearningPercent: 1), true, [], Costs).Error);
+        Assert.True(SheetRules.Validate(Sheet(learning: 99.99m)).IsSuccess);
         foreach (var invalid in new[] { Sheet(learning: 100), Sheet(learning: -1), Sheet(learning: 1.001m), Sheet(5, learning: 1) })
             Assert.Equal("invalid_sheet", SheetRules.Validate(invalid).Error);
     }
@@ -51,6 +45,5 @@ public sealed class MasteryArchiveTests
         var progress = JsonSerializer.Deserialize<MasteryProgress>(old)!;
         Assert.Equal(0, progress.LearningPercent);
         Assert.Equal(old, JsonSerializer.Serialize(progress));
-        Assert.DoesNotContain("LearningPercent", JsonSerializer.Serialize(new SheetChange(SheetAction.BuyMastery)));
     }
 }
