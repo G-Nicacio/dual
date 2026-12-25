@@ -146,6 +146,27 @@ public sealed class ResurgencePeakGenerationTests
         Assert.False(ResurgencePeakGeneration.Build(sheet with { Secrets = new() }, Scope, false, Weights()).IsSuccess);
     }
 
+    // D09-176: a prévia não decide sobre arsenal. Imposição aberta é recusada e o histórico
+    // neurológico segue intacto, sem nova tentativa, cura ou intervalo zerado.
+    [Theory]
+    [InlineData(CharacterClass.Martial, RacialEnergyNature.Demonic)]
+    [InlineData(CharacterClass.Supernatural, RacialEnergyNature.Divine)]
+    public void PeakPreviewNeverUnlocksImpositionOrReleaseNorErasesNeurologicalHistory(CharacterClass kind, RacialEnergyNature nature)
+    {
+        var sheet = Original(kind, nature);
+        SheetState With(ImpositionState status) => sheet with { Resources = sheet.Resources! with { Imposition = status } };
+        Assert.Equal("resurgence_peak_effect_resolution_required",
+            ResurgencePeakGeneration.Build(With(new(1, "open", 2)), Scope, false, Weights()).Error);
+
+        var status = new ImpositionState(2, CooldownUntil: 500, InjuryId: "injury");
+        var result = ResurgencePeakGeneration.Build(With(status), Scope, false, Weights());
+        Assert.True(result.IsSuccess, result.Error);
+        var preview = result.Value!;
+        Assert.Equal(status, JsonSerializer.Deserialize<SheetState>(preview.OriginalSheetJson)!.Resources!.Imposition);
+        Assert.False(preview.ActivationAvailable);
+        Assert.Contains("resurgence_arsenal_and_limit_pending", preview.Pending);
+    }
+
     [Fact]
     public void LivingEligibleHybridCanBePreviewedButNotGrantedAnActivation()
     {

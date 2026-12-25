@@ -229,7 +229,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-173 | P15 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.EligibilityAndHistoryFailClosedWithoutConsumingOpportunity` | Ativação espera a F10 |
 | D09-174 | P15 | Núcleo | `ResurgencePeakEvaluation` | `ResurgencePeakGenerationTests.PeakSearchRedistributesOnlyInvestmentsAndIsRepeatable` | Ativação espera a F10 |
 | D09-175 | P15 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.PeakHasItsOwnBudgetAndFullUnprotectedStock` | Ativação espera a F10 |
-| D09-176 | P15 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.UnknownOrUnsettledEffectsAndInvalidWeightsCannotProduceAPreview` | Proibição de Imposição e Liberação precisa de teste próprio |
+| D09-176 | P15 | Núcleo | `ImpositionRules`, `RelicReleaseRules`, `ResurgencePeakPreview` | `TechniqueOriginTests.ResurgenceNeverOpensImposition`, `ResurgenceNeverOpensRelicRelease` | Proibições e selo com teste próprio; arsenal permitido e ativação esperam a F10 |
 | D09-177 | P15 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.PreviewPreservesOriginalAcquisitionsNaturalsAndHistoryAsIndependentSnapshot` | Ativação espera a F10 |
 | D09-178 | P15 | Núcleo | `ResurgencePeakReturn` | `ResurgencePeakGenerationTests.PeakReturnClampsRemainingBalancesWithoutRestoringOriginalOrPeakResources` | Ativação espera a F10 |
 | D09-179 | P15 | Núcleo | `ResurgencePeakEvaluation` | `ResurgencePeakGenerationTests.PeakIndexKeepsContextAndProvenanceSeparateFromConventionalIndex` | Ativação espera a F10 |
