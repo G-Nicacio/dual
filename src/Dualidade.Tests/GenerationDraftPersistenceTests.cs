@@ -648,6 +648,119 @@ public sealed class GenerationDraftPersistenceTests
     }
 
     [PostgresFact]
+    public Task InitialDeficitsSurviveTheDraftAndConfirmationWithoutInventingAnEvent() => ConfirmInitialDeficits(echo: false);
+
+    [PostgresFact]
+    public Task InitialDeficitsKeepTheHistoricalDetailOfAnExceptionalOrigin() => ConfirmInitialDeficits(echo: true);
+
+    private static async Task ConfirmInitialDeficits(bool echo)
+    {
+        await using var db = NpgsqlDataSource.Create(Environment.GetEnvironmentVariable("DUALIDADE_TEST_DB")!);
+        await new PostgresStore(db).Migrate();
+        var gm = await User(db);
+        var store = new CampaignStore(db);
+        var campaign = await store.Create(gm.Id, Guid.NewGuid(), "Initial deficits", default);
+        var commands = new CampaignService(store, new Codec(), TimeProvider.System);
+        Assert.True((await commands.Execute(campaign, gm, new(Guid.NewGuid(), (await State(store, campaign)).Revision,
+            CampaignAction.InstallReviewedStarterTalents, Reason: "experimental fixture"))).IsSuccess);
+        var state = await State(store, campaign);
+        var recipe = new GenerationQuickRequest(state.Revision, "42", 2, 2, 1, 10000, .25m,
+            InitialFirstEchoes: echo ? [new(new(0, "Eco QA", "Fonte QA")), new(new(1, "Eco QA", "Fonte QA"))] : null);
+        GenerationQuickReviewRow[] whole = [new(0, false, true, false, "NPC A", "Private"), new(1, false, true, false, "NPC B", "Private")];
+        var drafts = new GenerationQuickDrafts(new GenerationDraftService(store));
+        var starter = new GenerationStarterConfirmation(store, TimeProvider.System);
+        var id = Guid.NewGuid();
+        var sent = recipe;
+        Task<Result<GenerationQuickDraftResult>> Save(long revision, GenerationQuickReviewRow[] review) =>
+            drafts.Save(campaign, gm, new(id, revision, GenerationQuickPreview.Version, 1, sent, review, SheetRules.MasteryBudgetVersion));
+        GenerationStarterRequest Select(long revision, GenerationQuickReviewRow[] review) =>
+            new(revision, state.Revision, review, InitialFirstEchoes: recipe.InitialFirstEchoes);
+        GenerationQuickReviewRow[] With(GenerationQuickInitialState? initial) => [whole[0] with { InitialState = initial }, whole[1]];
+
+        var first = await Save(0, whole);
+        Assert.True(first.IsSuccess, first.Error);
+        Assert.DoesNotContain("InitialState", JsonSerializer.Serialize(first.Value));
+        var full = await starter.Prepare(campaign, gm, id, Select(1, whole));
+        Assert.True(full.IsSuccess, full.Error);
+        Assert.DoesNotContain("InitialState", JsonSerializer.Serialize(full.Value));
+        var (hp, energy) = (full.Value!.Candidates[0].Hp!.Value, full.Value.Candidates[0].Energy!.Value);
+
+        // Sem fonte, zero, negativo ou vazio não têm leitura: nada é salvo.
+        GenerationQuickInitialState[] invalid =
+        [
+            new(), new(new(1, "")), new(new(1, " Fonte")), new(new(0, "Fonte")), new(Energy: new(-1, "Fonte")), new(new(1.00001m, "Fonte")),
+            new(new(1, "Fonte"), new(1, "a\nb")), new(new(1, null!)), new(new(1, new string('a', 301)))
+        ];
+        foreach (var bad in invalid)
+            Assert.Equal("invalid_generation_initial_deficit", (await Save(1, With(bad))).Error);
+
+        // HP 0 ou além do máximo da ficha integral é recusado sem cortar o pedido. Energy pode chegar a zero, não abaixo.
+        var revision = 1L;
+        foreach (var (state0, error) in new (GenerationQuickInitialState, string?)[]
+        {
+            (new(new(hp, "Fonte")), "initial_hp_deficit_exceeds_maximum"), (new(new(hp + 1, "Fonte")), "initial_hp_deficit_exceeds_maximum"),
+            (new(Energy: new(energy + 1, "Fonte")), "initial_energy_deficit_exceeds_reserve"), (new(Energy: new(energy, "Fonte")), null)
+        })
+        {
+            var review = With(state0);
+            Assert.True((await Save(revision, review)).IsSuccess);
+            Assert.Equal(error, (await starter.Prepare(campaign, gm, id, Select(++revision, review))).Error);
+        }
+
+        var chosen = With(new(new(3.5m, "Emboscada na estrada, por decisão do mestre"), new(20, "Marcha forçada")));
+        Assert.True((await Save(revision++, chosen)).IsSuccess);
+        Assert.Equal(chosen, (await drafts.Read(campaign, gm, id)).Value!.Review);
+        Assert.Equal(JsonSerializer.Serialize(first.Value!.Preview), JsonSerializer.Serialize((await drafts.Read(campaign, gm, id)).Value!.Preview));
+        Assert.Equal("generation_quick_readiness_unsaved_review", (await starter.Prepare(campaign, gm, id, Select(revision, whole))).Error);
+        Assert.True((await new GenerationQuickConfirmationReadiness(store).Inspect(campaign, gm, id, new(revision, state.Revision, chosen))).IsSuccess);
+
+        // A campanha anda: copiar e revalidar mantêm o que o mestre escreveu.
+        Assert.True((await commands.Execute(campaign, gm, new(Guid.NewGuid(), state.Revision, CampaignAction.RenameCampaign, Name: "Renamed"))).IsSuccess);
+        state = await State(store, campaign);
+        Assert.Equal(chosen, (await drafts.PrepareRevisionCopy(campaign, gm, id, revision, state.Revision)).Value!.Review);
+        var refreshed = await drafts.Revalidate(campaign, gm, id, new(revision, state.Revision));
+        Assert.True(refreshed.IsSuccess, refreshed.Error);
+        Assert.Equal(chosen, refreshed.Value!.Review);
+        revision = refreshed.Value.DraftRevision;
+
+        var selection = Select(revision, chosen);
+        var prepared = await starter.Prepare(campaign, gm, id, selection);
+        Assert.True(prepared.IsSuccess, prepared.Error);
+        Assert.Equal((hp - 3.5m, energy - 20), (prepared.Value!.Candidates[0].Hp!.Value, prepared.Value.Candidates[0].Energy!.Value));
+        Assert.Equal(chosen[0].InitialState, prepared.Value.Candidates[0].InitialState);
+        // O outro candidato não muda em nada.
+        Assert.Equal(JsonSerializer.Serialize(full.Value.Candidates[1]), JsonSerializer.Serialize(prepared.Value.Candidates[1]));
+
+        var before = await State(store, campaign);
+        var commit = new GenerationStarterCommit(Guid.NewGuid(), prepared.Value.Seal, selection);
+        var confirmed = await starter.Confirm(campaign, gm, id, commit);
+        Assert.True(confirmed.IsSuccess, confirmed.Error);
+        Assert.Equal(JsonSerializer.Serialize(confirmed.Value), JsonSerializer.Serialize((await starter.Confirm(campaign, gm, id, commit)).Value));
+        var after = await State(store, campaign);
+        var sheets = confirmed.Value!.Characters.Select(entry => after.Characters.Single(character => character.Id == entry.CharacterId).Sheet!).ToArray();
+        var hurt = sheets[0];
+        Assert.Equal((hp - 3.5m, energy - 20), (hurt.CurrentHp!.Value, hurt.CurrentEnergy!.Value));
+        Assert.Equal(hp, SheetRules.HpMaximum(hurt));
+        // Só um déficit sem autor nem causa anatômica: sem lesão, parcela, sobrecarga, ação gasta, cura, descanso ou relógio.
+        Assert.Equal(3.5m, hurt.Resources!.Health!.UnattributedDeficit);
+        Assert.Empty(hurt.Resources.Health.Injuries!);
+        Assert.Empty(hurt.Resources.Health.Parcels!);
+        Assert.Equal(JsonSerializer.Serialize(sheets[1].Resources), JsonSerializer.Serialize(hurt.Resources with
+        { Health = hurt.Resources.Health with { UnattributedDeficit = 0, LastMaximum = sheets[1].Resources!.Health!.LastMaximum } }));
+        Assert.Equal(0, sheets[1].Resources!.Health!.UnattributedDeficit);
+        Assert.Equal(JsonSerializer.Serialize(before.Timeline), JsonSerializer.Serialize(after.Timeline));
+        Assert.Equal(before.Audit.Count + 1, after.Audit.Count);
+
+        // A fonte fica no registro da confirmação, junto do detalhe histórico quando ele existe.
+        var detail = JsonNode.Parse(after.Audit[^1].Detail!)!;
+        var deficit = Assert.Single(detail["InitialDeficits"]!.AsArray())!;
+        Assert.Equal(confirmed.Value.Characters[0].CharacterId, deficit["CharacterId"]!.GetValue<Guid>());
+        Assert.Equal("Emboscada na estrada, por decisão do mestre", deficit["Hp"]!["Source"]!.GetValue<string>());
+        Assert.Equal(20m, deficit["Energy"]!["Amount"]!.GetValue<decimal>());
+        Assert.Equal(echo ? 2 : null, detail["Historical"]?.AsArray().Count);
+    }
+
+    [PostgresFact]
     public async Task FirstEchoDraftReplaysPrivatelyWithoutReservationOrConfirmation()
     {
         await using var db = NpgsqlDataSource.Create(Environment.GetEnvironmentVariable("DUALIDADE_TEST_DB")!);

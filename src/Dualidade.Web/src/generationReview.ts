@@ -174,7 +174,12 @@ export type QuickPreview = { campaignRevision: number; seed: string; recipeVersi
   candidates: { slot: number; attributes: QuickAttribute[]; skills: QuickSkill[]; masteries: QuickMastery[] | null; provisionalResources: QuickResources; genetics?: IndividualGenetics }[]; pending: string[];
   specialization: number; primary: number[]; secondary: number[]; masteryStatus: string; seedOverrides?: StageSeed[] | null; skillPriorities?: string[]; masteryPriorities?: string[]; genetics?: QuickGenetics; limits?: QuickLimits; originPreset?: OriginPreset; relicPlans?: InitialRelicPlan[]; profanePlans?: InitialProfanePlan[]; avatarPlans?: InitialAvatarPlan[]; firstEchoPlans?: FirstEchoPlan[]; immortalPlans?: InitialImmortalPlan[]; relicFailures?: { slot: number; error: string }[] };
 export type ReviewIdentity = { name: string; description: string };
-export type ReviewRow = { identity?: ReviewIdentity; slot: number; favorite: boolean; selected: boolean; discarded: boolean };
+// Déficit inicial de HP ou Energy (D09-116, D09-117). Texto cru enquanto o mestre digita; só vira número ao salvar.
+export type InitialForm = { hp: string; hpSource: string; energy: string; energySource: string };
+export type InitialDeficit = { amount: number; source: string };
+export type InitialState = { hp?: InitialDeficit; energy?: InitialDeficit };
+export type DraftRow = { slot: number; favorite: boolean; selected: boolean; discarded: boolean; name?: string | null; description?: string | null; initialState?: InitialState };
+export type ReviewRow = { initial?: InitialForm; identity?: ReviewIdentity; slot: number; favorite: boolean; selected: boolean; discarded: boolean };
 export type ReviewAction = 'favorite' | 'unfavorite' | 'select' | 'unselect' | 'discard' | 'restore';
 export type ReviewFilter = 'active' | 'favorites' | 'selected' | 'discarded' | 'all';
 export type QuickMetric = 'hp' | 'energy' | 'limit' | 'passive' | 'for' | 'vel' | 'con' | 'pre' | 'int' | 'von' | 'potential' | 'stock';
@@ -284,6 +289,47 @@ export function editIdentity(rows: ReviewRow[], slot: number, identity: ReviewId
   if (identity.name.length > 120 || identity.description.length > 1000 || !rows.some(row => row.slot === slot && !row.discarded)) return rows;
   return rows.map(row => row.slot === slot ? { ...row, identity: { name: identity.name, description: identity.description } } : row);
 }
+export const emptyInitial: InitialForm = { hp: '', hpSource: '', energy: '', energySource: '' };
+export function editInitial(rows: ReviewRow[], slot: number, change: Partial<InitialForm>): ReviewRow[] {
+  return rows.map(row => {
+    if (row.slot !== slot || row.discarded) return row;
+    const { initial = emptyInitial, ...rest } = row;
+    const next = { ...initial, ...change };
+    return Object.values(next).some(text => text !== '') ? { ...rest, initial: next } : rest;
+  });
+}
+// Vazio é o máximo. Valor sem fonte, fonte sem valor, zero ou número mal escrito são recusados, sem adivinhar.
+export function parseInitial(form: InitialForm | undefined): InitialState | null | undefined {
+  const read = (amount: string, source: string): InitialDeficit | null | undefined => {
+    const text = amount.trim(), origin = source.trim();
+    if (!text && !origin) return undefined;
+    const value = Number(text.replace(',', '.'));
+    return /^\d{1,10}(?:[.,]\d{1,4})?$/.test(text) && value > 0 && value <= 1000000000 && origin && origin.length <= 300 ? { amount: value, source: origin } : null;
+  };
+  const hp = read(form?.hp ?? '', form?.hpSource ?? ''), energy = read(form?.energy ?? '', form?.energySource ?? '');
+  if (hp === null || energy === null) return null;
+  return hp || energy ? { ...(hp ? { hp } : {}), ...(energy ? { energy } : {}) } : undefined;
+}
+export function toDraftRows(rows: ReviewRow[]): DraftRow[] {
+  return rows.map(row => {
+    const initialState = parseInitial(row.initial);
+    if (initialState === null) throw new Error(`Candidato ${row.slot + 1}: confira o estado inicial. Cada déficit precisa de um número maior que zero, com até 4 casas, e da fonte.`);
+    return { slot: row.slot, favorite: row.favorite, selected: row.selected, discarded: row.discarded,
+      name: row.identity?.name ?? null, description: row.identity?.description ?? null, ...(initialState ? { initialState } : {}) };
+  });
+}
+export function fromDraftRows(review: DraftRow[]): ReviewRow[] {
+  const text = (deficit: InitialDeficit | undefined) => deficit ? String(deficit.amount).replace('.', ',') : '';
+  return review.map(row => ({ slot: row.slot, favorite: row.favorite, selected: row.selected, discarded: row.discarded,
+    identity: { name: row.name ?? '', description: row.description ?? '' },
+    ...(row.initialState ? { initial: { hp: text(row.initialState.hp), hpSource: row.initialState.hp?.source ?? '',
+      energy: text(row.initialState.energy), energySource: row.initialState.energy?.source ?? '' } } : {}) }));
+}
+// O servidor devolve o que guardou; vazio e nulo têm o mesmo sentido no nome e na descrição.
+export function sameDraftRows(a: DraftRow[], b: DraftRow[]): boolean {
+  const canonical = (rows: DraftRow[]) => JSON.stringify(toDraftRows(fromDraftRows(rows)));
+  return canonical(a) === canonical(b);
+}
 export function filterReview(rows: ReviewRow[], filter: ReviewFilter): ReviewRow[] {
   return rows.filter(row => filter === 'all' || (filter === 'discarded' ? row.discarded : !row.discarded &&
     (filter === 'active' || (filter === 'favorites' ? row.favorite : row.selected))));
@@ -317,6 +363,7 @@ export function selectedExport(preview: QuickPreview, rows: ReviewRow[]) {
   const candidates = selected.map(row => preview.candidates.find(c => c.slot === row.slot));
   const complete = candidates.filter((c): c is QuickPreview['candidates'][number] => c !== undefined);
   if (complete.length !== candidates.length) return null;
+  const initialStates = selected.flatMap(row => { const state = parseInitial(row.initial); return state ? [{ slot: row.slot, ...state, provenance: 'manual' }] : []; });
   const payload = { kind: 'partial-preview-review', canonical: false, campaignRevision: preview.campaignRevision,
     recipeVersion: preview.recipeVersion, algorithmVersion: preview.algorithmVersion, seed: preview.seed,
     level: preview.level, potential: preview.potential, energyStock: preview.energyStock, variability: preview.variability,
@@ -325,7 +372,8 @@ export function selectedExport(preview: QuickPreview, rows: ReviewRow[]) {
     budget: preview.budget, pending: preview.pending, masteryStatus: preview.masteryStatus, candidates: complete,
     seedOverrides: (preview.seedOverrides ?? []).filter(item => selected.some(row => row.slot === item.slot)),
     manualIdentity: selected.filter(row => row.identity && (row.identity.name.trim() || row.identity.description.trim()))
-      .map(row => ({ slot: row.slot, ...row.identity, provenance: 'manual' })) };
+      .map(row => ({ slot: row.slot, ...row.identity, provenance: 'manual' })),
+    ...(initialStates.length ? { initialStates } : {}) };
   const numberCell = (value: number | null) => value !== null && Number.isFinite(value) ? String(value) : '';
   const csv = ['candidate,partial,level,hpPreliminary,energyPreliminary,limitPreliminary,passivePreliminary,FOR,VEL,CON,PRE,INT,VON,potential,trueEnergyStock' + (preview.originPreset ? ',originPreset' : ''),
     ...complete.map(candidate => [numberCell(candidate.slot + 1), 'true', numberCell(preview.level),

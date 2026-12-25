@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseLimitsForm, normalizeQuickLimits, limitText, weighsAttributes, respectsLimits, initialReview, applyReview, filterReview, compareMetric, selectedExport, stageSeeds, respectsStageLocks, startReviewHistory, recordReview, undoReview, redoReview, restoreReviewCheckpoint, duplicateReview, reviewHistoryLimit, exportQuickTemplate, parseQuickTemplate, quickTemplateRequest, matchesQuickTemplate, assistedReleaseOptions, assistedStagePlan, assistedStageChanges, transferValues, manualTransferPlan, matchesManualTransfer, valueOrigin, conventionalMasteries, normalizeQuickGenetics, parseGeneticsForm, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, originPresets, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation } from '../src/generationReview.ts';
+import { parseLimitsForm, normalizeQuickLimits, limitText, weighsAttributes, editInitial, parseInitial, toDraftRows, fromDraftRows, sameDraftRows, respectsLimits, initialReview, applyReview, filterReview, compareMetric, selectedExport, stageSeeds, respectsStageLocks, startReviewHistory, recordReview, undoReview, redoReview, restoreReviewCheckpoint, duplicateReview, reviewHistoryLimit, exportQuickTemplate, parseQuickTemplate, quickTemplateRequest, matchesQuickTemplate, assistedReleaseOptions, assistedStagePlan, assistedStageChanges, transferValues, manualTransferPlan, matchesManualTransfer, valueOrigin, conventionalMasteries, normalizeQuickGenetics, parseGeneticsForm, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, originPresets, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation } from '../src/generationReview.ts';
 const row = (slot, hp) => ({ slot, attributes: [{ kind: 0, base: hp }], skills: [], masteries: null,
   provisionalResources: { hpMaximum: hp, reserve: 0, limit: 0, passivePool: 0 } });
 const preview = { campaignRevision: 3, recipeVersion: 'v2', algorithmVersion: 1, seed: '18446744073709551615',
@@ -778,4 +778,24 @@ test('limites: a resposta precisa repetir e cumprir o pedido, e o template os ca
   assert.equal(matchesQuickTemplate({ ...answer, limits: undefined }, template, '7', 3, 9), false);
   assert.equal(parseQuickTemplate(JSON.stringify({ ...template, limits: { attributes: [{ kind: 0 }] } })), null);
   assert.equal(parseQuickTemplate(JSON.stringify({ ...template, skillPriorities: ['medicine'] })), null);
+});
+
+test('estado inicial: número e fonte juntos, texto cru enquanto digita e ida e volta sem perda', () => {
+  const form = (hp, hpSource = '', energy = '', energySource = '') => ({ hp, hpSource, energy, energySource });
+  assert.equal(parseInitial(undefined), undefined); assert.equal(parseInitial(form(' ')), undefined);
+  assert.deepEqual(parseInitial(form('2,5', ' Emboscada ', '10', 'Marcha')), { hp: { amount: 2.5, source: 'Emboscada' }, energy: { amount: 10, source: 'Marcha' } });
+  assert.deepEqual(parseInitial(form('', '', '10', 'Marcha')), { energy: { amount: 10, source: 'Marcha' } });
+  for (const bad of [form('1'), form('', 'Fonte'), form('0', 'F'), form('0,0', 'F'), form('-1', 'F'), form('1e3', 'F'), form('1.000,5', 'F'), form('1,00001', 'F'), form('1000000001', 'F'), form('x', 'F'), form('1', 'a'.repeat(301)), form('1', 'F', '2')]) assert.equal(parseInitial(bad), null);
+  const rows = [{ slot: 0, favorite: false, selected: true, discarded: false }, { slot: 1, favorite: false, selected: false, discarded: true }];
+  const typed = editInitial(editInitial(rows, 0, { hp: '2,5' }), 0, { hpSource: 'Emboscada' });
+  assert.throws(() => toDraftRows(editInitial(rows, 0, { hp: '2,5' })), /Candidato 1/);
+  assert.equal(editInitial(rows, 1, { hp: '1' })[1], rows[1]);
+  assert.deepEqual(editInitial(editInitial(typed, 0, { hp: '' }), 0, { hpSource: '' })[0], rows[0]);
+  const sent = toDraftRows(typed);
+  assert.deepEqual(sent[0].initialState, { hp: { amount: 2.5, source: 'Emboscada' } }); assert.equal('initialState' in sent[1], false);
+  assert.deepEqual(toDraftRows(fromDraftRows(sent))[0].initialState, sent[0].initialState);
+  const stored = sent.map(row => ({ ...row, name: null, description: '' }));
+  assert.equal(sameDraftRows(stored, sent), true);
+  assert.equal(sameDraftRows([{ ...sent[0], initialState: { hp: { amount: 3, source: 'Emboscada' } } }, sent[1]], sent), false);
+  assert.equal(sameDraftRows([{ ...sent[0], initialState: undefined }, sent[1]], sent), false);
 });

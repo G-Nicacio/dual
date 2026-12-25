@@ -6,8 +6,23 @@ using Dualidade.Rules.Generation;
 
 namespace Dualidade.Application;
 
+// Déficit de HP ou Energy com que o NPC nasce (D09-116, D09-117), digitado pelo mestre com a fonte. Conta a partir do máximo
+// da ficha integral. Não é lesão, evento, descanso nem recuperação, e não muda a prévia.
+public sealed record GenerationQuickInitialState(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] InitialResourceDeficit? Hp = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] InitialResourceDeficit? Energy = null)
+{
+    // Teto e casas decimais são operacionais desta tela, não regra da ficha.
+    internal static bool Valid(GenerationQuickInitialState? state) => state is null
+        || (state.Hp ?? state.Energy) is not null && Valid(state.Hp) && Valid(state.Energy);
+
+    private static bool Valid(InitialResourceDeficit? deficit) => deficit is null
+        || deficit.Amount is > 0 and <= 1_000_000_000m && decimal.Round(deficit.Amount, 4) == deficit.Amount
+            && deficit.Source is { Length: > 0 and <= 300 } source && source == source.Trim() && !source.Any(char.IsControl);
+}
 public sealed record GenerationQuickReviewRow(int Slot, bool Favorite, bool Selected, bool Discarded,
-    string? Name = null, string? Description = null);
+    string? Name = null, string? Description = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickInitialState? InitialState = null);
 public sealed record GenerationQuickDraftRequest(Guid DraftId, long ExpectedDraftRevision,
     string RecipeVersion, int AlgorithmVersion, GenerationQuickRequest Recipe, GenerationQuickReviewRow[] Review,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? MasteryBudgetVersion = null);
@@ -35,7 +50,8 @@ public sealed class GenerationQuickDrafts(GenerationDraftService drafts)
     private static bool ValidReview(GenerationQuickReviewRow[]? review, GenerationQuickResult preview) =>
         review is not null && review.Length == preview.Candidates.Length
         && review.All(row => row is not null && (!row.Discarded || (!row.Selected && !row.Favorite))
-            && (row.Name?.Length ?? 0) <= 120 && (row.Description?.Length ?? 0) <= 1000)
+            && (row.Name?.Length ?? 0) <= 120 && (row.Description?.Length ?? 0) <= 1000
+            && GenerationQuickInitialState.Valid(row.InitialState))
         && review.Select(row => row.Slot).Order().SequenceEqual(preview.Candidates.Select(row => row.Slot).Order());
 
     internal static GenerationQuickDraftSnapshot? Decode(GenerationDraftDocument document)
@@ -245,6 +261,8 @@ public sealed class GenerationQuickDrafts(GenerationDraftService drafts)
                 var built = GenerationQuickPreview.BuildCore(state, actor.Id, input.Recipe, null, historical, consumed, isolateRelicFailures: true);
                 if (!built.IsSuccess)
                     return Result<string>.Fail(built.Error!);
+                if (input.Review is { } rows && rows.Any(row => row is not null && !GenerationQuickInitialState.Valid(row.InitialState)))
+                    return Result<string>.Fail("invalid_generation_initial_deficit");
                 if (!ValidReview(input.Review, built.Value!))
                     return Result<string>.Fail("invalid_generation_quick_review");
                 if (previous is not null && Decode(previous) is { } old && !SamePreview(old.Preview, built.Value!))

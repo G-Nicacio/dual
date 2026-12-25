@@ -7,8 +7,8 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | Situação | Significado | Total |
 |---|---|---|
 | Pronta | Está no produto e há teste nomeado para o ponto central | 73 |
-| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 56 |
-| Núcleo | Há código com teste, mas o produto não chega até ele | 51 |
+| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 58 |
+| Núcleo | Há código com teste, mas o produto não chega até ele | 49 |
 | Falta | Não existe | 30 |
 | Autor | Depende de decisão do Gustavo | 1 |
 | Fora | A própria decisão ou o plano coloca em F10, F11 ou extensão futura | 13 |
@@ -39,7 +39,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | P08 | 5 | 2 | 2 | 3 |  |  |  |
 | P09 | 5 | 3 | 4 | 3 |  |  |  |
 | P10 | 9 | 2 |  | 3 |  | 1 |  |
-| P11 | 5 | 2 | 6 |  |  |  |  |
+| P11 | 5 | 4 | 4 |  |  |  |  |
 | P12 | 2 | 3 | 8 | 4 |  |  |  |
 | P13 | 6 | 6 | 4 |  |  |  |  |
 | P14 | 3 | 7 | 4 | 1 |  |  |  |
@@ -169,8 +169,8 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-113 | P11 | Parcial | `CandidateResourceInitialization` | `CandidateResourceInitializationTests.ManipulationPurchaseAndLegitimateBonusAffectTheRealReserve` | Efeito calculado; não orienta o investimento |
 | D09-114 | P11 | Parcial | `ManualCandidateVox` | `ManualCandidateVoxTests.InitialPaymentUsesActualControlAndDoesNotSpendOrBindPolicies` | Só Vox iniciais |
 | D09-115 | P11 | Pronta | `CandidateResourceInitialization` | `CandidateResourceInitializationTests.NewCandidateStartsWithFullHpAndAccessibleEnergyOnly` |  |
-| D09-116 | P11 | Núcleo | `CandidateResourceInitialization` | `CandidateResourceInitializationTests.DeficitsKeepProvenanceWithoutInventingAnatomicalDamageOrEvents` | Preset cansado ou ferido não está na tela |
-| D09-117 | P11 | Núcleo | `CandidateResourceInitialization` | `CandidateResourceInitializationTests.DeficitsKeepProvenanceWithoutInventingAnatomicalDamageOrEvents` | Idem |
+| D09-116 | P11 | Parcial | `CandidateResourceInitialization`, `GenerationQuickInitialState` | `GenerationDraftPersistenceTests.InitialDeficitsSurviveTheDraftAndConfirmationWithoutInventingAnEvent` | Déficits de HP e Energy digitados pelo mestre; não há presets nomeados, porque os números não foram calibrados |
+| D09-117 | P11 | Parcial | `CandidateResourceInitialization`, `GenerationStarterConfirmation` | `GenerationDraftPersistenceTests.InitialDeficitsSurviveTheDraftAndConfirmationWithoutInventingAnEvent` | Fonte do déficit vai do rascunho ao registro da confirmação; lesões iniciais e recuperação não estão na tela, e a ficha criada não mostra a fonte |
 | D09-118 | P11 | Núcleo | `CandidateResourceInitialization` | `CandidateResourceInitializationTests.ConditionsCountersAndPassivePreferencesAreVerifiedAndRemainInactive` | Uso é da F10 |
 | D09-119 | P11 | Pronta | `CandidateCapabilityGeneration` | `CandidateCapabilityGenerationTests.AssimilationPreservesNativeAccessAndNoAutomaticActivation` |  |
 | D09-120 | P11 | Núcleo | `CandidateResourceInitialization` | `CandidateResourceInitializationTests.ConditionsCountersAndPassivePreferencesAreVerifiedAndRemainInactive` | Conferir na confirmação real |

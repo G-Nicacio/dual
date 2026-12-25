@@ -504,6 +504,31 @@ for (const { level, origin, relic } of [{ level: 1 }, { level: 2 }, { level: 3 }
     await panel.getByLabel('Nome provisório do candidato 1').fill('NPC starter QA');
     await panel.getByRole('button', { name: 'Salvar rascunho privado' }).click();
     await expect(panel.getByText(/Rascunho salvo · revisão 1/)).toBeVisible();
+    const wounded = level === 3 && !origin && !relic;
+    if (wounded) {
+      // D09-116 e D09-117: déficit só com número e fonte do mestre; reabrir devolve o que foi escrito.
+      const card = panel.getByRole('article', { name: 'Candidato 1', exact: true });
+      await card.getByText('Estado inicial (opcional)', { exact: true }).click();
+      await card.getByLabel('Déficit de HP do candidato 1', { exact: true }).fill('2,5');
+      await panel.getByRole('button', { name: 'Salvar rascunho privado' }).click();
+      await expect(panel.getByRole('alert')).toContainText('Candidato 1: confira o estado inicial');
+      await card.getByLabel('Fonte do déficit de HP do candidato 1', { exact: true }).fill('Emboscada QA');
+      await card.getByLabel('Déficit de Energy do candidato 1', { exact: true }).fill('10');
+      await card.getByLabel('Fonte do déficit de Energy do candidato 1', { exact: true }).fill('Marcha QA');
+      await card.getByText('Estado inicial (opcional)', { exact: true }).locator('..').screenshot({ path: '../../.tools/generation-initial-state.png' });
+      await panel.getByRole('button', { name: 'Salvar rascunho privado' }).click();
+      await expect(panel.getByText(/Rascunho salvo · revisão 2/)).toBeVisible();
+      const draftId = await panel.getByLabel('ID para reabrir').inputValue();
+      expect((await (await gm.request.get(`${path}/generation/quick-drafts/${draftId}`)).json()).review[0].initialState)
+        .toEqual({ hp: { amount: 2.5, source: 'Emboscada QA' }, energy: { amount: 10, source: 'Marcha QA' } });
+      await panel.getByLabel('ID do rascunho salvo').fill(draftId);
+      await Promise.all([
+        page.waitForResponse(response => response.url().endsWith(`/generation/quick-drafts/${draftId}`) && response.request().method() === 'GET'),
+        panel.getByRole('button', { name: 'Reabrir rascunho', exact: true }).click(),
+      ]);
+      await expect(card.getByLabel('Déficit de HP do candidato 1', { exact: true })).toHaveValue('2,5');
+      await expect(card.getByLabel('Fonte do déficit de Energy do candidato 1', { exact: true })).toHaveValue('Marcha QA');
+    }
     if (origin || highRelic) {
       const draftId = await panel.getByLabel('ID para reabrir').inputValue();
       const saved = await gm.request.get(`${path}/generation/quick-drafts/${draftId}`);
@@ -596,6 +621,11 @@ for (const { level, origin, relic } of [{ level: 1 }, { level: 2 }, { level: 3 }
     expect(prepared.status(), await prepared.text()).toBe(200);
     const full = panel.getByRole('article', { name: 'Ficha integral 1', exact: true });
     await expect(full.getByRole('listitem')).toHaveCount(4 * level + (level === 1 ? 1 : 0));
+    if (wounded) {
+      await expect(full.getByText('Déficit inicial de HP: 2,5 abaixo do máximo · Fonte: Emboscada QA', { exact: true })).toBeVisible();
+      await expect(full.getByText('Déficit inicial de Energy: 10 abaixo da reserva · Fonte: Marcha QA', { exact: true })).toBeVisible();
+      await full.screenshot({ path: '../../.tools/generation-initial-full.png' });
+    }
     if (relic) {
       expect((await prepared.json()).candidates[0].initialRelic).toMatchObject({ name: 'Relíquia QA', cap: 6, choice: { relicId: 'qa-relic', consent: true } });
       await expect(full.getByText('Relíquia QA · Sobrenatural · Cap 6')).toBeVisible();
@@ -648,6 +678,11 @@ for (const { level, origin, relic } of [{ level: 1 }, { level: 2 }, { level: 3 }
     await panel.getByRole('button', { name: 'Confirmar NPCs privados na campanha' }).click();
     await expect.poll(async () => (await view()).characters.length).toBe(1);
     expect((await view()).characters[0]).toMatchObject({ name: 'NPC starter QA', campaignVisible: false, sheet: { spent: { talents: 4 * level } } });
+    if (wounded) {
+      const ready = (await prepared.json()).candidates[0];
+      const { sheet } = (await view()).characters[0] as unknown as { sheet: { currentHp: number; currentEnergy: number } };
+      expect([sheet.currentHp, sheet.currentEnergy]).toEqual([ready.hp, ready.energy]);
+    }
     if (relic) {
       const after = await (await gm.request.get(path)).json();
       expect(after.assets.relics[0]).toMatchObject({ id: 'qa-relic', bearerId: after.characters[0].id, consent: true, release: false });

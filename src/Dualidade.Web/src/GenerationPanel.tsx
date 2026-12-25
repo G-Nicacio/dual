@@ -6,7 +6,7 @@ import { GenerationOddsTable } from './GenerationOddsTable';
 import { GenerationLimitCheck } from './GenerationLimitCheck';
 import { matchesLimitCheck, matchesOdds, type LimitCheck, type QuickOdds } from './generationStatistics';
 
-import { initialReview, applyReview, filterReview, compareMetric, metrics, selectedExport, editIdentity, stageSeeds, respectsStageLocks,
+import { initialReview, applyReview, filterReview, compareMetric, metrics, selectedExport, editIdentity, editInitial, emptyInitial, toDraftRows, fromDraftRows, sameDraftRows, type DraftRow, type InitialForm, type InitialState, stageSeeds, respectsStageLocks,
   startReviewHistory, recordReview, samePopulation, undoReview, redoReview, restoreReviewCheckpoint, duplicateReview, conventionalMasteries,
   parseQuickTemplate, exportQuickTemplate, quickTemplateRequest, matchesQuickTemplate, parseGeneticsForm, parseLimitsForm, respectsLimits, weighsAttributes, limitText, originPresets, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation, type InitialImmortal, type PreparedImmortality, type InitialFirstEchoChoice, type PreparedFirstEcho, type InitialAvatar, type AvatarAcquisition, type InitialProfane, type InitialProfanePlan, type InitialRelic, type InitialRelicPlan, type OriginPreset,
   assistedReleaseOptions, assistedStagePlan, assistedStageChanges, type AssistedChange,
@@ -26,7 +26,6 @@ function assistedPropertyLabel(property: string) {
 }
 const pendingLabels: Record<string, string> = { immortal_materialization: 'Imortalidade histórica ainda não confirmada', first_echo_materialization: 'Primeiro Eco histórico ainda não confirmado', avatar_materialization: 'Aquisição real de Avatar ainda não registrada', profane_materialization: 'Registro conjunto de Inata e Relíquia', relic_materialization: 'Vínculo de Relíquia ainda não registrado', racial_materialization: 'Materialização racial', masteries: 'Maestrias', talents: 'Talentos', equipment: 'Equipamentos', capabilities: 'Capacidades',
   final_resources: 'Recursos definitivos', power_index: 'Índice de Poder', replay: 'Rascunho reproduzível', confirmation: 'Confirmação' };
-type DraftRow = { slot: number; favorite: boolean; selected: boolean; discarded: boolean; name?: string | null; description?: string | null };
 type QuickDraft = { draftId: string; draftRevision: number; currentCampaignRevision: number; requiresRevalidation: boolean;
   staleReason?: string | null; preview: QuickPreview; review: DraftRow[] };
 type EquipmentChoice = { modelId: string; version: string; placement: number; quantity: number };
@@ -42,7 +41,7 @@ type InitialInnate = { slot: number; name: string; concept: string; description:
 type StarterRequest = { expectedDraftRevision: number; expectedCampaignRevision: number; review: DraftRow[]; equipment?: EquipmentChoice[]; assistedEquipment?: boolean; initialVox?: VoxPin[]; assistedVoxLimit?: number; assistedVoxPolicy?: VoxPolicy; initialAcceptanceCapacities?: InitialAcceptanceCapacity[]; initialInnates?: InitialInnate[]; initialRelics?: InitialRelic[]; initialProfanes?: InitialProfane[]; initialAvatars?: InitialAvatar[]; avatarCommand?: string; initialFirstEchoes?: InitialFirstEchoChoice[]; initialImmortals?: InitialImmortal[]; immortalCommand?: string };
 type StarterPreview = { draftId: string; draftRevision: number; campaignRevision: number; seal: string;
   candidates: { slot: number; name: string; privateDescription: string; talents: { id: string; name: string; effect: string; version: string }[];
-    spent: { attributes: number; skills: number; masteries: number; talents: number }; hp: number; energy: number; genetics?: IndividualGenetics; equipment?: EquipmentPlan; vox?: VoxPlan; initialAcceptanceCapacities?: InitialAcceptanceCapacity[]; initialInnate?: InitialInnate; initialRelic?: InitialRelicPlan; initialProfane?: InitialProfanePlan; avatarAcquisition?: AvatarAcquisition; initialFirstEcho?: PreparedFirstEcho; immortality?: PreparedImmortality }[] };
+    spent: { attributes: number; skills: number; masteries: number; talents: number }; hp: number; energy: number; genetics?: IndividualGenetics; equipment?: EquipmentPlan; vox?: VoxPlan; initialAcceptanceCapacities?: InitialAcceptanceCapacity[]; initialInnate?: InitialInnate; initialRelic?: InitialRelicPlan; initialProfane?: InitialProfanePlan; avatarAcquisition?: AvatarAcquisition; initialFirstEcho?: PreparedFirstEcho; immortality?: PreparedImmortality; initialState?: InitialState }[] };
 type ConfirmationReadiness = { draftId: string; draftRevision: number; campaignRevision: number; canConfirm: boolean;
   pending: string[]; selected: { slot: number; talentPointsRequired: number; blockers: string[] }[]; blockers: string[];
   currentTalentDefinitions: number; talentDefinitionsWithGenerationEvidence: number };
@@ -60,8 +59,7 @@ const readinessLabels: Record<string, string> = {
 type DraftSummary = { draftId: string; draftRevision: number; campaignRevision: number; requiresRevalidation: boolean;
   level: number; seed: string; quantity: number; selected: number; favorites: number; discarded: number; staleReason?: string | null };
 type DraftPage = { currentCampaignRevision: number; items: DraftSummary[]; next: string | null };
-const fromDraft = (draft: QuickDraft): ReviewRow[] => draft.review.map(row => ({ slot: row.slot, favorite: row.favorite,
-  selected: row.selected, discarded: row.discarded, identity: { name: row.name ?? '', description: row.description ?? '' } }));
+const fromDraft = (draft: QuickDraft): ReviewRow[] => fromDraftRows(draft.review);
 export function GenerationPanel({ campaign, revision, models = [], definitions = [], relics = [] }: { campaign: string; revision: number; models?: Model[]; definitions?: Definition[]; relics?: Assets['relics'] }) {
   const [result, setResult] = useState<QuickPreview | null>(null);
   const [error, setError] = useState('');
@@ -571,14 +569,19 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
     setEquipment(old => [...old, { modelId: chosenModel.id, version: chosenModel.version, placement: equipmentPlacement, quantity: equipmentQuantity }]);
     setStarter(null);
   }
+  function reviewForServer(): DraftRow[] | null {
+    try { return toDraftRows(rows); }
+    catch (e) { setSaveError(e instanceof Error ? e.message : 'Confira a revisão.'); return null; }
+  }
   async function prepareStarter() {
     if (outdated) { setSaveError(outdatedMessage); return; }
     if (savingRef.current || blocked || invalidRelics || !draftId || draftRevision < 1 || result.level < 1 || result.level > 6 || !canConfirmOrigin(result.originPreset)) return;
+    const review = reviewForServer(); if (!review) return;
     const snapshot = history.current;
     const commandId = crypto.randomUUID();
+    const initialOf = (slot: number) => review.find(row => row.slot === slot)?.initialState;
     const selection: StarterRequest = { expectedDraftRevision: draftRevision, expectedCampaignRevision: result.campaignRevision,
-      review: rows.map(row => ({ slot: row.slot, favorite: row.favorite, selected: row.selected, discarded: row.discarded,
-        name: row.identity?.name ?? null, description: row.identity?.description ?? null })),
+      review,
       ...(equipment.length ? { equipment: equipment.map(item => ({ ...item })), ...(assistedEquipment ? { assistedEquipment: true } : {}) } : {}),
       ...(!avatar && !echo && !immortal && supportsInitialVox(result.originPreset) && initialVox.length ? { initialVox: initialVox.map(pin => ({ ...pin })), ...(assistedVox ? { assistedVoxLimit: voxLimit, assistedVoxPolicy: voxPolicy } : {}) } : {}),
       ...(supportsAcceptance && acceptanceChoices.length ? { initialAcceptanceCapacities: acceptanceChoices.map(choice => ({ ...choice })) } : {}),
@@ -596,6 +599,8 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
       if (report.draftId !== draftId || report.draftRevision !== draftRevision || report.campaignRevision !== result.campaignRevision
         || !/^[A-F0-9]{64}$/.test(report.seal) || JSON.stringify(report.candidates.map(row => row.slot)) !== JSON.stringify(rows.filter(row => row.selected && !row.discarded).map(row => row.slot).sort((a,b) => a-b)))
         throw new Error('Prévia integral incompatível. Reabra o rascunho.');
+      if (report.candidates.some(row => JSON.stringify([row.initialState?.hp, row.initialState?.energy]) !== JSON.stringify([initialOf(row.slot)?.hp, initialOf(row.slot)?.energy])))
+        throw new Error('Estado inicial incompatível com a revisão. Reabra o rascunho.');
       if (profane && JSON.stringify(report.candidates.map(row => row.initialProfane?.choice)) !== JSON.stringify(profaneChoices))
         throw new Error('Planos integrais de Profanos incompatíveis com a seleção.');
       if (avatar && (!avatarChoices || !matchesAvatarPreparation(result.avatarPlans!, avatarChoices, commandId, report.candidates)))
@@ -674,13 +679,13 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
   async function inspectConfirmation() {
     if (outdated) { setSaveError(outdatedMessage); return; }
     if (savingRef.current || blocked || !draftId || draftRevision < 1) return;
+    const review = reviewForServer(); if (!review) return;
     const snapshot = history.current;
     setReadiness(null); savingRef.current = true; setSaving(true); onBusy(true); setSaveError('');
     try {
       const report = await api<ConfirmationReadiness>(`/api/campaigns/${campaign}/generation/quick-drafts/${encodeURIComponent(draftId)}/confirmation-readiness`, {
         expectedDraftRevision: draftRevision, expectedCampaignRevision: result.campaignRevision,
-        review: rows.map(row => ({ slot: row.slot, favorite: row.favorite, selected: row.selected, discarded: row.discarded,
-          name: row.identity?.name ?? null, description: row.identity?.description ?? null })),
+        review,
       });
       if (report.draftId !== draftId || report.draftRevision !== draftRevision || report.campaignRevision !== result.campaignRevision
         || report.canConfirm !== false || JSON.stringify(report.selected.map(row => row.slot)) !== JSON.stringify(rows.filter(row => row.selected && !row.discarded).map(row => row.slot).sort((a, b) => a - b)))
@@ -718,6 +723,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
   async function saveDraft() {
     if (outdated) { setSaveError(outdatedMessage); return; }
     if (savingRef.current || blocked) return;
+    const review = reviewForServer(); if (!review) return;
     setReadiness(null);
     const id = draftId || crypto.randomUUID();
     // A failed HTTP response may hide a committed save. Never undo across this boundary.
@@ -729,14 +735,12 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         masteryBudgetVersion: result.masteryBudgetVersion, recipe: { expectedRevision: result.campaignRevision, seed: result.seed, quantity: result.candidates.length, level: result.level,
           potential: result.potential, energyStock: result.energyStock, variability: result.variability, genetics: result.genetics, originPreset: result.originPreset,
           specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, limits: result.limits, seedOverrides: result.seedOverrides, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals },
-        review: rows.map(row => ({ slot: row.slot, favorite: row.favorite, selected: row.selected, discarded: row.discarded,
-          name: row.identity?.name ?? null, description: row.identity?.description ?? null })),
+        review,
       });
       if (saved.draftId !== id || saved.requiresRevalidation || saved.currentCampaignRevision !== result.campaignRevision
         || saved.draftRevision < 1 || (saved.draftRevision !== draftRevision + 1 && saved.draftRevision !== draftRevision)
         || JSON.stringify(saved.preview) !== JSON.stringify(result)
-        || JSON.stringify(fromDraft(saved)) !== JSON.stringify(rows.map(row => ({ slot: row.slot, favorite: row.favorite,
-          selected: row.selected, discarded: row.discarded, identity: { name: row.identity?.name ?? '', description: row.identity?.description ?? '' } }))))
+        || !sameDraftRows(saved.review, review))
         throw new Error('Resposta de rascunho incompatível; reabra pelo ID antes de continuar.');
       setHistory(startReviewHistory({ result: saved.preview, rows: fromDraft(saved), draftId: id, draftRevision: saved.draftRevision }));
       setSaveMessage(`Rascunho salvo · revisão ${saved.draftRevision}.`);
@@ -808,6 +812,11 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
       const identity = previous.current.rows.find(row => row.slot === slot)?.identity ?? { name: '', description: '' };
       return recordReview(previous, { ...previous.current, rows: editIdentity(previous.current.rows, slot, { ...identity, [field]: value }) });
     });
+  }
+  function changeInitial(slot: number, value: Partial<InitialForm>) {
+    if (savingRef.current || blocked) return;
+    setReadiness(null);
+    setHistory(previous => recordReview(previous, { ...previous.current, rows: editInitial(previous.current.rows, slot, value) }));
   }
   function navigateHistory(action: typeof undoReview, message: string) {
     if (savingRef.current || blocked) return;
@@ -988,6 +997,8 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
           <h5>{row.name}</h5><p>{row.privateDescription}</p>
           {row.genetics && <p>Potencial {row.genetics.potential} · Estoque verdadeiro {row.genetics.energyStock} · Orçamento de atributos {row.genetics.attributeBudget}</p>}
           <p>HP {row.hp} · Energy {row.energy} · {row.spent.talents} pontos de talentos</p>
+          {row.initialState?.hp && <p>Déficit inicial de HP: {row.initialState.hp.amount.toLocaleString('pt-BR', { maximumFractionDigits: 4 })} abaixo do máximo · Fonte: {row.initialState.hp.source}</p>}
+          {row.initialState?.energy && <p>Déficit inicial de Energy: {row.initialState.energy.amount.toLocaleString('pt-BR', { maximumFractionDigits: 4 })} abaixo da reserva · Fonte: {row.initialState.energy.source}</p>}
           <ul>{row.talents.map(t => <li key={t.id}>{t.name}: {t.effect} ({t.version})</li>)}</ul>
           {row.immortality && <div><h6>Imortalidade histórica privada</h6><p>{row.immortality.acquisition.moment} · {row.immortality.acquisition.source} · Idade congelada: {row.immortality.acquisition.ageAtAcquisition}</p><p>Aquisição convencional; sacrifício memorial atestado. Sem execução de combate.</p></div>}
           {row.initialFirstEcho && <div><h6>Primeiro Eco histórico</h6><p>{row.initialFirstEcho.choice.moment} · {row.initialFirstEcho.choice.source}</p><p>Controle histórico preservado. Nenhum evento de combate.</p></div>}
@@ -1154,6 +1165,13 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
           <label>Nome provisório do candidato {row.slot + 1}<input maxLength={120} disabled={row.discarded} value={row.identity?.name ?? ''} onChange={e => changeIdentity(row.slot, 'name', e.target.value)} /></label>
           <label>Descrição provisória do candidato {row.slot + 1}<textarea maxLength={1000} disabled={row.discarded} value={row.identity?.description ?? ''} onChange={e => changeIdentity(row.slot, 'description', e.target.value)} /></label>
           <p className="muted">Preenchimento opcional pelo mestre, sem efeito mecânico. Preservado nesta revisão e no JSON selecionado; não cria história canônica. Nomes repetidos são permitidos.</p>
+        </details>
+        <details><summary>Estado inicial (opcional)</summary>
+          {([['hp', 'hpSource', 'HP'], ['energy', 'energySource', 'Energy']] as const).map(([amount, source, name]) => <div key={amount}>
+            <label>Déficit de {name} do candidato {row.slot + 1}<input inputMode="decimal" maxLength={15} disabled={row.discarded} value={row.initial?.[amount] ?? ''} onChange={e => changeInitial(row.slot, { [amount]: e.target.value })} /></label>
+            <label>Fonte do déficit de {name} do candidato {row.slot + 1}<input maxLength={300} disabled={row.discarded} value={row.initial?.[source] ?? emptyInitial[source]} onChange={e => changeInitial(row.slot, { [source]: e.target.value })} /></label>
+          </div>)}
+          <p className="muted">Vazio começa no máximo. O déficit é descontado do máximo da ficha integral, que pode ser maior que o desta prévia. Não registra lesão, combate, descanso nem recuperação. O HP precisa ficar acima de zero.</p>
         </details>
         <div className="table-review" tabIndex={0} role="region" aria-label="Tabela de atributos"><table><caption>Atributos</caption><thead><tr><th scope="col">Atributo</th><th scope="col">Natural</th><th scope="col">Custo</th><th scope="col">Invest.</th><th scope="col">Origem do invest.</th><th scope="col">Base</th><th scope="col">MOD</th></tr></thead>
           <tbody>{candidate.attributes.map(a => <tr key={a.kind}><th scope="row">{attributes[a.kind] ?? a.kind}</th><td>{a.natural}</td><td>{a.cost}</td><td>{a.invested}</td><td>{valueOrigin(result, row.slot, 'attribute', String(a.kind))}</td><td>{a.base}</td><td>{a.modifier}</td></tr>)}</tbody></table></div>

@@ -58,7 +58,9 @@ public sealed record GenerationStarterRow(int Slot, string Name, string PrivateD
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     InitialFirstEchoPlan? InitialFirstEcho = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    ImmortalityState? Immortality = null);
+    ImmortalityState? Immortality = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    GenerationQuickInitialState? InitialState = null);
 public sealed record GenerationStarterPreview(Guid DraftId, long DraftRevision, long CampaignRevision, string Seal, GenerationStarterRow[] Candidates);
 public sealed record GenerationStarterCommit(Guid CommandId, string Seal, GenerationStarterRequest Selection);
 public sealed record GenerationStarterInstall(Guid CommandId, long ExpectedRevision);
@@ -236,9 +238,12 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             var equipment = CandidateEquipmentGeneration.Build(foundation.Value!, new([]),
                 new(state, id, "starter-no-equipment", [], [], 2), seed, "starter", (ulong)row.Slot);
             if (!equipment.IsSuccess) return Fail<Prepared>(equipment.Error!);
-            var preview = CandidateBuildPreviewRules.Assemble(foundation.Value!, equipment.Value!, new(), new([]),
+            var preview = CandidateBuildPreviewRules.Assemble(foundation.Value!, equipment.Value!, new(row.InitialState?.Hp, row.InitialState?.Energy), new([]),
                 new(state, id, "starter-no-capabilities", [], []), seed, "starter", (ulong)row.Slot);
             if (!preview.IsSuccess) return Fail<Prepared>(preview.Error!);
+            // HP 0 é estado moribundo, com regras próprias; um déficit inicial não o cria.
+            if (row.InitialState?.Hp is not null && preview.Value!.Resources.CurrentHp <= 0)
+                return Fail<Prepared>("initial_hp_deficit_exceeds_maximum");
             var seal = CandidateReplaySeal.Capture(preview.Value!, campaign, state.Revision, id, state);
             if (!seal.IsSuccess) return Fail<Prepared>(seal.Error!);
             var innate = input.InitialInnates?.Single(choice => choice.Slot == row.Slot);
@@ -295,7 +300,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             var talents = sheet.Talents.Select(t => (state.TalentCatalog ?? []).Single(d => d.Id == t.DefinitionId && d.Version == t.Version))
                 .Select(d => new GenerationStarterTalent(d.Id, d.Name, d.Description, d.Version)).ToArray();
             rows.Add(new(row.Slot, row.Name!, row.Description ?? "", talents, SheetRules.Spent(sheet), sheet.CurrentHp, sheet.CurrentEnergy,
-                ReviewedStarterTalents.Bonuses(state, sheet), old.Candidates.Single(c => c.Slot == row.Slot).Genetics, loadout, vox, input.InitialAcceptanceCapacities?.ToArray(), innate, initialRelic, prospectiveProfane, sheet.AvatarAcquisition, prospectiveEcho, sheet.Immortality));
+                ReviewedStarterTalents.Bonuses(state, sheet), old.Candidates.Single(c => c.Slot == row.Slot).Genetics, loadout, vox, input.InitialAcceptanceCapacities?.ToArray(), innate, initialRelic, prospectiveProfane, sheet.AvatarAcquisition, prospectiveEcho, sheet.Immortality, row.InitialState));
             sheets.Add(sheet);
             profaneAttributes.Add(prospectiveProfane is null ? null : mastery.Skills.Attributes);
             seals.Add(seal.Value!);
@@ -413,6 +418,18 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
                 CandidateId = $"quick-{row.Slot}",
                 HistoricalImmortality = row.Immortality!.Acquisition
             }));
+            // A ficha guarda só o déficit sem origem atribuída; a fonte digitada pelo mestre fica no registro da confirmação.
+            var deficitDetail = value.Preview.Candidates.All(row => row.InitialState is null) ? null : JsonSerializer.Serialize(new
+            {
+                Historical = (immortalDetail ?? echoDetail) is { } historical ? JsonSerializer.Deserialize<JsonElement>(historical) : (JsonElement?)null,
+                InitialDeficits = value.Preview.Candidates.Select((row, i) => (row, i)).Where(entry => entry.row.InitialState is not null).Select(entry => new
+                {
+                    CharacterId = characters[entry.i].Id,
+                    CandidateId = $"quick-{entry.row.Slot}",
+                    entry.row.InitialState!.Hp,
+                    entry.row.InitialState.Energy
+                })
+            });
             var next = state with
             {
                 Revision = revision,
@@ -423,7 +440,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
                         : input.Selection.InitialFirstEchoes is not null ? "G09: confirmação de Primeiro Eco histórico"
                         : input.Selection.AvatarCommand is null ? "G09: confirmação explícita de NPCs privados no cap racial convencional"
                         : "G09: confirmação explícita de NPCs Avatares privados",
-                    Detail: immortalDetail ?? echoDetail, CommandId: input.CommandId)]
+                    Detail: deficitDetail ?? immortalDetail ?? echoDetail, CommandId: input.CommandId)]
             };
             var ack = new GenerationConfirmationAck(input.CommandId, draft, value.Preview.DraftRevision, revision, mapping.ToArray());
             await tx.CommitConfirmation(next, actor.Id, new(fingerprint, ack), ct);
