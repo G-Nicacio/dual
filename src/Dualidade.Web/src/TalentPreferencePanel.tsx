@@ -1,11 +1,17 @@
 import type { Talent } from './mesa';
-import { talentModes, usesFactor, type TalentForm } from './talentPreferences';
+import { talentModes, usesFactor, withoutPreference, type StrandedPreference, type TalentForm } from './talentPreferences';
 
-export function TalentPreferencePanel({ talents, withheld, form, disabled, missing, onChange }: { talents: Talent[]; withheld: Talent[]; form: TalentForm; disabled: boolean; missing: boolean; onChange: (form: TalentForm) => void }) {
+export function TalentPreferencePanel({ talents, withheld, stranded, form, disabled, missing, onChange }: { talents: Talent[]; withheld: Talent[]; stranded: StrandedPreference[]; form: TalentForm; disabled: boolean; missing: boolean; onChange: (form: TalentForm) => void }) {
   const names = (ids: string[]) => ids.map(id => talents.find(item => item.id === id)?.name ?? id).join(', ');
   const set = (ids: string[], change: Partial<TalentForm[string]>) => onChange({ ...form, ...Object.fromEntries(ids.map(id => [id, { ...(form[id] ?? { mode: 0, factor: '' }), ...change }])) });
-  const chosen = talents.filter(item => form[item.id]?.mode).length;
-  return <details><summary>Preferências de talento (opcional){chosen > 0 && `: ${chosen}`}</summary>
+  const chosen = Object.values(form).filter(item => item.mode).length;
+  const reset = <button type="button" disabled={disabled} onClick={() => onChange({})}>Voltar todos para automático</button>;
+  return <>{stranded.length > 0 && <div role="alert" aria-label="Preferências de talento indisponíveis">
+    <p>Você escolheu talentos que não estão mais autorizados no catálogo desta mesa. Nada é preparado até você retirar cada escolha, ou até o talento voltar a ser autorizado:</p>
+    <ul>{stranded.map(item => <li key={item.id}>{item.name}: {talentModes[item.mode].toLowerCase()}{usesFactor(item.mode) && item.factor.trim() && `, ${item.factor.trim()} vezes`}{' '}
+      <button type="button" disabled={disabled} onClick={() => onChange(withoutPreference(form, item.id))}>Retirar preferência de {item.name}</button></li>)}</ul>
+    {reset}
+  </div>}<details><summary>Preferências de talento (opcional){chosen > 0 && `: ${chosen}`}</summary>
     <p className="muted">O servidor sorteia um pacote que gasta todos os pontos e traz os pré-requisitos. Aqui você pesa esse sorteio, para todos os selecionados. Obrigatório entra com os pré-requisitos dele; excluído também tira quem depende dele. Preferido e desfavorecido usam o número de vezes que você digitar, sem garantia. A preferência fica local à confirmação e não é salva no rascunho.</p>
     {withheld.length > 0 && <p role="status">Sem autorização de uso no catálogo, fora do sorteio: {withheld.map(item => item.name).join(', ')}.</p>}
     {talents.length === 0 ? <p>Instale antes o catálogo experimental de talentos.</p> : <fieldset disabled={disabled}><legend>Talentos do catálogo com versão do gerador</legend>
@@ -22,7 +28,7 @@ export function TalentPreferencePanel({ talents, withheld, form, disabled, missi
           </div>; })}
         </details>; })}
       {missing && <p role="status">Digite de 2 a 1.000 em cada talento preferido ou desfavorecido. Nenhum número é suposto.</p>}
-      {chosen > 0 && <button type="button" onClick={() => onChange({})}>Voltar todos para automático</button>}
+      {chosen > 0 && stranded.length === 0 && reset}
     </fieldset>}
-  </details>;
+  </details></>;
 }

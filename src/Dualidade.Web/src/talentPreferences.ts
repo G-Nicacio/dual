@@ -19,8 +19,17 @@ export function generatorTalents(catalog: Talent[], authorizations: Authorizatio
 // Oferecidos na tela que o servidor não reconheceu: conteúdo alterado. Ficam fora do sorteio.
 export const unrecognized = (plan: TalentPlan, offered: Talent[]) => offered.filter(item => !plan.chances.some(row => row.id === item.id));
 
-// null: falta um fator. undefined: nenhuma preferência, e o pedido sai igual ao de antes.
+// Escolhas do mestre para talentos que a lista não oferece mais: autorização revogada, versão trocada ou talento retirado do catálogo.
+// Elas não somem nem são enviadas pela metade. Seguram a preparação até o mestre tirar, uma a uma ou todas.
+export type StrandedPreference = { id: string; name: string; mode: number; factor: string };
+export const strandedPreferences = (form: TalentForm, offered: Talent[], catalog: Talent[]): StrandedPreference[] =>
+  Object.entries(form).filter(([id, { mode }]) => mode !== 0 && !offered.some(item => item.id === id)).sort(([a], [b]) => a < b ? -1 : 1)
+    .map(([id, { mode, factor }]) => ({ id, name: catalog.find(item => item.id === id)?.name ?? id, mode, factor }));
+export const withoutPreference = (form: TalentForm, id: string): TalentForm => Object.fromEntries(Object.entries(form).filter(([key]) => key !== id));
+
+// null: falta um fator, ou há escolha para talento indisponível. undefined: nenhuma preferência, e o pedido sai igual ao de antes.
 export function parsePreferences(form: TalentForm, talents: Talent[]): TalentPreference[] | null | undefined {
+  if (strandedPreferences(form, talents, []).length > 0) return null;
   const rows = talents.flatMap(({ id }) => form[id]?.mode ? [{ id, ...form[id] }] : []);
   if (rows.length === 0) return undefined;
   if (rows.some(row => usesFactor(row.mode) && !(/^\d{1,4}$/.test(row.factor.trim()) && Number(row.factor) >= 2 && Number(row.factor) <= 1000))) return null;

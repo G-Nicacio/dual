@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generatorTalents, matchesTalentPlan, parsePreferences, unrecognized } from '../src/talentPreferences.ts';
+import { generatorTalents, matchesTalentPlan, parsePreferences, strandedPreferences, unrecognized, withoutPreference } from '../src/talentPreferences.ts';
 
 const talent = (id, version = 'g09-starter-1') => ({ id, version });
 const talents = ['A', 'B', 'C', 'D', 'E', 'F'].map(id => talent(id));
@@ -48,4 +48,19 @@ test('a prévia só é aceita se repetir o pedido e as chances fecharem', () => 
   assert.ok(!matchesTalentPlan(plan, preferences, ['B', 'C', 'D', 'E'].map(id => ({ id })), 4));
   assert.ok(!matchesTalentPlan(plan, preferences, ['A', 'B', 'C', 'F'].map(id => ({ id })), 4));
   assert.ok(!matchesTalentPlan(plan, preferences, chosen.slice(0, 3), 4));
+});
+
+test('escolha para talento que saiu da lista é nomeada e segura o pedido inteiro, sem ser descartada', () => {
+  const form = { C: { mode: 1, factor: '' }, A: { mode: 2, factor: '7' }, B: { mode: 0, factor: '9' }, F: { mode: 4, factor: '' } }, catalog = [{ ...talent('C'), name: 'Arrancada' }, { ...talent('A'), name: 'Corredor' }];
+  const offered = talents.filter(item => item.id !== 'C' && item.id !== 'A');
+  assert.deepEqual(strandedPreferences(form, talents, catalog), []);
+  assert.deepEqual(strandedPreferences(form, offered, catalog), [{ id: 'A', name: 'Corredor', mode: 2, factor: '7' }, { id: 'C', name: 'Arrancada', mode: 1, factor: '' }]);
+  assert.equal(strandedPreferences(form, offered, [])[0].name, 'A');
+  assert.equal(parsePreferences(form, offered), null); assert.equal(parsePreferences({ C: form.C }, offered), null); assert.equal(parsePreferences({ C: form.C }, []), null);
+  // Automático não é escolha: não segura nada.
+  assert.equal(parsePreferences({ C: { mode: 0, factor: '3' } }, []), undefined); assert.deepEqual(strandedPreferences({ C: { mode: 0, factor: '3' } }, [], catalog), []);
+  const less = withoutPreference(withoutPreference(form, 'C'), 'A');
+  assert.deepEqual(form.C, { mode: 1, factor: '' }); assert.deepEqual(parsePreferences(less, offered), [{ id: 'F', mode: 4 }]);
+  // Se a autorização volta, a escolha e o fator ainda estão lá.
+  assert.deepEqual(parsePreferences(form, talents), [{ id: 'A', mode: 2, factor: 7 }, { id: 'C', mode: 1 }, { id: 'F', mode: 4 }]);
 });

@@ -3062,6 +3062,61 @@ test('gerador real: talento obrigatório, preferido e excluído pesam o sorteio 
   } finally { await gm.close(); }
 });
 
+// D09-078: escolha feita antes de o talento perder a autorização não some do pedido; ela segura a preparação até o mestre tirar.
+test('gerador real: preferência por talento que perdeu a autorização segura a preparação até ser retirada', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    const { path, page, panel, view } = await equipmentTable(gm);
+    const { revision } = await view();
+    const draft = crypto.randomUUID();
+    expect((await post(gm.request, `${path}/generation/quick-drafts`, { draftId: draft, expectedDraftRevision: 0, recipeVersion: 'quick-human-martial-partial-v2', algorithmVersion: 1, masteryBudgetVersion: 'mastery-budget-n-plus-one-v1',
+      recipe: { expectedRevision: revision, seed: '11', quantity: 1, level: 2, potential: 1, energyStock: 10000, variability: .25, specialization: 0, primary: [], secondary: [] },
+      review: [{ slot: 0, favorite: false, selected: true, discarded: false, name: 'Batedor' }] })).status()).toBe(200);
+    await panel.getByLabel('ID do rascunho salvo').fill(draft);
+    await panel.getByRole('button', { name: 'Reabrir rascunho', exact: true }).click();
+    const full = panel.getByRole('article', { name: /^Ficha integral/ }), prepare = panel.getByRole('button', { name: 'Preparar fichas integrais N2' });
+    const stranded = panel.getByRole('alert', { name: 'Preferências de talento indisponíveis' });
+    const sent: { talentPreferences?: { id: string; mode: number }[] }[] = [];
+    page.on('request', request => { if (request.url().endsWith('/starter-preview')) sent.push(request.postDataJSON()); });
+    const revoke = async (id: string, version: string) => expect((await post(gm.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: (await view()).revision, action: 24, talentPin: { id, version }, reason: 'Fixture' })).status()).toBe(200);
+    const again = async () => { await panel.getByRole('button', { name: 'Conferir na mesa atual' }).click(); await expect(panel.getByText('Prévia conferida na mesa atual.', { exact: false })).toBeVisible(); };
+
+    await panel.getByText('Preferências de talento (opcional)', { exact: true }).click();
+    for (const category of ['Defesa', 'Mobilidade']) await panel.getByText(category, { exact: true }).click();
+    await panel.getByRole('combobox', { name: 'Arrancada', exact: true }).selectOption({ label: 'Obrigatório' });
+    await panel.getByRole('combobox', { name: 'Corredor', exact: true }).selectOption({ label: 'Preferido' }); await panel.getByLabel('Quantas vezes mais: Corredor').fill('7');
+    await panel.getByRole('combobox', { name: 'Evasão', exact: true }).selectOption({ label: 'Excluído' });
+    await expect(stranded).toHaveCount(0);
+    await prepare.click(); await expect(full).toHaveCount(1);
+    expect(sent.at(-1)!.talentPreferences!.map(item => item.id)).toEqual(['DF03', 'MB02', 'MB03']);
+
+    // Outro mestre revoga dois deles antes da confirmação; a população é a mesma e as escolhas continuam na tela.
+    await revoke('MB03', 'g09-starter-2'); await revoke('MB02', 'g09-starter-2');
+    await again();
+    const before = sent.length;
+    await prepare.click();
+    await expect(stranded).toContainText('Arrancada: obrigatório'); await expect(stranded).toContainText('Corredor: preferido, 7 vezes');
+    await expect(panel.getByText('Retire a preferência de Corredor e Arrancada', { exact: false })).toBeVisible();
+    await expect(full).toHaveCount(0); expect(sent).toHaveLength(before);
+    await stranded.screenshot({ path: '../../.tools/generation-talent-stranded.png' });
+
+    // Cada uma sai só quando o mestre tira, e a outra escolha válida continua.
+    await stranded.getByRole('button', { name: 'Retirar preferência de Corredor' }).click();
+    await expect(stranded).not.toContainText('Corredor'); await prepare.click(); expect(sent).toHaveLength(before);
+    await stranded.getByRole('button', { name: 'Retirar preferência de Arrancada' }).click(); await expect(stranded).toHaveCount(0);
+    await prepare.click(); await expect(full).toHaveCount(1);
+    expect(sent.at(-1)!.talentPreferences).toEqual([{ id: 'DF03', mode: 4 }]);
+
+    // Mesmo sem nenhum talento autorizado, dá para ver e limpar o que ficou.
+    const world = await (await gm.request.get(path)).json() as { talentExecutorAuthorizations: { definition: { id: string; version: string } }[] };
+    for (const { definition } of world.talentExecutorAuthorizations) await revoke(definition.id, definition.version);
+    await again();
+    await expect(stranded).toContainText('Evasão: excluído'); await expect(panel.getByText('Talentos do catálogo com versão do gerador')).toHaveCount(0);
+    await panel.getByRole('button', { name: 'Voltar todos para automático' }).click(); await expect(stranded).toHaveCount(0);
+    expect((await view()).characters).toHaveLength(0);
+  } finally { await gm.close(); }
+});
+
 // D09-167: a ficha vira receita só no que o mestre escolher, sem gravar nada até ele salvar.
 test('gerador real: receita a partir de um personagem existente leva só o que o mestre escolheu e não muda a ficha', async ({ browser }) => {
   const gm = await browser.newContext();

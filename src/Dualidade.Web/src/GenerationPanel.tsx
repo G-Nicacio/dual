@@ -11,7 +11,7 @@ import { CompositePanel } from './CompositePanel';
 import { EquipmentSetPanel } from './EquipmentSetPanel';
 import { chanceText, drawnRarities, equipmentPositions, matchesChances, modelName, parseWeights, rarityName, type EquipmentChance, type EquipmentItem, type EquipmentRecipe, type RarityWeight } from './equipmentSets';
 import { TalentPreferencePanel } from './TalentPreferencePanel';
-import { generatorTalents, matchesTalentPlan, parsePreferences, talentModes, unrecognized, type Authorization, type TalentForm, type TalentPlan, type TalentPreference } from './talentPreferences';
+import { generatorTalents, matchesTalentPlan, parsePreferences, strandedPreferences, talentModes, unrecognized, type Authorization, type TalentForm, type TalentPlan, type TalentPreference } from './talentPreferences';
 import { CharacterRecipePanel } from './CharacterRecipePanel';
 import { readRecipeForm } from './characterRecipe';
 import type { Character, Talent } from './mesa';
@@ -621,6 +621,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
   const [talentForm, setTalentForm] = useState<TalentForm>({});
   const { offered: available, withheld } = generatorTalents(talents, authorizations);
   const talentPreferences = parsePreferences(talentForm, available);
+  const strandedTalents = strandedPreferences(talentForm, available, talents);
   const missingWeights = weighRarity && rarities.length > 0 && !rarityWeights;
   const equipmentRecipe: EquipmentRecipe | null = equipment.length && !missingWeights
     ? { assisted: assistedEquipment, items: equipment.map(item => ({ ...item })), ...(rarityWeights && { rarityWeights }) } : null;
@@ -647,6 +648,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
   async function prepareStarter() {
     if (outdated) { setSaveError(outdatedMessage); return; }
     if (missingWeights) { setSaveError('Digite o peso de cada raridade indicada, de 0 a 1.000.000. Nenhum peso é suposto.'); return; }
+    if (strandedTalents.length > 0) { setSaveError(`Retire a preferência de ${new Intl.ListFormat('pt-BR').format(strandedTalents.map(item => item.name))} antes de preparar: o talento não está mais autorizado no catálogo. Nada foi enviado.`); return; }
     if (talentPreferences === null) { setSaveError('Digite quantas vezes, de 2 a 1.000, em cada talento preferido ou desfavorecido. Nenhum número é suposto.'); return; }
     if (savingRef.current || blocked || invalidRelics || !draftId || draftRevision < 1 || result.level < 1 || result.level > 6 || !canConfirmOrigin(result.originPreset)) return;
     const review = reviewForServer(); if (!review) return;
@@ -1107,7 +1109,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         })}
         {invalidRelics && <p role="status">Cada Relíquia precisa de um único portador, forma e consentimento com fonte.</p>}
       </details>}
-      <TalentPreferencePanel talents={available} withheld={withheld} form={talentForm} disabled={saving || blocked} missing={talentPreferences === null} onChange={next => { setTalentForm(next); setStarter(null); }} />
+      <TalentPreferencePanel talents={available} withheld={withheld} stranded={strandedTalents} form={talentForm} disabled={saving || blocked} missing={talentPreferences === null && strandedTalents.length === 0} onChange={next => { setTalentForm(next); setStarter(null); }} />
       <details><summary>Equipamento inicial (opcional)</summary>
         <p className="muted">Escolha modelos verificados da campanha. No modo manual, todos recebem o mesmo conjunto. No assistido, o servidor propõe alternativas individuais dentre os modelos indicados, podendo deixar posições vazias. Mochila permanece fixa. Não é compra, transferência de estoque ou concessão de Relíquias. O plano é local e exige confirmação explícita.</p>
         {availableModels.length === 0 ? <p>Sem modelos verificados com peso e integridade registrados. Cadastre-os em Inventário e catálogos.</p> : <fieldset disabled={saving || blocked}>

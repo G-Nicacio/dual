@@ -15,6 +15,7 @@ Na confirmação integral do gerador, em "Preferências de talento", o mestre di
 - **O fator é sempre digitado**, de 2 a 1.000. Não existe valor padrão; em branco, a tela não prepara. O teto de 1.000 é técnico, não é regra de RPG.
 - **O fator pesa o pacote, não a chance final.** Preferido em 2 não dobra a porcentagem: o talento disputa espaço com os outros, e pré-requisitos ocupam pontos.
 - **A lista da tela é provável, não é a autoridade.** Ela segue a versão e a autorização escritas no catálogo. O servidor confere o conteúdo exato na preparação, e a ficha diz o nome do que ficou de fora.
+- **Escolha nunca some calada.** Se um talento escolhido perde a autorização antes da confirmação, a tela diz o nome, o modo e o fator, e não prepara nada até o mestre retirar a escolha, uma a uma ou todas. Se a autorização voltar, a escolha continua lá.
 - **Por categoria:** um atalho muda todos os talentos de Defesa, Mobilidade, Mental, Energética ou Conjuração. É só um jeito de preencher; o pedido leva talento por talento.
 
 ## O sorteio
