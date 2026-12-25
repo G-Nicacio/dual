@@ -50,7 +50,7 @@ public sealed class GenerationQuickConfirmationReadiness(IGenerationDraftStore s
                 old.RelicPlans?.Select(plan => plan.Choice).ToArray(), old.ProfanePlans?.Select(plan => plan.Choice).ToArray(),
                 old.AvatarPlans?.Select(plan => plan.Choice).ToArray(),
                 old.FirstEchoPlans?.Select(plan => plan.Choice).ToArray(),
-                old.ImmortalPlans?.Select(plan => plan.Choice).ToArray());
+                old.ImmortalPlans?.Select(plan => plan.Choice).ToArray(), old.Limits);
             var consumed = old.RelicPlans is null && old.ProfanePlans is null && old.AvatarPlans is null && old.FirstEchoPlans is null && old.ImmortalPlans is null ? null : (await tx.ConfirmedCandidates(draft, ct)).ToHashSet(StringComparer.Ordinal);
             var built = GenerationQuickPreview.BuildCore(state, actor.Id, recipe, null, old, consumed, isolateRelicFailures: true);
             if (!built.IsSuccess)

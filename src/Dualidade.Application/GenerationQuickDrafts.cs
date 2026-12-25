@@ -166,7 +166,7 @@ public sealed class GenerationQuickDrafts(GenerationDraftService drafts)
                 old.RelicPlans?.Select(plan => plan.Choice).ToArray(), old.ProfanePlans?.Select(plan => plan.Choice).ToArray(),
                     old.AvatarPlans?.Select(plan => plan.Choice).ToArray(),
                     old.FirstEchoPlans?.Select(plan => plan.Choice).ToArray(),
-                    old.ImmortalPlans?.Select(plan => plan.Choice).ToArray());
+                    old.ImmortalPlans?.Select(plan => plan.Choice).ToArray(), old.Limits);
             // Copy creates a different draft ID and cannot carry consumed authority.
             if ((old.RelicPlans is not null || old.ProfanePlans is not null || old.AvatarPlans is not null || old.FirstEchoPlans is not null || old.ImmortalPlans is not null) && (await tx.ConfirmedCandidates(draft, ct)).Length > 0)
                 return Result<GenerationQuickDraftResult>.Fail("generation_candidate_already_confirmed");
@@ -210,7 +210,7 @@ public sealed class GenerationQuickDrafts(GenerationDraftService drafts)
                     old.RelicPlans?.Select(plan => plan.Choice).ToArray(), old.ProfanePlans?.Select(plan => plan.Choice).ToArray(),
                     old.AvatarPlans?.Select(plan => plan.Choice).ToArray(),
                     old.FirstEchoPlans?.Select(plan => plan.Choice).ToArray(),
-                    old.ImmortalPlans?.Select(plan => plan.Choice).ToArray());
+                    old.ImmortalPlans?.Select(plan => plan.Choice).ToArray(), old.Limits);
                 var consumed = old.RelicPlans is null && old.ProfanePlans is null && old.AvatarPlans is null && old.FirstEchoPlans is null && old.ImmortalPlans is null ? null : (await tx.ConfirmedCandidates(draft, ct)).ToHashSet(StringComparer.Ordinal);
                 var built = GenerationQuickPreview.BuildCore(state, actor.Id, recipe, null, old, consumed, isolateRelicFailures: true);
                 if (!built.IsSuccess)

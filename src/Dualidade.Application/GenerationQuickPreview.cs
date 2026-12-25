@@ -23,6 +23,18 @@ public sealed record GenerationQuickStageSeed(int Slot, string? SkillsSeed = nul
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickAttributePin[]? AttributePins = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickSkillPin[]? SkillPins = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickMasteryPin[]? MasteryPins = null);
+// Limites opcionais do mestre (D09-047 e D09-055), iguais para toda a população. Atributo conta natural mais investido;
+// perícia conta os ranks comprados. São da receita de geração: não viram regra da ficha.
+public sealed record GenerationQuickAttributeLimit(AttributeKind Kind,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Minimum = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Maximum = null);
+public sealed record GenerationQuickSkillLimit(string Id,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Minimum = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Maximum = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Excluded = false);
+public sealed record GenerationQuickLimits(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickAttributeLimit[]? Attributes = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickSkillLimit[]? Skills = null);
 public sealed record GenerationQuickFirstEchoChoice(InitialFirstEcho Acquisition, InitialCandidateRelic? Relic = null);
 public sealed record GenerationQuickFirstEchoPlan(GenerationQuickFirstEchoChoice Choice, InitialCandidateRelicPlan? RelicPlan);
 public sealed record GenerationQuickAvatarChoice(InitialAvatar Acquisition, InitialCandidateRelic? Relic = null);
@@ -37,7 +49,8 @@ public sealed record GenerationQuickRequest(long ExpectedRevision, string Seed, 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] InitialProfane[]? InitialProfanes = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickAvatarChoice[]? InitialAvatars = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickFirstEchoChoice[]? InitialFirstEchoes = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] InitialImmortal[]? InitialImmortals = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] InitialImmortal[]? InitialImmortals = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickLimits? Limits = null);
 public sealed record GenerationQuickAttribute(AttributeKind Kind, decimal Natural, int Cost, int Invested, decimal Base, decimal Modifier);
 public sealed record GenerationQuickSkill(string Id, int Points);
 public sealed record GenerationQuickMastery(string Id, string Name, int Rank, int PurchasedPoints, long Experience);
@@ -61,7 +74,8 @@ public sealed record GenerationQuickResult(long CampaignRevision, string Seed, s
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickAvatarPlan[]? AvatarPlans = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickFirstEchoPlan[]? FirstEchoPlans = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] InitialImmortalPlan[]? ImmortalPlans = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? MasteryBudgetVersion = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? MasteryBudgetVersion = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickLimits? Limits = null);
 
 public static class GenerationQuickPreview
 {
@@ -138,6 +152,9 @@ public static class GenerationQuickPreview
             return Fail("invalid_generation_quick_priorities");
         var skillPriorities = CanonicalPriorities(request.SkillPriorities);
         var masteryPriorities = CanonicalPriorities(request.MasteryPriorities);
+        if (!ValidLimits(request.Limits, skillPriorities))
+            return Fail("invalid_generation_quick_limits");
+        var limits = CanonicalLimits(request.Limits);
         // Additive extensions of v2: recipes without the new pins keep their original streams and JSON shape.
         var overrides = new Dictionary<int, GenerationQuickStageSeed>();
         if (request.SeedOverrides is { Length: > 20 })
@@ -179,6 +196,14 @@ public static class GenerationQuickPreview
                 || request.Primary.Concat(request.Secondary).Any(kind => !Enum.IsDefined(kind)))
                 return Fail("invalid_generation_specialization");
             preferences = CandidateAttributeGeneration.Specialization(request.Primary, request.Secondary, request.Specialization);
+        }
+        if (limits?.Attributes is { } attributeLimits)
+        {
+            // O limite só restringe; o peso vindo da especialização continua o mesmo.
+            var limited = preferences?.ToDictionary(pair => pair.Key, pair => pair.Value) ?? [];
+            foreach (var limit in attributeLimits)
+                limited[limit.Kind] = (limited.GetValueOrDefault(limit.Kind) ?? new()) with { Minimum = limit.Minimum, Maximum = limit.Maximum };
+            preferences = limited;
         }
         // Use only the conventional built-in families. Custom and Vox groups need separate eligibility evidence.
         var masteryStatus = state.MasteryRankCosts is { } costs && !costs.SequenceEqual(new[] { 0, 1, 1, 1, 1, 1 })
@@ -271,7 +296,7 @@ public static class GenerationQuickPreview
                 }, choice, individualRecipe, attributesSeed, Version,
                     IdentitySelection.AuthorAssigned, origin.Evidence($"quick-{slot}"));
                 if (!plannedImmortal.IsSuccess)
-                    return Fail(plannedImmortal.Error!);
+                    return Fail(LimitError(limits, plannedImmortal.Error!));
                 var prepared = plannedImmortal.Value!;
                 immortalPlans.Add(prepared.Plan);
                 attributes = Result<CandidateAttributes>.Success(prepared.Attributes);
@@ -300,7 +325,7 @@ public static class GenerationQuickPreview
                     }
                 }
                 if (!plannedEcho.IsSuccess)
-                    return Fail(plannedEcho.Error!);
+                    return Fail(LimitError(limits, plannedEcho.Error!));
                 validRelicSlots++;
                 var prepared = plannedEcho.Value!;
                 echoPlans.Add(new(choice, prepared.RelicPlan));
@@ -333,7 +358,7 @@ public static class GenerationQuickPreview
                     }
                 }
                 if (!plannedAvatar.IsSuccess)
-                    return Fail(plannedAvatar.Error!);
+                    return Fail(LimitError(limits, plannedAvatar.Error!));
                 validRelicSlots++;
                 var prepared = plannedAvatar.Value!;
                 avatarPlans.Add(new(choice, prepared.RelicPlan));
@@ -358,7 +383,7 @@ public static class GenerationQuickPreview
                     }
                 }
                 if (!plannedProfane.IsSuccess)
-                    return Fail(plannedProfane.Error!);
+                    return Fail(LimitError(limits, plannedProfane.Error!));
                 var preparedProfane = plannedProfane.Value!;
                 validRelicSlots++;
                 profanePlans.Add(new(preparedProfane.Choice, preparedProfane.RelicPlan));
@@ -386,7 +411,7 @@ public static class GenerationQuickPreview
                     }
                 }
                 if (!planned.IsSuccess)
-                    return Fail(planned.Error!);
+                    return Fail(LimitError(limits, planned.Error!));
                 var prepared = planned.Value!;
                 validRelicSlots++;
                 relicPlans.Add(prepared.Plan);
@@ -398,16 +423,23 @@ public static class GenerationQuickPreview
                     identityEvidence: origin.Evidence($"quick-{slot}"));
             }
             if (!attributes.IsSuccess)
-                return Fail(attributes.Error!);
+                return Fail(LimitError(limits, attributes.Error!));
             if (selected?.AttributePins is { } pins)
             {
                 attributes = CandidateAttributeGeneration.PinInvestments(attributes.Value!, pins.ToDictionary(pin => pin.Kind, pin => pin.Invested));
                 if (!attributes.IsSuccess)
-                    return Fail(attributes.Error!);
+                    return Fail(LimitError(limits, attributes.Error!));
             }
             var skillsSeed = StageSeed(seed, selected?.SkillsSeed);
             var masteriesSeed = StageSeed(seed, selected?.MasteriesSeed);
             var skillPreferences = skillPriorities?.ToDictionary(id => id, _ => new SkillPreference(Weight: 4), StringComparer.Ordinal);
+            if (limits?.Skills is { } skillLimits)
+            {
+                skillPreferences ??= new(StringComparer.Ordinal);
+                foreach (var limit in skillLimits)
+                    skillPreferences[limit.Id] = (skillPreferences.GetValueOrDefault(limit.Id) ?? new()) with
+                    { Minimum = limit.Minimum ?? 0, Maximum = limit.Maximum ?? 10, Excluded = limit.Excluded };
+            }
             if (selected?.SkillPins is { } skillPins)
             {
                 skillPreferences ??= new(StringComparer.Ordinal);
@@ -416,7 +448,7 @@ public static class GenerationQuickPreview
             }
             var skills = CandidateSkillGeneration.Build(attributes.Value!, new(Skills: skillPreferences, IncrementalSampling: true), skillsSeed, Version, (ulong)slot);
             if (!skills.IsSuccess)
-                return Fail(skills.Error!);
+                return Fail(LimitError(limits, skills.Error!));
             GenerationQuickMastery[]? masteries = null;
             if (masteryStatus == "conventional_only")
             {
@@ -490,7 +522,7 @@ public static class GenerationQuickPreview
             overrides.Count == 0 ? null : overrides.Values.OrderBy(item => item.Slot).ToArray(), skillPriorities, masteryPriorities, genetics.Value!.Recipe, request.OriginPreset,
             highRelic ? relicPlans.ToArray() : null, relicFailures.Count == 0 ? null : relicFailures.ToArray(),
             profane ? profanePlans.ToArray() : null, avatar ? avatarPlans.ToArray() : null, firstEcho ? echoPlans.ToArray() : null,
-            immortal ? immortalPlans.ToArray() : null, SheetRules.MasteryBudgetVersion));
+            immortal ? immortalPlans.ToArray() : null, SheetRules.MasteryBudgetVersion, limits));
     }
 
     internal static bool ValidImmortalChoices(InitialImmortal[] choices, int quantity, string? preset) =>
@@ -521,6 +553,40 @@ public static class GenerationQuickPreview
     private static bool ValidPriorities(string[]? values, IEnumerable<string> allowed) => values is null
         || (values.Length <= 32 && values.All(id => id is not null && allowed.Contains(id, StringComparer.Ordinal))
             && values.Distinct(StringComparer.Ordinal).Count() == values.Length);
+
+    private static bool ValidLimits(GenerationQuickLimits? limits, string[]? skillPriorities)
+    {
+        if (limits is null)
+            return true;
+        var attributes = limits.Attributes ?? [];
+        var skills = limits.Skills ?? [];
+        // Limite vazio, excluir e limitar ao mesmo tempo ou excluir o que é prioritário não têm leitura única: recusa.
+        return attributes.Length <= 6 && skills.Length <= SheetCatalog.Skills.Length
+            && attributes.All(limit => limit is not null && Enum.IsDefined(limit.Kind)
+                && (limit.Minimum ?? limit.Maximum) is not null && limit.Minimum is not < 1 && limit.Maximum is not < 1
+                && !(limit.Minimum > limit.Maximum))
+            && attributes.Select(limit => limit.Kind).Distinct().Count() == attributes.Length
+            && skills.All(limit => limit is not null && SheetCatalog.Skills.Contains(limit.Id, StringComparer.Ordinal)
+                && limit.Excluded == ((limit.Minimum ?? limit.Maximum) is null)
+                && limit.Minimum is not (< 0 or > 10) && limit.Maximum is not (< 0 or > 10) && !(limit.Minimum > limit.Maximum)
+                && !(limit.Excluded && skillPriorities?.Contains(limit.Id, StringComparer.Ordinal) == true))
+            && skills.Select(limit => limit.Id).Distinct(StringComparer.Ordinal).Count() == skills.Length;
+    }
+
+    private static GenerationQuickLimits? CanonicalLimits(GenerationQuickLimits? limits)
+    {
+        var attributes = limits?.Attributes is { Length: > 0 } kinds ? kinds.OrderBy(limit => limit.Kind).ToArray() : null;
+        var skills = limits?.Skills is { Length: > 0 } ids ? ids.OrderBy(limit => limit.Id, StringComparer.Ordinal).ToArray() : null;
+        return attributes is null && skills is null ? null : new(attributes, skills);
+    }
+
+    // Só traduz falhas que os limites do mestre podem causar. Qualquer outra segue com o próprio nome.
+    private static string LimitError(GenerationQuickLimits? limits, string error) => limits is not null
+        && (error is "candidate_attribute_bounds_infeasible" or "candidate_attribute_fixed_infeasible" or "candidate_allocation_infeasible"
+                or "invalid_candidate_attribute_preference" or "candidate_natural_minimum_exceeds_budget"
+            || error.StartsWith("invalid_candidate_skill_preference:", StringComparison.Ordinal)
+            || error.StartsWith("candidate_skill_requirement_ineligible:", StringComparison.Ordinal))
+        ? "generation_quick_limits_infeasible" : error;
 
     private static string[]? CanonicalPriorities(string[]? values) => values is { Length: > 0 }
         ? values.Order(StringComparer.Ordinal).ToArray() : null;

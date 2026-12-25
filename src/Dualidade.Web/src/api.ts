@@ -9,6 +9,8 @@ const errors: Record<string, string> = {
   starter_requires_level_one: 'Esta versão da confirmação experimental está limitada ao nível 1.',
   starter_requires_supported_level: 'A confirmação experimental está limitada ao cap convencional da origem (N4 Marcial, N6 com acesso Sobrenatural).',
   invalid_generation_quick_genetics: 'Configuração genética inválida. Revise os potenciais, pesos e limites do estoque.',
+  invalid_generation_quick_limits: 'Confira os limites: mínimo não pode passar do máximo, perícia vai de 0 a 10, e uma perícia excluída não pode ser prioritária nem ter limite.',
+  generation_quick_limits_infeasible: 'Os limites pedidos não fecham com o orçamento ou contradizem um valor fixado. Nada foi gerado; os limites não foram afrouxados.',
   generation_genetics_sampling_limit: 'Limite do sorteio genético atingido. Nenhuma ficha foi criada.',
   starter_talent_budget_unavailable: 'Não foi possível completar o orçamento com os talentos homologados.',
   starter_confirmation_preview_changed: 'A prévia integral mudou. Prepare novamente antes de confirmar.',

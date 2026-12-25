@@ -331,6 +331,33 @@ test('gerador real: mestre, replay, leitura sem gravação e sigilo', async ({ b
     const weighted = await gm.request.get(`${path}/generation/quick-drafts/${weightedId}`);
     expect(weighted.status()).toBe(200);
     expect((await weighted.json()).preview).toMatchObject({ skillPriorities: ['stealth'], masteryPriorities: ['martial-arts'] });
+
+    // D09-047 e D09-055: limites recolhidos por padrão, cumpridos por todos e guardados no rascunho.
+    await expect(panel.getByLabel('Máximo de VEL', { exact: true })).toBeHidden();
+    await panel.getByText('Limites por atributo e perícia (opcional)', { exact: true }).click();
+    await panel.getByLabel('Mínimo de VEL', { exact: true }).fill('3');
+    await panel.getByLabel('Máximo de VEL', { exact: true }).fill('2');
+    await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
+    await expect(panel.getByRole('alert')).toContainText('Confira os limites');
+    await panel.getByLabel('Mínimo de VEL', { exact: true }).fill('');
+    await panel.getByLabel('Máximo de Furtividade', { exact: true }).fill('1');
+    await panel.getByLabel('Excluir perícia Medicina', { exact: true }).check();
+    await panel.locator('.generation-limits').first().locator('..').screenshot({ path: '../../.tools/generation-limits.png' });
+    await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
+    await expect(panel.getByText('Limites pedidos: VEL até 2 · Medicina excluída · Furtividade até 1', { exact: true })).toBeVisible();
+    await panel.getByRole('button', { name: 'Salvar rascunho privado' }).click();
+    await expect(panel.getByText(/Rascunho salvo · revisão 1/)).toBeVisible();
+    const limitedId = await panel.getByLabel('ID para reabrir').inputValue();
+    const limited = (await (await gm.request.get(`${path}/generation/quick-drafts/${limitedId}`)).json()).preview;
+    expect(limited.limits).toEqual({ attributes: [{ kind: 1, maximum: 2 }], skills: [{ id: 'medicine', excluded: true }, { id: 'stealth', maximum: 1 }] });
+    for (const row of limited.candidates) {
+      expect(row.attributes.find((item: { kind: number }) => item.kind === 1).base).toBeLessThanOrEqual(2);
+      expect(row.skills.find((item: { id: string }) => item.id === 'medicine')?.points ?? 0).toBe(0);
+      expect(row.skills.find((item: { id: string }) => item.id === 'stealth')?.points ?? 0).toBeLessThanOrEqual(1);
+    }
+    for (const name of ['FOR', 'VEL', 'CON', 'PRE', 'INT', 'VON']) await panel.getByLabel(`Máximo de ${name}`, { exact: true }).fill('1');
+    await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
+    await expect(panel.getByRole('alert')).toContainText('Os limites pedidos não fecham com o orçamento');
     expect(await view()).toEqual(renamedView);
   } finally {
     await Promise.all([gm.close(), player.close(), outsider.close()]);

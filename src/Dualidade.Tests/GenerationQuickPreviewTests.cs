@@ -966,6 +966,111 @@ public sealed class GenerationQuickPreviewTests
     }
 
     [Fact]
+    public void LimitsBoundEveryCandidateSpendTheWholeBudgetAndKeepTheOldShape()
+    {
+        var state = State();
+        var request = Request(state) with { Quantity = 20 };
+        var plain = GenerationQuickPreview.Build(state, Master, request).Value!;
+        Assert.DoesNotContain("Limits", JsonSerializer.Serialize(plain));
+        Assert.Equal(JsonSerializer.Serialize(plain), JsonSerializer.Serialize(GenerationQuickPreview.Build(state, Master,
+            request with { Limits = new([], []) }).Value));
+
+        // Os dois limites ficam fora do que o sorteio livre produziu: sem eles, nenhum candidato passaria.
+        var floor = (int)plain.Candidates.Max(row => row.Attributes.Single(a => a.Kind == AttributeKind.Strength).Base) + 2;
+        var ceiling = (int)plain.Candidates.Min(row => row.Attributes.Single(a => a.Kind == AttributeKind.Speed).Base) - 1;
+        Assert.True(ceiling >= 1);
+        var limited = request with
+        {
+            SkillPriorities = ["athletics"],
+            Limits = new([new(AttributeKind.Speed, Maximum: ceiling), new(AttributeKind.Strength, Minimum: floor)],
+                [new("stealth", 2, 3), new("athletics", Maximum: 1), new("medicine", Excluded: true)])
+        };
+        var built = GenerationQuickPreview.Build(state, Master, limited);
+        Assert.True(built.IsSuccess, built.Error);
+        var result = built.Value!;
+        Assert.Contains(plain.Candidates, row => row.Skills.Any(skill => skill.Id == "medicine" && skill.Points > 0));
+        Assert.All(result.Candidates, row =>
+        {
+            Assert.All(row.Attributes, attribute => Assert.Equal(attribute.Natural + attribute.Invested, attribute.Base));
+            Assert.True(row.Attributes.Single(a => a.Kind == AttributeKind.Strength).Base >= floor);
+            Assert.True(row.Attributes.Single(a => a.Kind == AttributeKind.Speed).Base <= ceiling);
+            Assert.InRange(row.Skills.Single(skill => skill.Id == "stealth").Points, 2, 3);
+            Assert.InRange(row.Skills.Single(skill => skill.Id == "athletics").Points, 0, 1);
+            Assert.Equal(0, row.Skills.Single(skill => skill.Id == "medicine").Points);
+            Assert.Equal(result.Budget.Attributes, row.Attributes.Sum(attribute => attribute.Cost + attribute.Invested));
+            Assert.Equal(result.Budget.Skills, row.Skills.Sum(skill => skill.Points));
+        });
+        Assert.Equal([AttributeKind.Strength, AttributeKind.Speed], result.Limits!.Attributes!.Select(limit => limit.Kind));
+        Assert.Equal(["athletics", "medicine", "stealth"], result.Limits.Skills!.Select(limit => limit.Id));
+        var reordered = limited with { Limits = new(limited.Limits.Attributes!.Reverse().ToArray(), limited.Limits.Skills!.Reverse().ToArray()) };
+        Assert.Equal(JsonSerializer.Serialize(result), JsonSerializer.Serialize(GenerationQuickPreview.Build(state, Master, reordered).Value));
+    }
+
+    [Fact]
+    public void LimitsKeepSpecializationWeightsAndSurviveRegenerationAndPins()
+    {
+        var state = State();
+        var request = Request(state) with
+        {
+            Specialization = 100,
+            Primary = [AttributeKind.Strength, AttributeKind.Speed],
+            Secondary = [AttributeKind.Constitution, AttributeKind.Precision],
+            Limits = new([new(AttributeKind.Strength, Maximum: 5)], [new("stealth", Maximum: 1)])
+        };
+        var free = GenerationQuickPreview.Build(state, Master, request with { Limits = null }).Value!;
+        var result = GenerationQuickPreview.Build(state, Master, request);
+        Assert.True(result.IsSuccess, result.Error);
+        decimal Value(GenerationQuickResult preview, AttributeKind kind) => preview.Candidates[0].Attributes.Single(a => a.Kind == kind).Base;
+        Assert.True(Value(free, AttributeKind.Strength) > 5);
+        Assert.True(Value(result.Value!, AttributeKind.Strength) <= 5);
+        // O que não coube em FOR segue os pesos da especialização: VEL continua acima de um atributo sem prioridade.
+        Assert.True(Value(result.Value!, AttributeKind.Speed) > Value(result.Value!, AttributeKind.Intelligence));
+
+        // Um limite folgado não mexe em nada: o peso do atributo limitado também é preservado.
+        var loose = GenerationQuickPreview.Build(state, Master, request with { Limits = new([new(AttributeKind.Strength, Maximum: int.MaxValue)]) }).Value!;
+        Assert.Equal(JsonSerializer.Serialize(free.Candidates), JsonSerializer.Serialize(loose.Candidates));
+
+        for (var seed = 2; seed < 12; seed++)
+        {
+            var again = GenerationQuickPreview.Build(state, Master, request with { SeedOverrides = [new(0, $"{seed}", AttributesSeed: $"{seed}")] });
+            Assert.True(again.IsSuccess, again.Error);
+            Assert.True(Value(again.Value!, AttributeKind.Strength) <= 5);
+            Assert.InRange(again.Value!.Candidates[0].Skills.Single(skill => skill.Id == "stealth").Points, 0, 1);
+        }
+
+        // Um valor fixado não fura o limite, nem o limite é afrouxado para caber.
+        Assert.Equal("generation_quick_limits_infeasible", GenerationQuickPreview.Build(state, Master, request with
+        { SeedOverrides = [new(0, "2", SkillPins: [new("stealth", 2)])] }).Error);
+        Assert.Equal("generation_quick_limits_infeasible", GenerationQuickPreview.Build(state, Master, request with
+        { SeedOverrides = [new(0, AttributesSeed: "2", AttributePins: [new(AttributeKind.Strength, 9)])] }).Error);
+    }
+
+    [Fact]
+    public void LimitsWithoutASingleReadingOrThatDoNotFitAreRefused()
+    {
+        var state = State();
+        string? Error(GenerationQuickLimits limits, string[]? priorities = null) =>
+            GenerationQuickPreview.Build(state, Master, Request(state) with { Limits = limits, SkillPriorities = priorities }).Error;
+
+        GenerationQuickLimits[] ambiguous =
+        [
+            new([new(AttributeKind.Strength)]), new([new(AttributeKind.Strength, 0)]), new([new(AttributeKind.Strength, Maximum: 0)]),
+            new([new(AttributeKind.Strength, 5, 4)]), new([new((AttributeKind)99, 1)]), new([null!]),
+            new([new(AttributeKind.Strength, 2), new(AttributeKind.Strength, Maximum: 9)]),
+            new(Skills: [new("stealth")]), new(Skills: [new("stealth", 1, Excluded: true)]), new(Skills: [new("stealth", Maximum: 0, Excluded: true)]),
+            new(Skills: [new("stealth", -1)]), new(Skills: [new("stealth", Maximum: 11)]), new(Skills: [new("stealth", 3, 2)]),
+            new(Skills: [new("unknown", 1)]), new(Skills: [null!]), new(Skills: [new("stealth", 1), new("stealth", Maximum: 4)])
+        ];
+        Assert.All(ambiguous, limits => Assert.Equal("invalid_generation_quick_limits", Error(limits)));
+        Assert.Equal("invalid_generation_quick_limits", Error(new(Skills: [new("stealth", Excluded: true)]), ["stealth"]));
+
+        Assert.Equal("generation_quick_limits_infeasible", Error(new([new(AttributeKind.Strength, int.MaxValue)])));
+        Assert.Equal("generation_quick_limits_infeasible", Error(new(Enum.GetValues<AttributeKind>().Select(kind => new GenerationQuickAttributeLimit(kind, Maximum: 1)).ToArray())));
+        Assert.Equal("generation_quick_limits_infeasible", Error(new(Skills: SheetCatalog.Skills.Select(id => new GenerationQuickSkillLimit(id, 10)).ToArray())));
+        Assert.Equal("generation_quick_limits_infeasible", Error(new(Skills: SheetCatalog.Skills.Select(id => new GenerationQuickSkillLimit(id, Excluded: true)).ToArray())));
+    }
+
+    [Fact]
     public void PrioritiesDoNotOverrideExplicitZeroPinsOrMasteryPolicy()
     {
         var state = State();

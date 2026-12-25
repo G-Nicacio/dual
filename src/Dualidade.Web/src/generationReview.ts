@@ -14,6 +14,10 @@ export const conventionalMasteries: Record<string, string> = { 'short-blades': '
 export type StageSeed = { slot: number; skillsSeed?: string | null; masteriesSeed?: string | null; attributesSeed?: string | null; attributePins?: AttributePin[];
   skillPins?: SkillPin[]; masteryPins?: MasteryPin[] };
 export type QuickGenetics = { potentialChoices?: { potential: number; weight: number }[]; stockRange?: { minimum: number; maximum: number } };
+// Atributo conta natural mais investido; perícia conta os ranks comprados. Vale para todos os candidatos da receita.
+export type AttributeLimit = { kind: number; minimum?: number; maximum?: number };
+export type SkillLimit = { id: string; minimum?: number; maximum?: number; excluded?: true };
+export type QuickLimits = { attributes?: AttributeLimit[]; skills?: SkillLimit[] };
 export const originPresets = {
   'hybrid-demonic-unawareness': 'Híbrido demoníaco · Desconhecimento',
   'hybrid-divine-unawareness': 'Híbrido divino · Desconhecimento',
@@ -168,7 +172,7 @@ export type IndividualGenetics = { potential: number; energyStock: number; attri
 export type QuickPreview = { campaignRevision: number; seed: string; recipeVersion: string; algorithmVersion: number; masteryBudgetVersion?: string | null; level: number;
   potential: number; energyStock: number; variability: number; budget: { attributes: number; skills: number; masteries: number; talents: number };
   candidates: { slot: number; attributes: QuickAttribute[]; skills: QuickSkill[]; masteries: QuickMastery[] | null; provisionalResources: QuickResources; genetics?: IndividualGenetics }[]; pending: string[];
-  specialization: number; primary: number[]; secondary: number[]; masteryStatus: string; seedOverrides?: StageSeed[] | null; skillPriorities?: string[]; masteryPriorities?: string[]; genetics?: QuickGenetics; originPreset?: OriginPreset; relicPlans?: InitialRelicPlan[]; profanePlans?: InitialProfanePlan[]; avatarPlans?: InitialAvatarPlan[]; firstEchoPlans?: FirstEchoPlan[]; immortalPlans?: InitialImmortalPlan[]; relicFailures?: { slot: number; error: string }[] };
+  specialization: number; primary: number[]; secondary: number[]; masteryStatus: string; seedOverrides?: StageSeed[] | null; skillPriorities?: string[]; masteryPriorities?: string[]; genetics?: QuickGenetics; limits?: QuickLimits; originPreset?: OriginPreset; relicPlans?: InitialRelicPlan[]; profanePlans?: InitialProfanePlan[]; avatarPlans?: InitialAvatarPlan[]; firstEchoPlans?: FirstEchoPlan[]; immortalPlans?: InitialImmortalPlan[]; relicFailures?: { slot: number; error: string }[] };
 export type ReviewIdentity = { name: string; description: string };
 export type ReviewRow = { identity?: ReviewIdentity; slot: number; favorite: boolean; selected: boolean; discarded: boolean };
 export type ReviewAction = 'favorite' | 'unfavorite' | 'select' | 'unselect' | 'discard' | 'restore';
@@ -317,7 +321,7 @@ export function selectedExport(preview: QuickPreview, rows: ReviewRow[]) {
     recipeVersion: preview.recipeVersion, algorithmVersion: preview.algorithmVersion, seed: preview.seed,
     level: preview.level, potential: preview.potential, energyStock: preview.energyStock, variability: preview.variability,
     specialization: preview.specialization, primary: preview.primary, secondary: preview.secondary,
-    skillPriorities: preview.skillPriorities, masteryPriorities: preview.masteryPriorities, genetics: preview.genetics, originPreset: preview.originPreset,
+    skillPriorities: preview.skillPriorities, masteryPriorities: preview.masteryPriorities, genetics: preview.genetics, limits: preview.limits, originPreset: preview.originPreset,
     budget: preview.budget, pending: preview.pending, masteryStatus: preview.masteryStatus, candidates: complete,
     seedOverrides: (preview.seedOverrides ?? []).filter(item => selected.some(row => row.slot === item.slot)),
     manualIdentity: selected.filter(row => row.identity && (row.identity.name.trim() || row.identity.description.trim()))
@@ -373,11 +377,11 @@ export function duplicateReview(history: ReviewHistory): ReviewHistory {
 // Portable base recipe, not a canonical CandidateTemplateRevision or a saved draft.
 // Slot-specific seeds, pins, identity and review metadata are intentionally excluded.
 export type QuickTemplate = { format: 'dualidade.quick-template.v1'; recipeVersion: string; algorithmVersion: number;
-  level: number; potential: number; energyStock: number; variability: number; specialization: number; primary: number[]; secondary: number[]; skillPriorities?: string[]; masteryPriorities?: string[]; genetics?: QuickGenetics; originPreset?: OriginPreset };
+  level: number; potential: number; energyStock: number; variability: number; specialization: number; primary: number[]; secondary: number[]; skillPriorities?: string[]; masteryPriorities?: string[]; genetics?: QuickGenetics; limits?: QuickLimits; originPreset?: OriginPreset };
 const quickTemplateRecipe = 'quick-human-martial-partial-v2';
 const quickTemplateKeys = ['format', 'recipeVersion', 'algorithmVersion', 'level', 'potential', 'energyStock', 'variability', 'specialization', 'primary', 'secondary'];
 const skillPriorityIds = ['athletics', 'acrobatics', 'stealth', 'sleight-of-hand', 'reflexes', 'instinct', 'perception', 'investigation', 'insight', 'medicine', 'knowledge', 'manipulation', 'persuasion', 'deception', 'intimidation', 'performance'];
-const optionalPriorityKeys = ['skillPriorities', 'masteryPriorities', 'genetics', 'originPreset'];
+const optionalPriorityKeys = ['skillPriorities', 'masteryPriorities', 'genetics', 'limits', 'originPreset'];
 function validPriorities(value: unknown, allowed: string[]): value is string[] | undefined {
   return value === undefined || (Array.isArray(value) && value.every(id => typeof id === 'string' && allowed.includes(id))
     && new Set(value).size === value.length);
@@ -425,6 +429,75 @@ export function parseGeneticsForm(text: string, minimum: string, maximum: string
   }
   return Object.keys(input).length ? normalizeQuickGenetics(input) : undefined;
 }
+// Mesmas recusas do servidor: limite vazio, repetido, invertido, ou excluir e limitar ao mesmo tempo.
+export function normalizeQuickLimits(input: unknown, priorities: string[] = []): QuickLimits | null | undefined {
+  if (input === undefined) return undefined;
+  const record = (value: unknown, keys: string[]): value is Record<string, unknown> => !!value && typeof value === 'object'
+    && !Array.isArray(value) && Object.keys(value).every(key => keys.includes(key));
+  if (!record(input, ['attributes', 'skills'])) return null;
+  const { attributes = [], skills = [] } = input;
+  if (!Array.isArray(attributes) || !Array.isArray(skills)) return null;
+  const range = (item: Record<string, unknown>, low: number, high: number) => {
+    const { minimum, maximum } = item;
+    if ([minimum, maximum].some(value => value !== undefined && (!between(value, low, high) || !Number.isInteger(value)))
+      || (minimum === undefined && maximum === undefined) || (minimum as number) > (maximum as number)) return null;
+    return { ...(minimum === undefined ? {} : { minimum: minimum as number }), ...(maximum === undefined ? {} : { maximum: maximum as number }) };
+  };
+  const kinds: AttributeLimit[] = [];
+  for (const item of attributes) {
+    if (!record(item, ['kind', 'minimum', 'maximum']) || !between(item.kind, 0, 5) || !Number.isInteger(item.kind)) return null;
+    const bounds = range(item, 1, 2147483647);
+    if (!bounds) return null;
+    kinds.push({ kind: item.kind, ...bounds });
+  }
+  const ids: SkillLimit[] = [];
+  for (const item of skills) {
+    if (!record(item, ['id', 'minimum', 'maximum', 'excluded']) || typeof item.id !== 'string' || !skillPriorityIds.includes(item.id)) return null;
+    if (item.excluded !== undefined) {
+      if (item.excluded !== true || item.minimum !== undefined || item.maximum !== undefined || priorities.includes(item.id)) return null;
+      ids.push({ id: item.id, excluded: true });
+      continue;
+    }
+    const bounds = range(item, 0, 10);
+    if (!bounds) return null;
+    ids.push({ id: item.id, ...bounds });
+  }
+  if (new Set(kinds.map(item => item.kind)).size !== kinds.length || new Set(ids.map(item => item.id)).size !== ids.length) return null;
+  if (!kinds.length && !ids.length) return undefined;
+  return { ...(kinds.length ? { attributes: kinds.sort((a, b) => a.kind - b.kind) } : {}),
+    ...(ids.length ? { skills: ids.sort((a, b) => a.id < b.id ? -1 : 1) } : {}) };
+}
+// Campo vazio é "sem limite". Qualquer coisa que não seja inteiro escrito por extenso é recusada, sem adivinhar.
+export function parseLimitsForm(value: (name: string) => string, priorities: string[] = []): QuickLimits | null | undefined {
+  let valid = true;
+  const read = (name: string) => {
+    const text = value(name).trim();
+    if (text && !/^\d{1,10}$/.test(text)) valid = false;
+    return text ? Number(text) : undefined;
+  };
+  const bounds = (prefix: string) => {
+    const minimum = read(`${prefix}-min`), maximum = read(`${prefix}-max`);
+    return { ...(minimum === undefined ? {} : { minimum }), ...(maximum === undefined ? {} : { maximum }) };
+  };
+  const attributes = Array.from({ length: 6 }, (_, kind) => ({ kind, ...bounds(`limit-attribute-${kind}`) })).filter(item => Object.keys(item).length > 1);
+  const skills = skillPriorityIds.map(id => ({ id, ...bounds(`limit-skill-${id}`), ...(value(`limit-skill-${id}-excluded`) ? { excluded: true } : {}) }))
+    .filter(item => Object.keys(item).length > 1);
+  return valid ? normalizeQuickLimits({ attributes, skills }, priorities) : null;
+}
+export function limitText(limit: { minimum?: number; maximum?: number; excluded?: true }): string {
+  const { minimum, maximum } = limit;
+  return limit.excluded ? 'excluída' : minimum === undefined ? `até ${maximum}` : maximum === undefined ? `pelo menos ${minimum}`
+    : minimum === maximum ? `exatamente ${minimum}` : `de ${minimum} a ${maximum}`;
+}
+// A resposta precisa repetir os limites pedidos e cumpri-los em cada candidato.
+export function respectsLimits(preview: QuickPreview, limits: QuickLimits | undefined): boolean {
+  const inside = (value: number | undefined, limit: AttributeLimit | SkillLimit) => value !== undefined
+    && value >= (limit.minimum ?? 0) && value <= ('excluded' in limit && limit.excluded ? 0 : limit.maximum ?? Infinity);
+  const actual = normalizeQuickLimits(preview.limits, preview.skillPriorities);
+  return actual !== null && JSON.stringify(actual) === JSON.stringify(limits)
+    && preview.candidates.every(row => (limits?.attributes ?? []).every(limit => inside(row.attributes.find(item => item.kind === limit.kind)?.base, limit))
+      && (limits?.skills ?? []).every(limit => inside(row.skills.find(item => item.id === limit.id)?.points ?? 0, limit)));
+}
 export function parseQuickTemplate(text: string): QuickTemplate | null {
   if (text.length > 4096) return null;
   let raw: unknown;
@@ -442,6 +515,8 @@ export function parseQuickTemplate(text: string): QuickTemplate | null {
     || !Array.isArray(t.primary) || !Array.isArray(t.secondary)) return null;
   const genetics = normalizeQuickGenetics(t.genetics);
   if (genetics === null) return null;
+  const limits = normalizeQuickLimits(t.limits, t.skillPriorities);
+  if (limits === null) return null;
   const priorities: unknown[] = [...t.primary, ...t.secondary];
   const count = t.specialization === 0 ? 0 : 2;
   if (t.primary.length !== count || t.secondary.length !== count || new Set(priorities).size !== priorities.length
@@ -450,14 +525,14 @@ export function parseQuickTemplate(text: string): QuickTemplate | null {
     level: t.level, potential: t.potential, energyStock: t.energyStock, variability: t.variability,
     specialization: t.specialization, primary: [...t.primary] as number[], secondary: [...t.secondary] as number[],
     ...(t.skillPriorities?.length ? { skillPriorities: [...t.skillPriorities].sort() } : {}),
-    ...(t.masteryPriorities?.length ? { masteryPriorities: [...t.masteryPriorities].sort() } : {}), ...(genetics ? { genetics } : {}), ...(t.originPreset !== undefined ? { originPreset: t.originPreset as OriginPreset } : {}) };
+    ...(t.masteryPriorities?.length ? { masteryPriorities: [...t.masteryPriorities].sort() } : {}), ...(genetics ? { genetics } : {}), ...(limits ? { limits } : {}), ...(t.originPreset !== undefined ? { originPreset: t.originPreset as OriginPreset } : {}) };
 }
 export function exportQuickTemplate(preview: QuickPreview): string | null {
   if (preview.relicPlans || preview.profanePlans || preview.avatarPlans || preview.firstEchoPlans || preview.immortalPlans || preview.originPreset === 'profane-authored') return null;
   const text = JSON.stringify({ format: 'dualidade.quick-template.v1', recipeVersion: preview.recipeVersion,
     algorithmVersion: preview.algorithmVersion, level: preview.level, potential: preview.potential, energyStock: preview.energyStock,
     variability: preview.variability, specialization: preview.specialization, primary: preview.primary, secondary: preview.secondary,
-    skillPriorities: preview.skillPriorities, masteryPriorities: preview.masteryPriorities, genetics: preview.genetics, originPreset: preview.originPreset }, null, 2);
+    skillPriorities: preview.skillPriorities, masteryPriorities: preview.masteryPriorities, genetics: preview.genetics, limits: preview.limits, originPreset: preview.originPreset }, null, 2);
   return parseQuickTemplate(text) ? text : null;
 }
 export function quickTemplateRequest(template: QuickTemplate, seed: string, quantity: number, revision: number) {
@@ -467,7 +542,7 @@ export function quickTemplateRequest(template: QuickTemplate, seed: string, quan
   return { expectedRevision: revision, seed: BigInt(seed).toString(), quantity, level: valid.level, potential: valid.potential,
     energyStock: valid.energyStock, variability: valid.variability, specialization: valid.specialization, primary: valid.primary, secondary: valid.secondary,
     ...(valid.skillPriorities ? { skillPriorities: valid.skillPriorities } : {}),
-    ...(valid.masteryPriorities ? { masteryPriorities: valid.masteryPriorities } : {}), ...(valid.genetics ? { genetics: valid.genetics } : {}), ...(valid.originPreset ? { originPreset: valid.originPreset } : {}) };
+    ...(valid.masteryPriorities ? { masteryPriorities: valid.masteryPriorities } : {}), ...(valid.genetics ? { genetics: valid.genetics } : {}), ...(valid.limits ? { limits: valid.limits } : {}), ...(valid.originPreset ? { originPreset: valid.originPreset } : {}) };
 }
 export function matchesQuickTemplate(preview: QuickPreview, template: QuickTemplate, seed: string, quantity: number, revision: number): boolean {
   const request = quickTemplateRequest(template, seed, quantity, revision);

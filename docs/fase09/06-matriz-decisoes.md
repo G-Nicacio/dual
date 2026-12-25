@@ -6,8 +6,8 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 
 | Situação | Significado | Total |
 |---|---|---|
-| Pronta | Está no produto e há teste nomeado para o ponto central | 70 |
-| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 58 |
+| Pronta | Está no produto e há teste nomeado para o ponto central | 71 |
+| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 57 |
 | Núcleo | Há código com teste, mas o produto não chega até ele | 52 |
 | Falta | Não existe | 30 |
 | Autor | Depende de decisão do Gustavo | 1 |
@@ -33,7 +33,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | P02 | 5 | 1 | 2 | 1 |  |  |  |
 | P03 | 6 | 2 | 1 | 1 |  |  |  |
 | P04 | 1 | 3 | 1 | 5 |  |  |  |
-| P05 | 4 | 3 | 2 | 2 |  |  |  |
+| P05 | 5 | 2 | 2 | 2 |  |  |  |
 | P06 | 4 | 3 | 1 | 2 |  |  |  |
 | P07 | 4 | 2 | 3 | 2 |  |  |  |
 | P08 | 5 | 2 | 2 | 3 |  |  |  |
@@ -100,7 +100,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-044 | P05 | Falta |  |  | Sem retorno marginal no gerador |
 | D09-045 | P05 | Parcial | `CandidateAttributeGeneration`, `CandidateRefinement` | `CandidateRefinementTests.LimitedSearchFindsLegitimateAlternativeAndReplaysWithCanonicalMoveOrder` | Distribuição exata pronta; refinamento só no núcleo |
 | D09-046 | P05 | Pronta | `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.RequestedVariationWorksWithImplicitBalancedPreferencesUnlessProfileIsRigid` |  |
-| D09-047 | P05 | Parcial | `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.LocksCapsAndExtremeSpecializationArePreserved` | Tela tem travas, não mínimo e máximo |
+| D09-047 | P05 | Pronta | `CandidateAttributeGeneration`, `GenerationQuickPreview` | `GenerationQuickPreviewTests.LimitsBoundEveryCandidateSpendTheWholeBudgetAndKeepTheOldShape` | Opcionais e recolhidos na tela; valem para a população inteira |
 | D09-048 | P05 | Parcial | `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.LocksCapsAndExtremeSpecializationArePreserved` | Extremo é possível; frequência rara não foi calibrada |
 | D09-049 | P06 | Núcleo | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.GroupsGuidePurchasesWithoutCreatingBonusesAndReplayInAnyInputOrder` | Tela usa prioridade por perícia, não grupos |
 | D09-050 | P06 | Pronta | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.BalancedBuysSpendExactlyTheBudgetUsingRealSkills` |  |
@@ -108,7 +108,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-052 | P06 | Pronta | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.BoundExternalBonusIsIndependentOfThePurchaseBudget` |  |
 | D09-053 | P06 | Pronta | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.LegalExtremeAllowsInstinctTenAndReflexesEightAndAllOtherSkillsZero` |  |
 | D09-054 | P06 | Falta |  |  | Especialização da tela só age em atributos |
-| D09-055 | P06 | Parcial | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.ImpossibleBoundsAndUnknownSkillIdsRejectTheRecipe` | Tela tem prioridade e trava; mínimos, máximos e exclusões só no núcleo |
+| D09-055 | P06 | Parcial | `CandidateSkillGeneration`, `GenerationQuickPreview` | `GenerationQuickPreviewTests.LimitsBoundEveryCandidateSpendTheWholeBudgetAndKeepTheOldShape` | Tela tem mínimo, máximo, valor exato e exclusão; o peso só existe como prioridade 4× |
 | D09-056 | P06 | Parcial | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.BalancedBuysSpendExactlyTheBudgetUsingRealSkills` | Sem refinamento conjunto com o resto da ficha |
 | D09-057 | P06 | Pronta | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.LegalExtremeAllowsInstinctTenAndReflexesEightAndAllOtherSkillsZero` |  |
 | D09-058 | P06 | Parcial | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.CognitivelyIneligibleSkillCannotBeBoughtAndCannotHideARequiredPurchase` | O bloqueio existe; competência secundária ocasional não é parâmetro |

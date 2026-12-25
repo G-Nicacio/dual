@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { initialReview, applyReview, filterReview, compareMetric, selectedExport, stageSeeds, respectsStageLocks, startReviewHistory, recordReview, undoReview, redoReview, restoreReviewCheckpoint, duplicateReview, reviewHistoryLimit, exportQuickTemplate, parseQuickTemplate, quickTemplateRequest, matchesQuickTemplate, assistedReleaseOptions, assistedStagePlan, assistedStageChanges, transferValues, manualTransferPlan, matchesManualTransfer, valueOrigin, conventionalMasteries, normalizeQuickGenetics, parseGeneticsForm, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, originPresets, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation } from '../src/generationReview.ts';
+import { parseLimitsForm, normalizeQuickLimits, limitText, respectsLimits, initialReview, applyReview, filterReview, compareMetric, selectedExport, stageSeeds, respectsStageLocks, startReviewHistory, recordReview, undoReview, redoReview, restoreReviewCheckpoint, duplicateReview, reviewHistoryLimit, exportQuickTemplate, parseQuickTemplate, quickTemplateRequest, matchesQuickTemplate, assistedReleaseOptions, assistedStagePlan, assistedStageChanges, transferValues, manualTransferPlan, matchesManualTransfer, valueOrigin, conventionalMasteries, normalizeQuickGenetics, parseGeneticsForm, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, originPresets, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation } from '../src/generationReview.ts';
 const row = (slot, hp) => ({ slot, attributes: [{ kind: 0, base: hp }], skills: [], masteries: null,
   provisionalResources: { hpMaximum: hp, reserve: 0, limit: 0, passivePool: 0 } });
 const preview = { campaignRevision: 3, recipeVersion: 'v2', algorithmVersion: 1, seed: '18446744073709551615',
@@ -722,4 +722,39 @@ test('cada valor diz se foi automático, manual ou preservado, e pino antigo nã
   assert.equal(valueOrigin(legacy, 0, 'skill', 'skill-00'), 'fixada, origem não registrada');
   const relocked = { ...legacy, seedOverrides: stageSeeds(legacy, applyReview(manualRows, 'select', [0]), '9', true, false, [], ['skill-00'], [], false) };
   assert.equal(valueOrigin(relocked, 0, 'skill', 'skill-00'), 'fixada, origem não registrada');
+});
+
+test('limites: campo vazio é sem limite, e o que não tem leitura única é recusado', () => {
+  const form = (values, priorities) => parseLimitsForm(name => values[name] ?? '', priorities);
+  assert.equal(form({}), undefined);
+  assert.deepEqual(form({ 'limit-attribute-1-max': '4', 'limit-attribute-0-min': ' 9 ', 'limit-skill-stealth-min': '0', 'limit-skill-stealth-max': '3', 'limit-skill-medicine-excluded': 'on' }),
+    { attributes: [{ kind: 0, minimum: 9 }, { kind: 1, maximum: 4 }], skills: [{ id: 'medicine', excluded: true }, { id: 'stealth', minimum: 0, maximum: 3 }] });
+  for (const bad of [{ 'limit-attribute-0-min': '0' }, { 'limit-attribute-0-min': '5', 'limit-attribute-0-max': '4' }, { 'limit-attribute-0-min': '1,5' }, { 'limit-attribute-0-min': '-1' },
+    { 'limit-attribute-0-min': '1e3' }, { 'limit-skill-stealth-max': '11' }, { 'limit-skill-stealth-min': '1', 'limit-skill-stealth-excluded': 'on' }]) assert.equal(form(bad), null);
+  assert.equal(form({ 'limit-skill-stealth-excluded': 'on' }, ['stealth']), null);
+  for (const bad of [null, [], { other: [] }, { attributes: [{ kind: 6, minimum: 1 }] }, { attributes: [{ kind: 0 }] }, { attributes: [{ kind: 0, minimum: 1 }, { kind: 0, maximum: 9 }] },
+    { skills: [{ id: 'unknown', minimum: 1 }] }, { skills: [{ id: 'stealth', excluded: false }] }]) assert.equal(normalizeQuickLimits(bad), null);
+  assert.deepEqual([{ minimum: 2 }, { maximum: 3 }, { minimum: 2, maximum: 2 }, { minimum: 0, maximum: 3 }, { excluded: true }].map(limitText),
+    ['pelo menos 2', 'até 3', 'exatamente 2', 'de 0 a 3', 'excluída']);
+});
+
+test('limites: a resposta precisa repetir e cumprir o pedido, e o template os carrega', () => {
+  const limits = { attributes: [{ kind: 0, minimum: 3, maximum: 6 }], skills: [{ id: 'medicine', excluded: true }, { id: 'stealth', maximum: 2 }] };
+  const preview = (base, skills, sent = limits) => ({ limits: sent, candidates: [{ slot: 0, attributes: [{ kind: 0, base }], skills }] });
+  assert.equal(respectsLimits(preview(6, [{ id: 'stealth', points: 2 }]), limits), true);
+  assert.equal(respectsLimits(preview(7, []), limits), false);
+  assert.equal(respectsLimits(preview(2, []), limits), false);
+  assert.equal(respectsLimits(preview(5, [{ id: 'medicine', points: 1 }]), limits), false);
+  assert.equal(respectsLimits(preview(5, [{ id: 'stealth', points: 3 }]), limits), false);
+  assert.equal(respectsLimits({ ...preview(5, []), limits: undefined }, limits), false);
+  assert.equal(respectsLimits(preview(5, []), undefined), false);
+  const template = parseQuickTemplate(exportQuickTemplate({ ...templatePreview, limits }));
+  assert.deepEqual(template.limits, limits);
+  assert.deepEqual(quickTemplateRequest(template, '7', 3, 9).limits, limits);
+  assert.equal('limits' in parseQuickTemplate(exportQuickTemplate(templatePreview)), false);
+  const answer = { ...templatePreview, limits, seed: '7', campaignRevision: 9, seedOverrides: null };
+  assert.equal(matchesQuickTemplate(answer, template, '7', 3, 9), true);
+  assert.equal(matchesQuickTemplate({ ...answer, limits: undefined }, template, '7', 3, 9), false);
+  assert.equal(parseQuickTemplate(JSON.stringify({ ...template, limits: { attributes: [{ kind: 0 }] } })), null);
+  assert.equal(parseQuickTemplate(JSON.stringify({ ...template, skillPriorities: ['medicine'] })), null);
 });

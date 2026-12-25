@@ -162,7 +162,8 @@ public sealed class GenerationDraftPersistenceTests
         }
         var playerBefore = JsonSerializer.Serialize(AccessPolicy.Project(state, player.Id));
         var recipe = new GenerationQuickRequest(state.Revision, "42", 2, level, 1, 10000, .25m,
-            Genetics: genetic ? new([new(.5m, 1), new(2, 1)], new(500, 1500)) : null, OriginPreset: originPreset);
+            Genetics: genetic ? new([new(.5m, 1), new(2, 1)], new(500, 1500)) : null, OriginPreset: originPreset,
+            Limits: genetic ? new([new(AttributeKind.Speed, Maximum: 3)], [new("medicine", Excluded: true)]) : null);
         GenerationQuickReviewRow[] review = [new(0, true, true, false, "NPC A", "private A"), new(1, false, true, false, "NPC B")];
         var draft = Guid.NewGuid();
         var saved = await new GenerationQuickDrafts(new GenerationDraftService(store)).Save(campaign, gm,
@@ -2750,11 +2751,15 @@ public sealed class GenerationDraftPersistenceTests
         var other = await store.Create(gm.Id, Guid.NewGuid(), "Other historical copy", default);
         var service = new GenerationQuickDrafts(new GenerationDraftService(store));
         var recipe = new GenerationQuickRequest(0, "42", 1, 1, 1, 10000, 0.25m,
-            SkillPriorities: ["stealth"], MasteryPriorities: ["martial-arts"]);
+            SkillPriorities: ["stealth"], MasteryPriorities: ["martial-arts"],
+            Limits: new([new(AttributeKind.Strength, Maximum: 3)], [new("medicine", Excluded: true)]));
         var input = new GenerationQuickDraftRequest(Guid.NewGuid(), 0, GenerationQuickPreview.Version, 1, recipe,
             [new(0, true, true, false, "First", "Original")], SheetRules.MasteryBudgetVersion);
         var original = await service.Save(campaign, gm, input);
         Assert.True(original.IsSuccess, original.Error);
+        Assert.NotNull(original.Value!.Preview.Limits);
+        var readiness = await new GenerationQuickConfirmationReadiness(store).Inspect(campaign, gm, input.DraftId, new(1, 0, input.Review));
+        Assert.True(readiness.IsSuccess, readiness.Error);
         var latest = await service.Save(campaign, gm, input with
         {
             ExpectedDraftRevision = 1,
@@ -2785,6 +2790,9 @@ public sealed class GenerationDraftPersistenceTests
         Assert.Equal(1L, branch.Value!.DraftRevision);
         Assert.NotEqual(input.DraftId, branch.Value.DraftId);
         Assert.Equal(3L, await Count(db, "generation_draft_revisions", campaign));
+        var revalidated = await service.Revalidate(campaign, gm, input.DraftId, new(2, 1));
+        Assert.True(revalidated.IsSuccess, revalidated.Error);
+        Assert.Equal(JsonSerializer.Serialize(copy.Value.Preview), JsonSerializer.Serialize(revalidated.Value!.Preview));
         Assert.Equal(frozen, JsonSerializer.Serialize(await State(store, campaign)));
     }
 

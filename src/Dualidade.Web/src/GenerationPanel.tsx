@@ -5,7 +5,7 @@ import { GenerationStatisticsPanel } from './GenerationStatisticsPanel';
 
 import { initialReview, applyReview, filterReview, compareMetric, metrics, selectedExport, editIdentity, stageSeeds, respectsStageLocks,
   startReviewHistory, recordReview, samePopulation, undoReview, redoReview, restoreReviewCheckpoint, duplicateReview, conventionalMasteries,
-  parseQuickTemplate, exportQuickTemplate, quickTemplateRequest, matchesQuickTemplate, parseGeneticsForm, originPresets, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation, type InitialImmortal, type PreparedImmortality, type InitialFirstEchoChoice, type PreparedFirstEcho, type InitialAvatar, type AvatarAcquisition, type InitialProfane, type InitialProfanePlan, type InitialRelic, type InitialRelicPlan, type OriginPreset,
+  parseQuickTemplate, exportQuickTemplate, quickTemplateRequest, matchesQuickTemplate, parseGeneticsForm, parseLimitsForm, respectsLimits, limitText, originPresets, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation, type InitialImmortal, type PreparedImmortality, type InitialFirstEchoChoice, type PreparedFirstEcho, type InitialAvatar, type AvatarAcquisition, type InitialProfane, type InitialProfanePlan, type InitialRelic, type InitialRelicPlan, type OriginPreset,
   assistedReleaseOptions, assistedStagePlan, assistedStageChanges, type AssistedChange,
   transferValues, valueOrigin, manualTransferPlan, matchesManualTransfer, type TransferCategory,
   type QuickPreview, type IndividualGenetics, type ReviewFilter, type ReviewAction, type QuickMetric, type ReviewRow } from './generationReview';
@@ -199,6 +199,10 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
     if (immortals && (!validImmortalChoices(immortals, Number(quantity), originPreset) || Number(level) < 1 || Number(level) > 6)) {
       setError('Declare momento, fonte, idade de aquisição e sacrifício memorial de cada Imortal. Neste adaptador, N1–N6.'); return;
     }
+    const limits = parseLimitsForm(name => String(data.get(name) ?? ''), data.getAll('skillPriority').map(String));
+    if (limits === null) {
+      setError('Confira os limites: inteiros, mínimo até o máximo, perícia de 0 a 10. Uma perícia excluída não pode ser prioritária nem ter limite.'); return;
+    }
     inFlight.current = true;
     setPending(true); setError(''); setResult(null); setLoadedDraft(null);
     try {
@@ -206,7 +210,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
         expectedRevision: revision, seed: String(data.get('seed')), quantity: Number(data.get('quantity')),
         level: Number(data.get('level')), potential: Number(data.get('potential')), energyStock: Number(data.get('energyStock')),
         variability: Number(data.get('variability')), specialization, primary, secondary,
-        skillPriorities: data.getAll('skillPriority').map(String), masteryPriorities: data.getAll('masteryPriority').map(String), genetics, originPreset, initialRelics: highRelic ? choices : undefined, initialProfanes: profanes, initialAvatars: avatars, initialFirstEchoes: echoes, initialImmortals: immortals,
+        skillPriorities: data.getAll('skillPriority').map(String), masteryPriorities: data.getAll('masteryPriority').map(String), genetics, limits, originPreset, initialRelics: highRelic ? choices : undefined, initialProfanes: profanes, initialAvatars: avatars, initialFirstEchoes: echoes, initialImmortals: immortals,
       });
       if (next.campaignRevision !== revision) throw new Error('A campanha mudou. Atualize a prévia.');
       if (JSON.stringify(next.relicPlans?.map(plan => plan.choice)) !== JSON.stringify(highRelic ? choices : undefined)) throw new Error('Planos de Relíquia incompatíveis com a solicitação.');
@@ -214,6 +218,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
       if (JSON.stringify(next.immortalPlans?.map(plan => plan.choice)) !== JSON.stringify(immortals)) throw new Error('Planos de Imortalidade incompatíveis com a solicitação.');
       if (JSON.stringify(next.firstEchoPlans?.map(plan => plan.choice)) !== JSON.stringify(echoes) || echoes && next.candidates.some(row => row.provisionalResources.control < 0.8)) throw new Error('Planos de Primeiro Eco incompatíveis com a solicitação.');
       if (JSON.stringify(next.avatarPlans?.map(plan => plan.choice)) !== JSON.stringify(avatars)) throw new Error('Planos de Avatar incompatíveis com a solicitação.');
+      if (!respectsLimits(next, limits)) throw new Error('Resposta fora dos limites pedidos. Nada foi aproveitado.');
       setLoadedDraft(null); setResult(next); setEpoch(old => old + 1);
     } catch (e) { setError(e instanceof Error ? e.message : 'Não foi possível gerar a prévia.'); }
     finally { inFlight.current = false; setPending(false); }
@@ -377,6 +382,21 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
             {Object.entries(conventionalMasteries).map(([id, name]) => <label key={id}><input type="checkbox" name="masteryPriority" value={id} />Priorizar maestria {name}</label>)}
           </fieldset>
         </details>
+        <details>
+          <summary>Limites por atributo e perícia (opcional)</summary>
+          <p className="muted">Valem para todos os candidatos desta geração. Campo vazio é sem limite; mínimo igual ao máximo fixa o valor. Se não couberem no orçamento, nada é gerado.</p>
+          <fieldset className="generation-limits"><legend>Atributos (natural mais investido)</legend>
+            {attributes.map((name, kind) => <div key={name}><span>{name}</span>
+              {(['min', 'max'] as const).map(side => <input key={side} name={`limit-attribute-${kind}-${side}`} inputMode="numeric" pattern="[0-9]{1,10}" placeholder={side === 'min' ? 'mín.' : 'máx.'}
+                aria-label={`${side === 'min' ? 'Mínimo' : 'Máximo'} de ${name}`} />)}</div>)}
+          </fieldset>
+          <fieldset className="generation-limits"><legend>Perícias (ranks comprados, 0 a 10)</legend>
+            {Object.entries(skillNames).map(([id, name]) => <div key={id}><span>{name}</span>
+              {(['min', 'max'] as const).map(side => <input key={side} name={`limit-skill-${id}-${side}`} inputMode="numeric" pattern="[0-9]{1,2}" placeholder={side === 'min' ? 'mín.' : 'máx.'}
+                aria-label={`${side === 'min' ? 'Mínimo' : 'Máximo'} de ${name}`} />)}
+              <label><input type="checkbox" name={`limit-skill-${id}-excluded`} aria-label={`Excluir perícia ${name}`} />Excluir</label></div>)}
+          </fieldset>
+        </details>
         <p className="muted">Os limites e valores iniciais são operacionais desta tela, não novas regras da lore. Iniciar outra geração descarta a revisão local anterior, mesmo se a solicitação falhar.</p>
         <button className="primary" disabled={pending}>{pending ? 'Gerando…' : 'Gerar prévia parcial'}</button>
       </fieldset>
@@ -393,6 +413,8 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
       <p>Especialização: {result.specialization}%{result.specialization > 0 && ` · Primários: ${result.primary.map(kind => attributes[kind]).join(', ')} · Secundários: ${result.secondary.map(kind => attributes[kind]).join(', ')}`}</p>
       {(result.skillPriorities?.length ?? 0) > 0 && <p>Perícias prioritárias: {result.skillPriorities?.map(id => skillNames[id] ?? id).join(', ')}</p>}
       {(result.masteryPriorities?.length ?? 0) > 0 && <p>Maestrias prioritárias: {result.masteryPriorities?.map(id => conventionalMasteries[id] ?? id).join(', ')}</p>}
+      {result.limits && <p>Limites pedidos: {[...(result.limits.attributes ?? []).map(limit => `${attributes[limit.kind]} ${limitText(limit)}`),
+        ...(result.limits.skills ?? []).map(limit => `${skillNames[limit.id] ?? limit.id} ${limitText(limit)}`)].join(' · ')}</p>}
       <p>Orçamentos preenchidos: {result.genetics ? 'atributos conforme orçamento individual' : `${result.budget.attributes} atributos`} e {result.budget.skills} perícias{result.masteryStatus === 'conventional_only' && ` e ${result.budget.masteries} maestrias`}. Talentos pendentes: {result.budget.talents}.</p>
       {result.masteryStatus === 'policy_conflict' ? <p role="status">Maestrias pendentes: a política de custos da campanha diverge da política unitária do gerador.</p> : <p className="muted">Maestrias limitadas às famílias convencionais do catálogo-base; Vox e grupos personalizados não são sorteados neste recorte.</p>}
       <p>Etapas pendentes: {result.pending.map(item => item === 'racial_materialization' && result.originPreset?.endsWith('-unawareness') ? 'Forma racial sob arbitragem narrativa' : pendingLabels[item] ?? item).join(', ')}.</p>
@@ -573,7 +595,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
       const next = await api<QuickPreview>(`/api/campaigns/${campaign}/generation/quick-preview`, {
         expectedRevision: result.campaignRevision, seed: result.seed, quantity: result.candidates.length, level: result.level,
         potential: result.potential, energyStock: result.energyStock, variability: result.variability, genetics: result.genetics, originPreset: result.originPreset,
-        specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, seedOverrides: plan.seeds, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals,
+        specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, limits: result.limits, seedOverrides: plan.seeds, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals,
       });
       const changes = assistedStageChanges(result, next, plan);
       if (!changes) throw new Error('Alternativa incompatível com as travas restantes. Prévia original preservada.');
@@ -623,7 +645,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
       } else next = await api<QuickPreview>(`/api/campaigns/${campaign}/generation/quick-preview`, {
         expectedRevision: target, seed: result.seed, quantity: result.candidates.length, level: result.level,
         potential: result.potential, energyStock: result.energyStock, variability: result.variability, genetics: result.genetics, originPreset: result.originPreset,
-        specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, seedOverrides: result.seedOverrides, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals,
+        specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, limits: result.limits, seedOverrides: result.seedOverrides, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals,
       });
       if (next.campaignRevision !== target || !samePopulation(next, result))
         throw new Error('As regras ou o catálogo mudaram e gerariam candidatos diferentes. Seu trabalho continua aqui para consulta; gere uma nova prévia para seguir.');
@@ -648,7 +670,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         draftId: id, expectedDraftRevision: draftRevision, recipeVersion: result.recipeVersion, algorithmVersion: result.algorithmVersion,
         masteryBudgetVersion: result.masteryBudgetVersion, recipe: { expectedRevision: result.campaignRevision, seed: result.seed, quantity: result.candidates.length, level: result.level,
           potential: result.potential, energyStock: result.energyStock, variability: result.variability, genetics: result.genetics, originPreset: result.originPreset,
-          specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, seedOverrides: result.seedOverrides, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals },
+          specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, limits: result.limits, seedOverrides: result.seedOverrides, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals },
         review: rows.map(row => ({ slot: row.slot, favorite: row.favorite, selected: row.selected, discarded: row.discarded,
           name: row.identity?.name ?? null, description: row.identity?.description ?? null })),
       });
@@ -675,7 +697,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
       const next = await api<QuickPreview>(`/api/campaigns/${campaign}/generation/quick-preview`, {
         expectedRevision: result.campaignRevision, seed: result.seed, quantity: result.candidates.length, level: result.level,
         potential: result.potential, energyStock: result.energyStock, variability: result.variability, genetics: result.genetics, originPreset: result.originPreset,
-        specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, seedOverrides: seeds, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals,
+        specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, limits: result.limits, seedOverrides: seeds, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals,
       });
       if (!respectsStageLocks(result, next, slots, includeSkills, seeds, activeAttributes, includeMasteries)) throw new Error('Resposta violou as travas. Prévia anterior preservada.');
       setHistory(previous => recordReview(previous, { ...previous.current, result: next, draftId: '', draftRevision: 0 }));
@@ -699,7 +721,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
       const next = await api<QuickPreview>(`/api/campaigns/${campaign}/generation/quick-preview`, {
         expectedRevision: result.campaignRevision, seed: result.seed, quantity: result.candidates.length, level: result.level,
         potential: result.potential, energyStock: result.energyStock, variability: result.variability, genetics: result.genetics, originPreset: result.originPreset,
-        specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, seedOverrides: transferPlan.seeds, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals,
+        specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, limits: result.limits, seedOverrides: transferPlan.seeds, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals,
       });
       if (!matchesManualTransfer(result,next,transferPlan)) throw new Error('Resposta incompatível com a transferência. Prévia original preservada.');
       setHistory(previous => previous.current === snapshot ? recordReview(previous, { ...previous.current, result: next, draftId: '', draftRevision: 0 }) : previous);
