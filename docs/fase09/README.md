@@ -1,10 +1,11 @@
 # Fase 09 — índice técnico
 
-**Checkpoint vigente (24/12/2026):** ContinuityCorrections A homologada (**2.490/2.490; 381 caminhos**), P1-A catálogo imutável homologada (HF4 REV2, **2.525/2.525; 394/394 overlays**) e **C1 orçamento N+1 FORMALMENTE HOMOLOGADA** (HF4 TESTS ONLY, **2.521/2.521; 386/386 overlays**). P1-B e P1-C tiveram execução verde na HF1 Kotwica: **2.609/2.609 testes únicos**, zero falhas/skips/flakes, BASE/overlay **396/396**, pins/guards **14/14**. P1-B/P1-C aguardam homologação formal; C1 não deve ser reaplicada ou reaberta. HEAD `9f12a43e8a805dfb5c1e74c8d81d88bb532af1d795089b2c8219b3249c0abc06`, sem commit. A sincronização documental REV2 parte da BASE396 e adiciona o Codex tracked como caminho externo, produzindo overlay final **397/397** (396 + 1), com índice limpo e sem staging. C2 aguarda implementação; B continua bloqueada pela proveniência incompleta dos seis pares.
+**Checkpoint vigente (24/12/2026):** ContinuityCorrections A homologada (**2.490/2.490; 381 caminhos**), P1-A catálogo imutável homologada (HF4 REV2, **2.525/2.525; 394/394 overlays**) e **C1 orçamento N+1 FORMALMENTE HOMOLOGADA** (HF4 TESTS ONLY, **2.521/2.521; 386/386 overlays**). P1-B e P1-C tiveram execução verde na HF1 Kotwica: **2.609/2.609 testes únicos**, zero falhas/skips/flakes, BASE/overlay **396/396**, pins/guards **14/14**. P1-B/P1-C aguardam homologação formal; C1 não deve ser reaplicada ou reaberta. HEAD `9f12a43e8a805dfb5c1e74c8d81d88bb532af1d795089b2c8219b3249c0abc06`, sem commit. A sincronização documental REV2 parte da BASE396 e adiciona o Codex tracked como caminho externo, produzindo overlay final **397/397** (396 + 1), com índice limpo e sem staging. **Atualização de 25/12/2026:** C2 e B estão implementadas, com GO de QA local da Dot e ambiente oficial pendente.
 
 **Ponto de entrada obrigatório:** [CONTINUIDADE.md](CONTINUIDADE.md). As decisões autorais do Caderno §§136–137 substituem §135 para regras vigentes; §135 permanece histórico. O status de documentos MEGA2 antigos pode estar superado.
 
 - [Contrato e critérios do pacote C1 — orçamento N+1 e versionamento de geração](mega2-mastery-budget-c1.md).
+- [Inventário D0 das estatísticas de combate](mega2-combat-analytics-d0.md).
 - [Decisões aprovadas](01-decisoes.md) e [matriz de rastreabilidade](06-matriz-decisoes.md).
 - [Contratos gerais](02-contratos.md), [entregas e QA](03-entregas-e-qa.md) e [protocolo de retomada](04-operacao-e-retomada.md).
 - [Planejamento geral da Fase 09](../planejamento-fase-09.md).
@@ -39,10 +40,10 @@ A ADR `docs/decisions/0004-resources-rest-health.md`, linha 15, já estabelece: 
 | Recorte | Situação | Limite |
 |---|---|---|
 | A — ContinuityCorrections | Homologada | MT v2 permanece sintético/reservado; sem promoção ou executor. |
-| B — relações | Bloqueada | Sem lista de seis pares com fonte recuperada; sem grafo implementado. |
+| B — relações | Implementada; GO de QA local | Seis pares com fonte conferida. Nenhum executor usa. Sobrenaturais sem definição. [Contrato](mega2-mastery-relations-b.md). |
 | C1 — orçamento | **HOMOLOGADA** | HF4 TESTS ONLY: 2.521/2.521, zero falhas/skips, overlay 386/386. N+1; só `PurchasedPoints`; legado acima de N+1 aceito somente até o teto histórico `3+2(N−1)`; custos não unitários preservados, mas bloqueiam compras novas até adoção explícita da política unitária; geração estrita. Não reaplicar. |
-| C2 — XP legado | Decisão aprovada, implementação pendente | Arquivo inteiro separado, nova barra 0,00%; sem conversão e sem executor. |
-| D/E/F | Planejado | Analytics, participação e configuração/recompensa de combate em etapas distintas. |
+| C2 — XP legado | Implementada; GO de QA local | Arquivo inteiro separado, barra nova em 0,00%, sem conversão e sem concessão antes de F. [Contrato](mega2-mastery-xp-archive-c2.md). |
+| D/E/F | D0 pronto; restante planejado | [Inventário D0](mega2-combat-analytics-d0.md). Participação e pagamento dependem do autor. |
 | G/H | Bloqueado por gates próprios | MT manual e sampler só com autorização e QA completos. |
 
 ## Operação MEGA2 anterior (histórico)

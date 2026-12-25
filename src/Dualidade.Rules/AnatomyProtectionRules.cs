@@ -37,7 +37,11 @@ public static class AnatomyProtectionRules
         return c.RegionId is null || Options(e.Participants.Single(p => p.Profile.CharacterId == w.DefenderId), w.RegionId).Any(o => o.Id == c.RegionId)
             ? Result<bool>.Success(true) : Result<bool>.Fail("invalid_protection_region");
     }
-    public static void Open(CombatSession s, AnatomyProtectionWindow window)
+    public static void Settle(CombatSession s, AnatomyProtectionWindow window, bool protectable)
+    {
+        if (protectable) Open(s, window); else Wound(s, window, window.RegionId);
+    }
+    private static void Open(CombatSession s, AnatomyProtectionWindow window)
     {
         // Morto pelo próprio golpe não escolhe: o ferimento fica onde acertou.
         if (s.Sheet(window.DefenderId).Resources!.Health!.Life == LifeState.Dead) { Wound(s, window, window.RegionId); return; }

@@ -170,8 +170,10 @@ public static class CombatAttackResolution
                 DefinitionId: attack.Strahl?.Id, DefinitionVersion: attack.Strahl?.Version,
                 Nature: attack.Strahl is not null ? DamageSourceNature.Demonic : CombatEquipmentRules.MaterializedSource(s.State, attack) is not null ? DamageSourceNature.Divine : DamageSourceNature.Unspecified, Recovery: attack.Recovery, ReflectorId: reflector));
             // HP primeiro, ferimento depois: a escolha do membro nunca muda o dano sofrido.
-            if (wound is not null && protectable) AnatomyProtectionRules.Open(s, wound);
-            else if (wound is not null) AnatomyProtectionRules.Wound(s, wound, wound.RegionId);
+            // Regeneração de último instante ainda não liquidou o HP: o ferimento espera junto com ela.
+            if (wound is not null && s.Encounter.RegenerationWindow is { } window && window.ImpactId == plan.Id)
+                s.Encounter = s.Encounter with { RegenerationWindow = window with { Wound = wound, WoundProtectable = protectable } };
+            else if (wound is not null) AnatomyProtectionRules.Settle(s, wound, protectable);
             (applied, excess) = (impact?.Applied ?? 0, impact?.Overkill ?? 0);
             foreach (var condition in attack.OnHitConditions ?? []) s.AddCondition(targetId, condition with { Id = plan.Id + ":" + condition.Id, SourceCharacter = plan.ActorId });
         }

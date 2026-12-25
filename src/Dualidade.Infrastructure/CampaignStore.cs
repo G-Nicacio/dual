@@ -86,20 +86,18 @@ public sealed class CampaignStore(NpgsqlDataSource source) : ICampaignStore, IGe
     public async Task<CombatEventPage?> CombatHistory(Guid campaign, Guid actor, string encounter, int page, CancellationToken ct)
     {
         const int size = CampaignRetention.LiveCombatEvents;
-        CampaignState state;
-        try { await using var tx = await Begin(campaign, ct); state = tx.State; }
-        catch (KeyNotFoundException) { return null; }
-        if (!AccessPolicy.IsMember(state, actor) || state.Encounters?.FirstOrDefault(e => e.Id == encounter) is not { } live) return null;
-        var events = new List<CombatEvent>();
-        await using (var command = source.CreateCommand("SELECT event::text FROM campaign_combat_events WHERE campaign_id=$1 AND encounter_id=$2 ORDER BY sequence DESC LIMIT $3 OFFSET $4"))
+        CampaignState state; Encounter live; CombatEvent[] events;
+        try
         {
-            command.Parameters.AddWithValue(campaign); command.Parameters.AddWithValue(encounter); command.Parameters.AddWithValue(size + 1); command.Parameters.AddWithValue((long)page * size);
-            await using var rows = await command.ExecuteReaderAsync(ct);
-            while (await rows.ReadAsync(ct)) events.Add(PostgresStore.Parse<CombatEvent>(rows.GetString(0)));
+            // Autorização e arquivo saem da mesma trava: evento posterior a uma revogação nunca entra na página.
+            await using var tx = await Begin(campaign, ct); state = tx.State;
+            if (!AccessPolicy.IsMember(state, actor) || state.Encounters?.FirstOrDefault(e => e.Id == encounter) is not { } found) return null;
+            live = found; events = await ((Transaction)tx).ArchivedCombat(encounter, size + 1, (long)page * size, ct);
         }
+        catch (KeyNotFoundException) { return null; }
         var shown = events.Take(size).Reverse().ToArray();
         var view = CombatProjection.Project(state with { Encounters = [live with { Events = shown }] }, actor).FirstOrDefault();
-        return view is null ? null : new(view.Events, events.Count > size);
+        return view is null ? null : new(view.Events, events.Length > size);
     }
     public async Task<IReadOnlyList<Guid>> Pending(CancellationToken ct)
     {
@@ -115,6 +113,14 @@ public sealed class CampaignStore(NpgsqlDataSource source) : ICampaignStore, IGe
     private sealed class Transaction(NpgsqlConnection connection, NpgsqlTransaction tx, CampaignState state) : ICampaignTransaction, IGenerationDraftTransaction, IGenerationConfirmationTransaction
     {
         public CampaignState State => state;
+        public async Task<CombatEvent[]> ArchivedCombat(string encounter, int limit, long offset, CancellationToken ct)
+        {
+            await using var command = new NpgsqlCommand("SELECT event::text FROM campaign_combat_events WHERE campaign_id=$1 AND encounter_id=$2 ORDER BY sequence DESC LIMIT $3 OFFSET $4", connection, tx);
+            command.Parameters.AddWithValue(state.Id); command.Parameters.AddWithValue(encounter); command.Parameters.AddWithValue(limit); command.Parameters.AddWithValue(offset);
+            var events = new List<CombatEvent>(); await using var rows = await command.ExecuteReaderAsync(ct);
+            while (await rows.ReadAsync(ct)) events.Add(PostgresStore.Parse<CombatEvent>(rows.GetString(0)));
+            return [.. events];
+        }
         public async Task<GenerationDraftDocument?> ReadLatest(Guid draft, CancellationToken ct)
         {
             await using var query = new NpgsqlCommand("""

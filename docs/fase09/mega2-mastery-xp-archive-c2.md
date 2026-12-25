@@ -1,6 +1,6 @@
 # F09/MEGA2 — C2: arquivo do XP antigo de maestria
 
-Estado: implementada, aguardando auditoria da Dot. Decisão de origem: ML-P09.
+Estado: implementada, com GO de QA local da Dot em 25/12/2026; ambiente oficial (Windows, PostgreSQL 18) pendente. Decisão de origem: ML-P09.
 
 ## Contrato
 

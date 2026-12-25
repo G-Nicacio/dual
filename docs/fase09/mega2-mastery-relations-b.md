@@ -1,6 +1,6 @@
 # F09/MEGA2 — B: relações entre famílias de maestria
 
-Estado: fonte recuperada e tabela implementada, aguardando auditoria da Dot. Nenhum executor concede progresso com ela ainda.
+Estado: fonte recuperada e tabela implementada, com GO de QA local da Dot em 25/12/2026; ambiente oficial (Windows, PostgreSQL 18) pendente. Nenhum executor concede progresso com ela ainda.
 
 ## Fonte
 

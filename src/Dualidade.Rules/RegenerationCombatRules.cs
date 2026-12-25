@@ -181,6 +181,7 @@ public static class RegenerationCombatRules
                     Overkill: accepted ? 0 : Math.Max(0, w.Damage!.Final - before.CurrentHp!.Value)));
         s.Encounter = s.Encounter with { RegenerationWindow = null };
         s.Event(accepted ? "regeneration_accepted" : "regeneration_declined", actor);
+        if (w.Wound is { } wound) AnatomyProtectionRules.Settle(s, wound, w.WoundProtectable);
         if (w.Mode == RegenerationMode.Vital) CombatTurns.CompleteEndTurn(s, w.WasLiving, w.WasResurgenceAwakening);
     }
 }

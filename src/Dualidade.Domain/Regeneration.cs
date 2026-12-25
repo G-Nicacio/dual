@@ -12,7 +12,10 @@ public sealed record RegenerationReceipt(string Id, RegenerationMode Mode, decim
 public sealed record RegenerationState(RegenerationReceipt[]? Receipts = null);
 public sealed record RegenerationWindow(string Id, Guid ActorId, RegenerationMode Mode, bool WasLiving = false,
     bool WasResurgenceAwakening = false, DamageResolution? Damage = null, string? ImpactId = null,
-    bool Critical = false, DamageComponentSource?[]? Sources = null, Guid? ResolutionCommandId = null);
+    bool Critical = false, DamageComponentSource?[]? Sources = null, Guid? ResolutionCommandId = null,
+    // Ferimento do mesmo impacto, retido até o HP ser liquidado.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] AnatomyProtectionWindow? Wound = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool WoundProtectable = false);
 public sealed record RegenerationParcelOption(string Id, decimal Remaining);
 public sealed record RegenerationInjuryOption(string Id, string Region, ReconstructionKind Kind);
 public sealed record RegenerationView(int Rank, decimal AutomaticLimit, decimal DeliberateLimit, decimal Reference,

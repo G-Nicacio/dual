@@ -2,6 +2,7 @@ using System.Text.Json;
 using Dualidade.Application;
 using Dualidade.Domain;
 using Dualidade.Rules;
+using Npgsql;
 using static Dualidade.Tests.CombatEngineTests;
 
 namespace Dualidade.Tests;
@@ -99,5 +100,44 @@ public sealed partial class StabilityTests
         Assert.False((await f.Service.Execute(f.Id, player, react with { CombatChange = react.CombatChange! with { Defense = DefenseChoice.Dodge } })).IsSuccess);
         await f.Master(Command(CampaignAction.RevokeCharacter, ids[1]) with { UserId = player.Id });
         Assert.False((await f.Service.Execute(f.Id, player, react)).IsSuccess);
+    }
+    [PostgresFact]
+    public async Task ArchivedHistoryNeverReadsPastTheAuthorizedSnapshot()
+    {
+        await using var f = await Mesa.Create(); var player = await f.Player();
+        Guid[] ids = [await f.Character("Um"), await f.Character("Dois")];
+        await f.Master(Command(CampaignAction.AssignCharacter, ids[0]) with { UserId = player.Id });
+        Task<CampaignAck> Combat(CombatChange change) => f.Master(Command(CampaignAction.Combat) with { CombatChange = change with { Reason = "F" } });
+        await Combat(new(CombatAction.Create, Name: "Duelo", Profiles: ids.Select((id, i) => Profile(id, x: i)).ToArray()));
+        await Combat(new(CombatAction.Start)); var encounter = (await f.Read()).Encounters!.Single().Id;
+
+        // A tabela do arquivo fica travada: a leitura para exatamente entre autorizar e buscar os eventos.
+        await using var gate = await f.Db.OpenConnectionAsync(); await using var hold = await gate.BeginTransactionAsync();
+        async Task<object?> Gate(string sql, params object[] values)
+        {
+            await using var command = new NpgsqlCommand(sql, gate, hold);
+            foreach (var value in values) command.Parameters.AddWithValue(value);
+            return await command.ExecuteScalarAsync();
+        }
+        await Gate("LOCK TABLE campaign_combat_events IN ACCESS EXCLUSIVE MODE");
+        var reading = f.Store.CombatHistory(f.Id, player.Id, encounter, 0, default);
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        while (!(bool)(await Gate("SELECT EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted AND relation='campaign_combat_events'::regclass)"))!)
+        { Assert.False(reading.IsCompleted); await Task.Delay(20, limit.Token); }
+
+        // Revogar e criar um evento novo só pode acontecer antes ou depois da leitura inteira, nunca no meio.
+        await Gate("SAVEPOINT writer"); await Gate("SET LOCAL lock_timeout='300ms'"); var wrote = true;
+        try
+        {
+            await Gate("SELECT 1 FROM app_campaigns WHERE id=$1 FOR UPDATE", f.Id);
+            await Gate("INSERT INTO campaign_combat_events VALUES ($1,$2,900001,$3::jsonb)", f.Id, encounter,
+                JsonSerializer.Serialize(new CombatEvent(900001, Guid.NewGuid(), 0, "attack", ids[0], ids[0], "depois da revogação")));
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.LockNotAvailable) { wrote = false; await Gate("ROLLBACK TO SAVEPOINT writer"); }
+        await hold.CommitAsync();
+        Assert.Empty((await reading)!.Events); Assert.False(wrote);
+
+        await f.Master(Command(CampaignAction.RevokeCharacter, ids[0]) with { UserId = player.Id }); // a trava foi solta com a leitura
+        Assert.Empty((await f.Store.CombatHistory(f.Id, player.Id, encounter, 0, default))?.Events ?? []);
     }
 }

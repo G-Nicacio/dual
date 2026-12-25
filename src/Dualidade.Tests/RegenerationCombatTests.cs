@@ -100,4 +100,56 @@ public sealed class RegenerationCombatTests
         Assert.Equal(1, Encounter(s).Participants.Single(p => p.Profile.CharacterId == A).ReactionsUsed);
         Assert.Equal(1, Assert.Single(Character(s, A).Resources!.Counters!).Value);
     }
+
+    // Golpe letal que fere e, no mesmo impacto, abre a regeneração de rank 4.
+    private static CampaignState LethalAnatomic()
+    {
+        var s = Ready(4); var e = Encounter(s);
+        s = s with
+        {
+            Encounters = [e with { Turn = new(B), NextIndex = 2, Participants = e.Participants.Select(p => p.Profile.CharacterId == B
+                ? p with { Profile = p.Profile with { Attacks = [Attack(damage: 600, bonus: 50) with { Recovery = RecoveryOrigin.Conventional, AnatomyCompatible = true }] } }
+                : p with { Profile = p.Profile with { AnatomyProtection = true }, Anatomy = [new("torso", "Tronco"), new("left-arm", "Braço")] }).ToArray() }]
+        };
+        s = Do(s, new(CombatAction.Attack, ActorId: B, TargetId: A, AttackId: "hit", RegionId: "torso"));
+        return Do(s, new(CombatAction.React, ActorId: A, PhysicalRolls: [new(20, 15)]));
+    }
+    private static AnatomyRegion Region(CampaignState s, string id) => Encounter(s).Participants.Single(p => p.Profile.CharacterId == A).Anatomy!.Single(r => r.Id == id);
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LethalAnatomicImpactSettlesHpBeforeAskingAboutTheWound(bool accept)
+    {
+        var s = LethalAnatomic();
+        Assert.NotNull(Encounter(s).RegenerationWindow); Assert.Null(Encounter(s).AnatomyProtections);
+        Assert.Equal(0, Region(s, "torso").Severity); Assert.Empty(Character(s, A).Resources!.Health!.Injuries ?? []);
+        Assert.DoesNotContain(Encounter(s).Events!, e => e.Kind == "anatomy_protection_window");
+
+        var w = Encounter(s).RegenerationWindow!;
+        s = Do(Reload(s), new(CombatAction.ResolveRegeneration, ActorId: A, RegenerationWindowId: w.Id, RegenerationAccepted: accept,
+            Regeneration: accept ? new(180, ["wound", w.ImpactId + ":0"], []) : null));
+        var hp = Character(s, A).CurrentHp; Assert.Equal(accept ? 80 : 0, hp);
+        Assert.Null(Encounter(s).RegenerationWindow); Assert.Equal(0, Region(s, "torso").Severity);
+        var window = Assert.Single(Encounter(s).AnatomyProtections!); Assert.Equal("torso", window.RegionId);
+        var kinds = Encounter(s).Events!.Select(e => e.Kind).ToArray();
+        Assert.True(Array.IndexOf(kinds, "regeneration_impact_settled") < Array.IndexOf(kinds, "anatomy_protection_window"));
+
+        s = Do(Reload(s), new(CombatAction.ResolveAnatomyProtection, ActorId: A, RegionId: "left-arm", AnatomyWindowId: window.Id, PhysicalRolls: [new(20, 20)]));
+        Assert.Null(Encounter(s).AnatomyProtections); Assert.Equal(hp, Character(s, A).CurrentHp);
+        Assert.Single(Character(s, A).Resources!.Health!.Injuries!, i => i.Id.StartsWith("combat:", StringComparison.Ordinal));
+        Assert.Single(Encounter(s).Events!, e => e.Kind == "regeneration_impact_settled");
+    }
+
+    [Fact]
+    public void WhoDiesByDecliningRegenerationKeepsTheWoundAndNeverChooses()
+    {
+        var s = LethalAnatomic(); var w = Encounter(s).RegenerationWindow!;
+        // Mesma liquidação, com a tolerância a falhas já esgotada: recusar é morrer.
+        var sheet = Character(s, A); s = s with { Characters = s.Characters.Select(c => c.Id == A ? c with { Sheet = sheet with { Resources = sheet.Resources! with { Health = sheet.Resources.Health! with { DeathFailures = (int)CombatTurns.DeathFailureLimit(sheet, s) } } } } : c).ToList() };
+        s = Do(s, new(CombatAction.ResolveRegeneration, ActorId: A, RegenerationWindowId: w.Id, RegenerationAccepted: false));
+        Assert.Equal(LifeState.Dead, Character(s, A).Resources!.Health!.Life); Assert.Null(Encounter(s).AnatomyProtections);
+        Assert.True(Region(s, "torso").Severity > 0); Assert.Equal(0, Region(s, "left-arm").Severity);
+        Assert.Single(Character(s, A).Resources!.Health!.Injuries!, i => i.Id == "combat:torso");
+    }
 }
