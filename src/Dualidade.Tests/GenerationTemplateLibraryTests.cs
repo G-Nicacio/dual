@@ -386,6 +386,28 @@ public sealed class GenerationTemplateLibraryTests
         Assert.Equal((null, "template_revision_unreadable"), ((await Read(table, child)).Parents.Single().Name, (await Read(table, child)).Problem));
     }
 
+    // Base que sumiu bloqueia versão nova; receita antiga não, porque o que ela herda ainda se lê.
+    [PostgresFact]
+    public async Task AMissingBaseBlocksANewRevisionButAnOldRecipeVersionMayBeRecovered()
+    {
+        await using var table = await Open();
+        var parent = await Save(table, Guid.NewGuid(), 0, Base, name: "Base");
+        var child = await Save(table, Guid.NewGuid(), 0, Base, [parent], [], "Filha");
+        var original = await Stored(table, child);
+        await Force(table, child.TemplateId, 1, GenerationTemplates.SchemaVersion, original.Replace(parent.TemplateId.ToString("D"), Guid.NewGuid().ToString("D")));
+        var before = await table.Fingerprint();
+        Assert.Equal("template_revision_unavailable", (await Read(table, child)).Problem);
+        foreach (var request in new[] { await Request(table, child.TemplateId, 1, Base with { Level = 3 }), await Request(table, child.TemplateId, 1, Base, [parent], []) })
+            Assert.Equal("template_revision_unavailable", (await table.Library.Save(table.Campaign, table.Gm, request)).Error);
+        Assert.Equal(before, await table.Fingerprint());
+        await Force(table, child.TemplateId, 1, GenerationTemplates.SchemaVersion, original.Replace(GenerationQuickPreview.Version, "receita-antiga"));
+        Assert.Equal(("Filha", "template_recipe_version_unavailable"), ((await Read(table, child)).Name!, (await Read(table, child)).Problem!));
+        var old = await Stored(table, child);
+        var recovered = await Read(table, await Save(table, child.TemplateId, 1, Base with { Level = 3 }, [parent], ["level"], "Filha"));
+        Assert.Equal((3, null), (recovered.Recipe!.Level, recovered.Problem));
+        Assert.Equal(old, await Stored(table, child));
+    }
+
     // A última versão do ID é escolhida antes da família: uma versão antiga nunca reaparece no lugar de uma mais nova que não abre.
     [PostgresFact]
     public async Task AnOlderRevisionNeverResurfacesWhenTheLatestOneBelongsToAnotherFormat()

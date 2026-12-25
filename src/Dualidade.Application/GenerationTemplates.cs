@@ -249,8 +249,9 @@ public sealed class GenerationTemplates(IGenerationDraftStore store)
                 if (input.Parents.Length == 0 && input.Own.Length != Parts.Length)
                     return Result<string>.Fail("template_part_without_parent");
                 // Sem abrir a versão atual, ninguém sabe o que ela herda: uma versão nova por cima esconderia essa perda.
-                if (previous is not null && (await View(tx, actor.Id, previous, ct)).Problem == "template_revision_unreadable")
-                    return Result<string>.Fail("template_revision_unreadable");
+                // Versão de receita antiga passa: nome e bases dela são legíveis, e publicar com a receita atual é o caminho de recuperação.
+                if (previous is not null && (await View(tx, actor.Id, previous, ct)).Problem is ("template_revision_unreadable" or "template_revision_unavailable") and var problem)
+                    return Result<string>.Fail(problem);
                 var recipe = Canonical(tx.State, actor.Id, input.Recipe);
                 if (!recipe.IsSuccess)
                     return Result<string>.Fail(recipe.Error!);

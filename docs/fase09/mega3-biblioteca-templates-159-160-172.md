@@ -23,11 +23,14 @@ O mestre salva a receita de uma prévia com um nome, usa de novo, duplica, ajust
 | Base inexistente ou de outra campanha | `template_revision_unavailable` |
 | Base ilegível, ou que é um rascunho | `template_revision_unreadable` |
 | Versão nova sobre uma versão atual que não abre, ou cuja base não abre | `template_revision_unreadable` |
+| Versão nova sobre uma versão atual cuja base não existe mais | `template_revision_unavailable` |
 | Versão do template ou da campanha já mudou | `stale_generation_template_revision`, `stale_revision` |
 | Nada mudou | `template_unchanged` |
 | Cadeia com mais de 64 ancestrais | `template_resolution_limit` |
 
 Repetir o mesmo pedido devolve a mesma versão, sem criar outra. Um template que não pode ser usado continua na lista, com o motivo.
+
+Uma versão atual feita com receita antiga **aceita** versão nova. O nome e as bases dela continuam legíveis, e publicar com a receita atual é o caminho para recuperar o template. A versão antiga fica como estava.
 
 **O ciclo é barrado pelo template, não pela versão.** Citar uma base que deriva de uma versão antiga do próprio template não formaria um laço infinito, porque as versões são fixas. A recusa é uma guarda técnica conservadora, não uma regra de RPG.
 
