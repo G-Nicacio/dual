@@ -1,241 +1,287 @@
-# Matriz de rastreabilidade inicial — 233 decisões
+# Matriz das 233 decisões
 
-Todos os status são **planejados**, nenhum teste implementado/executado por este pacote. Associação por bloco é inicial; no respectivo lote, detalhar casos, código, evidência e resultado individual. Não interpretar grupos de QA como cobertura já comprovada.
+Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz inicial, em que todas as linhas diziam "A implementar/verificar".
 
-| Decisão | Bloco | Lote(s) de referência | QA planejado | Status |
-|---|---|---|---|---|
-| D09-001 | P01 | G09-00/01/08/09/12 | Q09-01 | A implementar/verificar |
-| D09-002 | P01 | G09-00/01/08/09/12 | Q09-01 | A implementar/verificar |
-| D09-003 | P01 | G09-00/01/08/09/12 | Q09-01 | A implementar/verificar |
-| D09-004 | P01 | G09-00/01/08/09/12 | Q09-01 | A implementar/verificar |
-| D09-005 | P01 | G09-00/01/08/09/12 | Q09-01 | A implementar/verificar |
-| D09-006 | P01 | G09-00/01/08/09/12 | Q09-01 | A implementar/verificar |
-| D09-007 | P01 | G09-00/01/08/09/12 | Q09-01 | A implementar/verificar |
-| D09-008 | P01 | G09-00/01/08/09/12 | Q09-01 | A implementar/verificar |
-| D09-009 | P02 | G09-01/02/08 | Q09-02, Q09-03 | A implementar/verificar |
-| D09-010 | P02 | G09-01/02/08 | Q09-02, Q09-03 | A implementar/verificar |
-| D09-011 | P02 | G09-01/02/08 | Q09-02, Q09-03 | A implementar/verificar |
-| D09-012 | P02 | G09-01/02/08 | Q09-02, Q09-03 | A implementar/verificar |
-| D09-013 | P02 | G09-01/02/08 | Q09-02, Q09-03 | A implementar/verificar |
-| D09-014 | P02 | G09-01/02/08 | Q09-02, Q09-03 | A implementar/verificar |
-| D09-015 | P02 | G09-01/02/08 | Q09-02, Q09-03 | A implementar/verificar |
-| D09-016 | P02 | G09-01/02/08 | Q09-02, Q09-03 | A implementar/verificar |
-| D09-017 | P02 | G09-01/02/08 | Q09-02, Q09-03 | A implementar/verificar |
-| D09-018 | P03 | G09-01/02/06 | Q09-04 | A implementar/verificar |
-| D09-019 | P03 | G09-01/02/06 | Q09-04 | A implementar/verificar |
-| D09-020 | P03 | G09-01/02/06 | Q09-04 | A implementar/verificar |
-| D09-021 | P03 | G09-01/02/06 | Q09-04 | A implementar/verificar |
-| D09-022 | P03 | G09-01/02/06 | Q09-04 | A implementar/verificar |
-| D09-023 | P03 | G09-01/02/06 | Q09-04 | A implementar/verificar |
-| D09-024 | P03 | G09-01/02/06 | Q09-04 | A implementar/verificar |
-| D09-025 | P03 | G09-01/02/06 | Q09-04 | A implementar/verificar |
-| D09-026 | P03 | G09-01/02/06 | Q09-04 | A implementar/verificar |
-| D09-027 | P03 | G09-01/02/06 | Q09-04 | A implementar/verificar |
-| D09-028 | P04 | G09-06/09 | Q09-01, Q09-11 | A implementar/verificar |
-| D09-029 | P04 | G09-06/09 | Q09-01, Q09-11 | A implementar/verificar |
-| D09-030 | P04 | G09-06/09 | Q09-01, Q09-11 | A implementar/verificar |
-| D09-031 | P04 | G09-06/09 | Q09-01, Q09-11 | A implementar/verificar |
-| D09-032 | P04 | G09-06/09 | Q09-01, Q09-11 | A implementar/verificar |
-| D09-033 | P04 | G09-06/09 | Q09-01, Q09-11 | A implementar/verificar |
-| D09-034 | P04 | G09-06/09 | Q09-01, Q09-11 | A implementar/verificar |
-| D09-035 | P04 | G09-06/09 | Q09-01, Q09-11 | A implementar/verificar |
-| D09-036 | P04 | G09-06/09 | Q09-01, Q09-11 | A implementar/verificar |
-| D09-037 | P04 | G09-06/09 | Q09-01, Q09-11 | A implementar/verificar |
-| D09-038 | P05 | G09-02/06 | Q09-04, Q09-11 | A implementar/verificar |
-| D09-039 | P05 | G09-02/06 | Q09-04, Q09-11 | A implementar/verificar |
-| D09-040 | P05 | G09-02/06 | Q09-04, Q09-11 | A implementar/verificar |
-| D09-041 | P05 | G09-02/06 | Q09-04, Q09-11 | A implementar/verificar |
-| D09-042 | P05 | G09-02/06 | Q09-04, Q09-11 | A implementar/verificar |
-| D09-043 | P05 | G09-02/06 | Q09-04, Q09-11 | A implementar/verificar |
-| D09-044 | P05 | G09-02/06 | Q09-04, Q09-11 | A implementar/verificar |
-| D09-045 | P05 | G09-02/06 | Q09-04, Q09-11 | A implementar/verificar |
-| D09-046 | P05 | G09-02/06 | Q09-04, Q09-11 | A implementar/verificar |
-| D09-047 | P05 | G09-02/06 | Q09-04, Q09-11 | A implementar/verificar |
-| D09-048 | P05 | G09-02/06 | Q09-04, Q09-11 | A implementar/verificar |
-| D09-049 | P06 | G09-03/06 | Q09-05 | A implementar/verificar |
-| D09-050 | P06 | G09-03/06 | Q09-05 | A implementar/verificar |
-| D09-051 | P06 | G09-03/06 | Q09-05 | A implementar/verificar |
-| D09-052 | P06 | G09-03/06 | Q09-05 | A implementar/verificar |
-| D09-053 | P06 | G09-03/06 | Q09-05 | A implementar/verificar |
-| D09-054 | P06 | G09-03/06 | Q09-05 | A implementar/verificar |
-| D09-055 | P06 | G09-03/06 | Q09-05 | A implementar/verificar |
-| D09-056 | P06 | G09-03/06 | Q09-05 | A implementar/verificar |
-| D09-057 | P06 | G09-03/06 | Q09-05 | A implementar/verificar |
-| D09-058 | P06 | G09-03/06 | Q09-05 | A implementar/verificar |
-| D09-059 | P07 | G09-03/06/12 | Q09-06, Q09-17 | A implementar/verificar |
-| D09-060 | P07 | G09-03/06/12 | Q09-06, Q09-17 | A implementar/verificar |
-| D09-061 | P07 | G09-03/06/12 | Q09-06, Q09-17 | A implementar/verificar |
-| D09-062 | P07 | G09-03/06/12 | Q09-06, Q09-17 | A implementar/verificar |
-| D09-063 | P07 | G09-03/06/12 | Q09-06, Q09-17 | A implementar/verificar |
-| D09-064 | P07 | G09-03/06/12 | Q09-06, Q09-17 | A implementar/verificar |
-| D09-065 | P07 | G09-03/06/12 | Q09-06, Q09-17 | A implementar/verificar |
-| D09-066 | P07 | G09-03/06/12 | Q09-06, Q09-17 | A implementar/verificar |
-| D09-067 | P07 | G09-03/06/12 | Q09-06, Q09-17 | A implementar/verificar |
-| D09-068 | P07 | G09-03/06/12 | Q09-06, Q09-17 | A implementar/verificar |
-| D09-069 | P07 | G09-03/06/12 | Q09-06, Q09-17 | A implementar/verificar |
-| D09-070 | P08 | G09-04/06/12 | Q09-07, Q09-17 | A implementar/verificar |
-| D09-071 | P08 | G09-04/06/12 | Q09-07, Q09-17 | A implementar/verificar |
-| D09-072 | P08 | G09-04/06/12 | Q09-07, Q09-17 | A implementar/verificar |
-| D09-073 | P08 | G09-04/06/12 | Q09-07, Q09-17 | A implementar/verificar |
-| D09-074 | P08 | G09-04/06/12 | Q09-07, Q09-17 | A implementar/verificar |
-| D09-075 | P08 | G09-04/06/12 | Q09-07, Q09-17 | A implementar/verificar |
-| D09-076 | P08 | G09-04/06/12 | Q09-07, Q09-17 | A implementar/verificar |
-| D09-077 | P08 | G09-04/06/12 | Q09-07, Q09-17 | A implementar/verificar |
-| D09-078 | P08 | G09-04/06/12 | Q09-07, Q09-17 | A implementar/verificar |
-| D09-079 | P08 | G09-04/06/12 | Q09-07, Q09-17 | A implementar/verificar |
-| D09-080 | P08 | G09-04/06/12 | Q09-07, Q09-17 | A implementar/verificar |
-| D09-081 | P08 | G09-04/06/12 | Q09-07, Q09-17 | A implementar/verificar |
-| D09-082 | P09 | G09-05/06/09/12 | Q09-08, Q09-17 | A implementar/verificar |
-| D09-083 | P09 | G09-05/06/09/12 | Q09-08, Q09-17 | A implementar/verificar |
-| D09-084 | P09 | G09-05/06/09/12 | Q09-08, Q09-17 | A implementar/verificar |
-| D09-085 | P09 | G09-05/06/09/12 | Q09-08, Q09-17 | A implementar/verificar |
-| D09-086 | P09 | G09-05/06/09/12 | Q09-08, Q09-17 | A implementar/verificar |
-| D09-087 | P09 | G09-05/06/09/12 | Q09-08, Q09-17 | A implementar/verificar |
-| D09-088 | P09 | G09-05/06/09/12 | Q09-08, Q09-17 | A implementar/verificar |
-| D09-089 | P09 | G09-05/06/09/12 | Q09-08, Q09-17 | A implementar/verificar |
-| D09-090 | P09 | G09-05/06/09/12 | Q09-08, Q09-17 | A implementar/verificar |
-| D09-091 | P09 | G09-05/06/09/12 | Q09-08, Q09-17 | A implementar/verificar |
-| D09-092 | P09 | G09-05/06/09/12 | Q09-08, Q09-17 | A implementar/verificar |
-| D09-093 | P09 | G09-05/06/09/12 | Q09-08, Q09-17 | A implementar/verificar |
-| D09-094 | P09 | G09-05/06/09/12 | Q09-08, Q09-17 | A implementar/verificar |
-| D09-095 | P09 | G09-05/06/09/12 | Q09-08, Q09-17 | A implementar/verificar |
-| D09-096 | P09 | G09-05/06/09/12 | Q09-08, Q09-17 | A implementar/verificar |
-| D09-097 | P10 | G09-05/06/12 | Q09-09, Q09-03 | A implementar/verificar |
-| D09-098 | P10 | G09-05/06/12 | Q09-09, Q09-03 | A implementar/verificar |
-| D09-099 | P10 | G09-05/06/12 | Q09-09, Q09-03 | A implementar/verificar |
-| D09-100 | P10 | G09-05/06/12 | Q09-09, Q09-03 | A implementar/verificar |
-| D09-101 | P10 | G09-05/06/12 | Q09-09, Q09-03 | A implementar/verificar |
-| D09-102 | P10 | G09-05/06/12 | Q09-09, Q09-03 | A implementar/verificar |
-| D09-103 | P10 | G09-05/06/12 | Q09-09, Q09-03 | A implementar/verificar |
-| D09-104 | P10 | G09-05/06/12 | Q09-09, Q09-03 | A implementar/verificar |
-| D09-105 | P10 | G09-05/06/12 | Q09-09, Q09-03 | A implementar/verificar |
-| D09-106 | P10 | G09-05/06/12 | Q09-09, Q09-03 | A implementar/verificar |
-| D09-107 | P10 | G09-05/06/12 | Q09-09, Q09-03 | A implementar/verificar |
-| D09-108 | P10 | G09-05/06/12 | Q09-09, Q09-03 | A implementar/verificar |
-| D09-109 | P10 | G09-05/06/12 | Q09-09, Q09-03 | A implementar/verificar |
-| D09-110 | P10 | G09-05/06/12 | Q09-09, Q09-03 | A implementar/verificar |
-| D09-111 | P10 | G09-05/06/12 | Q09-09, Q09-03 | A implementar/verificar |
-| D09-112 | P11 | G09-02/05/06/12 | Q09-10 | A implementar/verificar |
-| D09-113 | P11 | G09-02/05/06/12 | Q09-10 | A implementar/verificar |
-| D09-114 | P11 | G09-02/05/06/12 | Q09-10 | A implementar/verificar |
-| D09-115 | P11 | G09-02/05/06/12 | Q09-10 | A implementar/verificar |
-| D09-116 | P11 | G09-02/05/06/12 | Q09-10 | A implementar/verificar |
-| D09-117 | P11 | G09-02/05/06/12 | Q09-10 | A implementar/verificar |
-| D09-118 | P11 | G09-02/05/06/12 | Q09-10 | A implementar/verificar |
-| D09-119 | P11 | G09-02/05/06/12 | Q09-10 | A implementar/verificar |
-| D09-120 | P11 | G09-02/05/06/12 | Q09-10 | A implementar/verificar |
-| D09-121 | P11 | G09-02/05/06/12 | Q09-10 | A implementar/verificar |
-| D09-122 | P11 | G09-02/05/06/12 | Q09-10 | A implementar/verificar |
-| D09-123 | P11 | G09-02/05/06/12 | Q09-10 | A implementar/verificar |
-| D09-124 | P11 | G09-02/05/06/12 | Q09-10 | A implementar/verificar |
-| D09-125 | P12 | G09-01/06/07 | Q09-11, Q09-12 | A implementar/verificar |
-| D09-126 | P12 | G09-01/06/07 | Q09-11, Q09-12 | A implementar/verificar |
-| D09-127 | P12 | G09-01/06/07 | Q09-11, Q09-12 | A implementar/verificar |
-| D09-128 | P12 | G09-01/06/07 | Q09-11, Q09-12 | A implementar/verificar |
-| D09-129 | P12 | G09-01/06/07 | Q09-11, Q09-12 | A implementar/verificar |
-| D09-130 | P12 | G09-01/06/07 | Q09-11, Q09-12 | A implementar/verificar |
-| D09-131 | P12 | G09-01/06/07 | Q09-11, Q09-12 | A implementar/verificar |
-| D09-132 | P12 | G09-01/06/07 | Q09-11, Q09-12 | A implementar/verificar |
-| D09-133 | P12 | G09-01/06/07 | Q09-11, Q09-12 | A implementar/verificar |
-| D09-134 | P12 | G09-01/06/07 | Q09-11, Q09-12 | A implementar/verificar |
-| D09-135 | P12 | G09-01/06/07 | Q09-11, Q09-12 | A implementar/verificar |
-| D09-136 | P12 | G09-01/06/07 | Q09-11, Q09-12 | A implementar/verificar |
-| D09-137 | P12 | G09-01/06/07 | Q09-11, Q09-12 | A implementar/verificar |
-| D09-138 | P12 | G09-01/06/07 | Q09-11, Q09-12 | A implementar/verificar |
-| D09-139 | P12 | G09-01/06/07 | Q09-11, Q09-12 | A implementar/verificar |
-| D09-140 | P12 | G09-01/06/07 | Q09-11, Q09-12 | A implementar/verificar |
-| D09-141 | P12 | G09-01/06/07 | Q09-11, Q09-12 | A implementar/verificar |
-| D09-142 | P13 | G09-01/08/10/11 | Q09-12, Q09-13, Q09-16 | A implementar/verificar |
-| D09-143 | P13 | G09-01/08/10/11 | Q09-12, Q09-13, Q09-16 | A implementar/verificar |
-| D09-144 | P13 | G09-01/08/10/11 | Q09-12, Q09-13, Q09-16 | A implementar/verificar |
-| D09-145 | P13 | G09-01/08/10/11 | Q09-12, Q09-13, Q09-16 | A implementar/verificar |
-| D09-146 | P13 | G09-01/08/10/11 | Q09-12, Q09-13, Q09-16 | A implementar/verificar |
-| D09-147 | P13 | G09-01/08/10/11 | Q09-12, Q09-13, Q09-16 | A implementar/verificar |
-| D09-148 | P13 | G09-01/08/10/11 | Q09-12, Q09-13, Q09-16 | A implementar/verificar |
-| D09-149 | P13 | G09-01/08/10/11 | Q09-12, Q09-13, Q09-16 | A implementar/verificar |
-| D09-150 | P13 | G09-01/08/10/11 | Q09-12, Q09-13, Q09-16 | A implementar/verificar |
-| D09-151 | P13 | G09-01/08/10/11 | Q09-12, Q09-13, Q09-16 | A implementar/verificar |
-| D09-152 | P13 | G09-01/08/10/11 | Q09-12, Q09-13, Q09-16 | A implementar/verificar |
-| D09-153 | P13 | G09-01/08/10/11 | Q09-12, Q09-13, Q09-16 | A implementar/verificar |
-| D09-154 | P13 | G09-01/08/10/11 | Q09-12, Q09-13, Q09-16 | A implementar/verificar |
-| D09-155 | P13 | G09-01/08/10/11 | Q09-12, Q09-13, Q09-16 | A implementar/verificar |
-| D09-156 | P13 | G09-01/08/10/11 | Q09-12, Q09-13, Q09-16 | A implementar/verificar |
-| D09-157 | P13 | G09-01/08/10/11 | Q09-12, Q09-13, Q09-16 | A implementar/verificar |
-| D09-158 | P14 | G09-07/09/10 | Q09-14, Q09-15, Q09-16 | A implementar/verificar |
-| D09-159 | P14 | G09-07/09/10 | Q09-14, Q09-15, Q09-16 | A implementar/verificar |
-| D09-160 | P14 | G09-07/09/10 | Q09-14, Q09-15, Q09-16 | A implementar/verificar |
-| D09-161 | P14 | G09-07/09/10 | Q09-14, Q09-15, Q09-16 | A implementar/verificar |
-| D09-162 | P14 | G09-07/09/10 | Q09-14, Q09-15, Q09-16 | A implementar/verificar |
-| D09-163 | P14 | G09-07/09/10 | Q09-14, Q09-15, Q09-16 | A implementar/verificar |
-| D09-164 | P14 | G09-07/09/10 | Q09-14, Q09-15, Q09-16 | A implementar/verificar |
-| D09-165 | P14 | G09-07/09/10 | Q09-14, Q09-15, Q09-16 | A implementar/verificar |
-| D09-166 | P14 | G09-07/09/10 | Q09-14, Q09-15, Q09-16 | A implementar/verificar |
-| D09-167 | P14 | G09-07/09/10 | Q09-14, Q09-15, Q09-16 | A implementar/verificar |
-| D09-168 | P14 | G09-07/09/10 | Q09-14, Q09-15, Q09-16 | A implementar/verificar |
-| D09-169 | P14 | G09-07/09/10 | Q09-14, Q09-15, Q09-16 | A implementar/verificar |
-| D09-170 | P14 | G09-07/09/10 | Q09-14, Q09-15, Q09-16 | A implementar/verificar |
-| D09-171 | P14 | G09-07/09/10 | Q09-14, Q09-15, Q09-16 | A implementar/verificar |
-| D09-172 | P14 | G09-07/09/10 | Q09-14, Q09-15, Q09-16 | A implementar/verificar |
-| D09-173 | P15 | G09-12 | Q09-17 | A implementar/verificar |
-| D09-174 | P15 | G09-12 | Q09-17 | A implementar/verificar |
-| D09-175 | P15 | G09-12 | Q09-17 | A implementar/verificar |
-| D09-176 | P15 | G09-12 | Q09-17 | A implementar/verificar |
-| D09-177 | P15 | G09-12 | Q09-17 | A implementar/verificar |
-| D09-178 | P15 | G09-12 | Q09-17 | A implementar/verificar |
-| D09-179 | P15 | G09-12 | Q09-17 | A implementar/verificar |
-| D09-180 | P15 | G09-12 | Q09-17 | A implementar/verificar |
-| D09-181 | P15 | G09-12 | Q09-17 | A implementar/verificar |
-| D09-182 | P15 | G09-12 | Q09-17 | A implementar/verificar |
-| D09-183 | P15 | G09-12 | Q09-17 | A implementar/verificar |
-| D09-184 | P15 | G09-12 | Q09-17 | A implementar/verificar |
-| D09-185 | P15 | G09-12 | Q09-17 | A implementar/verificar |
-| D09-186 | P16 | G09-10/11 | Q09-18, Q09-16 | A implementar/verificar |
-| D09-187 | P16 | G09-10/11 | Q09-18, Q09-16 | A implementar/verificar |
-| D09-188 | P16 | G09-10/11 | Q09-18, Q09-16 | A implementar/verificar |
-| D09-189 | P16 | G09-10/11 | Q09-18, Q09-16 | A implementar/verificar |
-| D09-190 | P16 | G09-10/11 | Q09-18, Q09-16 | A implementar/verificar |
-| D09-191 | P16 | G09-10/11 | Q09-18, Q09-16 | A implementar/verificar |
-| D09-192 | P16 | G09-10/11 | Q09-18, Q09-16 | A implementar/verificar |
-| D09-193 | P16 | G09-10/11 | Q09-18, Q09-16 | A implementar/verificar |
-| D09-194 | P16 | G09-10/11 | Q09-18, Q09-16 | A implementar/verificar |
-| D09-195 | P16 | G09-10/11 | Q09-18, Q09-16 | A implementar/verificar |
-| D09-196 | P16 | G09-10/11 | Q09-18, Q09-16 | A implementar/verificar |
-| D09-197 | P16 | G09-10/11 | Q09-18, Q09-16 | A implementar/verificar |
-| D09-198 | P16 | G09-10/11 | Q09-18, Q09-16 | A implementar/verificar |
-| D09-199 | P16 | G09-10/11 | Q09-18, Q09-16 | A implementar/verificar |
-| D09-200 | P16 | G09-10/11 | Q09-18, Q09-16 | A implementar/verificar |
-| D09-201 | P17 | contratos G09-00/06/07/08/10; implementação F10/11 | Q09-19, Q09-15 | A implementar/verificar |
-| D09-202 | P17 | contratos G09-00/06/07/08/10; implementação F10/11 | Q09-19, Q09-15 | A implementar/verificar |
-| D09-203 | P17 | contratos G09-00/06/07/08/10; implementação F10/11 | Q09-19, Q09-15 | A implementar/verificar |
-| D09-204 | P17 | contratos G09-00/06/07/08/10; implementação F10/11 | Q09-19, Q09-15 | A implementar/verificar |
-| D09-205 | P17 | contratos G09-00/06/07/08/10; implementação F10/11 | Q09-19, Q09-15 | A implementar/verificar |
-| D09-206 | P17 | contratos G09-00/06/07/08/10; implementação F10/11 | Q09-19, Q09-15 | A implementar/verificar |
-| D09-207 | P17 | contratos G09-00/06/07/08/10; implementação F10/11 | Q09-19, Q09-15 | A implementar/verificar |
-| D09-208 | P17 | contratos G09-00/06/07/08/10; implementação F10/11 | Q09-19, Q09-15 | A implementar/verificar |
-| D09-209 | P17 | contratos G09-00/06/07/08/10; implementação F10/11 | Q09-19, Q09-15 | A implementar/verificar |
-| D09-210 | P17 | contratos G09-00/06/07/08/10; implementação F10/11 | Q09-19, Q09-15 | A implementar/verificar |
-| D09-211 | P17 | contratos G09-00/06/07/08/10; implementação F10/11 | Q09-19, Q09-15 | A implementar/verificar |
-| D09-212 | P17 | contratos G09-00/06/07/08/10; implementação F10/11 | Q09-19, Q09-15 | A implementar/verificar |
-| D09-213 | P17 | contratos G09-00/06/07/08/10; implementação F10/11 | Q09-19, Q09-15 | A implementar/verificar |
-| D09-214 | P17 | contratos G09-00/06/07/08/10; implementação F10/11 | Q09-19, Q09-15 | A implementar/verificar |
-| D09-215 | P17 | contratos G09-00/06/07/08/10; implementação F10/11 | Q09-19, Q09-15 | A implementar/verificar |
-| D09-216 | P17 | contratos G09-00/06/07/08/10; implementação F10/11 | Q09-19, Q09-15 | A implementar/verificar |
-| D09-217 | P18 | todos os lotes | Q09-20, Q09-07, Q09-13, Q09-15, Q09-16, Q09-18 | A implementar/verificar |
-| D09-218 | P18 | todos os lotes | Q09-20, Q09-07, Q09-13, Q09-15, Q09-16, Q09-18 | A implementar/verificar |
-| D09-219 | P18 | todos os lotes | Q09-20, Q09-07, Q09-13, Q09-15, Q09-16, Q09-18 | A implementar/verificar |
-| D09-220 | P18 | todos os lotes | Q09-20, Q09-07, Q09-13, Q09-15, Q09-16, Q09-18 | A implementar/verificar |
-| D09-221 | P18 | todos os lotes | Q09-20, Q09-07, Q09-13, Q09-15, Q09-16, Q09-18 | A implementar/verificar |
-| D09-222 | P18 | todos os lotes | Q09-20, Q09-07, Q09-13, Q09-15, Q09-16, Q09-18 | A implementar/verificar |
-| D09-223 | P18 | todos os lotes | Q09-20, Q09-07, Q09-13, Q09-15, Q09-16, Q09-18 | A implementar/verificar |
-| D09-224 | P18 | todos os lotes | Q09-20, Q09-07, Q09-13, Q09-15, Q09-16, Q09-18 | A implementar/verificar |
-| D09-225 | P18 | todos os lotes | Q09-20, Q09-07, Q09-13, Q09-15, Q09-16, Q09-18 | A implementar/verificar |
-| D09-226 | P18 | todos os lotes | Q09-20, Q09-07, Q09-13, Q09-15, Q09-16, Q09-18 | A implementar/verificar |
-| D09-227 | P18 | todos os lotes | Q09-20, Q09-07, Q09-13, Q09-15, Q09-16, Q09-18 | A implementar/verificar |
-| D09-228 | P18 | todos os lotes | Q09-20, Q09-07, Q09-13, Q09-15, Q09-16, Q09-18 | A implementar/verificar |
-| D09-229 | P18 | todos os lotes | Q09-20, Q09-07, Q09-13, Q09-15, Q09-16, Q09-18 | A implementar/verificar |
-| D09-230 | P18 | todos os lotes | Q09-20, Q09-07, Q09-13, Q09-15, Q09-16, Q09-18 | A implementar/verificar |
-| D09-231 | P18 | todos os lotes | Q09-20, Q09-07, Q09-13, Q09-15, Q09-16, Q09-18 | A implementar/verificar |
-| D09-232 | P18 | todos os lotes | Q09-20, Q09-07, Q09-13, Q09-15, Q09-16, Q09-18 | A implementar/verificar |
-| D09-233 | P18 | todos os lotes | Q09-20, Q09-07, Q09-13, Q09-15, Q09-16, Q09-18 | A implementar/verificar |
+**Como ler.** A situação descreve o produto que o mestre usa, não a biblioteca de regras.
 
-QA-01 Dot → Q09-02/Q09-13/Q09-18; QA-02 Dot → Q09-04; OPS-01 → Q09-20; ECO-FUT/MANIF-FUT → Q09-19.
+| Situação | Significado | Total |
+|---|---|---|
+| Pronta | Está no produto e há teste nomeado para o ponto central | 72 |
+| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 55 |
+| Núcleo | Há código com teste, mas o produto não chega até ele | 52 |
+| Falta | Não existe | 31 |
+| Autor | Depende de decisão do Gustavo | 1 |
+| Fora | A própria decisão ou o plano coloca em F10, F11 ou extensão futura | 13 |
+| Processo | Regra de trabalho ou arquitetura, sem teste próprio | 9 |
+
+**Limites.** Esta passagem ligou decisão, arquivo e teste pelo código, pela tela e pelos nomes dos testes; não reexecutou cada caso isolado nem releu cada teste linha a linha. Os nomes de arquivos e testes foram conferidos por script. "Pronta" ainda depende da auditoria da Dot e do ambiente oficial. Teste com ficha sintética não homologa catálogo real.
+
+## O que isso mostra
+
+- **A base está sólida:** identidade, orçamentos, exceções, rascunhos, confirmação e sigilo.
+- **Muita coisa testada não chega ao mestre:** lote composto, templates versionados, avaliação mecânica, índice de poder e ápice existem só no núcleo.
+- **A maior ausência é a escolha inteligente:** não há arquétipos, sinergia, retorno marginal, perfil otimizado nem explicação das escolhas. É o centro da MEGA3.
+- **A revisão visual e de usabilidade (D09-232)** precisa acontecer antes do aceite. A repaginação forte do site fica para depois da F09.
+
+## Por bloco
+
+| Bloco | Pronta | Parcial | Núcleo | Falta | Autor | Fora | Processo |
+|---|---|---|---|---|---|---|---|
+| P01 | 2 | 5 |  | 1 |  |  |  |
+| P02 | 5 | 1 | 2 | 1 |  |  |  |
+| P03 | 6 | 2 | 1 | 1 |  |  |  |
+| P04 | 1 | 3 | 1 | 5 |  |  |  |
+| P05 | 4 | 3 | 2 | 2 |  |  |  |
+| P06 | 4 | 3 | 1 | 2 |  |  |  |
+| P07 | 4 | 2 | 3 | 2 |  |  |  |
+| P08 | 5 | 2 | 2 | 3 |  |  |  |
+| P09 | 5 | 3 | 4 | 3 |  |  |  |
+| P10 | 9 | 2 |  | 3 |  | 1 |  |
+| P11 | 5 | 2 | 6 |  |  |  |  |
+| P12 | 2 | 3 | 8 | 4 |  |  |  |
+| P13 | 6 | 6 | 4 |  |  |  |  |
+| P14 | 3 | 7 | 4 | 1 |  |  |  |
+| P15 | 1 |  | 11 |  | 1 |  |  |
+| P16 | 6 | 6 | 1 | 2 |  |  |  |
+| P17 |  | 2 | 2 |  |  | 12 |  |
+| P18 | 4 | 3 |  | 1 |  |  | 9 |
+
+## Decisões
+
+O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
+
+| Decisão | Bloco | Situação | Código | Teste | Falta ou observação |
+|---|---|---|---|---|---|
+| D09-001 | P01 | Pronta | `GenerationStarterConfirmation` | `GenerationConfirmationTests.ConfirmationIsAtomicPrivateAndIdempotentAcrossConcurrentRetries` | Cria só NPC. Copiar jogador para laboratório é da F11 |
+| D09-002 | P01 | Parcial | `GenerationQuickPreview` | `GenerationQuickPreviewTests.SameSeedAndRecipeReproduceExistingSlotsWhenQuantityChanges` | Automática e regeneração assistida na tela. Ápice só no núcleo |
+| D09-003 | P01 | Parcial | `GenerationQuickPreview`, `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.LocksCapsAndExtremeSpecializationArePreserved` | Tela aceita fixo, sorteio de genética e travas. Faixa por campo só no núcleo |
+| D09-004 | P01 | Parcial | `CandidateAttributeGeneration`, `CandidateUtility` | `CandidateAttributeGenerationTests.RequestedVariationWorksWithImplicitBalancedPreferencesUnlessProfileIsRigid` | Qualidade e coerência não são parâmetros do produto |
+| D09-005 | P01 | Falta |  |  | Não há arquétipo no produto; portanto nada os correlaciona a comportamento |
+| D09-006 | P01 | Parcial | `GenerationQuickPreview` | `GenerationQuickPreviewTests.SameSeedAndRecipeReproduceExistingSlotsWhenQuantityChanges` | Variabilidade só para atributos |
+| D09-007 | P01 | Pronta | `CandidateIdentityRules` | `CandidateIdentityTests.ProfileAndNaDoNotCreateAccessOrChangeWithLevel` |  |
+| D09-008 | P01 | Parcial | `GenerationQuickPreview`, `GenerationAdministrativeEdit` | `GenerationConfirmationTests.AdministrativeRebalanceOfConfirmedNpcPreservesIdentityAndAppendsHistoryOnce` | Persistido pronto. Prévia permite transferir pontos, não editar livremente |
+| D09-009 | P02 | Parcial | `CandidateIdentityConditioning` | `CandidateIdentityTests.IdentityConditioningPreservesJointWeightsExclusionsAndExactQuotas` | Sorteio ponderado de identidade só no núcleo; a tela usa origem escolhida |
+| D09-010 | P02 | Núcleo | `ExactComposition`, `CandidateBatch` | `CandidateBatchTests.ExactQuotaIsAPlanAndFailedSlotsAreNotReplaced` | Ligar ao produto |
+| D09-011 | P02 | Núcleo | `CandidateBatch` | `CandidateBatchTests.CompositeRecipesKeepStableSlotsDespiteReorderingAndPartialFailure` | Ligar ao produto |
+| D09-012 | P02 | Pronta | `CandidateIdentityRules` | `CandidateIdentityTests.HumanSupernaturalRequiresLegitimateRelicOrVerifiedLoss` |  |
+| D09-013 | P02 | Pronta | `GenerationQuickPreview` | `GenerationQuickPreviewTests.RacialPresetsReplayAndRespectConventionalCaps` | N7–10 ordinários continuam fechados |
+| D09-014 | P02 | Falta |  |  | O nível é único por geração; não há distribuição de nível |
+| D09-015 | P02 | Pronta | `CandidateIdentityRules` | `CandidateIdentityTests.HybridStagesAndAcceptanceChoicesRequireLegitimateEvidence` |  |
+| D09-016 | P02 | Pronta | `generationReview.ts`, `GenerationQuickDrafts` | `GenerationDraftPersistenceTests.QuickDraftRebuildsOnServerPersistsReviewAndProtectsCampaign` |  |
+| D09-017 | P02 | Pronta | `CandidateIdentityRules` | `CandidateIdentityTests.ExceptionalStatesAreUnavailableToOrdinarySelectionEvenWithEvidence` |  |
+| D09-018 | P03 | Pronta | `QuickGeneticsRules` | `GenerationQuickPreviewTests.GeneticsAreIndependentOfStageSeedsAndEachOther` |  |
+| D09-019 | P03 | Pronta | `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.LowerNaturalFundsAnotherAttributeAndBothLocksAreMet` |  |
+| D09-020 | P03 | Parcial | `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.ReducedPotentialUsesConventionalNaturalsWithoutFreeGrants` | Naturais entram no orçamento; não há escolha por utilidade marginal |
+| D09-021 | P03 | Pronta | `QuickGeneticsRules` | `GenerationQuickPreviewTests.GeneticChoicesAndIntegerStockUseIndividualBudgetsAndReplay` |  |
+| D09-022 | P03 | Núcleo | `GenerationNumericDistribution` | `GenerationNumericDistributionTests.MixtureSupportsNestedAndDegenerateComponentsWithDepthLimit` | Na tela só pesos discretos e intervalo uniforme inteiro |
+| D09-023 | P03 | Pronta | `GenerationDistribution` | `GenerationDistributionTests.ObservedFrequenciesMatchExactWeights` |  |
+| D09-024 | P03 | Falta |  |  | Presets de estoque dependem de calibração do Leo |
+| D09-025 | P03 | Pronta | `CandidateResourceInitialization` | `CandidateResourceInitializationTests.NewCandidateStartsWithFullHpAndAccessibleEnergyOnly` |  |
+| D09-026 | P03 | Pronta | `QuickGeneticsRules` | `GenerationQuickPreviewTests.InvalidGeneticInputsFailClosedAndDoNotLeakToPlayers` |  |
+| D09-027 | P03 | Parcial | `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.ExtraordinaryNaturalNeedsIndividualEvidenceAndNeverComesFromRandomRecipe` | Nunca é sorteado. Atribuir um na geração ainda não está na tela |
+| D09-028 | P04 | Núcleo | `CandidateUtility` | `CandidateUtilityTests.VersionedProfilesPreferTheirOwnDimensionsAndRejectAnotherScenario` | Só perfis de utilidade; não há arquétipo como receita |
+| D09-029 | P04 | Falta |  |  | Biblioteca de arquétipos não existe |
+| D09-030 | P04 | Falta |  |  | Depende de D09-029 |
+| D09-031 | P04 | Falta |  |  | Só há prioridades de perícia e maestria |
+| D09-032 | P04 | Parcial | `CandidateBuildPreview` | `CandidateBuildPreviewTests.ExclusionAndNarrativeCoverageAreInformativeWhileUnsupportedRequiredUseBlocks` | Checa o kit; não adapta a construção a ele |
+| D09-033 | P04 | Parcial | `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.ApprovedSpecializationReferenceActsOnPreferencesOnly` | Só especialização e variabilidade de atributos |
+| D09-034 | P04 | Falta |  |  | Não há seleção por utilidade nem softmax |
+| D09-035 | P04 | Falta |  |  | Depende de D09-029 |
+| D09-036 | P04 | Pronta | `GenerationQuickPreview` | `GenerationQuickPreviewTests.QuickPreviewSpendsThreeBudgetsAndDoesNotMutateCampaign` |  |
+| D09-037 | P04 | Parcial | `CandidateTalentGeneration`, `GenerationStarterConfirmation` | `GenerationIntegratedScaleTests.FullSyntheticBuildsAtFourVolumesPreserveBudgetsReplayAndCampaign` | Os quatro orçamentos fecham com o catálogo inicial; o catálogo completo não está homologado |
+| D09-038 | P05 | Pronta | `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.SpendsEveryAttributeBudgetAtPotentialOne` |  |
+| D09-039 | P05 | Pronta | `CandidateAttributeGeneration` | `GenerationQuickPreviewTests.SpecializationUsesExplicitDisjointPairsAndPreservesBudgets` |  |
+| D09-040 | P05 | Pronta | `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.ApprovedSpecializationReferenceActsOnPreferencesOnly` |  |
+| D09-041 | P05 | Núcleo | `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.ApprovedSpecializationReferenceActsOnPreferencesOnly` | A tela só oferece dois pares por prioridade |
+| D09-042 | P05 | Núcleo | `CandidateMechanicalEvaluation` | `CandidateAttributeGenerationTests.BreakpointsUseTheAuthoritativeDerivedValues` | Avaliação não influencia o que o produto gera |
+| D09-043 | P05 | Falta |  |  | O gerador não favorece pontos de quebra |
+| D09-044 | P05 | Falta |  |  | Sem retorno marginal no gerador |
+| D09-045 | P05 | Parcial | `CandidateAttributeGeneration`, `CandidateRefinement` | `CandidateRefinementTests.LimitedSearchFindsLegitimateAlternativeAndReplaysWithCanonicalMoveOrder` | Distribuição exata pronta; refinamento só no núcleo |
+| D09-046 | P05 | Pronta | `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.RequestedVariationWorksWithImplicitBalancedPreferencesUnlessProfileIsRigid` |  |
+| D09-047 | P05 | Parcial | `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.LocksCapsAndExtremeSpecializationArePreserved` | Tela tem travas, não mínimo e máximo |
+| D09-048 | P05 | Parcial | `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.LocksCapsAndExtremeSpecializationArePreserved` | Extremo é possível; frequência rara não foi calibrada |
+| D09-049 | P06 | Núcleo | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.GroupsGuidePurchasesWithoutCreatingBonusesAndReplayInAnyInputOrder` | Tela usa prioridade por perícia, não grupos |
+| D09-050 | P06 | Pronta | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.BalancedBuysSpendExactlyTheBudgetUsingRealSkills` |  |
+| D09-051 | P06 | Falta |  |  | O gerador não avalia o uso mecânico de cada perícia |
+| D09-052 | P06 | Pronta | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.BoundExternalBonusIsIndependentOfThePurchaseBudget` |  |
+| D09-053 | P06 | Pronta | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.LegalExtremeAllowsInstinctTenAndReflexesEightAndAllOtherSkillsZero` |  |
+| D09-054 | P06 | Falta |  |  | Especialização da tela só age em atributos |
+| D09-055 | P06 | Parcial | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.ImpossibleBoundsAndUnknownSkillIdsRejectTheRecipe` | Tela tem prioridade e trava; mínimos, máximos e exclusões só no núcleo |
+| D09-056 | P06 | Parcial | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.BalancedBuysSpendExactlyTheBudgetUsingRealSkills` | Sem refinamento conjunto com o resto da ficha |
+| D09-057 | P06 | Pronta | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.LegalExtremeAllowsInstinctTenAndReflexesEightAndAllOtherSkillsZero` |  |
+| D09-058 | P06 | Parcial | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.CognitivelyIneligibleSkillCannotBeBoughtAndCannotHideARequiredPurchase` | O bloqueio existe; competência secundária ocasional não é parâmetro |
+| D09-059 | P07 | Pronta | `CandidateMasteryGeneration` | `CandidateMasteryGenerationTests.BuysRankPackagesAtUnitCostAndKeepsArchivedXp` | C2 mantém o XP antigo arquivado em vez de zerar |
+| D09-060 | P07 | Pronta | `CandidateMasteryGeneration` | `GenerationQuickPreviewTests.ConventionalMasteriesExcludeVoxAndCustomFamilies` |  |
+| D09-061 | P07 | Parcial | `CandidateMasteryGeneration` | `CandidateMasteryGenerationTests.CanBuyASingleRankAndEarmarkRemainingPointsForAnotherGroup` | A geração da tela só compra maestrias convencionais |
+| D09-062 | P07 | Falta |  |  | Sem avaliação dos benefícios de Expert e Mestre na escolha |
+| D09-063 | P07 | Núcleo | `CandidateMasteryGeneration` | `CandidateMasteryGenerationTests.BuysRankPackagesAtUnitCostAndKeepsArchivedXp` | Pacotes comprados, não comparados por valor |
+| D09-064 | P07 | Parcial | `CandidateEquipmentGeneration` | `CandidateEquipmentGenerationTests.MasteryAndAttributesAreCheckedAgainstTheActualStartingBuild` | Confere a compatibilidade; não distribui em conjunto |
+| D09-065 | P07 | Falta |  |  | Maestria secundária ocasional não é parâmetro |
+| D09-066 | P07 | Pronta | `CandidateMasteryGeneration` | `CandidateMasteryGenerationTests.ApprovedTrainingIsIndependentOfPurchasesAndHasCanonicalReplay` |  |
+| D09-067 | P07 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.PreviewPreservesOriginalAcquisitionsNaturalsAndHistoryAsIndependentSnapshot` | Ápice não é acessível |
+| D09-068 | P07 | Núcleo | `CandidateMasteryGeneration` | `CandidateMasteryGenerationTests.ApprovedTrainingIsIndependentOfPurchasesAndHasCanonicalReplay` | Treino sorteado não está na tela |
+| D09-069 | P07 | Pronta | `SheetRules` | `MasteryArchiveTests.NoCommandAwardsProgressBeforeTheCombatIntegration` | Regra nova do progresso fica em D, E e F |
+| D09-070 | P08 | Pronta | `CandidateTalentEligibility` | `CandidateTalentEligibilityTests.EveryGateSeparatelyBlocksAutomaticSelection` |  |
+| D09-071 | P08 | Pronta | `CandidateTalentGeneration` | `CandidateTalentGenerationTests.SharedTransitivePrerequisiteIsPurchasedOnceAndExactBudgetIsFilled` |  |
+| D09-072 | P08 | Falta |  |  | Profundidade e amplitude não são parâmetros |
+| D09-073 | P08 | Núcleo | `CandidateUtility` | `CandidateUtilityTests.CounterfactualShowsIndirectDamageGainWithoutCountingPrecisionTwice` | Não alimenta a escolha de talentos |
+| D09-074 | P08 | Falta |  |  | Sem sinergia contextual |
+| D09-075 | P08 | Pronta | `CandidateTalentEligibility` | `CandidateTalentEligibilityTests.TrueConflictBlocksATransitivePackageButDisfavorDoesNot` |  |
+| D09-076 | P08 | Pronta | `CandidateTalentGeneration` | `CandidateTalentGenerationTests.ApprovedPotentialModificationRepairsTheExactBudgetWithNoGeneticReroll` |  |
+| D09-077 | P08 | Parcial | `CandidateTalentGeneration` | `CandidateTalentGenerationTests.BacktrackingEscapesPreferredDeadEndAndSearchLimitStaysInconclusive` | Não busca combo; raridade não foi medida |
+| D09-078 | P08 | Parcial | `CandidateTalentGeneration` | `CandidateTalentGenerationTests.ProvesInsufficiencyAndRejectsRequiredExcludedDependency` | Preferências por talento não estão na tela |
+| D09-079 | P08 | Pronta | `CandidateTalentGeneration` | `CandidateTalentGenerationTests.ProvesInsufficiencyAndRejectsRequiredExcludedDependency` |  |
+| D09-080 | P08 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.PreviewPreservesOriginalAcquisitionsNaturalsAndHistoryAsIndependentSnapshot` | Ápice não é acessível |
+| D09-081 | P08 | Falta |  |  | Talento secundário ocasional não é parâmetro |
+| D09-082 | P09 | Falta |  |  | Raridade não é parâmetro do produto; só há regra no núcleo |
+| D09-083 | P09 | Núcleo | `CandidateEquipmentGeneration` | `CandidateEquipmentGenerationTests.ConfiguredRarityChangesMassNotItemDataAndSamplingReplays` | Ligar ao produto |
+| D09-084 | P09 | Parcial | `CandidateEquipmentGeneration` | `CandidateEquipmentGenerationTests.MasteryAndAttributesAreCheckedAgainstTheActualStartingBuild` | Confere requisitos; não avalia o conjunto |
+| D09-085 | P09 | Núcleo | `CandidateMechanicalEvaluation` | `CandidateMechanicalEvaluationTests.DefenseUsesActualThresholdAndTypedMitigation` | Não influencia a escolha |
+| D09-086 | P09 | Falta |  |  | Loadout reutilizável não existe |
+| D09-087 | P09 | Pronta | `CandidateEquipmentGeneration` | `CandidateEquipmentGenerationTests.UnarmedEmptyLoadoutIsValidButNeverSatisfiesAPrimaryWeaponRequirement` |  |
+| D09-088 | P09 | Pronta | `ManualCandidateEquipment` | `ManualCandidateEquipmentTests.DistinguishesComfortableFromImpossibleLoadAndKeepsModelFingerprint` |  |
+| D09-089 | P09 | Pronta | `CandidateEquipmentGeneration` | `CandidateEquipmentGenerationTests.AmmunitionAndConsumablesAreBoundToCatalogPinsAndCanStack` |  |
+| D09-090 | P09 | Núcleo | `CandidateEquipmentGeneration` | `CandidateEquipmentGenerationTests.UnknownPriceIsRetainedAndCannotSatisfyAnEconomicBudget` | Opcional pela própria decisão |
+| D09-091 | P09 | Parcial | `CandidateEquipmentGeneration` | `CandidateEquipmentGenerationTests.CompleteLoadoutPinsRevisionAndPreservesArmorShieldAndIntegrity` | Integridade máxima pronta; estado inicial não é configurável na tela |
+| D09-092 | P09 | Pronta | `InitialCandidateRelic`, `CandidateEquipmentGeneration` | `CandidateEquipmentGenerationTests.ExclusiveOfferCannotBeDuplicatedAndRelicNeverEntersOrdinaryLoadout` |  |
+| D09-093 | P09 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.PreviewPreservesOriginalAcquisitionsNaturalsAndHistoryAsIndependentSnapshot` | Ápice não é acessível |
+| D09-094 | P09 | Falta |  |  | Depende de raridade no produto |
+| D09-095 | P09 | Parcial | `AssistedCandidateEquipment` | `ManualCandidateEquipmentTests.AssistedPoolMayLeaveAnOptionalPositionEmptyButDoesNotDropMandatoryCarriedItems` | Lista opcional nomeada pelo mestre; sem frequência |
+| D09-096 | P09 | Pronta | `CandidateEquipmentGeneration` | `CandidateEquipmentGenerationTests.UnarmedEmptyLoadoutIsValidButNeverSatisfiesAPrimaryWeaponRequirement` |  |
+| D09-097 | P10 | Pronta | `CandidateCapabilityGeneration` | `CandidateCapabilityGenerationTests.KnownVoxCanRemainInKnowledgeWhenSpeechOrRecitationIsUnavailable` |  |
+| D09-098 | P10 | Pronta | `CandidateCapabilityGeneration` | `CandidateCapabilityGenerationTests.AssimilationPreservesNativeAccessAndNoAutomaticActivation` |  |
+| D09-099 | P10 | Falta |  |  | Depende de arquétipos |
+| D09-100 | P10 | Parcial | `CandidateIdentityRules` | `CandidateIdentityTests.AuthorizedHybridStagesReuseTheEngineWithoutStartingAForm` | Estágio respeitado; não entra em avaliação |
+| D09-101 | P10 | Parcial | `ManualCandidateVox` | `ManualCandidateVoxTests.AssistedPoliciesPreferOrRequirePayableWithoutConfusingUnknownAndBlocked` | Considera pagamento; não função nem utilidade |
+| D09-102 | P10 | Pronta | `ManualCandidateVox` | `ManualCandidateVoxTests.InvalidAccessIntelligenceDuplicatesAndExcessSlotsAreRejected` |  |
+| D09-103 | P10 | Pronta | `ManualCandidateVox` | `ManualCandidateVoxTests.AssistedLearningCapsSlotsAndAllowsExplicitEmptyKnowledge` |  |
+| D09-104 | P10 | Pronta | `InitialNarrativeInnate` | `InitialNarrativeInnateTests.RegistrationCreatesIndependentPrivateOwnershipWithoutManifestations` |  |
+| D09-105 | P10 | Falta |  |  | Perfil qualitativo de técnica particular não existe |
+| D09-106 | P10 | Pronta | `CandidateCapabilityGeneration` | `CandidateCapabilityGenerationTests.GradeZeroStaleRevisionAndManualOnlyAreNeverAutomaticallySelected` |  |
+| D09-107 | P10 | Pronta | `ManualCandidateVox` | `ManualCandidateVoxTests.MissingAdapterOrResourcesIsUnknownNotZeroOrImpossible` |  |
+| D09-108 | P10 | Falta |  |  | Vox secundário ocasional não é parâmetro |
+| D09-109 | P10 | Pronta | `CandidateCapabilityGeneration` | `CandidateCapabilityGenerationTests.IntelligenceAndSlotsAreEnforcedSeparatelyAndUnusedSlotsAreAllowed` |  |
+| D09-110 | P10 | Pronta | `InitialNarrativeInnate` | `CandidateIdentityTests.PureOriginIsSupernaturalWithoutInventingAMechanicalTechnique` |  |
+| D09-111 | P10 | Fora |  |  | Extensão futura, por decisão |
+| D09-112 | P11 | Pronta | `CandidateResourceInitialization` | `CandidateResourceInitializationTests.UnknownLegacyResourcesAndUnavailableEnergyAreNotInterpretedAsZero` |  |
+| D09-113 | P11 | Parcial | `CandidateResourceInitialization` | `CandidateResourceInitializationTests.ManipulationPurchaseAndLegitimateBonusAffectTheRealReserve` | Efeito calculado; não orienta o investimento |
+| D09-114 | P11 | Parcial | `ManualCandidateVox` | `ManualCandidateVoxTests.InitialPaymentUsesActualControlAndDoesNotSpendOrBindPolicies` | Só Vox iniciais |
+| D09-115 | P11 | Pronta | `CandidateResourceInitialization` | `CandidateResourceInitializationTests.NewCandidateStartsWithFullHpAndAccessibleEnergyOnly` |  |
+| D09-116 | P11 | Núcleo | `CandidateResourceInitialization` | `CandidateResourceInitializationTests.DeficitsKeepProvenanceWithoutInventingAnatomicalDamageOrEvents` | Preset cansado ou ferido não está na tela |
+| D09-117 | P11 | Núcleo | `CandidateResourceInitialization` | `CandidateResourceInitializationTests.DeficitsKeepProvenanceWithoutInventingAnatomicalDamageOrEvents` | Idem |
+| D09-118 | P11 | Núcleo | `CandidateResourceInitialization` | `CandidateResourceInitializationTests.ConditionsCountersAndPassivePreferencesAreVerifiedAndRemainInactive` | Uso é da F10 |
+| D09-119 | P11 | Pronta | `CandidateCapabilityGeneration` | `CandidateCapabilityGenerationTests.AssimilationPreservesNativeAccessAndNoAutomaticActivation` |  |
+| D09-120 | P11 | Núcleo | `CandidateResourceInitialization` | `CandidateResourceInitializationTests.ConditionsCountersAndPassivePreferencesAreVerifiedAndRemainInactive` | Conferir na confirmação real |
+| D09-121 | P11 | Pronta | `GenerationPlacement` | `GenerationPlacementTests.PlacementPreservesEncounterHistoryResourcesAndDynamicMap` |  |
+| D09-122 | P11 | Núcleo | `CandidateResourceInitialization` | `CandidateResourceInitializationTests.ConditionsCountersAndPassivePreferencesAreVerifiedAndRemainInactive` | Preferência não está na tela |
+| D09-123 | P11 | Núcleo | `CandidateResourceInitialization` | `CandidateResourceInitializationTests.InjuryDrawRequiresAnAuthorizedPoolAndAnExplicitRecipe` | Ligar ao produto |
+| D09-124 | P11 | Pronta | `CandidateResourceInitialization` | `CandidateResourceInitializationTests.LegitimateAssimilationStaysPermanentWithoutCreatingAscensionOrEffects` |  |
+| D09-125 | P12 | Pronta | `CandidateTalentEligibility`, `CandidateIdentityRules` | `CandidateIdentityTests.IdentityConditioningNeverRepairsAnInvalidLockAndPropagatesTheLimit` |  |
+| D09-126 | P12 | Núcleo | `CandidateUtility` | `CandidateUtilityTests.UnknownMetricLowersCoverageWhereasMeasuredZeroIsARealValue` | O produto não usa avaliação |
+| D09-127 | P12 | Núcleo | `CandidateUtility` | `CandidateUtilityTests.VersionedProfilesPreferTheirOwnDimensionsAndRejectAnotherScenario` | O produto não usa avaliação |
+| D09-128 | P12 | Núcleo | `CandidateMechanicalEvaluation` | `CandidateMechanicalEvaluationTests.EnumeratesNaturalOneTwentyAndCriticalDamageWithRealFloor` | O produto não usa avaliação |
+| D09-129 | P12 | Núcleo | `CandidateUtility` | `CandidateUtilityTests.VersionedProfilesPreferTheirOwnDimensionsAndRejectAnotherScenario` | Cenários não calibrados |
+| D09-130 | P12 | Parcial | `CandidateMechanicalEvaluation` | `CandidateMechanicalEvaluationTests.StaticPolicyUsesActualOverloadAndDoesNotChangeCandidateBalance` | Só custo e sobrecarga, no núcleo; faltam horizontes |
+| D09-131 | P12 | Núcleo | `CandidateUtility` | `CandidateUtilityTests.CounterfactualShowsIndirectDamageGainWithoutCountingPrecisionTwice` | O produto não usa avaliação |
+| D09-132 | P12 | Núcleo | `CandidateUtility` | `CandidateUtilityTests.UnknownMetricLowersCoverageWhereasMeasuredZeroIsARealValue` | Parâmetros não calibrados |
+| D09-133 | P12 | Falta |  |  | Sem retorno marginal nem pacotes entre categorias |
+| D09-134 | P12 | Parcial | `CandidateRefinement`, `CandidateTalentGeneration` | `CandidateRefinementTests.LimitedSearchFindsLegitimateAlternativeAndReplaysWithCanonicalMoveOrder` | Backtracking pronto; busca local só no núcleo |
+| D09-135 | P12 | Falta |  |  | Perfil otimizado não existe |
+| D09-136 | P12 | Pronta | `GenerationRandom`, `GenerationSeed` | `GenerationRandomTests.EachAddressAndVersionFieldChangesTheStream` |  |
+| D09-137 | P12 | Falta |  |  | O produto não explica por que escolheu cada investimento |
+| D09-138 | P12 | Núcleo | `CandidateMechanicalEvaluation` | `CandidateMechanicalEvaluationTests.DistanceAndActionConstraintsAreDistinctFromZeroDamage` | Reuso é da F10 e F11 |
+| D09-139 | P12 | Parcial | `GenerationPanel.tsx` |  | Opções avançadas recolhidas; faltam presets simples e o perfil Otimizado |
+| D09-140 | P12 | Falta |  |  | Esforço de busca não é parâmetro do produto |
+| D09-141 | P12 | Núcleo | `CandidateBatch`, `GenerationDraftReplay` | `GenerationDraftReplayTests.SelectingTwoAlternativesOfOnePersonOrUnknownEntryIsRejectedBeforeRebuild` | A tela regenera um candidato, não lista alternativas dele |
+| D09-142 | P13 | Parcial | `CandidateBatch` | `CandidateBatchTests.FullSyntheticPipelineBindsFourBudgetsAndPreservesIndividualIds` | População pronta; alternativas do mesmo indivíduo só no núcleo |
+| D09-143 | P13 | Parcial | `GenerationQuickPreview` | `GenerationQuickPreviewTests.DegenerateDistributionAndLegacyFixedRecipeHaveSameMechanics` | Só atributos |
+| D09-144 | P13 | Núcleo | `FiniteConditioning` | `CandidateIdentityTests.IdentityConditioningPreservesJointWeightsExclusionsAndExactQuotas` | Condicionamento não aparece na tela |
+| D09-145 | P13 | Pronta | `QuickGeneticsRules` | `GenerationDistributionTests.TwoCategoryStreamsHaveTheExpectedJointFrequencies` |  |
+| D09-146 | P13 | Núcleo | `CandidateBatch` | `CandidateBatchTests.CompositeRecipesKeepStableSlotsDespiteReorderingAndPartialFailure` | Ligar ao produto |
+| D09-147 | P13 | Parcial | `GenerationQuickPreview` | `GenerationIntegratedScaleTests.FullSyntheticBuildsAtFourVolumesPreserveBudgetsReplayAndCampaign` | Medido em teste; falta justificar o limite do produto no ambiente oficial |
+| D09-148 | P13 | Pronta | `GenerationSeed` | `GenerationRandomTests.CandidateAndCategoryStreamsCanBeProcessedInAnyOrder` |  |
+| D09-149 | P13 | Pronta | `generationReview.ts` | `CandidateBatchReviewTests.ReviewKeepsAllRowsAndFilteringDoesNotChangeSelectionOrPopulation` |  |
+| D09-150 | P13 | Parcial | `generationReview.ts` |  | Compara métricas na tela; conferir separação entre real e estimado |
+| D09-151 | P13 | Pronta | `generationStatistics.ts`, `CandidateBatchStatistics` | `CandidateBatchStatisticsTests.SummaryUsesMeasuredDenominatorAndDoesNotImputeUnknown` | A conta da tela tem testes próprios em Node |
+| D09-152 | P13 | Pronta | `generationReview.ts`, `GenerationStarterConfirmation` | `CandidateBatchReviewTests.DiscardIsReversibleButDoesNotRestorePriorSelection` |  |
+| D09-153 | P13 | Parcial | `GenerationConfirmation` | `GenerationConfirmationTests.InvalidSecondCandidateAndDatabaseFailureLeaveNoCanonicalWrites` | Confirmação atômica pronta; falha parcial do lote só no núcleo |
+| D09-154 | P13 | Pronta | `GenerationQuickPreview` | `GenerationQuickPreviewTests.QuickPreviewSpendsThreeBudgetsAndDoesNotMutateCampaign` |  |
+| D09-155 | P13 | Núcleo | `CandidateBatchStatistics` | `CandidateBatchStatisticsTests.TopNPreservesUnselectedAndDoesNotRankPartialValues` | Ligar ao produto |
+| D09-156 | P13 | Núcleo | `CandidateBatchStatistics` | `CandidateBatchStatisticsTests.TopNPreservesUnselectedAndDoesNotRankPartialValues` | Falta eficiência por função |
+| D09-157 | P13 | Parcial | `CandidateBatch` | `CandidateBatchTests.TenThousandLogicalSlotsDoNotDropOrDuplicateAddresses` | Prévia não grava; população grande só no núcleo |
+| D09-158 | P14 | Parcial | `CandidateTemplates`, `generationReview.ts` | `CandidateTemplateTests.LibrarySnapshotsInputsAndDuplicateOnlyCopiesDefinitionReferences` | A tela exporta a receita-base; sem arquétipo ou loadout |
+| D09-159 | P14 | Parcial | `generationReview.ts` |  | Importa e exporta JSON; não há biblioteca salva nem modelos iniciais |
+| D09-160 | P14 | Núcleo | `CandidateTemplates` | `CandidateTemplateTests.ChildPinsOldRevisionEvenWhenNewRevisionIsAvailable` | Ligar ao produto |
+| D09-161 | P14 | Parcial | `generationReview.ts` |  | Só transferência de pontos e identidade; sem concessão autoral na prévia |
+| D09-162 | P14 | Parcial | `GenerationQuickPreview` | `GenerationQuickPreviewTests.StageSeedsPreserveOtherSlotsAndLockedAttributesAndReplay` | Trava atributo, perícia e maestria; falta talento e arma |
+| D09-163 | P14 | Pronta | `GenerationQuickPreview`, `generationReview.ts` | `GenerationDraftPersistenceTests.QuickRegenerationBranchPersistsAndRevalidatesWithoutReplacingOriginal` |  |
+| D09-164 | P14 | Parcial | `GenerationQuickPreview` | `GenerationQuickPreviewTests.StageSeedsPreserveOtherSlotsAndLockedAttributesAndReplay` | Por etapa; não entre dependências de talento |
+| D09-165 | P14 | Pronta | `GenerationAdministrativeEdit` | `GenerationAdministrativeEditTests.ReallocationPreservesAcquisitionsHistoryAndSpentResources` |  |
+| D09-166 | P14 | Pronta | `generationReview.ts` | `GenerationDraftPersistenceTests.HistoricalRevisionCopyRebuildsWithoutWritingAndPreservesOriginalHistory` |  |
+| D09-167 | P14 | Falta |  |  | Template a partir de personagem existente não existe |
+| D09-168 | P14 | Parcial | `CandidateTemplates`, `GenerationQuickDrafts` | `GenerationDraftPersistenceTests.HistoricalRevisionCopyRebuildsWithoutWritingAndPreservesOriginalHistory` | Falta geração semelhante |
+| D09-169 | P14 | Núcleo | `CandidatePowerIndex` | `CandidatePowerIndexTests.ScoreIsParametricAndCanCompareOnlyTheSameExperimentalMechanism` | O produto não calcula IP |
+| D09-170 | P14 | Núcleo | `CandidatePowerIndex` | `CandidatePowerIndexTests.ExtensionAllowsRuleAuthorityWithoutInventingAnUnknownScore` | O produto não calcula IP |
+| D09-171 | P14 | Parcial | `GenerationAdministrativeEdit` | `GenerationAdministrativeEditTests.ReallocationPreservesAcquisitionsHistoryAndSpentResources` | Realocação manual; sem rebalanceamento automático |
+| D09-172 | P14 | Núcleo | `CandidateTemplates` | `CandidateTemplateTests.CycleMissingRevisionAndLimitHaveSeparateDiagnostics` | Ligar ao produto |
+| D09-173 | P15 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.EligibilityAndHistoryFailClosedWithoutConsumingOpportunity` | Ativação espera a F10 |
+| D09-174 | P15 | Núcleo | `ResurgencePeakEvaluation` | `ResurgencePeakGenerationTests.PeakSearchRedistributesOnlyInvestmentsAndIsRepeatable` | Ativação espera a F10 |
+| D09-175 | P15 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.PeakHasItsOwnBudgetAndFullUnprotectedStock` | Ativação espera a F10 |
+| D09-176 | P15 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.UnknownOrUnsettledEffectsAndInvalidWeightsCannotProduceAPreview` | Proibição de Imposição e Liberação precisa de teste próprio |
+| D09-177 | P15 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.PreviewPreservesOriginalAcquisitionsNaturalsAndHistoryAsIndependentSnapshot` | Ativação espera a F10 |
+| D09-178 | P15 | Núcleo | `ResurgencePeakReturn` | `ResurgencePeakGenerationTests.PeakReturnClampsRemainingBalancesWithoutRestoringOriginalOrPeakResources` | Ativação espera a F10 |
+| D09-179 | P15 | Núcleo | `ResurgencePeakEvaluation` | `ResurgencePeakGenerationTests.PeakIndexKeepsContextAndProvenanceSeparateFromConventionalIndex` | Ativação espera a F10 |
+| D09-180 | P15 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.EligibilityAndHistoryFailClosedWithoutConsumingOpportunity` | Falta mostrar a prévia ao mestre |
+| D09-181 | P15 | Pronta | `CombatResurgenceRules` | `ResurgencePeakGenerationTests.LivingEligibleHybridCanBePreviewedButNotGrantedAnActivation` | Continua bloqueada de propósito |
+| D09-182 | P15 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.VoluntaryWindowRequiresExplicitExceptionOwnTurnAndFullMovementAction` | Ativação espera a F10; restauração integral precisa de teste próprio |
+| D09-183 | P15 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.LivingEligibleHybridCanBePreviewedButNotGrantedAnActivation` | Ativação espera a F10 |
+| D09-184 | P15 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.VoluntaryWindowDoesNotResetActionsOrAuthorizeActivation` | Uso pelo bot é da F10 |
+| D09-185 | P15 | Autor |  |  | Dano estrutural sem fórmula aprovada |
+| D09-186 | P16 | Pronta | `GenerationPanel.tsx` | `GenerationQuickPreviewTests.AuthorizationPrecedesRevisionAndRecipeDiagnostics` |  |
+| D09-187 | P16 | Parcial | `GenerationPanel.tsx` |  | Opções avançadas recolhidas; faltam presets |
+| D09-188 | P16 | Parcial | `GenerationQuickPreview` | `GenerationQuickPreviewTests.AuthorizationPrecedesRevisionAndRecipeDiagnostics` | Servidor revalida; probabilidade efetiva não aparece |
+| D09-189 | P16 | Pronta | `GenerationPanel.tsx` | `GenerationDraftPersistenceTests.QuickDraftRebuildsOnServerPersistsReviewAndProtectsCampaign` | Coberto também no Chromium |
+| D09-190 | P16 | Parcial | `GenerationPanel.tsx` |  | Controles próprios prontos; não reutiliza a ficha |
+| D09-191 | P16 | Falta |  |  | A prévia não identifica a origem de cada valor |
+| D09-192 | P16 | Parcial | `GenerationStatisticsPanel.tsx` |  | Compara candidatos, não alternativas do mesmo indivíduo |
+| D09-193 | P16 | Parcial | `GenerationStatisticsPanel.tsx` |  | Tem histograma, boxplot e dispersão; falta probabilidade solicitada, efetiva e observada |
+| D09-194 | P16 | Pronta | `generationReview.ts` | `CandidateBatchReviewTests.ExportUsesRestrictedProjectionAndEscapesFormulaAndCsvDelimiters` | CSV e JSON na tela; a versão da tela tem testes em Node e Chromium |
+| D09-195 | P16 | Núcleo | `CandidatePowerIndex` | `CandidatePowerIndexTests.MissingCoverageIsSeparateFromZeroAndBlocksRanking` | Sem IP na tela |
+| D09-196 | P16 | Pronta | `GenerationPlacement` | `GenerationConfirmationTests.OptionalPlacementIsAtomicAndIdempotentWithConfirmation` |  |
+| D09-197 | P16 | Pronta | `GenerationQuickDrafts` | `GenerationDraftPersistenceTests.QuickDraftListIsPrivatePagedLatestOnlyAndDoesNotChangeCampaign` |  |
+| D09-198 | P16 | Falta |  |  | Nome é digitado; não há catálogo, idade, altura ou peso |
+| D09-199 | P16 | Pronta | `GenerationQuickDrafts` | `GenerationDraftPersistenceTests.PrivateDraftRevisionReplayConcurrencyAndStalenessDoNotMutateCampaign` |  |
+| D09-200 | P16 | Parcial | `GenerationPowerIndexDisclosures`, `GenerationPowerIndexProjection` | `GenerationPowerIndexProjectionTests.ExactGrantReleasesOnlyAllowlistedAggregate` | Permissão gravada; falta endpoint e o próprio IP |
+| D09-201 | P17 | Fora |  |  | F10 |
+| D09-202 | P17 | Fora |  |  | F10 |
+| D09-203 | P17 | Fora |  |  | F10 |
+| D09-204 | P17 | Fora |  |  | F10 |
+| D09-205 | P17 | Núcleo | `CandidateMechanicalEvaluation` | `CandidateMechanicalEvaluationTests.DistanceAndActionConstraintsAreDistinctFromZeroDamage` | Contrato pronto; consumo na F10 e F11 |
+| D09-206 | P17 | Núcleo | `CandidatePowerIndex` | `CandidatePowerIndexTests.ScoreIsParametricAndCanCompareOnlyTheSameExperimentalMechanism` | Nada tático entra no índice; revisar na F10 |
+| D09-207 | P17 | Parcial | `CandidateReplaySeal`, `GenerationDraftReplay` | `GenerationDraftReplayTests.SealIsRepeatableButRejectsTamperingAndWrongScope` | Seeds e versões prontos; métricas são da F11 |
+| D09-208 | P17 | Fora |  |  | F11 |
+| D09-209 | P17 | Parcial | `GenerationRandom` | `GenerationNumericDistributionTests.IndependentStreamsReproduceContinuousSamplesInEitherOrder` | Geração e combate separados; cenário e bot são da F10 e F11 |
+| D09-210 | P17 | Fora |  |  | F11 |
+| D09-211 | P17 | Fora |  |  | F11 |
+| D09-212 | P17 | Fora |  |  | F10 |
+| D09-213 | P17 | Fora |  |  | F11 |
+| D09-214 | P17 | Fora |  |  | F11 |
+| D09-215 | P17 | Fora |  |  | F11 |
+| D09-216 | P17 | Fora |  |  | F11 |
+| D09-217 | P18 | Processo |  |  | Monólito e motor únicos preservados |
+| D09-218 | P18 | Processo |  |  | Responsabilidades separadas em Rules/Generation |
+| D09-219 | P18 | Pronta | `CandidateTalentEligibility` | `CandidateTalentEligibilityTests.EveryGateSeparatelyBlocksAutomaticSelection` |  |
+| D09-220 | P18 | Processo |  |  | Lotes registrados na continuidade |
+| D09-221 | P18 | Processo |  |  | Registro das 233 decisões |
+| D09-222 | P18 | Pronta | suíte .NET | `GenerationRandomTests.ReproducesVersionOneVectors` |  |
+| D09-223 | P18 | Pronta | `GenerationNumericDistribution` | `GenerationNumericDistributionTests.UniformHasExpectedMeanVarianceAndQuarterFrequency` |  |
+| D09-224 | P18 | Processo |  |  | Nenhum teste usa taxa de vitória como meta |
+| D09-225 | P18 | Parcial | `CandidatePowerIndex` | `CandidatePowerIndexTests.ScoreIsParametricAndCanCompareOnlyTheSameExperimentalMechanism` | Falta sensibilidade e explicação sobre o IP real |
+| D09-226 | P18 | Pronta | `GenerationConfirmation` | `GenerationConfirmationTests.ConfirmationIsAtomicPrivateAndIdempotentAcrossConcurrentRetries` |  |
+| D09-227 | P18 | Parcial | `GenerationQuickPreview` | `GenerationIntegratedScaleTests.FullSyntheticBuildsAtFourVolumesPreserveBudgetsReplayAndCampaign` | Falta medir no ambiente oficial e fixar limite |
+| D09-228 | P18 | Processo |  |  | GO por lote |
+| D09-229 | P18 | Processo |  |  | Catálogo real continua insuficiente e bloqueado |
+| D09-230 | P18 | Processo |  |  | F10 e F11 não iniciadas |
+| D09-231 | P18 | Parcial | `CatalogGateTests` |  | Infraestrutura pronta; homologação dos 195 talentos e 107 Vox não concluída |
+| D09-232 | P18 | Falta |  |  | Repaginação visual registrada para depois da F09, por pedido do Gustavo; a revisão de usabilidade continua obrigatória |
+| D09-233 | P18 | Processo |  |  | Planejamento aprovado em 21/12/2026 |
