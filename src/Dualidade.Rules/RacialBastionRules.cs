@@ -33,22 +33,23 @@ public static class RacialBastionRules
         var layers = AbsorbLayers(s, target, components, multiplier, impactId);
         return layers.Conventional + layers.Fortress;
     }
-    internal static (decimal Conventional, decimal Fortress) AbsorbLayers(CombatSession s, Guid target, DamageComponent[] components, decimal multiplier, string? impactId = null)
+    internal static (decimal Conventional, decimal Fortress, Guid? Guard, Guid? FortressOwner) AbsorbLayers(CombatSession s, Guid target, DamageComponent[] components, decimal multiplier, string? impactId = null)
     {
         var eligible = components.Where(BastionImpactRules.Eligible).Sum(c => checked(c.Amount * multiplier));
-        if (eligible <= 0) return (0, 0);
+        if (eligible <= 0) return (0, 0, null, null);
         var shields = s.State.Characters.SelectMany(c => (c.Sheet?.Resources?.Arsenal?.Active ?? []).Where(a => a.Kind == RacialCapabilityKind.Bastion && a.ProtectedId == target).Select(a => (Owner: c.Id, Active: a))).ToArray();
         if (shields.Length > 1) throw new InvalidOperationException("racial_multiple_fortresses_unavailable");
         var response = s.Encounter.Pending?.Bastion ?? s.Encounter.Pending?.RacialResponse;
         var conventional = impactId is not null && s.Encounter.Pending?.Plan.Id == impactId && response is { Kind: RacialCapabilityKind.Bastion } && s.Encounter.Pending?.Plan.TargetId == target ? Math.Min(response.Absorption, eligible) : 0;
         if (conventional > 0) s.Encounter = s.Encounter with { Pending = s.Encounter.Pending!.Bastion is not null ? s.Encounter.Pending with { Bastion = response! with { Absorption = 0 } } : s.Encounter.Pending with { RacialResponse = response! with { Absorption = 0 } } };
-        if (shields.Length == 0) return (conventional, 0);
+        Guid? guard = conventional > 0 ? response!.ActorId : null;
+        if (shields.Length == 0) return (conventional, 0, guard, null);
         var shield = shields[0];
-        if (!RacialCapabilityRules.Bind(s.State, s.Encounter, shield.Owner, shield.Active.Definition).IsSuccess) return (conventional, 0);
+        if (!RacialCapabilityRules.Bind(s.State, s.Encounter, shield.Owner, shield.Active.Definition).IsSuccess) return (conventional, 0, guard, null);
         var absorbed = Math.Min(shield.Active.Integrity ?? 0, eligible - conventional);
         var left = shield.Active.Integrity - absorbed;
         if (left <= 0) s.State = RacialArsenalCommands.End(s.State, shield.Owner, shield.Active.Id);
         else s.State = RacialCapabilityRules.Store(s.State, shield.Owner, s.Sheet(shield.Owner).Resources!.Arsenal!.Active.Select(a => a.Id == shield.Active.Id ? a with { Integrity = left } : a).ToArray());
-        return (conventional, absorbed);
+        return (conventional, absorbed, guard, shield.Owner);
     }
 }

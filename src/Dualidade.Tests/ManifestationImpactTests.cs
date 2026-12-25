@@ -126,7 +126,8 @@ public sealed class ManifestationImpactTests
         var sheet = CombatEngineTests.Sheet();
         var frozen = sheet with { Resources = sheet.Resources! with { Health = sheet.Resources!.Health! with { Frozen = true } } };
         var zero = Resolve([new(DamageType.Physical, 10)], [new("generic", "fixture", 1)]);
-        Assert.Same(frozen, CombatImpactRules.ApplyResolved(frozen, zero, "zero", 0).Value!.Sheet);
+        // Nada persistido muda; só o comando leva adiante quanto a proteção retirou.
+        Assert.Equal(JsonSerializer.Serialize(frozen), JsonSerializer.Serialize(CombatImpactRules.ApplyResolved(frozen, zero, "zero", 0).Value!.Sheet));
         var snapshot = JsonSerializer.Serialize(frozen);
         var failure = CombatImpactRules.ApplyResolved(frozen, Resolve([new(DamageType.Physical, 10)]), "impact", 0);
         Assert.True(failure.IsSuccess, failure.Error); Assert.True(failure.Value!.Deferred);

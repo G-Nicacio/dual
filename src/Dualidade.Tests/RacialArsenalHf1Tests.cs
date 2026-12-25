@@ -112,4 +112,18 @@ public sealed partial class RacialArsenalTests
         }
         Assert.Equal(10, RacialFallRules.Damage(4, 1000));
     }
+    [Fact]
+    public void ScoreCreditsTheBarrierToWhoRaisedItAndTheRestToTheTarget()
+    {
+        // B sustenta a fortaleza que protege A.
+        var state = RacialCapabilityRules.Store(CombatScoreTests.Scored(Both(Ready())), B, [new("fort", Pin(RacialCapabilityKind.Bastion), RacialCapabilityKind.Bastion, 0, null, 5, "Fixture", Integrity: 400, MaximumIntegrity: 400, ProtectedId: A)]);
+        var s = new CombatSession(state, Encounter(state), Guid.NewGuid(), null);
+        var damage = BastionImpactRules.Resolve(s, A, [new(DamageType.Physical, 1000)], [], [new("armor", "Fixture", .25m)], 1000, impactId: "impact").Value!;
+        CombatAttackResolution.ApplyDamage(s, A, damage, "impact", source: new(CharacterId: B)); var done = s.Finish();
+        var score = Encounter(CombatScoreRules.Commit(state, done)).Score!;
+        Assert.Equal([(B, 400m, PreventionKind.Barrier), (A, 150m, PreventionKind.Mitigation)],
+            score.Lines.Where(l => l.Category == ScoreCategory.Prevention).Select(l => (l.AuthorId!.Value, l.Amount, l.Stage!.Value)));
+        Assert.Equal(450, score.Lines.Where(l => l.Category == ScoreCategory.Damage).Sum(l => l.Amount + l.Overkill));
+        CombatScoreTests.Closes(state, done, score, A);
+    }
 }

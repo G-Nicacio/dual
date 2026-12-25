@@ -94,7 +94,8 @@ public static class CombatTurns
             if (natural == 20 || success >= 3)
             {
                 health = health with { Life = LifeState.Alive, DeathFailures = 0, RequiresArbitration = true };
-                s.SetSheet(actor, sheet with { CurrentHp = 1, Resources = sheet.Resources with { Health = health } });
+                s.SetSheet(actor, VitalJournal.Add(sheet with { CurrentHp = 1, Resources = sheet.Resources with { Health = health } },
+                    new("death-save", VitalCause.DeathSave, sheet.CurrentHp!.Value - 1, LifeState.Alive)));
                 s.SetParticipant(actor, p => p with { DeathSuccesses = 0 }); s.AddCondition(actor, CombatSession.BuiltIn("prone"));
             }
             else
@@ -205,6 +206,7 @@ public static class CombatTurns
         s.SetSheet(c.ActorId.Value, CombatValidation.Payment(s.Sheet(c.ActorId.Value), heal.EnergyPolicyIds, s.Participant(c.ActorId.Value).CrimsonRounds > 0, s.State).Value!); s.Spend(heal.Cost);
         var before = s.Sheet(c.TargetId!.Value).CurrentHp;
         s.ApplyResource(c.TargetId, new(ResourceAction.Health, Health: new(HealthAction.Heal, heal.Amount, Method: heal.Method, ParcelIds: c.ParcelIds), Reason: heal.Source));
+        s.SetSheet(c.TargetId.Value, VitalJournal.Credit(s.Sheet(c.TargetId.Value), s.CommandId.ToString("N"), VitalCause.Healing, c.ActorId.Value));
         if (s.Sheet(c.TargetId.Value).Resources!.Health!.Life == LifeState.Alive) s.SetParticipant(c.TargetId.Value, p => p with { DeathSuccesses = 0 });
         s.Event("heal", c.ActorId, c.TargetId, "Recuperação efetiva aplicada às parcelas autorizadas.", new(0, s.CommandId, s.Time, "heal", Effective: s.Sheet(c.TargetId.Value).CurrentHp!.Value - before!.Value));
     }
@@ -212,6 +214,7 @@ public static class CombatTurns
     {
         var recovery = (s.Encounter.Recoveries ?? []).FirstOrDefault(r => r.Id == c.RecoveryId) ?? throw new InvalidOperationException("combat_recovery_unavailable");
         s.ApplyResource(recovery.CharacterId, new(ResourceAction.Health, Health: new(HealthAction.Heal, recovery.Amount, ParcelIds: c.ParcelIds), Reason: "Carmim: alocação explícita P06 pelo mestre"));
+        s.SetSheet(recovery.CharacterId, VitalJournal.Credit(s.Sheet(recovery.CharacterId), s.CommandId.ToString("N"), VitalCause.Healing, recovery.CharacterId));
         s.Encounter = s.Encounter with { Recoveries = s.Encounter.Recoveries!.Where(r => r.Id != recovery.Id).ToArray() }; s.Event("recovery", target: recovery.CharacterId);
     }
     public static void End(CombatSession s, CombatChange c)

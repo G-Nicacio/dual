@@ -40,7 +40,9 @@ public static class HealthRules
             health = health with { UnattributedDeficit = health.UnattributedDeficit + maximum - currentHp - debt };
         var needsDecision = health.RequiresArbitration || changed && hp is { } known && (debt > maximum - known || before.CurrentHp == 0 && maximum > oldMaximum);
         health = health with { LastMaximum = maximum, Life = health.Life == LifeState.Alive && hp == 0 ? LifeState.Dying : health.Life, RequiresArbitration = needsDecision };
-        return Result<SheetState>.Success(after with { CurrentHp = hp, Resources = after.Resources with { Health = health } });
+        var settled = after with { CurrentHp = hp, Resources = after.Resources with { Health = health } };
+        // Anexa a mudança de máximo separada do que o próprio comando já fez ao HP.
+        return Result<SheetState>.Success(VitalJournal.Add(settled, new("maximum", VitalCause.Maximum, (after.CurrentHp ?? 0) - (hp ?? 0), health.Life)));
     }
     public static Result<SheetState> Damage(SheetState sheet, HealthCommand command, string id, decimal time)
     {
@@ -58,11 +60,12 @@ public static class HealthRules
             Parcels = [.. health.Parcels ?? [], .. parcels],
             DeathFailures = checked(health.DeathFailures + (health.Life == LifeState.Dying && command.Kind != HealthParcelKind.VitalCost ? command.Critical ? 2 : 1 : 0))
         };
-        return Result<SheetState>.Success(sheet with { CurrentHp = hp, Resources = state with { Health = health } });
+        return Result<SheetState>.Success(VitalJournal.Add(sheet with { CurrentHp = hp, Resources = state with { Health = health } },
+            new(id, command.Kind == HealthParcelKind.VitalCost ? VitalCause.VitalCost : VitalCause.Damage, applied, health.Life, [new(null, applied, command.Amount - applied)])));
     }
     public static Result<SheetState> Apply(SheetState sheet, HealthCommand command, string id, decimal time)
     {
-        var state = sheet.Resources!; var health = state.Health!;
+        var state = sheet.Resources!; var health = state.Health!; VitalFact? fact = null;
         if (!Enum.IsDefined(command.Action) || command.Recovery is { } recoveryOrigin && !Enum.IsDefined(recoveryOrigin)) return Result<SheetState>.Fail("invalid_health_command");
         if (command.Action == HealthAction.Damage) return Damage(sheet, command, id, time);
         if (health.Frozen && command.Action == HealthAction.Heal)
@@ -75,6 +78,7 @@ public static class HealthRules
                 if (health.Life != LifeState.Unrecorded || command.InitialHp is null || command.InitialHp < 0 || command.InitialHp > SheetRules.HpMaximum(sheet)) return Result<SheetState>.Fail("invalid_health_command");
                 sheet = sheet with { CurrentHp = command.InitialHp }; health = Initialize(sheet); break;
             case HealthAction.MarkDead:
+                fact = new(id, VitalCause.Adjustment, sheet.CurrentHp ?? 0, LifeState.Dead);
                 sheet = sheet with { CurrentHp = 0 }; health = health with { Life = LifeState.Dead }; break;
             case HealthAction.RecordInjury:
                 if (command.Injury is not { } injury || string.IsNullOrWhiteSpace(injury.Id) || string.IsNullOrWhiteSpace(injury.Region) || string.IsNullOrWhiteSpace(injury.Condition) || injury.Regeneration is { } regen && (!Enum.IsDefined(regen.Kind) || !Enum.IsDefined(regen.Origin) || regen.Reconstructed)) return Result<SheetState>.Fail("invalid_health_command");
@@ -120,9 +124,11 @@ public static class HealthRules
                     var amount = Math.Min(remaining, entries[index].Remaining); entries[index] = entries[index] with { Remaining = entries[index].Remaining - amount }; remaining -= amount; healed += amount;
                 }
                 sheet = sheet with { CurrentHp = sheet.CurrentHp + healed };
-                health = health with { Parcels = entries, Life = healed > 0 ? LifeState.Alive : health.Life, DeathFailures = healed > 0 ? 0 : health.DeathFailures }; break;
+                health = health with { Parcels = entries, Life = healed > 0 ? LifeState.Alive : health.Life, DeathFailures = healed > 0 ? 0 : health.DeathFailures };
+                fact = new(id, VitalCause.Healing, -healed, health.Life, Self: command.Method == HealingMethod.Regeneration); break;
             default: return Result<SheetState>.Fail("invalid_health_command");
         }
-        return Result<SheetState>.Success(sheet with { Resources = state with { Health = health } });
+        sheet = sheet with { Resources = state with { Health = health } };
+        return Result<SheetState>.Success(fact is null ? sheet : VitalJournal.Add(sheet, fact));
     }
 }

@@ -25,7 +25,7 @@ public static class CombatImpactRules
                 || sources is not null && (sources.Length != damage.Components.Length || sources.Any(s => s is not null && !ValidSource(s))))
                 return Result<CombatImpactCandidate>.Fail("invalid_combat_damage");
             if (damage.Final == 0)
-                return Result<CombatImpactCandidate>.Success(new(sheet, id, time, 0, 0,
+                return Result<CombatImpactCandidate>.Success(new(VitalJournal.Prevented(sheet, id, damage), id, time, 0, 0,
                     damage.Components.Select((c, i) => new AppliedImpactComponent(c, 0, sources?[i])).ToArray()));
             if (sheet.Resources?.Health is not { } health || sheet.CurrentHp is not { } before || before < 0)
                 return Result<CombatImpactCandidate>.Fail("health_not_recorded");
@@ -36,7 +36,7 @@ public static class CombatImpactRules
                     c.Type == DamageType.Solar ? HealthParcelKind.Solar : c.Type == DamageType.Cursed ? HealthParcelKind.Cursed : HealthParcelKind.Conventional,
                     "Combate " + id + ":" + c.Type, c.Amount, c.Restrictions, c.Type, c.Direct, sources?[i])).ToArray();
                 var queued = TrwanieRules.Queue(sheet, new(id, time, deferred, critical, anatomy));
-                return queued.IsSuccess ? Result<CombatImpactCandidate>.Success(new(queued.Value!, id, time, 0, 0,
+                return queued.IsSuccess ? Result<CombatImpactCandidate>.Success(new(VitalJournal.Prevented(queued.Value!, id, damage), id, time, 0, 0,
                     damage.Components.Select((c, i) => new AppliedImpactComponent(c, 0, sources?[i], true)).ToArray(), true))
                     : Result<CombatImpactCandidate>.Fail(queued.Error!);
             }
@@ -55,6 +55,12 @@ public static class CombatImpactRules
             next = next with { Resources = next.Resources! with { Health = next.Resources!.Health! with { Parcels = [.. originalParcels, .. parcels] } } };
             if (next.Resources!.Health!.Life == LifeState.Dying && next.Resources.Health.DeathFailures >= CombatTurns.DeathFailureLimit(next, campaign))
                 next = next with { Resources = next.Resources with { Health = next.Resources.Health with { Life = LifeState.Dead } } };
+            next = VitalJournal.Amend(next, id, VitalCause.Damage, f => f with
+            {
+                Life = next.Resources!.Health!.Life,
+                Prevention = damage.Stages,
+                Shares = damage.Components.Select((c, i) => VitalJournal.Share(sources?[i], allocated[i].Amount, c.Amount - allocated[i].Amount)).ToArray()
+            });
             var components = damage.Components.Select((c, i) => new AppliedImpactComponent(c, allocated[i].Amount, sources?[i])).ToArray();
             return Result<CombatImpactCandidate>.Success(new(next, id, time, applied, damage.Final - applied, components));
         }
@@ -65,7 +71,7 @@ public static class CombatImpactRules
     // Conservar o rateio convencional existente quando válido. No clamp por HP,
     // nenhuma parcela efetiva pode ultrapassar a própria parcela pós-mitigação.
     // O resíduo fracionário não é uma segunda aplicação de dano.
-    private static DamageComponent[] AllocateEffective(DamageComponent[] components, decimal applied, decimal final)
+    internal static DamageComponent[] AllocateEffective(DamageComponent[] components, decimal applied, decimal final)
     {
         var allocated = CombatMath.Allocate(components, applied);
         if (allocated.Where((c, i) => c.Amount > components[i].Amount).Any())

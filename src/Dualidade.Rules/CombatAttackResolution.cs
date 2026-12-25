@@ -212,7 +212,11 @@ public static class CombatAttackResolution
     }
     private static CombatImpactCandidate? ApplyImpact(CombatSession s, Guid target, DamageResolution damage, string id, bool critical, DamageComponentSource? source)
     {
-        if (damage.Final <= 0) return null;
+        if (damage.Final <= 0)
+        {
+            if (damage.Stages is not null) s.SetSheet(target, VitalJournal.Prevented(s.Sheet(target), id, damage));
+            return null;
+        }
         var sources = source is null ? null : damage.Components.Select(_ => (DamageComponentSource?)source).ToArray();
         if (RegenerationCombatRules.TryExpert(s, target, damage, id, critical, sources))
             return new(s.Sheet(target), id, s.Time, 0, 0, damage.Components.Select((c, i) => new AppliedImpactComponent(c, 0, sources?[i], true)).ToArray(), true);

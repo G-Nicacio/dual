@@ -15,7 +15,9 @@ public sealed record DamageComponent(DamageType Type, decimal Amount, bool Block
 public sealed record MitigationPolicy(string Id, string Source, decimal Reduction = 0, DamageType? Type = null, bool DirectOnly = true,
     decimal? NullBelowAmount = null, decimal? NullBelowHpFraction = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] decimal FlatReduction = 0);
 public sealed record DamageResolution(decimal Gross, decimal Typed, decimal Blocked, decimal Mitigated, decimal Prevented, decimal Final,
-    DamageComponent[] Components);
+    DamageComponent[] Components,
+    // Quem retirou quanto em cada etapa. Prevented continua sendo bruto menos final.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] PreventionStage[]? Stages = null);
 public sealed record DefenseValues(decimal Passive, decimal Dodge, decimal Block, decimal Parry);
 public sealed record AnatomyRegion(string Id, string Name, bool Functional = true, int Severity = 0,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Neurological = false,
@@ -101,7 +103,8 @@ public sealed record Encounter(string Id, string Name, string RuleVersion, strin
     CombatEvent[]? Events = null, PendingRecovery[]? Recoveries = null, string? ScopeId = null, EncounterRevision[]? Revisions = null, decimal? RoundTargetTime = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     DivineMaintenanceDecision? DivineMaintenance = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] RegenerationWindow? RegenerationWindow = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] RacialInterruptionResolution? RacialInterruption = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] AnatomyProtectionWindow[]? AnatomyProtections = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] AnatomyProtectionWindow[]? AnatomyProtections = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] CombatScore? Score = null);
 public sealed record CombatChange(CombatAction Action, string? Reason = null, string? EncounterId = null, string? Name = null,
     CombatProfile[]? Profiles = null, Guid? ActorId = null, Guid? TargetId = null, string? AttackId = null,
     DefenseChoice Defense = DefenseChoice.None, Position3? Destination = null, ManeuverKind? Maneuver = null,

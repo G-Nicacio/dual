@@ -6,8 +6,8 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 
 | Situação | Significado | Total |
 |---|---|---|
-| Pronta | Está no produto e há teste nomeado para o ponto central | 72 |
-| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 55 |
+| Pronta | Está no produto e há teste nomeado para o ponto central | 70 |
+| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 57 |
 | Núcleo | Há código com teste, mas o produto não chega até ele | 52 |
 | Falta | Não existe | 31 |
 | Autor | Depende de decisão do Gustavo | 1 |
@@ -27,7 +27,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 
 | Bloco | Pronta | Parcial | Núcleo | Falta | Autor | Fora | Processo |
 |---|---|---|---|---|---|---|---|
-| P01 | 2 | 5 |  | 1 |  |  |  |
+| P01 | 1 | 6 |  | 1 |  |  |  |
 | P02 | 5 | 1 | 2 | 1 |  |  |  |
 | P03 | 6 | 2 | 1 | 1 |  |  |  |
 | P04 | 1 | 3 | 1 | 5 |  |  |  |
@@ -44,7 +44,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | P15 | 1 |  | 11 |  | 1 |  |  |
 | P16 | 6 | 6 | 1 | 2 |  |  |  |
 | P17 |  | 2 | 2 |  |  | 12 |  |
-| P18 | 4 | 3 |  | 1 |  |  | 9 |
+| P18 | 3 | 4 |  | 1 |  |  | 9 |
 
 ## Decisões
 
@@ -52,7 +52,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 
 | Decisão | Bloco | Situação | Código | Teste | Falta ou observação |
 |---|---|---|---|---|---|
-| D09-001 | P01 | Pronta | `GenerationStarterConfirmation` | `GenerationConfirmationTests.ConfirmationIsAtomicPrivateAndIdempotentAcrossConcurrentRetries` | Cria só NPC. Copiar jogador para laboratório é da F11 |
+| D09-001 | P01 | Parcial | `GenerationStarterConfirmation` | `GenerationConfirmationTests.ConfirmationIsAtomicPrivateAndIdempotentAcrossConcurrentRetries` | Só NPC é criado, com confirmação atômica. N7–10 continua fechado e o ápice existe só no núcleo. Copiar jogador para laboratório é da F11 |
 | D09-002 | P01 | Parcial | `GenerationQuickPreview` | `GenerationQuickPreviewTests.SameSeedAndRecipeReproduceExistingSlotsWhenQuantityChanges` | Automática e regeneração assistida na tela. Ápice só no núcleo |
 | D09-003 | P01 | Parcial | `GenerationQuickPreview`, `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.LocksCapsAndExtremeSpecializationArePreserved` | Tela aceita fixo, sorteio de genética e travas. Faixa por campo só no núcleo |
 | D09-004 | P01 | Parcial | `CandidateAttributeGeneration`, `CandidateUtility` | `CandidateAttributeGenerationTests.RequestedVariationWorksWithImplicitBalancedPreferencesUnlessProfileIsRigid` | Qualidade e coerência não são parâmetros do produto |
@@ -273,7 +273,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-219 | P18 | Pronta | `CandidateTalentEligibility` | `CandidateTalentEligibilityTests.EveryGateSeparatelyBlocksAutomaticSelection` |  |
 | D09-220 | P18 | Processo |  |  | Lotes registrados na continuidade |
 | D09-221 | P18 | Processo |  |  | Registro das 233 decisões |
-| D09-222 | P18 | Pronta | suíte .NET | `GenerationRandomTests.ReproducesVersionOneVectors` |  |
+| D09-222 | P18 | Parcial | suíte .NET | `GenerationRandomTests.ReproducesVersionOneVectors` | Vetores do sorteio e repetição da mesma receita provados. Falta ligar cada propriedade, fronteira e regressão exigida a um teste específico |
 | D09-223 | P18 | Pronta | `GenerationNumericDistribution` | `GenerationNumericDistributionTests.UniformHasExpectedMeanVarianceAndQuarterFrequency` |  |
 | D09-224 | P18 | Processo |  |  | Nenhum teste usa taxa de vitória como meta |
 | D09-225 | P18 | Parcial | `CandidatePowerIndex` | `CandidatePowerIndexTests.ScoreIsParametricAndCanCompareOnlyTheSameExperimentalMechanism` | Falta sensibilidade e explicação sobre o IP real |

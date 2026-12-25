@@ -152,4 +152,32 @@ public sealed class RegenerationCombatTests
         Assert.True(Region(s, "torso").Severity > 0); Assert.Equal(0, Region(s, "left-arm").Severity);
         Assert.Single(Character(s, A).Resources!.Health!.Injuries!, i => i.Id == "combat:torso");
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ScoreCountsTheExpertImpactOnceForItsRealAuthor(bool accept)
+    {
+        var open = LethalAnatomic(); var w = Encounter(open).RegenerationWindow!;
+        // A janela aberta ainda não mudou HP: nenhum número adiantado.
+        Assert.DoesNotContain(Character(open, A).Resources!.Health!.Journal ?? [], f => f.Id == w.ImpactId);
+        open = CombatScoreTests.Scored(Reload(open));
+        var done = Do(open, new(CombatAction.ResolveRegeneration, ActorId: A, RegenerationWindowId: w.Id, RegenerationAccepted: accept,
+            Regeneration: accept ? new(180, ["wound", w.ImpactId + ":0"], []) : null));
+        var score = Encounter(CombatScoreRules.Commit(open, done)).Score!;
+        var damage = Assert.Single(score.Lines, l => l.Category == ScoreCategory.Damage);
+        Assert.Equal((B, A), (damage.AuthorId!.Value, damage.TargetId));
+        Assert.Equal(accept ? (600m, 0m) : (500m, 100m), (damage.Amount, damage.Overkill));
+        if (accept)
+        {
+            var healed = Assert.Single(score.Lines, l => l.Category == ScoreCategory.Healing);
+            Assert.Equal((A, 180m), (healed.AuthorId!.Value, healed.Amount)); Assert.Empty(score.Milestones);
+        }
+        else
+        {
+            Assert.DoesNotContain(score.Lines, l => l.Category == ScoreCategory.Healing);
+            var down = Assert.Single(score.Milestones); Assert.False(down.Death); Assert.Equal(B, Assert.Single(down.Impact!).AuthorId);
+        }
+        CombatScoreTests.Closes(open, done, score, A);
+    }
 }

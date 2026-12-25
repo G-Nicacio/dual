@@ -114,6 +114,12 @@ public static class TrwanieRules
             var paid = HealthRules.Damage(candidate, new(HealthAction.Damage, total, Origin: "Liquidação agregada Trwanie"), id, time);
             if (!paid.IsSuccess) return paid;
             candidate = paid.Value!;
+            // Uma única perda de HP, repartida em proporção entre as origens (D13/AN05).
+            var components = active.Impacts.SelectMany(i => i.Components).ToArray();
+            var lost = active.FrozenHp - candidate.CurrentHp!.Value;
+            var shares = CombatImpactRules.AllocateEffective(components.Select(c => new DamageComponent(DamageType.Other, c.Amount)).ToArray(), lost, total);
+            candidate = VitalJournal.Amend(candidate, id, VitalCause.Damage, f => f with
+            { Shares = components.Select((c, i) => VitalJournal.Share(c.Source, shares[i].Amount, c.Amount - shares[i].Amount)).ToArray() });
         }
         var applied = active.FrozenHp - candidate.CurrentHp!.Value;
         var attributionPending = applied != total;

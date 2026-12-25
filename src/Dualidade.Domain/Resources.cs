@@ -56,7 +56,9 @@ public sealed record HealthState(LifeState Life = LifeState.Unrecorded, decimal 
     bool RequiresArbitration = false, bool Frozen = false, int DeathFailures = 0, HealthParcel[]? Parcels = null, InjuryRecord[]? Injuries = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] TrwanieState? Trwanie = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] TrwanieSettlement[]? TrwanieSettlements = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] MaximumNeutralization[]? MaximumNeutralizations = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] MaximumNeutralization[]? MaximumNeutralizations = null,
+    // Só durante o comando: o placar do encontro absorve e limpa antes de gravar.
+    [property: System.Text.Json.Serialization.JsonIgnore] VitalFact[]? Journal = null);
 // Estado da própria técnica inata, separado dos vínculos de Relíquias.
 public sealed record ImpositionAttemptRecord(Guid CommandId, decimal At, int Attempt, int RiskPercent, int? Percentile, bool Injured, decimal EnergyPaid);
 public sealed record ImpositionState(int Attempts = 0, string? ActiveInstanceId = null,

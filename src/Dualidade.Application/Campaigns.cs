@@ -797,6 +797,9 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         var priorityState = ReactionPriorityRules.Reconcile(state, command.CommandId);
         if (!priorityState.IsSuccess) return Result<CampaignAck>.Fail(priorityState.Error!);
         state = priorityState.Value!;
+        // Correção devolve o placar salvo: a volta do HP não é dano nem cura.
+        state = command.Action == CampaignAction.Table && command.TableChange!.Action == TableAction.Correct
+            ? CombatScoreRules.Clear(state) : CombatScoreRules.Commit(previous, state);
         state = CombatProjection.Refresh(previous, state);
         state = ArenaProjection.Refresh(previous, state);
         state = state with { Revision = checked(state.Revision + 1) };

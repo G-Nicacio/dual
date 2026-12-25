@@ -20,7 +20,8 @@ public static class StrahlRules
         if (!settled.IsSuccess) return settled;
         var result = settled.Value!;
         return Result<SheetState>.Success(life == LifeState.Dead
-            ? result with { Resources = result.Resources! with { Health = result.Resources.Health! with { Life = LifeState.Dead } } }
+            ? VitalJournal.Amend(result with { Resources = result.Resources! with { Health = result.Resources.Health! with { Life = LifeState.Dead } } },
+                impactId + ":vital", VitalCause.VitalCost, f => f with { Life = LifeState.Dead })
             : result);
     }
 

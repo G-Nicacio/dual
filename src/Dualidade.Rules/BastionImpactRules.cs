@@ -28,6 +28,11 @@ public static class BastionImpactRules
         var valid = CombatMath.Damage(source, traits, mitigation, hpMaximum, attackTotal, blockDefense, halfBlock, offensiveMultiplier);
         if (!valid.IsSuccess) return valid;
         var layers = RacialBastionRules.AbsorbLayers(s, target, source, offensiveMultiplier, impactId);
-        return CombatMath.Damage(source, traits, mitigation, hpMaximum, attackTotal, blockDefense, halfBlock, offensiveMultiplier, layers.Conventional, layers.Fortress);
+        var result = CombatMath.Damage(source, traits, mitigation, hpMaximum, attackTotal, blockDefense, halfBlock, offensiveMultiplier, layers.Conventional, layers.Fortress);
+        // A barreira é de quem a ergueu, não necessariamente do alvo protegido.
+        return !result.IsSuccess || result.Value!.Stages is not { } stages ? result : Result<DamageResolution>.Success(result.Value with
+        {
+            Stages = stages.Select(p => p.Kind != PreventionKind.Barrier ? p : p with { AuthorId = p.Detail == "fortress" ? layers.FortressOwner : layers.Guard }).ToArray()
+        });
     }
 }

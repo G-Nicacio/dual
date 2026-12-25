@@ -125,7 +125,14 @@ public static class RegenerationCombatRules
             else entries.Add(new(id, c.Resolved.Type == DamageType.Solar ? HealthParcelKind.Solar : c.Resolved.Type == DamageType.Cursed ? HealthParcelKind.Cursed : HealthParcelKind.Conventional,
                 "Combate " + w.ImpactId, c.Overkill, c.Overkill, c.Resolved.Restrictions, at, new(w.ImpactId!, c.Resolved.Type, c.Resolved.Direct, c.Source)));
         }
-        return Result<SheetState>.Success(sheet with { Resources = sheet.Resources with { Health = health with { Life = LifeState.Alive, Parcels = entries.ToArray() } } });
+        sheet = sheet with { Resources = sheet.Resources with { Health = health with { Life = LifeState.Alive, Parcels = entries.ToArray() } } };
+        // Sustentado pela regeneração, o golpe inteiro é efetivo e não houve queda.
+        return Result<SheetState>.Success(VitalJournal.Amend(sheet, w.ImpactId!, VitalCause.Damage, f => f with
+        {
+            Change = w.Damage!.Final,
+            Life = LifeState.Alive,
+            Shares = (f.Shares ?? []).Select(s => s with { Effective = s.Effective + s.Overkill, Overkill = 0 }).ToArray()
+        }));
     }
     public static bool TryExpert(CombatSession s, Guid actor, DamageResolution damage, string impactId, bool critical, DamageComponentSource?[]? sources)
     {

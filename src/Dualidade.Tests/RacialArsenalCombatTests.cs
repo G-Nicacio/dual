@@ -87,7 +87,10 @@ public sealed partial class RacialArsenalTests
         Assert.Equal(8875, paidA); Assert.Equal(8500, paidB); Assert.Equal(before, Character(state, A).CurrentHp);
         Assert.False(CombatEngine.Apply(state, Guid.NewGuid(), Use(RacialCapabilityKind.Odbicie)).IsSuccess);
         state = JsonSerializer.Deserialize<CampaignState>(JsonSerializer.Serialize(state))!;
-        state = Do(state, new(CombatAction.React, ActorId: A, PhysicalRolls: []));
+        var pending = state; state = Do(state, new(CombatAction.React, ActorId: A, PhysicalRolls: []));
+        // O crédito é de quem refletiu; quem atirou continua registrado.
+        var reflected = Assert.Single(Encounter(CombatScoreRules.Commit(pending, state)).Score!.Lines, l => l.Category == ScoreCategory.Damage);
+        Assert.Equal((B, A, A, 40m), (reflected.AuthorId!.Value, reflected.OriginatorId!.Value, reflected.TargetId, reflected.Amount));
         Assert.Equal(before - 40, Character(state, A).CurrentHp); Assert.Equal(paidA, Character(state, A).CurrentEnergy); Assert.Equal(paidB, Character(state, B).CurrentEnergy);
         Assert.Equal(cursor, Encounter(state).RandomCursor); Assert.Null(Encounter(state).Pending); Assert.False(Encounter(state).Turn!.MainAvailable);
     }

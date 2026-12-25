@@ -88,7 +88,8 @@ public static class StrahlVariantRules
         var healed = HealthRules.Apply(caster, new(HealthAction.Heal, budget, Method: HealingMethod.Cure, ParcelIds: parcelIds),
             impact.ImpactId + ":drain", impact.At);
         if (!healed.IsSuccess) return Result<StrahlDrainCandidate>.Fail(healed.Error!);
-        var next = healed.Value!;
+        // Drenar cura quem disparou, com o próprio golpe.
+        var next = VitalJournal.Amend(healed.Value!, impact.ImpactId + ":drain", VitalCause.Healing, f => f with { Self = true });
         return Result<StrahlDrainCandidate>.Success(new(next, budget, next.CurrentHp!.Value - hp));
     }
 }

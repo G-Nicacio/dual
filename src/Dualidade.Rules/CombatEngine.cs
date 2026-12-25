@@ -256,6 +256,8 @@ public sealed class CombatSession
     public void Event(string kind, Guid? actor = null, Guid? target = null, string message = "", CombatEvent? details = null)
     {
         var sequence = (Encounter.Events?.LastOrDefault()?.Sequence ?? 0) + 1;
+        // O histórico conserva o contrato atual; prevenção por etapa pertence ao placar do mestre.
+        if (details?.Damage?.Stages is not null) details = details with { Damage = details.Damage with { Stages = null } };
         var evt = (details ?? new(sequence, CommandId, Time, kind)) with { Sequence = sequence, CommandId = CommandId, At = Time, Kind = kind, ActorId = actor, TargetId = target, Message = message, PhysicalDice = Dice.Physical };
         Encounter = Encounter with { Events = [.. Encounter.Events ?? [], evt] };
     }

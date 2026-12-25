@@ -106,6 +106,7 @@ public static class RacialResurgenceRules
                 }
             }
         };
+        candidate = VitalJournal.Add(candidate, new("resurgence", VitalCause.Resurgence, (sheet.CurrentHp ?? 0) - p.HpTarget, LifeState.Alive));
         return ValidCandidate(candidate, definitions);
     }
 

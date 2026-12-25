@@ -79,7 +79,8 @@ public static class ManifestationEffects
             var effectId = instance.Id + ":effect:" + effect.Order;
             var result = HealthRules.Apply(sheet, health, effectId, time);
             if (!result.IsSuccess) return Result<CampaignState>.Fail(result.Error!);
-            var next = result.Value!;
+            var next = effect.Operation == EffectOperation.Anatomy ? result.Value! : VitalJournal.Credit(result.Value!, effectId,
+                effect.Operation == EffectOperation.Damage ? VitalCause.Damage : VitalCause.Healing, instance.CasterId);
             if (effect.Operation == EffectOperation.Damage && next.Resources!.Health!.Frozen)
             {
                 var ledger = next.Resources.Health; var source = new DamageComponentSource(instance.CasterId, instance.Id, instance.DefinitionId, instance.DefinitionVersion);

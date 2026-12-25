@@ -5,7 +5,7 @@
 **Ponto de entrada obrigatório:** [CONTINUIDADE.md](CONTINUIDADE.md). As decisões autorais do Caderno §§136–137 substituem §135 para regras vigentes; §135 permanece histórico. O status de documentos MEGA2 antigos pode estar superado.
 
 - [Contrato e critérios do pacote C1 — orçamento N+1 e versionamento de geração](mega2-mastery-budget-c1.md).
-- [Inventário D0 das estatísticas de combate](mega2-combat-analytics-d0.md).
+- [Inventário D0 das estatísticas de combate](mega2-combat-analytics-d0.md) e [placar acumulado D1](mega2-combat-analytics-d1.md).
 - [Decisões aprovadas](01-decisoes.md) e [matriz de rastreabilidade](06-matriz-decisoes.md).
 - [Contratos gerais](02-contratos.md), [entregas e QA](03-entregas-e-qa.md) e [protocolo de retomada](04-operacao-e-retomada.md).
 - [Planejamento geral da Fase 09](../planejamento-fase-09.md).
@@ -43,7 +43,7 @@ A ADR `docs/decisions/0004-resources-rest-health.md`, linha 15, já estabelece: 
 | B — relações | Implementada; GO de QA local | Seis pares com fonte conferida. Nenhum executor usa. Sobrenaturais sem definição. [Contrato](mega2-mastery-relations-b.md). |
 | C1 — orçamento | **HOMOLOGADA** | HF4 TESTS ONLY: 2.521/2.521, zero falhas/skips, overlay 386/386. N+1; só `PurchasedPoints`; legado acima de N+1 aceito somente até o teto histórico `3+2(N−1)`; custos não unitários preservados, mas bloqueiam compras novas até adoção explícita da política unitária; geração estrita. Não reaplicar. |
 | C2 — XP legado | Implementada; GO de QA local | Arquivo inteiro separado, barra nova em 0,00%, sem conversão e sem concessão antes de F. [Contrato](mega2-mastery-xp-archive-c2.md). |
-| D/E/F | D0 pronto; restante planejado | [Inventário D0](mega2-combat-analytics-d0.md). Participação e pagamento dependem do autor. |
+| D/E/F | D0 pronto; D1 implementada, aguardando auditoria; restante planejado | [Inventário D0](mega2-combat-analytics-d0.md) e [D1](mega2-combat-analytics-d1.md). Participação e pagamento dependem do autor. |
 | G/H | Bloqueado por gates próprios | MT manual e sampler só com autorização e QA completos. |
 
 ## Operação MEGA2 anterior (histórico)

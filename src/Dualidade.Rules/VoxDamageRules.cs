@@ -182,6 +182,6 @@ internal static class VoxDamageRules
             lost = candidate.Applied;
             state = state with { Characters = state.Characters.Select(c => c.Id == targetId ? c with { Sheet = candidate.Sheet } : c).ToList() };
         }
-        return Result<Candidate>.Success(new(state, new(effect.Order, targetId, natural, total, difficulty, hit, critical, rolls.ToArray(), magnitude, resolved, lost, partial)));
+        return Result<Candidate>.Success(new(state, new(effect.Order, targetId, natural, total, difficulty, hit, critical, rolls.ToArray(), magnitude, resolved is null ? null : resolved with { Stages = null }, lost, partial)));
     }
 }

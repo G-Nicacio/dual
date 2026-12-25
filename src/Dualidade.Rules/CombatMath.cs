@@ -70,14 +70,22 @@ public static class CombatMath
                 || traits.Any(t => t is null || !Enum.IsDefined(t.Type)) || mitigation.Any(m => m is null || m.Reduction is < 0 or > 1 || m.FlatReduction < 0 || m.NullBelowAmount < 0 || m.NullBelowHpFraction is < 0 or > 1)) return Result<DamageResolution>.Fail("invalid_combat_damage");
             var gross = source.Sum(c => checked(c.Amount * offensiveMultiplier));
             var incoming = source.Select(c => c with { Amount = checked(c.Amount * offensiveMultiplier) }).ToArray();
+            var stages = new List<PreventionStage>();
+            void Removed(PreventionKind kind, decimal amount, string? detail = null) { if (amount > 0) stages.Add(new(kind, amount, Detail: detail)); }
+            var arriving = incoming.Sum(c => c.Amount);
             incoming = BastionImpactRules.Reduce(incoming, absorption);
+            Removed(PreventionKind.Barrier, arriving - incoming.Sum(c => c.Amount), "bastion");
+            arriving = incoming.Sum(c => c.Amount);
             incoming = BastionImpactRules.Reduce(incoming, persistentAbsorption);
+            Removed(PreventionKind.Barrier, arriving - incoming.Sum(c => c.Amount), "fortress");
             var typed = incoming.Select(c =>
             {
                 var matching = traits.Where(t => t.Type == c.Type).ToArray();
                 var factor = matching.Any(t => t.Immune) ? 0 : matching.Any(t => t.Resistant) && matching.Any(t => t.Vulnerable) ? 1 : matching.Any(t => t.Resistant) ? .5m : matching.Any(t => t.Vulnerable) ? 1.5m : 1;
                 return c with { Amount = checked(c.Amount * factor) };
             }).ToArray();
+            // Vulnerabilidade amplifica; não desconta a prevenção de outra parcela.
+            Removed(PreventionKind.Resistance, incoming.Select((c, i) => Math.Max(0, c.Amount - typed[i].Amount)).Sum());
             var typedTotal = typed.Sum(c => c.Amount); var blockable = typed.Where(c => c.Blockable).Sum(c => c.Amount);
             var afterBlock = blockable;
             if (halfBlock) afterBlock = blockable / 2;
@@ -101,19 +109,28 @@ public static class CombatMath
             if (components.Where(c => c.Blockable).Sum(c => c.Amount) != afterBlock)
                 return Result<DamageResolution>.Fail("numeric_overflow");
             var blocked = blockable - afterBlock;
+            Removed(PreventionKind.Block, blocked);
             if (mitigation.Any(m => m.FlatReduction > 0) && components.Length > 1) return Result<DamageResolution>.Fail("flat_mitigation_distribution_requires_arbitration");
             foreach (var policy in mitigation)
+            {
+                var reaching = components.Sum(c => c.Amount);
                 components = components.Select(c => (!policy.DirectOnly || c.Direct) && (policy.Type is null || c.Type == policy.Type) ? c with { Amount = checked(Math.Max(0, c.Amount - policy.FlatReduction) * (1 - policy.Reduction)) } : c).ToArray();
+                Removed(PreventionKind.Mitigation, reaching - components.Sum(c => c.Amount), policy.Id);
+            }
             var mitigated = components.Sum(c => c.Amount);
             foreach (var policy in mitigation)
             {
                 // O limiar avalia o impacto inteiro elegível; nunca cada parcela isoladamente.
                 var eligible = components.Where(c => (!policy.DirectOnly || c.Direct) && (policy.Type is null || c.Type == policy.Type)).Sum(c => c.Amount);
                 if (policy.NullBelowAmount is { } absolute && eligible < absolute || policy.NullBelowHpFraction is { } fraction && eligible < fraction * hpMaximum)
+                {
+                    Removed(PreventionKind.Mitigation, eligible, policy.Id);
                     components = components.Select(c => (!policy.DirectOnly || c.Direct) && (policy.Type is null || c.Type == policy.Type) ? c with { Amount = 0 } : c).ToArray();
+                }
             }
             var final = Numbers.Floor(components.Sum(c => c.Amount));
-            return Result<DamageResolution>.Success(new(gross, typedTotal, blocked, mitigated, gross - final, final, Allocate(components, final)));
+            return Result<DamageResolution>.Success(new(gross, typedTotal, blocked, mitigated, gross - final, final, Allocate(components, final),
+                stages.Count == 0 ? null : stages.ToArray()));
         }
         catch (OverflowException) { return Result<DamageResolution>.Fail("numeric_overflow"); }
     }

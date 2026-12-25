@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Dualidade.Application;
 using Dualidade.Domain;
+using Dualidade.Infrastructure;
 using Dualidade.Rules;
 using Npgsql;
 using static Dualidade.Tests.CombatEngineTests;
@@ -139,5 +140,63 @@ public sealed partial class StabilityTests
 
         await f.Master(Command(CampaignAction.RevokeCharacter, ids[0]) with { UserId = player.Id }); // a trava foi solta com a leitura
         Assert.Empty((await f.Store.CombatHistory(f.Id, player.Id, encounter, 0, default))?.Events ?? []);
+    }
+    [PostgresFact]
+    public async Task ScoreSurvivesRetentionUndoReplayAndReopenAndStaysPrivate()
+    {
+        await using var f = await Mesa.Create(); var player = await f.Player();
+        Guid[] ids = [await f.Character("Um"), await f.Character("Dois")];
+        await f.Master(Command(CampaignAction.AssignCharacter, ids[0]) with { UserId = player.Id });
+        Task<CampaignAck> Combat(CombatChange change) => f.Master(Command(CampaignAction.Combat) with { CombatChange = change with { Reason = "F" } });
+        await Combat(new(CombatAction.Create, Name: "Luta longa", Profiles: ids.Select((id, i) => Profile(id, Attack(damage: 1, bonus: 100), x: i)).ToArray()));
+        await Combat(new(CombatAction.Start)); var hp = (await f.Read()).Characters.ToDictionary(c => c.Id, c => c.Sheet!.CurrentHp!.Value);
+        void Closes(CampaignState state)
+        {
+            var score = state.Encounters!.Single().Score!; Assert.False(score.Incomplete); Assert.Empty(score.Milestones);
+            Assert.All(score.Lines, l => { Assert.Equal(ScoreCategory.Damage, l.Category); Assert.NotEqual(l.TargetId, l.AuthorId); });
+            foreach (var id in ids) Assert.Equal(hp[id] - state.Characters.Single(c => c.Id == id).Sheet!.CurrentHp, score.Lines.Where(l => l.TargetId == id).Sum(l => l.Amount));
+        }
+        async Task Step()
+        {
+            var e = (await f.Read()).Encounters!.Single(); var actor = e.Turn!.CharacterId;
+            await Combat(e.Pending is not null ? new(CombatAction.React, ActorId: e.Pending.Plan.TargetId)
+                : e.Turn.MainAvailable ? new(CombatAction.Attack, ActorId: actor, TargetId: ids.Single(i => i != actor), AttackId: "hit") : new(CombatAction.EndTurn, ActorId: actor));
+        }
+        for (var n = 0; n < 210; n++) await Step();
+        var state = await f.Read(); var encounter = state.Encounters!.Single(); Closes(state);
+        // O histórico vivo já perdeu o começo da luta; o placar não.
+        var archived = (await f.Store.CombatHistory(f.Id, f.Gm.Id, encounter.Id, 0, default))!; Assert.NotEmpty(archived.Events);
+        Assert.True(encounter.Events!.Sum(e => e.Effective) < encounter.Score!.Lines.Sum(l => l.Amount));
+        Assert.True(encounter.Score.Lines.Length <= 2);
+
+        // Outra instância do servidor lê o mesmo placar.
+        await using (var reopened = await new CampaignStore(f.Db).Begin(f.Id, default))
+            Assert.Equal(JsonSerializer.Serialize(encounter.Score), JsonSerializer.Serialize(reopened.State.Encounters!.Single().Score));
+
+        // Resposta perdida: o mesmo comando devolve o recibo e não soma de novo.
+        while ((await f.Read()).Encounters!.Single().Pending is null) await Step();
+        var react = Command(CampaignAction.Combat) with { ExpectedRevision = (await f.Read()).Revision, CombatChange = new(CombatAction.React, ActorId: (await f.Read()).Encounters!.Single().Pending!.Plan.TargetId, Reason: "F", PhysicalRolls: [new(20, 15)]) };
+        var total = (await f.Read()).Encounters!.Single().Score!.Lines.Sum(l => l.Amount);
+        await f.As(f.Gm, react); var once = (await f.Read()).Encounters!.Single().Score; Assert.Equal(total + 1, once!.Lines.Sum(l => l.Amount));
+        await f.As(f.Gm, react); Assert.Equal(JsonSerializer.Serialize(once), JsonSerializer.Serialize((await f.Read()).Encounters!.Single().Score));
+
+        // Sigilo: nem jogador nem histórico recebem placar ou etapas de prevenção.
+        foreach (var json in new[] { JsonSerializer.Serialize(AccessPolicy.Project(await f.Read(), player.Id)), JsonSerializer.Serialize(archived) })
+        { Assert.DoesNotContain("\"Score\"", json); Assert.DoesNotContain("\"Stages\"", json); Assert.DoesNotContain("\"Journal\"", json); }
+
+        // Desfazer mais do que a retenção guarda em eventos devolve o placar daquele ponto, e a luta segue certa.
+        await f.Table(new(TableAction.Pause, "F")); var last = (await f.Service.TableCheckpoints(f.Id, f.Gm)).Value![^1];
+        await using (var tx = await f.Store.Begin(f.Id, default)) state = (await tx.ReadCheckpoint(last.Revision, default))!;
+        await f.Table(new(TableAction.Correct, "Voltar ao ponto mais antigo", CheckpointRevision: last.Revision));
+        var undone = await f.Read(); Closes(undone); Assert.Equal(JsonSerializer.Serialize(state.Encounters!.Single().Score), JsonSerializer.Serialize(undone.Encounters!.Single().Score));
+        Assert.True(undone.Encounters!.Single().Score!.Lines.Sum(l => l.Amount) < once.Lines.Sum(l => l.Amount));
+        if ((await f.Read()).Table?.Paused == true) await f.Table(new(TableAction.Resume, "F"));
+        for (var n = 0; n < 6; n++) await Step();
+        Closes(await f.Read());
+
+        // Luta gravada antes de existir placar: conta daqui em diante e avisa que está incompleta.
+        await using (var old = f.Db.CreateCommand("UPDATE app_campaigns SET state=state #- '{Encounters,0,Score}' WHERE id=$1")) { old.Parameters.AddWithValue(f.Id); await old.ExecuteNonQueryAsync(); }
+        Assert.Null((await f.Read()).Encounters!.Single().Score); for (var n = 0; n < 3; n++) await Step();
+        Assert.True((await f.Read()).Encounters!.Single().Score!.Incomplete);
     }
 }
