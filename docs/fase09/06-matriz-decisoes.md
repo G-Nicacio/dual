@@ -7,9 +7,9 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | Situação | Significado | Total |
 |---|---|---|
 | Pronta | Está no produto e há teste nomeado para o ponto central | 74 |
-| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 60 |
+| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 61 |
 | Núcleo | Há código com teste, mas o produto não chega até ele | 47 |
-| Falta | Não existe | 29 |
+| Falta | Não existe | 28 |
 | Autor | Depende de decisão do Gustavo | 1 |
 | Fora | A própria decisão ou o plano coloca em F10, F11 ou extensão futura | 13 |
 | Processo | Regra de trabalho ou arquitetura, sem teste próprio | 9 |
@@ -22,7 +22,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 
 - **A base está sólida:** identidade, orçamentos, exceções, rascunhos, confirmação e sigilo.
 - **Muita coisa testada não chega ao mestre:** lote composto, templates versionados, avaliação mecânica, índice de poder e ápice existem só no núcleo.
-- **A maior ausência é a escolha inteligente:** não há arquétipos, sinergia, retorno marginal, perfil otimizado nem explicação das escolhas. É o centro da MEGA3.
+- **A maior ausência é a escolha inteligente:** não há arquétipos, sinergia, retorno marginal nem perfil otimizado. A explicação cobre só a prévia rápida. É o centro da MEGA3.
 - **A revisão visual e de usabilidade (D09-232)** precisa acontecer antes do aceite. A repaginação forte do site fica para depois da F09.
 
 ## Por bloco
@@ -40,7 +40,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | P09 | 5 | 3 | 4 | 3 |  |  |  |
 | P10 | 9 | 2 |  | 3 |  | 1 |  |
 | P11 | 5 | 4 | 4 |  |  |  |  |
-| P12 | 2 | 4 | 7 | 4 |  |  |  |
+| P12 | 2 | 5 | 7 | 3 |  |  |  |
 | P13 | 7 | 6 | 3 |  |  |  |  |
 | P14 | 3 | 7 | 4 | 1 |  |  |  |
 | P15 | 1 |  | 11 |  | 1 |  |  |
@@ -190,7 +190,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-134 | P12 | Parcial | `CandidateRefinement`, `CandidateTalentGeneration` | `CandidateRefinementTests.LimitedSearchFindsLegitimateAlternativeAndReplaysWithCanonicalMoveOrder` | Backtracking pronto; busca local só no núcleo |
 | D09-135 | P12 | Falta |  |  | Perfil otimizado não existe |
 | D09-136 | P12 | Pronta | `GenerationRandom`, `GenerationSeed` | `GenerationRandomTests.EachAddressAndVersionFieldChangesTheStream` |  |
-| D09-137 | P12 | Falta |  |  | O produto não explica por que escolheu cada investimento |
+| D09-137 | P12 | Parcial | `GenerationQuickExplanation`, `candidateFacts.ts` | `GenerationQuickExplanationTests.WhatIsCalledDefinedNeverVariesAndWhatIsCalledDrawnReallyDoes` | Origem e parâmetros de cada valor da prévia rápida; talentos, equipamento, recursos e ficha integral não |
 | D09-138 | P12 | Núcleo | `CandidateMechanicalEvaluation` | `CandidateMechanicalEvaluationTests.DistanceAndActionConstraintsAreDistinctFromZeroDamage` | Reuso é da F10 e F11 |
 | D09-139 | P12 | Parcial | `GenerationPanel.tsx` |  | Opções avançadas recolhidas; faltam presets simples e o perfil Otimizado |
 | D09-140 | P12 | Falta |  |  | Esforço de busca não é parâmetro do produto |

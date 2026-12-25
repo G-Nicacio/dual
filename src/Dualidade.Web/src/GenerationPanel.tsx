@@ -2,6 +2,8 @@ import { useRef, useState, type FormEvent } from 'react';
 import { api, ApiError } from './api';
 import type { Model, Definition, Assets } from './assets';
 import { GenerationAlternatives, type AlternativeProposal } from './GenerationAlternatives.tsx';
+import { matchesExplanation, type Explanation } from './candidateFacts';
+import { GenerationExplanation } from './GenerationExplanation';
 import { GenerationComparison } from './GenerationComparison';
 import { MetricOptions } from './MetricOptions';
 import { alternativePlan, compareAlternatives } from './generationAlternatives';
@@ -660,16 +662,30 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
   const releaseOptions = assistedReleaseOptions(includeSkills, activeAttributes, lockedKinds, lockedSkills, lockedMasteries, includeMasteries);
   const configuration = JSON.stringify([rerollSeed, includeSkills, activeAttributes, includeMasteries, lockedKinds, lockedSkills, lockedMasteries, release]);
   const proposal = assisted?.snapshot === history.current && assisted.configuration === configuration ? assisted : null;
+  // A receita desta prévia, para as consultas que o servidor responde refazendo a conta.
+  const recipe = () => ({
+    expectedRevision: result.campaignRevision, seed: result.seed, quantity: result.candidates.length, level: result.level,
+    potential: result.potential, energyStock: result.energyStock, variability: result.variability, genetics: result.genetics, originPreset: result.originPreset,
+    specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, limits: result.limits, levelChoices: result.levelChoices, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals, initialNaturals: result.initialNaturals,
+  });
+  const [explanation, setExplanation] = useState<{ result: QuickPreview; value: Explanation } | null>(null);
+  async function explainValues() {
+    if (outdated) { setSaveError(outdatedMessage); return; }
+    if (savingRef.current || blocked) return;
+    savingRef.current = true; setSaving(true); onBusy(true); setSaveError('');
+    try {
+      const value = await api<Explanation>(`/api/campaigns/${campaign}/generation/quick-explanation`, { ...recipe(), seedOverrides: result.seedOverrides });
+      if (!matchesExplanation(value, result)) throw new Error('A resposta não corresponde a esta prévia, então nada foi explicado.');
+      setExplanation({ result, value });
+    } catch (e) { setSaveError(e instanceof Error ? e.message : 'Não foi possível explicar os valores.'); }
+    finally { savingRef.current = false; setSaving(false); onBusy(false); }
+  }
   async function compareOdds() {
     if (outdated) { setSaveError(outdatedMessage); return; }
     if (savingRef.current || blocked) return;
     savingRef.current = true; setSaving(true); onBusy(true); setSaveError('');
     try {
-      const value = await api<QuickOdds>(`/api/campaigns/${campaign}/generation/quick-odds`, {
-        expectedRevision: result.campaignRevision, seed: result.seed, quantity: result.candidates.length, level: result.level,
-        potential: result.potential, energyStock: result.energyStock, variability: result.variability, genetics: result.genetics, originPreset: result.originPreset,
-        specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, limits: result.limits, levelChoices: result.levelChoices, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals, initialNaturals: result.initialNaturals,
-      });
+      const value = await api<QuickOdds>(`/api/campaigns/${campaign}/generation/quick-odds`, recipe());
       if (!matchesOdds(value, result.genetics, result.campaignRevision, result.levelChoices)) throw new Error('Resposta incompatível com o sorteio pedido.');
       setOdds({ result, value });
     } catch (e) { setSaveError(e instanceof Error ? e.message : 'Não foi possível comparar as probabilidades.'); }
@@ -1257,6 +1273,11 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
       <h3>Pedida, efetiva e observada</h3>
       {odds?.result === result ? <GenerationOddsTable odds={odds.value} preview={result} skillNames={skillNames} />
         : <button type="button" disabled={saving || blocked} onClick={() => void compareOdds()}>Comparar probabilidades</button>}
+    </section>
+    <section className="panel" aria-label="Como cada valor foi definido">
+      <h3>Como cada valor foi definido</h3>
+      {explanation?.result === result ? <GenerationExplanation value={explanation.value} label={comparisonLabel} />
+        : <button type="button" disabled={saving || blocked} onClick={() => void explainValues()}>Explicar os valores</button>}
     </section>
     {!visible.length && <p>Nenhum candidato corresponde ao filtro.</p>}
       <div className="cards">{visible.map(row => { const candidate = result.candidates.find(c => c.slot === row.slot)!; return <article className="panel" key={candidate.slot} aria-label={`Candidato ${candidate.slot + 1}`}>

@@ -1230,6 +1230,75 @@ test('gerador real: selecionados lado a lado separam o definido da projeção e 
   } finally { await gm.close(); }
 });
 
+test('gerador real: cada valor diz como foi definido, sem chamar de sorteio o que foi calculado', async ({ browser }) => {
+  const gm = await browser.newContext(); const player = await browser.newContext();
+  try {
+    await login(gm.request); await login(player.request, 'a@dualidade.test');
+    const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA explicação ${crypto.randomUUID()}` });
+    expect(create.status()).toBe(200);
+    const path = `/api/campaigns/${(await create.json() as { id: string }).id}`;
+    const read = async () => await (await gm.request.get(path)).json();
+    const before = await read();
+    const page = await gm.newPage();
+    const asked: unknown[] = [], answers: QuickPreview[] = [];
+    page.on('request', request => { if (request.url().endsWith('/generation/quick-explanation')) asked.push(request.postDataJSON()); });
+    page.on('response', async response => { if (response.url().endsWith('/generation/quick-preview') && response.ok()) answers.push(await response.json()); });
+    await page.goto(`/#campaign/${path.split('/').at(-1)}`);
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
+    await panel.getByText('Limites por atributo e perícia (opcional)', { exact: true }).click();
+    await panel.getByLabel('Mínimo de FOR', { exact: true }).fill('20'); await panel.getByLabel('Máximo de FOR', { exact: true }).fill('20');
+    await panel.getByLabel('Peso de Furtividade', { exact: true }).fill('4');
+    await panel.getByLabel('Excluir perícia Medicina', { exact: true }).check();
+    await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
+    await expect.poll(() => answers.length).toBe(1);
+
+    const section = panel.getByRole('region', { name: 'Como cada valor foi definido' });
+    const explain = section.getByRole('button', { name: 'Explicar os valores' });
+    await explain.click();
+    const table = (n: number) => section.getByRole('region', { name: `Valores do candidato ${n}`, exact: true });
+    const n = (value: number) => value.toLocaleString('pt-BR', { maximumFractionDigits: 4 });
+    const row = answers[0].candidates[0];
+    const stealth = row.skills.find(skill => skill.id === 'stealth')!.points;
+    await expect(table(1).locator('tbody tr')).toHaveCount(41);
+    for (const name of [`Potencial ${n(answers[0].potential)} Fixo na receita o próprio valor`,
+      'Investimento FOR 10 Calculado, sem sorteio mínimo 20 (natural mais investido) · máximo 20 (natural mais investido)',
+      `Investimento VON ${row.attributes[5].invested} Pesos sorteados nenhum`,
+      `Perícia Furtividade ${stealth} Sorteado peso 4`, 'Perícia Medicina 0 Calculado, sem sorteio excluída', 'VON natural 10 Calculado, sem sorteio natural convencional 10'])
+      await expect(table(1).getByRole('row', { name, exact: true })).toBeVisible();
+    // Maestria da primeira geração nunca aparece como sorteada.
+    await expect(table(1).getByRole('row', { name: /^Maestria .* Calculado, sem sorteio nenhum$/ })).toHaveCount(10);
+    await section.screenshot({ path: '../../.tools/generation-explanation.png' });
+    await section.getByLabel('Candidato explicado').selectOption({ label: 'Candidato 2' });
+    await expect(table(2)).toBeVisible(); await expect(table(1)).toHaveCount(0);
+
+    // Prévia nova apaga a explicação antiga. O valor travado vira preservado e a maestria regenerada passa a ter pesos sorteados.
+    await panel.getByLabel('Selecionar candidato 1 para revisão').check();
+    await panel.getByLabel('Regenerar também perícias (destravar perícias)').check();
+    await panel.getByText('Travas individuais de perícias', { exact: true }).click();
+    await panel.getByLabel('Preservar perícia Furtividade').check();
+    await panel.getByLabel('Seed de regeneração').fill('27');
+    await panel.getByRole('button', { name: 'Regenerar selecionados em nova prévia' }).click();
+    await expect.poll(() => answers.length).toBe(2);
+    await expect(section.getByRole('table')).toHaveCount(0);
+    await explain.click();
+    await expect(table(1).getByRole('row', { name: `Perícia Furtividade ${stealth} Preservado peso 4`, exact: true })).toBeVisible();
+    await expect(table(1).getByRole('row', { name: /^Maestria .* Pesos sorteados nenhum$/ })).toHaveCount(10);
+    await section.getByLabel('Candidato explicado').selectOption({ label: 'Candidato 2' });
+    await expect(table(2).getByRole('row', { name: /^Maestria .* Calculado, sem sorteio nenhum$/ })).toHaveCount(10);
+
+    expect((await post(player.request, `${path}/generation/quick-explanation`, asked[0] as object)).status()).toBe(404);
+    // Resposta de outra prévia não é mostrada.
+    await page.route('**/generation/quick-explanation', async route => { const answer = await (await route.fetch()).json(); answer.candidates[0].facts[4].value += 1; await route.fulfill({ json: answer }); });
+    await panel.getByLabel('Seed de regeneração').fill('28');
+    await panel.getByRole('button', { name: 'Regenerar selecionados em nova prévia' }).click();
+    await expect.poll(() => answers.length).toBe(3);
+    await explain.click();
+    await expect(panel.getByRole('alert')).toContainText('nada foi explicado'); await expect(section.getByRole('table')).toHaveCount(0);
+    expect(await read()).toEqual(before);
+  } finally { await gm.close(); await player.close(); }
+});
+
 test('gerador real: fonte do déficit inicial aparece na ficha só para o mestre', async ({ browser }) => {
   const gm = await browser.newContext(); const player = await browser.newContext();
   try {
