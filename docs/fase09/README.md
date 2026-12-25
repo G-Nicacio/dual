@@ -10,6 +10,7 @@
 - [Pesos e limites por atributo e perícia, D09-041, D09-047 e D09-055](mega3-limites-047-055.md).
 - [Probabilidade pedida, efetiva e observada, D09-188 e D09-193](mega3-probabilidades-188-193.md).
 - [Estado inicial com déficit, D09-116 e D09-117](mega3-estado-inicial-116-117.md).
+- [Alternativas do mesmo candidato, D09-141 e D09-192](mega3-alternativas-192.md).
 - [Decisões aprovadas](01-decisoes.md) e [matriz de rastreabilidade](06-matriz-decisoes.md).
 - [Contratos gerais](02-contratos.md), [entregas e QA](03-entregas-e-qa.md) e [protocolo de retomada](04-operacao-e-retomada.md).
 - [Planejamento geral da Fase 09](../planejamento-fase-09.md).

@@ -7,8 +7,8 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | Situação | Significado | Total |
 |---|---|---|
 | Pronta | Está no produto e há teste nomeado para o ponto central | 73 |
-| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 58 |
-| Núcleo | Há código com teste, mas o produto não chega até ele | 49 |
+| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 59 |
+| Núcleo | Há código com teste, mas o produto não chega até ele | 48 |
 | Falta | Não existe | 30 |
 | Autor | Depende de decisão do Gustavo | 1 |
 | Fora | A própria decisão ou o plano coloca em F10, F11 ou extensão futura | 13 |
@@ -40,7 +40,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | P09 | 5 | 3 | 4 | 3 |  |  |  |
 | P10 | 9 | 2 |  | 3 |  | 1 |  |
 | P11 | 5 | 4 | 4 |  |  |  |  |
-| P12 | 2 | 3 | 8 | 4 |  |  |  |
+| P12 | 2 | 4 | 7 | 4 |  |  |  |
 | P13 | 6 | 6 | 4 |  |  |  |  |
 | P14 | 3 | 7 | 4 | 1 |  |  |  |
 | P15 | 1 |  | 11 |  | 1 |  |  |
@@ -194,8 +194,8 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-138 | P12 | Núcleo | `CandidateMechanicalEvaluation` | `CandidateMechanicalEvaluationTests.DistanceAndActionConstraintsAreDistinctFromZeroDamage` | Reuso é da F10 e F11 |
 | D09-139 | P12 | Parcial | `GenerationPanel.tsx` |  | Opções avançadas recolhidas; faltam presets simples e o perfil Otimizado |
 | D09-140 | P12 | Falta |  |  | Esforço de busca não é parâmetro do produto |
-| D09-141 | P12 | Núcleo | `CandidateBatch`, `GenerationDraftReplay` | `GenerationDraftReplayTests.SelectingTwoAlternativesOfOnePersonOrUnknownEntryIsRejectedBeforeRebuild` | A tela regenera um candidato, não lista alternativas dele |
-| D09-142 | P13 | Parcial | `CandidateBatch` | `CandidateBatchTests.FullSyntheticPipelineBindsFourBudgetsAndPreservesIndividualIds` | População pronta; alternativas do mesmo indivíduo só no núcleo |
+| D09-141 | P12 | Parcial | `generationAlternatives.ts`, `CandidateBatch`, `GenerationDraftReplay` | `generation-alternatives.test.mjs`, `GenerationDraftReplayTests.SelectingTwoAlternativesOfOnePersonOrUnknownEntryIsRejectedBeforeRebuild` | De 2 a 4 versões na prévia rápida; talentos, equipamento e ficha integral não |
+| D09-142 | P13 | Parcial | `CandidateBatch` | `CandidateBatchTests.FullSyntheticPipelineBindsFourBudgetsAndPreservesIndividualIds` | População pronta; alternativas do mesmo indivíduo na prévia rápida; o lote composto segue só no núcleo |
 | D09-143 | P13 | Parcial | `GenerationQuickPreview` | `GenerationQuickPreviewTests.DegenerateDistributionAndLegacyFixedRecipeHaveSameMechanics` | Só atributos |
 | D09-144 | P13 | Núcleo | `FiniteConditioning` | `CandidateIdentityTests.IdentityConditioningPreservesJointWeightsExclusionsAndExactQuotas` | Condicionamento não aparece na tela |
 | D09-145 | P13 | Pronta | `QuickGeneticsRules` | `GenerationDistributionTests.TwoCategoryStreamsHaveTheExpectedJointFrequencies` |  |
@@ -245,7 +245,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-189 | P16 | Pronta | `GenerationPanel.tsx` | `GenerationDraftPersistenceTests.QuickDraftRebuildsOnServerPersistsReviewAndProtectsCampaign` | Coberto também no Chromium |
 | D09-190 | P16 | Parcial | `GenerationPanel.tsx` |  | Controles próprios prontos; não reutiliza a ficha |
 | D09-191 | P16 | Parcial | `GenerationQuickPreview`, `generationReview.ts` | `GenerationQuickPreviewTests.PinOriginIsKeptSortedAndNeverChangesTheDraw` | Só na prévia rápida. Talentos, equipamento, prévia integral, exportação e ficha não recebem; a marca é declarada pelo cliente do mestre, não é fato auditado |
-| D09-192 | P16 | Parcial | `GenerationStatisticsPanel.tsx` |  | Compara candidatos, não alternativas do mesmo indivíduo |
+| D09-192 | P16 | Parcial | `GenerationAlternatives.tsx`, `generationAlternatives.ts` | `generation-alternatives.test.mjs`, `generation-real.spec.ts` | Só na prévia rápida e sem salvar a comparação; talentos, equipamento e ficha integral não são comparados |
 | D09-193 | P16 | Parcial | `GenerationStatisticsPanel.tsx`, `GenerationOddsTable.tsx` | `GenerationQuickOddsTests.ExclusionMatchesExactlyWhatTheRealDrawRefuses` | Pedida, efetiva e observada só para o Potencial; estoque, variabilidade e prioridades não |
 | D09-194 | P16 | Pronta | `generationReview.ts` | `CandidateBatchReviewTests.ExportUsesRestrictedProjectionAndEscapesFormulaAndCsvDelimiters` | CSV e JSON na tela; a versão da tela tem testes em Node e Chromium |
 | D09-195 | P16 | Núcleo | `CandidatePowerIndex` | `CandidatePowerIndexTests.MissingCoverageIsSeparateFromZeroAndBlocksRanking` | Sem IP na tela |

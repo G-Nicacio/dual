@@ -711,6 +711,85 @@ for (const { level, origin, relic } of [{ level: 1 }, { level: 2 }, { level: 3 }
 });
 }
 
+// D09-192: versões de um só candidato lado a lado. Comparar não muda nada; escolher é sempre um clique do mestre.
+test('gerador real: alternativas do mesmo candidato são comparadas sem ranking e só mudam ao escolher', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    await login(gm.request);
+    const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA alternativas ${crypto.randomUUID()}` });
+    expect(create.status()).toBe(200);
+    const path = `/api/campaigns/${(await create.json() as { id: string }).id}`;
+    const before = await (await gm.request.get(path)).json();
+    const page = await gm.newPage();
+    const answers: QuickPreview[] = [];
+    page.on('response', async response => { if (response.url().endsWith('/generation/quick-preview') && response.ok()) answers.push(await response.json()); });
+    await page.goto(`/#campaign/${path.split('/').at(-1)}`);
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
+    await panel.getByLabel('Nível', { exact: true }).fill('4');
+    await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
+    await expect(panel.getByText(/^3 candidatos parciais gerados/)).toBeVisible();
+    const [first] = answers.splice(0);
+    await panel.getByText('Identidade descritiva manual', { exact: true }).first().click();
+    await panel.getByLabel('Nome provisório do candidato 1').fill('NPC privado');
+    await panel.getByLabel('Regenerar também perícias (destravar perícias)').check();
+    await panel.getByText('Travas individuais de perícias', { exact: true }).click();
+    await panel.getByLabel('Preservar perícia Atletismo', { exact: true }).check();
+    const kept = first.candidates[0].skills.find(s => s.id === 'athletics')!;
+
+    // Nenhum candidato está selecionado: a comparação só depende do escolhido aqui.
+    await panel.getByText('Comparar alternativas do mesmo candidato', { exact: true }).click();
+    await expect(panel.getByRole('button', { name: 'Comparar sem aplicar' })).toBeDisabled();
+    await panel.getByLabel('Candidato a comparar').selectOption('0');
+    await panel.getByLabel('Quantas alternativas').selectOption('3');
+    await panel.getByLabel('Seed de regeneração').fill('41');
+    await panel.getByRole('button', { name: 'Comparar sem aplicar' }).click();
+    const comparison = panel.getByRole('region', { name: 'Alternativas do mesmo candidato', exact: true });
+    await expect(comparison.getByRole('status')).toHaveText('3 alternativas do candidato 1. A versão atual ainda não mudou.');
+    expect(answers.map(answer => answer.seedOverrides![0].skillsSeed)).toEqual(['41', '42', '43']);
+    for (const answer of answers) {
+      expect(answer.candidates[0].genetics).toEqual(first.candidates[0].genetics);
+      expect(answer.candidates[0].attributes).toEqual(first.candidates[0].attributes);
+      expect(answer.candidates[0].skills.find(s => s.id === 'athletics')).toEqual(kept);
+      expect(answer.candidates.slice(1)).toEqual(first.candidates.slice(1));
+    }
+    await expect(comparison.getByRole('columnheader')).toHaveText(['Propriedade', 'Atual', 'Alternativa 1 (seed 41)', 'Alternativa 2 (seed 42)', 'Alternativa 3 (seed 43)']);
+    await expect(comparison.getByRole('rowheader', { name: 'Perícia Atletismo', exact: true })).toHaveCount(0);
+    await comparison.getByLabel('Mostrar também o que não muda').check();
+    await expect(comparison.getByRole('row', { name: /^Perícia Atletismo/ }).getByRole('cell')).toHaveText(Array(4).fill(String(kept.points)));
+    await comparison.getByLabel('Mostrar também o que não muda').uncheck();
+    await expect(comparison.getByRole('cell', { name: 'desconhecido' })).toHaveCount(0);
+    await comparison.screenshot({ path: '../../.tools/generation-alternatives.png' });
+    const desktop = page.viewportSize()!;
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await comparison.screenshot({ path: `../../.tools/generation-alternatives-${width}.png` });
+    }
+    await page.setViewportSize(desktop);
+
+    // Mudar o que se compara derruba a proposta; manter a atual não cria revisão para desfazer.
+    const undo = panel.getByRole('button', { name: 'Desfazer alteração local' });
+    await panel.getByLabel('Seed de regeneração').fill('42');
+    await expect(comparison).toHaveCount(0);
+    await panel.getByLabel('Seed de regeneração').fill('41');
+    await comparison.getByRole('button', { name: 'Manter a versão atual' }).click();
+    await expect(comparison).toHaveCount(0);
+    answers.length = 0;
+    await panel.getByRole('button', { name: 'Comparar sem aplicar' }).click();
+    await comparison.getByRole('button', { name: 'Ficar com a alternativa 2' }).click();
+    await expect(panel.getByText('Alternativa 2 aplicada ao candidato 1 em nova prévia local.', { exact: false })).toBeVisible();
+    await expect(panel.getByLabel('Nome provisório do candidato 1')).toHaveValue('NPC privado');
+    await expect(undo).toBeEnabled();
+    await panel.getByRole('button', { name: 'Salvar rascunho privado' }).click();
+    await expect(panel.getByText('Rascunho salvo · revisão 1.', { exact: false })).toBeVisible();
+    const saved = await (await gm.request.get(`${path}/generation/quick-drafts/${await panel.getByLabel('ID para reabrir').inputValue()}`)).json();
+    expect(saved.preview).toEqual(answers[1]);
+    expect(saved.review[0].name).toBe('NPC privado');
+    expect(await (await gm.request.get(path)).json()).toEqual(before);
+  } finally { await gm.close(); }
+});
+
 test('gerador real: lote N5 de Relíquias preserva confirmação parcial e isola plano alterado', async ({ browser }) => {
   const gm = await browser.newContext();
   try {

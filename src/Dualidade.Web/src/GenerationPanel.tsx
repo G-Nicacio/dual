@@ -1,6 +1,8 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { api } from './api';
 import type { Model, Definition, Assets } from './assets';
+import { GenerationAlternatives, type AlternativeProposal } from './GenerationAlternatives';
+import { alternativePlan, compareAlternatives } from './generationAlternatives';
 import { GenerationStatisticsPanel } from './GenerationStatisticsPanel';
 import { GenerationOddsTable } from './GenerationOddsTable';
 import { GenerationLimitCheck } from './GenerationLimitCheck';
@@ -11,7 +13,7 @@ import { initialReview, applyReview, filterReview, compareMetric, metrics, selec
   parseQuickTemplate, exportQuickTemplate, quickTemplateRequest, matchesQuickTemplate, parseGeneticsForm, parseLimitsForm, respectsLimits, weighsAttributes, limitText, originPresets, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation, type InitialImmortal, type PreparedImmortality, type InitialFirstEchoChoice, type PreparedFirstEcho, type InitialAvatar, type AvatarAcquisition, type InitialProfane, type InitialProfanePlan, type InitialRelic, type InitialRelicPlan, type OriginPreset,
   assistedReleaseOptions, assistedStagePlan, assistedStageChanges, type AssistedChange,
   transferValues, valueOrigin, manualTransferPlan, matchesManualTransfer, type TransferCategory,
-  type QuickPreview, type IndividualGenetics, type ReviewFilter, type ReviewAction, type QuickMetric, type ReviewRow } from './generationReview';
+  type QuickPreview, type StageSeed, type IndividualGenetics, type ReviewFilter, type ReviewAction, type QuickMetric, type ReviewRow } from './generationReview';
 
 const attributes = ['FOR', 'VEL', 'CON', 'PRE', 'INT', 'VON'];
 const skillNames: Record<string, string> = { athletics: 'Atletismo', acrobatics: 'Acrobacia', stealth: 'Furtividade', 'sleight-of-hand': 'Prestidigitação',
@@ -646,6 +648,12 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
     } catch (e) { setSaveError(e instanceof Error ? e.message : 'Não foi possível comparar as probabilidades.'); }
     finally { savingRef.current = false; setSaving(false); onBusy(false); }
   }
+  // A mesma receita, mudando só as seeds e travas individuais.
+  const previewWith = (seedOverrides: StageSeed[]) => api<QuickPreview>(`/api/campaigns/${campaign}/generation/quick-preview`, {
+    expectedRevision: result.campaignRevision, seed: result.seed, quantity: result.candidates.length, level: result.level,
+    potential: result.potential, energyStock: result.energyStock, variability: result.variability, genetics: result.genetics, originPreset: result.originPreset,
+    specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, limits: result.limits, seedOverrides, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals,
+  });
   async function previewAssisted() {
     if (outdated) { setSaveError(outdatedMessage); return; }
     if (savingRef.current || blocked || structuralLocked) return;
@@ -655,11 +663,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
     const snapshot = history.current;
     savingRef.current = true; setSaving(true); onBusy(true); setSaveError(''); setSaveMessage('');
     try {
-      const next = await api<QuickPreview>(`/api/campaigns/${campaign}/generation/quick-preview`, {
-        expectedRevision: result.campaignRevision, seed: result.seed, quantity: result.candidates.length, level: result.level,
-        potential: result.potential, energyStock: result.energyStock, variability: result.variability, genetics: result.genetics, originPreset: result.originPreset,
-        specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, limits: result.limits, seedOverrides: plan.seeds, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals,
-      });
+      const next = await previewWith(plan.seeds);
       const changes = assistedStageChanges(result, next, plan);
       if (!changes) throw new Error('Alternativa incompatível com as travas restantes. Prévia original preservada.');
       setAssisted({ snapshot, configuration, next, changes });
@@ -747,6 +751,38 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
     } catch (e) { setSaveError(e instanceof Error ? e.message : 'Não foi possível salvar.'); }
     finally { savingRef.current = false; setSaving(false); onBusy(false); }
   }
+  const [alternativeSlot, setAlternativeSlot] = useState('');
+  const [alternativeCount, setAlternativeCount] = useState(2);
+  const [alternatives, setAlternatives] = useState<{ snapshot: typeof history.current; configuration: string; proposal: AlternativeProposal } | null>(null);
+  const alternativeConfiguration = JSON.stringify([alternativeSlot, alternativeCount, rerollSeed, includeSkills, activeAttributes, includeMasteries, lockedKinds, lockedSkills, lockedMasteries]);
+  const alternativeProposal = alternatives?.snapshot === history.current && alternatives.configuration === alternativeConfiguration ? alternatives.proposal : null;
+  async function previewAlternatives() {
+    if (outdated) { setSaveError(outdatedMessage); return; }
+    if (savingRef.current || blocked || structuralLocked || alternativeSlot === '') return;
+    const plan = alternativePlan(result, rows, Number(alternativeSlot), rerollSeed, alternativeCount,
+      { includeSkills, includeAttributes: activeAttributes, includeMasteries, lockedKinds, lockedSkills, lockedMasteries });
+    setAlternatives(null);
+    if (!plan) { setSaveError('Escolha um candidato ativo, ao menos uma categoria e uma seed decimal de 64 bits válida.'); return; }
+    const snapshot = history.current;
+    savingRef.current = true; setSaving(true); onBusy(true); setSaveError(''); setSaveMessage('');
+    try {
+      const previews: QuickPreview[] = [];
+      for (const option of plan.options) previews.push(await previewWith(option.seeds));
+      const comparison = compareAlternatives(result, previews, plan);
+      if (!comparison) throw new Error('Alternativa incompatível com o candidato ou as travas. Prévia original preservada.');
+      setAlternatives({ snapshot, configuration: alternativeConfiguration, proposal: { slot: plan.slot, comparison,
+        options: plan.options.map((option, i) => ({ seed: option.seed, preview: previews[i] })) } });
+    } catch (e) { setSaveError(e instanceof Error ? e.message : 'Não foi possível comparar as alternativas.'); }
+    finally { savingRef.current = false; setSaving(false); onBusy(false); }
+  }
+  function chooseAlternative(index: number) {
+    const option = alternativeProposal?.options[index];
+    if (outdated) { setSaveError(outdatedMessage); return; }
+    if (savingRef.current || blocked || structuralLocked || !alternatives || !option) return;
+    setHistory(previous => previous.current === alternatives.snapshot ? recordReview(previous, { ...previous.current, result: option.preview, draftId: '', draftRevision: 0 }) : previous);
+    setAlternatives(null); setReadiness(null); setSaveError('');
+    setSaveMessage(`Alternativa ${index + 1} aplicada ao candidato ${alternativeProposal.slot + 1} em nova prévia local. Rascunho anterior preservado.`);
+  }
   async function regenerate() {
     if (outdated) { setSaveError(outdatedMessage); return; }
     if (savingRef.current || blocked || structuralLocked) return;
@@ -756,11 +792,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
     const slots = filterReview(rows, 'selected').map(row => row.slot);
     savingRef.current = true; setSaving(true); onBusy(true); setSaveError(''); setSaveMessage('');
     try {
-      const next = await api<QuickPreview>(`/api/campaigns/${campaign}/generation/quick-preview`, {
-        expectedRevision: result.campaignRevision, seed: result.seed, quantity: result.candidates.length, level: result.level,
-        potential: result.potential, energyStock: result.energyStock, variability: result.variability, genetics: result.genetics, originPreset: result.originPreset,
-        specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, limits: result.limits, seedOverrides: seeds, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals,
-      });
+      const next = await previewWith(seeds);
       if (!respectsStageLocks(result, next, slots, includeSkills, seeds, activeAttributes, includeMasteries)) throw new Error('Resposta violou as travas. Prévia anterior preservada.');
       setHistory(previous => recordReview(previous, { ...previous.current, result: next, draftId: '', draftRevision: 0 }));
       setSaveMessage('Regeneração concluída em nova prévia local. Rascunho anterior preservado; salve como novo se desejar.');
@@ -780,11 +812,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
     const snapshot = history.current;
     savingRef.current = true; setSaving(true); onBusy(true); setReadiness(null); setSaveError(''); setSaveMessage('');
     try {
-      const next = await api<QuickPreview>(`/api/campaigns/${campaign}/generation/quick-preview`, {
-        expectedRevision: result.campaignRevision, seed: result.seed, quantity: result.candidates.length, level: result.level,
-        potential: result.potential, energyStock: result.energyStock, variability: result.variability, genetics: result.genetics, originPreset: result.originPreset,
-        specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, limits: result.limits, seedOverrides: transferPlan.seeds, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals,
-      });
+      const next = await previewWith(transferPlan.seeds);
       if (!matchesManualTransfer(result,next,transferPlan)) throw new Error('Resposta incompatível com a transferência. Prévia original preservada.');
       setHistory(previous => previous.current === snapshot ? recordReview(previous, { ...previous.current, result: next, draftId: '', draftRevision: 0 }) : previous);
       setSaveMessage('Transferência manual aplicada em nova prévia local. Rascunho anterior preservado.');
@@ -1098,6 +1126,9 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
             <button type="button" onClick={() => setAssisted(null)}>Descartar alternativa</button></div>
         </section>}
       </details>
+      <GenerationAlternatives rows={rows} slot={alternativeSlot} count={alternativeCount} proposal={alternativeProposal} label={assistedPropertyLabel}
+        disabled={structuralLocked || result.masteryStatus !== 'conventional_only' || (!includeMasteries && !includeSkills && !activeAttributes)}
+        onSlot={setAlternativeSlot} onCount={setAlternativeCount} onCompare={() => void previewAlternatives()} onChoose={chooseAlternative} onDiscard={() => setAlternatives(null)} />
       {(result.seedOverrides ?? []).map(item => <p key={item.slot} className="muted">Candidato {item.slot + 1} · seed de perícias {item.skillsSeed ?? result.seed} · seed de maestrias {item.masteriesSeed ?? result.seed}{item.attributesSeed != null && ` · seed de atributos ${item.attributesSeed}`}</p>)}
       {(result.seedOverrides ?? []).filter(item => item.attributePins?.length || item.skillPins?.length || item.masteryPins?.length).map(item => <p key={item.slot} className="muted">Travas aplicadas ao candidato {item.slot + 1}: {[...(item.attributePins ?? []).map(pin => `${attributes[pin.kind]} (${pin.invested})`), ...(item.skillPins ?? []).map(pin => `${skillNames[pin.id] ?? pin.id} (${pin.points})`), ...(item.masteryPins ?? []).map(pin => `${conventionalMasteries[pin.id] ?? pin.id} (rank ${pin.rank})`)].join(', ')}</p>)}
     </section>

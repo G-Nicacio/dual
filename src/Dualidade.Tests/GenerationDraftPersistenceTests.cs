@@ -648,12 +648,15 @@ public sealed class GenerationDraftPersistenceTests
     }
 
     [PostgresFact]
-    public Task InitialDeficitsSurviveTheDraftAndConfirmationWithoutInventingAnEvent() => ConfirmInitialDeficits(echo: false);
+    public Task InitialDeficitsSurviveTheDraftAndConfirmationWithoutInventingAnEvent() => ConfirmInitialDeficits();
 
     [PostgresFact]
     public Task InitialDeficitsKeepTheHistoricalDetailOfAnExceptionalOrigin() => ConfirmInitialDeficits(echo: true);
 
-    private static async Task ConfirmInitialDeficits(bool echo)
+    [PostgresFact]
+    public Task InitialDeficitsLeaveAHistoricalImmortalityUntouched() => ConfirmInitialDeficits(immortal: true);
+
+    private static async Task ConfirmInitialDeficits(bool echo = false, bool immortal = false)
     {
         await using var db = NpgsqlDataSource.Create(Environment.GetEnvironmentVariable("DUALIDADE_TEST_DB")!);
         await new PostgresStore(db).Migrate();
@@ -664,8 +667,11 @@ public sealed class GenerationDraftPersistenceTests
         Assert.True((await commands.Execute(campaign, gm, new(Guid.NewGuid(), (await State(store, campaign)).Revision,
             CampaignAction.InstallReviewedStarterTalents, Reason: "experimental fixture"))).IsSuccess);
         var state = await State(store, campaign);
+        InitialImmortal[]? immortals = immortal ? [new(0, "Momento A", "Fonte A", 5, true), new(1, "Momento B", "Fonte B", 15, true)] : null;
+        InitialNarrativeInnate[]? innates = immortal ? [new(0, "Inata A", "Conceito A"), new(1, "Inata B", "Conceito B")] : null;
+        var command = Guid.NewGuid();
         var recipe = new GenerationQuickRequest(state.Revision, "42", 2, 2, 1, 10000, .25m,
-            InitialFirstEchoes: echo ? [new(new(0, "Eco QA", "Fonte QA")), new(new(1, "Eco QA", "Fonte QA"))] : null);
+            InitialFirstEchoes: echo ? [new(new(0, "Eco QA", "Fonte QA")), new(new(1, "Eco QA", "Fonte QA"))] : null, InitialImmortals: immortals);
         GenerationQuickReviewRow[] whole = [new(0, false, true, false, "NPC A", "Private"), new(1, false, true, false, "NPC B", "Private")];
         var drafts = new GenerationQuickDrafts(new GenerationDraftService(store));
         var starter = new GenerationStarterConfirmation(store, TimeProvider.System);
@@ -674,7 +680,8 @@ public sealed class GenerationDraftPersistenceTests
         Task<Result<GenerationQuickDraftResult>> Save(long revision, GenerationQuickReviewRow[] review) =>
             drafts.Save(campaign, gm, new(id, revision, GenerationQuickPreview.Version, 1, sent, review, SheetRules.MasteryBudgetVersion));
         GenerationStarterRequest Select(long revision, GenerationQuickReviewRow[] review) =>
-            new(revision, state.Revision, review, InitialFirstEchoes: recipe.InitialFirstEchoes);
+            new(revision, state.Revision, review, InitialFirstEchoes: recipe.InitialFirstEchoes, InitialInnates: innates,
+                InitialImmortals: immortals, ImmortalCommand: immortal ? command : null);
         GenerationQuickReviewRow[] With(GenerationQuickInitialState? initial) => [whole[0] with { InitialState = initial }, whole[1]];
 
         var first = await Save(0, whole);
@@ -732,7 +739,7 @@ public sealed class GenerationDraftPersistenceTests
         Assert.Equal(JsonSerializer.Serialize(full.Value.Candidates[1]), JsonSerializer.Serialize(prepared.Value.Candidates[1]));
 
         var before = await State(store, campaign);
-        var commit = new GenerationStarterCommit(Guid.NewGuid(), prepared.Value.Seal, selection);
+        var commit = new GenerationStarterCommit(command, prepared.Value.Seal, selection);
         var confirmed = await starter.Confirm(campaign, gm, id, commit);
         Assert.True(confirmed.IsSuccess, confirmed.Error);
         Assert.Equal(JsonSerializer.Serialize(confirmed.Value), JsonSerializer.Serialize((await starter.Confirm(campaign, gm, id, commit)).Value));
@@ -757,7 +764,17 @@ public sealed class GenerationDraftPersistenceTests
         Assert.Equal(confirmed.Value.Characters[0].CharacterId, deficit["CharacterId"]!.GetValue<Guid>());
         Assert.Equal("Emboscada na estrada, por decisão do mestre", deficit["Hp"]!["Source"]!.GetValue<string>());
         Assert.Equal(20m, deficit["Energy"]!["Amount"]!.GetValue<decimal>());
-        Assert.Equal(echo ? 2 : null, detail["Historical"]?.AsArray().Count);
+        Assert.Equal(echo || immortal ? 2 : null, detail["Historical"]?.AsArray().Count);
+
+        // O déficit não toca na Imortalidade, no coração nem na regeneração: o ferido difere do outro só pela própria história.
+        if (immortals is null) { Assert.All(sheets, sheet => Assert.Null(sheet.Immortality)); return; }
+        foreach (var (sheet, choice, entry) in sheets.Zip(immortals, detail["Historical"]!.AsArray()))
+        {
+            var acquisition = new ImmortalAcquisition(command, choice.Moment, choice.Source, choice.AgeAtAcquisition, true);
+            Assert.Equal(new ImmortalityState(acquisition, ImmortalHeartState.IntactInBody, ImmortalSurvival.HeartDependent,
+                ImmortalRegeneration.HeartDependent, true), sheet.Immortality);
+            Assert.Equal(acquisition, entry!["HistoricalImmortality"].Deserialize<ImmortalAcquisition>());
+        }
     }
 
     [PostgresFact]
