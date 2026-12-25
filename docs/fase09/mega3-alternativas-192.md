@@ -12,3 +12,7 @@
 - O teto de 4 é operacional: cada alternativa é uma consulta de prévia.
 
 **Limites desta fatia.** Compara investimentos, perícias, maestrias e recursos da prévia rápida. Talentos, equipamento, Vox, ficha integral e Índice de Poder não entram. A comparação não é salva. Com planos autorais já salvos no rascunho, ela fica indisponível, como a regeneração. Por isso as duas decisões ficam Parciais.
+
+## Nomes de arquivo no Windows
+
+`GenerationAlternatives.tsx` e `generationAlternatives.ts` só diferem na caixa. No Windows, `./GenerationAlternatives` sem extensão chegava ao arquivo errado e a tela não compilava. O import agora traz a extensão, e `import-casing.test.mjs` recusa qualquer import do código da tela que dependa de o sistema distinguir maiúsculas.

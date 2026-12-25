@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { api, ApiError } from './api';
 import type { Model, Definition, Assets } from './assets';
-import { GenerationAlternatives, type AlternativeProposal } from './GenerationAlternatives';
+import { GenerationAlternatives, type AlternativeProposal } from './GenerationAlternatives.tsx';
 import { alternativePlan, compareAlternatives } from './generationAlternatives';
 import { GenerationStatisticsPanel } from './GenerationStatisticsPanel';
 import { GenerationOddsTable } from './GenerationOddsTable';
