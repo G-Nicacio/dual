@@ -10,6 +10,9 @@ import { alternativePlan, compareAlternatives } from './generationAlternatives';
 import { CompositePanel } from './CompositePanel';
 import { EquipmentSetPanel } from './EquipmentSetPanel';
 import { chanceText, drawnRarities, equipmentPositions, matchesChances, modelName, parseWeights, rarityName, type EquipmentChance, type EquipmentItem, type EquipmentRecipe, type RarityWeight } from './equipmentSets';
+import { CharacterRecipePanel } from './CharacterRecipePanel';
+import { readRecipeForm } from './characterRecipe';
+import type { Character } from './mesa';
 import { TemplateLibraryPanel, TemplateSaveForm } from './TemplateLibraryPanel';
 import { fillRecipeForm, recipeOf, toQuickTemplate, type LibraryTemplate, type TemplatePage, type TemplateRecipe } from './templateLibrary';
 import { GenerationStatisticsPanel } from './GenerationStatisticsPanel';
@@ -81,7 +84,7 @@ type DraftSummary = { draftId: string; draftRevision: number; campaignRevision: 
 type DraftPage = { currentCampaignRevision: number; items: DraftSummary[]; next: string | null };
 const levelWeights = (choices: LevelChoice[]) => choices.map(item => `N${item.level} peso ${item.weight}`).join(', ');
 const fromDraft = (draft: QuickDraft): ReviewRow[] => fromDraftRows(draft.review);
-export function GenerationPanel({ campaign, revision, models = [], definitions = [], relics = [] }: { campaign: string; revision: number; models?: Model[]; definitions?: Definition[]; relics?: Assets['relics'] }) {
+export function GenerationPanel({ campaign, revision, models = [], definitions = [], relics = [], characters = [] }: { campaign: string; revision: number; characters?: Character[]; models?: Model[]; definitions?: Definition[]; relics?: Assets['relics'] }) {
   const [result, setResult] = useState<QuickPreview | null>(null);
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
@@ -113,13 +116,15 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
   const importedTemplate = parseQuickTemplate(templateText);
   const [library, setLibrary] = useState<TemplatePage | null>(null);
   const recipeForm = useRef<HTMLFormElement>(null);
-  const [prefill, setPrefill] = useState<{ recipe: TemplateRecipe; name: string } | null>(null);
+  const [prefill, setPrefill] = useState<{ recipe: TemplateRecipe; note: string } | null>(null);
   // Roda depois que origem, nível e especialização já desenharam os campos que dependem deles.
   useEffect(() => { if (prefill && recipeForm.current) fillRecipeForm(recipeForm.current, prefill.recipe); }, [prefill]);
   function openInForm(item: LibraryTemplate) {
-    if (!item.recipe) return;
-    setOriginPreset(item.recipe.originPreset); setAvatarMode('none'); setLevel(String(item.recipe.level)); setSpecialization(item.recipe.specialization);
-    setFormOdds(null); setLimitCheck(null); setError(''); setPrefill({ recipe: item.recipe, name: `${item.name}, versão ${item.revision}` });
+    if (item.recipe) fillForm(item.recipe, `“${item.name}, versão ${item.revision}”. Ajuste, gere a prévia e salve como versão nova ou template novo. O template continua como está.`);
+  }
+  function fillForm(recipe: TemplateRecipe, note: string) {
+    setOriginPreset(recipe.originPreset); setAvatarMode('none'); setLevel(String(recipe.level)); setSpecialization(recipe.specialization);
+    setFormOdds(null); setLimitCheck(null); setError(''); setPrefill({ recipe, note });
   }
   async function generateFromTemplate(template = importedTemplate, seed = templateSeed, quantity = Number(templateQuantity)) {
     if (inFlight.current || draftBusy || !template) return;
@@ -351,6 +356,9 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
     <TemplateLibraryPanel campaign={campaign} revision={revision} disabled={pending || loadingDraft || draftBusy} page={library} labels={templateLabels}
       onPage={setLibrary} onForm={openInForm} onGenerate={(recipe, seed, count) => void generateFromTemplate(toQuickTemplate(recipe), seed, Number(count))} />
     <CompositePanel campaign={campaign} revision={revision} disabled={pending || loadingDraft || draftBusy} page={library} labels={templateLabels} onDraft={id => void reopenDraft(id)} />
+    <CharacterRecipePanel characters={characters} disabled={pending || loadingDraft || draftBusy} labels={templateLabels}
+      read={() => recipeForm.current && readRecipeForm(new FormData(recipeForm.current), Number(level), specialization, originPreset)}
+      onForm={(recipe, name) => fillForm(recipe, `a ficha de “${name}”. Ajuste, gere a prévia e salve na biblioteca se quiser. A ficha continua como está.`)} />
     <details>
       <summary>Templates portáteis de receita</summary>
       <p className="muted">Cole o JSON de um template exportado. A receita-base é reutilizada com seed e quantidade escolhidas agora; travas, identidades e candidatos não são copiados. Uma geração bem-sucedida substitui a revisão local anterior.</p>
@@ -364,7 +372,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
         <button type="button" disabled={!importedTemplate || !quickTemplateRequest(importedTemplate, templateSeed, Number(templateQuantity), revision)} onClick={() => void generateFromTemplate()}>Gerar nova prévia pelo template</button>
       </fieldset>
     </details>
-    {prefill && <p role="status">Formulário preenchido com “{prefill.name}”. Ajuste, gere a prévia e salve como versão nova ou template novo. O template continua como está.</p>}
+    {prefill && <p role="status">Formulário preenchido com {prefill.note}</p>}
     <form ref={recipeForm} onSubmit={e => void preview(e)} onChange={() => { setFormOdds(null); setLimitCheck(null); }} aria-label="Gerar prévia de NPCs" aria-busy={pending}>
       <fieldset disabled={pending || loadingDraft || draftBusy}>
         <legend>Receita da prévia</legend>

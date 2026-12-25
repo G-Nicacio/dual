@@ -24,7 +24,7 @@ A tela mostra, lado a lado, o valor atual e o do ápice: nível, atributos, modi
 
 ## Sigilo
 
-Quem não é mestre recebe "não encontrado", mesmo controlando o personagem e mesmo com pedido inválido, antes de qualquer outra conferência. O retrato integral da ficha original, que o núcleo guarda para uma futura restauração, não sai do servidor.
+Quem não é mestre recebe "não encontrado", mesmo controlando o personagem e mesmo com valores inválidos, antes de qualquer outra conferência. JSON malformado ou incompleto é recusado antes disso, pelo leitor, com a mesma resposta para qualquer ficha, exista ou não. O retrato integral da ficha original, que o núcleo guarda para uma futura restauração, não sai do servidor.
 
 O resultado some da tela quando um peso, a confirmação ou a revisão da campanha muda.
 

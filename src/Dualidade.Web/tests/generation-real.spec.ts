@@ -2986,3 +2986,71 @@ test('gerador real: conjunto de equipamento recusa campo ausente e abre qualquer
     expect(await view()).toEqual(world);
   } finally { await gm.close(); }
 });
+
+// D09-167: a ficha vira receita só no que o mestre escolher, sem gravar nada até ele salvar.
+test('gerador real: receita a partir de um personagem existente leva só o que o mestre escolheu e não muda a ficha', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    await login(gm.request);
+    const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA receita da ficha ${crypto.randomUUID()}` });
+    const id = (await create.json() as { id: string }).id; const path = `/api/campaigns/${id}`;
+    const view = async () => await (await gm.request.get(path)).json() as { revision: number; characters: { id: string; sheet: { skills: { id: string }[]; private: { secrets: object } } }[] };
+    const command = async (action: number, data: object) => {
+      const result = await post(gm.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: (await view()).revision, action, ...data });
+      expect(result.status(), await result.text()).toBe(200); return await result.json() as { createdId: string };
+    };
+    const sheet = (targetId: string, sheetChange: object) => command(14, { targetId, sheetChange });
+    await command(0, { name: 'Sem ficha', campaignVisible: false });
+    const hero = (await command(0, { name: 'Sargento sintético', campaignVisible: false })).createdId;
+    await sheet(hero, { action: 0 });
+    const { skills, private: { secrets } } = (await view()).characters.find(item => item.id === hero)!.sheet;
+    await sheet(hero, { action: 2, secrets: { ...secrets, realRace: 'SEGREDO_DA_FICHA', energyStock: 12345 }, reason: 'Fixture' });
+    await sheet(hero, { action: 3, investments: [30, 20, 0, 0, 0, 0].map((investedPoints, kind) => ({ kind, investedPoints })), skillPoints: skills.map(item => ({ id: item.id, points: item.id === 'athletics' ? 6 : item.id === 'stealth' ? 3 : 0 })) });
+
+    const page = await gm.newPage(); await page.goto(`/#campaign/${id}`);
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
+    await panel.getByText('Receita a partir de um personagem', { exact: true }).click();
+    const source = panel.getByRole('group', { name: 'Personagem de origem' });
+    await expect(source.getByRole('option')).toHaveText(['Escolha um personagem', 'Sargento sintético']);
+    await source.getByRole('combobox', { name: 'Personagem', exact: true }).selectOption(hero);
+    // A origem não registrada não é tratada como Humano.
+    await expect(source.getByText('A origem não está registrada na ficha.')).toBeVisible();
+    await expect(source.getByRole('combobox', { name: /^Origem/ })).toHaveCount(0);
+    const take = source.getByRole('button', { name: 'Levar a ficha para o formulário' });
+    await take.click(); await expect(source.getByRole('alert')).toHaveText('Escolha pelo menos uma parte da ficha.');
+
+    // O que o formulário já dizia e não foi escolhido fica.
+    await panel.getByText('Limites por atributo e perícia (opcional)', { exact: true }).click();
+    await panel.getByLabel('Máximo de FOR', { exact: true }).fill('15'); await panel.getByLabel('Mínimo de VON', { exact: true }).fill('12');
+    await panel.getByLabel('Potencial fixo').fill('1.25');
+    await source.getByLabel(/^Estoque de Energy: 12\.345/).selectOption('fix');
+    await source.getByText('Atributos', { exact: true }).click(); await source.getByText('Perícias', { exact: true }).click();
+    await source.getByLabel(/^FOR: 40, com 30 investidos/).selectOption('fix');
+    await source.getByLabel(/^VEL: 30, com 20 investidos/).selectOption('prefer');
+    await expect(source.getByLabel(/^CON: 10, com 0 investidos/).getByRole('option')).toHaveText(['Deixar como está no formulário', 'Fixar o valor da ficha', 'Sortear livre']);
+    await source.getByRole('button', { name: 'Perícias: virar preferência' }).click();
+    await expect(source.getByLabel(/^Furtividade: 3/)).toHaveValue('prefer'); await expect(source.getByLabel(/^Medicina: 0/)).toHaveValue('keep');
+    const world = await view();
+    await source.screenshot({ path: '../../.tools/generation-from-character.png' });
+    await take.click();
+    await expect(panel.getByText('Formulário preenchido com a ficha de “Sargento sintético”.', { exact: false })).toBeVisible();
+    for (const [label, value] of [['Mínimo de FOR', '40'], ['Máximo de FOR', '40'], ['Peso de VEL', '20'], ['Mínimo de VON', '12'], ['Peso de Atletismo', '6'], ['Peso de Furtividade', '3'], ['Peso de Medicina', '']])
+      await expect(panel.getByLabel(label, { exact: true }), label).toHaveValue(value);
+    await expect(panel.getByLabel('Potencial fixo')).toHaveValue('1.25'); await expect(panel.getByLabel('Estoque de Energy fixo')).toHaveValue('12345');
+
+    const sent = page.waitForRequest(request => request.url().endsWith('/generation/quick-preview'));
+    await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
+    const body = (await sent).postData()!; expect(body).not.toContain('SEGREDO_DA_FICHA'); expect(body).not.toContain('Sargento'); expect(body).not.toContain(hero);
+    const response = await (await sent).response(); const preview = await response!.json() as QuickPreview;
+    expect(preview.candidates.map(row => row.attributes[0].base)).toEqual([40, 40, 40]); expect(preview.energyStock).toBe(12345);
+    const save = panel.getByRole('region', { name: 'Salvar na biblioteca', exact: true });
+    await save.getByLabel('Nome do template').fill('Tropa do sargento'); await save.getByRole('button', { name: /Salvar/ }).click();
+    const library = panel.getByRole('region', { name: 'Biblioteca de templates', exact: true });
+    await expect(library.getByRole('article', { name: 'Template Tropa do sargento', exact: true })).toBeVisible();
+    // Ler a ficha, levar, gerar e salvar o template não mudaram o personagem nem a campanha.
+    expect(await view()).toEqual(world);
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  } finally { await gm.close(); }
+});
