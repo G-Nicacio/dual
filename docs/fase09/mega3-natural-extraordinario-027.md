@@ -27,4 +27,6 @@ Na ficha do NPC, o mestre abre "Atributo extraordinário concedido na criação 
 - **Nada ausente é preenchido.** Registro sem atributo, valor, custo ou fonte, ou fora das regras da concessão, vira erro 409. Um custo ausente não aparece como zero.
 - **Seções separadas.** A consulta de déficit não mostra a concessão, e a de concessão não mostra o déficit.
 
+O registro é conferido com as regras atuais da concessão. Se elas mudarem, essa conferência precisa ser versionada, para não invalidar registros antigos legítimos.
+
 Ficha feita fora do gerador não tem registro, e nada é deduzido de um natural alto nela.

@@ -215,6 +215,27 @@ test('gerador: resposta obsoleta rejeitada e jogador não vê a aba', async ({ p
   } finally { await player.close(); }
 });
 
+test('gerador: lado a lado inclui o oculto pelo filtro, mostra o desconhecido e cabe na tela estreita', async ({ page }) => {
+  const f = await fixture(page);
+  await page.route(`**${path}`, route => { const answer = preview(); answer.candidates[0].masteries = null; return route.fulfill({ json: answer }); });
+  await f.open(); await generate(page);
+  await card(page, 1).getByText('Identidade descritiva manual', { exact: true }).click();
+  await card(page, 1).getByLabel('Nome provisório do candidato 1').fill('X'.repeat(120));
+  await panel(page).getByRole('button', { name: 'Selecionar ativos visíveis' }).click();
+  await panel(page).getByLabel('Filtrar candidatos').selectOption('favorites');
+  await panel(page).getByText('Comparar selecionados lado a lado', { exact: true }).click();
+  const defined = panel(page).getByRole('region', { name: 'Selecionados: definido nesta prévia' });
+  await expect(defined.getByRole('columnheader')).toHaveText(['Propriedade', `Candidato 1 · ${'X'.repeat(120)}`, 'Candidato 2', 'Candidato 3']);
+  await expect(defined.getByRole('row', { name: 'Maestria Arcos desconhecido 0 0', exact: true })).toBeVisible();
+  await expect(panel(page).getByRole('region', { name: 'Selecionados: projeção preliminar' }).getByRole('row', { name: 'HP máximo 100 110 120', exact: true })).toBeVisible();
+  const groups = panel(page).getByRole('region', { name: 'Comparação de selecionados' }).getByLabel(/^Métrica/).locator('optgroup');
+  await expect(groups.nth(0)).toHaveAttribute('label', 'Definido nesta prévia'); await expect(groups.nth(0).locator('option')).toHaveText(['Potencial', 'Estoque verdadeiro de Energy']);
+  await expect(groups.nth(1)).toHaveAttribute('label', 'Projeção preliminar'); await expect(groups.nth(1).locator('option')).toHaveCount(10);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(f.writes()).toBe(0);
+});
+
 test('gerador: layout desktop e móvel, tema, tabelas acessíveis e estatísticas', async ({ page }, info) => {
   const f = await fixture(page); await f.open(); await generate(page);
   await panel(page).getByRole('button', { name: 'Selecionar ativos visíveis' }).click();

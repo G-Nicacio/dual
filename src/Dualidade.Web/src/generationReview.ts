@@ -192,12 +192,13 @@ export type ReviewRow = { initial?: InitialForm; identity?: ReviewIdentity; slot
 export type ReviewAction = 'favorite' | 'unfavorite' | 'select' | 'unselect' | 'discard' | 'restore';
 export type ReviewFilter = 'active' | 'favorites' | 'selected' | 'discarded' | 'all';
 export type QuickMetric = 'hp' | 'energy' | 'limit' | 'passive' | 'for' | 'vel' | 'con' | 'pre' | 'int' | 'von' | 'potential' | 'stock';
-export const metrics: { id: QuickMetric; label: string }[] = [
-  { id: 'hp', label: 'HP máximo preliminar' }, { id: 'energy', label: 'Energy acessível preliminar' },
-  { id: 'limit', label: 'Vazão preliminar' }, { id: 'passive', label: 'Pool passivo preliminar' },
-  { id: 'for', label: 'FOR base' }, { id: 'vel', label: 'VEL base' }, { id: 'con', label: 'CON base' },
-  { id: 'pre', label: 'PRE base' }, { id: 'int', label: 'INT base' }, { id: 'von', label: 'VON base' },
-  { id: 'potential', label: 'Potencial' }, { id: 'stock', label: 'Estoque verdadeiro de Energy' },
+// scope separa o que a prévia já definiu do que é calculado sem talentos, equipamento ou capacidades (D09-150).
+export const metrics: { id: QuickMetric; label: string; scope: 'defined' | 'projection' }[] = [
+  { id: 'hp', label: 'HP máximo preliminar', scope: 'projection' }, { id: 'energy', label: 'Energy acessível preliminar', scope: 'projection' },
+  { id: 'limit', label: 'Vazão preliminar', scope: 'projection' }, { id: 'passive', label: 'Pool passivo preliminar', scope: 'projection' },
+  { id: 'for', label: 'FOR base', scope: 'projection' }, { id: 'vel', label: 'VEL base', scope: 'projection' }, { id: 'con', label: 'CON base', scope: 'projection' },
+  { id: 'pre', label: 'PRE base', scope: 'projection' }, { id: 'int', label: 'INT base', scope: 'projection' }, { id: 'von', label: 'VON base', scope: 'projection' },
+  { id: 'potential', label: 'Potencial', scope: 'defined' }, { id: 'stock', label: 'Estoque verdadeiro de Energy', scope: 'defined' },
 ];
 // Travar um valor conserva a origem que ele já tinha. Um pino antigo sem origem continua sem origem.
 const keptOrigin = (pin?: { origin?: PinOrigin }): { origin?: PinOrigin } => pin ? pin.origin ? { origin: pin.origin } : {} : { origin: 1 };

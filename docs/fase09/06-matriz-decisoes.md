@@ -203,7 +203,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-147 | P13 | Parcial | `GenerationQuickPreview` | `GenerationIntegratedScaleTests.FullSyntheticBuildsAtFourVolumesPreserveBudgetsReplayAndCampaign` | Medido em teste; falta justificar o limite do produto no ambiente oficial |
 | D09-148 | P13 | Pronta | `GenerationSeed` | `GenerationRandomTests.CandidateAndCategoryStreamsCanBeProcessedInAnyOrder` |  |
 | D09-149 | P13 | Pronta | `generationReview.ts` | `CandidateBatchReviewTests.ReviewKeepsAllRowsAndFilteringDoesNotChangeSelectionOrPopulation` |  |
-| D09-150 | P13 | Parcial | `generationReview.ts` |  | Compara métricas na tela; conferir separação entre real e estimado |
+| D09-150 | P13 | Parcial | `candidateComparison.ts`, `GenerationComparison.tsx` | `candidate-comparison.test.mjs`, `generation-real.spec.ts` | De 2 a 6 selecionados na prévia rápida, com o definido separado da projeção; talentos, equipamento e ficha integral não são comparados |
 | D09-151 | P13 | Pronta | `generationStatistics.ts`, `CandidateBatchStatistics` | `CandidateBatchStatisticsTests.SummaryUsesMeasuredDenominatorAndDoesNotImputeUnknown` | A conta da tela tem testes próprios em Node |
 | D09-152 | P13 | Pronta | `generationReview.ts`, `GenerationStarterConfirmation` | `CandidateBatchReviewTests.DiscardIsReversibleButDoesNotRestorePriorSelection` |  |
 | D09-153 | P13 | Parcial | `GenerationConfirmation` | `GenerationConfirmationTests.InvalidSecondCandidateAndDatabaseFailureLeaveNoCanonicalWrites` | Confirmação atômica pronta; falha parcial do lote só no núcleo |

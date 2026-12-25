@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { metrics, type QuickMetric, type QuickPreview, type ReviewRow } from './generationReview';
+import { MetricOptions } from './MetricOptions';
 import { distribution, pairedMetrics } from './generationStatistics';
 
 const number = (value: number) => value.toLocaleString('pt-BR', { maximumFractionDigits: 4 });
@@ -25,7 +26,7 @@ export function GenerationStatisticsPanel({ result, selected, active }: { result
     <p className="muted">Amostra da prévia parcial, não probabilidade de geração, IP ou previsão de combate. Descartados nunca entram.</p>
     <label>População analisada<select value={scope} onChange={e => setScope(e.target.value as 'selected' | 'active')}>
       <option value="selected">Selecionados</option><option value="active">Todos os ativos</option></select></label>
-    <label>Métrica principal<select value={metric} onChange={e => setMetric(e.target.value as QuickMetric)}>{metrics.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+    <label>Métrica principal<select value={metric} onChange={e => setMetric(e.target.value as QuickMetric)}><MetricOptions /></select></label>
     <label>Intervalos do histograma<select value={bins} onChange={e => setBins(Number(e.target.value))}>{[3, 5, 8, 12].map(n => <option key={n} value={n}>{n}</option>)}</select></label>
     <p role="status">{stats.measured}/{stats.total} observações disponíveis · {stats.total - stats.measured} indisponíveis.</p>
     {s ? <>
@@ -46,7 +47,7 @@ export function GenerationStatisticsPanel({ result, selected, active }: { result
       <p>Mínimo {number(s.min)} · P25 {number(s.p25)} · Mediana {number(s.median)} · P75 {number(s.p75)} · Máximo {number(s.max)}.</p>
     </> : <p>Nenhuma observação para o histograma ou boxplot.</p>}
     <h4>Dispersão e correlação de Pearson</h4>
-    <label>Métrica secundária<select value={other} onChange={e => setOther(e.target.value as QuickMetric)}>{metrics.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+    <label>Métrica secundária<select value={other} onChange={e => setOther(e.target.value as QuickMetric)}><MetricOptions /></select></label>
     <p>{pair.points.length}/{pair.total} pares completos. {pair.correlation !== null ? `r = ${number(pair.correlation)}` : pair.reason === 'constant_metric' ? 'Correlação indefinida: métrica constante.' : 'Correlação indefinida: menos de dois pares.'}</p>
     {pair.points.length > 0 && <>
       <p>Eixo X: {label(metric)} · Eixo Y: {label(other)}</p>

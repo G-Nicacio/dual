@@ -1155,6 +1155,81 @@ test('gerador real: nível sorteado segue os pesos do mestre, da prévia à fich
 });
 
 // D09-117: a fonte declarada na criação volta na ficha, só para o mestre, sem virar estado atual.
+test('gerador real: selecionados lado a lado separam o definido da projeção e olhar não muda nada', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    await login(gm.request);
+    const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA comparação ${crypto.randomUUID()}` });
+    expect(create.status()).toBe(200);
+    const path = `/api/campaigns/${(await create.json() as { id: string }).id}`;
+    const read = async () => await (await gm.request.get(path)).json();
+    const page = await gm.newPage();
+    const answers: QuickPreview[] = [], writes: string[] = [];
+    page.on('response', async response => { if (response.url().endsWith('/generation/quick-preview') && response.ok()) answers.push(await response.json()); });
+    await page.goto(`/#campaign/${path.split('/').at(-1)}`);
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
+    page.once('dialog', dialog => dialog.accept());
+    await panel.getByRole('button', { name: 'Instalar catálogo experimental N1–N6' }).click();
+    await expect.poll(async () => (await read()).revision).toBeGreaterThan(0);
+    await page.reload();
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    await panel.getByText('Nível sorteado (opcional)', { exact: true }).click();
+    await panel.getByLabel('Níveis e pesos (nível;peso por linha)').fill('4;1\n1;2\n2;1');
+    await panel.getByLabel('Quantidade', { exact: true }).fill('7');
+    await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
+    await expect.poll(() => answers.length).toBe(1);
+    const drawn = answers[0].candidates.map(row => row.level!);
+    const other = drawn.findIndex(level => level !== drawn[0]);
+    expect(other).toBeGreaterThan(0);
+    const pick = (slot: number) => panel.getByLabel(`Selecionar candidato ${slot + 1} para revisão`);
+
+    // Travas do candidato 1: Atletismo fica preservado na versão regenerada.
+    await pick(0).check();
+    await panel.getByLabel('Regenerar também perícias (destravar perícias)').check();
+    await panel.getByText('Travas individuais de perícias', { exact: true }).click();
+    await panel.getByLabel('Preservar perícia Atletismo').check();
+    await panel.getByLabel('Seed de regeneração').fill('27');
+    await panel.getByRole('button', { name: 'Regenerar selecionados em nova prévia' }).click();
+    await expect.poll(() => answers.length).toBe(2);
+
+    const before = await read();
+    page.on('request', request => { if (request.method() !== 'GET') writes.push(request.url()); });
+    const region = panel.getByRole('region', { name: 'Comparação de selecionados' });
+    await region.getByText('Comparar selecionados lado a lado', { exact: true }).click();
+    for (let slot = 0; slot < 7; slot++) await pick(slot).setChecked(slot === 0);
+    await expect(region.getByText('Selecione de 2 a 6 candidatos para comparar. Selecionados agora: 1.', { exact: true })).toBeVisible();
+    for (let slot = 0; slot < 7; slot++) await pick(slot).check();
+    await expect(region.getByText('Selecione de 2 a 6 candidatos para comparar. Selecionados agora: 7.', { exact: true })).toBeVisible();
+    for (let slot = 0; slot < 7; slot++) await pick(slot).setChecked(slot === 0 || slot === other);
+
+    const [a, b] = [answers[1].candidates[0], answers[1].candidates[other]];
+    const n = (value: number) => value.toLocaleString('pt-BR', { maximumFractionDigits: 4 });
+    const defined = region.getByRole('region', { name: 'Selecionados: definido nesta prévia' });
+    const projection = region.getByRole('region', { name: 'Selecionados: projeção preliminar' });
+    await expect(defined.getByRole('columnheader')).toHaveText(['Propriedade', 'Candidato 1', `Candidato ${other + 1}`]);
+    await expect(defined.getByRole('row', { name: `Nível ${a.level} (sorteado) ${b.level} (sorteado)`, exact: true })).toBeVisible();
+    const points = (row: typeof a) => row.skills.find(skill => skill.id === 'athletics')!.points;
+    await expect(defined.getByRole('row', { name: `Perícia Atletismo ${points(a)} (preservada) ${points(b)}`, exact: true })).toBeVisible();
+    // Estoque igual só aparece ao pedir, e nunca na tabela da projeção.
+    await expect(defined.getByRole('row', { name: /^Estoque verdadeiro/ })).toHaveCount(0);
+    await region.getByLabel('Mostrar também o que é igual em todos').check();
+    const stock = n(answers[1].energyStock);
+    await expect(defined.getByRole('row', { name: `Estoque verdadeiro de Energy ${stock} ${stock}`, exact: true })).toBeVisible();
+    await expect(defined.getByRole('row', { name: /HP|Vazão| base|acessível/ })).toHaveCount(0);
+    await expect(projection.getByRole('row', { name: /Estoque|natural|Perícia|Nível/ })).toHaveCount(0);
+    await expect(projection.getByRole('row', { name: `HP máximo ${n(a.provisionalResources.hpMaximum)} ${n(b.provisionalResources.hpMaximum)}`, exact: true })).toBeVisible();
+    await expect(projection.getByRole('row', { name: `Energy acessível (reserva) ${n(a.provisionalResources.reserve)} ${n(b.provisionalResources.reserve)}`, exact: true })).toBeVisible();
+    await region.getByLabel('Mostrar também o que é igual em todos').uncheck();
+    await region.locator('details').screenshot({ path: '../../.tools/generation-comparison.png' });
+
+    // Olhar não pediu nada ao servidor nem mexeu na seleção, na prévia ou na campanha.
+    for (let slot = 0; slot < 7; slot++) await expect(pick(slot)).toBeChecked({ checked: slot === 0 || slot === other });
+    expect(writes).toEqual([]); expect(answers).toHaveLength(2);
+    expect(await read()).toEqual(before);
+  } finally { await gm.close(); }
+});
+
 test('gerador real: fonte do déficit inicial aparece na ficha só para o mestre', async ({ browser }) => {
   const gm = await browser.newContext(); const player = await browser.newContext();
   try {

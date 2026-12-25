@@ -2,6 +2,8 @@ import { useRef, useState, type FormEvent } from 'react';
 import { api, ApiError } from './api';
 import type { Model, Definition, Assets } from './assets';
 import { GenerationAlternatives, type AlternativeProposal } from './GenerationAlternatives.tsx';
+import { GenerationComparison } from './GenerationComparison';
+import { MetricOptions } from './MetricOptions';
 import { alternativePlan, compareAlternatives } from './generationAlternatives';
 import { GenerationStatisticsPanel } from './GenerationStatisticsPanel';
 import { GenerationOddsTable } from './GenerationOddsTable';
@@ -27,6 +29,13 @@ function assistedPropertyLabel(property: string) {
   const [category, id] = property.split(':');
   return category === 'attribute' ? `Investimento ${attributes[Number(id)]}` : category === 'skill' ? `Perícia ${skillNames[id] ?? id}`
     : category === 'mastery' ? `Maestria ${conventionalMasteries[id] ?? id}` : resourceLabels[id] ?? property;
+}
+function comparisonLabel(property: string) {
+  const [category, id] = property.split(':');
+  return category === 'level' ? 'Nível' : category === 'potential' ? 'Potencial' : category === 'stock' ? 'Estoque verdadeiro de Energy'
+    : category === 'natural' ? `${attributes[Number(id)]} natural` : category === 'cost' ? `Custo do natural de ${attributes[Number(id)]}`
+    : category === 'base' ? `${attributes[Number(id)]} base` : category === 'modifier' ? `MOD de ${attributes[Number(id)]}`
+    : property === 'resource:reserve' ? 'Energy acessível (reserva)' : property === 'resource:control' ? 'Controle' : assistedPropertyLabel(property);
 }
 const pendingLabels: Record<string, string> = { immortal_materialization: 'Imortalidade histórica ainda não confirmada', first_echo_materialization: 'Primeiro Eco histórico ainda não confirmado', avatar_materialization: 'Aquisição real de Avatar ainda não registrada', profane_materialization: 'Registro conjunto de Inata e Relíquia', relic_materialization: 'Vínculo de Relíquia ainda não registrado', racial_materialization: 'Materialização racial', masteries: 'Maestrias', talents: 'Talentos', equipment: 'Equipamentos', capabilities: 'Capacidades',
   final_resources: 'Recursos definitivos', power_index: 'Índice de Poder', replay: 'Rascunho reproduzível', confirmation: 'Confirmação' };
@@ -1222,7 +1231,8 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
     <section className="panel" aria-label="Comparação de selecionados">
       <h3>Comparação e estatísticas dos selecionados</h3>
       <p className="muted">A seleção inclui candidatos ocultos pelo filtro. Métricas isoladas não representam Índice de Poder ou força global.</p>
-      <label>Métrica<select value={metric} onChange={e => setMetric(e.target.value as QuickMetric)}>{metrics.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+      <GenerationComparison preview={result} selected={selected} label={comparisonLabel} />
+      <label>Métrica<select value={metric} onChange={e => setMetric(e.target.value as QuickMetric)}><MetricOptions /></select></label>
       <fieldset><legend>Selecionar por esta métrica</legend>
         <p className="muted">Troca a seleção atual pelos primeiros entre todos os ativos, inclusive os ocultos pelo filtro. Os outros continuam na lista, e dá para desfazer.</p>
         <label>Ordem<select value={topOrder} onChange={e => setTopOrder(e.target.value as MetricOrder)}><option value="highest">Maiores valores</option><option value="lowest">Menores valores</option></select></label>

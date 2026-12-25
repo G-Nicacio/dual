@@ -101,6 +101,10 @@ dialog::backdrop { background: #000a; }
 .generation-alternatives table { min-width: 100%; border-collapse: collapse; }
 .generation-alternatives :is(th, td) { padding: 4px 10px 4px 0; text-align: left; vertical-align: top; }
 .generation-alternatives thead th { min-width: 88px; }
+.generation-comparison { overflow-wrap: normal; }
+.generation-comparison table { min-width: 100%; border-collapse: collapse; }
+.generation-comparison :is(th, td) { padding: 4px 10px 4px 0; text-align: left; vertical-align: top; }
+.generation-comparison thead th { min-width: 88px; }
 .generation-alternatives thead th:nth-child(2) { min-width: 48px; }
 .generation-limits { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 6px 18px; }
 .generation-limits > div { display: grid; grid-template-columns: minmax(0, 1fr) 62px 62px 72px; gap: 6px; align-items: center; }
