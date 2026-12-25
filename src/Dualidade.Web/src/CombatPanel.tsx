@@ -6,7 +6,7 @@ import { Confirmation, Help } from './components';
 import { CombatScorePanel } from './CombatScorePanel';
 import { CombatVitals, StrahlAmplification, type VitalPreview } from './CombatVitals';
 import type { Command, Mesa } from './mesa';
-import { defenseNames, eventNames, maneuverNames, rewardText, type CombatView } from './combat';
+import { defenseNames, eventNames, maneuverNames, rewardAmount, rewardText, type CombatView } from './combat';
 
 type Preview = VitalPreview & { regeneration?: RegenerationQuote | null; summary: string; actionCost: number | null; energyCost: number; movementCost: number; spendsReaction: boolean };
 const data = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); return new FormData(e.currentTarget); };
@@ -62,8 +62,10 @@ function CreateEncounter({ mesa, busy, command }: { mesa: Mesa; busy: boolean; c
     <button type="button" onClick={() => setDraft(JSON.stringify(mesa.characters.filter(c => c.sheet?.resources).map((c, i) => ({ characterId: c.id, position: { x: i, y: 0, z: 0 }, source: '', attacks: [], manualGeometryApproved: false })), null, 2))}>Listar fichas inicializadas no rascunho</button>
     <form onSubmit={ev => {
       const d = data(ev); setError('');
+      const reward = unit ? rewardAmount(text(d, 'reward')) : null;
+      if (reward && 'error' in reward) { setError(reward.error); return; }
       try {
-        const input: Command = { action: 20, combatChange: { action: 0, name: text(d, 'name'), reason: text(d, 'reason'), profiles: JSON.parse(draft) as unknown, ...(unit ? { reward: { unit: Number(unit), amount: Number(text(d, 'reward')) } } : {}) } };
+        const input: Command = { action: 20, combatChange: { action: 0, name: text(d, 'name'), reason: text(d, 'reason'), profiles: JSON.parse(draft) as unknown, ...(reward ? { reward: { unit: Number(unit), amount: reward.amount } } : {}) } };
         const revision = mesa.revision!;
         void api<Preview>(`/api/campaigns/${mesa.id}/combat-preview`, { ...input, commandId: crypto.randomUUID(), expectedRevision: revision }).then(preview => setPending({ input, preview, revision })).catch(e => setError(String(e.message)));
       } catch { setError('Confira o JSON dos perfis.'); }
@@ -72,7 +74,7 @@ function CreateEncounter({ mesa, busy, command }: { mesa: Mesa; busy: boolean; c
       <p id="combat-profile-help">Cada perfil exige characterId, position, source, manualGeometryApproved=true e attacks. Cada ataque exige id, name, source, version, attribute e dice. Armas referenciam weaponId; seus dados vêm da revisão verificada. Variantes finais conhecidas podem ser vinculadas por strahlVariants (lista de id e version, uso reservado ao mestre). Salvas conhecidas podem ser vinculadas por strahlSalvos (lista de id e version das definições aprovadas, com política individual). Regeneração pode ser vinculada por regeneration (id e version da definição aprovada). Trwanie pode ser vinculado por trwanie (objeto id e version de definição aprovada). Arsenal racial usa racialCapabilities (lista de id e version das definições aprovadas com targeting.racial). Voo exige anatomy com regiões funcionais e racialFlight no perfil da arena; não crie uma maestria de Voo, Instinto ou Zbrojownia. Hartowanie pode ser vinculado por hartowanie (objeto id e version da definição aprovada). Arsenal racial usa racialCapabilities (lista de id/version das definições verificadas). Asas devem constar na anatomia para voo. Os identificadores das fichas aparecem no rascunho. O guia técnico local detalha os campos opcionais.</p>
       <fieldset><legend>Recompensa de maestria</legend>
         <label>Tipo<select value={unit} onChange={ev => setUnit(ev.target.value)}><option value="">Não configurar</option><option value="0">Percentual (luta comum)</option><option value="1">XP bruto (boss)</option></select></label>
-        {unit && <label>{unit === '1' ? 'XP bruto por maestria relevante' : 'Percentual por maestria relevante'}<input name="reward" type="number" min={0} step="any" required /></label>}
+        {unit && <label>{unit === '1' ? 'XP bruto por maestria relevante' : 'Percentual por maestria relevante'}<input name="reward" inputMode="decimal" autoComplete="off" placeholder="12,5" required /></label>}
         <p>Cada participante relevante recebe o valor inteiro em cada maestria relevante. Ainda não é paga: por enquanto o sistema só guarda a escolha. Depois de criar o encontro, ela não muda.</p>
       </fieldset>
       <label>Fonte e decisões do mestre<textarea name="reason" required maxLength={1000} /></label><button ref={focus} disabled={busy}>Revisar encontro</button>

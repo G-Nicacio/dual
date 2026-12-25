@@ -43,7 +43,7 @@ A ADR `docs/decisions/0004-resources-rest-health.md`, linha 15, já estabelece: 
 | B — relações | Implementada; GO de QA local | Seis pares com fonte conferida. Nenhum executor usa. Sobrenaturais sem definição. [Contrato](mega2-mastery-relations-b.md). |
 | C1 — orçamento | **HOMOLOGADA** | HF4 TESTS ONLY: 2.521/2.521, zero falhas/skips, overlay 386/386. N+1; só `PurchasedPoints`; legado acima de N+1 aceito somente até o teto histórico `3+2(N−1)`; custos não unitários preservados, mas bloqueiam compras novas até adoção explícita da política unitária; geração estrita. Não reaplicar. |
 | C2 — XP legado | Implementada; GO de QA local | Arquivo inteiro separado, barra nova em 0,00%, sem conversão e sem concessão antes de F. [Contrato](mega2-mastery-xp-archive-c2.md). |
-| D/E/F | D0 pronto; D1 com GO de QA local; D2 e F1 aguardando auditoria; restante planejado | [Inventário D0](mega2-combat-analytics-d0.md), [D1](mega2-combat-analytics-d1.md), [D2](mega2-combat-analytics-d2.md) e [F1](mega2-combat-reward-f1.md). Participação e pagamento dependem do autor. |
+| D/E/F | D0 pronto; D1 e F1 com GO de QA local; D2 aguardando auditoria; restante planejado | [Inventário D0](mega2-combat-analytics-d0.md), [D1](mega2-combat-analytics-d1.md), [D2](mega2-combat-analytics-d2.md) e [F1](mega2-combat-reward-f1.md). Participação e pagamento dependem do autor. |
 | G/H | Bloqueado por gates próprios | MT manual e sampler só com autorização e QA completos. |
 
 ## Operação MEGA2 anterior (histórico)

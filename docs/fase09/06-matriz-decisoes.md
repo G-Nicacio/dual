@@ -16,6 +16,8 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 
 **Limites.** Esta passagem ligou decisão, arquivo e teste pelo código, pela tela e pelos nomes dos testes; não reexecutou cada caso isolado nem releu cada teste linha a linha. Os nomes de arquivos e testes foram conferidos por script. "Pronta" ainda depende da auditoria da Dot e do ambiente oficial. Teste com ficha sintética não homologa catálogo real.
 
+**D1, F1 e D2 não mudam os totais.** Placar, recompensa configurada e leitura do mestre vêm de D13 e ML-P10 do Caderno, fora das 233 decisões. A situação de cada uma está em [CONTINUIDADE.md](CONTINUIDADE.md).
+
 ## O que isso mostra
 
 - **A base está sólida:** identidade, orçamentos, exceções, rascunhos, confirmação e sigilo.

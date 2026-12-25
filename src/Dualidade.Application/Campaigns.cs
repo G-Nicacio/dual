@@ -483,10 +483,25 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         });
         return new JsonSerializerOptions { TypeInfoResolver = resolver };
     }
+    // A primeira F1 gravava o valor da recompensa como número JSON. Mesmo comando, mesmo valor, só outra grafia:
+    // o fingerprint histórico é refeito por inteiro, então qualquer outra diferença continua sendo conflito.
+    private static readonly JsonSerializerOptions NumericRewardJson = CreateNumericRewardJson();
+    private static JsonSerializerOptions CreateNumericRewardJson()
+    {
+        var resolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver();
+        resolver.Modifiers.Add(info =>
+        {
+            if (info.Type == typeof(CombatReward))
+                info.Properties.Single(p => p.Name == nameof(CombatReward.Amount)).CustomConverter = System.Text.Json.Serialization.Metadata.JsonMetadataServices.DecimalConverter;
+        });
+        return new JsonSerializerOptions { TypeInfoResolver = resolver };
+    }
     private static bool ReceiptMatches(CampaignReceipt receipt, CampaignCommand command, string fingerprint) =>
         receipt.Fingerprint == fingerprint || (command.Action == CampaignAction.Resources
             && command.ResourceChange is { Action: ResourceAction.RegisterTimedEffect, Effect: { ManifestationInstanceId: null } }
-            && receipt.Fingerprint == Hash(JsonSerializer.Serialize(command, TransitionalTimedEffectJson)));
+            && receipt.Fingerprint == Hash(JsonSerializer.Serialize(command, TransitionalTimedEffectJson)))
+        || (command.Action == CampaignAction.Combat && command.CombatChange is { Action: CombatAction.Create, Reward: not null }
+            && receipt.Fingerprint == Hash(JsonSerializer.Serialize(command, NumericRewardJson)));
 
     public async Task<Result<CampaignAck>> Execute(Guid campaign, UserIdentity actor, CampaignCommand command, CancellationToken ct = default)
     {

@@ -1,6 +1,6 @@
 # F1: recompensa configurada antes da luta
 
-25/12/2026. Implementada em cópia isolada, sem depender da D1; aguarda auditoria da Dot. Guarda uma escolha do mestre. **Nenhum comando paga, calcula ou reserva a recompensa.**
+25/12/2026. GO de QA local da Dot, ambiente oficial pendente. O tráfego exato do valor foi acrescentado depois e aguarda auditoria. Guarda uma escolha do mestre. **Nenhum comando paga, calcula ou reserva a recompensa.**
 
 Fonte: ML-P10 e a correção autoral da §136 do Caderno. A recompensa-base é definida pelo mestre ao criar o combate: XP bruto para boss, percentual para as demais lutas.
 
@@ -8,7 +8,11 @@ Fonte: ML-P10 e a correção autoral da §136 do Caderno. A recompensa-base é d
 
 - Ao criar o encontro, o mestre escolhe entre não configurar, percentual (luta comum) e XP bruto (boss), e informa o valor.
 - A revisão mostra a escolha antes de confirmar. O encontro a mostra depois, com o aviso de que ainda não é paga.
-- O valor é guardado como foi escrito, em `Encounter.Reward`, sem arredondar e sem teto. Nenhuma fonte define teto.
+- O valor é guardado como foi escrito, em `Encounter.Reward`, sem arredondar e sem teto autoral. Nenhuma fonte define teto.
+- Ele trafega como texto entre tela, servidor e banco, porque o número do navegador perde algarismos. O limite é técnico: um valor que o `decimal` não representa por inteiro é recusado, nunca arredondado.
+- Recibos da primeira F1, gravados quando o valor ainda era número JSON, continuam valendo. Só para a criação com recompensa, o hash antigo é refeito por inteiro com o mesmo comando; valor, unidade ou qualquer outro campo diferente continua em conflito. Nenhum recibo é migrado.
+- O número antigo ainda é lido, inclusive com expoente (`1e-7`). A exceção é o que o `decimal` não guarda por inteiro: antes era arredondado em silêncio, agora é recusado também na repetição.
+- Na tela, só algarismos e vírgula decimal. Ponto é recusado, porque `1.000` pode ser mil ou um.
 - Zero e negativo são recusados. Ausente significa "não configurada", nunca zero. Lutas antigas ficam assim.
 - Só a criação aceita recompensa; qualquer outro comando com esse campo é recusado. Para trocar, o mestre corrige para antes da criação.
 - O jogador não recebe o valor. Nenhuma fonte manda mostrar.
@@ -18,7 +22,7 @@ Fonte: ML-P10 e a correção autoral da §136 do Caderno. A recompensa-base é d
 
 ## Provas
 
-`CombatRewardTests`, `StabilityTests.RewardIsPrivateIdempotentCorrectableAndNeverPaid` no PostgreSQL e o cenário F1 em `combat.spec.ts` no navegador.
+`CombatRewardTests`, `StabilityTests.RewardIsPrivateIdempotentCorrectableAndNeverPaid` e `StabilityTests.ReceiptFromTheNumericFormatStillAnswersAndNothingElsePasses` no PostgreSQL e o cenário F1 em `combat.spec.ts` no navegador.
 
 ## O que falta para pagar (F2), sem fonte ou sem decisão
 

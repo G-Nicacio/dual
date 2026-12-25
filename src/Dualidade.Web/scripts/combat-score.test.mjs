@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { lineText, milestoneText, observed, scoreRows, unattributed } from '../src/combatScore.ts';
+import { rewardAmount, rewardText } from '../src/combat.ts';
 const name = id => ({ a: 'Ana', b: 'Bia', c: 'Caio' })[id] ?? 'Participante';
 const line = (category, targetId, amount, more = {}) => ({ category, targetId, amount, ...more });
 
@@ -37,4 +38,10 @@ test('cada linha mostra contexto conhecido e nomeia o que falta', () => {
   assert.equal(lineText(line(6, 'b', 40, { detail: 'modifier:curse' }), name), 'Mudança de HP máximo de Bia: −40 HP (modifier:curse)');
   assert.equal(lineText(line(4, 'b', -1), name), 'Retorno no teste de morte de Bia: +1 HP');
   assert.match(lineText(line(8, 'b', 3), name), /^Mudança sem explicação/);
+});
+test('recompensa vai e volta como texto, sem perder algarismo nem adivinhar ponto', () => {
+  for (const [typed, amount] of [['12,5', '12.5'], ['9007199254740993', '9007199254740993'], ['0,1234567890123456789012345678', '0.1234567890123456789012345678']]) assert.deepEqual(rewardAmount(typed), { amount });
+  for (const typed of ['1.000', '12.5', '1e3', '-1', '', '0', '0,000', '0,12345678901234567890123456789', '1'.repeat(29)]) assert.ok('error' in rewardAmount(typed), typed);
+  assert.equal(rewardText({ unit: 1, amount: '9007199254740993' }), '9.007.199.254.740.993 XP bruto de maestria (boss)');
+  assert.equal(rewardText({ unit: 0, amount: '0.1234567890123456789012345678' }), '0,1234567890123456789012345678% por maestria relevante'); assert.equal(rewardText(null), 'não configurada');
 });
