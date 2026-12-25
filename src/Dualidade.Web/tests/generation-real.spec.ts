@@ -1037,6 +1037,92 @@ test('gerador real: atributo extraordinário é do mestre, sobrevive ao rascunho
   } finally { await gm.close(); }
 });
 
+test('gerador real: nível sorteado segue os pesos do mestre, da prévia à ficha criada', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    await login(gm.request);
+    const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA nível ${crypto.randomUUID()}` });
+    expect(create.status()).toBe(200);
+    const path = `/api/campaigns/${(await create.json() as { id: string }).id}`;
+    const read = async () => await (await gm.request.get(path)).json() as { revision: number; characters: unknown[] };
+    const page = await gm.newPage();
+    const answers: QuickPreview[] = [];
+    page.on('response', async response => { if (response.url().endsWith('/generation/quick-preview') && response.ok()) answers.push(await response.json()); });
+    await page.goto(`/#campaign/${path.split('/').at(-1)}`);
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
+    page.once('dialog', dialog => dialog.accept());
+    await panel.getByRole('button', { name: 'Instalar catálogo experimental N1–N6' }).click();
+    await expect.poll(async () => (await read()).revision).toBeGreaterThan(0);
+    await page.reload();
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+
+    await panel.getByText('Nível sorteado (opcional)', { exact: true }).click();
+    const weights = panel.getByLabel('Níveis e pesos (nível;peso por linha)');
+    // Nenhum peso vem sugerido, e o que está fora do formato não é enviado nem ajustado.
+    await expect(weights).toHaveValue(''); await expect(weights).not.toHaveAttribute('placeholder');
+    await panel.getByLabel('Quantidade', { exact: true }).fill('6');
+    const generate = panel.getByRole('button', { name: 'Gerar prévia parcial' });
+    for (const wrong of ['5;1', '1;0', '1;1\n1;2', '1']) {
+      await weights.fill(wrong); await generate.click();
+      await expect(panel.getByRole('alert')).toContainText('Confira o sorteio de nível');
+    }
+    await weights.fill('4;1\n1;2\n2;1');
+    await weights.locator('xpath=ancestor::details').screenshot({ path: '../../.tools/generation-level-form.png' });
+    const ask = panel.getByRole('button', { name: 'Conferir probabilidades sem gerar' });
+    await ask.click();
+    const asked = panel.getByRole('region', { name: 'Probabilidades do nível' });
+    await expect(asked.getByRole('row', { name: '1 2 · 50% 2 · 50%', exact: true })).toBeVisible();
+    await expect(asked.getByRole('row', { name: '4 1 · 25% 1 · 25%', exact: true })).toBeVisible();
+    await expect(panel.getByText('cada nível tem outro número de pontos de perícia', { exact: false })).toBeVisible();
+    expect(answers).toHaveLength(0);
+
+    await generate.click();
+    await expect(panel.getByText(/^6 candidatos parciais gerados/)).toBeVisible();
+    await expect(panel.getByText('Nível sorteado (N1 peso 2, N2 peso 1, N4 peso 1)', { exact: false })).toBeVisible();
+    await expect.poll(() => answers.length).toBe(1);
+    const drawn = answers[0].candidates.map(row => row.level!);
+    expect(new Set(drawn).size).toBeGreaterThan(1);
+    for (const [slot, level] of drawn.entries())
+      await expect(panel.getByRole('article', { name: `Candidato ${slot + 1}`, exact: true }).getByText(`Nível ${level} (sorteado)`, { exact: false })).toBeVisible();
+    await expect(panel.getByText('Atributo natural extraordinário (opcional)', { exact: true })).toHaveCount(0);
+    await panel.getByRole('article', { name: 'Candidato 1', exact: true }).screenshot({ path: '../../.tools/generation-level-card.png' });
+    const population = panel.getByRole('region', { name: 'Probabilidades da população' });
+    await population.getByRole('button', { name: 'Comparar probabilidades' }).click();
+    await expect(population.getByRole('columnheader', { name: 'Observada (de 6 sorteados)' })).toBeVisible();
+    await population.screenshot({ path: '../../.tools/generation-level-odds.png' });
+
+    // Regenerar um candidato não muda o nível de ninguém.
+    await panel.getByLabel('Selecionar candidato 1 para revisão').check();
+    await panel.getByLabel('Regenerar também perícias (destravar perícias)').check();
+    await panel.getByLabel('Seed de regeneração').fill('27');
+    await panel.getByRole('button', { name: 'Regenerar selecionados em nova prévia' }).click();
+    await expect(panel.getByText('Regeneração concluída em nova prévia local.', { exact: false })).toBeVisible();
+    await expect.poll(() => answers.length).toBe(2);
+    expect(answers[1].candidates.map(row => [row.level, row.budget])).toEqual(answers[0].candidates.map(row => [row.level, row.budget]));
+
+    await panel.getByLabel('Selecionar candidato 2 para revisão').check();
+    for (const slot of [1, 2]) {
+      const card = panel.getByRole('article', { name: `Candidato ${slot}`, exact: true });
+      await card.getByText('Identidade descritiva manual', { exact: true }).click();
+      await card.getByLabel(`Nome provisório do candidato ${slot}`).fill(`NPC sorteado ${slot}`);
+    }
+    await panel.getByRole('button', { name: 'Salvar rascunho privado' }).click();
+    await expect(panel.getByText('Rascunho salvo · revisão 1.')).toBeVisible();
+    await panel.getByRole('button', { name: 'Listar rascunhos salvos' }).click();
+    await expect(panel.getByRole('heading', { name: 'Nível sorteado · 6 candidatos · revisão 1' })).toBeVisible();
+    await expect(panel.getByRole('heading', { name: 'Confirmação integral com nível sorteado' })).toBeVisible();
+    await panel.getByRole('button', { name: 'Preparar fichas integrais', exact: true }).click();
+    for (const slot of [1, 2])
+      await expect(panel.getByRole('article', { name: `Ficha integral ${slot}`, exact: true }).getByText(`Nível ${drawn[slot - 1]}, sorteado`, { exact: true })).toBeVisible();
+    page.once('dialog', dialog => dialog.accept());
+    await panel.getByRole('button', { name: 'Confirmar NPCs privados na campanha', exact: true }).click();
+    await expect(panel.getByText('2 NPCs privados criados na campanha.')).toBeVisible();
+    const { characters } = await (await gm.request.get(path)).json() as { characters: { name: string; sheet: { level: number } }[] };
+    expect([1, 2].map(slot => characters.find(item => item.name === `NPC sorteado ${slot}`)!.sheet.level)).toEqual(drawn.slice(0, 2));
+  } finally { await gm.close(); }
+});
+
 test('gerador real: lote N5 de Relíquias preserva confirmação parcial e isola plano alterado', async ({ browser }) => {
   const gm = await browser.newContext();
   try {

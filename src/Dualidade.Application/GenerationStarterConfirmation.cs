@@ -62,7 +62,9 @@ public sealed record GenerationStarterRow(int Slot, string Name, string PrivateD
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     GenerationQuickInitialState? InitialState = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    GenerationQuickNaturalGrant[]? InitialNaturals = null);
+    GenerationQuickNaturalGrant[]? InitialNaturals = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? Level = null);
 public sealed record GenerationStarterPreview(Guid DraftId, long DraftRevision, long CampaignRevision, string Seal, GenerationStarterRow[] Candidates);
 public sealed record GenerationStarterCommit(Guid CommandId, string Seal, GenerationStarterRequest Selection);
 public sealed record GenerationStarterInstall(Guid CommandId, long ExpectedRevision);
@@ -198,14 +200,15 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
                 || immortal && choices.Length > 0 || !AcceptanceCapacityRules.ValidSelection(choices)))
             return Fail<Prepared>("invalid_acceptance_capacities");
         var policies = ReviewedStarterTalents.Policies(state);
-        if (policies.Length < old.Level * 4) return Fail<Prepared>("starter_catalog_not_ready");
+        var highest = selected.Max(row => old.Candidates.Single(candidate => candidate.Slot == row.Slot).Level ?? old.Level);
+        if (policies.Length < highest * 4) return Fail<Prepared>("starter_catalog_not_ready");
         var builds = new Dictionary<int, CandidateMasteries>();
         var recipe = new GenerationQuickRequest(state.Revision, old.Seed, old.Candidates.Length, old.Level, old.Potential,
             old.EnergyStock, old.Variability, old.Specialization, old.Primary, old.Secondary, old.SeedOverrides, old.SkillPriorities, old.MasteryPriorities, old.Genetics, old.OriginPreset,
             old.RelicPlans?.Select(plan => plan.Choice).ToArray(), old.ProfanePlans?.Select(plan => plan.Choice).ToArray(),
             old.AvatarPlans?.Select(plan => plan.Choice).ToArray(),
             old.FirstEchoPlans?.Select(plan => plan.Choice).ToArray(),
-            old.ImmortalPlans?.Select(plan => plan.Choice).ToArray(), old.Limits, old.InitialNaturals);
+            old.ImmortalPlans?.Select(plan => plan.Choice).ToArray(), old.Limits, old.InitialNaturals, old.LevelChoices);
         var quick = GenerationQuickPreview.BuildCore(state, actor.Id, recipe, (slot, build) => builds.Add(slot, build), old, consumed, isolateRelicFailures: true);
         if (!quick.IsSuccess) return Fail<Prepared>(quick.Error!);
         if (!GenerationQuickDrafts.SamePreview(old, quick.Value!)) return Fail<Prepared>("generation_quick_draft_content_changed");
@@ -309,7 +312,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             var naturals = old.InitialNaturals?.Where(grant => grant.Slot == row.Slot).ToArray();
             rows.Add(new(row.Slot, row.Name!, row.Description ?? "", talents, SheetRules.Spent(sheet), sheet.CurrentHp, sheet.CurrentEnergy,
                 ReviewedStarterTalents.Bonuses(state, sheet), old.Candidates.Single(c => c.Slot == row.Slot).Genetics, loadout, vox, input.InitialAcceptanceCapacities?.ToArray(), innate, initialRelic, prospectiveProfane, sheet.AvatarAcquisition, prospectiveEcho, sheet.Immortality, row.InitialState,
-                naturals is { Length: > 0 } ? naturals : null));
+                naturals is { Length: > 0 } ? naturals : null, old.Candidates.Single(c => c.Slot == row.Slot).Level));
             sheets.Add(sheet);
             profaneAttributes.Add(prospectiveProfane is null ? null : mastery.Skills.Attributes);
             seals.Add(seal.Value!);

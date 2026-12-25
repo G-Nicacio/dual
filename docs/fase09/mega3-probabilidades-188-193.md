@@ -2,7 +2,7 @@
 
 25/12/2026. Implementada em cópia isolada; aguarda auditoria da Dot. Fontes: D09-188, "explicar exclusões, probabilidades efetivas e incompatibilidades"; D09-193, "probabilidades solicitadas/efetivas/observadas"; QA-01 e a seção correspondente dos [contratos](02-contratos.md).
 
-O mestre escreve pesos para o Potencial, os atributos e as perícias ([limites e pesos](mega3-limites-047-055.md)). Têm probabilidade calculada o Potencial, nesta seção, o [estoque verdadeiro](#sorteio-do-estoque) e as [perícias](#sorteio-das-perícias). Atributos e maestrias não têm, e a tela diz por quê.
+O mestre escreve pesos para o Potencial, os atributos e as perícias ([limites e pesos](mega3-limites-047-055.md)). Têm probabilidade calculada o Potencial, nesta seção, o [estoque verdadeiro](#sorteio-do-estoque) e as [perícias](#sorteio-das-perícias). Atributos e maestrias não têm, e a tela diz por quê. Com [nível sorteado](mega3-nivel-sorteado-014.md), o nível também tem, e a das perícias deixa de ser calculada.
 
 | Coluna | O que é | Denominador |
 |---|---|---|
@@ -54,7 +54,7 @@ Os pontos de perícia já eram sorteados um a um, na proporção dos pesos. Quem
 
 ## Atributos e maestrias
 
-- **Atributos, variabilidade zero:** nada é sorteado. A mesma receita e o mesmo Potencial dão a mesma divisão.
+- **Atributos, variabilidade zero:** nada é sorteado. A mesma receita, o mesmo nível e o mesmo Potencial dão a mesma divisão.
 - **Atributos, variabilidade acima de zero:** cada um dos seis pesos varia numa faixa quase contínua, e os pontos são divididos e arredondados em conjunto. Não há conta exata aqui, então nenhuma chance é mostrada. Uma simulação seria estimativa, e não foi feita.
 - **Maestrias:** a primeira geração não sorteia nada. Só uma regeneração de maestrias sorteia pesos. A prioridade muda a divisão, não uma chance.
 

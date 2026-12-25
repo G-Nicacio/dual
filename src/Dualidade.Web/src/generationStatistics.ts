@@ -1,4 +1,4 @@
-import { metricValue, type StageSeed, type QuickGenetics, type QuickLimits, type QuickMetric, type QuickPreview, type ReviewRow } from './generationReview.ts';
+import { candidateLevel, metricValue, type LevelChoice, type StageSeed, type QuickGenetics, type QuickLimits, type QuickMetric, type QuickPreview, type ReviewRow } from './generationReview.ts';
 
 // The screen is bounded to 20 candidates and finite, bounded engine values.
 // Quantiles use linear interpolation at (n - 1) * p; whiskers are observed extremes.
@@ -52,10 +52,13 @@ export function pairedMetrics(preview: QuickPreview, rows: ReviewRow[], x: Quick
 
 // QA-01: o que foi pedido, o que cabe na receita e o que saiu são três coisas diferentes.
 // Status: 0 cabe, 1 excluído pelos limites, 2 não dá para saber. Excluído e desconhecido nunca viram 0%.
-export type QuickOdds = { campaignRevision: number; potentials: { potential: number; weight: number; status: 0 | 1 | 2; cause?: string }[]; stock?: StockOdds; skills: SkillOdds };
+export type QuickOdds = { campaignRevision: number; potentials: { potential: number; weight: number; status: 0 | 1 | 2; cause?: string }[]; stock?: StockOdds; skills: SkillOdds; levels?: LevelOdds[] };
+export type LevelOdds = { level: number; weight: number; status: 0 | 1 | 2 };
 export type SkillOdds = { status: 0 | 1 | 2; drawnPoints: number; skills: { id: string; weight: number; firstPoint: number | null; maximum: number; mean: number; atLeastOne: number; atMaximum: number }[] };
 export type StockOdds = { minimum: number; maximum: number; status: 0 | 1 | 2 };
-export function matchesOdds(odds: QuickOdds, genetics: QuickGenetics | undefined, revision: number): boolean {
+export function matchesOdds(odds: QuickOdds, genetics: QuickGenetics | undefined, revision: number, levels?: LevelChoice[]): boolean {
+  if (JSON.stringify(odds.levels?.map(({ level, weight }) => ({ level, weight }))) !== JSON.stringify(levels)
+    || odds.levels?.some(row => ![0, 1, 2].includes(row.status)) || levels && odds.skills?.status === 0) return false;
   const range = genetics?.stockRange, stock = odds.stock;
   if (range ? !stock || stock.minimum !== range.minimum || stock.maximum !== range.maximum || ![0, 1, 2].includes(stock.status) : stock !== undefined) return false;
   const skills = odds.skills, chance = (value: number) => Number.isFinite(value) && value >= 0 && value <= 1;
@@ -66,17 +69,21 @@ export function matchesOdds(odds: QuickOdds, genetics: QuickGenetics | undefined
     && JSON.stringify(odds.potentials.map(({ potential, weight }) => ({ potential, weight })))
       === JSON.stringify([...(genetics?.potentialChoices ?? [])].sort((a, b) => a.potential - b.potential).map(({ potential, weight }) => ({ potential, weight })));
 }
-export function potentialOdds(odds: QuickOdds, preview?: QuickPreview) {
-  const requested = odds.potentials.reduce((sum, row) => sum + row.weight, 0);
-  const feasible = odds.potentials.reduce((sum, row) => sum + (row.status === 0 ? row.weight : 0), 0);
+export const potentialOdds = (odds: QuickOdds, preview?: QuickPreview) =>
+  weightedOdds(odds.potentials, row => row.potential, preview?.candidates.map(row => row.genetics?.potential ?? null));
+export const levelOdds = (levels: LevelOdds[], preview?: QuickPreview) =>
+  weightedOdds(levels, row => row.level, preview?.candidates.map(row => candidateLevel(preview, row)));
+function weightedOdds<T extends { weight: number; status: 0 | 1 | 2 }>(choices: T[], valueOf: (row: T) => number, observed?: (number | null)[]) {
+  const requested = choices.reduce((sum, row) => sum + row.weight, 0);
+  const feasible = choices.reduce((sum, row) => sum + (row.status === 0 ? row.weight : 0), 0);
   // Um único desconhecido impede fechar o denominador: nenhuma efetiva é calculada.
-  const known = odds.potentials.every(row => row.status !== 2);
-  const drawn = preview?.candidates.map(row => row.genetics?.potential ?? null) ?? [];
+  const known = choices.every(row => row.status !== 2);
+  const drawn = observed ?? [];
   const measured = drawn.filter(value => value !== null).length;
   return { requested, feasible: known ? feasible : null, generated: drawn.length, measured,
-    rows: odds.potentials.map(row => ({ ...row, requestedShare: row.weight / requested,
+    rows: choices.map(row => ({ ...row, requestedShare: row.weight / requested,
       effectiveShare: known && row.status === 0 ? row.weight / feasible : null,
-      observed: preview && measured ? drawn.filter(value => value === row.potential).length : null })) };
+      observed: observed && measured ? drawn.filter(value => value === valueOf(row)).length : null })) };
 }
 
 // Sorteio uniforme de inteiros: a chance de uma faixa é quantos inteiros ela tem sobre o total. Contagem exata, sem estimativa.
@@ -114,7 +121,7 @@ export type LimitRef = { side: 0 | 1 | 2; attribute?: number; skill?: string };
 export type LimitConflict = { group: 0 | 1; singles: LimitRef[]; fitsWithoutMinimums: boolean; fitsWithoutCeilings: boolean };
 export type PinConflict = { group: 0 | 1; limits: LimitRef[] };
 export type PinCheck = { slot: number; status: 0 | 1 | 2; conflicts: PinConflict[] };
-export type LimitCheck = { campaignRevision: number; potentials: { potential: number; status: 0 | 1 | 2; conflicts: LimitConflict[] }[]; pinned?: PinCheck[] };
+export type LimitCheck = { campaignRevision: number; potentials: { potential: number; status: 0 | 1 | 2; conflicts: LimitConflict[]; level?: number }[]; pinned?: PinCheck[] };
 const askedIn = (limits: QuickLimits) => (ref: LimitRef, group: 0 | 1) => {
   if (group === 0) {
     const limit = limits.attributes?.find(item => item.kind === ref.attribute);
@@ -123,10 +130,11 @@ const askedIn = (limits: QuickLimits) => (ref: LimitRef, group: 0 | 1) => {
   const limit = limits.skills?.find(item => item.id === ref.skill);
   return ref.attribute === undefined && (ref.side === 0 ? limit?.minimum : ref.side === 1 ? limit?.maximum : limit?.excluded) !== undefined;
 };
-export function matchesLimitCheck(check: LimitCheck, limits: QuickLimits, potentials: number[], revision: number): boolean {
+export function matchesLimitCheck(check: LimitCheck, limits: QuickLimits, potentials: number[], revision: number, levels?: LevelChoice[]): boolean {
   const asked = askedIn(limits);
   return check.campaignRevision === revision
-    && JSON.stringify(check.potentials.map(row => row.potential)) === JSON.stringify([...potentials].sort((a, b) => a - b))
+    && JSON.stringify(check.potentials.map(row => [row.level ?? null, row.potential]))
+      === JSON.stringify((levels?.map(item => item.level) ?? [null]).flatMap(level => [...potentials].sort((a, b) => a - b).map(potential => [level, potential])))
     && check.potentials.every(row => [0, 1, 2].includes(row.status) && (row.status === 1) === (row.conflicts.length > 0)
       && row.conflicts.every(conflict => [0, 1].includes(conflict.group) && conflict.singles.every(ref => asked(ref, conflict.group))));
 }

@@ -10,6 +10,8 @@ const errors: Record<string, string> = {
   starter_requires_supported_level: 'A confirmação experimental está limitada ao cap convencional da origem (N4 Marcial, N6 com acesso Sobrenatural).',
   invalid_generation_quick_genetics: 'Configuração genética inválida. Revise os potenciais, pesos e limites do estoque.',
   invalid_generation_quick_limits: 'Confira os limites: mínimo não pode passar do máximo, perícia vai de 0 a 10, e uma perícia excluída não pode ser prioritária nem ter limite, e peso não se soma à prioridade nem à especialização.',
+  invalid_generation_quick_levels: 'Confira o sorteio de nível: de 1 a 4 níveis distintos, de N1 a N4, cada um com peso inteiro de 1 a 1.000.000.',
+  generation_level_plan_unsupported: 'O nível não pode ser sorteado junto de Relíquia, Profano, Avatar, Primeiro Eco, Imortalidade ou atributo extraordinário: ainda não há decisão sobre essa combinação. Use o nível fixo.',
   generation_quick_limits_nothing_set: 'Nenhum limite preenchido: não há o que conferir.',
   generation_quick_limits_infeasible: 'Os limites pedidos não fecham com o orçamento ou contradizem um valor fixado. Nada foi gerado; os limites não foram afrouxados. No formulário, “Conferir limites sem gerar” mostra quais não cabem.',
   invalid_generation_initial_deficit: 'Confira o estado inicial: cada déficit precisa de um valor maior que zero e da fonte.',

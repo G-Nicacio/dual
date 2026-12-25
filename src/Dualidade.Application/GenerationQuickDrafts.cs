@@ -34,7 +34,8 @@ public sealed record GenerationQuickDraftResult(Guid DraftId, long DraftRevision
 
 public sealed record GenerationQuickDraftSummary(Guid DraftId, long DraftRevision, long CampaignRevision,
     bool RequiresRevalidation, int Level, string Seed, int Quantity, int Selected, int Favorites, int Discarded,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? StaleReason = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? StaleReason = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool LevelDrawn = false);
 public sealed record GenerationQuickDraftPage(long CurrentCampaignRevision, GenerationQuickDraftSummary[] Items, Guid? Next);
 
 // Only this partial, private document format is accepted here. It is deliberately not a confirmation replay.
@@ -66,6 +67,13 @@ public sealed class GenerationQuickDrafts(GenerationDraftService drafts)
                     || preview.RelicPlans is not null || preview.ProfanePlans is not null || preview.AvatarPlans is not null
                     || preview.FirstEchoPlans is not null || preview.ImmortalPlans is not null
                     || !GenerationQuickPreview.ValidNaturals(naturals, preview.Candidates.Length))
+                // Nível e orçamento por candidato existem juntos, e só quando o nível foi sorteado.
+                || preview.Candidates.Any(row => (row.Level is null) != (preview.LevelChoices is null) || (row.Budget is null) != (preview.LevelChoices is null))
+                || preview.LevelChoices is { } levels && (preview.InitialNaturals is not null
+                    || preview.RelicPlans is not null || preview.ProfanePlans is not null || preview.AvatarPlans is not null
+                    || preview.FirstEchoPlans is not null || preview.ImmortalPlans is not null
+                    || !GenerationQuickPreview.ValidLevels(levels)
+                    || preview.Candidates.Any(row => !levels.Any(choice => choice.Level == row.Level)))
                 || preview.Pending.Contains("immortal_materialization") != (preview.ImmortalPlans is not null)
                 || preview.ImmortalPlans is { } immortals && (preview.Level is < 1 or > 6
                     || preview.RelicPlans is not null || preview.ProfanePlans is not null || preview.AvatarPlans is not null
@@ -158,7 +166,8 @@ public sealed class GenerationQuickDrafts(GenerationDraftService drafts)
                 var staleReason = StaleReason(preview, revision);
                 items.Add(new(document.DraftId, document.Revision, document.CampaignRevision, staleReason is not null, preview.Level,
                     preview.Seed, preview.Candidates.Length, snapshot.Review.Count(row => row.Selected),
-                    snapshot.Review.Count(row => row.Favorite), snapshot.Review.Count(row => row.Discarded), staleReason));
+                    snapshot.Review.Count(row => row.Favorite), snapshot.Review.Count(row => row.Discarded), staleReason,
+                    preview.LevelChoices is not null));
             }
             return new GenerationQuickDraftPage(revision, items.ToArray(), next);
         }, ct);
@@ -186,7 +195,7 @@ public sealed class GenerationQuickDrafts(GenerationDraftService drafts)
                 old.RelicPlans?.Select(plan => plan.Choice).ToArray(), old.ProfanePlans?.Select(plan => plan.Choice).ToArray(),
                     old.AvatarPlans?.Select(plan => plan.Choice).ToArray(),
                     old.FirstEchoPlans?.Select(plan => plan.Choice).ToArray(),
-                    old.ImmortalPlans?.Select(plan => plan.Choice).ToArray(), old.Limits);
+                    old.ImmortalPlans?.Select(plan => plan.Choice).ToArray(), old.Limits, LevelChoices: old.LevelChoices);
             // A concessão natural é de um indivíduo: a cópia seria outro, e precisa de uma nova decisão do mestre.
             if (old.InitialNaturals is not null)
                 return Result<GenerationQuickDraftResult>.Fail("generation_natural_copy_requires_new_grant");
@@ -233,7 +242,7 @@ public sealed class GenerationQuickDrafts(GenerationDraftService drafts)
                     old.RelicPlans?.Select(plan => plan.Choice).ToArray(), old.ProfanePlans?.Select(plan => plan.Choice).ToArray(),
                     old.AvatarPlans?.Select(plan => plan.Choice).ToArray(),
                     old.FirstEchoPlans?.Select(plan => plan.Choice).ToArray(),
-                    old.ImmortalPlans?.Select(plan => plan.Choice).ToArray(), old.Limits, old.InitialNaturals);
+                    old.ImmortalPlans?.Select(plan => plan.Choice).ToArray(), old.Limits, old.InitialNaturals, old.LevelChoices);
                 var consumed = old.RelicPlans is null && old.ProfanePlans is null && old.AvatarPlans is null && old.FirstEchoPlans is null && old.ImmortalPlans is null ? null : (await tx.ConfirmedCandidates(draft, ct)).ToHashSet(StringComparer.Ordinal);
                 var built = GenerationQuickPreview.BuildCore(state, actor.Id, recipe, null, old, consumed, isolateRelicFailures: true);
                 if (!built.IsSuccess)

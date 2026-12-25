@@ -11,9 +11,9 @@ import { matchesLimitCheck, matchesOdds, pinCheckFor, pinConflictText, type Limi
 
 import { initialReview, applyReview, filterReview, compareMetric, topByMetric, selectOnly, type MetricOrder, metrics, selectedExport, editIdentity, editInitial, emptyInitial, toDraftRows, fromDraftRows, sameDraftRows, type DraftRow, type InitialForm, type InitialState, stageSeeds, respectsStageLocks,
   startReviewHistory, recordReview, samePopulation, undoReview, redoReview, restoreReviewCheckpoint, duplicateReview, conventionalMasteries,
-  parseQuickTemplate, exportQuickTemplate, quickTemplateRequest, matchesQuickTemplate, parseGeneticsForm, parseLimitsForm, respectsLimits, weighsAttributes, limitText, originPresets, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation, type InitialImmortal, type PreparedImmortality, type InitialFirstEchoChoice, type PreparedFirstEcho, type InitialAvatar, type AvatarAcquisition, type InitialProfane, type InitialProfanePlan, type InitialRelic, type InitialRelicPlan, type OriginPreset,
+  parseQuickTemplate, exportQuickTemplate, quickTemplateRequest, matchesQuickTemplate, parseGeneticsForm, parseLimitsForm, respectsLimits, parseLevelsForm, respectsLevels, candidateLevel, levelLabel, weighsAttributes, limitText, originPresets, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation, type InitialImmortal, type PreparedImmortality, type InitialFirstEchoChoice, type PreparedFirstEcho, type InitialAvatar, type AvatarAcquisition, type InitialProfane, type InitialProfanePlan, type InitialRelic, type InitialRelicPlan, type OriginPreset,
   assistedReleaseOptions, assistedStagePlan, assistedStageChanges, type AssistedChange,
-  matchesNaturalPlan, type NaturalGrant, type NaturalPlan, transferValues, valueOrigin, manualTransferPlan, matchesManualTransfer, type TransferCategory,
+  matchesNaturalPlan, type NaturalGrant, type NaturalPlan, type LevelChoice, transferValues, valueOrigin, manualTransferPlan, matchesManualTransfer, type TransferCategory,
   type QuickPreview, type StageSeed, type IndividualGenetics, type ReviewFilter, type ReviewAction, type QuickMetric, type ReviewRow } from './generationReview';
 
 const attributes = ['FOR', 'VEL', 'CON', 'PRE', 'INT', 'VON'];
@@ -45,7 +45,7 @@ type InitialInnate = { slot: number; name: string; concept: string; description:
 type StarterRequest = { expectedDraftRevision: number; expectedCampaignRevision: number; review: DraftRow[]; equipment?: EquipmentChoice[]; assistedEquipment?: boolean; initialVox?: VoxPin[]; assistedVoxLimit?: number; assistedVoxPolicy?: VoxPolicy; initialAcceptanceCapacities?: InitialAcceptanceCapacity[]; initialInnates?: InitialInnate[]; initialRelics?: InitialRelic[]; initialProfanes?: InitialProfane[]; initialAvatars?: InitialAvatar[]; avatarCommand?: string; initialFirstEchoes?: InitialFirstEchoChoice[]; initialImmortals?: InitialImmortal[]; immortalCommand?: string };
 type StarterPreview = { draftId: string; draftRevision: number; campaignRevision: number; seal: string;
   candidates: { slot: number; name: string; privateDescription: string; talents: { id: string; name: string; effect: string; version: string }[];
-    spent: { attributes: number; skills: number; masteries: number; talents: number }; hp: number; energy: number; genetics?: IndividualGenetics; initialNaturals?: NaturalGrant[]; equipment?: EquipmentPlan; vox?: VoxPlan; initialAcceptanceCapacities?: InitialAcceptanceCapacity[]; initialInnate?: InitialInnate; initialRelic?: InitialRelicPlan; initialProfane?: InitialProfanePlan; avatarAcquisition?: AvatarAcquisition; initialFirstEcho?: PreparedFirstEcho; immortality?: PreparedImmortality; initialState?: InitialState }[] };
+    spent: { attributes: number; skills: number; masteries: number; talents: number }; hp: number; energy: number; genetics?: IndividualGenetics; level?: number; initialNaturals?: NaturalGrant[]; equipment?: EquipmentPlan; vox?: VoxPlan; initialAcceptanceCapacities?: InitialAcceptanceCapacity[]; initialInnate?: InitialInnate; initialRelic?: InitialRelicPlan; initialProfane?: InitialProfanePlan; avatarAcquisition?: AvatarAcquisition; initialFirstEcho?: PreparedFirstEcho; immortality?: PreparedImmortality; initialState?: InitialState }[] };
 type ConfirmationReadiness = { draftId: string; draftRevision: number; campaignRevision: number; canConfirm: boolean;
   pending: string[]; selected: { slot: number; talentPointsRequired: number; blockers: string[] }[]; blockers: string[];
   currentTalentDefinitions: number; talentDefinitionsWithGenerationEvidence: number };
@@ -61,8 +61,9 @@ const readinessLabels: Record<string, string> = {
   description_mapping_unavailable: 'Descrição manual ainda sem conversão canônica garantida.', talent_budget_unallocated: 'Orçamento de talentos não alocado.',
 };
 type DraftSummary = { draftId: string; draftRevision: number; campaignRevision: number; requiresRevalidation: boolean;
-  level: number; seed: string; quantity: number; selected: number; favorites: number; discarded: number; staleReason?: string | null };
+  level: number; seed: string; quantity: number; selected: number; favorites: number; discarded: number; staleReason?: string | null; levelDrawn?: boolean };
 type DraftPage = { currentCampaignRevision: number; items: DraftSummary[]; next: string | null };
+const levelWeights = (choices: LevelChoice[]) => choices.map(item => `N${item.level} peso ${item.weight}`).join(', ');
 const fromDraft = (draft: QuickDraft): ReviewRow[] => fromDraftRows(draft.review);
 export function GenerationPanel({ campaign, revision, models = [], definitions = [], relics = [] }: { campaign: string; revision: number; models?: Model[]; definitions?: Definition[]; relics?: Assets['relics'] }) {
   const [result, setResult] = useState<QuickPreview | null>(null);
@@ -213,11 +214,18 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
     if (specialization && weighsAttributes(limits)) {
       setError('A especialização já define o peso dos seis atributos. Use a especialização ou os pesos por atributo.'); return;
     }
+    const levelChoices = parseLevelsForm(String(data.get('levelChoices') ?? ''));
+    if (levelChoices === null) {
+      setError('Confira o sorteio de nível: uma linha por nível, de 1 a 4, sem repetir, com peso inteiro de 1 a 1.000.000.'); return;
+    }
+    if (levelChoices && (highRelic || profanes || avatars || echoes || immortals)) {
+      setError('O nível não pode ser sorteado junto de Relíquia, Profano, Avatar, Primeiro Eco ou Imortalidade planejados. Use o nível fixo.'); return;
+    }
     const request = {
       expectedRevision: revision, seed: String(data.get('seed')), quantity: Number(data.get('quantity')),
       level: Number(data.get('level')), potential: Number(data.get('potential')), energyStock: Number(data.get('energyStock')),
       variability: Number(data.get('variability')), specialization, primary, secondary,
-      skillPriorities: data.getAll('skillPriority').map(String), masteryPriorities: data.getAll('masteryPriority').map(String), genetics, limits, originPreset, initialRelics: highRelic ? choices : undefined, initialProfanes: profanes, initialAvatars: avatars, initialFirstEchoes: echoes, initialImmortals: immortals,
+      skillPriorities: data.getAll('skillPriority').map(String), masteryPriorities: data.getAll('masteryPriority').map(String), genetics, limits, levelChoices, originPreset, initialRelics: highRelic ? choices : undefined, initialProfanes: profanes, initialAvatars: avatars, initialFirstEchoes: echoes, initialImmortals: immortals,
     };
     // Conferir não gera nada: a prévia aberta continua como está.
     const intent = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value');
@@ -226,7 +234,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
       inFlight.current = true; setPending(true); setError(''); setLimitCheck(null);
       try {
         const check = await api<LimitCheck>(`/api/campaigns/${campaign}/generation/quick-limits-check`, request);
-        if (!matchesLimitCheck(check, limits, genetics?.potentialChoices?.map(choice => choice.potential) ?? [request.potential], revision)) throw new Error('Resposta incompatível com os limites pedidos.');
+        if (!matchesLimitCheck(check, limits, genetics?.potentialChoices?.map(choice => choice.potential) ?? [request.potential], revision, levelChoices)) throw new Error('Resposta incompatível com os limites pedidos.');
         setLimitCheck(check);
       } catch (e) { setError(e instanceof Error ? e.message : 'Não foi possível conferir os limites.'); }
       finally { inFlight.current = false; setPending(false); }
@@ -236,7 +244,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
       inFlight.current = true; setPending(true); setError(''); setFormOdds(null);
       try {
         const odds = await api<QuickOdds>(`/api/campaigns/${campaign}/generation/quick-odds`, request);
-        if (!matchesOdds(odds, genetics, revision)) throw new Error('Resposta incompatível com o sorteio pedido.');
+        if (!matchesOdds(odds, genetics, revision, levelChoices)) throw new Error('Resposta incompatível com o sorteio pedido.');
         setFormOdds(odds);
       } catch (e) { setError(e instanceof Error ? e.message : 'Não foi possível conferir as probabilidades.'); }
       finally { inFlight.current = false; setPending(false); }
@@ -252,6 +260,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
       if (JSON.stringify(next.immortalPlans?.map(plan => plan.choice)) !== JSON.stringify(immortals)) throw new Error('Planos de Imortalidade incompatíveis com a solicitação.');
       if (JSON.stringify(next.firstEchoPlans?.map(plan => plan.choice)) !== JSON.stringify(echoes) || echoes && next.candidates.some(row => row.provisionalResources.control < 0.8)) throw new Error('Planos de Primeiro Eco incompatíveis com a solicitação.');
       if (JSON.stringify(next.avatarPlans?.map(plan => plan.choice)) !== JSON.stringify(avatars)) throw new Error('Planos de Avatar incompatíveis com a solicitação.');
+      if (!respectsLevels(next, levelChoices)) throw new Error('Níveis incompatíveis com o sorteio pedido. Nada foi aproveitado.');
       if (!respectsLimits(next, limits)) throw new Error('Resposta fora dos limites pedidos. Nada foi aproveitado.');
       setLoadedDraft(null); setResult(next); setEpoch(old => old + 1);
     } catch (e) { setError(e instanceof Error ? e.message : 'Não foi possível gerar a prévia.'); }
@@ -283,7 +292,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
         <p className="muted">Última revisão de cada rascunho. Atualize a lista após salvar. Abrir substitui a revisão local não salva.</p>
         {draftPage.items.length === 0 && <p>Nenhum rascunho disponível nesta página.</p>}
         {draftPage.items.map(item => <article key={item.draftId} aria-label={`Rascunho ${item.draftId}`}>
-          <h4>Nível {item.level} · {item.quantity} candidatos · revisão {item.draftRevision}</h4>
+          <h4>Nível {item.levelDrawn ? 'sorteado' : item.level} · {item.quantity} candidatos · revisão {item.draftRevision}</h4>
           <p>Seed {item.seed} · {item.selected} selecionados · {item.favorites} favoritos · {item.discarded} descartados</p>
           <p className="muted">{item.draftId}</p>
           {item.staleReason === 'mastery_budget_version_changed'
@@ -321,7 +330,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
         <legend>Gerar a partir de template</legend>
         <label>JSON do template<textarea rows={5} maxLength={4096} value={templateText} onChange={e => setTemplateText(e.target.value)} /></label>
         {templateText && !importedTemplate && <p role="status">Template inválido ou versão incompatível.</p>}
-        {importedTemplate && <p>{importedTemplate.originPreset ? originPresets[importedTemplate.originPreset] : 'Humano · Marcial'} · Nível {importedTemplate.level} · Potencial {importedTemplate.genetics?.potentialChoices ? 'sorteado' : importedTemplate.potential} · Estoque {importedTemplate.genetics?.stockRange ? 'sorteado' : importedTemplate.energyStock} · Especialização {importedTemplate.specialization}% · Variabilidade {importedTemplate.variability}</p>}
+        {importedTemplate && <p>{importedTemplate.originPreset ? originPresets[importedTemplate.originPreset] : 'Humano · Marcial'} · Nível {importedTemplate.levelChoices ? `sorteado (${levelWeights(importedTemplate.levelChoices)})` : importedTemplate.level} · Potencial {importedTemplate.genetics?.potentialChoices ? 'sorteado' : importedTemplate.potential} · Estoque {importedTemplate.genetics?.stockRange ? 'sorteado' : importedTemplate.energyStock} · Especialização {importedTemplate.specialization}% · Variabilidade {importedTemplate.variability}</p>}
         <label>Seed do template<input inputMode="numeric" maxLength={20} value={templateSeed} onChange={e => setTemplateSeed(e.target.value)} /></label>
         <label>Quantidade do template<input type="number" min="1" max="20" value={templateQuantity} onChange={e => setTemplateQuantity(e.target.value)} /></label>
         <button type="button" disabled={!importedTemplate || !quickTemplateRequest(importedTemplate, templateSeed, Number(templateQuantity), revision)} onClick={() => void generateFromTemplate()}>Gerar nova prévia pelo template</button>
@@ -380,6 +389,11 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
             <label><input type="checkbox" name={`consent-${slot}`} required />Atesto o consentimento da Relíquia do candidato {slot + 1}</label>
           </fieldset>)}
         </fieldset>}
+        <details><summary>Nível sorteado (opcional)</summary>
+          <p className="muted">Se preenchido, cada candidato recebe um destes níveis no lugar do Nível acima, com o orçamento dele. Regenerar atributos, perícias ou maestrias não muda o nível.</p>
+          <label>Níveis e pesos (nível;peso por linha)<textarea name="levelChoices" maxLength={64} /></label>
+          <p className="muted">De 1 a 4, um por linha, cada um com um peso inteiro. Os pesos são relativos, não percentuais, e nenhum vem sugerido: a proporção é decisão sua. Não vale junto de Relíquia, Profano, Avatar, Primeiro Eco, Imortalidade ou atributo extraordinário.</p>
+        </details>
         <label>Potencial fixo<input name="potential" type="number" min="0.1" max="10" step="any" defaultValue="1" required /></label>
         <label>Estoque de Energy fixo<input name="energyStock" type="number" min="0" max="1000000000" step="any" defaultValue="10000" required /></label>
         <details><summary>Genética probabilística (opcional)</summary>
@@ -449,7 +463,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
     {result && <>
       <p role="status">{result.candidates.length} candidatos parciais gerados. Seed {result.seed}.</p>
       {result.originPreset && <p>Origem: {originPresets[result.originPreset]}</p>}
-      <p>Nível {result.level} · Potencial {result.genetics?.potentialChoices ? 'sorteado' : result.potential} · Estoque {result.genetics?.stockRange ? 'sorteado' : result.energyStock} · Variabilidade {result.variability}</p>
+      <p>Nível {levelLabel(result)}{result.levelChoices && ` (${levelWeights(result.levelChoices)})`} · Potencial {result.genetics?.potentialChoices ? 'sorteado' : result.potential} · Estoque {result.genetics?.stockRange ? 'sorteado' : result.energyStock} · Variabilidade {result.variability}</p>
       <p className="muted">{result.recipeVersion} · Algoritmo {result.algorithmVersion} · Orçamento de maestria {result.masteryBudgetVersion ?? 'histórico/desconhecido'} · Revisão {result.campaignRevision}</p>
       {loadedDraft?.staleReason === 'mastery_budget_version_changed' && <p role="alert">Este rascunho usa uma versão antiga do orçamento de maestrias. O conteúdo permanece disponível somente para leitura. Não é possível revalidar, copiar, salvar, regenerar ou confirmar; inicie uma nova prévia. Nomes, favoritos e pins históricos não serão transferidos automaticamente.</p>}
       {loadedDraft?.requiresRevalidation && loadedDraft.staleReason !== 'mastery_budget_version_changed' && <p role="status">Rascunho histórico em modo somente leitura até revalidação explícita.</p>}
@@ -458,7 +472,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
       {(result.masteryPriorities?.length ?? 0) > 0 && <p>Maestrias prioritárias: {result.masteryPriorities?.map(id => conventionalMasteries[id] ?? id).join(', ')}</p>}
       {result.limits && <p>Limites pedidos: {[...(result.limits.attributes ?? []).map(limit => `${attributes[limit.kind]} ${limitText(limit)}`),
         ...(result.limits.skills ?? []).map(limit => `${skillNames[limit.id] ?? limit.id} ${limitText(limit)}`)].join(' · ')}</p>}
-      <p>Orçamentos preenchidos: {result.genetics ? 'atributos conforme orçamento individual' : `${result.budget.attributes} atributos`} e {result.budget.skills} perícias{result.masteryStatus === 'conventional_only' && ` e ${result.budget.masteries} maestrias`}. Talentos pendentes: {result.budget.talents}.</p>
+      <p>Orçamentos preenchidos: {result.levelChoices ? 'conforme o nível de cada candidato, mostrado na ficha dele.' : <>{result.genetics ? 'atributos conforme orçamento individual' : `${result.budget.attributes} atributos`} e {result.budget.skills} perícias{result.masteryStatus === 'conventional_only' && ` e ${result.budget.masteries} maestrias`}. Talentos pendentes: {result.budget.talents}.</>}</p>
       {result.masteryStatus === 'policy_conflict' ? <p role="status">Maestrias pendentes: a política de custos da campanha diverge da política unitária do gerador.</p> : <p className="muted">Maestrias limitadas às famílias convencionais do catálogo-base; Vox e grupos personalizados não são sorteados neste recorte.</p>}
       <p>Etapas pendentes: {result.pending.map(item => item === 'racial_materialization' && result.originPreset?.endsWith('-unawareness') ? 'Forma racial sob arbitragem narrativa' : pendingLabels[item] ?? item).join(', ')}.</p>
       <GenerationReview key={epoch} result={result} campaign={campaign} revision={revision} models={models} definitions={definitions} relics={relics} loadedDraft={loadedDraft} onBusy={setDraftBusy} blocked={loadingDraft || pending || !!loadedDraft?.requiresRevalidation} />
@@ -506,7 +520,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
   const availableRelics = relics.filter(r => !r.bondId && !r.bearerId && !['destruído', 'indisponível'].includes(r.integrityBand) && r.techniqueId);
   const avatar = result.avatarPlans !== undefined;
   const echo = result.firstEchoPlans !== undefined;
-  const supportsRelic = !avatar && !echo && !immortal && supportsInitialRelic(result.originPreset) && result.level <= 4;
+  const supportsRelic = !avatar && !echo && !immortal && supportsInitialRelic(result.originPreset) && (!!result.levelChoices || result.level <= 4);
   const highRelic = result.relicPlans !== undefined;
   const profane = result.profanePlans !== undefined;
   const structuralLocked = (highRelic || profane || avatar || echo || immortal) && !!draftId;
@@ -645,9 +659,9 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
       const value = await api<QuickOdds>(`/api/campaigns/${campaign}/generation/quick-odds`, {
         expectedRevision: result.campaignRevision, seed: result.seed, quantity: result.candidates.length, level: result.level,
         potential: result.potential, energyStock: result.energyStock, variability: result.variability, genetics: result.genetics, originPreset: result.originPreset,
-        specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, limits: result.limits, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals, initialNaturals: result.initialNaturals,
+        specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, limits: result.limits, levelChoices: result.levelChoices, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals, initialNaturals: result.initialNaturals,
       });
-      if (!matchesOdds(value, result.genetics, result.campaignRevision)) throw new Error('Resposta incompatível com o sorteio pedido.');
+      if (!matchesOdds(value, result.genetics, result.campaignRevision, result.levelChoices)) throw new Error('Resposta incompatível com o sorteio pedido.');
       setOdds({ result, value });
     } catch (e) { setSaveError(e instanceof Error ? e.message : 'Não foi possível comparar as probabilidades.'); }
     finally { savingRef.current = false; setSaving(false); onBusy(false); }
@@ -656,7 +670,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
   const recipeWith = (seedOverrides: StageSeed[]) => ({
     expectedRevision: result.campaignRevision, seed: result.seed, quantity: result.candidates.length, level: result.level,
     potential: result.potential, energyStock: result.energyStock, variability: result.variability, genetics: result.genetics, originPreset: result.originPreset,
-    specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, limits: result.limits, seedOverrides, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals, initialNaturals: result.initialNaturals,
+    specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, limits: result.limits, levelChoices: result.levelChoices, seedOverrides, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals, initialNaturals: result.initialNaturals,
   });
   async function applyNatural(plan: NaturalPlan) {
     if (outdated) { setSaveError(outdatedMessage); return; }
@@ -731,7 +745,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
       } else next = await api<QuickPreview>(`/api/campaigns/${campaign}/generation/quick-preview`, {
         expectedRevision: target, seed: result.seed, quantity: result.candidates.length, level: result.level,
         potential: result.potential, energyStock: result.energyStock, variability: result.variability, genetics: result.genetics, originPreset: result.originPreset,
-        specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, limits: result.limits, seedOverrides: result.seedOverrides, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals, initialNaturals: result.initialNaturals,
+        specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, limits: result.limits, levelChoices: result.levelChoices, seedOverrides: result.seedOverrides, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals, initialNaturals: result.initialNaturals,
       });
       if (next.campaignRevision !== target || !samePopulation(next, result))
         throw new Error('As regras ou o catálogo mudaram e gerariam candidatos diferentes. Seu trabalho continua aqui para consulta; gere uma nova prévia para seguir.');
@@ -757,7 +771,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         draftId: id, expectedDraftRevision: draftRevision, recipeVersion: result.recipeVersion, algorithmVersion: result.algorithmVersion,
         masteryBudgetVersion: result.masteryBudgetVersion, recipe: { expectedRevision: result.campaignRevision, seed: result.seed, quantity: result.candidates.length, level: result.level,
           potential: result.potential, energyStock: result.energyStock, variability: result.variability, genetics: result.genetics, originPreset: result.originPreset,
-          specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, limits: result.limits, seedOverrides: result.seedOverrides, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals, initialNaturals: result.initialNaturals },
+          specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, limits: result.limits, levelChoices: result.levelChoices, seedOverrides: result.seedOverrides, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals, initialNaturals: result.initialNaturals },
         review,
       });
       if (saved.draftId !== id || saved.requiresRevalidation || saved.currentCampaignRevision !== result.campaignRevision
@@ -934,7 +948,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
     <button type="button" disabled={saving || blocked} onClick={() => void saveDraft()}>{saving ? 'Salvando…' : 'Salvar rascunho privado'}</button>
     {draftId && <label>ID para reabrir<input readOnly value={draftId} /></label>}
     {draftRevision > 0 && <p>Revisão salva: {draftRevision}. Guarde o ID para reabrir esta revisão mais recente.</p>}
-    {(result.level > 2 || profane || avatar || echo || immortal || !canConfirmOrigin(result.originPreset)) && <section aria-label="Preparação da confirmação">
+    {(result.candidates.some(row => (candidateLevel(result, row) ?? 0) > 2) || profane || avatar || echo || immortal || !canConfirmOrigin(result.originPreset)) && <section aria-label="Preparação da confirmação">
       <h4>Preparação da confirmação</h4>
       <p className="muted">Verifica a revisão salva no servidor. Não cria personagens nem libera conteúdo pendente.</p>
       <button type="button" disabled={!draftId || draftRevision < 1 || saving || blocked} onClick={() => void inspectConfirmation()}>Verificar pendências de confirmação</button>
@@ -949,8 +963,8 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         </div>)}
       </div>}
     </section>}
-    {result.level <= 6 && canConfirmOrigin(result.originPreset) && <section aria-label={`Confirmação integral N${result.level}`}>
-      <h4>Confirmação integral N{result.level}</h4>
+    {result.level <= 6 && canConfirmOrigin(result.originPreset) && <section aria-label={result.levelChoices ? 'Confirmação integral com nível sorteado' : `Confirmação integral N${result.level}`}>
+      <h4>Confirmação integral {result.levelChoices ? 'com nível sorteado' : `N${result.level}`}</h4>
       {result.originPreset?.endsWith('-acceptance-empty') && <p>Aceitação: forma humana inicial, 10 rodadas de Ascensão disponíveis. {immortal ? 'Capacidades não vazias indisponíveis neste adaptador.' : 'As escolhas narrativas podem ser registradas abaixo.'}</p>}
       {result.originPreset?.endsWith('-assimilation-empty') && <p>Assimilação permanente: sem limite de rodadas de Ascensão e sem histórico fabricado. {immortal ? 'Capacidades não vazias indisponíveis neste adaptador.' : 'As escolhas narrativas podem ser registradas abaixo.'}</p>}
       {immortal && <p>Imortalidade histórica: reafirmação obrigatória, Inata própria, teto 6. Vox inicial e capacidades não vazias indisponíveis neste adaptador. Nenhum evento de combate é executado.</p>}
@@ -1064,10 +1078,11 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
           <button type="button" disabled={saving || blocked} onClick={() => { setInitialVox(old => old.filter(p => p.id !== pin.id)); setStarter(null); }}>Remover Vox {pin.id}</button>
         </p>)}
       </details>}
-      <button type="button" disabled={!draftId || draftRevision < 1 || saving || blocked || invalidRelics || pureOrigin && (!selected.length || selected.some(row => !innateFor(row.slot).name.trim() || !innateFor(row.slot).concept.trim()))} onClick={() => void prepareStarter()}>Preparar fichas integrais N{result.level}</button>
+      <button type="button" disabled={!draftId || draftRevision < 1 || saving || blocked || invalidRelics || pureOrigin && (!selected.length || selected.some(row => !innateFor(row.slot).name.trim() || !innateFor(row.slot).concept.trim()))} onClick={() => void prepareStarter()}>Preparar fichas integrais{result.levelChoices ? '' : ` N${result.level}`}</button>
       {starter?.snapshot === history.current && <div>
         {starter.report.candidates.map(row => <article key={row.slot} aria-label={`Ficha integral ${row.slot + 1}`}>
           <h5>{row.name}</h5><p>{row.privateDescription}</p>
+          {row.level !== undefined && <p>Nível {row.level}, sorteado</p>}
           {row.genetics && <p>Potencial {row.genetics.potential} · Estoque verdadeiro {row.genetics.energyStock} · Orçamento de atributos {row.genetics.attributeBudget}</p>}
           <p>HP {row.hp} · Energy {row.energy} · {row.spent.talents} pontos de talentos</p>
           {row.initialState?.hp && <p>Déficit inicial de HP: {row.initialState.hp.amount.toLocaleString('pt-BR', { maximumFractionDigits: 4 })} abaixo do máximo · Fonte: {row.initialState.hp.source}</p>}
@@ -1244,6 +1259,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         {result.profanePlans?.filter(plan => plan.choice.slot === row.slot).map(plan => <p key={plan.choice.slot}>Profano: {plan.choice.innate.name} · {plan.relicPlan.name} · Sobrenatural · Cap 6</p>)}
         {result.relicPlans?.find(plan => plan.choice.slot === row.slot) && <p>Relíquia planejada: {result.relicPlans.find(plan => plan.choice.slot === row.slot)?.name} · Sobrenatural · Cap 6</p>}
         {result.relicFailures?.filter(failure => failure.slot === row.slot).map(failure => <p role="status" key={failure.slot}>Histórico inválido para confirmação: {readinessLabels[failure.error] ?? failure.error}</p>)}
+        {candidate.budget && <p>Nível {candidate.level} (sorteado) · Orçamento: {candidate.budget.attributes} atributos, {candidate.budget.skills} perícias, {candidate.budget.masteries} maestrias, {candidate.budget.talents} talentos (derivado)</p>}
         {candidate.genetics && <p>Potencial {candidate.genetics.potential} ({result.genetics?.potentialChoices ? 'automática' : 'manual'}) · Estoque verdadeiro {candidate.genetics.energyStock} ({result.genetics?.stockRange ? 'automática' : 'manual'}) · Orçamento de atributos {candidate.genetics.attributeBudget} (derivada)</p>}
         <div className="actions">
           <button type="button" disabled={row.discarded} aria-pressed={row.favorite} aria-label={`${row.favorite ? 'Remover favorito' : 'Favoritar'} candidato ${row.slot + 1}`} onClick={() => change(row.favorite ? 'unfavorite' : 'favorite', [row.slot])}>{row.favorite ? 'Remover favorito' : 'Favoritar'}</button>
@@ -1262,7 +1278,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
           </div>)}
           <p className="muted">Vazio começa no máximo. O déficit é descontado do máximo da ficha integral, que pode ser maior que o desta prévia. Não registra lesão, combate, descanso nem recuperação. O HP precisa ficar acima de zero.</p>
         </details>
-        {!(highRelic || profane || avatar || echo || immortal) && <GenerationNaturalGrants preview={result} slot={row.slot} names={attributes}
+        {!(highRelic || profane || avatar || echo || immortal || result.levelChoices) && <GenerationNaturalGrants preview={result} slot={row.slot} names={attributes}
           disabled={row.discarded || saving || blocked} onApply={plan => void applyNatural(plan)} />}
         <div className="table-review" tabIndex={0} role="region" aria-label="Tabela de atributos"><table><caption>Atributos</caption><thead><tr><th scope="col">Atributo</th><th scope="col">Natural</th><th scope="col">Custo</th><th scope="col">Invest.</th><th scope="col">Origem do invest.</th><th scope="col">Base</th><th scope="col">MOD</th></tr></thead>
           <tbody>{candidate.attributes.map(a => <tr key={a.kind}><th scope="row">{attributes[a.kind] ?? a.kind}</th><td>{a.natural}{(result.initialNaturals ?? []).some(grant => grant.slot === row.slot && grant.kind === a.kind) && ' (extraordinário)'}</td><td>{a.cost}</td><td>{a.invested}</td><td>{valueOrigin(result, row.slot, 'attribute', String(a.kind))}</td><td>{a.base}</td><td>{a.modifier}</td></tr>)}</tbody></table></div>

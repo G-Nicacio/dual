@@ -50,7 +50,7 @@ public sealed class GenerationQuickConfirmationReadiness(IGenerationDraftStore s
                 old.RelicPlans?.Select(plan => plan.Choice).ToArray(), old.ProfanePlans?.Select(plan => plan.Choice).ToArray(),
                 old.AvatarPlans?.Select(plan => plan.Choice).ToArray(),
                 old.FirstEchoPlans?.Select(plan => plan.Choice).ToArray(),
-                old.ImmortalPlans?.Select(plan => plan.Choice).ToArray(), old.Limits, old.InitialNaturals);
+                old.ImmortalPlans?.Select(plan => plan.Choice).ToArray(), old.Limits, old.InitialNaturals, old.LevelChoices);
             var consumed = old.RelicPlans is null && old.ProfanePlans is null && old.AvatarPlans is null && old.FirstEchoPlans is null && old.ImmortalPlans is null ? null : (await tx.ConfirmedCandidates(draft, ct)).ToHashSet(StringComparer.Ordinal);
             var built = GenerationQuickPreview.BuildCore(state, actor.Id, recipe, null, old, consumed, isolateRelicFailures: true);
             if (!built.IsSuccess)
@@ -89,9 +89,10 @@ public sealed class GenerationQuickConfirmationReadiness(IGenerationDraftStore s
                 // The canonical adapter has no lossless description mapping yet.
                 if (!string.IsNullOrEmpty(row.Description))
                     reasons.Add("description_mapping_unavailable");
-                if (old.Budget.Talents > 0)
+                var talents = (old.Candidates.Single(candidate => candidate.Slot == row.Slot).Budget ?? old.Budget).Talents;
+                if (talents > 0)
                     reasons.Add("talent_budget_unallocated");
-                return new GenerationQuickReadinessRow(row.Slot, old.Budget.Talents, reasons.ToArray());
+                return new GenerationQuickReadinessRow(row.Slot, talents, reasons.ToArray());
             }).ToArray();
             if (selected.Length == 0)
                 blockers.Add("selection_empty");

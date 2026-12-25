@@ -12,7 +12,8 @@ public sealed record GenerationQuickLimitRef(GenerationQuickLimitSide Side,
 // Os dois últimos: o grupo caberia sem nenhum mínimo, ou sem nenhum máximo e nenhuma exclusão.
 public sealed record GenerationQuickLimitConflict(GenerationQuickLimitGroup Group, GenerationQuickLimitRef[] Singles,
     bool FitsWithoutMinimums, bool FitsWithoutCeilings);
-public sealed record GenerationQuickLimitRow(decimal Potential, GenerationQuickOddsStatus Status, GenerationQuickLimitConflict[] Conflicts);
+public sealed record GenerationQuickLimitRow(decimal Potential, GenerationQuickOddsStatus Status, GenerationQuickLimitConflict[] Conflicts,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Level = null);
 // Limits: cada limite que, sozinho, já não cabe com os valores fixados deste grupo no candidato. Vazio: só não cabem em conjunto.
 public sealed record GenerationQuickPinConflict(GenerationQuickLimitGroup Group, GenerationQuickLimitRef[] Limits);
 public sealed record GenerationQuickPinRow(int Slot, GenerationQuickOddsStatus Status, GenerationQuickPinConflict[] Conflicts);
@@ -45,11 +46,17 @@ public static class GenerationQuickLimitCheck
         var planned = GenerationQuickOdds.HasPlans(request);
         var recipe = genetics.Value!.Recipe;
         var rows = new List<GenerationQuickLimitRow>();
+        // Com nível sorteado, cada nível tem o próprio orçamento: a conferência é por par de nível e Potencial.
+        if (GenerationQuickOdds.LevelError(request) is { } levelError)
+            return Fail(levelError);
+        foreach (var level in GenerationQuickOdds.Levels(request))
         foreach (var choice in recipe?.PotentialChoices ?? [new(request.Potential, 1)])
         {
             // Valores fixados num candidato ficam de fora desta parte: ela é da receita, igual para todos.
             var alone = request with
             {
+                Level = level,
+                LevelChoices = null,
                 SeedOverrides = null,
                 Quantity = planned ? request.Quantity : 1,
                 Genetics = recipe?.PotentialChoices is null ? recipe : recipe with { PotentialChoices = [choice] }
@@ -57,7 +64,7 @@ public static class GenerationQuickLimitCheck
             var row = Row(state, actor, alone, limits, choice.Potential, planned);
             if (!row.IsSuccess)
                 return Fail(row.Error!);
-            rows.Add(row.Value!);
+            rows.Add(row.Value! with { Level = request.LevelChoices is null ? null : level });
         }
         var pinned = new List<GenerationQuickPinRow>();
         foreach (var item in (request.SeedOverrides ?? []).Where(item => item.AttributePins is not null || item.SkillPins is not null).OrderBy(item => item.Slot))

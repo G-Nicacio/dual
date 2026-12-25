@@ -7,6 +7,7 @@ namespace Dualidade.Application;
 public enum GenerationQuickOddsStatus { Feasible, Excluded, Unknown }
 public sealed record GenerationQuickPotentialOdds(decimal Potential, int Weight, GenerationQuickOddsStatus Status,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Cause = null);
+public sealed record GenerationQuickLevelOdds(int Level, int Weight, GenerationQuickOddsStatus Status);
 // Faixa pedida para o estoque verdadeiro: cada inteiro dela tem o mesmo peso no sorteio.
 public sealed record GenerationQuickStockOdds(long Minimum, long Maximum, GenerationQuickOddsStatus Status);
 // Resultado final de uma perícia, em pontos comprados. FirstPoint é só o peso dela entre as que ainda podem receber;
@@ -14,7 +15,8 @@ public sealed record GenerationQuickStockOdds(long Minimum, long Maximum, Genera
 public sealed record GenerationQuickSkillChance(string Id, decimal Weight, double? FirstPoint, int Maximum, double Mean, double AtLeastOne, double AtMaximum);
 public sealed record GenerationQuickSkillOdds(GenerationQuickOddsStatus Status, int DrawnPoints, GenerationQuickSkillChance[] Skills);
 public sealed record GenerationQuickOddsResult(long CampaignRevision, GenerationQuickPotentialOdds[] Potentials,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickStockOdds? Stock, GenerationQuickSkillOdds Skills);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickStockOdds? Stock, GenerationQuickSkillOdds Skills,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickLevelOdds[]? Levels = null);
 
 // Quais Potenciais pedidos cabem na receita (D09-188, D09-193, QA-01). Consulta privada, só leitura: não sorteia por fora,
 // não muda o sorteio nem entra na prévia ou no rascunho. Cada valor é testado sozinho pelo próprio motor.
@@ -33,42 +35,54 @@ public static class GenerationQuickOdds
         if (request.Quantity is < 1 or > 20)
             return Fail("invalid_generation_quick_request");
 
+        if (LevelError(request) is { } levelError)
+            return Fail(levelError);
+
         // Sem plano por candidato, todos seguem a mesma receita e um basta. Com plano, cada um tem o próprio, e só vale "cabe" se couber em todos.
         var planned = HasPlans(request);
-        var rows = new List<GenerationQuickPotentialOdds>();
+        var potentials = recipe?.PotentialChoices ?? [new(request.Potential, 1)];
+        var levels = Levels(request);
+        // Um teste por par de nível e Potencial: o nível muda o orçamento, e um limite pode caber num par e não em outro.
+        var statuses = new GenerationQuickOddsStatus[levels.Length, potentials.Length];
+        var causes = new string?[potentials.Length];
         var stock = new List<GenerationQuickOddsStatus>();
-        var statuses = new List<GenerationQuickOddsStatus>();
         GenerationQuickResult? built = null;
-        foreach (var choice in recipe?.PotentialChoices ?? [new(request.Potential, 1)])
-        {
-            var alone = recipe?.PotentialChoices is null ? recipe : recipe with { PotentialChoices = [choice] };
-            // A genética é sorteada antes das regenerações e não muda com elas.
-            var probe = Probe(alone);
-            GenerationQuickOddsStatus status;
-            if (probe.IsSuccess)
-                status = GenerationQuickOddsStatus.Feasible;
-            else if (probe.Error == GenerationQuickPreview.LimitsInfeasible)
-                status = planned ? GenerationQuickOddsStatus.Unknown : GenerationQuickOddsStatus.Excluded;
-            else if (DependsOnCandidate(probe.Error!))
-                status = GenerationQuickOddsStatus.Unknown;
-            else
-                return Fail(probe.Error!); // Defeito da receita inteira, não deste Potencial.
-            statuses.Add(status);
-            built ??= probe.Value;
-            if (recipe?.PotentialChoices is not null)
-                rows.Add(new(choice.Potential, choice.Weight, status, probe.Error));
-            // O estoque só entra nos recursos, depois de atributos e perícias prontos, e nenhum limite desta receita o restringe.
-            // Os dois extremos da faixa são montados pelo motor; se um deles não couber, a chance efetiva fica desconhecida.
-            // Isso vale só enquanto limite, custo e escolha não dependerem do estoque; conferir extremos não é prova universal.
-            if (recipe?.StockRange is { } range)
-                stock.Add(status == GenerationQuickOddsStatus.Feasible
-                    && !(Probe(alone! with { StockRange = new(range.Minimum, range.Minimum) }).IsSuccess
-                        && Probe(alone! with { StockRange = new(range.Maximum, range.Maximum) }).IsSuccess)
-                    ? GenerationQuickOddsStatus.Unknown : status);
-        }
+        for (var row = 0; row < levels.Length; row++)
+            for (var column = 0; column < potentials.Length; column++)
+            {
+                var alone = recipe?.PotentialChoices is null ? recipe : recipe with { PotentialChoices = [potentials[column]] };
+                // A genética é sorteada antes das regenerações e não muda com elas.
+                var probe = Probe(levels[row], alone);
+                GenerationQuickOddsStatus status;
+                if (probe.IsSuccess)
+                    status = GenerationQuickOddsStatus.Feasible;
+                else if (probe.Error == GenerationQuickPreview.LimitsInfeasible)
+                    status = planned ? GenerationQuickOddsStatus.Unknown : GenerationQuickOddsStatus.Excluded;
+                else if (DependsOnCandidate(probe.Error!))
+                    status = GenerationQuickOddsStatus.Unknown;
+                else
+                    return Fail(probe.Error!); // Defeito da receita inteira, não deste par.
+                statuses[row, column] = status;
+                causes[column] ??= probe.Error;
+                built ??= probe.Value;
+                // O estoque só entra nos recursos, depois de atributos e perícias prontos, e nenhum limite desta receita o restringe.
+                // Os dois extremos da faixa são montados pelo motor; se um deles não couber, a chance efetiva fica desconhecida.
+                // Isso vale só enquanto limite, custo e escolha não dependerem do estoque; conferir extremos não é prova universal.
+                if (recipe?.StockRange is { } range)
+                    stock.Add(status == GenerationQuickOddsStatus.Feasible
+                        && !(Probe(levels[row], alone! with { StockRange = new(range.Minimum, range.Minimum) }).IsSuccess
+                            && Probe(levels[row], alone! with { StockRange = new(range.Maximum, range.Maximum) }).IsSuccess)
+                        ? GenerationQuickOddsStatus.Unknown : status);
+            }
+        var (levelStatuses, potentialStatuses) = Margins(statuses);
+        var overall = Overall(levelStatuses);
+        var rows = recipe?.PotentialChoices is null ? [] : potentials.Select((choice, column) => new GenerationQuickPotentialOdds(choice.Potential,
+            choice.Weight, potentialStatuses[column], potentialStatuses[column] == GenerationQuickOddsStatus.Feasible ? null : causes[column])).ToArray();
         // O sorteio de perícias tem sequência própria, e nenhuma etapa seguinte recusa a ficha por causa dele. O orçamento de
         // perícias depende só do nível, não do Potencial. Com plano por candidato isso não foi demonstrado: fica desconhecido.
-        var skillStatus = planned ? GenerationQuickOddsStatus.Unknown : Overall(statuses);
+        // Com nível sorteado seria preciso misturar um orçamento por nível, conta que ainda não existe aqui: também desconhecido.
+        var skillStatus = overall == GenerationQuickOddsStatus.Excluded ? overall
+            : planned || request.LevelChoices is not null ? GenerationQuickOddsStatus.Unknown : overall;
         var drawnPoints = 0;
         GenerationQuickSkillChance[] skills = [];
         if (skillStatus == GenerationQuickOddsStatus.Feasible)
@@ -83,20 +97,45 @@ public static class GenerationQuickOdds
                 drawnPoints == 0 || row.Minimum == row.Maximum ? null : weights == 0 ? 1.0 / open.Length : (double)(row.Weight / weights),
                 row.Maximum, row.Mean, row.AtLeast.FirstOrDefault(), row.Maximum == 0 ? 1 : row.AtLeast[^1])).ToArray();
         }
-        return Result<GenerationQuickOddsResult>.Success(new(state.Revision, rows.ToArray(),
-            recipe?.StockRange is { } asked ? new(asked.Minimum, asked.Maximum, Overall(stock)) : null, new(skillStatus, drawnPoints, skills)));
+        return Result<GenerationQuickOddsResult>.Success(new(state.Revision, rows,
+            recipe?.StockRange is { } asked ? new(asked.Minimum, asked.Maximum, Overall(stock)) : null, new(skillStatus, drawnPoints, skills),
+            request.LevelChoices?.OrderBy(choice => choice.Level).Select((choice, row) => new GenerationQuickLevelOdds(choice.Level, choice.Weight, levelStatuses[row])).ToArray()));
 
-        static GenerationQuickOddsStatus Overall(List<GenerationQuickOddsStatus> all) => all.Contains(GenerationQuickOddsStatus.Unknown)
+        static GenerationQuickOddsStatus Overall(IReadOnlyCollection<GenerationQuickOddsStatus> all) => all.Contains(GenerationQuickOddsStatus.Unknown)
             ? GenerationQuickOddsStatus.Unknown : all.Contains(GenerationQuickOddsStatus.Feasible)
             ? GenerationQuickOddsStatus.Feasible : GenerationQuickOddsStatus.Excluded;
 
-        Result<GenerationQuickResult> Probe(GenerationQuickGenetics? drawn) => GenerationQuickPreview.Build(state, actor, request with
+        Result<GenerationQuickResult> Probe(int level, GenerationQuickGenetics? drawn) => GenerationQuickPreview.Build(state, actor, request with
         {
+            Level = level,
+            LevelChoices = null,
             SeedOverrides = null,
             Quantity = planned ? request.Quantity : 1,
             Genetics = drawn
         });
     }
+
+    // Nível e Potencial saem em separado. Quem dá o mesmo resultado em todos os pares fica com ele. Os mistos só têm chance efetiva
+    // própria quando os pares que cabem são todas as combinações entre o que cabe em alguma; fora disso, fica desconhecido.
+    private static (GenerationQuickOddsStatus[] Levels, GenerationQuickOddsStatus[] Potentials) Margins(GenerationQuickOddsStatus[,] pairs)
+    {
+        var rows = Enumerable.Range(0, pairs.GetLength(0)).Select(row => Enumerable.Range(0, pairs.GetLength(1)).Select(column => pairs[row, column]).ToArray()).ToArray();
+        var columns = Enumerable.Range(0, pairs.GetLength(1)).Select(column => rows.Select(row => row[column]).ToArray()).ToArray();
+        static bool Out(GenerationQuickOddsStatus[] line) => line.All(status => status == GenerationQuickOddsStatus.Excluded);
+        var closed = rows.Where(row => !Out(row)).All(row => row.Where((_, column) => !Out(columns[column])).All(status => status == GenerationQuickOddsStatus.Feasible));
+        GenerationQuickOddsStatus Read(GenerationQuickOddsStatus[] line) => line.Distinct().Count() == 1 ? line[0]
+            : closed ? GenerationQuickOddsStatus.Feasible : GenerationQuickOddsStatus.Unknown;
+        return (rows.Select(Read).ToArray(), columns.Select(Read).ToArray());
+    }
+
+    // As mesmas recusas da prévia, com o mesmo nome: os testes abaixo trocam o sorteio por um nível fixo e não as fariam.
+    internal static string? LevelError(GenerationQuickRequest request) => request.LevelChoices is null ? null
+        : QuickOriginRules.Resolve(request.OriginPreset) is { } origin && !GenerationQuickPreview.ValidLevel(request, origin) ? "invalid_generation_quick_request"
+        : HasPlans(request) ? "generation_level_plan_unsupported"
+        : GenerationQuickPreview.ValidLevels(request.LevelChoices) ? null : "invalid_generation_quick_levels";
+
+    internal static int[] Levels(GenerationQuickRequest request) => request.LevelChoices is null ? [request.Level]
+        : request.LevelChoices.Select(choice => choice.Level).Order().ToArray();
 
     internal static bool HasPlans(GenerationQuickRequest request) => request.InitialRelics is not null || request.InitialProfanes is not null
         || request.InitialAvatars is not null || request.InitialFirstEchoes is not null || request.InitialImmortals is not null

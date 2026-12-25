@@ -46,6 +46,8 @@ public sealed record GenerationQuickFirstEchoPlan(GenerationQuickFirstEchoChoice
 public sealed record GenerationQuickAvatarChoice(InitialAvatar Acquisition, InitialCandidateRelic? Relic = null);
 public sealed record GenerationQuickAvatarPlan(GenerationQuickAvatarChoice Choice, InitialCandidateRelicPlan? RelicPlan);
 public sealed record GenerationQuickProfanePlan(InitialProfane Choice, InitialCandidateRelicPlan RelicPlan);
+// Peso de um nível no sorteio (D09-014), digitado pelo mestre. Não há distribuição padrão nem sugerida.
+public sealed record GenerationQuickLevelChoice(int Level, int Weight);
 public sealed record GenerationQuickRequest(long ExpectedRevision, string Seed, int Quantity, int Level,
     decimal Potential, decimal EnergyStock, decimal Variability, int Specialization = 0,
     AttributeKind[]? Primary = null, AttributeKind[]? Secondary = null, GenerationQuickStageSeed[]? SeedOverrides = null,
@@ -57,7 +59,8 @@ public sealed record GenerationQuickRequest(long ExpectedRevision, string Seed, 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickFirstEchoChoice[]? InitialFirstEchoes = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] InitialImmortal[]? InitialImmortals = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickLimits? Limits = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickNaturalGrant[]? InitialNaturals = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickNaturalGrant[]? InitialNaturals = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickLevelChoice[]? LevelChoices = null);
 public sealed record GenerationQuickAttribute(AttributeKind Kind, decimal Natural, int Cost, int Invested, decimal Base, decimal Modifier);
 public sealed record GenerationQuickSkill(string Id, int Points);
 public sealed record GenerationQuickMastery(string Id, string Name, int Rank, int PurchasedPoints, long Experience);
@@ -65,7 +68,10 @@ public sealed record GenerationQuickResources(decimal HpMaximum, decimal Current
     decimal Protected, decimal Limit, decimal Control, decimal PassivePool);
 public sealed record GenerationQuickRow(int Slot, GenerationQuickAttribute[] Attributes, GenerationQuickSkill[] Skills,
     GenerationQuickMastery[]? Masteries, GenerationQuickResources ProvisionalResources,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickIndividualGenetics? Genetics = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickIndividualGenetics? Genetics = null,
+    // Só quando o nível foi sorteado: o nível e o orçamento deste candidato, não os da receita.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Level = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SheetBudget? Budget = null);
 public sealed record GenerationQuickRelicFailure(int Slot, string Error);
 public sealed record GenerationQuickResult(long CampaignRevision, string Seed, string RecipeVersion, int AlgorithmVersion,
     int Level, decimal Potential, decimal EnergyStock, decimal Variability, SheetBudget Budget, GenerationQuickRow[] Candidates,
@@ -83,7 +89,8 @@ public sealed record GenerationQuickResult(long CampaignRevision, string Seed, s
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] InitialImmortalPlan[]? ImmortalPlans = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? MasteryBudgetVersion = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickLimits? Limits = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickNaturalGrant[]? InitialNaturals = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickNaturalGrant[]? InitialNaturals = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickLevelChoice[]? LevelChoices = null);
 
 public static class GenerationQuickPreview
 {
@@ -150,7 +157,7 @@ public static class GenerationQuickPreview
         // Operational bounds for this screen only, not new lore limits or global generator constraints.
         if (request.Seed is not { Length: > 0 and <= 20 }
             || !ulong.TryParse(request.Seed, NumberStyles.None, CultureInfo.InvariantCulture, out var rawSeed)
-            || request.Quantity is < 1 or > 20 || request.Level < 1 || request.Level > (immortal || firstEcho ? 6 : avatar ? avatarSupernatural ? 10 : 6 : origin.Class == CharacterClass.Martial && !highRelic ? 4 : 6)
+            || request.Quantity is < 1 or > 20 || !ValidLevel(request, origin)
             || request.Potential is < 0.1m or > 10m || request.EnergyStock is < 0 or > 1_000_000_000m
             || request.Variability is < 0 or > 1)
             return Fail("invalid_generation_quick_request");
@@ -179,6 +186,10 @@ public static class GenerationQuickPreview
             if (naturals.Any(grant => limits?.Attributes?.Any(limit => limit.Kind == grant.Kind && limit.Maximum < grant.Value) == true))
                 return Fail("generation_natural_exceeds_limit");
         }
+        // Plano ou concessão é decisão sobre um indivíduo; sortear o nível dele junto não tem fonte.
+        if (GenerationQuickOdds.LevelError(request) is { } levelError)
+            return Fail(levelError);
+        var levels = request.LevelChoices?.OrderBy(choice => choice.Level).ToArray();
         // Additive extensions of v2: recipes without the new pins keep their original streams and JSON shape.
         var overrides = new Dictionary<int, GenerationQuickStageSeed>();
         if (request.SeedOverrides is { Length: > 20 })
@@ -307,7 +318,11 @@ public static class GenerationQuickPreview
             if (!individual.IsSuccess)
                 return Fail(individual.Error!);
             var traits = individual.Value!;
-            var identity = origin.Request($"quick-{slot}", request.Level);
+            // Sequência própria, também da raiz: não desloca nenhuma outra, e regenerar uma etapa não muda o nível.
+            int? drawnLevel;
+            try { drawnLevel = SampleLevel(levels, seed, (ulong)slot); }
+            catch (InvalidOperationException) { return Fail("generation_genetics_sampling_limit"); }
+            var identity = origin.Request($"quick-{slot}", drawnLevel ?? request.Level);
             var individualRecipe = new CandidateGeneticsRecipe(traits.Potential, FixedEnergyStock: traits.EnergyStock,
                 Attributes: preferences, Variability: request.Variability);
             Result<CandidateAttributes> attributes;
@@ -523,7 +538,8 @@ public static class GenerationQuickPreview
                 skills.Value!.Skills.Select(s => new GenerationQuickSkill(s.Allocation.Id, s.Allocation.Points)).ToArray(), masteries,
                 new(resource.HpMaximum, resource.CurrentHp, energy.Reserve, currentEnergy, energy.Protected, energy.Limit,
                     energy.Control, energy.PassivePool), genetics.Value!.Recipe is null ? null :
-                new(traits.Potential, traits.EnergyStock, attributes.Value!.Budget)));
+                new(traits.Potential, traits.EnergyStock, attributes.Value!.Budget),
+                drawnLevel, drawnLevel is { } drawn ? SheetRules.Budget(drawn, traits.Potential) : null));
         }
         if (relicFailures.Count > 0 && validRelicSlots == 0)
             return Fail(relicFailures[0].Error);
@@ -549,8 +565,23 @@ public static class GenerationQuickPreview
             overrides.Count == 0 ? null : overrides.Values.OrderBy(item => item.Slot).ToArray(), skillPriorities, masteryPriorities, genetics.Value!.Recipe, request.OriginPreset,
             highRelic ? relicPlans.ToArray() : null, relicFailures.Count == 0 ? null : relicFailures.ToArray(),
             profane ? profanePlans.ToArray() : null, avatar ? avatarPlans.ToArray() : null, firstEcho ? echoPlans.ToArray() : null,
-            immortal ? immortalPlans.ToArray() : null, SheetRules.MasteryBudgetVersion, limits, naturals));
+            immortal ? immortalPlans.ToArray() : null, SheetRules.MasteryBudgetVersion, limits, naturals, levels));
     }
+
+    // O nível fixo da receita, com o teto da origem ou do plano. Vale também quando o nível é sorteado, como o Potencial fixo.
+    internal static bool ValidLevel(GenerationQuickRequest request, QuickOriginRules.Preset origin) => request.Level >= 1
+        && request.Level <= (request.InitialImmortals is not null || request.InitialFirstEchoes is not null ? 6
+            : request.InitialAvatars is { } avatars ? avatars.FirstOrDefault()?.Relic is not null ? 10 : 6
+            : origin.Class == CharacterClass.Martial && request.InitialRelics is null ? 4 : 6);
+
+    // N1 a N4: a faixa que toda origem desta tela gera e confirma sem Relíquia nem outro plano. O teto do peso é operacional.
+    internal static bool ValidLevels(GenerationQuickLevelChoice[] choices) =>
+        choices.Length is >= 1 and <= 4 && choices.All(choice => choice is { Level: >= 1 and <= 4, Weight: >= 1 and <= 1_000_000 })
+        && choices.DistinctBy(choice => choice.Level).Count() == choices.Length;
+
+    internal static int? SampleLevel(GenerationQuickLevelChoice[]? choices, GenerationSeed seed, ulong slot) => choices is null ? null
+        : int.Parse(new CategoricalDistribution(choices.Select(choice => new WeightedCategory(choice.Level.ToString(CultureInfo.InvariantCulture), choice.Weight)))
+            .Sample(seed.CreateStream(Version, slot, "quick-level-v1")), CultureInfo.InvariantCulture);
 
     // Acima de 10 porque até 10 já é o natural comum. O teto é operacional desta tela, não regra do sistema.
     internal static bool ValidNaturals(GenerationQuickNaturalGrant[] grants, int quantity) =>

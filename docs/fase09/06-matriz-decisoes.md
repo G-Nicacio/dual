@@ -7,9 +7,9 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | Situação | Significado | Total |
 |---|---|---|
 | Pronta | Está no produto e há teste nomeado para o ponto central | 74 |
-| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 59 |
+| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 60 |
 | Núcleo | Há código com teste, mas o produto não chega até ele | 47 |
-| Falta | Não existe | 30 |
+| Falta | Não existe | 29 |
 | Autor | Depende de decisão do Gustavo | 1 |
 | Fora | A própria decisão ou o plano coloca em F10, F11 ou extensão futura | 13 |
 | Processo | Regra de trabalho ou arquitetura, sem teste próprio | 9 |
@@ -30,7 +30,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | Bloco | Pronta | Parcial | Núcleo | Falta | Autor | Fora | Processo |
 |---|---|---|---|---|---|---|---|
 | P01 | 1 | 6 |  | 1 |  |  |  |
-| P02 | 5 | 1 | 2 | 1 |  |  |  |
+| P02 | 5 | 2 | 2 |  |  |  |  |
 | P03 | 6 | 2 | 1 | 1 |  |  |  |
 | P04 | 1 | 3 | 1 | 5 |  |  |  |
 | P05 | 6 | 2 | 1 | 2 |  |  |  |
@@ -67,7 +67,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-011 | P02 | Núcleo | `CandidateBatch` | `CandidateBatchTests.CompositeRecipesKeepStableSlotsDespiteReorderingAndPartialFailure` | Ligar ao produto |
 | D09-012 | P02 | Pronta | `CandidateIdentityRules` | `CandidateIdentityTests.HumanSupernaturalRequiresLegitimateRelicOrVerifiedLoss` |  |
 | D09-013 | P02 | Pronta | `GenerationQuickPreview` | `GenerationQuickPreviewTests.RacialPresetsReplayAndRespectConventionalCaps` | N7–10 ordinários continuam fechados |
-| D09-014 | P02 | Falta |  |  | O nível é único por geração; não há distribuição de nível |
+| D09-014 | P02 | Parcial | `GenerationQuickPreview` | `GenerationLevelDrawTests.EachCandidateIsExactlyTheOneOfTheFixedLevelItDrew` | Níveis N1 a N4 com pesos do mestre. Faltam N5 e acima, cotas exatas e receitas com plano por candidato |
 | D09-015 | P02 | Pronta | `CandidateIdentityRules` | `CandidateIdentityTests.HybridStagesAndAcceptanceChoicesRequireLegitimateEvidence` |  |
 | D09-016 | P02 | Pronta | `generationReview.ts`, `GenerationQuickDrafts` | `GenerationDraftPersistenceTests.QuickDraftRebuildsOnServerPersistsReviewAndProtectsCampaign` |  |
 | D09-017 | P02 | Pronta | `CandidateIdentityRules` | `CandidateIdentityTests.ExceptionalStatesAreUnavailableToOrdinarySelectionEvenWithEvidence` |  |

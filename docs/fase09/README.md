@@ -13,6 +13,7 @@
 - [Alternativas do mesmo candidato, D09-141 e D09-192](mega3-alternativas-192.md).
 - [Seleção por métrica, D09-155](mega3-selecao-155.md).
 - [Atributo natural extraordinário, D09-027](mega3-natural-extraordinario-027.md).
+- [Nível sorteado com pesos do mestre, D09-014](mega3-nivel-sorteado-014.md).
 - [Decisões aprovadas](01-decisoes.md) e [matriz de rastreabilidade](06-matriz-decisoes.md).
 - [Contratos gerais](02-contratos.md), [entregas e QA](03-entregas-e-qa.md) e [protocolo de retomada](04-operacao-e-retomada.md).
 - [Planejamento geral da Fase 09](../planejamento-fase-09.md).

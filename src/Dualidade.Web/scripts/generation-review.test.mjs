@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { naturalPlan, withoutNatural, matchesNaturalPlan, topByMetric, selectOnly, parseLimitsForm, normalizeQuickLimits, limitText, weighsAttributes, editInitial, parseInitial, toDraftRows, fromDraftRows, sameDraftRows, respectsLimits, initialReview, applyReview, filterReview, compareMetric, selectedExport, stageSeeds, respectsStageLocks, startReviewHistory, recordReview, undoReview, redoReview, restoreReviewCheckpoint, duplicateReview, reviewHistoryLimit, exportQuickTemplate, parseQuickTemplate, quickTemplateRequest, matchesQuickTemplate, assistedReleaseOptions, assistedStagePlan, assistedStageChanges, transferValues, manualTransferPlan, matchesManualTransfer, valueOrigin, conventionalMasteries, normalizeQuickGenetics, parseGeneticsForm, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, originPresets, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation } from '../src/generationReview.ts';
+import { parseLevelsForm, normalizeLevels, respectsLevels, candidateLevel, levelLabel, naturalPlan, withoutNatural, matchesNaturalPlan, topByMetric, selectOnly, parseLimitsForm, normalizeQuickLimits, limitText, weighsAttributes, editInitial, parseInitial, toDraftRows, fromDraftRows, sameDraftRows, respectsLimits, initialReview, applyReview, filterReview, compareMetric, selectedExport, stageSeeds, respectsStageLocks, startReviewHistory, recordReview, undoReview, redoReview, restoreReviewCheckpoint, duplicateReview, reviewHistoryLimit, exportQuickTemplate, parseQuickTemplate, quickTemplateRequest, matchesQuickTemplate, assistedReleaseOptions, assistedStagePlan, assistedStageChanges, transferValues, manualTransferPlan, matchesManualTransfer, valueOrigin, conventionalMasteries, normalizeQuickGenetics, parseGeneticsForm, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, originPresets, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation } from '../src/generationReview.ts';
 const row = (slot, hp) => ({ slot, attributes: [{ kind: 0, base: hp }], skills: [], masteries: null,
   provisionalResources: { hpMaximum: hp, reserve: 0, limit: 0, passivePool: 0 } });
 const preview = { campaignRevision: 3, recipeVersion: 'v2', algorithmVersion: 1, seed: '18446744073709551615',
@@ -850,4 +850,48 @@ test('atributo extraordinário: só com atributo, valor, custo e fonte digitados
   const recipe = { ...after, recipeVersion: 'quick-human-martial-partial-v2' };
   assert.notEqual(exportQuickTemplate(recipe), null);
   assert.equal(exportQuickTemplate(recipe), exportQuickTemplate({ ...recipe, initialNaturals: undefined }));
+});
+
+test('sorteio de nível: formulário, template e exportação não inventam nem ajustam peso', () => {
+  assert.equal(parseLevelsForm('  '), undefined);
+  assert.deepEqual(parseLevelsForm(' 4;1 \r\n1 ; 20'), [{ level: 1, weight: 20 }, { level: 4, weight: 1 }]);
+  for (const wrong of ['5;1', '0;1', '1;0', '1;1000001', '1;1\n1;2', '1', '1;2;3', '1,5;1', '1;1,5', '1;1\n\n2;1', '-1;1', 'a;1']) assert.equal(parseLevelsForm(wrong), null, wrong);
+  for (const wrong of [null, [], {}, [{ level: 1 }], [{ level: 1, weight: 1, extra: 1 }], [{ level: '1', weight: 1 }]]) assert.equal(normalizeLevels(wrong), null);
+
+  const levelChoices = [{ level: 1, weight: 1 }, { level: 4, weight: 2 }];
+  const template = parseQuickTemplate(exportQuickTemplate({ ...templatePreview, levelChoices }));
+  assert.deepEqual(template.levelChoices, levelChoices);
+  assert.deepEqual(quickTemplateRequest(template, '7', 3, 9).levelChoices, levelChoices);
+  assert.equal('levelChoices' in parseQuickTemplate(exportQuickTemplate(templatePreview)), false);
+  assert.equal(parseQuickTemplate(JSON.stringify({ ...template, levelChoices: [{ level: 5, weight: 1 }] })), null);
+
+  const budget = { attributes: 1, skills: 2, masteries: 3, talents: 4 };
+  const drawn = { ...preview, level: 2, levelChoices, candidates: [{ ...row(0, 10), level: 4, budget }, { ...row(1, 30), level: 1, budget }] };
+  assert.equal(levelLabel(drawn), 'sorteado'); assert.equal(levelLabel(preview), '1');
+  assert.deepEqual([candidateLevel(drawn, drawn.candidates[0]), candidateLevel(drawn, row(2, 1)), candidateLevel(preview, preview.candidates[0])], [4, null, 1]);
+  assert.equal(respectsLevels(drawn, levelChoices), true); assert.equal(respectsLevels(preview, undefined), true);
+  assert.equal(respectsLevels(drawn, undefined), false); assert.equal(respectsLevels(preview, levelChoices), false);
+  for (const patch of [{ level: 3 }, { level: undefined }, { budget: undefined }])
+    assert.equal(respectsLevels({ ...drawn, candidates: [{ ...drawn.candidates[0], ...patch }] }, levelChoices), false);
+  assert.equal(respectsLevels({ ...preview, candidates: [{ ...row(0, 1), level: 1 }] }, undefined), false);
+  const file = selectedExport(drawn, applyReview(initialReview(drawn), 'select', [0, 1]));
+  assert.deepEqual(file.csv.split('\r\n').slice(1, 3).map(line => line.split(',')[2]), ['4', '1']);
+  assert.deepEqual(JSON.parse(file.json).levelChoices, levelChoices);
+  assert.equal('levelChoices' in JSON.parse(selectedExport(preview, applyReview(initialReview(preview), 'select', [0])).json), false);
+});
+test('sorteio de nível: edição usa o orçamento do candidato e recusa resposta que troque o nível', () => {
+  const levelChoices = [{ level: 1, weight: 1 }, { level: 4, weight: 2 }];
+  const total = kind => manualPreview.candidates[0][kind].reduce((sum, item) => sum + (kind === 'skills' ? item.points : item.cost + item.invested), 0);
+  const own = { attributes: total('attributes'), skills: total('skills'), masteries: 0, talents: 0 };
+  // O orçamento da receita está errado de propósito: só o do candidato fecha a conta.
+  const source = { ...manualPreview, levelChoices, seedOverrides: [], budget: { attributes: 1, skills: 1, masteries: 1, talents: 1 },
+    candidates: manualPreview.candidates.map((item, i) => i ? item : { ...item, genetics: undefined, level: 4, budget: own }) };
+  const lost = { ...source, candidates: source.candidates.map(item => ({ ...item, budget: undefined })) };
+  for (const [category, from, to] of [['attribute', '0', '1'], ['skill', 'skill-00', 'skill-02']]) {
+    assert.ok(manualTransferPlan(source, manualRows, 0, category, from, to, '1'), category);
+    assert.equal(manualTransferPlan(lost, manualRows, 0, category, from, to, '1'), null);
+  }
+  assert.equal(respectsStageLocks(source, source, [0], true, [], true), true);
+  for (const patch of [{ level: 1 }, { budget: { ...own, skills: 0 } }])
+    assert.equal(respectsStageLocks(source, { ...source, candidates: source.candidates.map((item, i) => i ? item : { ...item, ...patch }) }, [0], true, [], true), false);
 });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { distribution, pairedMetrics, potentialOdds, stockOdds, skillOdds, chanceText, matchesOdds, matchesLimitCheck, conflictText, pinCheckFor, pinConflictText } from '../src/generationStatistics.ts';
+import { distribution, pairedMetrics, potentialOdds, levelOdds, stockOdds, skillOdds, chanceText, matchesOdds, matchesLimitCheck, conflictText, pinCheckFor, pinConflictText } from '../src/generationStatistics.ts';
 import { initialReview, applyReview, editIdentity, selectedExport } from '../src/generationReview.ts';
 const row = (slot, hp, energy) => ({ slot, attributes: [], skills: [], masteries: null, provisionalResources: { hpMaximum: hp, reserve: energy } });
 const preview = { candidates: [row(0, 0, 30), row(1, 10, 20), row(2, 20, 10), row(3, 30, 0)] };
@@ -168,4 +168,33 @@ test('texto do valor fixado mostra os dois lados sem escolher um culpado', () =>
   assert.deepEqual(text(1, [{ side: 1, skill: 'stealth' }, { side: 2, skill: 'medicine' }]), ['stealth: máximo 1, e o valor fixado é 2.', 'medicine: excluída, e o valor fixado é 3.']);
   assert.deepEqual(text(0, [{ side: 0, attribute: 0 }, { side: 1, attribute: 1 }]), ['FOR: mínimo 7, e o valor fixado é 5.', 'VEL: máximo 9. Não cabe com os outros valores fixados.']);
   assert.deepEqual(text(1, []), ['Perícias: cada limite cabe sozinho com os valores fixados, mas não todos juntos.']);
+});
+
+test('sorteio de nível: resposta confere pesos, e nível ausente não vira o da receita', () => {
+  const levels = [{ level: 1, weight: 3 }, { level: 4, weight: 1 }];
+  const reply = (rows, skills = { status: 2, drawnPoints: 0, skills: [] }) => ({ campaignRevision: 9, potentials: [], skills, ...(rows ? { levels: rows } : {}) });
+  const rows = (...status) => levels.map((item, i) => ({ ...item, status: status[i] }));
+  assert.equal(matchesOdds(reply(rows(0, 1)), undefined, 9, levels), true);
+  assert.equal(matchesOdds(reply(), undefined, 9), true);
+  for (const [answer, asked] of [[reply(rows(0, 0)), undefined], [reply(), levels], [reply(rows(0, 3)), levels], [reply(rows(0, 0).slice(1)), levels],
+    [reply([{ level: 1, weight: 2, status: 0 }, { level: 4, weight: 1, status: 0 }]), levels]]) assert.equal(matchesOdds(answer, undefined, 9, asked), false);
+  // Chance de perícia com nível sorteado ainda não existe: número vindo assim é recusado.
+  const chance = { id: 'a', weight: 1, firstPoint: .5, maximum: 10, mean: 1, atLeastOne: .5, atMaximum: 0 };
+  assert.equal(matchesOdds(reply(rows(0, 0), { status: 0, drawnPoints: 9, skills: [chance] }), undefined, 9, levels), false);
+
+  const population = { level: 2, levelChoices: levels, candidates: [{ slot: 0, level: 4 }, { slot: 1, level: 1 }, { slot: 2, level: 1 }, { slot: 3 }] };
+  const table = levelOdds(rows(0, 0), population);
+  assert.deepEqual([table.requested, table.feasible, table.generated, table.measured], [4, 4, 4, 3]);
+  assert.deepEqual(table.rows.map(item => [item.level, item.requestedShare, item.effectiveShare, item.observed]), [[1, .75, .75, 2], [4, .25, .25, 1]]);
+  assert.deepEqual(levelOdds(rows(1, 0)).rows.map(item => [item.effectiveShare, item.observed]), [[null, null], [1, null]]);
+  assert.equal(levelOdds(rows(2, 0)).feasible, null);
+});
+test('conferência de limites com nível sorteado exige um resultado por par, na ordem', () => {
+  const limits = { attributes: [{ kind: 0, minimum: 9 }] }, levels = [{ level: 1, weight: 3 }, { level: 4, weight: 1 }];
+  const reply = pairs => ({ campaignRevision: 4, potentials: pairs.map(([level, potential]) => ({ potential, status: 0, conflicts: [], ...(level ? { level } : {}) })) });
+  const all = [[1, .5], [1, 2], [4, .5], [4, 2]];
+  assert.equal(matchesLimitCheck(reply(all), limits, [2, .5], 4, levels), true);
+  assert.equal(matchesLimitCheck(reply([[0, .5], [0, 2]]), limits, [2, .5], 4), true);
+  for (const wrong of [all.slice(1), [[0, .5], [0, 2]], [[2, .5], [1, 2], [4, .5], [4, 2]]]) assert.equal(matchesLimitCheck(reply(wrong), limits, [2, .5], 4, levels), false);
+  assert.equal(matchesLimitCheck(reply(all), limits, [2, .5], 4), false);
 });

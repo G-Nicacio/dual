@@ -168,11 +168,17 @@ export function matchesImmortalPreparation(choices: InitialImmortal[], commandId
       && state.ageFrozen === true && !!innate && JSON.stringify(row.initialInnate) === JSON.stringify(innate);
   });
 }
+// Sorteio de nível (D09-014): pesos digitados pelo mestre. Com ele, nível e orçamento são de cada candidato, não da receita.
+export type LevelChoice = { level: number; weight: number };
+type QuickBudget = { attributes: number; skills: number; masteries: number; talents: number };
 export type IndividualGenetics = { potential: number; energyStock: number; attributeBudget: number };
 export type QuickPreview = { campaignRevision: number; seed: string; recipeVersion: string; algorithmVersion: number; masteryBudgetVersion?: string | null; level: number;
-  potential: number; energyStock: number; variability: number; budget: { attributes: number; skills: number; masteries: number; talents: number };
-  candidates: { slot: number; attributes: QuickAttribute[]; skills: QuickSkill[]; masteries: QuickMastery[] | null; provisionalResources: QuickResources; genetics?: IndividualGenetics }[]; pending: string[];
-  specialization: number; primary: number[]; secondary: number[]; masteryStatus: string; seedOverrides?: StageSeed[] | null; skillPriorities?: string[]; masteryPriorities?: string[]; genetics?: QuickGenetics; limits?: QuickLimits; originPreset?: OriginPreset; relicPlans?: InitialRelicPlan[]; profanePlans?: InitialProfanePlan[]; avatarPlans?: InitialAvatarPlan[]; firstEchoPlans?: FirstEchoPlan[]; immortalPlans?: InitialImmortalPlan[]; initialNaturals?: NaturalGrant[]; relicFailures?: { slot: number; error: string }[] };
+  potential: number; energyStock: number; variability: number; budget: QuickBudget;
+  candidates: { slot: number; attributes: QuickAttribute[]; skills: QuickSkill[]; masteries: QuickMastery[] | null; provisionalResources: QuickResources; genetics?: IndividualGenetics; level?: number; budget?: QuickBudget }[]; pending: string[];
+  specialization: number; primary: number[]; secondary: number[]; masteryStatus: string; seedOverrides?: StageSeed[] | null; skillPriorities?: string[]; masteryPriorities?: string[]; genetics?: QuickGenetics; limits?: QuickLimits; originPreset?: OriginPreset; relicPlans?: InitialRelicPlan[]; profanePlans?: InitialProfanePlan[]; avatarPlans?: InitialAvatarPlan[]; firstEchoPlans?: FirstEchoPlan[]; immortalPlans?: InitialImmortalPlan[]; initialNaturals?: NaturalGrant[]; levelChoices?: LevelChoice[]; relicFailures?: { slot: number; error: string }[] };
+// Nível sorteado que faltar na resposta é desconhecido, nunca o nível fixo da receita.
+export const candidateLevel = (preview: QuickPreview, row: QuickPreview['candidates'][number]): number | null => preview.levelChoices ? row.level ?? null : preview.level;
+export const levelLabel = (preview: QuickPreview): string => preview.levelChoices ? 'sorteado' : String(preview.level);
 // Atributo natural extraordinário (D09-027): concessão individual do mestre. O servidor confere tudo de novo.
 export type NaturalGrant = { id: string; slot: number; kind: number; value: number; budgetCost: number; source: string };
 export type NaturalPlan = { slot: number; grants: NaturalGrant[] };
@@ -243,7 +249,7 @@ export function respectsStageLocks(before: QuickPreview, after: QuickPreview, sl
   if (oldSeeds && oldSeeds.some(item => !slots.includes(item.slot) && !seeds.some(seed => same(seed, item)))) return false;
   return oldRows.every((row, i) => {
     const next = newRows[i];
-    if (!next || next.slot !== row.slot || !same(row.genetics, next.genetics)) return false;
+    if (!next || next.slot !== row.slot || !same([row.genetics, row.level, row.budget], [next.genetics, next.level, next.budget])) return false;
     if (!slots.includes(row.slot)) return same(row, next);
     const naturals = (attributes: QuickAttribute[]) => attributes.map(a => [a.kind, a.natural, a.cost]);
     const pins = seeds.find(seed => seed.slot === row.slot)?.attributePins ?? [];
@@ -387,7 +393,7 @@ export function selectedExport(preview: QuickPreview, rows: ReviewRow[]) {
     recipeVersion: preview.recipeVersion, algorithmVersion: preview.algorithmVersion, seed: preview.seed,
     level: preview.level, potential: preview.potential, energyStock: preview.energyStock, variability: preview.variability,
     specialization: preview.specialization, primary: preview.primary, secondary: preview.secondary,
-    skillPriorities: preview.skillPriorities, masteryPriorities: preview.masteryPriorities, genetics: preview.genetics, limits: preview.limits, originPreset: preview.originPreset,
+    skillPriorities: preview.skillPriorities, masteryPriorities: preview.masteryPriorities, genetics: preview.genetics, limits: preview.limits, levelChoices: preview.levelChoices, originPreset: preview.originPreset,
     budget: preview.budget, pending: preview.pending, masteryStatus: preview.masteryStatus, candidates: complete,
     seedOverrides: (preview.seedOverrides ?? []).filter(item => selected.some(row => row.slot === item.slot)),
     manualIdentity: selected.filter(row => row.identity && (row.identity.name.trim() || row.identity.description.trim()))
@@ -395,7 +401,7 @@ export function selectedExport(preview: QuickPreview, rows: ReviewRow[]) {
     ...(initialStates.length ? { initialStates } : {}), ...(initialNaturals.length ? { initialNaturals } : {}) };
   const numberCell = (value: number | null) => value !== null && Number.isFinite(value) ? String(value) : '';
   const csv = ['candidate,partial,level,hpPreliminary,energyPreliminary,limitPreliminary,passivePreliminary,FOR,VEL,CON,PRE,INT,VON,potential,trueEnergyStock' + (preview.originPreset ? ',originPreset' : ''),
-    ...complete.map(candidate => [numberCell(candidate.slot + 1), 'true', numberCell(preview.level),
+    ...complete.map(candidate => [numberCell(candidate.slot + 1), 'true', numberCell(candidateLevel(preview, candidate)),
       ...metrics.map(metric => numberCell(metricValue(candidate, metric.id, preview))), ...(preview.originPreset ? [Object.hasOwn(originPresets, preview.originPreset) ? preview.originPreset : ''] : [])].join(','))].join('\r\n') + '\r\n';
   return { json: JSON.stringify(payload, null, 2), csv };
 }
@@ -471,11 +477,11 @@ export function duplicateReview(history: ReviewHistory): ReviewHistory {
 // Portable base recipe, not a canonical CandidateTemplateRevision or a saved draft.
 // Slot-specific seeds, pins, identity and review metadata are intentionally excluded.
 export type QuickTemplate = { format: 'dualidade.quick-template.v1'; recipeVersion: string; algorithmVersion: number;
-  level: number; potential: number; energyStock: number; variability: number; specialization: number; primary: number[]; secondary: number[]; skillPriorities?: string[]; masteryPriorities?: string[]; genetics?: QuickGenetics; limits?: QuickLimits; originPreset?: OriginPreset };
+  level: number; potential: number; energyStock: number; variability: number; specialization: number; primary: number[]; secondary: number[]; skillPriorities?: string[]; masteryPriorities?: string[]; genetics?: QuickGenetics; limits?: QuickLimits; levelChoices?: LevelChoice[]; originPreset?: OriginPreset };
 const quickTemplateRecipe = 'quick-human-martial-partial-v2';
 const quickTemplateKeys = ['format', 'recipeVersion', 'algorithmVersion', 'level', 'potential', 'energyStock', 'variability', 'specialization', 'primary', 'secondary'];
 const skillPriorityIds = ['athletics', 'acrobatics', 'stealth', 'sleight-of-hand', 'reflexes', 'instinct', 'perception', 'investigation', 'insight', 'medicine', 'knowledge', 'manipulation', 'persuasion', 'deception', 'intimidation', 'performance'];
-const optionalPriorityKeys = ['skillPriorities', 'masteryPriorities', 'genetics', 'limits', 'originPreset'];
+const optionalPriorityKeys = ['skillPriorities', 'masteryPriorities', 'genetics', 'limits', 'levelChoices', 'originPreset'];
 function validPriorities(value: unknown, allowed: string[]): value is string[] | undefined {
   return value === undefined || (Array.isArray(value) && value.every(id => typeof id === 'string' && allowed.includes(id))
     && new Set(value).size === value.length);
@@ -522,6 +528,29 @@ export function parseGeneticsForm(text: string, minimum: string, maximum: string
     input.stockRange = { minimum: Number(minimum), maximum: Number(maximum) };
   }
   return Object.keys(input).length ? normalizeQuickGenetics(input) : undefined;
+}
+// Mesmas recusas do servidor: um a quatro níveis distintos, de N1 a N4, com peso inteiro. Vazio é nível fixo.
+export function normalizeLevels(input: unknown): LevelChoice[] | null | undefined {
+  if (input === undefined) return undefined;
+  if (!Array.isArray(input) || input.length < 1 || input.length > 4) return null;
+  const choices: LevelChoice[] = [];
+  for (const item of input) {
+    if (!item || typeof item !== 'object' || Array.isArray(item) || Object.keys(item).length !== 2
+      || !between(item.level, 1, 4) || !Number.isInteger(item.level) || !between(item.weight, 1, 1000000) || !Number.isInteger(item.weight)) return null;
+    choices.push({ level: item.level, weight: item.weight });
+  }
+  return new Set(choices.map(item => item.level)).size === choices.length ? choices.sort((a, b) => a.level - b.level) : null;
+}
+export function parseLevelsForm(text: string): LevelChoice[] | null | undefined {
+  if (!text.trim()) return undefined;
+  const lines = text.trim().split(/\r?\n/).map(line => line.trim().split(';').map(value => value.trim()));
+  if (lines.some(parts => parts.length !== 2 || parts.some(part => !/^\d{1,7}$/.test(part)))) return null;
+  return normalizeLevels(lines.map(([level, weight]) => ({ level: Number(level), weight: Number(weight) })));
+}
+// A resposta repete os pesos pedidos e traz nível e orçamento em cada candidato, ou em nenhum.
+export function respectsLevels(preview: QuickPreview, levels: LevelChoice[] | undefined): boolean {
+  return JSON.stringify(preview.levelChoices) === JSON.stringify(levels)
+    && preview.candidates.every(row => levels ? levels.some(item => item.level === row.level) && row.budget !== undefined : row.level === undefined && row.budget === undefined);
 }
 // Mesmas recusas do servidor: limite vazio, repetido, invertido, ou excluir e limitar ao mesmo tempo.
 export function normalizeQuickLimits(input: unknown, priorities: string[] = []): QuickLimits | null | undefined {
@@ -619,6 +648,8 @@ export function parseQuickTemplate(text: string): QuickTemplate | null {
   if (genetics === null) return null;
   const limits = normalizeQuickLimits(t.limits, t.skillPriorities);
   if (limits === null || (t.specialization !== 0 && weighsAttributes(limits))) return null;
+  const levelChoices = normalizeLevels(t.levelChoices);
+  if (levelChoices === null) return null;
   const priorities: unknown[] = [...t.primary, ...t.secondary];
   const count = t.specialization === 0 ? 0 : 2;
   if (t.primary.length !== count || t.secondary.length !== count || new Set(priorities).size !== priorities.length
@@ -627,14 +658,14 @@ export function parseQuickTemplate(text: string): QuickTemplate | null {
     level: t.level, potential: t.potential, energyStock: t.energyStock, variability: t.variability,
     specialization: t.specialization, primary: [...t.primary] as number[], secondary: [...t.secondary] as number[],
     ...(t.skillPriorities?.length ? { skillPriorities: [...t.skillPriorities].sort() } : {}),
-    ...(t.masteryPriorities?.length ? { masteryPriorities: [...t.masteryPriorities].sort() } : {}), ...(genetics ? { genetics } : {}), ...(limits ? { limits } : {}), ...(t.originPreset !== undefined ? { originPreset: t.originPreset as OriginPreset } : {}) };
+    ...(t.masteryPriorities?.length ? { masteryPriorities: [...t.masteryPriorities].sort() } : {}), ...(genetics ? { genetics } : {}), ...(limits ? { limits } : {}), ...(levelChoices ? { levelChoices } : {}), ...(t.originPreset !== undefined ? { originPreset: t.originPreset as OriginPreset } : {}) };
 }
 export function exportQuickTemplate(preview: QuickPreview): string | null {
   if (preview.relicPlans || preview.profanePlans || preview.avatarPlans || preview.firstEchoPlans || preview.immortalPlans || preview.originPreset === 'profane-authored') return null;
   const text = JSON.stringify({ format: 'dualidade.quick-template.v1', recipeVersion: preview.recipeVersion,
     algorithmVersion: preview.algorithmVersion, level: preview.level, potential: preview.potential, energyStock: preview.energyStock,
     variability: preview.variability, specialization: preview.specialization, primary: preview.primary, secondary: preview.secondary,
-    skillPriorities: preview.skillPriorities, masteryPriorities: preview.masteryPriorities, genetics: preview.genetics, limits: preview.limits, originPreset: preview.originPreset }, null, 2);
+    skillPriorities: preview.skillPriorities, masteryPriorities: preview.masteryPriorities, genetics: preview.genetics, limits: preview.limits, levelChoices: preview.levelChoices, originPreset: preview.originPreset }, null, 2);
   return parseQuickTemplate(text) ? text : null;
 }
 export function quickTemplateRequest(template: QuickTemplate, seed: string, quantity: number, revision: number) {
@@ -644,7 +675,7 @@ export function quickTemplateRequest(template: QuickTemplate, seed: string, quan
   return { expectedRevision: revision, seed: BigInt(seed).toString(), quantity, level: valid.level, potential: valid.potential,
     energyStock: valid.energyStock, variability: valid.variability, specialization: valid.specialization, primary: valid.primary, secondary: valid.secondary,
     ...(valid.skillPriorities ? { skillPriorities: valid.skillPriorities } : {}),
-    ...(valid.masteryPriorities ? { masteryPriorities: valid.masteryPriorities } : {}), ...(valid.genetics ? { genetics: valid.genetics } : {}), ...(valid.limits ? { limits: valid.limits } : {}), ...(valid.originPreset ? { originPreset: valid.originPreset } : {}) };
+    ...(valid.masteryPriorities ? { masteryPriorities: valid.masteryPriorities } : {}), ...(valid.genetics ? { genetics: valid.genetics } : {}), ...(valid.limits ? { limits: valid.limits } : {}), ...(valid.levelChoices ? { levelChoices: valid.levelChoices } : {}), ...(valid.originPreset ? { originPreset: valid.originPreset } : {}) };
 }
 export function matchesQuickTemplate(preview: QuickPreview, template: QuickTemplate, seed: string, quantity: number, revision: number): boolean {
   const request = quickTemplateRequest(template, seed, quantity, revision);
@@ -717,8 +748,8 @@ export function manualTransferPlan(preview: QuickPreview, rows: ReviewRow[], slo
   if (!source || !target || n <= 0 || n > source.points || target.points + n > cap
     || new Set(values.map(v => v.id)).size !== values.length || values.some(v => !Number.isSafeInteger(v.points) || v.points < 0 || v.points > cap)) return null;
   const row = preview.candidates.find(candidate => candidate.slot === slot)!;
-  const expected = category === 'attribute' ? (row.genetics?.attributeBudget ?? preview.budget.attributes) - row.attributes.reduce((sum, a) => sum + a.cost, 0)
-    : category === 'skill' ? preview.budget.skills : preview.budget.masteries;
+  const expected = category === 'attribute' ? (row.genetics?.attributeBudget ?? (row.budget ?? preview.budget).attributes) - row.attributes.reduce((sum, a) => sum + a.cost, 0)
+    : (row.budget ?? preview.budget)[category === 'skill' ? 'skills' : 'masteries'];
   if (values.length !== (category === 'attribute' ? 6 : category === 'skill' ? 16 : 10)
     || values.reduce((sum, v) => sum + v.points, 0) !== expected) return null;
   const changed = values.map(v => ({ ...v, points: v.points + (v.id === from ? -n : v.id === to ? n : 0) }));
@@ -742,7 +773,7 @@ export function matchesManualTransfer(before: QuickPreview, after: QuickPreview,
     || oldSeeds?.some(item => item.slot !== plan.slot && !plan.seeds.some(seed => same(item,seed)))) return false;
   return oldRows.every((row,i) => {
     const next = newRows[i];
-    if (!next || next.slot !== row.slot || !same(row.genetics, next.genetics)) return false;
+    if (!next || next.slot !== row.slot || !same([row.genetics, row.level, row.budget], [next.genetics, next.level, next.budget])) return false;
     if (row.slot !== plan.slot) return same(row,next);
     if (!same(transferValues(after,row.slot,plan.category),plan.values)) return false;
     if (plan.category === 'attribute') {
