@@ -3249,6 +3249,61 @@ test('gerador real: lesão inicial descrita vai do rascunho à ficha sem tirar H
   } finally { await gm.close(); await player.close(); }
 });
 
+// D09-137: a explicação é do servidor, para as fichas da tela, e não muda nada.
+test('gerador real: explicação da ficha diz o que foi pedido, o que não tinha alternativa e o que foi sorteado', async ({ browser }) => {
+  const gm = await browser.newContext(); const player = await browser.newContext();
+  try {
+    await login(player.request, 'a@dualidade.test');
+    const { path, page, panel, view } = await equipmentTable(gm);
+    const { revision } = await view();
+    const draft = crypto.randomUUID();
+    expect((await post(gm.request, `${path}/generation/quick-drafts`, { draftId: draft, expectedDraftRevision: 0, recipeVersion: 'quick-human-martial-partial-v2', algorithmVersion: 1, masteryBudgetVersion: 'mastery-budget-n-plus-one-v1',
+      recipe: { expectedRevision: revision, seed: '5', quantity: 2, level: 2, potential: 1, energyStock: 10000, variability: .25, specialization: 0, primary: [], secondary: [] },
+      review: [0, 1].map(slot => ({ slot, favorite: false, selected: true, discarded: false, name: `Batedor ${slot}`, ...(slot === 0 && { initialState: { hp: { amount: 7.5, source: 'Queda QA' } } }) })) })).status()).toBe(200);
+    await panel.getByLabel('ID do rascunho salvo').fill(draft);
+    await panel.getByRole('button', { name: 'Reabrir rascunho', exact: true }).click();
+    const prepare = panel.getByRole('button', { name: 'Preparar fichas integrais N2' });
+    const explanation = panel.getByRole('region', { name: 'Explicação das fichas' });
+    await expect(explanation).toHaveCount(0);
+    await panel.getByText('Preferências de talento (opcional)', { exact: true }).click();
+    await panel.getByText('Mobilidade', { exact: true }).click();
+    await panel.getByRole('combobox', { name: 'Arrancada', exact: true }).selectOption({ label: 'Obrigatório' });
+    await panel.getByText('Equipamento inicial (opcional)', { exact: true }).click();
+    await panel.getByRole('checkbox', { name: 'Propor equipamento individual (alternativas indicadas pelo mestre)' }).check();
+    for (const key of ['qa-common', 'qa-legend']) {
+      await panel.getByRole('combobox', { name: 'Modelo inicial', exact: true }).selectOption(JSON.stringify([key, '1']));
+      await panel.getByRole('combobox', { name: 'Posição inicial', exact: true }).selectOption('1');
+      await panel.getByRole('button', { name: 'Adicionar equipamento inicial' }).click();
+    }
+    await prepare.click(); await expect(explanation).toBeVisible();
+    const before = await view();
+    const answered = page.waitForResponse(response => response.url().endsWith(`/quick-drafts/${draft}/starter-explanation`));
+    await explanation.getByRole('button', { name: 'Explicar as fichas' }).click();
+    const response = await answered; expect(response.status(), await response.text()).toBe(200);
+    const first = explanation.getByRole('article', { name: 'Explicação do candidato 1', exact: true }), second = explanation.getByRole('article', { name: 'Explicação do candidato 2', exact: true });
+    await expect(first).toContainText('Arrancada: Pedido do mestre: obrigatório.'); await expect(first).toContainText('menos 7,5 do déficit que você digitou');
+    await expect(second).toContainText('Começa cheio.'); await expect(second).toContainText('Do estoque verdadeiro de 10.000, 500 são protegidos');
+    await expect(first.getByRole('list', { name: 'Talentos da ficha' }).getByRole('listitem')).toHaveCount(8);
+    await expect(first.getByRole('list', { name: 'Talentos da ficha' })).toContainText('Sorteado, com chance de');
+    await expect(first.getByRole('list', { name: 'Equipamento da ficha' })).toContainText(/Mão principal: .+, sorteado entre as alternativas indicadas, com chance de/);
+    await first.getByText('Talentos do gerador que ficaram de fora (16)', { exact: true }).click(); await expect(first).toContainText('tinha chance de');
+    await explanation.screenshot({ path: '../../.tools/generation-sheet-explanation.png' });
+    expect(await view()).toEqual(before);
+    const body = response.request().postDataJSON() as object;
+    expect((await post(player.request, `${path}/generation/quick-drafts/${draft}/starter-explanation`, body)).status()).toBe(404);
+    expect((await post(gm.request, `${path}/generation/quick-drafts/${draft}/starter-explanation`, { ...body, seal: '0'.repeat(64) })).status()).toBe(409);
+    expect((await post(gm.request, `${path}/generation/quick-drafts/${draft}/starter-explanation`, { seal: '0'.repeat(64) })).status()).toBe(400);
+
+    // Outra preparação, outra explicação: a velha não fica na tela.
+    await prepare.click(); await expect(explanation).toBeVisible(); await expect(first).toHaveCount(0);
+    page.once('dialog', dialog => dialog.accept());
+    await panel.getByRole('button', { name: 'Confirmar NPCs privados na campanha' }).click();
+    await expect.poll(async () => (await view()).characters.length).toBe(2);
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  } finally { await gm.close(); await player.close(); }
+});
+
 // D09-078 e 162: preferência por talento pesa o sorteio do pacote, com pré-requisitos, chances à vista e recusa quando não fecha.
 test('gerador real: talento obrigatório, preferido e excluído pesam o sorteio sem relaxar nada', async ({ browser }) => {
   const gm = await browser.newContext();

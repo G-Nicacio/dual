@@ -85,8 +85,13 @@ public static class SheetRules
     public static decimal NaturalHpMaximum(SheetState sheet)
     {
         var derived = Derive(sheet); if (!derived.IsSuccess) throw new ArgumentException(derived.Error);
-        decimal growth = 1; for (var i = 1; i < sheet.Level; i++) growth *= 1.5m;
-        return checked(2 * Numbers.RoundAway(20 * growth) + 3 * derived.Value!.Single(a => a.Kind == AttributeKind.Constitution).Effective);
+        return checked(LevelHp(sheet.Level) + 3 * derived.Value!.Single(a => a.Kind == AttributeKind.Constitution).Effective);
+    }
+    // A parte do HP que vem só do nível.
+    public static decimal LevelHp(int level)
+    {
+        decimal growth = 1; for (var i = 1; i < level; i++) growth *= 1.5m;
+        return 2 * Numbers.RoundAway(20 * growth);
     }
     public static Result<bool> Validate(SheetState sheet, MasteryDefinition[]? definitions = null)
     {

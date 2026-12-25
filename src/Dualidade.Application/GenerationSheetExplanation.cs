@@ -1,0 +1,98 @@
+using System.Text.Json.Serialization;
+using Dualidade.Domain;
+using Dualidade.Rules;
+using Dualidade.Rules.Generation;
+
+namespace Dualidade.Application;
+
+// Como cada escolha da ficha integral foi definida (D09-137). Só o que o pedido e o sorteio demonstram, nunca um motivo narrado.
+public enum GenerationSheetChoiceOrigin
+{
+    Master,      // O mestre pediu exatamente isto.
+    Determined,  // Com as escolhas do mestre e o que o candidato pode ter, não havia outro resultado.
+    Drawn        // Sorteado, com mais de um resultado possível.
+}
+// RequiredBy: os talentos desta ficha que exigem este. É um fato da ficha, não a causa do sorteio.
+public sealed record GenerationSheetTalentFact(string Id, string Name, bool Present, GenerationSheetChoiceOrigin Origin, double Chance, string[] RequiredBy,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StarterTalentPreference? Preference = null);
+// Maximum = FromLevel + FromConstitution + Other. Current = Maximum - Deficit.
+public sealed record GenerationSheetHp(decimal FromLevel, decimal Constitution, decimal FromConstitution, decimal Other, decimal Maximum, decimal Deficit, decimal Current);
+// Reserve é a parte do estoque verdadeiro que o personagem acessa; Protected nunca sai. Current = Reserve - Deficit.
+public sealed record GenerationSheetEnergy(decimal Stock, decimal Protected, decimal Reserve, decimal Deficit, decimal Current);
+// Sem ModelId é a posição que ficou vazia no sorteio. Sem Chance, a peça foi indicada diretamente e não passou por sorteio.
+public sealed record GenerationSheetEquipmentFact(EquipmentPlacement Placement, GenerationSheetChoiceOrigin Origin,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ModelId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Version = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Chance = null);
+public sealed record GenerationSheetExplanationRow(int Slot, GenerationSheetTalentFact[] Talents, GenerationSheetHp Hp,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationSheetEnergy? Energy = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationSheetEquipmentFact[]? Equipment = null);
+public sealed record GenerationSheetExplanationRequest([property: JsonRequired] string Seal, [property: JsonRequired] GenerationStarterRequest Selection);
+public sealed record GenerationSheetExplanationResult(string Seal, GenerationSheetExplanationRow[] Candidates);
+
+public static class GenerationSheetExplanation
+{
+    internal sealed record Source(CandidateMasteries Mastery, VerifiedTalentContext Authority, GenerationSeed Seed);
+
+    internal static Result<GenerationSheetExplanationRow> Explain(CampaignState state, GenerationStarterRequest input, GenerationStarterRow row, SheetState sheet, Source source)
+    {
+        var talents = Talents(state, row, source);
+        if (!talents.IsSuccess)
+            return Fail(talents.Error!);
+        var constitution = SheetRules.Derive(sheet).Value!.Single(item => item.Kind == AttributeKind.Constitution).Effective;
+        var (level, maximum) = (SheetRules.LevelHp(sheet.Level), SheetRules.HpMaximum(sheet));
+        var hp = new GenerationSheetHp(level, constitution, 3 * constitution, maximum - level - 3 * constitution, maximum, maximum - row.Hp!.Value, row.Hp.Value);
+        GenerationSheetEnergy? energy = null;
+        if (row.Energy is { } current && EnergyRules.Derive(sheet).Value is { } derived)
+            energy = new(derived.Stock, derived.Protected, derived.Reserve, derived.Reserve - current, current);
+        var equipment = Equipment(state, input, row, sheet, source);
+        return equipment.IsSuccess ? Result<GenerationSheetExplanationRow>.Success(new(row.Slot, talents.Value!, hp, energy, equipment.Value!.Length == 0 ? null : equipment.Value))
+            : Fail(equipment.Error!);
+    }
+
+    private static Result<GenerationSheetTalentFact[]> Talents(CampaignState state, GenerationStarterRow row, Source source)
+    {
+        var preferences = row.TalentPlan?.Preferences ?? [];
+        // Sem preferência a ficha vem de ChooseRecipe, que sorteia com igual chance entre os mesmos pacotes contados aqui.
+        var counted = ReviewedStarterTalents.ChoosePreferred(source.Mastery, source.Authority, preferences, source.Seed, (ulong)row.Slot);
+        if (!counted.IsSuccess)
+            return Result<GenerationSheetTalentFact[]>.Fail(counted.Error!);
+        var inspected = CandidateTalentEligibility.Inspect(source.Mastery, new(), source.Authority);
+        if (!inspected.IsSuccess)
+            return Result<GenerationSheetTalentFact[]>.Fail(inspected.Error!);
+        var needs = inspected.Value!.Talents.ToDictionary(item => item.Pin.Id, item => item.PrerequisitePackage, StringComparer.Ordinal);
+        var present = row.Talents.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+        return Result<GenerationSheetTalentFact[]>.Success(ReviewedStarterTalents.Policies(state).Select(policy => policy.Definition.Id).Order(StringComparer.Ordinal).Select(id =>
+        {
+            var preference = preferences.SingleOrDefault(item => item.Id == id);
+            var chance = counted.Value!.Chances.GetValueOrDefault(id);
+            return new GenerationSheetTalentFact(id, state.TalentCatalog!.Single(item => item.Id == id).Name, present.Contains(id),
+                preference?.Mode is CandidateTalentPreference.Required or CandidateTalentPreference.Excluded ? GenerationSheetChoiceOrigin.Master
+                    : chance is 0 or 1 ? GenerationSheetChoiceOrigin.Determined : GenerationSheetChoiceOrigin.Drawn,
+                chance, present.Contains(id) ? [.. present.Where(other => other != id && needs[other].Contains(id, StringComparer.Ordinal)).Order(StringComparer.Ordinal)] : [], preference);
+        }).ToArray());
+    }
+
+    private static Result<GenerationSheetEquipmentFact[]> Equipment(CampaignState state, GenerationStarterRequest input, GenerationStarterRow row, SheetState sheet, Source source)
+    {
+        if (row.Equipment is not { } plan || input.Equipment is not { Length: > 0 } choices)
+            return Result<GenerationSheetEquipmentFact[]>.Success([]);
+        GenerationSheetEquipmentFact Chosen(ManualEquipmentRow item) => new(item.Placement, GenerationSheetChoiceOrigin.Master, item.ModelId, item.Version);
+        if (!input.AssistedEquipment)
+            return Result<GenerationSheetEquipmentFact[]>.Success(plan.Items.Select(Chosen).ToArray());
+        var chances = AssistedCandidateEquipment.Chances(state, sheet, choices, source.Seed, (ulong)row.Slot, input.AssistedRarityWeights);
+        if (!chances.IsSuccess)
+            return Result<GenerationSheetEquipmentFact[]>.Fail(chances.Error!);
+        return Result<GenerationSheetEquipmentFact[]>.Success([.. plan.Items.Where(item => item.Placement == EquipmentPlacement.Carried).Select(Chosen),
+            .. chances.Value!.GroupBy(item => item.Placement).Select(options =>
+            {
+                var made = plan.Items.SingleOrDefault(item => item.Placement == options.Key);
+                var drawn = options.Single(item => item.ModelId == made?.ModelId && item.Version == made?.Version);
+                // Só uma opção com chance: não havia outro resultado, mesmo que a soma em ponto flutuante não dê 1 exato.
+                return new GenerationSheetEquipmentFact(options.Key, options.Count(item => item.Chance > 0) == 1 ? GenerationSheetChoiceOrigin.Determined : GenerationSheetChoiceOrigin.Drawn,
+                    drawn.ModelId, drawn.Version, options.Count(item => item.Chance > 0) == 1 ? 1 : drawn.Chance);
+            })]);
+    }
+
+    private static Result<GenerationSheetExplanationRow> Fail(string error) => Result<GenerationSheetExplanationRow>.Fail(error);
+}

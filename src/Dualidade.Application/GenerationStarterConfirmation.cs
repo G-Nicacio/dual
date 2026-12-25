@@ -84,7 +84,8 @@ public sealed record GenerationStarterInstall(Guid CommandId, long ExpectedRevis
 // Complete, narrow server-owned replay of a saved quick draft; never accepts a sheet or gate from the browser.
 public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore store, TimeProvider clock)
 {
-    private sealed record Prepared(GenerationStarterPreview Preview, SheetState[] Sheets, CandidateAttributes?[] ProfaneAttributes);
+    private sealed record Prepared(GenerationStarterPreview Preview, SheetState[] Sheets, CandidateAttributes?[] ProfaneAttributes,
+        GenerationSheetExplanation.Source[] Sources);
     private static Result<T> Fail<T>(string error) => Result<T>.Fail(error);
     private static string Digest<T>(T value) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
     private static GenerationQuickReviewRow Normalize(GenerationQuickReviewRow row) => row with { Name = row.Name ?? "", Description = row.Description ?? "" };
@@ -242,6 +243,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
         var sheets = new List<SheetState>();
         var profaneAttributes = new List<CandidateAttributes?>();
         var seals = new List<string>();
+        var sources = new List<GenerationSheetExplanation.Source>();
         foreach (var row in selected)
         {
             ct.ThrowIfCancellationRequested();
@@ -349,6 +351,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             sheets.Add(sheet);
             profaneAttributes.Add(prospectiveProfane is null ? null : mastery.Skills.Attributes);
             seals.Add(seal.Value!);
+            sources.Add(new(mastery, authority.Value!, seed));
         }
         var fingerprint = Digest(new
         {
@@ -367,7 +370,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             input.AssistedVoxPolicy,
             AssistedVoxPool = input.AssistedVoxLimit is not null ? input.InitialVox : null
         });
-        return Result<Prepared>.Success(new(new(draft, doc.Revision, state.Revision, fingerprint, rows.ToArray()), sheets.ToArray(), profaneAttributes.ToArray()));
+        return Result<Prepared>.Success(new(new(draft, doc.Revision, state.Revision, fingerprint, rows.ToArray()), sheets.ToArray(), profaneAttributes.ToArray(), sources.ToArray()));
     }
 
     public async Task<Result<GenerationStarterPreview>> Prepare(Guid campaign, UserIdentity actor, Guid draft, GenerationStarterRequest input, CancellationToken ct = default)
@@ -391,7 +394,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             if (!ScenarioReading.Valid(input.Scenario)) return Fail<GenerationStarterScenario>("invalid_generation_scenario");
             var prepared = await PrepareLocked(tx, campaign, actor, draft, input.Selection, ct);
             if (!prepared.IsSuccess) return Fail<GenerationStarterScenario>(prepared.Error!);
-            var (preview, sheets, _) = prepared.Value!;
+            var (preview, sheets, _, _) = prepared.Value!;
             if (preview.Seal != input.Seal) return Fail<GenerationStarterScenario>("starter_confirmation_preview_changed");
             var models = tx.State.Assets?.Catalog?.Items ?? [];
             return Result<GenerationStarterScenario>.Success(new(preview.Seal, ScenarioReading.Version, input.Scenario, preview.Candidates.Select((row, index) =>
@@ -400,6 +403,28 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
                     row.Bonuses, input.Scenario))).ToArray()));
         }
         catch (KeyNotFoundException) { return Fail<GenerationStarterScenario>("not_found"); }
+    }
+
+    // D09-137. Como Evaluate: refaz, confere o selo e só lê.
+    public async Task<Result<GenerationSheetExplanationResult>> Explain(Guid campaign, UserIdentity actor, Guid draft, GenerationSheetExplanationRequest input, CancellationToken ct = default)
+    {
+        try
+        {
+            await using var tx = await store.BeginConfirmation(campaign, ct);
+            var prepared = await PrepareLocked(tx, campaign, actor, draft, input.Selection, ct);
+            if (!prepared.IsSuccess) return Fail<GenerationSheetExplanationResult>(prepared.Error!);
+            var value = prepared.Value!;
+            if (value.Preview.Seal != input.Seal) return Fail<GenerationSheetExplanationResult>("starter_confirmation_preview_changed");
+            var rows = new List<GenerationSheetExplanationRow>();
+            for (var i = 0; i < value.Sheets.Length; i++)
+            {
+                var row = GenerationSheetExplanation.Explain(tx.State, input.Selection, value.Preview.Candidates[i], value.Sheets[i], value.Sources[i]);
+                if (!row.IsSuccess) return Fail<GenerationSheetExplanationResult>(row.Error!);
+                rows.Add(row.Value!);
+            }
+            return Result<GenerationSheetExplanationResult>.Success(new(value.Preview.Seal, [.. rows]));
+        }
+        catch (KeyNotFoundException) { return Fail<GenerationSheetExplanationResult>("not_found"); }
     }
 
     public async Task<Result<GenerationConfirmationAck>> Confirm(Guid campaign, UserIdentity actor, Guid draft, GenerationStarterCommit input, CancellationToken ct = default)

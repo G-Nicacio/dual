@@ -13,6 +13,7 @@ import { CompositePanel } from './CompositePanel';
 import { EquipmentSetPanel } from './EquipmentSetPanel';
 import { chanceText, drawnRarities, equipmentPositions, exactNumber, integrityText, matchesChances, matchesIntegrity, modelName, parseIntegrity, parseWeights, pieceIntegrity, rarityName, type EquipmentChance, type EquipmentItem, type EquipmentRecipe, type RarityWeight } from './equipmentSets';
 import { ScenarioPanel } from './ScenarioPanel';
+import { SheetExplanationPanel } from './SheetExplanationPanel';
 import { TalentPreferencePanel } from './TalentPreferencePanel';
 import { generatorTalents, matchesTalentPlan, parsePreferences, strandedPreferences, talentModes, unrecognized, type Authorization, type TalentForm, type TalentPlan, type TalentPreference } from './talentPreferences';
 import { CharacterRecipePanel } from './CharacterRecipePanel';
@@ -1235,6 +1236,8 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
           </div>}
         </article>)}
         <PreparedComparison key={`fichas ${starter.report.seal}`} sheets={starter.report.candidates} level={result.level} />
+        <SheetExplanationPanel path={`/api/campaigns/${campaign}/generation/quick-drafts/${encodeURIComponent(draftId)}`} seal={starter.report.seal} selection={starter.selection}
+          sheets={starter.report.candidates} disabled={saving || blocked || outdated} />
         <ScenarioPanel key={starter.report.seal} path={`/api/campaigns/${campaign}/generation/quick-drafts/${encodeURIComponent(draftId)}`} seal={starter.report.seal} selection={starter.selection}
           candidates={starter.report.candidates} disabled={saving || blocked || outdated} />
         <button type="button" disabled={saving || blocked} onClick={() => void confirmStarter()}>Confirmar NPCs privados na campanha</button>

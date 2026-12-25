@@ -190,7 +190,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-134 | P12 | Parcial | `CandidateRefinement`, `CandidateTalentGeneration` | `CandidateRefinementTests.LimitedSearchFindsLegitimateAlternativeAndReplaysWithCanonicalMoveOrder` | Backtracking pronto; busca local só no núcleo |
 | D09-135 | P12 | Falta |  |  | Perfil otimizado não existe |
 | D09-136 | P12 | Pronta | `GenerationRandom`, `GenerationSeed` | `GenerationRandomTests.EachAddressAndVersionFieldChangesTheStream` |  |
-| D09-137 | P12 | Parcial | `GenerationQuickExplanation`, `candidateFacts.ts` | `GenerationQuickExplanationTests.WhatIsCalledDefinedNeverVariesAndWhatIsCalledDrawnReallyDoes` | Origem e parâmetros de cada valor da prévia rápida; talentos, equipamento, recursos e ficha integral não |
+| D09-137 | P12 | Parcial | `GenerationQuickExplanation`, `candidateFacts.ts`, `GenerationSheetExplanation`, `sheetFacts.ts` | `GenerationQuickExplanationTests.WhatIsCalledDefinedNeverVariesAndWhatIsCalledDrawnReallyDoes`, `GenerationSheetExplanationTests.TalentChancesAreThoseOfTheDrawThatMadeTheSheet` | Prévia rápida e, na ficha integral, talentos, HP, Energy e equipamento; Vox e concessões especiais não |
 | D09-138 | P12 | Núcleo | `CandidateMechanicalEvaluation` | `CandidateMechanicalEvaluationTests.DistanceAndActionConstraintsAreDistinctFromZeroDamage` | Reuso é da F10 e F11 |
 | D09-139 | P12 | Parcial | `GenerationPanel.tsx` |  | Opções avançadas recolhidas; faltam presets simples e o perfil Otimizado |
 | D09-140 | P12 | Falta |  |  | Esforço de busca não é parâmetro do produto |

@@ -37,7 +37,19 @@ public static class AssistedCandidateEquipment
     }
 
     public static Result<ManualEquipmentPlan> Prepare(CampaignState state, SheetState sheet,
-        ManualEquipmentChoice[] choices, GenerationSeed seed, ulong slot, EquipmentRarityWeight[]? rarityWeights = null)
+        ManualEquipmentChoice[] choices, GenerationSeed seed, ulong slot, EquipmentRarityWeight[]? rarityWeights = null) =>
+        Prepare(state, sheet, choices, seed, slot, rarityWeights, explained: rarityWeights is not null);
+
+    // O mesmo sorteio, com as chances mesmo quando o mestre não digitou pesos. Só para explicar: a ficha preparada não as traz.
+    public static Result<EquipmentChance[]> Chances(CampaignState state, SheetState sheet, ManualEquipmentChoice[] choices, GenerationSeed seed, ulong slot,
+        EquipmentRarityWeight[]? rarityWeights = null)
+    {
+        var plan = Prepare(state, sheet, choices, seed, slot, rarityWeights, explained: true);
+        return plan.IsSuccess ? Result<EquipmentChance[]>.Success(plan.Value!.Chances!) : Result<EquipmentChance[]>.Fail(plan.Error!);
+    }
+
+    private static Result<ManualEquipmentPlan> Prepare(CampaignState state, SheetState sheet,
+        ManualEquipmentChoice[] choices, GenerationSeed seed, ulong slot, EquipmentRarityWeight[]? rarityWeights, bool explained)
     {
         if (Error(state, choices, rarityWeights) is { } invalid)
             return Result<ManualEquipmentPlan>.Fail(invalid);
@@ -93,7 +105,7 @@ public static class AssistedCandidateEquipment
         var distribution = new CategoricalDistribution(pool.Select((p, i) => new WeightedCategory(i.ToString(CultureInfo.InvariantCulture), p.Weight)));
         var index = int.Parse(distribution.Sample(seed.CreateStream("starter", slot, "assisted-equipment-v1")), CultureInfo.InvariantCulture);
         var drawn = pool[index].Plan;
-        if (rarityWeights is null)
+        if (!explained)
             return Result<ManualEquipmentPlan>.Success(drawn);
         var total = pool.Sum(p => p.Weight);
         double Chance(EquipmentPlacement placement, ManualEquipmentChoice? choice) => pool.Where(p => choice is null
