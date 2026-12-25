@@ -131,4 +131,94 @@ public sealed class ManualCandidateEquipmentTests
             [duplicate, duplicate], seed, 0).Error);
         Assert.Equal("generation_equipment_invalid_plan", AssistedCandidateEquipment.Prepare(state, sheet, [], seed, 0).Error);
     }
+
+    private static ItemModel Rare(string id, int rarity, decimal weight = 3) => Sword with { Id = id, Rarity = rarity, WeightKg = weight };
+    private static readonly GenerationSeed Draw = new(42, 1, "rules", "catalog", "template");
+    private static ManualEquipmentChoice Hand(string id) => new(id, "1", EquipmentPlacement.PrimaryHand);
+
+    [Fact]
+    public void TypedRarityWeightsReplaceTheDefaultReductionAndTheReportedChancesMatchTheDraw()
+    {
+        var state = State(Rare("common", 0), Rare("legendary", 4), Pack);
+        var sheet = SheetRules.Create();
+        ManualEquipmentChoice[] choices = [Hand("common"), Hand("legendary"), new("pack", "1", EquipmentPlacement.Carried)];
+        EquipmentRarityWeight[] weights = [new(4, 2), new(0, 1)];
+        double Of(ManualEquipmentPlan plan, string? id) => plan.Chances!.Single(chance => chance.ModelId == id).Chance;
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        const int Slots = 4000;
+        for (ulong slot = 0; slot < Slots; slot++)
+        {
+            var plan = AssistedCandidateEquipment.Prepare(state, sheet, choices, Draw, slot, weights).Value!;
+            // Mão vazia vale 1, comum 1 e lendária 2: as chances são as dos pesos, iguais para todos, e a mochila obrigatória não entra na conta.
+            Assert.Equal(3, plan.Chances!.Length);
+            Assert.Equal(.25, Of(plan, null), 12);
+            Assert.Equal(.25, Of(plan, "common"), 12);
+            Assert.Equal(.5, Of(plan, "legendary"), 12);
+            var id = plan.Items.SingleOrDefault(item => item.Placement == EquipmentPlacement.PrimaryHand)?.ModelId ?? "";
+            counts[id] = counts.GetValueOrDefault(id) + 1;
+        }
+        // Cinco desvios-padrão da binomial: sorteio, não cota.
+        Assert.InRange(counts["legendary"], Slots * .5 - 5 * Math.Sqrt(Slots * .25), Slots * .5 + 5 * Math.Sqrt(Slots * .25));
+        Assert.InRange(counts["common"], Slots * .25 - 5 * Math.Sqrt(Slots * .1875), Slots * .25 + 5 * Math.Sqrt(Slots * .1875));
+        Assert.Null(AssistedCandidateEquipment.Prepare(state, sheet, choices, Draw, 0).Value!.Chances);
+    }
+
+    [Fact]
+    public void ZeroWeightNeverDrawsTheRarityAndDoesNotTouchMandatoryItems()
+    {
+        var state = State(Rare("common", 0), Rare("legendary", 4), Pack with { Rarity = 4 });
+        ManualEquipmentChoice[] choices = [Hand("common"), Hand("legendary"), new("pack", "1", EquipmentPlacement.Carried)];
+        for (ulong slot = 0; slot < 300; slot++)
+        {
+            var plan = AssistedCandidateEquipment.Prepare(state, SheetRules.Create(), choices, Draw, slot, [new(0, 1_000_000), new(4, 0)]).Value!;
+            Assert.DoesNotContain(plan.Items, item => item.ModelId == "legendary");
+            Assert.Contains(plan.Items, item => item.ModelId == "pack");
+            Assert.Equal(0, plan.Chances!.Single(chance => chance.ModelId == "legendary").Chance);
+        }
+        // Tudo com peso zero não é erro nem força uma arma: a posição fica vazia e a chance diz isso.
+        var empty = AssistedCandidateEquipment.Prepare(state, SheetRules.Create(), choices, Draw, 0, [new(0, 0), new(4, 0)]).Value!;
+        Assert.Equal(1, empty.Chances!.Single(chance => chance.ModelId is null).Chance);
+        Assert.Equal("pack", Assert.Single(empty.Items).ModelId);
+    }
+
+    [Fact]
+    public void WhatDoesNotFitHasZeroChanceHoweverHeavyItsWeightAndNothingIsRelaxed()
+    {
+        var twoHanded = Rare("greatsword", 4) with { Weapon = Sword.Weapon! with { Hands = 2 } };
+        var state = State(Rare("common", 0), Rare("anvil", 4, 51), twoHanded, Shield);
+        var sheet = SheetRules.Create();
+        var plan = AssistedCandidateEquipment.Prepare(state, sheet, [Hand("common"), Hand("anvil"), Hand("greatsword"),
+            new("shield", "1", EquipmentPlacement.ShieldHand)], Draw, 0, [new(0, 1), new(4, 1_000_000)]).Value!;
+        Assert.Equal(0, plan.Chances!.Single(chance => chance.ModelId == "anvil").Chance);
+        // Mãos: cada par é conjunto. A espada de duas mãos nunca sai com o escudo.
+        Assert.Equal(["greatsword"], plan.Items.Select(item => item.ModelId));
+        Assert.InRange(plan.Chances!.Single(chance => chance.ModelId == "greatsword").Chance, .99999, 1);
+        Assert.InRange(plan.Chances!.Single(chance => chance.ModelId == "shield").Chance, double.Epsilon, .00001);
+        Assert.Equal("equipment_load_limit", AssistedCandidateEquipment.Prepare(state, sheet, [new("anvil", "1", EquipmentPlacement.Carried)], Draw, 0, [new(4, 1)]).Error);
+    }
+
+    [Fact]
+    public void AnUnweightedRarityOrAnInvalidWeightIsRefusedInsteadOfAssumed()
+    {
+        var state = State(Rare("common", 0), Rare("legendary", 4), Pack with { Rarity = 2 });
+        ManualEquipmentChoice[] choices = [Hand("common"), Hand("legendary"), new("pack", "1", EquipmentPlacement.Carried)];
+        string? Error(params EquipmentRarityWeight[] weights) => AssistedCandidateEquipment.Prepare(state, SheetRules.Create(), choices, Draw, 0, weights).Error;
+        Assert.Equal("generation_equipment_rarity_weight_missing", Error(new EquipmentRarityWeight(0, 1)));
+        // A raridade 2 só existe na mochila, que é obrigatória e não é sorteada.
+        Assert.Null(Error(new(0, 1), new(4, 1)));
+        foreach (var weights in new EquipmentRarityWeight[][] { [], [new(0, 1), new(4, -1)], [new(0, 1), new(4, 1_000_001)], [new(0, 1), new(0, 2), new(4, 1)], [new(0, 1), new(4, 1), new(5, 1)], [new(0, 1), null!] })
+            Assert.Equal("generation_equipment_rarity_weights_invalid", Error(weights));
+    }
+
+    // D09-082: nível e Potencial maiores, com a mesma maestria, não melhoram a raridade.
+    [Fact]
+    public void ChancesDoNotDependOnLevelOrPotentialOnlyOnTheTypedWeightsAndTheRelevantMastery()
+    {
+        var state = State(Rare("common", 0), Rare("legendary", 4));
+        ManualEquipmentChoice[] choices = [Hand("common"), Hand("legendary")];
+        string Chances(SheetState sheet) => System.Text.Json.JsonSerializer.Serialize(
+            AssistedCandidateEquipment.Prepare(state, sheet, choices, Draw, 0, [new(0, 3), new(4, 1)]).Value!.Chances);
+        var novice = SheetRules.Create();
+        Assert.Equal(Chances(novice), Chances(novice with { Level = 4, Secrets = novice.Secrets with { Potential = 8 } }));
+    }
 }

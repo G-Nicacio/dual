@@ -171,19 +171,19 @@ public sealed class CampaignStore(NpgsqlDataSource source) : ICampaignStore, IGe
                 reader.GetInt64(1), reader.GetGuid(2), reader.GetInt32(3), reader.GetString(4), reader.GetString(5)) : null;
         }
 
-        public async Task<GenerationDraftDocument[]> ReadLatestPage(Guid? after, int limit, bool templates, CancellationToken ct)
+        public async Task<GenerationDraftDocument[]> ReadLatestPage(Guid? after, int limit, int[] formats, bool inside, CancellationToken ct)
         {
             await using var query = new NpgsqlCommand("""
                 SELECT DISTINCT ON (d.draft_id) d.draft_id,d.revision,d.campaign_revision,d.updated_by,d.schema_version,d.snapshot_json,d.snapshot_hash
                 FROM generation_draft_revisions d WHERE d.campaign_id=$1 AND ($2::uuid IS NULL OR d.draft_id>$2::uuid)
-                    AND EXISTS (SELECT 1 FROM generation_draft_revisions f WHERE f.campaign_id=d.campaign_id AND f.draft_id=d.draft_id AND (f.schema_version=$4)=$5)
+                    AND EXISTS (SELECT 1 FROM generation_draft_revisions f WHERE f.campaign_id=d.campaign_id AND f.draft_id=d.draft_id AND (f.schema_version=ANY($4))=$5)
                 ORDER BY d.draft_id,d.revision DESC LIMIT $3
                 """, connection, tx);
             query.Parameters.AddWithValue(state.Id);
             query.Parameters.AddWithValue(NpgsqlTypes.NpgsqlDbType.Uuid, (object?)after ?? DBNull.Value);
             query.Parameters.AddWithValue(limit);
-            query.Parameters.AddWithValue(GenerationTemplates.SchemaVersion);
-            query.Parameters.AddWithValue(templates);
+            query.Parameters.AddWithValue(formats);
+            query.Parameters.AddWithValue(inside);
             var documents = new List<GenerationDraftDocument>();
             await using var reader = await query.ExecuteReaderAsync(ct);
             while (await reader.ReadAsync(ct))

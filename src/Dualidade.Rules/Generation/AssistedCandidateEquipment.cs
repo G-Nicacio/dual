@@ -1,25 +1,48 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 using Dualidade.Domain;
 
 namespace Dualidade.Rules.Generation;
 
+// Peso de cada modelo indicado, pela raridade dele. Não é cota nem garantia: só entra no sorteio.
+// Os dois campos são obrigatórios no JSON: ausente é recusado, nunca lido como zero. Zero escrito é uma escolha.
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record EquipmentRarityWeight([property: JsonRequired] int Rarity, [property: JsonRequired] int Weight);
+// Sem ModelId é a posição vazia. Chance zero: peso zero, ou a peça não cabe com o resto nas mãos ou na carga deste candidato.
+public sealed record EquipmentChance(EquipmentPlacement Placement, string? ModelId, string? Version, double Chance);
+
 // Explicitly nominated alternatives, not blanket automatic-generation authorization.
 public static class AssistedCandidateEquipment
 {
-    public static Result<ManualEquipmentPlan> Prepare(CampaignState state, SheetState sheet,
-        ManualEquipmentChoice[] choices, GenerationSeed seed, ulong slot)
+    public const int MaximumRarityWeight = 1_000_000;
+
+    // Alternativas e pesos conferidos sem ficha, para o conjunto reutilizável e para a preparação recusarem a mesma coisa.
+    public static string? Error(CampaignState state, ManualEquipmentChoice[] choices, EquipmentRarityWeight[]? rarityWeights)
     {
         if (choices is null || choices.Length is < 1 or > 12 || choices.Any(c => c is null)
             || choices.Select(c => (c.ModelId, c.Version, c.Placement)).Distinct().Count() != choices.Length)
-            return Result<ManualEquipmentPlan>.Fail("generation_equipment_invalid_plan");
+            return "generation_equipment_invalid_plan";
+        foreach (var choice in choices.OrderBy(c => c.Placement).ThenBy(c => c.ModelId, StringComparer.Ordinal).ThenBy(c => c.Version, StringComparer.Ordinal))
+            if (ManualCandidateEquipment.Check(state, [choice]) is { IsSuccess: false } invalid)
+                return invalid.Error;
+        if (rarityWeights is null)
+            return null;
+        if (rarityWeights.Length is < 1 or > 5 || rarityWeights.Any(w => w is null || w.Rarity is < 0 or > 4 || w.Weight is < 0 or > MaximumRarityWeight)
+            || rarityWeights.Select(w => w.Rarity).Distinct().Count() != rarityWeights.Length)
+            return "generation_equipment_rarity_weights_invalid";
+        // Raridade sorteável sem peso digitado é recusada: nenhum valor é suposto por ela.
+        return choices.Where(c => c.Placement != EquipmentPlacement.Carried).All(choice => rarityWeights.Any(w => w.Rarity
+            == state.Assets!.Catalog!.Items!.Single(m => m.Id == choice.ModelId && m.Version == choice.Version).Rarity))
+            ? null : "generation_equipment_rarity_weight_missing";
+    }
+
+    public static Result<ManualEquipmentPlan> Prepare(CampaignState state, SheetState sheet,
+        ManualEquipmentChoice[] choices, GenerationSeed seed, ulong slot, EquipmentRarityWeight[]? rarityWeights = null)
+    {
+        if (Error(state, choices, rarityWeights) is { } invalid)
+            return Result<ManualEquipmentPlan>.Fail(invalid);
         var ordered = choices.OrderBy(c => c.Placement).ThenBy(c => c.ModelId, StringComparer.Ordinal)
             .ThenBy(c => c.Version, StringComparer.Ordinal).ToArray();
-        foreach (var choice in ordered)
-        {
-            var validated = ManualCandidateEquipment.Prepare(state, sheet, [choice]);
-            if (!validated.IsSuccess && validated.Error != "equipment_load_limit")
-                return validated;
-        }
         var fixedItems = ordered.Where(c => c.Placement == EquipmentPlacement.Carried).ToArray();
         var baseline = ManualCandidateEquipment.Prepare(state, sheet, fixedItems);
         if (!baseline.IsSuccess)
@@ -51,8 +74,11 @@ public static class AssistedCandidateEquipment
                 var rank = model.Weapon is { } weapon ? CombatMath.Mastery(sheet, weapon.Family)
                     : model.Kind == ItemKind.Shield ? CombatMath.Mastery(sheet, "shields") : 0;
                 var rarity = 1.0 + model.Rarity;
+                // Com pesos digitados, eles ocupam o lugar da redução padrão por raridade. A afinidade com a maestria continua.
+                var affinity = rarityWeights is null ? weight * (1 + rank) / (rarity * rarity)
+                    : weight * (1 + rank) * rarityWeights.Single(w => w.Rarity == model.Rarity).Weight;
                 selected.Add(choice);
-                Visit(depth + 1, weight * (1 + rank) / (rarity * rarity));
+                Visit(depth + 1, affinity);
                 selected.RemoveAt(selected.Count - 1);
             }
         }
@@ -66,6 +92,17 @@ public static class AssistedCandidateEquipment
             return Result<ManualEquipmentPlan>.Fail("equipment_load_limit");
         var distribution = new CategoricalDistribution(pool.Select((p, i) => new WeightedCategory(i.ToString(CultureInfo.InvariantCulture), p.Weight)));
         var index = int.Parse(distribution.Sample(seed.CreateStream("starter", slot, "assisted-equipment-v1")), CultureInfo.InvariantCulture);
-        return Result<ManualEquipmentPlan>.Success(pool[index].Plan);
+        var drawn = pool[index].Plan;
+        if (rarityWeights is null)
+            return Result<ManualEquipmentPlan>.Success(drawn);
+        var total = pool.Sum(p => p.Weight);
+        double Chance(EquipmentPlacement placement, ManualEquipmentChoice? choice) => pool.Where(p => choice is null
+            ? p.Plan.Items.All(item => item.Placement != placement)
+            : p.Plan.Items.Any(item => item.Placement == placement && item.ModelId == choice.ModelId && item.Version == choice.Version)).Sum(p => p.Weight) / total;
+        return Result<ManualEquipmentPlan>.Success(drawn with
+        {
+            Chances = groups.SelectMany(group => group.Select(choice => new EquipmentChance(group.Key, choice.ModelId, choice.Version, Chance(group.Key, choice)))
+                .Append(new(group.Key, null, null, Chance(group.Key, null)))).ToArray()
+        });
     }
 }

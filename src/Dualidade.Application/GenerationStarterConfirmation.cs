@@ -35,7 +35,9 @@ public sealed record GenerationStarterRequest(long ExpectedDraftRevision, long E
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     InitialImmortal[]? InitialImmortals = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    Guid? ImmortalCommand = null);
+    Guid? ImmortalCommand = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    EquipmentRarityWeight[]? AssistedRarityWeights = null);
 public sealed record GenerationStarterTalent(string Id, string Name, string Effect, string Version);
 public sealed record GenerationStarterRow(int Slot, string Name, string PrivateDescription, GenerationStarterTalent[] Talents,
     SheetSpent Spent, decimal? Hp, decimal? Energy, PassiveCombatBonuses Bonuses,
@@ -189,6 +191,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
         var grants = (old.InitialNaturals ?? []).Where(grant => selected.Any(row => row.Slot == grant.Slot)).Select(grant => grant.Id).ToArray();
         if (grants.Length > 0 && (await tx.UsedNaturalGrants(grants, ct)).Length > 0) return Fail<Prepared>("generation_natural_already_used");
         if (input.AssistedEquipment && input.Equipment is not { Length: > 0 }) return Fail<Prepared>("generation_equipment_invalid_plan");
+        if (input.AssistedRarityWeights is not null && !input.AssistedEquipment) return Fail<Prepared>("generation_equipment_rarity_weights_invalid");
         if (input.AssistedVoxLimit is not null && (input.AssistedVoxLimit is < 1 or > 28 || input.InitialVox is not { Length: > 0 }))
             return Fail<Prepared>("generation_vox_invalid_plan");
         if (input.AssistedVoxPolicy is not null && (input.AssistedVoxLimit is null
@@ -290,7 +293,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             if (input.Equipment is { Length: > 0 } requestedEquipment)
             {
                 var equipped = input.AssistedEquipment
-                    ? AssistedCandidateEquipment.Prepare(state, sheet, requestedEquipment, seed, (ulong)row.Slot)
+                    ? AssistedCandidateEquipment.Prepare(state, sheet, requestedEquipment, seed, (ulong)row.Slot, input.AssistedRarityWeights)
                     : ManualCandidateEquipment.Prepare(state, sheet, requestedEquipment);
                 if (!equipped.IsSuccess) return Fail<Prepared>(equipped.Error!);
                 loadout = equipped.Value!;
@@ -327,7 +330,9 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             Rows = rows,
             Seals = seals,
             input.AssistedEquipment,
-            AssistedPool = input.AssistedEquipment ? input.Equipment : null,
+            // Sem pesos, o selo continua igual ao de antes deles.
+            AssistedPool = !input.AssistedEquipment ? null : input.AssistedRarityWeights is null ? (object?)input.Equipment
+                : new { input.Equipment, RarityWeights = input.AssistedRarityWeights.OrderBy(weight => weight.Rarity) },
             input.AssistedVoxLimit,
             input.AssistedVoxPolicy,
             AssistedVoxPool = input.AssistedVoxLimit is not null ? input.InitialVox : null

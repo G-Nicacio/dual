@@ -128,7 +128,7 @@ public sealed class GenerationDraftReplayTests
             public Task<GenerationDraftDocument?> ReadRevision(Guid draft, long revision, CancellationToken ct) =>
                 throw new NotSupportedException();
 
-            public Task<GenerationDraftDocument[]> ReadLatestPage(Guid? after, int limit, bool templates, CancellationToken ct) =>
+            public Task<GenerationDraftDocument[]> ReadLatestPage(Guid? after, int limit, int[] formats, bool inside, CancellationToken ct) =>
                 throw new NotSupportedException();
 
             public Task<string[]> ConfirmedCandidates(Guid draft, CancellationToken ct) =>

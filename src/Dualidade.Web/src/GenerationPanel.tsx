@@ -8,6 +8,8 @@ import { GenerationComparison } from './GenerationComparison';
 import { MetricOptions } from './MetricOptions';
 import { alternativePlan, compareAlternatives } from './generationAlternatives';
 import { CompositePanel } from './CompositePanel';
+import { EquipmentSetPanel } from './EquipmentSetPanel';
+import { chanceText, drawnRarities, equipmentPositions, matchesChances, modelName, parseWeights, rarityName, type EquipmentChance, type EquipmentItem, type EquipmentRecipe, type RarityWeight } from './equipmentSets';
 import { TemplateLibraryPanel, TemplateSaveForm } from './TemplateLibraryPanel';
 import { fillRecipeForm, recipeOf, toQuickTemplate, type LibraryTemplate, type TemplatePage, type TemplateRecipe } from './templateLibrary';
 import { GenerationStatisticsPanel } from './GenerationStatisticsPanel';
@@ -47,17 +49,16 @@ const pendingLabels: Record<string, string> = { immortal_materialization: 'Imort
   final_resources: 'Recursos definitivos', power_index: 'Índice de Poder', replay: 'Rascunho reproduzível', confirmation: 'Confirmação' };
 type QuickDraft = { draftId: string; draftRevision: number; currentCampaignRevision: number; requiresRevalidation: boolean;
   staleReason?: string | null; preview: QuickPreview; review: DraftRow[] };
-type EquipmentChoice = { modelId: string; version: string; placement: number; quantity: number };
+type EquipmentChoice = EquipmentItem;
 type EquipmentPlan = { items: { modelId: string; version: string; name: string; placement: number; quantity: number; integrity: number; weightKg: number }[];
-  weightKg: number; comfortableKg: number; transportKg: number; totalPrice: number | null; handsUsed: number };
-const equipmentPositions = ['Mochila', 'Mão principal', 'Mão secundária', 'Escudo', 'Armadura'];
+  weightKg: number; comfortableKg: number; transportKg: number; totalPrice: number | null; handsUsed: number; chances?: EquipmentChance[] };
 type VoxPin = { id: string; version: string };
 type VoxPayment = { status: 'payable' | 'blocked' | 'unknown'; cost: number | null; limit: number | null; balance: number | null; diagnostic: string | null };
 type VoxPolicy = 'uniform' | 'prefer-payable' | 'only-payable';
 type VoxPlan = { learningSlots: number; learned: { pin: VoxPin; name: string; grade: number; learningIntelligence: number; hasActionAdapter: boolean; hasReactionAdapter: boolean; payment?: VoxPayment }[]; assisted?: { maximumNew: number; eligible: number; intelligenceExcluded: VoxPin[]; policy?: VoxPolicy; initiallyPayable?: number; paymentBlocked?: number; paymentUnknown?: number } };
 type InitialAcceptanceCapacity = { name: string; source: string; fixedReferenceCost: number | null; variableReference: boolean };
 type InitialInnate = { slot: number; name: string; concept: string; description: string; limitations: string };
-type StarterRequest = { expectedDraftRevision: number; expectedCampaignRevision: number; review: DraftRow[]; equipment?: EquipmentChoice[]; assistedEquipment?: boolean; initialVox?: VoxPin[]; assistedVoxLimit?: number; assistedVoxPolicy?: VoxPolicy; initialAcceptanceCapacities?: InitialAcceptanceCapacity[]; initialInnates?: InitialInnate[]; initialRelics?: InitialRelic[]; initialProfanes?: InitialProfane[]; initialAvatars?: InitialAvatar[]; avatarCommand?: string; initialFirstEchoes?: InitialFirstEchoChoice[]; initialImmortals?: InitialImmortal[]; immortalCommand?: string };
+type StarterRequest = { expectedDraftRevision: number; expectedCampaignRevision: number; review: DraftRow[]; equipment?: EquipmentChoice[]; assistedEquipment?: boolean; assistedRarityWeights?: RarityWeight[]; initialVox?: VoxPin[]; assistedVoxLimit?: number; assistedVoxPolicy?: VoxPolicy; initialAcceptanceCapacities?: InitialAcceptanceCapacity[]; initialInnates?: InitialInnate[]; initialRelics?: InitialRelic[]; initialProfanes?: InitialProfane[]; initialAvatars?: InitialAvatar[]; avatarCommand?: string; initialFirstEchoes?: InitialFirstEchoChoice[]; initialImmortals?: InitialImmortal[]; immortalCommand?: string };
 type StarterPreview = { draftId: string; draftRevision: number; campaignRevision: number; seal: string;
   candidates: { slot: number; name: string; privateDescription: string; talents: { id: string; name: string; effect: string; version: string }[];
     spent: { attributes: number; skills: number; masteries: number; talents: number }; hp: number; energy: number; genetics?: IndividualGenetics; level?: number; initialNaturals?: NaturalGrant[]; equipment?: EquipmentPlan; vox?: VoxPlan; initialAcceptanceCapacities?: InitialAcceptanceCapacity[]; initialInnate?: InitialInnate; initialRelic?: InitialRelicPlan; initialProfane?: InitialProfanePlan; avatarAcquisition?: AvatarAcquisition; initialFirstEcho?: PreparedFirstEcho; immortality?: PreparedImmortality; initialState?: InitialState }[] };
@@ -599,10 +600,21 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
   const chosenVox = availableVox.find(d => JSON.stringify([d.id, d.version]) === voxChoice);
   const [equipment, setEquipment] = useState<EquipmentChoice[]>([]);
   const [assistedEquipment, setAssistedEquipment] = useState(false);
+  const [weighRarity, setWeighRarity] = useState(false);
+  const [rarityText, setRarityText] = useState<Record<number, string>>({});
   const [equipmentModel, setEquipmentModel] = useState('');
   const [equipmentPlacement, setEquipmentPlacement] = useState(0);
   const [equipmentQuantity, setEquipmentQuantity] = useState(1);
   const availableModels = models.filter(m => m.verified && m.weightKg !== null && m.weightKg >= 0 && m.maximumIntegrity > 0);
+  const rarities = assistedEquipment ? drawnRarities(equipment, availableModels) : [];
+  const rarityWeights = weighRarity && rarities.length ? parseWeights(rarityText, rarities) : null;
+  const missingWeights = weighRarity && rarities.length > 0 && !rarityWeights;
+  const equipmentRecipe: EquipmentRecipe | null = equipment.length && !missingWeights
+    ? { assisted: assistedEquipment, items: equipment.map(item => ({ ...item })), ...(rarityWeights && { rarityWeights }) } : null;
+  function takeEquipment(recipe: EquipmentRecipe) {
+    setAssistedEquipment(recipe.assisted); setEquipment(recipe.items.map(item => ({ ...item }))); setWeighRarity(!!recipe.rarityWeights);
+    setRarityText(Object.fromEntries((recipe.rarityWeights ?? []).map(row => [row.rarity, String(row.weight)]))); setStarter(null);
+  }
   const chosenModel = availableModels.find(m => JSON.stringify([m.id, m.version]) === equipmentModel);
   const stackable = chosenModel?.kind === 3 || chosenModel?.kind === 4;
   const positions = chosenModel?.kind === 0 ? [0, 1, 2] : chosenModel?.kind === 1 ? [0, 3] : chosenModel?.kind === 2 ? [0, 4] : [0];
@@ -621,6 +633,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
   }
   async function prepareStarter() {
     if (outdated) { setSaveError(outdatedMessage); return; }
+    if (missingWeights) { setSaveError('Digite o peso de cada raridade indicada, de 0 a 1.000.000. Nenhum peso é suposto.'); return; }
     if (savingRef.current || blocked || invalidRelics || !draftId || draftRevision < 1 || result.level < 1 || result.level > 6 || !canConfirmOrigin(result.originPreset)) return;
     const review = reviewForServer(); if (!review) return;
     const snapshot = history.current;
@@ -628,7 +641,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
     const initialOf = (slot: number) => review.find(row => row.slot === slot)?.initialState;
     const selection: StarterRequest = { expectedDraftRevision: draftRevision, expectedCampaignRevision: result.campaignRevision,
       review,
-      ...(equipment.length ? { equipment: equipment.map(item => ({ ...item })), ...(assistedEquipment ? { assistedEquipment: true } : {}) } : {}),
+      ...(equipment.length ? { equipment: equipment.map(item => ({ ...item })), ...(assistedEquipment ? { assistedEquipment: true, ...(rarityWeights && { assistedRarityWeights: rarityWeights }) } : {}) } : {}),
       ...(!avatar && !echo && !immortal && supportsInitialVox(result.originPreset) && initialVox.length ? { initialVox: initialVox.map(pin => ({ ...pin })), ...(assistedVox ? { assistedVoxLimit: voxLimit, assistedVoxPolicy: voxPolicy } : {}) } : {}),
       ...(supportsAcceptance && acceptanceChoices.length ? { initialAcceptanceCapacities: acceptanceChoices.map(choice => ({ ...choice })) } : {}),
       ...(immortalChoices ? { initialImmortals: immortalChoices, immortalCommand: commandId } : {}),
@@ -649,6 +662,8 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         throw new Error('Estado inicial incompatível com a revisão. Reabra o rascunho.');
       if (JSON.stringify(report.candidates.flatMap(row => row.initialNaturals ?? [])) !== JSON.stringify((result.initialNaturals ?? []).filter(grant => rows.some(row => row.slot === grant.slot && row.selected && !row.discarded))))
         throw new Error('Atributos extraordinários incompatíveis com a revisão. Reabra o rascunho.');
+      if (equipmentRecipe && report.candidates.some(row => !matchesChances(row.equipment?.chances, equipmentRecipe)))
+        throw new Error('As chances de equipamento não correspondem ao que foi pedido. Nada foi criado.');
       if (profane && JSON.stringify(report.candidates.map(row => row.initialProfane?.choice)) !== JSON.stringify(profaneChoices))
         throw new Error('Planos integrais de Profanos incompatíveis com a seleção.');
       if (avatar && (!avatarChoices || !matchesAvatarPreparation(result.avatarPlans!, avatarChoices, commandId, report.candidates)))
@@ -1079,7 +1094,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         <p className="muted">Escolha modelos verificados da campanha. No modo manual, todos recebem o mesmo conjunto. No assistido, o servidor propõe alternativas individuais dentre os modelos indicados, podendo deixar posições vazias. Mochila permanece fixa. Não é compra, transferência de estoque ou concessão de Relíquias. O plano é local e exige confirmação explícita.</p>
         {availableModels.length === 0 ? <p>Sem modelos verificados com peso e integridade registrados. Cadastre-os em Inventário e catálogos.</p> : <fieldset disabled={saving || blocked}>
           <legend>Conjunto convencional para a seleção</legend>
-          <label><input type="checkbox" checked={assistedEquipment} onChange={e => { setAssistedEquipment(e.target.checked); setEquipment([]); setStarter(null); }} /> Propor equipamento individual (alternativas indicadas pelo mestre)</label>
+          <label><input type="checkbox" checked={assistedEquipment} onChange={e => { setAssistedEquipment(e.target.checked); setEquipment([]); setWeighRarity(false); setStarter(null); }} /> Propor equipamento individual (alternativas indicadas pelo mestre)</label>
           <p className="muted">Alternar o modo limpa as escolhas anteriores.</p>
           <label>Modelo inicial<select value={equipmentModel} onChange={e => { setEquipmentModel(e.target.value); setEquipmentPlacement(0); setEquipmentQuantity(1); }}>
             <option value="">Escolha um modelo</option>
@@ -1095,6 +1110,16 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
           {availableModels.find(m => m.id === item.modelId && m.version === item.version)?.name ?? item.modelId} · {equipmentPositions[item.placement]} · {item.quantity} un.
           <button type="button" disabled={saving || blocked} onClick={() => { setEquipment(old => old.filter((_, i) => i !== index)); setStarter(null); }}>Remover equipamento {index + 1}</button>
         </p>)}
+        {rarities.length > 0 && <fieldset disabled={saving || blocked}><legend>Raridade no sorteio</legend>
+          <label className="checkbox"><input type="checkbox" checked={weighRarity} onChange={e => { setWeighRarity(e.target.checked); setStarter(null); }} /> Digitar pesos por raridade</label>
+          {weighRarity ? <>
+            {rarities.map(rarity => <label key={rarity}>Peso de {rarityName(rarity)}<input inputMode="numeric" maxLength={7} value={rarityText[rarity] ?? ''}
+              onChange={e => { setRarityText(old => ({ ...old, [rarity]: e.target.value })); setStarter(null); }} /></label>)}
+            <p className="muted">Peso é influência no sorteio, não garantia nem cota. Vale para cada modelo indicado daquela raridade, multiplicado por 1 mais a maestria que ele usa. A posição vazia vale 1; na mão principal, 1 mais Artes Marciais. Zero tira a raridade do sorteio. Nível, Potencial e riqueza não entram. As chances reais aparecem em cada ficha preparada.</p>
+            {missingWeights && <p role="status">Digite um número inteiro de 0 a 1.000.000 para cada raridade. Nenhum peso é suposto.</p>}
+          </> : <p className="muted">Sem pesos digitados vale a redução experimental padrão: quanto maior a raridade, menor a chance.</p>}
+        </fieldset>}
+        <EquipmentSetPanel campaign={campaign} revision={revision} disabled={saving || blocked || outdated} models={models} recipe={equipmentRecipe} onUse={takeEquipment} />
       </details>
       {!avatar && !echo && !immortal && supportsInitialVox(result.originPreset) && <details>
         <summary>Conhecimento inicial de Vox (opcional)</summary>
@@ -1168,6 +1193,9 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
             {row.equipment.items.map(item => <p key={JSON.stringify([item.modelId, item.version, item.placement])}>{item.name} · {item.quantity} un. · {equipmentPositions[item.placement]} · Integridade {item.integrity}</p>)}
             <p>Carga {row.equipment.weightKg} / {row.equipment.transportKg} kg · {row.equipment.weightKg > row.equipment.comfortableKg ? 'Acima da carga confortável' : 'Confortável'} · Mãos ocupadas {row.equipment.handsUsed}/2</p>
             <p>Preço de referência: {row.equipment.totalPrice ?? 'Indisponível'} (sem débito ou compra)</p>
+            {row.equipment.chances && <details><summary>Chances deste sorteio</summary>
+              <ul>{row.equipment.chances.map(item => <li key={JSON.stringify([item.placement, item.modelId, item.version])}>{equipmentPositions[item.placement]}: {item.modelId ? modelName(item, models) : 'vazia'}, {chanceText(item.chance)}</li>)}</ul>
+              <p className="muted">Chance de cada opção para este candidato, já contando maestria, mãos e carga. 0% quer dizer peso zero ou que a peça não cabe com o resto; carga confortável tem preferência.</p></details>}
           </div>}
         </article>)}
         <button type="button" disabled={saving || blocked} onClick={() => void confirmStarter()}>Confirmar NPCs privados na campanha</button>

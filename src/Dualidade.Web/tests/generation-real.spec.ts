@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type BrowserContext } from '@playwright/test';
 import process from 'node:process';
 import { readFile } from 'node:fs/promises';
 import { login, post } from './helpers';
@@ -2820,4 +2820,169 @@ test('gerador real: lote composto respeita cotas exatas, mostra o que faltou e g
     await expect(outcome.getByRole('button', { name: /^Salvar/ })).toHaveCount(0);
     expect(await list()).toHaveLength(4);
   } finally { await gm.close(); await player.close(); }
+});
+
+async function equipmentTable(gm: BrowserContext) {
+  await login(gm.request);
+  const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA equipamento ${crypto.randomUUID()}` });
+  const id = (await create.json() as { id: string }).id; const path = `/api/campaigns/${id}`;
+  type World = { revision: number; characters: { id: string; name: string }[]; assets: { items: { modelId: string; ownerCharacterId: string }[] } };
+  const view = async () => await (await gm.request.get(path)).json() as World;
+  const command = async (body: object) => expect((await post(gm.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: (await view()).revision, ...body })).status()).toBe(200);
+  const sword = (key: string, name: string, rarity: number, weightKg = 1) => ({ id: key, version: '1', name, kind: 0, source: 'Fixture', verified: true, visibility: 0, weightKg, maximumIntegrity: 100, rarity, interaction: '', description: '',
+    weapon: { family: 'swords', dice: [{ count: 1, sides: 6 }], allowedAttributes: [0], reachMetres: 1, hands: 1, requirements: '', effects: '' } });
+  await command({ action: 19, assetChange: { action: 0, reason: 'Fixture', catalog: { items: [sword('qa-common', 'Espada comum QA', 0), sword('qa-legend', 'Espada lendária QA', 4), sword('qa-anvil', 'Bigorna QA', 0, 9000),
+    { id: 'qa-pack', version: '1', name: 'Ferramenta QA', kind: 5, source: 'Fixture', verified: true, visibility: 0, weightKg: 1, maximumIntegrity: 20, rarity: 0, interaction: '', description: '' }] } } });
+  const page = await gm.newPage();
+  await page.goto(`/#campaign/${id}`);
+  await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+  const panel = page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
+  const before = (await view()).revision;
+  page.once('dialog', dialog => dialog.accept());
+  await panel.getByRole('button', { name: 'Instalar catálogo experimental N1–N6' }).click();
+  await expect.poll(async () => (await view()).revision).toBe(before + 1);
+  return { id, path, page, panel, view, sets: panel.getByRole('region', { name: 'Conjuntos de equipamento' }) };
+}
+
+// D09-082, 083, 086 e 094: pesos só os digitados, conjunto reutilizável com versões, e nada entregue antes da confirmação.
+test('gerador real: raridade usa os pesos do mestre e o conjunto de equipamento é reutilizável sem entregar nada', async ({ browser }) => {
+  const gm = await browser.newContext(); const player = await browser.newContext();
+  try {
+    await login(player.request, 'a@dualidade.test');
+    const { path, page, panel, view, sets } = await equipmentTable(gm);
+    const { revision } = await view();
+    const draft = crypto.randomUUID();
+    expect((await post(gm.request, `${path}/generation/quick-drafts`, { draftId: draft, expectedDraftRevision: 0, recipeVersion: 'quick-human-martial-partial-v2', algorithmVersion: 1, masteryBudgetVersion: 'mastery-budget-n-plus-one-v1',
+      recipe: { expectedRevision: revision, seed: '7', quantity: 3, level: 2, potential: 1, energyStock: 10000, variability: .25, specialization: 0, primary: [], secondary: [] },
+      review: [0, 1, 2].map(slot => ({ slot, favorite: false, selected: true, discarded: false, name: `Patrulheiro ${slot}` })) })).status()).toBe(200);
+    await panel.getByLabel('ID do rascunho salvo').fill(draft);
+    await panel.getByRole('button', { name: 'Reabrir rascunho', exact: true }).click();
+    await panel.getByText('Equipamento inicial (opcional)', { exact: true }).click();
+    const full = panel.getByRole('article', { name: /^Ficha integral/ });
+    const prepare = panel.getByRole('button', { name: 'Preparar fichas integrais N2' });
+    await panel.getByRole('checkbox', { name: 'Propor equipamento individual (alternativas indicadas pelo mestre)' }).check();
+    const add = async (key: string, place: string) => {
+      await panel.getByRole('combobox', { name: 'Modelo inicial', exact: true }).selectOption(JSON.stringify([key, '1']));
+      await panel.getByRole('combobox', { name: 'Posição inicial', exact: true }).selectOption(place);
+      await panel.getByRole('button', { name: 'Adicionar equipamento inicial' }).click();
+    };
+    await add('qa-pack', '0'); await add('qa-common', '1'); await add('qa-legend', '1'); await add('qa-anvil', '1');
+
+    // Peso em branco para tudo: nem prepara, nem guarda.
+    await panel.getByRole('checkbox', { name: 'Digitar pesos por raridade' }).check();
+    await panel.getByLabel('Peso de Raridade 0 (comum)').fill('0');
+    await expect(panel.getByText('Nenhum peso é suposto.', { exact: false })).toBeVisible();
+    await expect(sets.getByRole('button', { name: 'Salvar conjunto' })).toHaveCount(0);
+    await prepare.click();
+    await expect(panel.getByText('Digite o peso de cada raridade indicada', { exact: false })).toBeVisible();
+    await expect(full).toHaveCount(0);
+
+    // Comum fora do sorteio: só a lendária ou a mão vazia, com as chances à vista. A bigorna nunca cabe.
+    await panel.getByLabel('Peso de Raridade 4 (lendária)').fill('1000000');
+    const response = page.waitForResponse(result => result.url().endsWith('/starter-preview'));
+    await prepare.click();
+    const sent = (await response).request().postDataJSON() as { assistedRarityWeights: object[] };
+    expect(sent.assistedRarityWeights).toEqual([{ rarity: 0, weight: 0 }, { rarity: 4, weight: 1000000 }]);
+    await expect(full).toHaveCount(3);
+    await expect(full.getByText('Espada lendária QA · 1 un.', { exact: false })).toHaveCount(3);
+    await full.first().getByText('Chances deste sorteio').click();
+    await expect(full.first().getByText('Mão principal: Espada lendária QA, mais de 99,99%')).toBeVisible();
+    await expect(full.first().getByText('Mão principal: Espada comum QA, 0%')).toBeVisible();
+    await expect(full.first().getByText('Mão principal: vazia, menos de 0,01%')).toBeVisible();
+
+    // Guardar, mudar, guardar outra versão. Nenhuma delas cria item nem personagem.
+    await sets.getByLabel('Nome do conjunto').fill('Patrulha');
+    await sets.getByRole('button', { name: 'Salvar conjunto' }).click();
+    await expect(sets.getByText('“Patrulha” salvo na versão 1.', { exact: false })).toBeVisible();
+    await panel.getByLabel('Peso de Raridade 0 (comum)').fill('3');
+    await panel.getByLabel('Peso de Raridade 4 (lendária)').fill('0');
+    await expect(full).toHaveCount(0);
+    await sets.getByRole('combobox', { name: 'Destino do conjunto' }).selectOption({ label: 'Versão 2 de Patrulha' });
+    await sets.getByRole('button', { name: 'Salvar versão 2 do conjunto' }).click();
+    const card = sets.getByRole('article', { name: 'Conjunto Patrulha' });
+    await expect(card.getByText('Raridade 0 (comum) peso 3, Raridade 4 (lendária) peso 0', { exact: false })).toBeVisible();
+    await card.getByText('Versões anteriores').click();
+    await card.getByRole('button', { name: 'Abrir versão' }).click();
+    await sets.screenshot({ path: '../../.tools/generation-equipment-sets.png' });
+    expect(await view()).toMatchObject({ revision, characters: [] });
+
+    // Usar a versão antiga devolve exatamente o que foi guardado, no lugar da escolha atual.
+    await panel.getByRole('checkbox', { name: 'Propor equipamento individual (alternativas indicadas pelo mestre)' }).uncheck();
+    await expect(panel.getByRole('button', { name: /^Remover equipamento/ })).toHaveCount(0);
+    await card.getByRole('button', { name: 'Usar “Patrulha”, versão 1' }).click();
+    await expect(panel.getByRole('button', { name: /^Remover equipamento/ })).toHaveCount(4);
+    await expect(panel.getByLabel('Peso de Raridade 0 (comum)')).toHaveValue('0');
+    await expect(panel.getByLabel('Peso de Raridade 4 (lendária)')).toHaveValue('1000000');
+    expect((await view()).characters).toHaveLength(0);
+    await prepare.click();
+    await expect(full).toHaveCount(3);
+    await panel.getByText('Raridade no sorteio').locator('..').screenshot({ path: '../../.tools/generation-equipment-weights.png' });
+    page.once('dialog', dialog => dialog.accept());
+    await panel.getByRole('button', { name: 'Confirmar NPCs privados na campanha' }).click();
+    await expect.poll(async () => (await view()).characters.length).toBe(3);
+    const world = await view();
+    for (const character of world.characters)
+      expect(world.assets.items.filter(item => item.ownerCharacterId === character.id).map(item => item.modelId).sort()).toEqual(['qa-legend', 'qa-pack']);
+
+    // O jogador não alcança a biblioteca, e o mestre continua com as duas versões.
+    expect((await player.request.get(`${path}/generation/equipment-sets`)).status()).toBe(404);
+    const library = await (await gm.request.get(`${path}/generation/equipment-sets`)).json() as { items: { name: string; revision: number }[] };
+    expect(library.items).toEqual([expect.objectContaining({ name: 'Patrulha', revision: 2 })]);
+  } finally { await gm.close(); await player.close(); }
+});
+
+// O que falta no pedido não é adivinhado, e a versão 1 continua ao alcance da tela depois de muitas outras.
+test('gerador real: conjunto de equipamento recusa campo ausente e abre qualquer versão antiga', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    const { path, panel, view, sets } = await equipmentTable(gm);
+    const world = await view();
+    // Campo ausente não vira zero, mochila nem modo manual: pela API de verdade, o pedido inteiro é recusado e nada é gravado.
+    const item = { modelId: 'qa-legend', version: '1', placement: 1, quantity: 1 }, weight = { rarity: 4, weight: 1 };
+    const without = (value: object, field: string) => Object.fromEntries(Object.entries(value).filter(([key]) => key !== field));
+    const saveRecipe = (recipe: object, setId = crypto.randomUUID() as string) => post(gm.request, `${path}/generation/equipment-sets`, { setId, expectedSetRevision: 0, expectedCampaignRevision: world.revision, name: 'Incompleto', recipe });
+    const listed = async () => ((await (await gm.request.get(`${path}/generation/equipment-sets`)).json()) as { items: object[] }).items.length;
+    const other = crypto.randomUUID();
+    expect((await post(gm.request, `${path}/generation/quick-drafts`, { draftId: other, expectedDraftRevision: 0, recipeVersion: 'quick-human-martial-partial-v2', algorithmVersion: 1, masteryBudgetVersion: 'mastery-budget-n-plus-one-v1',
+      recipe: { expectedRevision: world.revision, seed: '7', quantity: 1, level: 2, potential: 1, energyStock: 10000, variability: .25, specialization: 0, primary: [], secondary: [] },
+      review: [{ slot: 0, favorite: false, selected: true, discarded: false, name: 'Incompleto' }] })).status()).toBe(200);
+    const prepareWith = (weights: object[]) => post(gm.request, `${path}/generation/quick-drafts/${other}/starter-preview`, { expectedDraftRevision: 1, expectedCampaignRevision: world.revision,
+      review: [{ slot: 0, favorite: false, selected: true, discarded: false, name: 'Incompleto' }], equipment: [item], assistedEquipment: true, assistedRarityWeights: weights });
+    const incomplete = {
+      'preparar sem weight': () => prepareWith([without(weight, 'weight')]),
+      'preparar sem rarity': () => prepareWith([weight, { weight: 1 }]),
+      'guardar sem weight': () => saveRecipe({ assisted: true, items: [item], rarityWeights: [without(weight, 'weight')] }),
+      'guardar sem rarity': () => saveRecipe({ assisted: true, items: [item], rarityWeights: [weight, { weight: 1 }] }),
+      'guardar sem assisted': () => saveRecipe({ items: [item] }),
+      'guardar sem placement': () => saveRecipe({ assisted: false, items: [without(item, 'placement')] }),
+    };
+    const accepted: string[] = [];
+    for (const [name, send] of Object.entries(incomplete)) { const status = (await send()).status(); if (status !== 400) accepted.push(`${name}: ${status}`); }
+    expect(accepted).toEqual([]);
+    expect([await listed(), await view()]).toEqual([0, world]);
+    // Zero escrito é uma escolha e continua valendo; quantidade omitida continua sendo 1.
+    expect((await prepareWith([{ rarity: 4, weight: 0 }])).status()).toBe(200);
+    expect((await saveRecipe({ assisted: true, items: [without(item, 'quantity')], rarityWeights: [{ rarity: 4, weight: 0 }] })).status()).toBe(200);
+
+    // 23 versões, cada uma com o próprio peso.
+    const long = crypto.randomUUID();
+    for (let version = 1; version <= 23; version++)
+      expect((await post(gm.request, `${path}/generation/equipment-sets`, { setId: long, expectedSetRevision: version - 1, expectedCampaignRevision: world.revision, name: 'Arsenal', recipe: { assisted: true, items: [item], rarityWeights: [{ rarity: 4, weight: 100 + version }] } })).status()).toBe(200);
+    await panel.getByLabel('ID do rascunho salvo').fill(other);
+    await panel.getByRole('button', { name: 'Reabrir rascunho', exact: true }).click();
+    await panel.getByText('Equipamento inicial (opcional)', { exact: true }).click();
+    await sets.getByRole('button', { name: 'Listar conjuntos' }).click();
+    const card = sets.getByRole('article', { name: 'Conjunto Arsenal' });
+    await card.getByText('Versões anteriores').click();
+    const number = card.getByLabel('Número da versão (1 a 22)');
+    await expect(number).toHaveValue('22');
+    await number.fill('1');
+    await card.getByRole('button', { name: 'Abrir versão' }).click();
+    const old = card.getByRole('region', { name: 'Versão 1 de Arsenal' });
+    await expect(old.getByText('Raridade 4 (lendária) peso 101', { exact: false })).toBeVisible();
+    await card.screenshot({ path: '../../.tools/generation-equipment-versions.png' });
+    await old.getByRole('button', { name: 'Usar “Arsenal”, versão 1' }).click();
+    await expect(panel.getByLabel('Peso de Raridade 4 (lendária)')).toHaveValue('101');
+    expect(await view()).toEqual(world);
+  } finally { await gm.close(); }
 });

@@ -6,10 +6,10 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 
 | Situação | Significado | Total |
 |---|---|---|
-| Pronta | Está no produto e há teste nomeado para o ponto central | 79 |
-| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 61 |
-| Núcleo | Há código com teste, mas o produto não chega até ele | 45 |
-| Falta | Não existe | 28 |
+| Pronta | Está no produto e há teste nomeado para o ponto central | 82 |
+| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 62 |
+| Núcleo | Há código com teste, mas o produto não chega até ele | 41 |
+| Falta | Não existe | 25 |
 | Autor | Depende de decisão do Gustavo | 1 |
 | Fora | A própria decisão ou o plano coloca em F10, F11 ou extensão futura | 13 |
 | Processo | Regra de trabalho ou arquitetura, sem teste próprio | 9 |
@@ -21,7 +21,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 ## O que isso mostra
 
 - **A base está sólida:** identidade, orçamentos, exceções, rascunhos, confirmação e sigilo.
-- **Muita coisa testada não chega ao mestre:** lote composto, avaliação mecânica, índice de poder e ápice existem só no núcleo.
+- **Muita coisa testada não chega ao mestre:** avaliação mecânica, índice de poder e ápice existem só no núcleo.
 - **A maior ausência é a escolha inteligente:** não há arquétipos, sinergia, retorno marginal nem perfil otimizado. A explicação cobre só a prévia rápida. É o centro da MEGA3.
 - **A revisão visual e de usabilidade (D09-232)** precisa acontecer antes do aceite. A repaginação forte do site fica para depois da F09.
 
@@ -37,7 +37,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | P06 | 5 | 2 | 1 | 2 |  |  |  |
 | P07 | 4 | 2 | 3 | 2 |  |  |  |
 | P08 | 5 | 2 | 2 | 3 |  |  |  |
-| P09 | 5 | 3 | 4 | 3 |  |  |  |
+| P09 | 8 | 4 | 3 |  |  |  |  |
 | P10 | 9 | 2 |  | 3 |  | 1 |  |
 | P11 | 5 | 4 | 4 |  |  |  |  |
 | P12 | 2 | 5 | 7 | 3 |  |  |  |
@@ -135,11 +135,11 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-079 | P08 | Pronta | `CandidateTalentGeneration` | `CandidateTalentGenerationTests.ProvesInsufficiencyAndRejectsRequiredExcludedDependency` |  |
 | D09-080 | P08 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.PreviewPreservesOriginalAcquisitionsNaturalsAndHistoryAsIndependentSnapshot` | Ápice não é acessível |
 | D09-081 | P08 | Falta |  |  | Talento secundário ocasional não é parâmetro |
-| D09-082 | P09 | Falta |  |  | Raridade não é parâmetro do produto; só há regra no núcleo |
-| D09-083 | P09 | Núcleo | `CandidateEquipmentGeneration` | `CandidateEquipmentGenerationTests.ConfiguredRarityChangesMassNotItemDataAndSamplingReplays` | Ligar ao produto |
+| D09-082 | P09 | Pronta | `AssistedCandidateEquipment` | `ManualCandidateEquipmentTests.ChancesDoNotDependOnLevelOrPotentialOnlyOnTheTypedWeightsAndTheRelevantMastery` | Sem dependência direta de nível, Potencial, NA ou riqueza; a chance varia por candidato com a maestria e a carga dele |
+| D09-083 | P09 | Pronta | `AssistedCandidateEquipment` | `ManualCandidateEquipmentTests.TypedRarityWeightsReplaceTheDefaultReductionAndTheReportedChancesMatchTheDraw` | Pesos só os digitados; nenhum preset |
 | D09-084 | P09 | Parcial | `CandidateEquipmentGeneration` | `CandidateEquipmentGenerationTests.MasteryAndAttributesAreCheckedAgainstTheActualStartingBuild` | Confere requisitos; não avalia o conjunto |
 | D09-085 | P09 | Núcleo | `CandidateMechanicalEvaluation` | `CandidateMechanicalEvaluationTests.DefenseUsesActualThresholdAndTypedMitigation` | Não influencia a escolha |
-| D09-086 | P09 | Falta |  |  | Loadout reutilizável não existe |
+| D09-086 | P09 | Pronta | `GenerationEquipmentSets` | `GenerationEquipmentSetTests.ASetKeepsEveryRevisionAndNeverTouchesTheCampaign` | A ficha não registra de qual conjunto veio |
 | D09-087 | P09 | Pronta | `CandidateEquipmentGeneration` | `CandidateEquipmentGenerationTests.UnarmedEmptyLoadoutIsValidButNeverSatisfiesAPrimaryWeaponRequirement` |  |
 | D09-088 | P09 | Pronta | `ManualCandidateEquipment` | `ManualCandidateEquipmentTests.DistinguishesComfortableFromImpossibleLoadAndKeepsModelFingerprint` |  |
 | D09-089 | P09 | Pronta | `CandidateEquipmentGeneration` | `CandidateEquipmentGenerationTests.AmmunitionAndConsumablesAreBoundToCatalogPinsAndCanStack` |  |
@@ -147,7 +147,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-091 | P09 | Parcial | `CandidateEquipmentGeneration` | `CandidateEquipmentGenerationTests.CompleteLoadoutPinsRevisionAndPreservesArmorShieldAndIntegrity` | Integridade máxima pronta; estado inicial não é configurável na tela |
 | D09-092 | P09 | Pronta | `InitialCandidateRelic`, `CandidateEquipmentGeneration` | `CandidateEquipmentGenerationTests.ExclusiveOfferCannotBeDuplicatedAndRelicNeverEntersOrdinaryLoadout` |  |
 | D09-093 | P09 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.PreviewPreservesOriginalAcquisitionsNaturalsAndHistoryAsIndependentSnapshot` | Ápice não é acessível |
-| D09-094 | P09 | Falta |  |  | Depende de raridade no produto |
+| D09-094 | P09 | Parcial | `AssistedCandidateEquipment` | `ManualCandidateEquipmentTests.ZeroWeightNeverDrawsTheRarityAndDoesNotTouchMandatoryItems` | Só sai se o mestre indicar a peça e, ao digitar pesos, der peso a ela. Falta definir a frequência "muito raro"; hoje quem a controla é o mestre, com a chance à vista |
 | D09-095 | P09 | Parcial | `AssistedCandidateEquipment` | `ManualCandidateEquipmentTests.AssistedPoolMayLeaveAnOptionalPositionEmptyButDoesNotDropMandatoryCarriedItems` | Lista opcional nomeada pelo mestre; sem frequência |
 | D09-096 | P09 | Pronta | `CandidateEquipmentGeneration` | `CandidateEquipmentGenerationTests.UnarmedEmptyLoadoutIsValidButNeverSatisfiesAPrimaryWeaponRequirement` |  |
 | D09-097 | P10 | Pronta | `CandidateCapabilityGeneration` | `CandidateCapabilityGenerationTests.KnownVoxCanRemainInKnowledgeWhenSpeechOrRecitationIsUnavailable` |  |

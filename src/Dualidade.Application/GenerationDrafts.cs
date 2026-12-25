@@ -29,9 +29,9 @@ public interface IGenerationDraftTransaction : IAsyncDisposable
     CampaignState State { get; }
     Task<GenerationDraftDocument?> ReadLatest(Guid draft, CancellationToken ct);
     Task<GenerationDraftDocument?> ReadRevision(Guid draft, long revision, CancellationToken ct);
-    // A última versão de cada ID, seja qual for o formato dela. Templates: IDs com alguma versão de template. Rascunhos: IDs com alguma que não é.
+    // A última versão de cada ID, seja qual for o formato dela. Com inside, IDs com alguma versão num dos formatos; sem, IDs com alguma fora deles.
     // Um ID cuja última versão é de outro formato continua na página, para ser contado como ilegível e nunca trocado por uma versão antiga.
-    Task<GenerationDraftDocument[]> ReadLatestPage(Guid? after, int limit, bool templates, CancellationToken ct);
+    Task<GenerationDraftDocument[]> ReadLatestPage(Guid? after, int limit, int[] formats, bool inside, CancellationToken ct);
     Task Append(GenerationDraftDocument document, CancellationToken ct);
     Task<string[]> ConfirmedCandidates(Guid draft, CancellationToken ct);
 }
@@ -48,6 +48,8 @@ public sealed class GenerationDraftService(IGenerationDraftStore store, int sche
 {
     public const int CurrentSchemaVersion = 1;
     public const int MaximumSnapshotBytes = 1_048_576;
+    // Bibliotecas que dividem a tabela. Tudo que não é delas pertence à lista de rascunhos, inclusive formato desconhecido.
+    private static readonly int[] Libraries = [GenerationTemplates.SchemaVersion, GenerationEquipmentSets.SchemaVersion];
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
     private static string? Hash(string? snapshot)
@@ -125,7 +127,8 @@ public sealed class GenerationDraftService(IGenerationDraftStore store, int sche
                 return Result<T>.Fail("not_found");
             if (limit is < 1 or > 20 || after == Guid.Empty)
                 return Result<T>.Fail("invalid_generation_draft_page");
-            var rows = await tx.ReadLatestPage(after, limit + 1, schemaVersion == GenerationTemplates.SchemaVersion, ct);
+            var library = Libraries.Contains(schemaVersion);
+            var rows = await tx.ReadLatestPage(after, limit + 1, library ? [schemaVersion] : Libraries, library, ct);
             var scanned = rows.Take(limit).ToArray();
             Guid? next = rows.Length > limit ? scanned[^1].DraftId : null;
             var valid = scanned.Where(row => Valid(row, campaign, row.DraftId, schemaVersion)).ToArray();
