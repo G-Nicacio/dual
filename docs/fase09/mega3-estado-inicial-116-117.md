@@ -12,4 +12,18 @@
 - Rascunhos, seleções e recibos sem déficit ficam idênticos aos anteriores.
 - O teto de 1.000.000.000, as 4 casas decimais e os 300 caracteres da fonte são operacionais.
 
-**Limites desta fatia.** Não há presets "cansado" ou "ferido": faltam números aprovados. Lesões, condições e contadores iniciais não chegaram à tela. A ficha criada mostra o HP reduzido, mas não a fonte. Por isso as duas decisões ficam Parciais.
+**Limites desta fatia.** Não há presets "cansado" ou "ferido": faltam números aprovados. Lesões, condições e contadores iniciais não chegaram à tela. Por isso as duas decisões ficam Parciais.
+
+## Consulta da fonte na ficha criada (D09-117)
+
+Na ficha do NPC, em "Energy e saúde", o mestre abre "Déficit declarado na criação do NPC" e vê o valor, a fonte e a data gravados na confirmação. É só leitura.
+
+- **Histórico, não estado.** O texto diz que aquilo foi declarado naquele momento e não indica lesão, causa ou recuperação. O déficit de HP ainda sem origem atribuída aparece ao lado, como valor de hoje. Atribuir uma origem depois muda a ficha e não reescreve o registro.
+- **Só o mestre.** `GET /api/campaigns/{campanha}/characters/{ficha}/initial-deficits` responde 403 a qualquer jogador, inclusive a quem controla a ficha e para ficha inexistente, e 404 a quem não participa. A fonte não entra na projeção da mesa nem na exportação dela.
+- **Só o déficit.** Primeiro Eco, Imortalidade, outros NPCs do mesmo lote e a identificação do candidato não saem nessa resposta.
+- **Eventos gravados.** O estado da campanha guarda cerca de 100 revisões de auditoria, então a consulta lê a tabela de eventos. O registro continua disponível em campanhas longas.
+- **Sem registro é diferente de ilegível.** Ficha sem déficit declarado diz "Sem registro". Registro malformado, inválido ou repetido vira erro 409 e nunca é apresentado como ausência. Isso inclui entrada nula ou sem dono na lista, porque ela pode ser a da ficha consultada.
+- **Correção da mesa.** A confirmação já é barreira: não se corrige para um ponto anterior a ela, e a consulta não muda essa regra. Corrigir para um ponto posterior desfaz o que veio depois na ficha e mantém o registro. O mesmo candidato não é confirmado duas vezes, e um NPC novo não herda a fonte de outro.
+- **Existência corrente.** Se a ficha não estiver no estado atual da campanha, a resposta é 404, mesmo que o evento antigo continue gravado.
+
+Limites: fichas feitas fora do gerador ou antes desta função não têm registro, e nada é deduzido delas. A fonte de atributo natural extraordinário, gravada no mesmo lugar, ainda não é mostrada. Lesões iniciais e recuperação continuam fora.

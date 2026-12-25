@@ -237,6 +237,11 @@ public static class CampaignEndpoints
             await store.Project(campaign, SessionIdentity.User(user).Id, ct) is { } view ? Results.Ok(view) : Missing());
         app.MapGet("/api/campaigns/{campaign:guid}/characters/{character:guid}", async (Guid campaign, Guid character, ClaimsPrincipal user, CampaignStore store, CancellationToken ct) =>
             (await store.Project(campaign, SessionIdentity.User(user).Id, ct))?.Characters.FirstOrDefault(c => c.Id == character) is { } visible ? Results.Ok(visible) : Missing());
+        app.MapGet("/api/campaigns/{campaign:guid}/characters/{character:guid}/initial-deficits", async (Guid campaign, Guid character, ClaimsPrincipal user, CampaignStore store, CancellationToken ct) =>
+        {
+            if (await store.InitialDeficits(campaign, SessionIdentity.User(user).Id, character, ct) is not { } deficits) return Missing();
+            return deficits.IsSuccess ? Results.Ok(deficits.Value) : Results.Json(new { error = deficits.Error }, statusCode: deficits.Error == "forbidden" ? 403 : 409);
+        });
         app.MapGet("/api/campaigns/{campaign:guid}/entries/{entry:guid}", async (Guid campaign, Guid entry, ClaimsPrincipal user, CampaignStore store, CancellationToken ct) =>
             (await store.Project(campaign, SessionIdentity.User(user).Id, ct))?.Entries.FirstOrDefault(e => e.Id == entry) is { } visible ? Results.Ok(visible) : Missing());
         app.MapGet("/api/campaigns/{campaign:guid}/search", async (Guid campaign, string? q, ClaimsPrincipal user, CampaignStore store, CancellationToken ct) =>

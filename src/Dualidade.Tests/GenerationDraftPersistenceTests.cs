@@ -766,6 +766,12 @@ public sealed class GenerationDraftPersistenceTests
         Assert.Equal(20m, deficit["Energy"]!["Amount"]!.GetValue<decimal>());
         Assert.Equal(echo || immortal ? 2 : null, detail["Historical"]?.AsArray().Count);
 
+        // A consulta do mestre devolve só o déficit, mesmo quando a confirmação também registrou Eco ou Imortalidade.
+        var origin = (await store.InitialDeficits(campaign, gm.Id, confirmed.Value.Characters[0].CharacterId, default))!.Value!;
+        Assert.Equal((chosen[0].InitialState!.Hp, chosen[0].InitialState!.Energy), (origin.Record!.Hp, origin.Record.Energy));
+        Assert.DoesNotMatch("Historical|Eco QA|Momento", JsonSerializer.Serialize(origin));
+        Assert.Null((await store.InitialDeficits(campaign, gm.Id, confirmed.Value.Characters[1].CharacterId, default))!.Value!.Record);
+
         // O déficit não toca na Imortalidade, no coração nem na regeneração: o ferido difere do outro só pela própria história.
         if (immortals is null) { Assert.All(sheets, sheet => Assert.Null(sheet.Immortality)); return; }
         foreach (var (sheet, choice, entry) in sheets.Zip(immortals, detail["Historical"]!.AsArray()))

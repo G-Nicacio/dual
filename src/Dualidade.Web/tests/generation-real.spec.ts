@@ -1123,6 +1123,94 @@ test('gerador real: nível sorteado segue os pesos do mestre, da prévia à fich
   } finally { await gm.close(); }
 });
 
+// D09-117: a fonte declarada na criação volta na ficha, só para o mestre, sem virar estado atual.
+test('gerador real: fonte do déficit inicial aparece na ficha só para o mestre', async ({ browser }) => {
+  const gm = await browser.newContext(); const player = await browser.newContext();
+  try {
+    await login(gm.request);
+    const actor = await login(player.request, 'a@dualidade.test');
+    const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA origem ${crypto.randomUUID()}` });
+    const id = (await create.json() as { id: string }).id; const path = `/api/campaigns/${id}`;
+    const read = async () => await (await gm.request.get(path)).json() as { revision: number; characters: { id: string; name: string }[] };
+    const command = async (action: number, data: object) => {
+      const result = await post(gm.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: (await read()).revision, action, ...data });
+      expect(result.status(), await result.text()).toBe(200);
+      return await result.json() as { inviteCode: string };
+    };
+    const { inviteCode } = await command(9, { email: actor.email });
+    expect((await post(player.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: 0, action: 10, inviteCode })).status()).toBe(200);
+    const page = await gm.newPage();
+    await page.goto(`/#campaign/${id}`);
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
+    const installed = (await read()).revision;
+    page.once('dialog', dialog => dialog.accept());
+    await panel.getByRole('button', { name: 'Instalar catálogo experimental N1–N6' }).click();
+    await expect.poll(async () => (await read()).revision).toBe(installed + 1);
+    await page.reload();
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    await panel.getByLabel('Quantidade', { exact: true }).fill('2');
+    await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
+    for (const slot of [1, 2]) {
+      const card = panel.getByRole('article', { name: `Candidato ${slot}`, exact: true });
+      await panel.getByLabel(`Selecionar candidato ${slot} para revisão`).check();
+      await card.getByText('Identidade descritiva manual', { exact: true }).click();
+      await card.getByLabel(`Nome provisório do candidato ${slot}`).fill(`NPC origem ${slot}`);
+    }
+    const card = panel.getByRole('article', { name: 'Candidato 1', exact: true });
+    await card.getByText('Estado inicial (opcional)', { exact: true }).click();
+    await card.getByLabel('Déficit de HP do candidato 1', { exact: true }).fill('2,5');
+    await card.getByLabel('Fonte do déficit de HP do candidato 1', { exact: true }).fill('Emboscada QA');
+    await panel.getByRole('button', { name: 'Salvar rascunho privado' }).click();
+    await expect(panel.getByText(/Rascunho salvo · revisão 1/)).toBeVisible();
+    await panel.getByRole('button', { name: /^Preparar fichas integrais/ }).click();
+    page.once('dialog', dialog => dialog.accept());
+    await panel.getByRole('button', { name: 'Confirmar NPCs privados na campanha', exact: true }).click();
+    await expect(panel.getByText('2 NPCs privados criados na campanha.')).toBeVisible();
+    const [hurt, whole] = await Promise.all([1, 2].map(async slot => (await read()).characters.find(item => item.name === `NPC origem ${slot}`)!.id));
+    const url = (character: string) => `${path}/characters/${character}/initial-deficits`;
+
+    // O jogador passa a controlar o ferido: vê a ficha, nunca a fonte.
+    await command(2, { targetId: hurt, userId: actor.id });
+    for (const character of [hurt, whole, crypto.randomUUID()]) {
+      const denied = await player.request.get(url(character));
+      expect(denied.status()).toBe(403); expect(await denied.json()).toEqual({ error: 'forbidden' });
+    }
+    expect((await gm.request.get(url(crypto.randomUUID()))).status()).toBe(404);
+    expect(await (await player.request.get(path)).text()).not.toContain('Emboscada QA');
+    const view = await player.newPage();
+    await view.goto(`/#campaign/${id}/character/${hurt}`);
+    await expect(view.getByRole('region', { name: 'Energy e saúde' })).toBeVisible();
+    await expect(view.getByText('Déficit declarado na criação do NPC')).toHaveCount(0);
+
+    const open = async (character: string) => {
+      await page.goto(`/#campaign/${id}/character/${character}`); await page.reload();
+      await page.getByText('Déficit declarado na criação do NPC', { exact: true }).click();
+      return page.getByText('Déficit declarado na criação do NPC', { exact: true }).locator('xpath=ancestor::details');
+    };
+    const revision = (await read()).revision;
+    let origin = await open(hurt);
+    await expect(origin.getByText('HP: 2,5 abaixo do máximo · Fonte: Emboscada QA', { exact: true })).toBeVisible();
+    await expect(origin.getByText('Hoje, a ficha tem 2,5 de déficit de HP sem origem atribuída.', { exact: true })).toBeVisible();
+    await expect(origin.getByText('Energy:', { exact: false })).toHaveCount(0);
+    await origin.screenshot({ path: '../../.tools/generation-deficit-origin.png' });
+    expect((await read()).revision).toBe(revision);
+    await expect((await open(whole)).getByText('Sem registro de déficit inicial para esta ficha.', { exact: true })).toBeVisible();
+
+    // Atribuir origem hoje não reescreve o registro, que continua lá depois de recarregar.
+    await command(18, { targetId: hurt, resourceChange: { action: 6, health: { action: 3, amount: 2.5, kind: 0, origin: 'Origem de hoje' }, reason: 'QA' } });
+    origin = await open(hurt);
+    await expect(origin.getByText('HP: 2,5 abaixo do máximo · Fonte: Emboscada QA', { exact: true })).toBeVisible();
+    await expect(origin.getByText('Hoje, a ficha tem 0 de déficit de HP sem origem atribuída.', { exact: true })).toBeVisible();
+
+    // Falha na consulta é dita como falha, nunca como falta de registro.
+    await page.route(`**${url(hurt)}`, route => route.fulfill({ status: 409, json: { error: 'generation_initial_deficit_unreadable' } }));
+    origin = await open(hurt);
+    await expect(origin.getByRole('alert')).toContainText('existe, mas não pôde ser lido');
+    await expect(origin.getByText('Sem registro', { exact: false })).toHaveCount(0);
+  } finally { await gm.close(); await player.close(); }
+});
+
 test('gerador real: lote N5 de Relíquias preserva confirmação parcial e isola plano alterado', async ({ browser }) => {
   const gm = await browser.newContext();
   try {

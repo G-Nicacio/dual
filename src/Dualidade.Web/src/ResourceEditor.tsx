@@ -1,6 +1,7 @@
 import { RegenerationEvidence } from './RegenerationEvidence';
 import { RacialEnvironment } from './RacialEnvironment';
 import { TrwanieStatus } from './TrwanieStatus';
+import { InitialDeficitOrigin } from './InitialDeficitOrigin';
 import type { FormEvent } from 'react';
 import type { Character, Command, Mesa } from './mesa';
 import { useResourcePreview } from './ResourcePreview';
@@ -24,6 +25,7 @@ export function ResourceEditor({ mesa, character, busy, command }: { mesa: Mesa;
       <form onSubmit={e => submit(e, d => ({ action: 3, passive: fields.map((_, attribute) => ({ attribute, amount: number(d, `passive-${attribute}`) })) }))}><fieldset disabled={disabled || !resource.passiveWindowOpen}><legend>Reforço passivo · pool {resource.passivePool}</legend><div className="sheet-grid">{fields.map((name, i) => <label key={name}>{name}<input name={`passive-${i}`} type="number" min="0" step="any" defaultValue={resource.passive.find(a => a.attribute === i)?.amount ?? 0} required /></label>)}</div><button>Prévia do reforço passivo</button></fieldset><p className="muted">A janela depende de confirmação do mestre nesta rodada, antes da primeira ação. Nenhum reforço ativo foi implementado.</p></form>
       {resource.counters.length > 0 && <ul>{resource.counters.map(c => <li key={c.id}>{c.name}: {c.value} / {c.maximum}</li>)}</ul>}
       {gm && resource.private && <>
+        <InitialDeficitOrigin key={character.id} campaign={mesa.id} character={character.id} unattributed={resource.private.health.unattributedDeficit} />
         <RacialEnvironment state={resource.private.racialEffects} disabled={disabled} register={(incidence, source, focus) => void preview.prepare({ action: 17, exposure: { incidence, source }, reason: source }, focus)} />
         {resource.private.overloadResolutionRequired && <details open><summary>Sobrecarga legada: decisão do mestre</summary><p>O registro antigo tem {resource.private.legacyOverload} acúmulos globais, sem atribuição segura. Informe a distribuição comprovada por manifestação. Ler, reconfigurar ou esperar não apaga essa pendência.</p><form onSubmit={e => submit(e, d => ({ action: 16, overloads: JSON.parse(text(d, 'overloads')), reason: text(d, 'reason') }))}><label>Distribuição de acúmulos (JSON)<textarea name="overloads" defaultValue={JSON.stringify(resource.private.manifestationOverloads ?? [], null, 2)} required /></label><label>Fonte e motivo da reconciliação<input name="reason" required maxLength={1000} /></label><button disabled={disabled}>Prévia da reconciliação de sobrecarga</button></form></details>}
         <details><summary>Configuração energética do mestre</summary><p>Estoque: {resource.private.stock}. Protegido: {resource.private.protected}. Estes valores não são enviados ao jogador.</p>
