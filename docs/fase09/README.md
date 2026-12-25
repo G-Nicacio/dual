@@ -13,6 +13,7 @@
 - [Alternativas do mesmo candidato, D09-141 e D09-192](mega3-alternativas-192.md).
 - [Selecionados lado a lado, definido e projeção, D09-150](mega3-comparacao-150.md).
 - [Como cada valor foi definido, D09-137](mega3-explicacao-137.md).
+- [Biblioteca de templates da campanha, D09-159, D09-160 e D09-172](mega3-biblioteca-templates-159-160-172.md).
 - [Mapa de testes Q09-01 a Q09-20, D09-222](mega3-mapa-testes-222.md).
 - [Seleção por métrica, D09-155](mega3-selecao-155.md).
 - [Atributo natural extraordinário, D09-027](mega3-natural-extraordinario-027.md).

@@ -21,6 +21,20 @@ public static class CampaignEndpoints
             _ => 400
         });
 
+    private static IResult TemplateResponse<T>(Result<T> result)
+    {
+        if (result.IsSuccess) return Results.Ok(result.Value);
+        // A trava de versão é a mesma dos rascunhos; o mestre precisa ler que foi o template que mudou.
+        var error = result.Error == "stale_generation_draft_revision" ? "stale_generation_template_revision" : result.Error;
+        return Results.Json(new { error }, statusCode: error switch
+        {
+            "not_found" => 404,
+            "stale_revision" or "stale_generation_template_revision" or "template_recipe_version_unavailable" or "template_revision_unavailable"
+                or "template_revision_unreadable" or "template_part_differs_from_parent" or "generation_draft_integrity_invalid" => 409,
+            _ => 400
+        });
+    }
+
     public static void MapCampaigns(this WebApplication app)
     {
         app.MapPost("/api/campaigns/{campaign:guid}/generation/starter-catalog", async (Guid campaign, GenerationStarterInstall request,
@@ -101,6 +115,24 @@ public static class CampaignEndpoints
             http.Response.Headers.CacheControl = "no-store";
             var service = new GenerationQuickDrafts(new GenerationDraftService(store));
             return QuickDraftResponse(await service.Read(campaign, SessionIdentity.User(user), draft, ct));
+        });
+        app.MapPost("/api/campaigns/{campaign:guid}/generation/templates", async (Guid campaign, GenerationTemplateRequest request,
+            ClaimsPrincipal user, CampaignStore store, HttpContext http, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            return TemplateResponse(await new GenerationTemplates(store).Save(campaign, SessionIdentity.User(user), request, ct));
+        });
+        app.MapGet("/api/campaigns/{campaign:guid}/generation/templates", async (Guid campaign, Guid? after, int? limit,
+            ClaimsPrincipal user, CampaignStore store, HttpContext http, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            return TemplateResponse(await new GenerationTemplates(store).List(campaign, SessionIdentity.User(user), after, limit ?? 20, ct));
+        });
+        app.MapGet("/api/campaigns/{campaign:guid}/generation/templates/{template:guid}/revisions/{revision:long}", async (Guid campaign, Guid template,
+            long revision, long expectedCampaignRevision, ClaimsPrincipal user, CampaignStore store, HttpContext http, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            return TemplateResponse(await new GenerationTemplates(store).Read(campaign, SessionIdentity.User(user), template, revision, expectedCampaignRevision, ct));
         });
         app.MapPost("/api/campaigns/{campaign:guid}/generation/quick-preview", async (Guid campaign, GenerationQuickRequest request,
             ClaimsPrincipal user, CampaignStore store, HttpContext http, CancellationToken ct) =>

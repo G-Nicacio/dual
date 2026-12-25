@@ -1,0 +1,120 @@
+import { conventionalMasteries, exportQuickTemplate, limitText, originPresets, parseQuickTemplate, type LevelChoice, type QuickGenetics, type QuickLimits, type OriginPreset, type QuickPreview, type QuickTemplate } from './generationReview.ts';
+
+// Mesmos nomes do servidor: cada parte é herdada ou definida por inteiro.
+export const templateParts = { origin: 'Origem', level: 'Nível', potential: 'Potencial', energyStock: 'Estoque de Energy', variability: 'Variabilidade',
+  specialization: 'Especialização', skillPriorities: 'Perícias prioritárias', masteryPriorities: 'Maestrias prioritárias', limits: 'Limites' } as const;
+export type TemplatePart = keyof typeof templateParts;
+export const partNames = Object.keys(templateParts) as TemplatePart[];
+export type TemplateRecipe = { level: number; potential: number; energyStock: number; variability: number; specialization: number; primary: number[]; secondary: number[];
+  skillPriorities?: string[]; masteryPriorities?: string[]; genetics?: QuickGenetics; limits?: QuickLimits; levelChoices?: LevelChoice[]; originPreset?: OriginPreset };
+export type TemplatePin = { templateId: string; revision: number };
+export type TemplateParent = TemplatePin & { name: string | null; latestRevision: number };
+export type LibraryTemplate = TemplatePin & { latestRevision: number; name?: string; parents: TemplateParent[]; own: TemplatePart[];
+  recipe?: TemplateRecipe; sources?: Record<TemplatePart, TemplatePin>; problem?: string };
+export type TemplatePage = { currentCampaignRevision: number; items: LibraryTemplate[]; unreadable: number; next: string | null };
+
+export function partValue(recipe: TemplateRecipe, part: TemplatePart): unknown {
+  switch (part) {
+    case 'origin': return recipe.originPreset ?? null;
+    case 'level': return [recipe.level, recipe.levelChoices?.map(choice => [choice.level, choice.weight]) ?? null];
+    case 'potential': return [recipe.potential, recipe.genetics?.potentialChoices?.map(choice => [choice.potential, choice.weight]) ?? null];
+    case 'energyStock': return [recipe.energyStock, recipe.genetics?.stockRange ? [recipe.genetics.stockRange.minimum, recipe.genetics.stockRange.maximum] : null];
+    case 'variability': return recipe.variability;
+    case 'specialization': return [recipe.specialization, recipe.primary, recipe.secondary];
+    case 'skillPriorities': return recipe.skillPriorities ?? null;
+    case 'masteryPriorities': return recipe.masteryPriorities ?? null;
+    case 'limits': return recipe.limits ? [recipe.limits.attributes?.map(limit => [limit.kind, limit.minimum, limit.maximum, limit.weight]) ?? null,
+      recipe.limits.skills?.map(limit => [limit.id, limit.minimum, limit.maximum, limit.weight, limit.excluded]) ?? null] : null;
+  }
+}
+const samePart = (left: TemplateRecipe, right: TemplateRecipe, part: TemplatePart) => JSON.stringify(partValue(left, part)) === JSON.stringify(partValue(right, part));
+
+// A receita da biblioteca passa pela mesma conferência do template portátil; o que não passa não é usado.
+export function toQuickTemplate(recipe: TemplateRecipe): QuickTemplate | null {
+  return parseQuickTemplate(JSON.stringify({ format: 'dualidade.quick-template.v1', recipeVersion: 'quick-human-martial-partial-v2', algorithmVersion: 1, ...recipe }));
+}
+export function recipeOf(preview: QuickPreview): TemplateRecipe | null {
+  const template = parseQuickTemplate(exportQuickTemplate(preview) ?? '');
+  return template && fromQuickTemplate(template);
+}
+export function fromQuickTemplate(template: QuickTemplate): TemplateRecipe {
+  const { level, potential, energyStock, variability, specialization, primary, secondary, skillPriorities, masteryPriorities, genetics, limits, levelChoices, originPreset } = template;
+  return { level, potential, energyStock, variability, specialization, primary, secondary, ...(skillPriorities && { skillPriorities }), ...(masteryPriorities && { masteryPriorities }),
+    ...(genetics && { genetics }), ...(limits && { limits }), ...(levelChoices && { levelChoices }), ...(originPreset && { originPreset }) };
+}
+
+// O que cada parte faz ao salvar sobre estas bases: vem delas, difere delas, ou elas divergem entre si e o valor atual decide.
+export type PartPlan = { part: TemplatePart; from: 'base' | 'own' | 'conflict' };
+export function planParts(recipe: TemplateRecipe, bases: TemplateRecipe[]): PartPlan[] {
+  return partNames.map(part => ({ part, from: bases.length === 0 ? 'own'
+    : bases.some(base => !samePart(base, bases[0], part)) ? 'conflict' : samePart(recipe, bases[0], part) ? 'base' : 'own' }));
+}
+// Trazer versões novas das bases: o que o template define continua dele, o resto muda. Bases que divergem não têm resposta única.
+export function rebase(template: LibraryTemplate, bases: TemplateRecipe[]): { recipe: TemplateRecipe; changed: TemplatePart[] } | { conflict: TemplatePart[] } | null {
+  const { recipe, own } = template;
+  if (!recipe || bases.length === 0) return null;
+  const inherited = partNames.filter(part => !own.includes(part));
+  const conflict = inherited.filter(part => bases.some(base => !samePart(base, bases[0], part)));
+  if (conflict.length) return { conflict };
+  const pick = (part: TemplatePart) => own.includes(part) ? recipe : bases[0];
+  const potentialChoices = pick('potential').genetics?.potentialChoices, stockRange = pick('energyStock').genetics?.stockRange;
+  const next = toQuickTemplate({ level: pick('level').level, levelChoices: pick('level').levelChoices, potential: pick('potential').potential, energyStock: pick('energyStock').energyStock,
+    variability: pick('variability').variability, specialization: pick('specialization').specialization, primary: pick('specialization').primary, secondary: pick('specialization').secondary,
+    skillPriorities: pick('skillPriorities').skillPriorities, masteryPriorities: pick('masteryPriorities').masteryPriorities, limits: pick('limits').limits, originPreset: pick('origin').originPreset,
+    ...(potentialChoices || stockRange ? { genetics: { ...(potentialChoices && { potentialChoices }), ...(stockRange && { stockRange }) } } : {}) });
+  if (!next) return null;
+  const merged = fromQuickTemplate(next);
+  return { recipe: merged, changed: partNames.filter(part => !samePart(recipe, merged, part)) };
+}
+
+const number = (value: number) => value.toLocaleString('pt-BR', { maximumFractionDigits: 4 });
+export function partText(recipe: TemplateRecipe, part: TemplatePart, attributes: string[], skills: Record<string, string>): string {
+  const names = (ids: string[] | undefined, table: Record<string, string>) => ids?.map(id => table[id] ?? id).join(', ') ?? 'nenhuma';
+  switch (part) {
+    case 'origin': return recipe.originPreset ? originPresets[recipe.originPreset] : 'Humano · Marcial';
+    case 'level': return recipe.levelChoices ? `sorteado (${recipe.levelChoices.map(item => `N${item.level} peso ${item.weight}`).join(', ')})` : String(recipe.level);
+    case 'potential': return recipe.genetics?.potentialChoices ? `sorteado (${recipe.genetics.potentialChoices.map(item => `${number(item.potential)} peso ${item.weight}`).join(', ')})` : number(recipe.potential);
+    case 'energyStock': return recipe.genetics?.stockRange ? `sorteado de ${number(recipe.genetics.stockRange.minimum)} a ${number(recipe.genetics.stockRange.maximum)}` : number(recipe.energyStock);
+    case 'variability': return number(recipe.variability);
+    case 'specialization': return recipe.specialization === 0 ? 'equilibrada' : `${recipe.specialization}%, primários ${recipe.primary.map(kind => attributes[kind]).join(' e ')}, secundários ${recipe.secondary.map(kind => attributes[kind]).join(' e ')}`;
+    case 'skillPriorities': return names(recipe.skillPriorities, skills);
+    case 'masteryPriorities': return names(recipe.masteryPriorities, conventionalMasteries);
+    case 'limits': return [...(recipe.limits?.attributes ?? []).map(limit => `${attributes[limit.kind]} ${limitText(limit)}`),
+      ...(recipe.limits?.skills ?? []).map(limit => `${skills[limit.id] ?? limit.id} ${limitText(limit)}`)].join(', ') || 'nenhum';
+  }
+}
+
+// Campos não controlados do formulário da receita. Origem, nível e especialização são estado da tela e não entram aqui.
+export function recipeFormValues(recipe: TemplateRecipe): { fields: Record<string, string>; checked: string[] } {
+  const fields: Record<string, string> = { potential: String(recipe.potential), energyStock: String(recipe.energyStock), variability: String(recipe.variability),
+    levelChoices: recipe.levelChoices?.map(item => `${item.level};${item.weight}`).join('\n') ?? '',
+    potentialChoices: recipe.genetics?.potentialChoices?.map(item => `${item.potential};${item.weight}`).join('\n') ?? '',
+    stockMinimum: String(recipe.genetics?.stockRange?.minimum ?? ''), stockMaximum: String(recipe.genetics?.stockRange?.maximum ?? '') };
+  if (recipe.specialization) Object.assign(fields, { primary1: String(recipe.primary[0]), primary2: String(recipe.primary[1]), secondary1: String(recipe.secondary[0]), secondary2: String(recipe.secondary[1]) });
+  const bounds = (prefix: string, limit: { minimum?: number; maximum?: number; weight?: number }) => {
+    if (limit.minimum !== undefined) fields[`${prefix}-min`] = String(limit.minimum);
+    if (limit.maximum !== undefined) fields[`${prefix}-max`] = String(limit.maximum);
+    if (limit.weight !== undefined) fields[`${prefix}-weight`] = String(limit.weight);
+  };
+  recipe.limits?.attributes?.forEach(limit => bounds(`limit-attribute-${limit.kind}`, limit));
+  recipe.limits?.skills?.forEach(limit => bounds(`limit-skill-${limit.id}`, limit));
+  return { fields, checked: [...(recipe.skillPriorities ?? []).map(id => `skillPriority=${id}`), ...(recipe.masteryPriorities ?? []).map(id => `masteryPriority=${id}`),
+    ...(recipe.limits?.skills ?? []).filter(limit => limit.excluded).map(limit => `limit-skill-${limit.id}-excluded=on`)] };
+}
+// Preenche o que o template define e esvazia o que ele não define. A seed é do lote, não do template: fica como está.
+export function fillRecipeForm(form: HTMLFormElement, recipe: TemplateRecipe) {
+  const { fields, checked } = recipeFormValues(recipe);
+  for (const control of Array.from(form.elements)) {
+    if (!(control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement || control instanceof HTMLSelectElement) || !control.name) continue;
+    if (control instanceof HTMLInputElement && control.type === 'checkbox') {
+      if (control.name === 'skillPriority' || control.name === 'masteryPriority' || control.name.startsWith('limit-')) control.checked = checked.includes(`${control.name}=${control.value}`);
+    } else if (Object.hasOwn(fields, control.name)) control.value = fields[control.name];
+    else if (control.name.startsWith('limit-')) control.value = '';
+  }
+}
+
+// O que não passa na conferência local fica na lista, com o motivo, mas não pode ser usado.
+export function checkTemplate(item: LibraryTemplate): LibraryTemplate {
+  const usable = item.recipe !== undefined && item.problem === undefined && toQuickTemplate(item.recipe) !== null && partNames.every(part => item.sources?.[part] !== undefined);
+  return usable ? item : { ...item, recipe: undefined, problem: item.problem ?? 'template_revision_unreadable' };
+}

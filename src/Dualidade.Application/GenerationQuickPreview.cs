@@ -643,7 +643,7 @@ public static class GenerationQuickPreview
             && skills.Select(limit => limit.Id).Distinct(StringComparer.Ordinal).Count() == skills.Length;
     }
 
-    private static GenerationQuickLimits? CanonicalLimits(GenerationQuickLimits? limits)
+    internal static GenerationQuickLimits? CanonicalLimits(GenerationQuickLimits? limits)
     {
         var attributes = limits?.Attributes is { Length: > 0 } kinds ? kinds.OrderBy(limit => limit.Kind).ToArray() : null;
         var skills = limits?.Skills is { Length: > 0 } ids ? ids.OrderBy(limit => limit.Id, StringComparer.Ordinal).ToArray() : null;
@@ -672,7 +672,7 @@ public static class GenerationQuickPreview
         return preferences;
     }
 
-    private static string[]? CanonicalPriorities(string[]? values) => values is { Length: > 0 }
+    internal static string[]? CanonicalPriorities(string[]? values) => values is { Length: > 0 }
         ? values.Order(StringComparer.Ordinal).ToArray() : null;
 
     private static bool ValidStageSeed(string? value) => value is null || (value.Length is > 0 and <= 20

@@ -41,58 +41,17 @@ public sealed class CandidateTemplateLibrary
         ArgumentNullException.ThrowIfNull(available);
         if (!Valid(pin) || visitLimit < 1)
             return Result<ResolvedCandidateTemplate>.Fail("invalid_template_request");
-        var active = new HashSet<DefinitionPin>();
-        var cache = new Dictionary<DefinitionPin, ResolvedCandidateTemplate>();
-        var visits = 0;
-        Result<ResolvedCandidateTemplate> Visit(DefinitionPin key, int depth)
-        {
-            if (active.Contains(key))
-                return Result<ResolvedCandidateTemplate>.Fail("template_inheritance_cycle");
-            if (visits == visitLimit || depth > 128)
-                return Result<ResolvedCandidateTemplate>.Fail("template_resolution_limit");
-            visits++;
-            if (cache.TryGetValue(key, out var cached))
-                return Result<ResolvedCandidateTemplate>.Success(cached);
-            if (!_revisions.TryGetValue(key, out var revision))
-                return Result<ResolvedCandidateTemplate>.Fail("template_revision_unavailable");
-            active.Add(key);
-            var own = revision.Components.ToDictionary(component => component.Kind);
-            var merged = new Dictionary<TemplateComponentKind, TemplateComponentPin>();
-            var ancestry = new HashSet<DefinitionPin>();
-            foreach (var parent in revision.Parents.OrderBy(parent => parent.Id, StringComparer.Ordinal)
-                .ThenBy(parent => parent.Version, StringComparer.Ordinal))
-            {
-                var result = Visit(parent, depth + 1);
-                if (!result.IsSuccess)
-                    return result;
-                ancestry.Add(parent);
-                var inherited = result.Value!;
-                ancestry.UnionWith(inherited.Ancestry);
-                foreach (var component in inherited.Components)
-                {
-                    if (own.ContainsKey(component.Kind))
-                        continue;
-                    if (merged.TryGetValue(component.Kind, out var existing) && existing != component)
-                        return Result<ResolvedCandidateTemplate>.Fail("template_inheritance_conflict");
-                    merged[component.Kind] = component;
-                }
-            }
-            foreach (var component in own.Values)
-                merged[component.Kind] = component;
-            active.Remove(key);
-            var resolved = new ResolvedCandidateTemplate(key,
-                Array.AsReadOnly(ancestry.OrderBy(item => item.Id, StringComparer.Ordinal).ThenBy(item => item.Version, StringComparer.Ordinal).ToArray()),
-                Array.AsReadOnly(merged.Values.OrderBy(item => item.Kind).ToArray()));
-            cache.Add(key, resolved);
-            return Result<ResolvedCandidateTemplate>.Success(resolved);
-        }
-
-        var resolved = Visit(pin, 0);
-        if (!resolved.IsSuccess)
-            return resolved;
-        if (!Enum.GetValues<TemplateComponentKind>().All(kind => resolved.Value!.Components.Any(component => component.Kind == kind)))
+        var inherited = TemplateInheritance.Resolve<TemplateComponentKind, TemplateComponentPin>(pin,
+            key => _revisions.TryGetValue(key, out var revision)
+                ? new(key, revision.Parents, revision.Components.ToDictionary(component => component.Kind)) : null,
+            (left, right) => left == right, visitLimit);
+        if (!inherited.IsSuccess)
+            return Result<ResolvedCandidateTemplate>.Fail(inherited.Error!);
+        var resolved = new ResolvedCandidateTemplate(pin, inherited.Value!.Ancestry,
+            Array.AsReadOnly(inherited.Value.Parts.Values.Select(source => source.Value).OrderBy(item => item.Kind).ToArray()));
+        if (!Enum.GetValues<TemplateComponentKind>().All(kind => resolved.Components.Any(component => component.Kind == kind)))
             return Result<ResolvedCandidateTemplate>.Fail("template_components_incomplete");
-        return resolved.Value!.Components.All(available) ? resolved
+        return resolved.Components.All(available) ? Result<ResolvedCandidateTemplate>.Success(resolved)
             : Result<ResolvedCandidateTemplate>.Fail("template_component_revision_unavailable");
     }
 

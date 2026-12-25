@@ -6,9 +6,9 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 
 | Situação | Significado | Total |
 |---|---|---|
-| Pronta | Está no produto e há teste nomeado para o ponto central | 74 |
+| Pronta | Está no produto e há teste nomeado para o ponto central | 76 |
 | Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 61 |
-| Núcleo | Há código com teste, mas o produto não chega até ele | 47 |
+| Núcleo | Há código com teste, mas o produto não chega até ele | 45 |
 | Falta | Não existe | 28 |
 | Autor | Depende de decisão do Gustavo | 1 |
 | Fora | A própria decisão ou o plano coloca em F10, F11 ou extensão futura | 13 |
@@ -21,7 +21,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 ## O que isso mostra
 
 - **A base está sólida:** identidade, orçamentos, exceções, rascunhos, confirmação e sigilo.
-- **Muita coisa testada não chega ao mestre:** lote composto, templates versionados, avaliação mecânica, índice de poder e ápice existem só no núcleo.
+- **Muita coisa testada não chega ao mestre:** lote composto, avaliação mecânica, índice de poder e ápice existem só no núcleo.
 - **A maior ausência é a escolha inteligente:** não há arquétipos, sinergia, retorno marginal nem perfil otimizado. A explicação cobre só a prévia rápida. É o centro da MEGA3.
 - **A revisão visual e de usabilidade (D09-232)** precisa acontecer antes do aceite. A repaginação forte do site fica para depois da F09.
 
@@ -42,7 +42,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | P11 | 5 | 4 | 4 |  |  |  |  |
 | P12 | 2 | 5 | 7 | 3 |  |  |  |
 | P13 | 7 | 6 | 3 |  |  |  |  |
-| P14 | 3 | 7 | 4 | 1 |  |  |  |
+| P14 | 5 | 7 | 2 | 1 |  |  |  |
 | P15 | 1 |  | 11 |  | 1 |  |  |
 | P16 | 6 | 7 | 1 | 1 |  |  |  |
 | P17 |  | 2 | 2 |  |  | 12 |  |
@@ -212,8 +212,8 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-156 | P13 | Núcleo | `CandidateBatchStatistics` | `CandidateBatchStatisticsTests.TopNPreservesUnselectedAndDoesNotRankPartialValues` | Falta eficiência por função |
 | D09-157 | P13 | Parcial | `CandidateBatch` | `CandidateBatchTests.TenThousandLogicalSlotsDoNotDropOrDuplicateAddresses` | Prévia não grava; população grande só no núcleo |
 | D09-158 | P14 | Parcial | `CandidateTemplates`, `generationReview.ts` | `CandidateTemplateTests.LibrarySnapshotsInputsAndDuplicateOnlyCopiesDefinitionReferences` | A tela exporta a receita-base; sem arquétipo ou loadout |
-| D09-159 | P14 | Parcial | `generationReview.ts` |  | Importa e exporta JSON; não há biblioteca salva nem modelos iniciais |
-| D09-160 | P14 | Núcleo | `CandidateTemplates` | `CandidateTemplateTests.ChildPinsOldRevisionEvenWhenNewRevisionIsAvailable` | Ligar ao produto |
+| D09-159 | P14 | Parcial | `GenerationTemplates`, `TemplateLibraryPanel.tsx` | `GenerationTemplateLibraryTests.EveryFieldOfTheRecipeSurvivesTheDatabaseAndTheResolvedRecipeGeneratesTheSamePeople` | Salvar, usar, ajustar, publicar versão e duplicar na tela. Faltam os templates iniciais, que dependem do autor. [Detalhes](mega3-biblioteca-templates-159-160-172.md) |
+| D09-160 | P14 | Pronta | `GenerationTemplates` | `GenerationTemplateLibraryTests.PublishingANewRevisionNeverReachesOldRevisionsChildrenDraftsOrCharacters` | Versão de receita que o gerador não tem mais fica na lista com o motivo e não é usada |
 | D09-161 | P14 | Parcial | `generationReview.ts` |  | Só transferência de pontos e identidade; sem concessão autoral na prévia |
 | D09-162 | P14 | Parcial | `GenerationQuickPreview` | `GenerationQuickPreviewTests.StageSeedsPreserveOtherSlotsAndLockedAttributesAndReplay` | Trava atributo, perícia e maestria; falta talento e arma |
 | D09-163 | P14 | Pronta | `GenerationQuickPreview`, `generationReview.ts` | `GenerationDraftPersistenceTests.QuickRegenerationBranchPersistsAndRevalidatesWithoutReplacingOriginal` |  |
@@ -225,7 +225,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-169 | P14 | Núcleo | `CandidatePowerIndex` | `CandidatePowerIndexTests.ScoreIsParametricAndCanCompareOnlyTheSameExperimentalMechanism` | O produto não calcula IP |
 | D09-170 | P14 | Núcleo | `CandidatePowerIndex` | `CandidatePowerIndexTests.ExtensionAllowsRuleAuthorityWithoutInventingAnUnknownScore` | O produto não calcula IP |
 | D09-171 | P14 | Parcial | `GenerationAdministrativeEdit` | `GenerationAdministrativeEditTests.ReallocationPreservesAcquisitionsHistoryAndSpentResources` | Realocação manual; sem rebalanceamento automático |
-| D09-172 | P14 | Núcleo | `CandidateTemplates` | `CandidateTemplateTests.CycleMissingRevisionAndLimitHaveSeparateDiagnostics` | Ligar ao produto |
+| D09-172 | P14 | Pronta | `TemplateInheritance`, `GenerationTemplates` | `GenerationTemplateLibraryTests.CyclesMissingRevisionsAndTemplatesFromAnotherCampaignAreRefusedWithoutWriting` | Base nova só entra quando o mestre aceita |
 | D09-173 | P15 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.EligibilityAndHistoryFailClosedWithoutConsumingOpportunity` | Ativação espera a F10 |
 | D09-174 | P15 | Núcleo | `ResurgencePeakEvaluation` | `ResurgencePeakGenerationTests.PeakSearchRedistributesOnlyInvestmentsAndIsRepeatable` | Ativação espera a F10 |
 | D09-175 | P15 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.PeakHasItsOwnBudgetAndFullUnprotectedStock` | Ativação espera a F10 |

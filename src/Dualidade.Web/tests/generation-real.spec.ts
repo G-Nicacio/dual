@@ -2484,3 +2484,224 @@ for (const variant of [{ origin: '', level: 1, quantity: 1 }, { origin: 'hybrid-
     } finally { await gm.close(); await player.close(); }
   });
 }
+
+test('gerador real: biblioteca de templates guarda versões, herda por versão fixa e só muda quando o mestre pede', async ({ browser }) => {
+  const gm = await browser.newContext(); const player = await browser.newContext();
+  try {
+    await login(gm.request);
+    const actor = await login(player.request, 'a@dualidade.test');
+    const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA templates ${crypto.randomUUID()}` });
+    const id = (await create.json() as { id: string }).id; const path = `/api/campaigns/${id}`; const templates = `${path}/generation/templates`;
+    const read = async () => await (await gm.request.get(path)).json() as { revision: number };
+    const command = async (action: number, data: object) => {
+      const result = await post(gm.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: (await read()).revision, action, ...data });
+      expect(result.status(), await result.text()).toBe(200);
+      return await result.json() as { inviteCode: string };
+    };
+    const { inviteCode } = await command(9, { email: actor.email });
+    expect((await post(player.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: 0, action: 10, inviteCode })).status()).toBe(200);
+    const page = await gm.newPage();
+    await page.goto(`/#campaign/${id}`);
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
+    const library = panel.getByRole('region', { name: 'Biblioteca de templates', exact: true });
+    const save = panel.getByRole('region', { name: 'Salvar na biblioteca', exact: true });
+    const item = (name: string) => library.getByRole('article', { name: `Template ${name}`, exact: true });
+    const generate = async () => { await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click(); await expect(panel.getByRole('article', { name: 'Candidato 1', exact: true })).toBeVisible(); };
+    const revision = (await read()).revision;
+    await library.getByRole('button', { name: 'Listar templates' }).click();
+    await expect(library.getByText('Nenhum template salvo.', { exact: false })).toBeVisible();
+
+    // Um template cheio, para provar a volta completa pelo banco e pelo formulário.
+    await panel.getByLabel('Nível', { exact: true }).fill('2');
+    await panel.getByText('Genética probabilística (opcional)', { exact: true }).click();
+    await panel.getByLabel('Potenciais e pesos (potencial;peso por linha)').fill('0,5;3\n2;1');
+    await panel.getByText('Prioridades de perícias e maestrias', { exact: true }).click();
+    await panel.getByLabel('Priorizar perícia Furtividade').check();
+    await panel.getByText('Limites por atributo e perícia (opcional)', { exact: true }).click();
+    await panel.getByLabel('Mínimo de FOR').fill('12');
+    await panel.getByLabel('Excluir perícia Medicina').check();
+    await generate();
+    await save.getByLabel('Nome do template').fill('Guarda');
+    await save.getByRole('button', { name: 'Salvar template' }).click();
+    await expect(save.getByText('“Guarda” salvo na versão 1.')).toBeVisible();
+    await expect(item('Guarda')).toContainText('sorteado (0,5 peso 3, 2 peso 1)');
+    await expect(item('Guarda')).toContainText('FOR pelo menos 12, Medicina excluída');
+
+    // Filho: só a variabilidade é dele.
+    await panel.getByLabel('Variabilidade de atributos (0 a 1)').fill('0.5');
+    await generate();
+    await save.getByLabel('Nome do template').fill('Guarda instável');
+    await save.getByLabel('Usar “Guarda”, versão 1, como base').check();
+    const plan = save.getByRole('list', { name: 'O que será herdado' });
+    await expect(plan.getByText('definido aqui')).toHaveCount(1);
+    await expect(plan.getByText('Variabilidade: 0,5, definido aqui')).toBeVisible();
+    await save.getByRole('button', { name: 'Salvar template' }).click();
+    await expect(item('Guarda instável')).toContainText('Base: “Guarda”, versão 1.');
+
+    // Depois de recarregar, o formulário volta vazio e o template o preenche de novo.
+    await page.reload();
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    await library.getByRole('button', { name: 'Listar templates' }).click();
+    await item('Guarda').getByRole('button', { name: 'Levar para o formulário' }).click();
+    await expect(panel.getByLabel('Nível', { exact: true })).toHaveValue('2');
+    for (const summary of ['Genética probabilística (opcional)', 'Prioridades de perícias e maestrias', 'Limites por atributo e perícia (opcional)', 'Opções avançadas de atributos']) await panel.getByText(summary, { exact: true }).click();
+    await expect(panel.getByLabel('Potenciais e pesos (potencial;peso por linha)')).toHaveValue('0.5;3\n2;1');
+    await expect(panel.getByLabel('Priorizar perícia Furtividade')).toBeChecked();
+    await expect(panel.getByLabel('Mínimo de FOR')).toHaveValue('12');
+    await expect(panel.getByLabel('Excluir perícia Medicina')).toBeChecked();
+
+    // Versão 2 do pai, agora especializada e no nível 4. O filho não se mexe.
+    await panel.getByLabel('Nível', { exact: true }).fill('4');
+    await panel.getByRole('combobox', { name: /^Especialização/ }).selectOption('75');
+    await generate();
+    await save.getByLabel('Destino').selectOption({ label: 'Versão 2 de Guarda' });
+    await expect(save.getByLabel('Nome do template')).toHaveValue('Guarda');
+    await save.getByRole('button', { name: 'Salvar versão 2' }).click();
+    await expect(save.getByText('“Guarda” salvo na versão 2.')).toBeVisible();
+    await expect(item('Guarda instável')).toContainText('Já existe a versão 2; ela só entra se você pedir');
+    await expect(item('Guarda instável').getByText('2 · vem de “Guarda”, versão 1')).toBeVisible();
+    await item('Guarda').getByText('Versões anteriores', { exact: true }).click();
+    await item('Guarda').getByRole('button', { name: 'Abrir versão' }).click();
+    await expect(item('Guarda').getByRole('region', { name: 'Versão 1 de Guarda' })).toContainText('equilibrada');
+
+    // Levar a especialização ao formulário recria os quatro seletores já preenchidos.
+    await item('Guarda').getByRole('button', { name: 'Levar para o formulário' }).first().click();
+    await expect(panel.getByRole('combobox', { name: /^Especialização/ })).toHaveValue('75');
+    await expect(panel.getByLabel('Secundário 2')).toHaveValue('3');
+
+    // O mestre vê o que mudaria, recusa, e só depois aceita.
+    const bases = item('Guarda instável').getByRole('region', { name: 'Bases novas de Guarda instável' });
+    await item('Guarda instável').getByRole('button', { name: 'Comparar com as bases novas' }).click();
+    await expect(bases.getByRole('listitem')).toHaveCount(2);
+    await expect(bases.getByText('Nível: 2 passa a 4')).toBeVisible();
+    await bases.getByRole('button', { name: 'Manter como está' }).click();
+    await expect(item('Guarda instável').getByRole('heading', { level: 4 })).toContainText('versão 1');
+    await item('Guarda instável').getByRole('button', { name: 'Comparar com as bases novas' }).click();
+    await bases.getByRole('button', { name: 'Salvar versão 2 com as bases novas' }).click();
+    await expect(library.getByText('“Guarda instável” salvo na versão 2.', { exact: false })).toBeVisible();
+    await expect(item('Guarda instável')).toContainText('Variabilidade0,5 · definido aqui');
+    await library.screenshot({ path: '../../.tools/generation-template-library.png' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const region of [library, save]) expect(await region.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    // Gerar com o template respeita a receita, e a biblioteca nunca muda a campanha.
+    await library.getByLabel('Quantidade do lote').fill('4');
+    const response = page.waitForResponse(result => result.url().endsWith('/quick-preview'));
+    await item('Guarda instável').getByRole('button', { name: 'Gerar com este template' }).click();
+    const made = await (await response).json() as QuickPreview;
+    expect([made.level, made.variability, made.specialization, made.candidates.length]).toEqual([4, .5, 75, 4]);
+    expect(made.candidates.every(row => row.attributes[0].base >= 12 && !row.skills.some(skill => skill.id === 'medicine' && skill.points > 0))).toBe(true);
+    await expect(panel.getByText('4 candidatos parciais gerados.', { exact: false })).toBeVisible();
+    await item('Guarda').getByRole('button', { name: 'Duplicar' }).click();
+    await expect(item('Guarda (cópia)')).toBeVisible();
+    await expect(item('Guarda (cópia)').getByText('Base:', { exact: false })).toHaveCount(0);
+    expect((await read()).revision).toBe(revision);
+
+    // Outra aba publicou antes: a versão antiga é recusada e nada se perde na tela.
+    const guard = (await (await gm.request.get(templates)).json() as { items: { templateId: string; name: string; revision: number; recipe: { level: number } }[] }).items.find(row => row.name === 'Guarda')!;
+    const own = ['origin', 'level', 'potential', 'energyStock', 'variability', 'specialization', 'skillPriorities', 'masteryPriorities', 'limits'];
+    const direct = (data: object) => post(gm.request, templates, { templateId: guard.templateId, expectedTemplateRevision: guard.revision, expectedCampaignRevision: revision,
+      recipeVersion: made.recipeVersion, algorithmVersion: made.algorithmVersion, name: 'Guarda', parents: [], own, recipe: { ...guard.recipe, level: 3 }, ...data });
+    expect((await direct({})).status()).toBe(200);
+    await save.getByLabel('Destino').selectOption({ label: 'Versão 3 de Guarda' });
+    await save.getByRole('button', { name: 'Salvar versão 3' }).click();
+    await expect(save.getByRole('alert')).toContainText('já ganhou outra versão');
+    await expect(save.getByLabel('Nome do template')).toHaveValue('Guarda');
+    // Campo de um indivíduo no pedido derruba o pedido inteiro.
+    expect((await direct({ expectedTemplateRevision: 3, recipe: { ...guard.recipe, initialRelics: [] } })).status()).toBe(400);
+
+    // Para o jogador, a biblioteca não existe.
+    for (const url of [templates, `${templates}/${guard.templateId}/revisions/1?expectedCampaignRevision=${revision}`]) expect((await player.request.get(url)).status()).toBe(404);
+    expect((await post(player.request, templates, { templateId: crypto.randomUUID(), expectedTemplateRevision: 0, expectedCampaignRevision: revision, recipeVersion: made.recipeVersion,
+      algorithmVersion: made.algorithmVersion, name: 'Invasor', parents: [], own, recipe: guard.recipe })).status()).toBe(404);
+    expect(await (await player.request.get(path)).text()).not.toContain('Guarda');
+  } finally { await gm.close(); await player.close(); }
+});
+
+test('gerador real: salvar por cima de um template nunca perde as bases dele sem o mestre pedir', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    await login(gm.request);
+    const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA bases ${crypto.randomUUID()}` });
+    const id = (await create.json() as { id: string }).id; const path = `/api/campaigns/${id}`; const templates = `${path}/generation/templates`;
+    const revision = (await (await gm.request.get(path)).json() as { revision: number }).revision;
+    const recipe = { level: 2, potential: 1, energyStock: 10000, variability: .25, specialization: 0, primary: [], secondary: [] };
+    const all = ['origin', 'level', 'potential', 'energyStock', 'variability', 'specialization', 'skillPriorities', 'masteryPriorities', 'limits'];
+    const publish = async (templateId: string, expectedTemplateRevision: number, name: string, parents: object[], own: string[], change: object = {}) => {
+      const saved = await post(gm.request, templates, { templateId, expectedTemplateRevision, expectedCampaignRevision: revision, recipeVersion: 'quick-human-martial-partial-v2', algorithmVersion: 1,
+        name, parents, own, recipe: { ...recipe, ...change } });
+      expect(saved.status(), await saved.text()).toBe(200);
+    };
+    const [base, child, loose] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+    await publish(base, 0, 'Base', [], all); await publish(child, 0, 'Filha', [{ templateId: base, revision: 1 }], []); await publish(loose, 0, 'Solto', [], all);
+    const stored = async (name: string) => (await (await gm.request.get(templates)).json() as { items: { name: string; revision: number; parents: { templateId: string; revision: number }[] }[] }).items.find(row => row.name === name)!;
+    const page = await gm.newPage();
+    await page.goto(`/#campaign/${id}`);
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
+    const save = panel.getByRole('region', { name: 'Salvar na biblioteca', exact: true });
+    const target = save.getByLabel('Destino'); const inherits = save.getByLabel('Usar “Base”, versão 1, como base');
+    await panel.getByRole('button', { name: 'Listar templates' }).click();
+    await panel.getByLabel('Nível', { exact: true }).fill('3');
+    await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
+    await target.selectOption({ label: 'Versão 2 de Solto' });
+    await expect(save.getByLabel('Nome do template')).toHaveValue('Solto');
+
+    // Rede fora do ar e base ilegível: o destino não muda e não existe caminho para salvar a Filha sem a base.
+    const baseUrl = (url: URL) => url.pathname.endsWith(`/templates/${base}/revisions/1`);
+    await page.route(baseUrl, route => route.abort());
+    await target.selectOption({ label: 'Versão 2 de Filha' });
+    await expect(save.getByRole('alert')).toBeVisible();
+    await expect(target).toHaveValue(`${loose}:1`);
+    await expect(save.getByLabel('Nome do template')).toHaveValue('Solto');
+    await expect(save.getByRole('button', { name: 'Salvar versão 2' })).toBeEnabled();
+    await page.unroute(baseUrl);
+    await page.route(baseUrl, async route => {
+      const body = await (await route.fetch()).json();
+      await route.fulfill({ json: { ...body, recipe: undefined, sources: undefined, problem: 'template_revision_unreadable' } });
+    });
+    await target.selectOption({ label: 'Versão 2 de Filha' });
+    await expect(save.getByRole('alert')).toContainText('não pode ser lida');
+    await expect(target).toHaveValue(`${loose}:1`);
+    await target.selectOption({ label: 'Template novo' });
+    await expect(save.getByRole('alert')).toHaveCount(0);
+    await page.unroute(baseUrl);
+    expect((await stored('Filha')).revision).toBe(1);
+
+    // Com a base aberta, a versão nova continua citando a mesma versão dela.
+    await target.selectOption({ label: 'Versão 2 de Filha' });
+    await expect(inherits).toBeChecked();
+    await save.getByRole('button', { name: 'Salvar versão 2' }).click();
+    await expect(save.getByText('“Filha” salvo na versão 2.')).toBeVisible();
+    expect((await stored('Filha')).parents.map(parent => [parent.templateId, parent.revision])).toEqual([[base, 1]]);
+
+    // Outra aba tirou a base enquanto o destino já estava escolhido: atualizar a lista não troca a versão que será salva.
+    await target.selectOption({ label: 'Versão 3 de Filha' });
+    await expect(inherits).toBeChecked();
+    await publish(child, 2, 'Filha', [], all, { level: 4 });
+    await panel.getByRole('button', { name: 'Listar templates' }).click();
+    await expect(panel.getByRole('article', { name: 'Template Filha', exact: true }).getByRole('heading', { level: 4 })).toContainText('versão 3');
+    await save.getByRole('button', { name: 'Salvar versão 3' }).click();
+    await expect(save.getByRole('alert')).toContainText('já ganhou outra versão');
+    expect((await stored('Filha')).revision).toBe(3);
+
+    // Tirar a base é possível, desde que o mestre desmarque.
+    await publish(child, 3, 'Filha', [{ templateId: base, revision: 1 }], []);
+    await panel.getByRole('button', { name: 'Listar templates' }).click();
+    await target.selectOption({ label: 'Versão 5 de Filha' });
+    await inherits.uncheck();
+    await save.getByRole('button', { name: 'Salvar versão 5' }).click();
+    await expect(save.getByText('“Filha” salvo na versão 5.')).toBeVisible();
+    expect((await stored('Filha')).parents).toEqual([]);
+    // Depois de muitas versões, qualquer uma abre pelo número.
+    for (let expected = 5; expected < 13; expected++) await publish(child, expected, 'Filha', [], all, { variability: expected / 100 });
+    await panel.getByRole('button', { name: 'Listar templates' }).click();
+    const article = panel.getByRole('article', { name: 'Template Filha', exact: true });
+    await article.getByText('Versões anteriores', { exact: true }).click();
+    await article.getByLabel('Número da versão (1 a 12)').fill('1');
+    await article.getByRole('button', { name: 'Abrir versão' }).click();
+    await expect(article.getByRole('region', { name: 'Versão 1 de Filha' })).toContainText('vem de “Base”, versão 1');
+  } finally { await gm.close(); }
+});

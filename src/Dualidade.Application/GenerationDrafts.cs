@@ -29,7 +29,9 @@ public interface IGenerationDraftTransaction : IAsyncDisposable
     CampaignState State { get; }
     Task<GenerationDraftDocument?> ReadLatest(Guid draft, CancellationToken ct);
     Task<GenerationDraftDocument?> ReadRevision(Guid draft, long revision, CancellationToken ct);
-    Task<GenerationDraftDocument[]> ReadLatestPage(Guid? after, int limit, CancellationToken ct);
+    // A última versão de cada ID, seja qual for o formato dela. Templates: IDs com alguma versão de template. Rascunhos: IDs com alguma que não é.
+    // Um ID cuja última versão é de outro formato continua na página, para ser contado como ilegível e nunca trocado por uma versão antiga.
+    Task<GenerationDraftDocument[]> ReadLatestPage(Guid? after, int limit, bool templates, CancellationToken ct);
     Task Append(GenerationDraftDocument document, CancellationToken ct);
     Task<string[]> ConfirmedCandidates(Guid draft, CancellationToken ct);
 }
@@ -41,7 +43,8 @@ public interface IGenerationDraftStore
 
 // Only authenticated server callers may supply an actor and a server-produced snapshot.
 // No HTTP binding: rehydration and canonical confirmation require separate authoritative validation.
-public sealed class GenerationDraftService(IGenerationDraftStore store)
+// schemaVersion separa as famílias de documento que dividem a tabela: um rascunho nunca é lido nem gravado como template, nem o contrário.
+public sealed class GenerationDraftService(IGenerationDraftStore store, int schemaVersion = GenerationDraftService.CurrentSchemaVersion)
 {
     public const int CurrentSchemaVersion = 1;
     public const int MaximumSnapshotBytes = 1_048_576;
@@ -64,9 +67,9 @@ public sealed class GenerationDraftService(IGenerationDraftStore store)
         catch (EncoderFallbackException) { return null; }
     }
 
-    internal static bool Valid(GenerationDraftDocument document, Guid campaign, Guid draft) =>
+    internal static bool Valid(GenerationDraftDocument document, Guid campaign, Guid draft, int schemaVersion = CurrentSchemaVersion) =>
         document.CampaignId == campaign && document.DraftId == draft && document.Revision > 0
-        && document.CampaignRevision >= 0 && document.SchemaVersion == CurrentSchemaVersion
+        && document.CampaignRevision >= 0 && document.SchemaVersion == schemaVersion
         && Hash(document.SnapshotJson) is { } hash && hash == document.SnapshotHash;
 
     public async Task<Result<GenerationDraftRead>> Read(Guid campaign, UserIdentity actor, Guid draft,
@@ -80,7 +83,7 @@ public sealed class GenerationDraftService(IGenerationDraftStore store)
             var document = await tx.ReadLatest(draft, ct);
             if (document is null)
                 return Result<GenerationDraftRead>.Fail("not_found");
-            if (!Valid(document, campaign, draft))
+            if (!Valid(document, campaign, draft, schemaVersion))
                 return Result<GenerationDraftRead>.Fail("generation_draft_integrity_invalid");
             return Result<GenerationDraftRead>.Success(new(document, tx.State.Revision));
         }
@@ -103,7 +106,7 @@ public sealed class GenerationDraftService(IGenerationDraftStore store)
             var document = await tx.ReadRevision(draft, revision, ct);
             if (document is null)
                 return Result<T>.Fail("not_found");
-            if (!Valid(document, campaign, draft) || document.Revision != revision)
+            if (!Valid(document, campaign, draft, schemaVersion) || document.Revision != revision)
                 return Result<T>.Fail("generation_draft_integrity_invalid");
             return await project(tx, document);
         }
@@ -111,9 +114,9 @@ public sealed class GenerationDraftService(IGenerationDraftStore store)
     }
 
     // Projection runs under the same campaign lock as authorization. The cursor advances over
-    // scanned documents, even when a document belongs to a different internal format.
+    // scanned documents, even when one of them cannot be read; the projection receives how many.
     internal async Task<Result<T>> ListProjected<T>(Guid campaign, UserIdentity actor, Guid? after, int limit,
-        Func<GenerationDraftDocument[], Guid?, long, T> project, CancellationToken ct)
+        Func<IGenerationDraftTransaction, GenerationDraftDocument[], int, Guid?, Task<T>> project, CancellationToken ct)
     {
         try
         {
@@ -122,11 +125,11 @@ public sealed class GenerationDraftService(IGenerationDraftStore store)
                 return Result<T>.Fail("not_found");
             if (limit is < 1 or > 20 || after == Guid.Empty)
                 return Result<T>.Fail("invalid_generation_draft_page");
-            var rows = await tx.ReadLatestPage(after, limit + 1, ct);
+            var rows = await tx.ReadLatestPage(after, limit + 1, schemaVersion == GenerationTemplates.SchemaVersion, ct);
             var scanned = rows.Take(limit).ToArray();
             Guid? next = rows.Length > limit ? scanned[^1].DraftId : null;
-            return Result<T>.Success(project(scanned.Where(row => Valid(row, campaign, row.DraftId)).ToArray(),
-                next, tx.State.Revision));
+            var valid = scanned.Where(row => Valid(row, campaign, row.DraftId, schemaVersion)).ToArray();
+            return Result<T>.Success(await project(tx, valid, scanned.Length - valid.Length, next));
         }
         catch (KeyNotFoundException) { return Result<T>.Fail("not_found"); }
     }
@@ -136,7 +139,7 @@ public sealed class GenerationDraftService(IGenerationDraftStore store)
 
     internal Task<Result<GenerationDraftRead>> SaveGenerated(Guid campaign, UserIdentity actor, Guid draft, long expectedRevision,
         long expectedCampaignRevision, Func<IGenerationDraftTransaction, GenerationDraftDocument?, Task<Result<string>>> build, Func<GenerationDraftDocument, bool> acceptsPrevious,
-        CancellationToken ct) => SaveCore(campaign, actor, new(draft, expectedRevision, expectedCampaignRevision, CurrentSchemaVersion, ""),
+        CancellationToken ct) => SaveCore(campaign, actor, new(draft, expectedRevision, expectedCampaignRevision, schemaVersion, ""),
             build, acceptsPrevious, ct);
 
     private async Task<Result<GenerationDraftRead>> SaveCore(Guid campaign, UserIdentity actor, GenerationDraftWrite input,
@@ -148,13 +151,13 @@ public sealed class GenerationDraftService(IGenerationDraftStore store)
             if (!AccessPolicy.IsGameMaster(tx.State, actor.Id))
                 return Result<GenerationDraftRead>.Fail("not_found");
             if (input.DraftId == Guid.Empty || input.ExpectedRevision < 0 || input.ExpectedRevision == long.MaxValue
-                || input.ExpectedCampaignRevision < 0 || input.SchemaVersion != CurrentSchemaVersion
+                || input.ExpectedCampaignRevision < 0 || input.SchemaVersion != schemaVersion
                 || (build is null && Hash(input.SnapshotJson) is null))
                 return Result<GenerationDraftRead>.Fail("invalid_generation_draft");
             if (tx.State.Revision != input.ExpectedCampaignRevision)
                 return Result<GenerationDraftRead>.Fail("stale_revision");
             var previous = await tx.ReadLatest(input.DraftId, ct);
-            if (previous is not null && !Valid(previous, campaign, input.DraftId))
+            if (previous is not null && !Valid(previous, campaign, input.DraftId, schemaVersion))
                 return Result<GenerationDraftRead>.Fail("generation_draft_integrity_invalid");
             if (previous is not null && acceptsPrevious is not null && !acceptsPrevious(previous))
                 return Result<GenerationDraftRead>.Fail("generation_quick_draft_format_invalid");

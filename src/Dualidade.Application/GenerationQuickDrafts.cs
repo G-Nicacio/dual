@@ -155,8 +155,9 @@ public sealed class GenerationQuickDrafts(GenerationDraftService drafts)
 
     public Task<Result<GenerationQuickDraftPage>> List(Guid campaign, UserIdentity actor, Guid? after = null, int limit = 20,
         CancellationToken ct = default) => drafts.ListProjected(campaign, actor, after, limit,
-        (documents, next, revision) =>
+        (tx, documents, _, next) =>
         {
+            var revision = tx.State.Revision;
             var items = new List<GenerationQuickDraftSummary>();
             foreach (var document in documents)
             {
@@ -169,7 +170,7 @@ public sealed class GenerationQuickDrafts(GenerationDraftService drafts)
                     snapshot.Review.Count(row => row.Favorite), snapshot.Review.Count(row => row.Discarded), staleReason,
                     preview.LevelChoices is not null));
             }
-            return new GenerationQuickDraftPage(revision, items.ToArray(), next);
+            return Task.FromResult(new GenerationQuickDraftPage(revision, items.ToArray(), next));
         }, ct);
 
     public async Task<Result<GenerationQuickDraftResult>> Read(Guid campaign, UserIdentity actor, Guid draft, CancellationToken ct = default) =>

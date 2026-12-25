@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError } from './api';
 import type { Model, Definition, Assets } from './assets';
 import { GenerationAlternatives, type AlternativeProposal } from './GenerationAlternatives.tsx';
@@ -7,6 +7,8 @@ import { GenerationExplanation } from './GenerationExplanation';
 import { GenerationComparison } from './GenerationComparison';
 import { MetricOptions } from './MetricOptions';
 import { alternativePlan, compareAlternatives } from './generationAlternatives';
+import { TemplateLibraryPanel, TemplateSaveForm } from './TemplateLibraryPanel';
+import { fillRecipeForm, recipeOf, toQuickTemplate, type LibraryTemplate, type TemplatePage, type TemplateRecipe } from './templateLibrary';
 import { GenerationStatisticsPanel } from './GenerationStatisticsPanel';
 import { GenerationOddsTable } from './GenerationOddsTable';
 import { GenerationLimitCheck } from './GenerationLimitCheck';
@@ -26,6 +28,7 @@ const skillNames: Record<string, string> = { athletics: 'Atletismo', acrobatics:
   knowledge: 'Conhecimento', manipulation: 'Manipulação', persuasion: 'Persuasão', deception: 'Enganação', intimidation: 'Intimidação', performance: 'Atuação' };
 const resourceLabels: Record<string, string> = { hpMaximum: 'HP máximo', currentHp: 'HP atual', reserve: 'Reserva', currentEnergy: 'Energy atual',
   protected: 'Energy protegida', limit: 'Vazão', control: 'Controle (fração)', passivePool: 'Pool passivo' };
+const templateLabels = { attributes, skills: skillNames };
 const limitName = (ref: LimitRef) => ref.skill === undefined ? attributes[ref.attribute ?? -1] ?? '?' : skillNames[ref.skill] ?? ref.skill;
 function assistedPropertyLabel(property: string) {
   const [category, id] = property.split(':');
@@ -106,15 +109,24 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
   const [templateSeed, setTemplateSeed] = useState('1');
   const [templateQuantity, setTemplateQuantity] = useState('3');
   const importedTemplate = parseQuickTemplate(templateText);
-  async function generateFromTemplate() {
-    if (inFlight.current || draftBusy || !importedTemplate) return;
-    const quantity = Number(templateQuantity);
-    const request = quickTemplateRequest(importedTemplate, templateSeed, quantity, revision);
+  const [library, setLibrary] = useState<TemplatePage | null>(null);
+  const recipeForm = useRef<HTMLFormElement>(null);
+  const [prefill, setPrefill] = useState<{ recipe: TemplateRecipe; name: string } | null>(null);
+  // Roda depois que origem, nível e especialização já desenharam os campos que dependem deles.
+  useEffect(() => { if (prefill && recipeForm.current) fillRecipeForm(recipeForm.current, prefill.recipe); }, [prefill]);
+  function openInForm(item: LibraryTemplate) {
+    if (!item.recipe) return;
+    setOriginPreset(item.recipe.originPreset); setAvatarMode('none'); setLevel(String(item.recipe.level)); setSpecialization(item.recipe.specialization);
+    setFormOdds(null); setLimitCheck(null); setError(''); setPrefill({ recipe: item.recipe, name: `${item.name}, versão ${item.revision}` });
+  }
+  async function generateFromTemplate(template = importedTemplate, seed = templateSeed, quantity = Number(templateQuantity)) {
+    if (inFlight.current || draftBusy || !template) return;
+    const request = quickTemplateRequest(template, seed, quantity, revision);
     if (!request) { setError('Seed ou quantidade do template inválida.'); return; }
     inFlight.current = true; setPending(true); setError('');
     try {
       const next = await api<QuickPreview>(`/api/campaigns/${campaign}/generation/quick-preview`, request);
-      if (!matchesQuickTemplate(next, importedTemplate, templateSeed, quantity, revision))
+      if (!matchesQuickTemplate(next, template, seed, quantity, revision))
         throw new Error('Resposta incompatível com o template. A prévia anterior foi preservada.');
       setLoadedDraft(null); setResult(next); setEpoch(old => old + 1);
     } catch (e) { setError(e instanceof Error ? e.message : 'Não foi possível gerar pelo template.'); }
@@ -334,6 +346,8 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
       <label>ID do rascunho salvo<input value={loadId} onChange={e => setLoadId(e.target.value)} required maxLength={36} disabled={pending || loadingDraft || draftBusy} /></label>
       <button type="submit" disabled={pending || loadingDraft || draftBusy}>Reabrir rascunho</button>
     </form>
+    <TemplateLibraryPanel campaign={campaign} revision={revision} disabled={pending || loadingDraft || draftBusy} page={library} labels={templateLabels}
+      onPage={setLibrary} onForm={openInForm} onGenerate={(recipe, seed, count) => void generateFromTemplate(toQuickTemplate(recipe), seed, Number(count))} />
     <details>
       <summary>Templates portáteis de receita</summary>
       <p className="muted">Cole o JSON de um template exportado. A receita-base é reutilizada com seed e quantidade escolhidas agora; travas, identidades e candidatos não são copiados. Uma geração bem-sucedida substitui a revisão local anterior.</p>
@@ -347,7 +361,8 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
         <button type="button" disabled={!importedTemplate || !quickTemplateRequest(importedTemplate, templateSeed, Number(templateQuantity), revision)} onClick={() => void generateFromTemplate()}>Gerar nova prévia pelo template</button>
       </fieldset>
     </details>
-    <form onSubmit={e => void preview(e)} onChange={() => { setFormOdds(null); setLimitCheck(null); }} aria-label="Gerar prévia de NPCs" aria-busy={pending}>
+    {prefill && <p role="status">Formulário preenchido com “{prefill.name}”. Ajuste, gere a prévia e salve como versão nova ou template novo. O template continua como está.</p>}
+    <form ref={recipeForm} onSubmit={e => void preview(e)} onChange={() => { setFormOdds(null); setLimitCheck(null); }} aria-label="Gerar prévia de NPCs" aria-busy={pending}>
       <fieldset disabled={pending || loadingDraft || draftBusy}>
         <legend>Receita da prévia</legend>
         <label>Quantidade<input name="quantity" type="number" min="1" max="20" value={quantity} onChange={e => setQuantity(e.target.value)} required /></label>
@@ -486,13 +501,13 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
       <p>Orçamentos preenchidos: {result.levelChoices ? 'conforme o nível de cada candidato, mostrado na ficha dele.' : <>{result.genetics ? 'atributos conforme orçamento individual' : `${result.budget.attributes} atributos`} e {result.budget.skills} perícias{result.masteryStatus === 'conventional_only' && ` e ${result.budget.masteries} maestrias`}. Talentos pendentes: {result.budget.talents}.</>}</p>
       {result.masteryStatus === 'policy_conflict' ? <p role="status">Maestrias pendentes: a política de custos da campanha diverge da política unitária do gerador.</p> : <p className="muted">Maestrias limitadas às famílias convencionais do catálogo-base; Vox e grupos personalizados não são sorteados neste recorte.</p>}
       <p>Etapas pendentes: {result.pending.map(item => item === 'racial_materialization' && result.originPreset?.endsWith('-unawareness') ? 'Forma racial sob arbitragem narrativa' : pendingLabels[item] ?? item).join(', ')}.</p>
-      <GenerationReview key={epoch} result={result} campaign={campaign} revision={revision} models={models} definitions={definitions} relics={relics} loadedDraft={loadedDraft} onBusy={setDraftBusy} blocked={loadingDraft || pending || !!loadedDraft?.requiresRevalidation} />
+      <GenerationReview key={epoch} result={result} campaign={campaign} revision={revision} models={models} definitions={definitions} relics={relics} loadedDraft={loadedDraft} onBusy={setDraftBusy} library={library} onLibrary={setLibrary} blocked={loadingDraft || pending || !!loadedDraft?.requiresRevalidation} />
     </>}
   </section>;
 }
 
-function GenerationReview({ result: initialResult, campaign, revision, models, definitions, relics, loadedDraft, onBusy, blocked }: { result: QuickPreview; campaign: string; revision: number; models: Model[]; definitions: Definition[]; relics: Assets['relics'];
-  loadedDraft: QuickDraft | null; onBusy: (busy: boolean) => void; blocked: boolean }) {
+function GenerationReview({ result: initialResult, campaign, revision, models, definitions, relics, loadedDraft, onBusy, library, onLibrary, blocked }: { result: QuickPreview; campaign: string; revision: number; models: Model[]; definitions: Definition[]; relics: Assets['relics'];
+  loadedDraft: QuickDraft | null; onBusy: (busy: boolean) => void; library: TemplatePage | null; onLibrary: (page: TemplatePage) => void; blocked: boolean }) {
   const [history, setHistory] = useState(() => startReviewHistory({ result: initialResult,
     rows: loadedDraft ? fromDraft(loadedDraft) : initialReview(initialResult),
     draftId: loadedDraft?.draftId ?? '', draftRevision: loadedDraft?.draftRevision ?? 0 }));
@@ -960,6 +975,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         document.body.appendChild(link); link.click(); link.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       }}>Exportar template da receita</button>
     </section>
+    <TemplateSaveForm campaign={campaign} revision={revision} disabled={saving || blocked || outdated} recipe={recipeOf(result)} page={library} labels={templateLabels} onPage={onLibrary} />
     <section aria-label="Histórico local da revisão">
       <h4>Histórico local</h4>
       <p className="muted">Até 40 alterações locais. Salvar (inclusive uma tentativa com erro), reabrir ou gerar outra população inicia um novo histórico. Não desfaz gravações no banco.</p>
