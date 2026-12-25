@@ -7,6 +7,7 @@ namespace Dualidade.Rules.Generation;
 // D09-078: o que o mestre quer de cada talento. Factor só existe em Favored e Disfavored: quantas vezes mais, ou menos, o talento pesa.
 public sealed record StarterTalentPreference([property: JsonRequired] string Id, [property: JsonRequired] CandidateTalentPreference Mode,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Factor = null);
+// Chance é a contagem exata aproximada para double. Zero quer dizer impossível e 1 quer dizer garantido, sem arredondar até lá.
 public sealed record StarterTalentChance(string Id, string Name, double Chance);
 public sealed record StarterTalentDraw(CandidateTalentRecipe Recipe, IReadOnlyDictionary<string, double> Chances);
 
@@ -15,6 +16,7 @@ public sealed record StarterTalentDraw(CandidateTalentRecipe Recipe, IReadOnlyDi
 public static class StarterTalentPreferences
 {
     public const string Invalid = "starter_talent_preferences_invalid";
+    public const string Withheld = "starter_talent_preference_withheld";
     public const string RequiredUnavailable = "starter_talent_required_unavailable";
     public const string Infeasible = "starter_talent_preferences_infeasible";
     // Teto técnico do fator, não regra de RPG.
@@ -120,8 +122,10 @@ public static class StarterTalentPreferences
 
     private static Result<StarterTalentDraw> Fail(string error) => Result<StarterTalentDraw>.Fail(error);
     private static BigInteger[][] Table(int rows, int budget) => Enumerable.Range(0, rows).Select(_ => new BigInteger[budget + 1]).ToArray();
-    // 2^53 cabe exato num double: a divisão inteira evita estourar quando os pesos são enormes.
-    private static double Ratio(BigInteger part, BigInteger total) => (double)((part << 53) / total) / (1L << 53);
+    // A contagem é exata; o número mostrado é o double mais próximo. Só o impossível dá 0 e só o garantido dá 1.
+    // A massa máxima, 2^63 × 1000^63, fica abaixo de 1e209, dentro do double: a divisão não estoura nem vira zero.
+    private static double Ratio(BigInteger part, BigInteger total) =>
+        part.IsZero ? 0 : part == total ? 1 : Math.Min((double)part / (double)total, Math.BitDecrement(1d));
 
     // Sorteio sem viés em [0, limite): junta palavras de 64 bits e recusa a sobra.
     private static BigInteger Below(BigInteger bound, GenerationRandom random)

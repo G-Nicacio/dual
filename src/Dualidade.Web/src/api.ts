@@ -69,6 +69,7 @@ const errors: Record<string, string> = {
   initial_energy_deficit_exceeds_reserve: 'O déficit de Energy de um candidato passa da reserva da ficha integral. Reduza o valor; nada foi cortado.',
   generation_genetics_sampling_limit: 'Limite do sorteio genético atingido. Nenhuma ficha foi criada.',
   starter_talent_preferences_invalid: 'As preferências de talento não valem para o catálogo instalado, ou falta o número de vezes, de 2 a 1.000.',
+  starter_talent_preference_withheld: 'Um dos talentos marcados está no catálogo com conteúdo alterado ou sem autorização de uso, e por isso o gerador não o distribui. Volte-o para automático ou revise o catálogo.',
   starter_talent_required_unavailable: 'Pelo menos um dos candidatos selecionados não pode ter um dos talentos obrigatórios. Nada foi trocado por conta própria.',
   starter_talent_preferences_infeasible: 'Nenhum pacote gasta todos os pontos de talento de um dos candidatos respeitando essas preferências. Nada foi relaxado.',
   starter_talent_budget_unavailable: 'Não foi possível completar o orçamento com os talentos homologados.',

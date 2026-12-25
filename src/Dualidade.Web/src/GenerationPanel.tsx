@@ -11,7 +11,7 @@ import { CompositePanel } from './CompositePanel';
 import { EquipmentSetPanel } from './EquipmentSetPanel';
 import { chanceText, drawnRarities, equipmentPositions, matchesChances, modelName, parseWeights, rarityName, type EquipmentChance, type EquipmentItem, type EquipmentRecipe, type RarityWeight } from './equipmentSets';
 import { TalentPreferencePanel } from './TalentPreferencePanel';
-import { generatorTalents, matchesTalentPlan, parsePreferences, talentModes, type TalentForm, type TalentPlan, type TalentPreference } from './talentPreferences';
+import { generatorTalents, matchesTalentPlan, parsePreferences, talentModes, unrecognized, type Authorization, type TalentForm, type TalentPlan, type TalentPreference } from './talentPreferences';
 import { CharacterRecipePanel } from './CharacterRecipePanel';
 import { readRecipeForm } from './characterRecipe';
 import type { Character, Talent } from './mesa';
@@ -86,7 +86,7 @@ type DraftSummary = { draftId: string; draftRevision: number; campaignRevision: 
 type DraftPage = { currentCampaignRevision: number; items: DraftSummary[]; next: string | null };
 const levelWeights = (choices: LevelChoice[]) => choices.map(item => `N${item.level} peso ${item.weight}`).join(', ');
 const fromDraft = (draft: QuickDraft): ReviewRow[] => fromDraftRows(draft.review);
-export function GenerationPanel({ campaign, revision, models = [], definitions = [], relics = [], characters = [], talents = [] }: { campaign: string; revision: number; characters?: Character[]; talents?: Talent[]; models?: Model[]; definitions?: Definition[]; relics?: Assets['relics'] }) {
+export function GenerationPanel({ campaign, revision, models = [], definitions = [], relics = [], characters = [], talents = [], authorizations }: { campaign: string; revision: number; characters?: Character[]; talents?: Talent[]; authorizations?: Authorization[] | null; models?: Model[]; definitions?: Definition[]; relics?: Assets['relics'] }) {
   const [result, setResult] = useState<QuickPreview | null>(null);
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
@@ -514,12 +514,12 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
       <p>Orçamentos preenchidos: {result.levelChoices ? 'conforme o nível de cada candidato, mostrado na ficha dele.' : <>{result.genetics ? 'atributos conforme orçamento individual' : `${result.budget.attributes} atributos`} e {result.budget.skills} perícias{result.masteryStatus === 'conventional_only' && ` e ${result.budget.masteries} maestrias`}. Talentos pendentes: {result.budget.talents}.</>}</p>
       {result.masteryStatus === 'policy_conflict' ? <p role="status">Maestrias pendentes: a política de custos da campanha diverge da política unitária do gerador.</p> : <p className="muted">Maestrias limitadas às famílias convencionais do catálogo-base; Vox e grupos personalizados não são sorteados neste recorte.</p>}
       <p>Etapas pendentes: {result.pending.map(item => item === 'racial_materialization' && result.originPreset?.endsWith('-unawareness') ? 'Forma racial sob arbitragem narrativa' : pendingLabels[item] ?? item).join(', ')}.</p>
-      <GenerationReview key={epoch} result={result} campaign={campaign} revision={revision} models={models} definitions={definitions} relics={relics} talents={talents} loadedDraft={loadedDraft} onBusy={setDraftBusy} library={library} onLibrary={setLibrary} blocked={loadingDraft || pending || !!loadedDraft?.requiresRevalidation} />
+      <GenerationReview key={epoch} result={result} campaign={campaign} revision={revision} models={models} definitions={definitions} relics={relics} talents={talents} authorizations={authorizations} loadedDraft={loadedDraft} onBusy={setDraftBusy} library={library} onLibrary={setLibrary} blocked={loadingDraft || pending || !!loadedDraft?.requiresRevalidation} />
     </>}
   </section>;
 }
 
-function GenerationReview({ result: initialResult, campaign, revision, models, definitions, relics, talents, loadedDraft, onBusy, library, onLibrary, blocked }: { result: QuickPreview; campaign: string; revision: number; models: Model[]; definitions: Definition[]; relics: Assets['relics']; talents: Talent[];
+function GenerationReview({ result: initialResult, campaign, revision, models, definitions, relics, talents, authorizations, loadedDraft, onBusy, library, onLibrary, blocked }: { result: QuickPreview; campaign: string; revision: number; models: Model[]; definitions: Definition[]; relics: Assets['relics']; talents: Talent[]; authorizations?: Authorization[] | null;
   loadedDraft: QuickDraft | null; onBusy: (busy: boolean) => void; library: TemplatePage | null; onLibrary: (page: TemplatePage) => void; blocked: boolean }) {
   const [history, setHistory] = useState(() => startReviewHistory({ result: initialResult,
     rows: loadedDraft ? fromDraft(loadedDraft) : initialReview(initialResult),
@@ -619,7 +619,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
   const rarities = assistedEquipment ? drawnRarities(equipment, availableModels) : [];
   const rarityWeights = weighRarity && rarities.length ? parseWeights(rarityText, rarities) : null;
   const [talentForm, setTalentForm] = useState<TalentForm>({});
-  const available = generatorTalents(talents);
+  const { offered: available, withheld } = generatorTalents(talents, authorizations);
   const talentPreferences = parsePreferences(talentForm, available);
   const missingWeights = weighRarity && rarities.length > 0 && !rarityWeights;
   const equipmentRecipe: EquipmentRecipe | null = equipment.length && !missingWeights
@@ -1107,7 +1107,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         })}
         {invalidRelics && <p role="status">Cada Relíquia precisa de um único portador, forma e consentimento com fonte.</p>}
       </details>}
-      <TalentPreferencePanel talents={available} form={talentForm} disabled={saving || blocked} missing={talentPreferences === null} onChange={next => { setTalentForm(next); setStarter(null); }} />
+      <TalentPreferencePanel talents={available} withheld={withheld} form={talentForm} disabled={saving || blocked} missing={talentPreferences === null} onChange={next => { setTalentForm(next); setStarter(null); }} />
       <details><summary>Equipamento inicial (opcional)</summary>
         <p className="muted">Escolha modelos verificados da campanha. No modo manual, todos recebem o mesmo conjunto. No assistido, o servidor propõe alternativas individuais dentre os modelos indicados, podendo deixar posições vazias. Mochila permanece fixa. Não é compra, transferência de estoque ou concessão de Relíquias. O plano é local e exige confirmação explícita.</p>
         {availableModels.length === 0 ? <p>Sem modelos verificados com peso e integridade registrados. Cadastre-os em Inventário e catálogos.</p> : <fieldset disabled={saving || blocked}>
@@ -1178,7 +1178,8 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
           {row.talentPlan && <details><summary>Chances dos talentos neste sorteio</summary>
             <ul>{[...row.talentPlan.chances].sort((a, b) => b.chance - a.chance).map(item => { const wanted = row.talentPlan!.preferences.find(preference => preference.id === item.id);
               return <li key={item.id}>{item.name}: {chanceText(item.chance)}{wanted && ` (${talentModes[wanted.mode].toLowerCase()}${wanted.factor ? `, ${wanted.factor} vezes` : ''})`}</li>; })}</ul>
-            <p className="muted">Chance de cada talento entrar no pacote deste candidato. 0% quer dizer excluído, dependente de um excluído, fora do que este candidato pode ter ou sem espaço nos pontos.</p></details>}
+            {unrecognized(row.talentPlan, available).length > 0 && <p role="status">O servidor não reconheceu o conteúdo de: {unrecognized(row.talentPlan, available).map(item => item.name).join(', ')}. Ficaram fora do sorteio.</p>}
+            <p className="muted">Chance de cada talento entrar no pacote deste candidato, com a porcentagem arredondada. 0% quer dizer impossível: excluído, dependente de um excluído, fora do que este candidato pode ter ou sem espaço nos pontos. 100% quer dizer garantido.</p></details>}
           {row.immortality && <div><h6>Imortalidade histórica privada</h6><p>{row.immortality.acquisition.moment} · {row.immortality.acquisition.source} · Idade congelada: {row.immortality.acquisition.ageAtAcquisition}</p><p>Aquisição convencional; sacrifício memorial atestado. Sem execução de combate.</p></div>}
           {row.initialFirstEcho && <div><h6>Primeiro Eco histórico</h6><p>{row.initialFirstEcho.choice.moment} · {row.initialFirstEcho.choice.source}</p><p>Controle histórico preservado. Nenhum evento de combate.</p></div>}
           {row.avatarAcquisition && <div><h6>Aquisição de Avatar</h6><p>{row.avatarAcquisition.moment} · {row.avatarAcquisition.source}</p>

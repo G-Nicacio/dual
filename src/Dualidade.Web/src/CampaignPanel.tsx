@@ -58,7 +58,7 @@ export function CampaignPanel({ mesa, busy, command, inviteLink, initialCharacte
     {tab === 'Arena' && <ArenaPanel mesa={mesa} busy={busy} command={command} />}
     {tab === 'Mesa' && <TablePanel mesa={mesa} busy={busy} command={command} navigate={(section, character) => { setTab(section); setSelected(character ?? ''); }} />}
     {tab === 'Combate' && <CombatPanel mesa={mesa} busy={busy} command={command} />}
-    {tab === 'Gerador de NPCs' && mesa.isGameMaster && mesa.revision !== null && <DeferredPanel label="gerador de NPCs"><GenerationPanel key={mesa.id} campaign={mesa.id} revision={mesa.revision} models={mesa.assets?.models} definitions={currentDefinitions} relics={mesa.assets?.relics} characters={mesa.characters} talents={mesa.talentCatalog} /></DeferredPanel>}
+    {tab === 'Gerador de NPCs' && mesa.isGameMaster && mesa.revision !== null && <DeferredPanel label="gerador de NPCs"><GenerationPanel key={mesa.id} campaign={mesa.id} revision={mesa.revision} models={mesa.assets?.models} definitions={currentDefinitions} relics={mesa.assets?.relics} characters={mesa.characters} talents={mesa.talentCatalog} authorizations={mesa.talentExecutorAuthorizations} /></DeferredPanel>}
     {tab === 'Administração' && mesa.isGameMaster && <>
       <DeferredPanel label="catálogo de fichas"><SheetCatalogEditor mesa={mesa} busy={busy} command={command} /></DeferredPanel>
       <section className="panel"><h2>Campanha</h2><form onSubmit={e => { const data = form(e); void command({ action: 11, name: val(data, 'name') }); }}><label>Nome da campanha<input name="name" defaultValue={mesa.name} required maxLength={100} /></label><button disabled={busy}>Renomear campanha</button></form></section>

@@ -2841,6 +2841,9 @@ async function equipmentTable(gm: BrowserContext) {
   page.once('dialog', dialog => dialog.accept());
   await panel.getByRole('button', { name: 'Instalar catálogo experimental N1–N6' }).click();
   await expect.poll(async () => (await view()).revision).toBe(before + 1);
+  // O aviso de revisão nova chega por outro canal e pode atrasar: rascunho salvo numa revisão que a tela ainda não viu é tratado como mesa mudada.
+  await page.reload();
+  await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
   return { id, path, page, panel, view, sets: panel.getByRole('region', { name: 'Conjuntos de equipamento' }) };
 }
 
@@ -3028,7 +3031,14 @@ test('gerador real: talento obrigatório, preferido e excluído pesam o sorteio 
       await expect(sheet.getByText(/^Ocultista: .*%.* \(preferido, 1000 vezes\)$/)).toBeVisible();
       await expect(sheet.getByText(/^Evasão: \+3 em testes de Reflexos/)).toBeVisible(); await expect(sheet.getByText(/^(Observador|Eloquência|Disciplina Mental): \+/)).toHaveCount(0);
     }
-    await panel.getByText('Talentos que o gerador distribui').locator('..').screenshot({ path: '../../.tools/generation-talent-preferences.png' });
+    await panel.getByText('Talentos do catálogo com versão do gerador').locator('..').screenshot({ path: '../../.tools/generation-talent-preferences.png' });
+
+    // Chance minúscula não vira 0%, que é só do impossível.
+    await pick('Todos de Mobilidade', 'Desfavorecido');
+    for (const name of ['Passadas Longas', 'Corredor', 'Arrancada', 'Equilíbrio']) await panel.getByLabel(`Quantas vezes menos: ${name}`).fill('1000');
+    await prepare.click(); await expect(full).toHaveCount(3);
+    await full.first().getByText('Chances dos talentos neste sorteio').click();
+    await expect(full.first().getByText('Corredor: menos de 0,01% (desfavorecido, 1000 vezes)', { exact: true })).toBeVisible();
 
     // Sobram sete talentos para oito pontos: recusa, sem gastar menos nem ignorar a escolha.
     await pick('Todos de Mobilidade', 'Excluído'); await pick('Todos de Energética', 'Excluído'); await prepare.click();
@@ -3043,6 +3053,10 @@ test('gerador real: talento obrigatório, preferido e excluído pesam o sorteio 
       expect(character.sheet.spent.talents).toBe(8);
       const ids = JSON.stringify(character.sheet.talents); expect(ids).toContain('DF03'); expect(ids).toContain('DF01'); expect(ids).not.toMatch(/"MT\d/);
     }
+    // Autorização revogada no catálogo: o talento sai da lista, com aviso, sem virar opção.
+    expect((await post(gm.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: (await view()).revision, action: 24, talentPin: { id: 'MB03', version: 'g09-starter-2' }, reason: 'Fixture' })).status()).toBe(200);
+    await expect(panel.getByText('Sem autorização de uso no catálogo, fora do sorteio: Arrancada.')).toBeVisible();
+    await expect(panel.getByRole('combobox', { name: 'Arrancada', exact: true })).toHaveCount(0); await expect(panel.getByRole('combobox', { name: 'Corredor', exact: true })).toHaveCount(1);
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   } finally { await gm.close(); }

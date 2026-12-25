@@ -103,6 +103,26 @@ public sealed class StarterTalentPreferencesTests
             Assert.Equal(1, StarterTalentPreferences.Draw(fewer, Known(item), 6, Seed, 0).Value!.Chances["f"]);
     }
 
+    // Zero só para o impossível e um só para o garantido, por menor que seja a distância até eles.
+    [Fact]
+    public void ATinyChanceIsNeverShownAsImpossibleNorAnAlmostSureOneAsGuaranteed()
+    {
+        // Só {a,b,c} tem c; todos os outros pacotes de três pesam mais, até 1000^6 vezes.
+        var draw = StarterTalentPreferences.Draw(Graph, Known(new("a", Disfavored, 1000), new("b", Disfavored, 1000), new("c", Disfavored, 1000),
+            new("d", Favored, 1000), new("f", Favored, 1000), new("g", Favored, 1000), new("e", Excluded)), 3, Seed, 0).Value!;
+        Assert.InRange(draw.Chances["c"], .99e-18, 1.01e-18);
+        Assert.InRange(draw.Chances["b"], draw.Chances["c"], 1e-11);
+        foreach (var id in new[] { "d", "f", "g" })
+            Assert.InRange(draw.Chances[id], .999, Math.BitDecrement(1d));
+        Assert.Equal(0, draw.Chances["e"]);
+        // Sem d só fecha {a,b,c}, uma vez em 10^18: a divisão arredonda para 1, e só o garantido pode mostrar 1.
+        var close = StarterTalentPreferences.Draw([Node("a"), Node("b", "a"), Node("c", "b"), Node("d"), Node("f", "d"), Node("g", "d")],
+            Known(new("a", Disfavored, 1000), new("b", Disfavored, 1000), new("c", Disfavored, 1000), new("d", Favored, 1000), new("f", Favored, 1000), new("g", Favored, 1000)), 3, Seed, 0).Value!;
+        Assert.InRange(close.Chances["c"], .99e-18, 1.01e-18);
+        Assert.Equal(Math.BitDecrement(1d), close.Chances["d"]);
+        Assert.Equal(1, StarterTalentPreferences.Draw([Node("a"), Node("b", "a")], Known(new StarterTalentPreference("a", Favored, 2)), 1, Seed, 0).Value!.Chances["a"]);
+    }
+
     [Fact]
     public void OnlyWholeUnambiguousPreferencesAreAccepted()
     {
@@ -187,5 +207,52 @@ public sealed class StarterTalentPreferencesTests
             Assert.Equal(row.Talents.Select(talent => (talent.Id, talent.Version)).Order(),
                 after.Characters.Single(character => character.Name == row.Name).Sheet!.Talents.Select(talent => (talent.DefinitionId, talent.Version)).Order());
         Assert.Equal(JsonSerializer.Serialize(confirmed.Value), JsonSerializer.Serialize((await service.Confirm(campaign, gm, draft, commit)).Value));
+    }
+
+    // O mesmo caso no catálogo real: N1 gasta 4 pontos, e o pacote com MT14 pesa 1000 contra 1000^7 do pacote dos quatro preferidos.
+    [PostgresFact]
+    public async Task TheRealCatalogKeepsTinyChancesAndNamesAWithheldTalent()
+    {
+        await using var db = NpgsqlDataSource.Create(Environment.GetEnvironmentVariable("DUALIDADE_TEST_DB")!);
+        await new PostgresStore(db).Migrate();
+        var store = new CampaignStore(db);
+        var gm = await GenerationDraftPersistenceTests.User(db);
+        var campaign = await store.Create(gm.Id, Guid.NewGuid(), "Tiny chance fixture", default);
+        var commands = new CampaignService(store, new GenerationDraftPersistenceTests.Codec(), TimeProvider.System);
+        var service = new GenerationStarterConfirmation(store, TimeProvider.System);
+        async Task<CampaignState> State() { await using var tx = await store.Begin(campaign, default); return tx.State; }
+        async Task Run(CampaignAction action, DefinitionPin? pin = null)
+        {
+            var done = await commands.Execute(campaign, gm, new(Guid.NewGuid(), (await State()).Revision, action, Reason: "Fixture", TalentPin: pin));
+            Assert.True(done.IsSuccess, done.Error);
+        }
+        async Task<Result<GenerationStarterPreview>> Prepare(params StarterTalentPreference[] items)
+        {
+            var draft = Guid.NewGuid();
+            var revision = (await State()).Revision;
+            GenerationQuickReviewRow[] review = [new(0, true, true, false, "NPC")];
+            var saved = await new GenerationQuickDrafts(new GenerationDraftService(store)).Save(campaign, gm, new(draft, 0, GenerationQuickPreview.Version,
+                GenerationSeed.CurrentAlgorithmVersion, new(revision, "42", 1, 1, 1, 10000, .25m), review, SheetRules.MasteryBudgetVersion));
+            Assert.True(saved.IsSuccess, saved.Error);
+            return await service.Prepare(campaign, gm, draft, new(1, revision, review, TalentPreferences: items));
+        }
+        await Run(CampaignAction.InstallReviewedStarterTalents);
+        string[] favored = ["DF01", "DF06", "DF11", "MB01"], chain = ["MT11", "MT12", "MT14"];
+        var made = await Prepare([.. ReviewedStarterTalents.Definitions().Select(item => favored.Contains(item.Id) ? new StarterTalentPreference(item.Id, Favored, 1000)
+            : chain.Contains(item.Id) ? new(item.Id, Disfavored, 1000) : new(item.Id, Excluded))]);
+        Assert.True(made.IsSuccess, made.Error);
+        var chances = Assert.Single(made.Value!.Candidates).TalentPlan!.Chances.ToDictionary(item => item.Id, item => item.Chance);
+        Assert.InRange(chances["MT14"], 3.9e-18, 4.1e-18);
+        Assert.All(favored, id => Assert.InRange(chances[id], .999, Math.BitDecrement(1d)));
+        Assert.All(chances.Where(item => !favored.Contains(item.Key) && !chain.Contains(item.Key)), item => Assert.Equal(0, item.Value));
+        // A resposta que chega à tela guarda a diferença.
+        Assert.Equal(chances["MT14"], JsonSerializer.Deserialize<double>(JsonSerializer.Serialize(chances["MT14"])));
+
+        await Run(CampaignAction.RevokeTalentExecutor, new("MB03", ReviewedStarterTalents.ExpansionVersion));
+        Assert.Equal(StarterTalentPreferences.Withheld, (await Prepare(new StarterTalentPreference("MB03", Excluded))).Error);
+        Assert.Equal(StarterTalentPreferences.Invalid, (await Prepare(new StarterTalentPreference("XX99", Excluded))).Error);
+        var rest = Assert.Single((await Prepare(new StarterTalentPreference("DF01", Required))).Value!.Candidates);
+        Assert.Equal(23, rest.TalentPlan!.Chances.Length);
+        Assert.DoesNotContain(rest.TalentPlan.Chances, item => item.Id == "MB03");
     }
 }

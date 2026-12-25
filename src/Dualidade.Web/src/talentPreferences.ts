@@ -9,8 +9,15 @@ export const talentModes = ['Automático', 'Obrigatório', 'Preferido', 'Desfavo
 export const usesFactor = (mode: number) => mode === 2 || mode === 3;
 export type TalentForm = Record<string, { mode: number; factor: string }>;
 
-// Só as revisões que o gerador distribui hoje; o servidor confere de novo, pela impressão exata.
-export const generatorTalents = (catalog: Talent[]) => catalog.filter(item => /^g09-starter-[1-4]$/.test(item.version)).sort((a, b) => a.id < b.id ? -1 : 1);
+export type Authorization = { definition: { id: string; version: string } };
+// Lista provável, pela versão escrita no catálogo e pela autorização vigente. Quem decide é o servidor, pelo conteúdo exato de cada talento.
+export function generatorTalents(catalog: Talent[], authorizations: Authorization[] | null | undefined): { offered: Talent[]; withheld: Talent[] } {
+  const versioned = catalog.filter(item => /^g09-starter-[1-4]$/.test(item.version)).sort((a, b) => a.id < b.id ? -1 : 1);
+  const allowed = (item: Talent) => !!authorizations?.some(({ definition }) => definition.id === item.id && definition.version === item.version);
+  return { offered: versioned.filter(allowed), withheld: versioned.filter(item => !allowed(item)) };
+}
+// Oferecidos na tela que o servidor não reconheceu: conteúdo alterado. Ficam fora do sorteio.
+export const unrecognized = (plan: TalentPlan, offered: Talent[]) => offered.filter(item => !plan.chances.some(row => row.id === item.id));
 
 // null: falta um fator. undefined: nenhuma preferência, e o pedido sai igual ao de antes.
 export function parsePreferences(form: TalentForm, talents: Talent[]): TalentPreference[] | null | undefined {

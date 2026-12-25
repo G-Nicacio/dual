@@ -184,6 +184,8 @@ public static class ReviewedStarterTalents
         return rows.Count == 0 ? null : rows.OrderBy(row => row.TalentId, StringComparer.Ordinal).ToArray();
     }
 
+    public static bool IsGeneratorTalent(string id) => Fingerprints.ContainsKey(id);
+
     public static Result<StarterTalentDraw> ChoosePreferred(CandidateMasteries mastery, VerifiedTalentContext context,
         StarterTalentPreference[] preferences, GenerationSeed seed, ulong slot)
     {

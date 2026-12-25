@@ -1,12 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generatorTalents, matchesTalentPlan, parsePreferences } from '../src/talentPreferences.ts';
+import { generatorTalents, matchesTalentPlan, parsePreferences, unrecognized } from '../src/talentPreferences.ts';
 
 const talent = (id, version = 'g09-starter-1') => ({ id, version });
 const talents = ['A', 'B', 'C', 'D', 'E', 'F'].map(id => talent(id));
 
-test('só as revisões que o gerador distribui aparecem', () => {
-  assert.deepEqual(generatorTalents([talent('Z', 'g09-starter-4'), talent('A'), talent('X', 'g09-starter-5'), talent('Y', 'g09-starter-10'), talent('W', 'imported')]).map(item => item.id), ['A', 'Z']);
+test('a lista separa o que tem a versão do gerador do que tem também autorização', () => {
+  const catalog = [talent('Z', 'g09-starter-4'), talent('A'), talent('M', 'g09-starter-2'), talent('X', 'g09-starter-5'), talent('Y', 'g09-starter-10'), talent('W', 'imported')];
+  const allow = (id, version) => ({ definition: { id, version } });
+  const split = authorizations => Object.values(generatorTalents(catalog, authorizations)).map(rows => rows.map(item => item.id));
+  assert.deepEqual(split([allow('Z', 'g09-starter-4'), allow('A', 'g09-starter-1'), allow('M', 'g09-starter-1'), allow('X', 'g09-starter-5')]), [['A', 'Z'], ['M']]);
+  for (const none of [[], null, undefined]) assert.deepEqual(split(none), [[], ['A', 'M', 'Z']]);
+});
+test('talento que o servidor não reconheceu aparece com nome, sem ganhar chance', () => {
+  assert.deepEqual(unrecognized({ preferences: [], chances: [{ id: 'A', name: 'A', chance: 1 }, { id: 'B', name: 'B', chance: 0 }] }, talents.slice(0, 3)).map(item => item.id), ['C']);
 });
 test('nenhuma preferência não é uma lista vazia, e o automático não vai no pedido', () => {
   assert.equal(parsePreferences({}, talents), undefined);
@@ -26,6 +33,9 @@ test('a prévia só é aceita se repetir o pedido e as chances fecharem', () => 
   const altered = changes => ({ preferences, chances: chances.map(item => ({ ...item, chance: changes[item.id] ?? item.chance })) });
   assert.ok(matchesTalentPlan(plan, preferences, chosen, 4));
   assert.ok(matchesTalentPlan({ preferences: preferences.map(item => ({ ...item, factor: item.factor ?? null })), chances }, preferences, chosen, 4));
+  // Sorteado com chance minúscula vale; com chance zero, não.
+  const rare = (tiny, sure) => [{ preferences: [preferences[1]], chances: Object.entries({ A: sure, B: sure, C: sure, D: 1, E: tiny }).map(([id, chance]) => ({ id, name: id, chance })) }, [preferences[1]], ['A', 'B', 'D', 'E'].map(id => ({ id })), 4];
+  assert.ok(matchesTalentPlan(...rare(4e-18, 1 - 2 ** -53))); assert.ok(!matchesTalentPlan(...rare(0, 1 - 2 ** -53)));
   assert.ok(matchesTalentPlan(undefined, undefined, chosen, 4));
   assert.ok(!matchesTalentPlan(plan, undefined, chosen, 4)); assert.ok(!matchesTalentPlan(undefined, preferences, chosen, 4));
   assert.ok(!matchesTalentPlan({ preferences: preferences.slice(1), chances }, preferences, chosen, 4));
