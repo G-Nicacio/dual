@@ -5,6 +5,7 @@ import { GenerationAlternatives, type AlternativeProposal } from './GenerationAl
 import { matchesExplanation, type Explanation } from './candidateFacts';
 import { GenerationExplanation } from './GenerationExplanation';
 import { GenerationComparison } from './GenerationComparison';
+import { PreparedComparison } from './PreparedComparison';
 import { MetricOptions } from './MetricOptions';
 import { alternativePlan, compareAlternatives } from './generationAlternatives';
 import { CompositePanel } from './CompositePanel';
@@ -1224,6 +1225,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
               <p className="muted">Chance de cada opção para este candidato, já contando maestria, mãos e carga. 0% quer dizer peso zero ou que a peça não cabe com o resto; carga confortável tem preferência.</p></details>}
           </div>}
         </article>)}
+        <PreparedComparison key={`fichas ${starter.report.seal}`} sheets={starter.report.candidates} level={result.level} />
         <ScenarioPanel key={starter.report.seal} path={`/api/campaigns/${campaign}/generation/quick-drafts/${encodeURIComponent(draftId)}`} seal={starter.report.seal} selection={starter.selection}
           candidates={starter.report.candidates} disabled={saving || blocked || outdated} />
         <button type="button" disabled={saving || blocked} onClick={() => void confirmStarter()}>Confirmar NPCs privados na campanha</button>

@@ -11,7 +11,7 @@
 - [Probabilidade pedida, efetiva e observada, D09-188 e D09-193](mega3-probabilidades-188-193.md).
 - [Estado inicial com déficit, D09-116 e D09-117](mega3-estado-inicial-116-117.md).
 - [Alternativas do mesmo candidato, D09-141 e D09-192](mega3-alternativas-192.md).
-- [Selecionados lado a lado, definido e projeção, D09-150](mega3-comparacao-150.md).
+- [Selecionados e fichas integrais lado a lado, D09-150](mega3-comparacao-150.md).
 - [Como cada valor foi definido, D09-137](mega3-explicacao-137.md).
 - [Biblioteca de templates da campanha, D09-159, D09-160 e D09-172](mega3-biblioteca-templates-159-160-172.md).
 - [Lote composto e cotas exatas, D09-010, D09-011 e D09-146](mega3-lote-composto-010-011-146.md).

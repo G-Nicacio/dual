@@ -3052,6 +3052,60 @@ test('gerador real: contas de combate leem a ficha preparada sem rolar, gravar n
   } finally { await gm.close(); await player.close(); }
 });
 
+// D09-150: a comparação mostra o que já está nas fichas preparadas, sem ordenar, somar nem mudar o que será confirmado.
+test('gerador real: fichas integrais lado a lado repetem a ficha e não mudam nada', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    const { path, page, panel, view } = await equipmentTable(gm);
+    const { revision } = await view();
+    const draft = crypto.randomUUID();
+    expect((await post(gm.request, `${path}/generation/quick-drafts`, { draftId: draft, expectedDraftRevision: 0, recipeVersion: 'quick-human-martial-partial-v2', algorithmVersion: 1, masteryBudgetVersion: 'mastery-budget-n-plus-one-v1',
+      recipe: { expectedRevision: revision, seed: '5', quantity: 3, level: 2, potential: 1, energyStock: 10000, variability: .25, specialization: 0, primary: [], secondary: [] },
+      review: [0, 1, 2].map(slot => ({ slot, favorite: false, selected: true, discarded: false, name: `Vigia ${slot}` })) })).status()).toBe(200);
+    await panel.getByLabel('ID do rascunho salvo').fill(draft);
+    await panel.getByRole('button', { name: 'Reabrir rascunho', exact: true }).click();
+    await panel.getByText('Equipamento inicial (opcional)', { exact: true }).click();
+    await panel.getByRole('combobox', { name: 'Modelo inicial', exact: true }).selectOption(JSON.stringify(['qa-legend', '1']));
+    await panel.getByRole('combobox', { name: 'Posição inicial', exact: true }).selectOption('1');
+    await panel.getByRole('button', { name: 'Adicionar equipamento inicial' }).click();
+    const answered = page.waitForResponse(response => response.url().endsWith(`/quick-drafts/${draft}/starter-preview`));
+    await panel.getByRole('button', { name: 'Preparar fichas integrais N2' }).click();
+    const report = await (await answered).json() as { candidates: { slot: number; hp: number; talents: { name: string; version: string }[] }[] };
+    const before = await view();
+    let sent = 0; page.on('request', request => { if (request.method() === 'POST') sent++; });
+
+    const compare = panel.locator('details').filter({ has: page.getByText('Comparar fichas integrais lado a lado', { exact: true }) }).last();
+    await compare.getByText('Comparar fichas integrais lado a lado', { exact: true }).click();
+    const talents = compare.getByRole('region', { name: 'Fichas integrais: talentos' });
+    await expect(talents.getByRole('columnheader')).toHaveText(['Propriedade', 'Candidato 1 · Vigia 0', 'Candidato 2 · Vigia 1', 'Candidato 3 · Vigia 2']);
+    // Os três têm a mesma espada: some da lista de diferenças e volta quando o mestre pede tudo.
+    await expect(compare.getByRole('row', { name: /^Espada lendária QA/ })).toHaveCount(0);
+    await compare.getByLabel('Mostrar também o que é igual em todas').check();
+    await expect(compare.getByRole('row', { name: /^Espada lendária QA \(1\), Mão principal( 1 un\., Integridade [\d.]+){3}$/ })).toBeVisible();
+    for (const name of new Set(report.candidates.flatMap(row => row.talents.map(talent => `${talent.name} (${talent.version})`))))
+      await expect(talents.getByRole('row').filter({ has: page.getByRole('rowheader', { name, exact: true }) }).getByRole('cell'))
+        .toHaveText(report.candidates.map(row => row.talents.some(talent => `${talent.name} (${talent.version})` === name) ? 'tem' : 'não tem'));
+    const values = compare.getByRole('region', { name: 'Fichas integrais: recursos e pontos' });
+    await expect(values.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'HP atual', exact: true }) }).getByRole('cell')).toHaveText(report.candidates.map(row => row.hp.toLocaleString('pt-BR', { maximumFractionDigits: 4 })));
+    await compare.screenshot({ path: '../../.tools/generation-prepared-comparison.png' });
+
+    // A escolha não segue a ordem do clique, e uma ficha só não é comparação.
+    await compare.getByRole('checkbox', { name: 'Candidato 1 · Vigia 0' }).uncheck(); await compare.getByRole('checkbox', { name: 'Candidato 2 · Vigia 1' }).uncheck();
+    await expect(compare.getByRole('status')).toContainText('Escolhidas agora: 1'); await expect(compare.getByRole('table')).toHaveCount(0);
+    await compare.getByRole('checkbox', { name: 'Candidato 1 · Vigia 0' }).check();
+    await expect(talents.getByRole('columnheader')).toHaveText(['Propriedade', 'Candidato 1 · Vigia 0', 'Candidato 3 · Vigia 2']);
+    expect([sent, await view()]).toEqual([0, before]);
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await page.setViewportSize({ width: 1280, height: 900 });
+
+    // Comparar duas não tira a terceira da confirmação.
+    page.once('dialog', dialog => dialog.accept());
+    await panel.getByRole('button', { name: 'Confirmar NPCs privados na campanha' }).click();
+    await expect.poll(async () => (await view()).characters.length).toBe(3);
+  } finally { await gm.close(); }
+});
+
 // D09-078 e 162: preferência por talento pesa o sorteio do pacote, com pré-requisitos, chances à vista e recusa quando não fecha.
 test('gerador real: talento obrigatório, preferido e excluído pesam o sorteio sem relaxar nada', async ({ browser }) => {
   const gm = await browser.newContext();
