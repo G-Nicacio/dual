@@ -61,6 +61,8 @@ C = `Continuar RPG Frederick Conquista(5).txt`; R = `Resposta ao chamado(4).txt`
 
 ### Grafo B — correção explícita de proveniência
 
+> Atualização de 25/12/2026: a fonte dos seis pares foi recuperada e a tabela foi implementada; ver `mega2-mastery-relations-b.md`. O texto abaixo e as demais menções a "B bloqueada" são históricos, até a Dot auditar.
+
 Usar exatamente esta formulação até que a fonte seja recuperada ou Gustavo ratifique a lista: **“Famílias/benefícios aprovados; relações aceitas por referência (08e10a89), lista exata de seis pares NÃO recuperada, proposta de grafo BLOQUEADA até fonte ou ratificação expressa; não há implementação”.** Não repetir os seis pares encontrados em documentos antigos como se fossem ratificados. Não inferir simetria, transitividade, alias, família compartilhada ou relação sobrenatural. Desconhecido ≠ vazio comprovado.
 
 ## 3. Contratos de maestria a manter
