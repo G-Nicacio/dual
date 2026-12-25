@@ -53,11 +53,13 @@ public static class GenerationQuickOdds
     }
 
     internal static bool HasPlans(GenerationQuickRequest request) => request.InitialRelics is not null || request.InitialProfanes is not null
-        || request.InitialAvatars is not null || request.InitialFirstEchoes is not null || request.InitialImmortals is not null;
+        || request.InitialAvatars is not null || request.InitialFirstEchoes is not null || request.InitialImmortals is not null
+        || request.InitialNaturals is { Length: > 0 };
 
-    // Falhas do sorteio ou do plano de um candidato: não dizem se os limites cabem.
+    // Falhas do sorteio, do plano ou da concessão de um candidato: não dizem se os limites cabem.
     internal static bool DependsOnCandidate(string error) =>
-        error is "generation_first_echo_control_below_floor" or "generation_genetics_sampling_limit";
+        error is "generation_first_echo_control_below_floor" or "generation_genetics_sampling_limit"
+            or GenerationQuickPreview.NaturalLimitsInfeasible or GenerationQuickPreview.NaturalCostExceedsBudget;
 
     private static Result<GenerationQuickOddsResult> Fail(string error) => Result<GenerationQuickOddsResult>.Fail(error);
 }

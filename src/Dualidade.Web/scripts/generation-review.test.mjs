@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { topByMetric, selectOnly, parseLimitsForm, normalizeQuickLimits, limitText, weighsAttributes, editInitial, parseInitial, toDraftRows, fromDraftRows, sameDraftRows, respectsLimits, initialReview, applyReview, filterReview, compareMetric, selectedExport, stageSeeds, respectsStageLocks, startReviewHistory, recordReview, undoReview, redoReview, restoreReviewCheckpoint, duplicateReview, reviewHistoryLimit, exportQuickTemplate, parseQuickTemplate, quickTemplateRequest, matchesQuickTemplate, assistedReleaseOptions, assistedStagePlan, assistedStageChanges, transferValues, manualTransferPlan, matchesManualTransfer, valueOrigin, conventionalMasteries, normalizeQuickGenetics, parseGeneticsForm, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, originPresets, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation } from '../src/generationReview.ts';
+import { naturalPlan, withoutNatural, matchesNaturalPlan, topByMetric, selectOnly, parseLimitsForm, normalizeQuickLimits, limitText, weighsAttributes, editInitial, parseInitial, toDraftRows, fromDraftRows, sameDraftRows, respectsLimits, initialReview, applyReview, filterReview, compareMetric, selectedExport, stageSeeds, respectsStageLocks, startReviewHistory, recordReview, undoReview, redoReview, restoreReviewCheckpoint, duplicateReview, reviewHistoryLimit, exportQuickTemplate, parseQuickTemplate, quickTemplateRequest, matchesQuickTemplate, assistedReleaseOptions, assistedStagePlan, assistedStageChanges, transferValues, manualTransferPlan, matchesManualTransfer, valueOrigin, conventionalMasteries, normalizeQuickGenetics, parseGeneticsForm, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, originPresets, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation } from '../src/generationReview.ts';
 const row = (slot, hp) => ({ slot, attributes: [{ kind: 0, base: hp }], skills: [], masteries: null,
   provisionalResources: { hpMaximum: hp, reserve: 0, limit: 0, passivePool: 0 } });
 const preview = { campaignRevision: 3, recipeVersion: 'v2', algorithmVersion: 1, seed: '18446744073709551615',
@@ -812,4 +812,42 @@ test('estado inicial: número e fonte juntos, texto cru enquanto digita e ida e 
   assert.equal(sameDraftRows(stored, sent), true);
   assert.equal(sameDraftRows([{ ...sent[0], initialState: { hp: { amount: 3, source: 'Emboscada' } } }, sent[1]], sent), false);
   assert.equal(sameDraftRows([{ ...sent[0], initialState: undefined }, sent[1]], sent), false);
+});
+
+test('atributo extraordinário: só com atributo, valor, custo e fonte digitados, sem padrão, e com resposta conferida', () => {
+  const attributes = [0, 1, 2, 3, 4, 5].map(kind => ({ kind, natural: 10, cost: 10, invested: 0, base: 10, modifier: 0 }));
+  const base = { ...preview, candidates: [0, 1].map(slot => ({ ...row(slot, 10), attributes })) };
+  for (const [kind, value, cost, source] of [['', '777', '0', 'F'], ['5', '', '0', 'F'], ['5', '777', '', 'F'], ['5', '777', '0', ' '], ['5', '10', '0', 'F'],
+    ['5', '77.5', '0', 'F'], ['5', '777', '-1', 'F'], ['5', '1000001', '0', 'F'], ['6', '777', '0', 'F'], ['5', '777', '0', 'a'.repeat(301)]])
+    assert.equal(naturalPlan(base, 1, kind, value, cost, source, () => 'g'), null);
+  assert.equal(naturalPlan(base, 2, '5', '777', '0', 'F', () => 'g'), null);
+  const plan = naturalPlan(base, 1, '5', ' 777 ', '0', ' Fonte ', () => 'g1');
+  const grant = { id: 'g1', slot: 1, kind: 5, value: 777, budgetCost: 0, source: 'Fonte' };
+  assert.deepEqual(plan, { slot: 1, grants: [grant] });
+
+  const changed = attributes.map(item => item.kind === 5 ? { ...item, natural: 777, cost: 0, base: 777 } : item);
+  const after = { ...base, initialNaturals: plan.grants, candidates: [base.candidates[0], { ...base.candidates[1], attributes: changed }] };
+  assert.equal(matchesNaturalPlan(base, after, plan), true);
+  assert.equal(matchesNaturalPlan(base, { ...after, initialNaturals: undefined }, plan), false);
+  assert.equal(matchesNaturalPlan(base, { ...after, initialNaturals: [{ ...grant, id: 'outro' }] }, plan), false);
+  assert.equal(matchesNaturalPlan(base, { ...after, seed: '2' }, plan), false);
+  assert.equal(matchesNaturalPlan(base, { ...after, candidates: [after.candidates[1], after.candidates[1]] }, plan), false);
+  assert.equal(matchesNaturalPlan(base, { ...after, candidates: [{ ...after.candidates[0], skills: [{ id: 'stealth', points: 1 }] }, after.candidates[1]] }, plan), false);
+  assert.equal(matchesNaturalPlan(base, { ...after, candidates: base.candidates }, plan), false);
+  const leaked = changed.map(item => item.kind === 0 ? { ...item, natural: 40 } : item);
+  assert.equal(matchesNaturalPlan(base, { ...after, candidates: [base.candidates[0], { ...base.candidates[1], attributes: leaked }] }, plan), false);
+
+  // Trocar é por atributo; tirar volta ao que era. Os outros candidatos ficam com os seus.
+  const second = naturalPlan(after, 0, '2', '30', '4', 'Outra', () => 'g2');
+  assert.deepEqual(second.grants.map(item => [item.slot, item.kind]), [[0, 2], [1, 5]]);
+  assert.deepEqual(naturalPlan(after, 1, '5', '12', '1', 'Nova', () => 'g3').grants, [{ ...grant, id: 'g3', value: 12, budgetCost: 1, source: 'Nova' }]);
+  assert.equal(matchesNaturalPlan(after, base, withoutNatural(after, 1, 5)), true);
+
+  // Template não leva; a exportação leva só a dos selecionados.
+  const reviewed = initialReview(after);
+  assert.equal(JSON.parse(selectedExport(after, applyReview(reviewed, 'select', [0])).json).initialNaturals, undefined);
+  assert.deepEqual(JSON.parse(selectedExport(after, applyReview(reviewed, 'select', [1])).json).initialNaturals, [grant]);
+  const recipe = { ...after, recipeVersion: 'quick-human-martial-partial-v2' };
+  assert.notEqual(exportQuickTemplate(recipe), null);
+  assert.equal(exportQuickTemplate(recipe), exportQuickTemplate({ ...recipe, initialNaturals: undefined }));
 });

@@ -172,7 +172,10 @@ export type IndividualGenetics = { potential: number; energyStock: number; attri
 export type QuickPreview = { campaignRevision: number; seed: string; recipeVersion: string; algorithmVersion: number; masteryBudgetVersion?: string | null; level: number;
   potential: number; energyStock: number; variability: number; budget: { attributes: number; skills: number; masteries: number; talents: number };
   candidates: { slot: number; attributes: QuickAttribute[]; skills: QuickSkill[]; masteries: QuickMastery[] | null; provisionalResources: QuickResources; genetics?: IndividualGenetics }[]; pending: string[];
-  specialization: number; primary: number[]; secondary: number[]; masteryStatus: string; seedOverrides?: StageSeed[] | null; skillPriorities?: string[]; masteryPriorities?: string[]; genetics?: QuickGenetics; limits?: QuickLimits; originPreset?: OriginPreset; relicPlans?: InitialRelicPlan[]; profanePlans?: InitialProfanePlan[]; avatarPlans?: InitialAvatarPlan[]; firstEchoPlans?: FirstEchoPlan[]; immortalPlans?: InitialImmortalPlan[]; relicFailures?: { slot: number; error: string }[] };
+  specialization: number; primary: number[]; secondary: number[]; masteryStatus: string; seedOverrides?: StageSeed[] | null; skillPriorities?: string[]; masteryPriorities?: string[]; genetics?: QuickGenetics; limits?: QuickLimits; originPreset?: OriginPreset; relicPlans?: InitialRelicPlan[]; profanePlans?: InitialProfanePlan[]; avatarPlans?: InitialAvatarPlan[]; firstEchoPlans?: FirstEchoPlan[]; immortalPlans?: InitialImmortalPlan[]; initialNaturals?: NaturalGrant[]; relicFailures?: { slot: number; error: string }[] };
+// Atributo natural extraordinário (D09-027): concessão individual do mestre. O servidor confere tudo de novo.
+export type NaturalGrant = { id: string; slot: number; kind: number; value: number; budgetCost: number; source: string };
+export type NaturalPlan = { slot: number; grants: NaturalGrant[] };
 export type ReviewIdentity = { name: string; description: string };
 // Déficit inicial de HP ou Energy (D09-116, D09-117). Texto cru enquanto o mestre digita; só vira número ao salvar.
 export type InitialForm = { hp: string; hpSource: string; energy: string; energySource: string };
@@ -379,6 +382,7 @@ export function selectedExport(preview: QuickPreview, rows: ReviewRow[]) {
   const complete = candidates.filter((c): c is QuickPreview['candidates'][number] => c !== undefined);
   if (complete.length !== candidates.length) return null;
   const initialStates = selected.flatMap(row => { const state = parseInitial(row.initial); return state ? [{ slot: row.slot, ...state, provenance: 'manual' }] : []; });
+  const initialNaturals = (preview.initialNaturals ?? []).filter(grant => selected.some(row => row.slot === grant.slot));
   const payload = { kind: 'partial-preview-review', canonical: false, campaignRevision: preview.campaignRevision,
     recipeVersion: preview.recipeVersion, algorithmVersion: preview.algorithmVersion, seed: preview.seed,
     level: preview.level, potential: preview.potential, energyStock: preview.energyStock, variability: preview.variability,
@@ -388,12 +392,39 @@ export function selectedExport(preview: QuickPreview, rows: ReviewRow[]) {
     seedOverrides: (preview.seedOverrides ?? []).filter(item => selected.some(row => row.slot === item.slot)),
     manualIdentity: selected.filter(row => row.identity && (row.identity.name.trim() || row.identity.description.trim()))
       .map(row => ({ slot: row.slot, ...row.identity, provenance: 'manual' })),
-    ...(initialStates.length ? { initialStates } : {}) };
+    ...(initialStates.length ? { initialStates } : {}), ...(initialNaturals.length ? { initialNaturals } : {}) };
   const numberCell = (value: number | null) => value !== null && Number.isFinite(value) ? String(value) : '';
   const csv = ['candidate,partial,level,hpPreliminary,energyPreliminary,limitPreliminary,passivePreliminary,FOR,VEL,CON,PRE,INT,VON,potential,trueEnergyStock' + (preview.originPreset ? ',originPreset' : ''),
     ...complete.map(candidate => [numberCell(candidate.slot + 1), 'true', numberCell(preview.level),
       ...metrics.map(metric => numberCell(metricValue(candidate, metric.id, preview))), ...(preview.originPreset ? [Object.hasOwn(originPresets, preview.originPreset) ? preview.originPreset : ''] : [])].join(','))].join('\r\n') + '\r\n';
   return { json: JSON.stringify(payload, null, 2), csv };
+}
+
+const canonicalNaturals = (grants: NaturalGrant[]) => [...grants].sort((a, b) => a.slot - b.slot || a.kind - b.kind);
+// Cada atribuição tem id próprio, novo mesmo ao repetir os valores: uma atribuição cria no máximo um NPC.
+// Campo vazio ou fora do formato não vira zero nem valor padrão: sem plano, nada é enviado.
+export function naturalPlan(preview: QuickPreview, slot: number, kind: string, value: string, cost: string, source: string, newId: () => string): NaturalPlan | null {
+  const whole = (text: string) => /^\d{1,7}$/.test(text.trim()) ? Number(text) : NaN;
+  const grant = { id: newId(), slot, kind: /^[0-5]$/.test(kind) ? Number(kind) : NaN, value: whole(value), budgetCost: whole(cost), source: source.trim() };
+  if (Number.isNaN(grant.kind) || !(grant.value > 10 && grant.value <= 1000000) || !(grant.budgetCost >= 0 && grant.budgetCost <= 1000000)
+    || !grant.source || grant.source.length > 300 || !preview.candidates.some(row => row.slot === slot)) return null;
+  return { slot, grants: canonicalNaturals([...withoutNatural(preview, slot, grant.kind).grants, grant]) };
+}
+export function withoutNatural(preview: QuickPreview, slot: number, kind: number): NaturalPlan {
+  return { slot, grants: (preview.initialNaturals ?? []).filter(grant => grant.slot !== slot || grant.kind !== kind) };
+}
+// A resposta só vale se a concessão pedida estiver lá e nada além da ficha deste candidato tiver mudado.
+export function matchesNaturalPlan(before: QuickPreview, after: QuickPreview, plan: NaturalPlan): boolean {
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const recipe = (preview: QuickPreview) => ({ ...preview, candidates: undefined, initialNaturals: undefined });
+  const oldRows = before.candidates, newRows = after.candidates, granted = after.initialNaturals;
+  const values = (grants: NaturalGrant[]) => grants.map(grant => [grant.id, grant.slot, grant.kind, grant.value, grant.budgetCost, grant.source]);
+  return same(recipe(before), recipe(after)) && same(values(granted ?? []), values(plan.grants)) && oldRows.length === newRows.length
+    && oldRows.every((row, i) => row.slot === newRows[i].slot && (row.slot !== plan.slot ? same(row, newRows[i]) : same(row.genetics, newRows[i].genetics)
+      && newRows[i].attributes.every(item => {
+        const grant = plan.grants.find(entry => entry.slot === row.slot && entry.kind === item.kind);
+        return grant ? item.natural === grant.value && item.cost === grant.budgetCost : item.natural >= 1 && item.natural <= 10;
+      })));
 }
 
 // Local immutable history, never a database rollback. A save attempt establishes a new

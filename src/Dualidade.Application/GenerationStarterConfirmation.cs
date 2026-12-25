@@ -60,7 +60,9 @@ public sealed record GenerationStarterRow(int Slot, string Name, string PrivateD
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     ImmortalityState? Immortality = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    GenerationQuickInitialState? InitialState = null);
+    GenerationQuickInitialState? InitialState = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    GenerationQuickNaturalGrant[]? InitialNaturals = null);
 public sealed record GenerationStarterPreview(Guid DraftId, long DraftRevision, long CampaignRevision, string Seal, GenerationStarterRow[] Candidates);
 public sealed record GenerationStarterCommit(Guid CommandId, string Seal, GenerationStarterRequest Selection);
 public sealed record GenerationStarterInstall(Guid CommandId, long ExpectedRevision);
@@ -175,10 +177,15 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             || !confirmedRelics.OrderBy(choice => choice.Slot).SequenceEqual(old.RelicPlans!
                 .Where(plan => selected.Any(row => row.Slot == plan.Choice.Slot)).Select(plan => plan.Choice).OrderBy(choice => choice.Slot))))
             return Fail<Prepared>("generation_relic_invalid_plan");
+        // Relíquia escolhida só na confirmação: mesma recusa da receita, sem fonte para combinar as duas concessões.
+        if (input.InitialRelics is { } combined && old.InitialNaturals?.Any(grant => combined.Any(choice => choice.Slot == grant.Slot)) == true)
+            return Fail<Prepared>("generation_natural_plan_unsupported");
         if (selected.Any(row => row.Name is not { } name || string.IsNullOrWhiteSpace(name) || name.Length > 100 || name != name.Trim() || name.Any(char.IsControl)))
             return Fail<Prepared>("generation_confirmation_name_required");
         var consumed = (await tx.ConfirmedCandidates(draft, ct)).ToHashSet(StringComparer.Ordinal);
         if (selected.Any(row => consumed.Contains($"quick-{row.Slot}"))) return Fail<Prepared>("generation_candidate_already_confirmed");
+        var grants = (old.InitialNaturals ?? []).Where(grant => selected.Any(row => row.Slot == grant.Slot)).Select(grant => grant.Id).ToArray();
+        if (grants.Length > 0 && (await tx.UsedNaturalGrants(grants, ct)).Length > 0) return Fail<Prepared>("generation_natural_already_used");
         if (input.AssistedEquipment && input.Equipment is not { Length: > 0 }) return Fail<Prepared>("generation_equipment_invalid_plan");
         if (input.AssistedVoxLimit is not null && (input.AssistedVoxLimit is < 1 or > 28 || input.InitialVox is not { Length: > 0 }))
             return Fail<Prepared>("generation_vox_invalid_plan");
@@ -198,7 +205,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             old.RelicPlans?.Select(plan => plan.Choice).ToArray(), old.ProfanePlans?.Select(plan => plan.Choice).ToArray(),
             old.AvatarPlans?.Select(plan => plan.Choice).ToArray(),
             old.FirstEchoPlans?.Select(plan => plan.Choice).ToArray(),
-            old.ImmortalPlans?.Select(plan => plan.Choice).ToArray(), old.Limits);
+            old.ImmortalPlans?.Select(plan => plan.Choice).ToArray(), old.Limits, old.InitialNaturals);
         var quick = GenerationQuickPreview.BuildCore(state, actor.Id, recipe, (slot, build) => builds.Add(slot, build), old, consumed, isolateRelicFailures: true);
         if (!quick.IsSuccess) return Fail<Prepared>(quick.Error!);
         if (!GenerationQuickDrafts.SamePreview(old, quick.Value!)) return Fail<Prepared>("generation_quick_draft_content_changed");
@@ -299,8 +306,10 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             }
             var talents = sheet.Talents.Select(t => (state.TalentCatalog ?? []).Single(d => d.Id == t.DefinitionId && d.Version == t.Version))
                 .Select(d => new GenerationStarterTalent(d.Id, d.Name, d.Description, d.Version)).ToArray();
+            var naturals = old.InitialNaturals?.Where(grant => grant.Slot == row.Slot).ToArray();
             rows.Add(new(row.Slot, row.Name!, row.Description ?? "", talents, SheetRules.Spent(sheet), sheet.CurrentHp, sheet.CurrentEnergy,
-                ReviewedStarterTalents.Bonuses(state, sheet), old.Candidates.Single(c => c.Slot == row.Slot).Genetics, loadout, vox, input.InitialAcceptanceCapacities?.ToArray(), innate, initialRelic, prospectiveProfane, sheet.AvatarAcquisition, prospectiveEcho, sheet.Immortality, row.InitialState));
+                ReviewedStarterTalents.Bonuses(state, sheet), old.Candidates.Single(c => c.Slot == row.Slot).Genetics, loadout, vox, input.InitialAcceptanceCapacities?.ToArray(), innate, initialRelic, prospectiveProfane, sheet.AvatarAcquisition, prospectiveEcho, sheet.Immortality, row.InitialState,
+                naturals is { Length: > 0 } ? naturals : null));
             sheets.Add(sheet);
             profaneAttributes.Add(prospectiveProfane is null ? null : mastery.Skills.Attributes);
             seals.Add(seal.Value!);
@@ -418,18 +427,25 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
                 CandidateId = $"quick-{row.Slot}",
                 HistoricalImmortality = row.Immortality!.Acquisition
             }));
-            // A ficha guarda só o déficit sem origem atribuída; a fonte digitada pelo mestre fica no registro da confirmação.
-            var deficitDetail = value.Preview.Candidates.All(row => row.InitialState is null) ? null : JsonSerializer.Serialize(new
+            // A ficha não guarda a fonte digitada pelo mestre para déficit ou natural concedido; ela fica no registro privado da confirmação.
+            object[]? Sourced(Func<GenerationStarterRow, bool> used, Func<GenerationStarterRow, Guid, object> entry)
             {
-                Historical = (immortalDetail ?? echoDetail) is { } historical ? JsonSerializer.Deserialize<JsonElement>(historical) : (JsonElement?)null,
-                InitialDeficits = value.Preview.Candidates.Select((row, i) => (row, i)).Where(entry => entry.row.InitialState is not null).Select(entry => new
-                {
-                    CharacterId = characters[entry.i].Id,
-                    CandidateId = $"quick-{entry.row.Slot}",
-                    entry.row.InitialState!.Hp,
-                    entry.row.InitialState.Energy
-                })
+                var found = value.Preview.Candidates.Select((row, i) => (row, i)).Where(item => used(item.row)).Select(item => entry(item.row, characters[item.i].Id)).ToArray();
+                return found.Length == 0 ? null : found;
+            }
+            var deficits = Sourced(row => row.InitialState is not null, (row, characterId) => new
+            { CharacterId = characterId, CandidateId = $"quick-{row.Slot}", row.InitialState!.Hp, row.InitialState.Energy });
+            var naturals = Sourced(row => row.InitialNaturals is not null, (row, characterId) => new
+            {
+                CharacterId = characterId,
+                CandidateId = $"quick-{row.Slot}",
+                Attributes = row.InitialNaturals!.Select(grant => new { grant.Id, grant.Kind, grant.Value, grant.BudgetCost, grant.Source })
             });
+            var historicalDetail = immortalDetail ?? echoDetail;
+            var sourced = new Dictionary<string, object?> { ["Historical"] = historicalDetail is null ? null : JsonSerializer.Deserialize<JsonElement>(historicalDetail) };
+            if (deficits is not null) sourced["InitialDeficits"] = deficits;
+            if (naturals is not null) sourced["InitialNaturals"] = naturals;
+            var detail = sourced.Count > 1 ? JsonSerializer.Serialize(sourced) : historicalDetail;
             var next = state with
             {
                 Revision = revision,
@@ -440,7 +456,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
                         : input.Selection.InitialFirstEchoes is not null ? "G09: confirmação de Primeiro Eco histórico"
                         : input.Selection.AvatarCommand is null ? "G09: confirmação explícita de NPCs privados no cap racial convencional"
                         : "G09: confirmação explícita de NPCs Avatares privados",
-                    Detail: deficitDetail ?? immortalDetail ?? echoDetail, CommandId: input.CommandId)]
+                    Detail: detail, CommandId: input.CommandId)]
             };
             var ack = new GenerationConfirmationAck(input.CommandId, draft, value.Preview.DraftRevision, revision, mapping.ToArray());
             await tx.CommitConfirmation(next, actor.Id, new(fingerprint, ack), ct);

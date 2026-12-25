@@ -62,6 +62,10 @@ public sealed class GenerationQuickDrafts(GenerationDraftService drafts)
             if (snapshot is null || snapshot.Kind != Kind || snapshot.Preview is not { } preview
                 || preview.CampaignRevision != document.CampaignRevision || preview.Candidates is not { Length: > 0 and <= 20 }
                 || preview.Pending is null || !preview.Pending.Contains("confirmation") || !ValidReview(snapshot.Review, preview)
+                || preview.InitialNaturals is { } naturals && (naturals.Length == 0
+                    || preview.RelicPlans is not null || preview.ProfanePlans is not null || preview.AvatarPlans is not null
+                    || preview.FirstEchoPlans is not null || preview.ImmortalPlans is not null
+                    || !GenerationQuickPreview.ValidNaturals(naturals, preview.Candidates.Length))
                 || preview.Pending.Contains("immortal_materialization") != (preview.ImmortalPlans is not null)
                 || preview.ImmortalPlans is { } immortals && (preview.Level is < 1 or > 6
                     || preview.RelicPlans is not null || preview.ProfanePlans is not null || preview.AvatarPlans is not null
@@ -183,6 +187,9 @@ public sealed class GenerationQuickDrafts(GenerationDraftService drafts)
                     old.AvatarPlans?.Select(plan => plan.Choice).ToArray(),
                     old.FirstEchoPlans?.Select(plan => plan.Choice).ToArray(),
                     old.ImmortalPlans?.Select(plan => plan.Choice).ToArray(), old.Limits);
+            // A concessão natural é de um indivíduo: a cópia seria outro, e precisa de uma nova decisão do mestre.
+            if (old.InitialNaturals is not null)
+                return Result<GenerationQuickDraftResult>.Fail("generation_natural_copy_requires_new_grant");
             // Copy creates a different draft ID and cannot carry consumed authority.
             if ((old.RelicPlans is not null || old.ProfanePlans is not null || old.AvatarPlans is not null || old.FirstEchoPlans is not null || old.ImmortalPlans is not null) && (await tx.ConfirmedCandidates(draft, ct)).Length > 0)
                 return Result<GenerationQuickDraftResult>.Fail("generation_candidate_already_confirmed");
@@ -226,7 +233,7 @@ public sealed class GenerationQuickDrafts(GenerationDraftService drafts)
                     old.RelicPlans?.Select(plan => plan.Choice).ToArray(), old.ProfanePlans?.Select(plan => plan.Choice).ToArray(),
                     old.AvatarPlans?.Select(plan => plan.Choice).ToArray(),
                     old.FirstEchoPlans?.Select(plan => plan.Choice).ToArray(),
-                    old.ImmortalPlans?.Select(plan => plan.Choice).ToArray(), old.Limits);
+                    old.ImmortalPlans?.Select(plan => plan.Choice).ToArray(), old.Limits, old.InitialNaturals);
                 var consumed = old.RelicPlans is null && old.ProfanePlans is null && old.AvatarPlans is null && old.FirstEchoPlans is null && old.ImmortalPlans is null ? null : (await tx.ConfirmedCandidates(draft, ct)).ToHashSet(StringComparer.Ordinal);
                 var built = GenerationQuickPreview.BuildCore(state, actor.Id, recipe, null, old, consumed, isolateRelicFailures: true);
                 if (!built.IsSuccess)

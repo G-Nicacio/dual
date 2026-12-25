@@ -729,6 +729,7 @@ test('gerador real: alternativas do mesmo candidato são comparadas sem ranking 
     await panel.getByLabel('Nível', { exact: true }).fill('4');
     await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
     await expect(panel.getByText(/^3 candidatos parciais gerados/)).toBeVisible();
+    await expect.poll(() => answers.length).toBe(1);
     const [first] = answers.splice(0);
     await panel.getByText('Identidade descritiva manual', { exact: true }).first().click();
     await panel.getByLabel('Nome provisório do candidato 1').fill('NPC privado');
@@ -761,6 +762,7 @@ test('gerador real: alternativas do mesmo candidato são comparadas sem ranking 
     await panel.getByRole('button', { name: 'Comparar sem aplicar' }).click();
     const comparison = panel.getByRole('region', { name: 'Alternativas do mesmo candidato', exact: true });
     await expect(comparison.getByRole('status')).toHaveText('3 alternativas do candidato 1. A versão atual ainda não mudou.');
+    await expect.poll(() => answers.length).toBe(3);
     expect(answers.map(answer => answer.seedOverrides![0].skillsSeed)).toEqual(['41', '42', '43']);
     for (const answer of answers) {
       expect(answer.candidates[0].genetics).toEqual(first.candidates[0].genetics);
@@ -799,6 +801,7 @@ test('gerador real: alternativas do mesmo candidato são comparadas sem ranking 
     await panel.getByRole('button', { name: 'Salvar rascunho privado' }).click();
     await expect(panel.getByText('Rascunho salvo · revisão 1.', { exact: false })).toBeVisible();
     const saved = await (await gm.request.get(`${path}/generation/quick-drafts/${await panel.getByLabel('ID para reabrir').inputValue()}`)).json();
+    await expect.poll(() => answers.length).toBe(3);
     expect(saved.preview).toEqual(answers[1]);
     expect(saved.review[0].name).toBe('NPC privado');
     expect(await (await gm.request.get(path)).json()).toEqual(before);
@@ -825,6 +828,8 @@ test('gerador real: transferência que esbarra num limite é explicada sem alter
     await panel.getByLabel('Máximo de Furtividade', { exact: true }).fill('1');
     await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
     await expect(panel.getByText(/^3 candidatos parciais gerados/)).toBeVisible();
+    // A tela pode atualizar antes de o ouvinte terminar de ler a mesma resposta.
+    await expect.poll(() => answers.length).toBe(1);
     const skills = answers[0].candidates[0].skills;
     const stealth = skills.find(s => s.id === 'stealth')!.points;
     const source = skills.filter(s => s.id !== 'stealth').sort((a, b) => b.points - a.points)[0];
@@ -851,6 +856,82 @@ test('gerador real: transferência que esbarra num limite é explicada sem alter
     await expect(panel.getByText('Transferência manual aplicada em nova prévia local.', { exact: false })).toBeVisible();
     await expect(conflict).toHaveCount(0);
     expect(await (await gm.request.get(path)).json()).toEqual(before);
+  } finally { await gm.close(); }
+});
+
+test('gerador real: atributo extraordinário é do mestre, sobrevive ao rascunho e chega só àquele NPC', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    await login(gm.request);
+    const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA natural ${crypto.randomUUID()}` });
+    expect(create.status()).toBe(200);
+    const path = `/api/campaigns/${(await create.json() as { id: string }).id}`;
+    const page = await gm.newPage();
+    const answers: QuickPreview[] = [];
+    page.on('response', async response => { if (response.url().endsWith('/generation/quick-preview') && response.ok()) answers.push(await response.json()); });
+    await page.goto(`/#campaign/${path.split('/').at(-1)}`);
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
+    page.once('dialog', dialog => dialog.accept());
+    await panel.getByRole('button', { name: 'Instalar catálogo experimental N1–N6' }).click();
+    await expect.poll(async () => (await (await gm.request.get(path)).json()).revision).toBeGreaterThan(0);
+    // A própria tela pede para recarregar depois da instalação.
+    await page.reload();
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
+    await expect(panel.getByText(/^3 candidatos parciais gerados/)).toBeVisible();
+    const card = panel.getByRole('article', { name: 'Candidato 2', exact: true });
+    await card.getByText('Atributo natural extraordinário (opcional)', { exact: true }).click();
+    const kind = card.getByLabel('Atributo extraordinário do candidato 2'), value = card.getByLabel('Valor natural do candidato 2');
+    const cost = card.getByLabel('Custo no orçamento do candidato 2'), source = card.getByLabel('Fonte da concessão ao candidato 2');
+    const apply = card.getByRole('button', { name: 'Atribuir ao candidato 2' });
+    // Nada vem preenchido e nada falta sem aviso: sem custo escrito, não envia.
+    for (const field of [kind, value, cost, source]) await expect(field).toHaveValue('');
+    await kind.selectOption({ label: 'VON' }); await value.fill('777'); await source.fill('Decisão de QA');
+    await expect(apply).toBeDisabled();
+    // Custo que não cabe é recusado pelo servidor e a prévia fica como estava.
+    await cost.fill('1000');
+    await apply.click();
+    await expect(panel.getByRole('alert')).toContainText('não cabe no orçamento');
+    await expect.poll(() => answers.length).toBe(1);
+    await cost.fill('0');
+    await apply.click();
+    await expect(panel.getByText('Atributos extraordinários do candidato 2 atualizados', { exact: false })).toBeVisible();
+    await expect(card.getByRole('cell', { name: '777 (extraordinário)' })).toBeVisible();
+    await expect(card.getByText('VON natural 777 · Custo 0 · Fonte: Decisão de QA', { exact: false })).toBeVisible();
+    await expect(panel.getByText('(extraordinário)', { exact: false })).toHaveCount(1);
+    await expect.poll(() => answers.length).toBe(2);
+    expect(answers[1].candidates[0]).toEqual(answers[0].candidates[0]);
+    expect(answers[1].candidates[2]).toEqual(answers[0].candidates[2]);
+    await card.screenshot({ path: '../../.tools/generation-natural-grant.png' });
+    // Desfazer e refazer tratam a concessão como qualquer edição local.
+    await panel.getByRole('button', { name: 'Desfazer alteração local' }).click();
+    await expect(panel.getByText('(extraordinário)', { exact: false })).toHaveCount(0);
+    await panel.getByRole('button', { name: 'Refazer alteração local' }).click();
+    // Relíquia inicial do mesmo NPC não é oferecida.
+    await card.getByLabel('Selecionar candidato 2 para revisão').check();
+    await panel.getByText('Vínculo inicial de Relíquia (opcional)', { exact: true }).click();
+    await expect(panel.getByText('Candidato 2: tem atributo extraordinário.', { exact: false })).toBeVisible();
+    await card.getByText('Identidade descritiva manual', { exact: true }).click();
+    await card.getByLabel('Nome provisório do candidato 2').fill('NPC extraordinário QA');
+    await panel.getByRole('button', { name: 'Salvar rascunho privado' }).click();
+    await expect(panel.getByText('Rascunho salvo · revisão 1.')).toBeVisible();
+    // Cópia seria outro indivíduo com a mesma concessão: não é oferecida, e a rota a recusa.
+    await expect(panel.getByRole('button', { name: 'Duplicar como novo rascunho' })).toBeDisabled();
+    const { revision } = await (await gm.request.get(path)).json();
+    const copy = await gm.request.get(`${path}/generation/quick-drafts/${await panel.getByLabel('ID para reabrir').inputValue()}/revisions/1/copy-preview?expectedCampaignRevision=${revision}`);
+    expect(await copy.json()).toEqual({ error: 'generation_natural_copy_requires_new_grant' });
+    await panel.getByRole('button', { name: 'Preparar fichas integrais N1' }).click();
+    const full = panel.getByRole('article', { name: 'Ficha integral 2', exact: true });
+    await expect(full.getByText('VON natural 777 · Custo 0 · Fonte: Decisão de QA')).toBeVisible();
+    page.once('dialog', dialog => dialog.accept());
+    await panel.getByRole('button', { name: 'Confirmar NPCs privados na campanha', exact: true }).click();
+    await expect(panel.getByText('1 NPCs privados criados na campanha.')).toBeVisible();
+    const view = await (await gm.request.get(path)).json();
+    const npc = view.characters.find((c: { name: string }) => c.name === 'NPC extraordinário QA');
+    expect(npc.campaignVisible).toBe(false);
+    expect(JSON.stringify(npc)).toContain('777');
+    expect(JSON.stringify(view)).not.toContain('Decisão de QA');
   } finally { await gm.close(); }
 });
 

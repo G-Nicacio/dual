@@ -508,17 +508,17 @@ public sealed class GenerationDraftPersistenceTests
         Assert.Equal(2, (await State(store, campaign)).Characters.Count);
     }
 
-    private sealed class Codec : IInviteCodec
+    internal sealed class Codec : IInviteCodec
     {
         public string Protect(string code) => code;
         public string Unprotect(string code) => code;
     }
 
-    private static Task<UserIdentity> User(NpgsqlDataSource db) =>
+    internal static Task<UserIdentity> User(NpgsqlDataSource db) =>
         new AccountStore(db, new PasswordHasher<UserIdentity>(), TimeProvider.System)
             .Provision($"draft-{Guid.NewGuid():N}@dualidade.test", "Fixture draft", "fixture_password_only_42!");
 
-    private static async Task<CampaignState> State(CampaignStore store, Guid campaign)
+    internal static async Task<CampaignState> State(CampaignStore store, Guid campaign)
     {
         await using var tx = await store.Begin(campaign, default);
         return tx.State;

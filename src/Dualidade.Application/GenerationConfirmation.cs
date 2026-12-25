@@ -18,6 +18,8 @@ public interface IGenerationConfirmationTransaction : IGenerationDraftTransactio
 {
     Task<GenerationConfirmationReceipt?> FindConfirmation(Guid actor, Guid commandId, CancellationToken ct);
     Task<bool> CommandAlreadyUsed(Guid actor, Guid commandId, CancellationToken ct);
+    // Quais destas concessões já criaram um NPC nesta campanha, em qualquer rascunho.
+    Task<Guid[]> UsedNaturalGrants(Guid[] grants, CancellationToken ct);
     Task CommitConfirmation(CampaignState next, Guid actor, GenerationConfirmationReceipt receipt, CancellationToken ct);
 }
 public interface IGenerationConfirmationStore

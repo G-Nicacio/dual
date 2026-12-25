@@ -37,6 +37,10 @@ public sealed record GenerationQuickSkillLimit(string Id,
 public sealed record GenerationQuickLimits(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickAttributeLimit[]? Attributes = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickSkillLimit[]? Skills = null);
+// Atributo natural extraordinário (D09-027): concessão individual do mestre, com valor, custo no orçamento e fonte digitados por ele.
+// Nunca é sorteada, não vai para template e não dá acesso, classe, raça, talento nem Potencial.
+// Id é o ato de conceder: cada um vale para no máximo um NPC criado, por qualquer rascunho que a prévia passe.
+public sealed record GenerationQuickNaturalGrant(Guid Id, int Slot, AttributeKind Kind, int Value, int BudgetCost, string Source);
 public sealed record GenerationQuickFirstEchoChoice(InitialFirstEcho Acquisition, InitialCandidateRelic? Relic = null);
 public sealed record GenerationQuickFirstEchoPlan(GenerationQuickFirstEchoChoice Choice, InitialCandidateRelicPlan? RelicPlan);
 public sealed record GenerationQuickAvatarChoice(InitialAvatar Acquisition, InitialCandidateRelic? Relic = null);
@@ -52,7 +56,8 @@ public sealed record GenerationQuickRequest(long ExpectedRevision, string Seed, 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickAvatarChoice[]? InitialAvatars = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickFirstEchoChoice[]? InitialFirstEchoes = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] InitialImmortal[]? InitialImmortals = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickLimits? Limits = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickLimits? Limits = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickNaturalGrant[]? InitialNaturals = null);
 public sealed record GenerationQuickAttribute(AttributeKind Kind, decimal Natural, int Cost, int Invested, decimal Base, decimal Modifier);
 public sealed record GenerationQuickSkill(string Id, int Points);
 public sealed record GenerationQuickMastery(string Id, string Name, int Rank, int PurchasedPoints, long Experience);
@@ -77,12 +82,15 @@ public sealed record GenerationQuickResult(long CampaignRevision, string Seed, s
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickFirstEchoPlan[]? FirstEchoPlans = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] InitialImmortalPlan[]? ImmortalPlans = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? MasteryBudgetVersion = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickLimits? Limits = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickLimits? Limits = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickNaturalGrant[]? InitialNaturals = null);
 
 public static class GenerationQuickPreview
 {
     public const string Version = "quick-human-martial-partial-v2";
     internal const string LimitsInfeasible = "generation_quick_limits_infeasible";
+    internal const string NaturalLimitsInfeasible = "generation_natural_limits_infeasible";
+    internal const string NaturalCostExceedsBudget = "candidate_natural_cost_exceeds_budget";
 
     private static bool KnownOrigin(GenerationPinOrigin? origin) => origin is null || Enum.IsDefined(origin.Value);
     public static Result<GenerationQuickResult> Build(CampaignState state, Guid actor, GenerationQuickRequest request)
@@ -158,6 +166,19 @@ public static class GenerationQuickPreview
         if (!ValidLimits(request.Limits, skillPriorities, request.Specialization))
             return Fail("invalid_generation_quick_limits");
         var limits = CanonicalLimits(request.Limits);
+        var naturals = request.InitialNaturals is { Length: > 0 } granted ? granted : null;
+        if (naturals is not null)
+        {
+            // Junto de um plano excepcional não há fonte dizendo como as duas concessões interagem: recusa.
+            if (highRelic || profane || avatar || firstEcho || immortal)
+                return Fail("generation_natural_plan_unsupported");
+            if (!ValidNaturals(naturals, request.Quantity))
+                return Fail("invalid_generation_natural_grant");
+            naturals = naturals.OrderBy(grant => grant.Slot).ThenBy(grant => grant.Kind).ToArray();
+            // O natural já concedido não é cortado para caber no máximo pedido, nem o máximo é afrouxado.
+            if (naturals.Any(grant => limits?.Attributes?.Any(limit => limit.Kind == grant.Kind && limit.Maximum < grant.Value) == true))
+                return Fail("generation_natural_exceeds_limit");
+        }
         // Additive extensions of v2: recipes without the new pins keep their original streams and JSON shape.
         var overrides = new Dictionary<int, GenerationQuickStageSeed>();
         if (request.SeedOverrides is { Length: > 20 })
@@ -423,11 +444,20 @@ public static class GenerationQuickPreview
             }
             else
             {
-                attributes = CandidateAttributeGeneration.Build(identity, individualRecipe, attributesSeed, Version, (ulong)slot,
-                    identityEvidence: origin.Evidence($"quick-{slot}"));
+                var own = naturals?.Where(grant => grant.Slot == slot).ToDictionary(grant => grant.Kind,
+                    grant => new VerifiedNaturalAttribute(grant.Value, grant.BudgetCost, grant.Source));
+                attributes = own is not { Count: > 0 }
+                    ? CandidateAttributeGeneration.Build(identity, individualRecipe, attributesSeed, Version, (ulong)slot,
+                        identityEvidence: origin.Evidence($"quick-{slot}"))
+                    : CandidateAttributeGeneration.Build(identity, individualRecipe, attributesSeed, Version, (ulong)slot,
+                        IdentitySelection.AuthorAssigned, origin.Evidence($"quick-{slot}"), new($"quick-{slot}", own));
             }
             if (!attributes.IsSuccess)
-                return Fail(LimitError(limits, attributes.Error!));
+            {
+                // Com concessão no candidato, a falha não prova que os limites, sozinhos, não caberiam.
+                var error = LimitError(limits, attributes.Error!);
+                return Fail(error == LimitsInfeasible && naturals?.Any(grant => grant.Slot == slot) == true ? NaturalLimitsInfeasible : error);
+            }
             if (selected?.AttributePins is { } pins)
             {
                 attributes = CandidateAttributeGeneration.PinInvestments(attributes.Value!, pins.ToDictionary(pin => pin.Kind, pin => pin.Invested));
@@ -526,8 +556,16 @@ public static class GenerationQuickPreview
             overrides.Count == 0 ? null : overrides.Values.OrderBy(item => item.Slot).ToArray(), skillPriorities, masteryPriorities, genetics.Value!.Recipe, request.OriginPreset,
             highRelic ? relicPlans.ToArray() : null, relicFailures.Count == 0 ? null : relicFailures.ToArray(),
             profane ? profanePlans.ToArray() : null, avatar ? avatarPlans.ToArray() : null, firstEcho ? echoPlans.ToArray() : null,
-            immortal ? immortalPlans.ToArray() : null, SheetRules.MasteryBudgetVersion, limits));
+            immortal ? immortalPlans.ToArray() : null, SheetRules.MasteryBudgetVersion, limits, naturals));
     }
+
+    // Acima de 10 porque até 10 já é o natural comum. O teto é operacional desta tela, não regra do sistema.
+    internal static bool ValidNaturals(GenerationQuickNaturalGrant[] grants, int quantity) =>
+        grants.Length <= 120 && grants.All(grant => grant is not null && grant.Id != Guid.Empty && grant.Slot >= 0 && grant.Slot < quantity && Enum.IsDefined(grant.Kind)
+            && grant.Value is > 10 and <= 1_000_000 && grant.BudgetCost is >= 0 and <= 1_000_000
+            && grant.Source is { Length: > 0 and <= 300 } source && source == source.Trim() && !source.Any(char.IsControl))
+        && grants.DistinctBy(grant => (grant.Slot, grant.Kind)).Count() == grants.Length
+        && grants.DistinctBy(grant => grant.Id).Count() == grants.Length;
 
     internal static bool ValidImmortalChoices(InitialImmortal[] choices, int quantity, string? preset) =>
         quantity is >= 1 and <= 20 && choices.Length == quantity && QuickOriginRules.SupportsInitialRelic(preset)

@@ -209,6 +209,24 @@ public sealed class CampaignStore(NpgsqlDataSource source) : ICampaignStore, IGe
             while (await rows.ReadAsync(ct)) ids.Add(rows.GetString(0));
             return ids.ToArray();
         }
+        // Os rascunhos confirmados são permanentes; a auditoria dentro do estado é podada e não serviria de prova.
+        public async Task<Guid[]> UsedNaturalGrants(Guid[] grants, CancellationToken ct)
+        {
+            await using var query = new NpgsqlCommand("""
+                SELECT DISTINCT (entry->>'Id')::uuid
+                FROM generation_confirmed_candidates AS used
+                JOIN generation_draft_revisions AS saved
+                    ON saved.campaign_id=used.campaign_id AND saved.draft_id=used.draft_id AND saved.revision=used.draft_revision
+                CROSS JOIN LATERAL jsonb_array_elements(saved.snapshot_json::jsonb->'Preview'->'InitialNaturals') AS entry
+                WHERE used.campaign_id=$1 AND used.candidate_id='quick-' || (entry->>'Slot') AND (entry->>'Id')::uuid=ANY($2)
+                """, connection, tx);
+            query.Parameters.AddWithValue(state.Id);
+            query.Parameters.AddWithValue(grants);
+            var ids = new List<Guid>();
+            await using var rows = await query.ExecuteReaderAsync(ct);
+            while (await rows.ReadAsync(ct)) ids.Add(rows.GetGuid(0));
+            return ids.ToArray();
+        }
         public async Task CommitConfirmation(CampaignState next, Guid actor, GenerationConfirmationReceipt receipt, CancellationToken ct)
         {
             var ack = receipt.Ack;
