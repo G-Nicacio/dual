@@ -8,7 +8,7 @@ import { matchesLimitCheck, matchesOdds, type LimitCheck, type QuickOdds } from 
 
 import { initialReview, applyReview, filterReview, compareMetric, metrics, selectedExport, editIdentity, stageSeeds, respectsStageLocks,
   startReviewHistory, recordReview, samePopulation, undoReview, redoReview, restoreReviewCheckpoint, duplicateReview, conventionalMasteries,
-  parseQuickTemplate, exportQuickTemplate, quickTemplateRequest, matchesQuickTemplate, parseGeneticsForm, parseLimitsForm, respectsLimits, limitText, originPresets, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation, type InitialImmortal, type PreparedImmortality, type InitialFirstEchoChoice, type PreparedFirstEcho, type InitialAvatar, type AvatarAcquisition, type InitialProfane, type InitialProfanePlan, type InitialRelic, type InitialRelicPlan, type OriginPreset,
+  parseQuickTemplate, exportQuickTemplate, quickTemplateRequest, matchesQuickTemplate, parseGeneticsForm, parseLimitsForm, respectsLimits, weighsAttributes, limitText, originPresets, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation, type InitialImmortal, type PreparedImmortality, type InitialFirstEchoChoice, type PreparedFirstEcho, type InitialAvatar, type AvatarAcquisition, type InitialProfane, type InitialProfanePlan, type InitialRelic, type InitialRelicPlan, type OriginPreset,
   assistedReleaseOptions, assistedStagePlan, assistedStageChanges, type AssistedChange,
   transferValues, valueOrigin, manualTransferPlan, matchesManualTransfer, type TransferCategory,
   type QuickPreview, type IndividualGenetics, type ReviewFilter, type ReviewAction, type QuickMetric, type ReviewRow } from './generationReview';
@@ -207,6 +207,9 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
     const limits = parseLimitsForm(name => String(data.get(name) ?? ''), data.getAll('skillPriority').map(String));
     if (limits === null) {
       setError('Confira os limites: inteiros, mínimo até o máximo, perícia de 0 a 10. Uma perícia excluída não pode ser prioritária nem ter limite; peso vai de 1 a 1.000.000 e não se soma à prioridade.'); return;
+    }
+    if (specialization && weighsAttributes(limits)) {
+      setError('A especialização já define o peso dos seis atributos. Use a especialização ou os pesos por atributo.'); return;
     }
     const request = {
       expectedRevision: revision, seed: String(data.get('seed')), quantity: Number(data.get('quantity')),
@@ -416,9 +419,11 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
           <summary>Limites por atributo e perícia (opcional)</summary>
           <p className="muted">Valem para todos os candidatos desta geração. Campo vazio é sem limite; mínimo igual ao máximo fixa o valor. Se não couberem no orçamento, nada é gerado.</p>
           <fieldset className="generation-limits"><legend>Atributos (natural mais investido)</legend>
+            <p className="muted">Peso orienta a divisão dos pontos entre os atributos, sem garantir valores: vazio é 1. Não se combina com a especialização, que já define os seis pesos.</p>
             {attributes.map((name, kind) => <div key={name}><span>{name}</span>
               {(['min', 'max'] as const).map(side => <input key={side} name={`limit-attribute-${kind}-${side}`} inputMode="numeric" pattern="[0-9]{1,10}" placeholder={side === 'min' ? 'mín.' : 'máx.'}
-                aria-label={`${side === 'min' ? 'Mínimo' : 'Máximo'} de ${name}`} />)}</div>)}
+                aria-label={`${side === 'min' ? 'Mínimo' : 'Máximo'} de ${name}`} />)}
+              <input name={`limit-attribute-${kind}-weight`} inputMode="numeric" pattern="[0-9]{1,7}" placeholder="peso" aria-label={`Peso de ${name}`} /></div>)}
           </fieldset>
           <fieldset className="generation-limits generation-limits-skills"><legend>Perícias (ranks comprados, 0 a 10)</legend>
             <p className="muted">Peso orienta o sorteio dos pontos, sem garantir ranks: vazio é 1, e marcar como prioritária equivale a 4. Use um ou outro.</p>

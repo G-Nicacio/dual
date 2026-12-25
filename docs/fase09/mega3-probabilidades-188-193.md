@@ -2,7 +2,7 @@
 
 25/12/2026. Implementada em cópia isolada; aguarda auditoria da Dot. Fontes: D09-188, "explicar exclusões, probabilidades efetivas e incompatibilidades"; D09-193, "probabilidades solicitadas/efetivas/observadas"; QA-01 e a seção correspondente dos [contratos](02-contratos.md).
 
-O mestre escreve pesos para o Potencial e para as perícias ([limites e pesos](mega3-limites-047-055.md)). Só o Potencial tem as probabilidades calculadas aqui.
+O mestre escreve pesos para o Potencial, os atributos e as perícias ([limites e pesos](mega3-limites-047-055.md)). Só o Potencial tem as probabilidades calculadas aqui.
 
 | Coluna | O que é | Denominador |
 |---|---|---|
@@ -28,4 +28,4 @@ O mestre escreve pesos para o Potencial e para as perícias ([limites e pesos](m
 - Valores fixados num candidato ficam de fora, e a tela avisa. Peso nunca impede e é mantido nos testes.
 - Nenhum limite é afrouxado, a prévia continua recusando a receita, e a consulta é do mestre e não grava nada.
 
-**Fora desta fatia.** Probabilidades do estoque uniforme, da variabilidade de atributos e dos pesos e prioridades de perícias e maestrias; conflito com valor fixado num candidato. Por isso as duas decisões seguem Parciais.
+**Fora desta fatia.** Probabilidades do estoque uniforme, da variabilidade de atributos e dos pesos e prioridades de atributos, perícias e maestrias; conflito com valor fixado num candidato. Por isso as duas decisões seguem Parciais.

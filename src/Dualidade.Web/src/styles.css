@@ -98,16 +98,17 @@ dialog::backdrop { background: #000a; }
 .generation-panel .cards { grid-template-columns: minmax(0, 1fr); }
 .generation-panel .table-review { max-width: 100%; }
 .generation-limits { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 6px 18px; }
-.generation-limits > div { display: grid; grid-template-columns: minmax(0, 1fr) 62px 62px auto; gap: 6px; align-items: center; }
+.generation-limits > div { display: grid; grid-template-columns: minmax(0, 1fr) 62px 62px 72px; gap: 6px; align-items: center; }
 .generation-limits-skills { grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); }
-.generation-limits-skills > p { grid-column: 1 / -1; margin: 0; }
+.generation-limits > p { grid-column: 1 / -1; margin: 0; }
 .generation-limits-skills > div { grid-template-columns: minmax(0, 1fr) 62px 62px 72px auto; }
 .generation-limits > div label { display: flex; flex-direction: row; align-items: center; gap: 4px; margin: 0; overflow-wrap: normal; white-space: nowrap; }
 .generation-limits > div input { margin: 0; min-width: 0; }
 @media (max-width: 760px) {
   .generation-limits-skills > div { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
   .generation-limits-skills > div > span { grid-column: 1 / -1; }
-  .generation-limits-skills > div input { padding-inline: 6px; }
+  .generation-limits:not(.generation-limits-skills) > div { grid-template-columns: 40px repeat(3, minmax(0, 1fr)); }
+  .generation-limits > div input { padding-inline: 6px; }
 }
 .generation-panel .actions > * { max-width: 100%; }
 .generation-panel svg { display: block; max-width: 100%; }

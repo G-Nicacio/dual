@@ -6,9 +6,9 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 
 | Situação | Significado | Total |
 |---|---|---|
-| Pronta | Está no produto e há teste nomeado para o ponto central | 72 |
+| Pronta | Está no produto e há teste nomeado para o ponto central | 73 |
 | Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 56 |
-| Núcleo | Há código com teste, mas o produto não chega até ele | 52 |
+| Núcleo | Há código com teste, mas o produto não chega até ele | 51 |
 | Falta | Não existe | 30 |
 | Autor | Depende de decisão do Gustavo | 1 |
 | Fora | A própria decisão ou o plano coloca em F10, F11 ou extensão futura | 13 |
@@ -33,7 +33,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | P02 | 5 | 1 | 2 | 1 |  |  |  |
 | P03 | 6 | 2 | 1 | 1 |  |  |  |
 | P04 | 1 | 3 | 1 | 5 |  |  |  |
-| P05 | 5 | 2 | 2 | 2 |  |  |  |
+| P05 | 6 | 2 | 1 | 2 |  |  |  |
 | P06 | 5 | 2 | 1 | 2 |  |  |  |
 | P07 | 4 | 2 | 3 | 2 |  |  |  |
 | P08 | 5 | 2 | 2 | 3 |  |  |  |
@@ -94,7 +94,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-038 | P05 | Pronta | `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.SpendsEveryAttributeBudgetAtPotentialOne` |  |
 | D09-039 | P05 | Pronta | `CandidateAttributeGeneration` | `GenerationQuickPreviewTests.SpecializationUsesExplicitDisjointPairsAndPreservesBudgets` |  |
 | D09-040 | P05 | Pronta | `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.ApprovedSpecializationReferenceActsOnPreferencesOnly` |  |
-| D09-041 | P05 | Núcleo | `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.ApprovedSpecializationReferenceActsOnPreferencesOnly` | A tela só oferece dois pares por prioridade |
+| D09-041 | P05 | Pronta | `CandidateAttributeGeneration`, `GenerationQuickPreview` | `GenerationQuickPreviewTests.AttributeWeightsAreFreePerAttributeAndNeverMixWithSpecialization` | Peso livre por atributo, sem número fixo de prioritários; alternativa à especialização, não soma a ela |
 | D09-042 | P05 | Núcleo | `CandidateMechanicalEvaluation` | `CandidateAttributeGenerationTests.BreakpointsUseTheAuthoritativeDerivedValues` | Avaliação não influencia o que o produto gera |
 | D09-043 | P05 | Falta |  |  | O gerador não favorece pontos de quebra |
 | D09-044 | P05 | Falta |  |  | Sem retorno marginal no gerador |

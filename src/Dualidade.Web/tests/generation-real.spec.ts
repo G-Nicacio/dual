@@ -343,6 +343,7 @@ test('gerador real: mestre, replay, leitura sem gravação e sigilo', async ({ b
     await panel.getByLabel('Máximo de Furtividade', { exact: true }).fill('1');
     await panel.getByLabel('Excluir perícia Medicina', { exact: true }).check();
     await panel.getByLabel('Peso de Intuição', { exact: true }).fill('3');
+    await panel.getByLabel('Peso de VON', { exact: true }).fill('4');
     const limitsPanel = panel.locator('.generation-limits').first().locator('..');
     await limitsPanel.screenshot({ path: '../../.tools/generation-limits.png' });
     // No celular: nada passa da largura, nenhum controle some e nenhum nome fica cortado.
@@ -358,12 +359,12 @@ test('gerador real: mestre, replay, leitura sem gravação e sigilo', async ({ b
     }
     await page.setViewportSize(desktop);
     await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
-    await expect(panel.getByText('Limites pedidos: VEL até 2 · Intuição peso 3 · Medicina excluída · Furtividade até 1', { exact: true })).toBeVisible();
+    await expect(panel.getByText('Limites pedidos: VEL até 2 · VON peso 4 · Intuição peso 3 · Medicina excluída · Furtividade até 1', { exact: true })).toBeVisible();
     await panel.getByRole('button', { name: 'Salvar rascunho privado' }).click();
     await expect(panel.getByText(/Rascunho salvo · revisão 1/)).toBeVisible();
     const limitedId = await panel.getByLabel('ID para reabrir').inputValue();
     const limited = (await (await gm.request.get(`${path}/generation/quick-drafts/${limitedId}`)).json()).preview;
-    expect(limited.limits).toEqual({ attributes: [{ kind: 1, maximum: 2 }], skills: [{ id: 'insight', weight: 3 }, { id: 'medicine', excluded: true }, { id: 'stealth', maximum: 1 }] });
+    expect(limited.limits).toEqual({ attributes: [{ kind: 1, maximum: 2 }, { kind: 5, weight: 4 }], skills: [{ id: 'insight', weight: 3 }, { id: 'medicine', excluded: true }, { id: 'stealth', maximum: 1 }] });
     for (const row of limited.candidates) {
       expect(row.attributes.find((item: { kind: number }) => item.kind === 1).base).toBeLessThanOrEqual(2);
       expect(row.skills.find((item: { id: string }) => item.id === 'medicine')?.points ?? 0).toBe(0);

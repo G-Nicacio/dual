@@ -10,7 +10,7 @@ const errors: Record<string, string> = {
   starter_requires_supported_level: 'A confirmação experimental está limitada ao cap convencional da origem (N4 Marcial, N6 com acesso Sobrenatural).',
   invalid_generation_quick_genetics: 'Configuração genética inválida. Revise os potenciais, pesos e limites do estoque.',
   generation_quick_odds_nothing_drawn: 'O Potencial está fixo: não há sorteio para comparar.',
-  invalid_generation_quick_limits: 'Confira os limites: mínimo não pode passar do máximo, perícia vai de 0 a 10, e uma perícia excluída não pode ser prioritária nem ter limite, e peso não se soma à prioridade.',
+  invalid_generation_quick_limits: 'Confira os limites: mínimo não pode passar do máximo, perícia vai de 0 a 10, e uma perícia excluída não pode ser prioritária nem ter limite, e peso não se soma à prioridade nem à especialização.',
   generation_quick_limits_nothing_set: 'Nenhum limite preenchido: não há o que conferir.',
   generation_quick_limits_infeasible: 'Os limites pedidos não fecham com o orçamento ou contradizem um valor fixado. Nada foi gerado; os limites não foram afrouxados. No formulário, “Conferir limites sem gerar” mostra quais não cabem.',
   generation_genetics_sampling_limit: 'Limite do sorteio genético atingido. Nenhuma ficha foi criada.',

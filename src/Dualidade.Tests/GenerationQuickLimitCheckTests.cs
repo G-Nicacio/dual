@@ -86,6 +86,8 @@ public sealed class GenerationQuickLimitCheckTests
         var weighted = Only(state, new(Skills: [new(SheetCatalog.Skills[0], Weight: 7)]));
         Assert.Equal(GenerationQuickOddsStatus.Feasible, weighted.Status);
         Assert.Empty(weighted.Conflicts);
+        // Tirar o limite de um atributo com peso deixa só o peso, e não uma entrada vazia.
+        Assert.Equal([Of(Minimum, AttributeKind.Strength)], Assert.Single(Only(state, new([new(AttributeKind.Strength, int.MaxValue, Weight: 7)])).Conflicts).Singles);
     }
 
     [Fact]

@@ -27,7 +27,8 @@ public sealed record GenerationQuickStageSeed(int Slot, string? SkillsSeed = nul
 // perícia conta os ranks comprados. São da receita de geração: não viram regra da ficha.
 public sealed record GenerationQuickAttributeLimit(AttributeKind Kind,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Minimum = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Maximum = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Maximum = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Weight = null);
 public sealed record GenerationQuickSkillLimit(string Id,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Minimum = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Maximum = null,
@@ -154,7 +155,7 @@ public static class GenerationQuickPreview
             return Fail("invalid_generation_quick_priorities");
         var skillPriorities = CanonicalPriorities(request.SkillPriorities);
         var masteryPriorities = CanonicalPriorities(request.MasteryPriorities);
-        if (!ValidLimits(request.Limits, skillPriorities))
+        if (!ValidLimits(request.Limits, skillPriorities, request.Specialization))
             return Fail("invalid_generation_quick_limits");
         var limits = CanonicalLimits(request.Limits);
         // Additive extensions of v2: recipes without the new pins keep their original streams and JSON shape.
@@ -201,10 +202,11 @@ public static class GenerationQuickPreview
         }
         if (limits?.Attributes is { } attributeLimits)
         {
-            // O limite só restringe; o peso vindo da especialização continua o mesmo.
+            // O limite só restringe; sem peso próprio (D09-041), vale o da especialização ou 1.
             var limited = preferences?.ToDictionary(pair => pair.Key, pair => pair.Value) ?? [];
             foreach (var limit in attributeLimits)
-                limited[limit.Kind] = (limited.GetValueOrDefault(limit.Kind) ?? new()) with { Minimum = limit.Minimum, Maximum = limit.Maximum };
+                limited[limit.Kind] = (limited.GetValueOrDefault(limit.Kind) ?? new()) with
+                { Minimum = limit.Minimum, Maximum = limit.Maximum, Weight = limit.Weight ?? limited.GetValueOrDefault(limit.Kind)?.Weight ?? 1 };
             preferences = limited;
         }
         // Use only the conventional built-in families. Custom and Vox groups need separate eligibility evidence.
@@ -556,7 +558,7 @@ public static class GenerationQuickPreview
         || (values.Length <= 32 && values.All(id => id is not null && allowed.Contains(id, StringComparer.Ordinal))
             && values.Distinct(StringComparer.Ordinal).Count() == values.Length);
 
-    private static bool ValidLimits(GenerationQuickLimits? limits, string[]? skillPriorities)
+    private static bool ValidLimits(GenerationQuickLimits? limits, string[]? skillPriorities, int specialization)
     {
         if (limits is null)
             return true;
@@ -565,8 +567,10 @@ public static class GenerationQuickPreview
         // Limite vazio, excluir e limitar ao mesmo tempo ou excluir o que é prioritário não têm leitura única: recusa.
         return attributes.Length <= 6 && skills.Length <= SheetCatalog.Skills.Length
             && attributes.All(limit => limit is not null && Enum.IsDefined(limit.Kind)
-                && (limit.Minimum ?? limit.Maximum) is not null && limit.Minimum is not < 1 && limit.Maximum is not < 1
-                && !(limit.Minimum > limit.Maximum))
+                && (limit.Minimum ?? limit.Maximum ?? limit.Weight) is not null && limit.Minimum is not < 1 && limit.Maximum is not < 1
+                && !(limit.Minimum > limit.Maximum) && limit.Weight is not (< 1 or > 1_000_000)
+                // A especialização já define os seis pesos: as duas formas juntas não têm leitura única.
+                && !(limit.Weight is not null && specialization != 0))
             && attributes.Select(limit => limit.Kind).Distinct().Count() == attributes.Length
             && skills.All(limit => limit is not null && SheetCatalog.Skills.Contains(limit.Id, StringComparer.Ordinal)
                 && limit.Excluded == ((limit.Minimum ?? limit.Maximum ?? limit.Weight) is null)

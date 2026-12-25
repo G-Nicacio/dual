@@ -110,7 +110,7 @@ public static class GenerationQuickLimitCheck
         return [.. entries];
     }
 
-    // Só tira limites; o peso da perícia fica. Um limite que ficou vazio sai da lista, porque a prévia o recusaria.
+    // Só tira limites; o peso fica. Um limite que ficou vazio sai da lista, porque a prévia o recusaria.
     private static GenerationQuickLimits Without(GenerationQuickLimits limits, IEnumerable<Entry> removed)
     {
         var attributes = limits.Attributes?.ToArray() ?? [];
@@ -128,7 +128,7 @@ public static class GenerationQuickLimitCheck
                     _ => skills[index] with { Excluded = false }
                 };
         }
-        return new(attributes.Where(limit => (limit.Minimum ?? limit.Maximum) is not null).ToArray(),
+        return new(attributes.Where(limit => (limit.Minimum ?? limit.Maximum ?? limit.Weight) is not null).ToArray(),
             skills.Where(limit => limit.Excluded || (limit.Minimum ?? limit.Maximum ?? limit.Weight) is not null).ToArray());
     }
 

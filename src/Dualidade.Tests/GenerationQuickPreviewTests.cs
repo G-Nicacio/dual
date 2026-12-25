@@ -1069,6 +1069,45 @@ public sealed class GenerationQuickPreviewTests
     }
 
     [Fact]
+    public void AttributeWeightsAreFreePerAttributeAndNeverMixWithSpecialization()
+    {
+        var state = State();
+        var request = Request(state) with { Quantity = 20 };
+        GenerationQuickResult Build(GenerationQuickRequest source, params GenerationQuickAttributeLimit[] attributes)
+        {
+            var built = GenerationQuickPreview.Build(state, Master, source with { Limits = attributes.Length == 0 ? null : new(attributes) });
+            Assert.True(built.IsSuccess, built.Error);
+            Assert.All(built.Value!.Candidates, row => Assert.Equal(built.Value.Budget.Attributes, row.Attributes.Sum(a => a.Cost + a.Invested)));
+            return built.Value;
+        }
+        static string Rows(GenerationQuickResult result) => JsonSerializer.Serialize(result.Candidates);
+        static decimal Total(GenerationQuickResult result, AttributeKind kind) => result.Candidates.Sum(row => row.Attributes.Single(a => a.Kind == kind).Base);
+        var kinds = Enum.GetValues<AttributeKind>();
+
+        // Peso 1 em todos é a receita sem pesos. Os pesos aprovados da especialização, escritos à mão, dão o mesmo resultado dela.
+        var plain = Build(request);
+        Assert.Equal(Rows(plain), Rows(Build(request, kinds.Select(kind => new GenerationQuickAttributeLimit(kind, Weight: 1)).ToArray())));
+        var special = request with { Specialization = 75, Primary = [AttributeKind.Speed, AttributeKind.Precision], Secondary = [AttributeKind.Constitution, AttributeKind.Will] };
+        Assert.Equal(Rows(Build(special)), Rows(Build(request, kinds.Select(kind => new GenerationQuickAttributeLimit(kind,
+            Weight: special.Primary!.Contains(kind) ? 65 : special.Secondary!.Contains(kind) ? 25 : 10)).ToArray())));
+
+        // Um só, ou três iguais no topo: não há dois por grupo.
+        var single = Build(request, new GenerationQuickAttributeLimit(AttributeKind.Will, Weight: 50));
+        Assert.All(kinds.Where(kind => kind != AttributeKind.Will), kind => Assert.True(Total(single, AttributeKind.Will) > 3 * Total(single, kind)));
+        var three = Build(request, kinds[..3].Select(kind => new GenerationQuickAttributeLimit(kind, Weight: 9)).ToArray());
+        Assert.True(kinds[..3].Min(kind => Total(three, kind)) > 2 * kinds[3..].Max(kind => Total(three, kind)));
+
+        // O limite do mesmo atributo continua valendo sobre o peso.
+        var capped = Build(request, new GenerationQuickAttributeLimit(AttributeKind.Will, Maximum: 5, Weight: 1_000_000));
+        Assert.All(capped.Candidates, row => Assert.True(row.Attributes.Single(a => a.Kind == AttributeKind.Will).Base <= 5));
+
+        Assert.Equal("invalid_generation_quick_limits", GenerationQuickPreview.Build(state, Master, special with
+        { Limits = new([new(AttributeKind.Strength, Weight: 2)]) }).Error);
+        Assert.True(GenerationQuickPreview.Build(state, Master, special with { Limits = new([new(AttributeKind.Strength, 2)]) }).IsSuccess);
+        Assert.Equal("""{"Attributes":[{"Kind":0,"Minimum":2}]}""", JsonSerializer.Serialize(new GenerationQuickLimits([new(AttributeKind.Strength, 2)])));
+    }
+
+    [Fact]
     public void LimitsWithoutASingleReadingOrThatDoNotFitAreRefused()
     {
         var state = State();
@@ -1078,7 +1117,7 @@ public sealed class GenerationQuickPreviewTests
         GenerationQuickLimits[] ambiguous =
         [
             new([new(AttributeKind.Strength)]), new([new(AttributeKind.Strength, 0)]), new([new(AttributeKind.Strength, Maximum: 0)]),
-            new([new(AttributeKind.Strength, 5, 4)]), new([new((AttributeKind)99, 1)]), new([null!]),
+            new([new(AttributeKind.Strength, 5, 4)]), new([new(AttributeKind.Strength, Weight: 0)]), new([new(AttributeKind.Strength, Weight: 1_000_001)]), new([new((AttributeKind)99, 1)]), new([null!]),
             new([new(AttributeKind.Strength, 2), new(AttributeKind.Strength, Maximum: 9)]),
             new(Skills: [new("stealth")]), new(Skills: [new("stealth", 1, Excluded: true)]), new(Skills: [new("stealth", Maximum: 0, Excluded: true)]),
             new(Skills: [new("stealth", -1)]), new(Skills: [new("stealth", Maximum: 11)]), new(Skills: [new("stealth", 3, 2)]),

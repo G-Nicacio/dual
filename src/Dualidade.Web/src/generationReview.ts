@@ -15,7 +15,7 @@ export type StageSeed = { slot: number; skillsSeed?: string | null; masteriesSee
   skillPins?: SkillPin[]; masteryPins?: MasteryPin[] };
 export type QuickGenetics = { potentialChoices?: { potential: number; weight: number }[]; stockRange?: { minimum: number; maximum: number } };
 // Atributo conta natural mais investido; perícia conta os ranks comprados. Vale para todos os candidatos da receita.
-export type AttributeLimit = { kind: number; minimum?: number; maximum?: number };
+export type AttributeLimit = { kind: number; minimum?: number; maximum?: number; weight?: number };
 export type SkillLimit = { id: string; minimum?: number; maximum?: number; excluded?: true; weight?: number };
 export type QuickLimits = { attributes?: AttributeLimit[]; skills?: SkillLimit[] };
 export const originPresets = {
@@ -443,12 +443,14 @@ export function normalizeQuickLimits(input: unknown, priorities: string[] = []):
       || (minimum === undefined && maximum === undefined) || (minimum as number) > (maximum as number)) return null;
     return { ...(minimum === undefined ? {} : { minimum: minimum as number }), ...(maximum === undefined ? {} : { maximum: maximum as number }) };
   };
+  const validWeight = (weight: unknown) => weight === undefined || (between(weight, 1, 1000000) && Number.isInteger(weight));
+  const weightOnly = (item: Record<string, unknown>) => item.minimum === undefined && item.maximum === undefined && item.weight !== undefined;
   const kinds: AttributeLimit[] = [];
   for (const item of attributes) {
-    if (!record(item, ['kind', 'minimum', 'maximum']) || !between(item.kind, 0, 5) || !Number.isInteger(item.kind)) return null;
-    const bounds = range(item, 1, 2147483647);
+    if (!record(item, ['kind', 'minimum', 'maximum', 'weight']) || !between(item.kind, 0, 5) || !Number.isInteger(item.kind) || !validWeight(item.weight)) return null;
+    const bounds = weightOnly(item) ? {} : range(item, 1, 2147483647);
     if (!bounds) return null;
-    kinds.push({ kind: item.kind, ...bounds });
+    kinds.push({ kind: item.kind, ...bounds, ...(item.weight === undefined ? {} : { weight: item.weight as number }) });
   }
   const ids: SkillLimit[] = [];
   for (const item of skills) {
@@ -459,9 +461,8 @@ export function normalizeQuickLimits(input: unknown, priorities: string[] = []):
       continue;
     }
     // Prioridade já é o peso 4×: dois pesos na mesma perícia não têm leitura única.
-    if (item.weight !== undefined && (!between(item.weight, 1, 1000000) || !Number.isInteger(item.weight) || priorities.includes(item.id))) return null;
-    const free = item.minimum === undefined && item.maximum === undefined && item.weight !== undefined;
-    const bounds = free ? {} : range(item, 0, 10);
+    if (!validWeight(item.weight) || (item.weight !== undefined && priorities.includes(item.id))) return null;
+    const bounds = weightOnly(item) ? {} : range(item, 0, 10);
     if (!bounds) return null;
     ids.push({ id: item.id, ...bounds, ...(item.weight === undefined ? {} : { weight: item.weight as number }) });
   }
@@ -482,12 +483,14 @@ export function parseLimitsForm(value: (name: string) => string, priorities: str
     const minimum = read(`${prefix}-min`), maximum = read(`${prefix}-max`);
     return { ...(minimum === undefined ? {} : { minimum }), ...(maximum === undefined ? {} : { maximum }) };
   };
-  const attributes = Array.from({ length: 6 }, (_, kind) => ({ kind, ...bounds(`limit-attribute-${kind}`) })).filter(item => Object.keys(item).length > 1);
   const weight = (name: string) => { const amount = read(name); return amount === undefined ? {} : { weight: amount }; };
+  const attributes = Array.from({ length: 6 }, (_, kind) => ({ kind, ...bounds(`limit-attribute-${kind}`), ...weight(`limit-attribute-${kind}-weight`) })).filter(item => Object.keys(item).length > 1);
   const skills = skillPriorityIds.map(id => ({ id, ...bounds(`limit-skill-${id}`), ...weight(`limit-skill-${id}-weight`), ...(value(`limit-skill-${id}-excluded`) ? { excluded: true } : {}) }))
     .filter(item => Object.keys(item).length > 1);
   return valid ? normalizeQuickLimits({ attributes, skills }, priorities) : null;
 }
+// A especialização já define os seis pesos: junto dela, peso próprio de atributo é recusado.
+export const weighsAttributes = (limits: QuickLimits | undefined) => (limits?.attributes ?? []).some(limit => limit.weight !== undefined);
 export function limitText(limit: { minimum?: number; maximum?: number; excluded?: true; weight?: number }): string {
   const { minimum, maximum, weight } = limit;
   if (weight !== undefined) return minimum === undefined && maximum === undefined ? `peso ${weight}` : `${limitText({ ...limit, weight: undefined })}, peso ${weight}`;
@@ -521,7 +524,7 @@ export function parseQuickTemplate(text: string): QuickTemplate | null {
   const genetics = normalizeQuickGenetics(t.genetics);
   if (genetics === null) return null;
   const limits = normalizeQuickLimits(t.limits, t.skillPriorities);
-  if (limits === null) return null;
+  if (limits === null || (t.specialization !== 0 && weighsAttributes(limits))) return null;
   const priorities: unknown[] = [...t.primary, ...t.secondary];
   const count = t.specialization === 0 ? 0 : 2;
   if (t.primary.length !== count || t.secondary.length !== count || new Set(priorities).size !== priorities.length

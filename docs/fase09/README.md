@@ -7,7 +7,7 @@
 - [Contrato e critérios do pacote C1 — orçamento N+1 e versionamento de geração](mega2-mastery-budget-c1.md).
 - [Inventário D0 das estatísticas de combate](mega2-combat-analytics-d0.md), [placar acumulado D1](mega2-combat-analytics-d1.md), [leitura do mestre D2](mega2-combat-analytics-d2.md) e [recompensa configurada F1](mega2-combat-reward-f1.md).
 - [Origem de cada valor da prévia, D09-191](mega3-proveniencia-191.md).
-- [Limites por atributo e perícia, D09-047 e D09-055](mega3-limites-047-055.md).
+- [Pesos e limites por atributo e perícia, D09-041, D09-047 e D09-055](mega3-limites-047-055.md).
 - [Probabilidade pedida, efetiva e observada, D09-188 e D09-193](mega3-probabilidades-188-193.md).
 - [Decisões aprovadas](01-decisoes.md) e [matriz de rastreabilidade](06-matriz-decisoes.md).
 - [Contratos gerais](02-contratos.md), [entregas e QA](03-entregas-e-qa.md) e [protocolo de retomada](04-operacao-e-retomada.md).

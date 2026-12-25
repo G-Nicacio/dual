@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseLimitsForm, normalizeQuickLimits, limitText, respectsLimits, initialReview, applyReview, filterReview, compareMetric, selectedExport, stageSeeds, respectsStageLocks, startReviewHistory, recordReview, undoReview, redoReview, restoreReviewCheckpoint, duplicateReview, reviewHistoryLimit, exportQuickTemplate, parseQuickTemplate, quickTemplateRequest, matchesQuickTemplate, assistedReleaseOptions, assistedStagePlan, assistedStageChanges, transferValues, manualTransferPlan, matchesManualTransfer, valueOrigin, conventionalMasteries, normalizeQuickGenetics, parseGeneticsForm, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, originPresets, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation } from '../src/generationReview.ts';
+import { parseLimitsForm, normalizeQuickLimits, limitText, weighsAttributes, respectsLimits, initialReview, applyReview, filterReview, compareMetric, selectedExport, stageSeeds, respectsStageLocks, startReviewHistory, recordReview, undoReview, redoReview, restoreReviewCheckpoint, duplicateReview, reviewHistoryLimit, exportQuickTemplate, parseQuickTemplate, quickTemplateRequest, matchesQuickTemplate, assistedReleaseOptions, assistedStagePlan, assistedStageChanges, transferValues, manualTransferPlan, matchesManualTransfer, valueOrigin, conventionalMasteries, normalizeQuickGenetics, parseGeneticsForm, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, originPresets, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation } from '../src/generationReview.ts';
 const row = (slot, hp) => ({ slot, attributes: [{ kind: 0, base: hp }], skills: [], masteries: null,
   provisionalResources: { hpMaximum: hp, reserve: 0, limit: 0, passivePool: 0 } });
 const preview = { campaignRevision: 3, recipeVersion: 'v2', algorithmVersion: 1, seed: '18446744073709551615',
@@ -744,6 +744,19 @@ test('peso por perícia: inteiro de 1 a 1.000.000, sozinho ou com limite, nunca 
   for (const bad of [{ 'limit-skill-stealth-weight': '0' }, { 'limit-skill-stealth-weight': '1000001' }, { 'limit-skill-stealth-weight': '1,5' }, { 'limit-skill-stealth-weight': '2', 'limit-skill-stealth-excluded': 'on' }]) assert.equal(form(bad), null);
   assert.equal(form({ 'limit-skill-stealth-weight': '2' }, ['stealth']), null);
   assert.deepEqual([{ weight: 3 }, { maximum: 4, weight: 2 }].map(limitText), ['peso 3', 'até 4, peso 2']);
+});
+
+test('peso por atributo: inteiro de 1 a 1.000.000, sozinho ou com limite, nunca num template com especialização', () => {
+  const form = values => parseLimitsForm(name => values[name] ?? '');
+  const limits = form({ 'limit-attribute-5-weight': '3', 'limit-attribute-0-weight': '2', 'limit-attribute-0-min': '4' });
+  assert.deepEqual(limits, { attributes: [{ kind: 0, minimum: 4, weight: 2 }, { kind: 5, weight: 3 }] });
+  for (const bad of ['0', '1000001', '1,5', '-1']) assert.equal(form({ 'limit-attribute-0-weight': bad }), null);
+  assert.equal(weighsAttributes(limits), true); assert.equal(weighsAttributes({ attributes: [{ kind: 0, minimum: 1 }], skills: [{ id: 'stealth', weight: 2 }] }), false); assert.equal(weighsAttributes(undefined), false);
+  const template = parseQuickTemplate(exportQuickTemplate({ ...templatePreview, specialization: 0, primary: [], secondary: [], limits }));
+  assert.deepEqual(template.limits, limits);
+  const special = { ...template, specialization: 75, primary: [0, 1], secondary: [2, 3] };
+  assert.equal(parseQuickTemplate(JSON.stringify(special)), null);
+  assert.notEqual(parseQuickTemplate(JSON.stringify({ ...special, limits: { attributes: [{ kind: 0, minimum: 4 }] } })), null);
 });
 
 test('limites: a resposta precisa repetir e cumprir o pedido, e o template os carrega', () => {
