@@ -3,6 +3,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { RegenerationForm, type RegenerationQuote } from './RegenerationForm';
 import { api } from './api';
 import { Confirmation, Help } from './components';
+import { CombatScorePanel } from './CombatScorePanel';
 import { CombatVitals, StrahlAmplification, type VitalPreview } from './CombatVitals';
 import type { Command, Mesa } from './mesa';
 import { defenseNames, eventNames, maneuverNames, rewardText, type CombatView } from './combat';
@@ -121,6 +122,7 @@ function EncounterPanel({ mesa, e, busy, command, reactionOnly }: { mesa: Mesa; 
   const parcelIds = (d: FormData) => text(d, 'parcels').split(',').map(s => s.trim()).filter(Boolean);
   return <><h3>{e.name}</h3><p>Rodada {e.round} · {e.ended ? 'Encerrado' : maintenance ? 'Aguardando prioridade de manutenção' : e.started ? `Turno de ${name(e.activeCharacterId)}${e.turn?.extra ? ' (extra)' : ''}` : 'Preparado'}</p>
     {mesa.isGameMaster && !reactionOnly && <p>Recompensa de maestria: {rewardText(e.private?.reward)}{e.private?.reward && ' · ainda não é paga'}</p>}
+    {!reactionOnly && <CombatScorePanel e={e} name={name} />}
     {!reactionOnly && <ul>{e.participants.map(p => <li key={p.characterId}><strong>{name(p.characterId)}</strong> · posição ({p.position.x}, {p.position.y}, {p.position.z}){p.reactionsRemaining !== null && ` · reações ${p.reactionsRemaining}`}
       {mesa.characters.find(c => c.id === p.characterId)?.sheet && <p>HP: {mesa.characters.find(c => c.id === p.characterId)!.sheet!.currentHp} / {mesa.characters.find(c => c.id === p.characterId)!.sheet!.hpMaximum} · Energy: {mesa.characters.find(c => c.id === p.characterId)!.sheet!.currentEnergy}</p>}
       {p.hartowanieActive === true && <span> · Hartowanie ativo</span>}{p.trwanie?.active && <span> · Trwanie ativo: {p.trwanie.remainingRounds} rodadas restantes; {p.trwanie.nextMaintenanceAt === null ? 'sem manutenção antes de expirar' : `próxima manutenção em ${p.trwanie.nextMaintenanceAt}s`}{p.trwanie.temporaryReconstruction && ' · reconstrução temporária Mestre'}{p.trwanie.deferredDamage !== null && ` · dano diferido ${p.trwanie.deferredDamage}`}</span>}

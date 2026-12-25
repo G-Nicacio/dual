@@ -1,6 +1,6 @@
 # D1: placar acumulado do combate
 
-25/12/2026, revisão 2. Implementada em cópia isolada; aguarda nova auditoria da Dot, que reprovou a revisão 1 porque um golpe em personagem já a 0 HP sumia do placar. Parte do [inventário D0](mega2-combat-analytics-d0.md). Não cria regra, não paga recompensa e não aparece em nenhuma tela.
+25/12/2026, revisão 2. GO de QA local da Dot, ambiente oficial pendente. A revisão 1 foi reprovada porque um golpe em personagem já a 0 HP sumia do placar. Parte do [inventário D0](mega2-combat-analytics-d0.md). Não cria regra, não paga recompensa e só aparece na [leitura do mestre](mega2-combat-analytics-d2.md).
 
 ## O que faz
 
@@ -55,5 +55,5 @@ Quem derruba e quem executa ficam separados: a queda guarda o golpe que levou a 
 
 - Não declara abate nem assistência: janela, empate e frações seguem sem fonte (P17). O dano acumulado em cada marco não guarda horários individuais; uma janela por tempo exigirá registro adicional quando for decidida.
 - Não converte nada em XP. Pesos, teto e regra contra farm seguem sem fonte (E e F2).
-- Não mostra o placar ao mestre. A tela é uma etapa própria.
+- Não mostra nada ao jogador. A leitura do mestre é a [D2](mega2-combat-analytics-d2.md).
 - Usos, acertos, erros e gasto de Energy não entram no placar.

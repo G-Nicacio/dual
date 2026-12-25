@@ -703,3 +703,37 @@ test('F1: mestre define a recompensa ao criar o encontro, jogador não a vê', a
     expect(JSON.stringify(await f.view(f.a.request))).not.toContain('reward');
   } finally { await f.close(); }
 });
+
+test('D2: mestre lê o registro bruto, zero não é desconhecido e jogador não recebe nada', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    const page = await f.gm.newPage(); await page.goto('/#campaign/' + f.id); await page.getByRole('button', { name: 'Combate', exact: true }).click();
+    const open = async () => { const panel = page.locator('details.combat-score'); if (!await panel.evaluate(d => (d as HTMLDetailsElement).open)) await panel.locator('summary').first().click(); return panel; };
+    const cells = async (who: string) => (await open()).getByRole('row', { name: new RegExp('^' + who) }).getByRole('cell').allTextContents();
+    expect(await cells('Duelista A')).toEqual(['0', '0', '0', '0', '0', '0', '0']); await expect(await open()).toContainText('Nenhuma.');
+    await expect(await open()).toContainText('Não são pontos');
+
+    const hp = async (id: string) => (await f.view()).characters.find(c => c.id === id)!.sheet!.currentHp!; const before = await hp(f.target);
+    await f.command(20, { combatChange: { action: 2, actorId: f.owned, targetId: f.target, attackId: 'hit', reason: 'Fixture' } });
+    await f.command(20, { combatChange: { action: 3, actorId: f.target, defense: 0, reason: 'Fixture', physicalRolls: [{ sides: 20, value: 19 }] } });
+    const dealt = before - await hp(f.target); expect(dealt).toBeGreaterThan(0); const shown = dealt.toLocaleString('pt-BR');
+    await expect.poll(() => cells('Duelista A')).toEqual([shown, '0', '0', '0', '0', '0', '0']); expect((await cells('Duelista B'))[2]).toBe(shown);
+
+    // Dano arbitrado: derruba e chega ao limite de falhas. A morte só é declarada no fim do turno, sem autor conhecido.
+    const harm = (amount: number) => f.command(18, { targetId: f.target, resourceChange: { action: 6, health: { action: 1, amount, origin: 'Fixture' }, reason: 'Fixture' } });
+    const left = await hp(f.target); await harm(left); for (let i = 0; i < 4; i++) await harm(1);
+    await f.command(20, { combatChange: { action: 4, actorId: f.owned, reason: 'Fixture' } }); await f.command(20, { combatChange: { action: 4, actorId: f.target, reason: 'Fixture' } });
+    const marks = (await open()).getByRole('list', { name: 'Quedas e mortes' }).getByRole('listitem'); await expect(marks).toHaveCount(2);
+    await expect(marks.nth(0)).toContainText('Queda de Duelista B'); await expect(marks.nth(0)).toContainText('autoria desconhecida');
+    await expect(marks.nth(1)).toContainText('Morte de Duelista B'); await expect(marks.nth(1)).toContainText('causa e autoria desconhecidas'); await expect(marks.nth(1)).not.toContainText('Duelista A');
+    await expect(await open()).toContainText(`Dano sem autoria conhecida: ${left.toLocaleString('pt-BR')} efetivo e 4 de excesso`); expect((await cells('Duelista A'))[0]).toBe(shown);
+
+    await page.reload(); await page.getByRole('button', { name: 'Combate', exact: true }).click(); expect((await cells('Duelista A'))[0]).toBe(shown);
+    await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: '../../.tools/combat-score-mobile.png', fullPage: true }); await page.setViewportSize({ width: 1280, height: 900 }); await (await open()).screenshot({ path: '../../.tools/combat-score.png' });
+
+    const player = await f.a.newPage(); await player.goto('/#campaign/' + f.id); await player.getByRole('button', { name: 'Combate', exact: true }).click();
+    await expect(player.getByText('Encontro autorizado')).toBeVisible(); await expect(player.getByText('Registro da luta')).toHaveCount(0);
+    for (const body of [JSON.stringify(await f.view(f.a.request)), await (await f.a.request.get(f.path + '/export')).text()]) { expect(body).not.toContain('"score"'); expect(body).not.toContain('milestones'); }
+  } finally { await f.close(); }
+});

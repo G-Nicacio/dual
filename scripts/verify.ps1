@@ -26,7 +26,7 @@ try {
         Check 'dependências frontend' { npm ci --no-audit --no-fund }
         Check 'lint TypeScript' { npm run lint }
         Check 'build frontend' { npm run build }
-        Check 'testes Node do gerador' { node --experimental-strip-types --test scripts/generation-review.test.mjs scripts/generation-statistics.test.mjs }
+        Check 'testes Node do gerador' { node --experimental-strip-types --test scripts/generation-review.test.mjs scripts/generation-statistics.test.mjs scripts/combat-score.test.mjs }
         if ($EndToEnd) { $env:DUALIDADE_E2E = '1' }
         Check 'testes Chromium' { npm test }
     } finally { Remove-Item Env:DUALIDADE_E2E -ErrorAction SilentlyContinue; Pop-Location }

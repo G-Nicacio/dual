@@ -1,4 +1,5 @@
 import type { RacialArsenal } from './RacialArsenalPanel';
+import type { CombatScore } from './combatScore';
 export type RegenerationView = { rank: number; automaticLimit: number; deliberateLimit: number; reference: number; parcels: { id: string; remaining: number }[]; injuries: { id: string; region: string; kind: number }[]; automatic: boolean; available: boolean; masterDescription: string; cerebralAvailable?: boolean | null };
 export type CombatAttack = { id: string; name: string; cost: number; reachMetres?: number; energyPolicyIds?: string[]; knownToController: boolean; version?: string; strahl?: { id: string; version: string } | null; strahlAmplificationUses?: number | null; masteryRank?: number };
 export type CombatProfile = { characterId: string; attacks: CombatAttack[]; heals?: { id: string; name: string }[]; team?: string | null; hartowanie?: { id: string; version: string } | null; trwanie?: { id: string; version: string } | null; strahlVariants?: { id: string; version: string }[] | null; strahlSalvos?: { id: string; version: string }[] | null };
@@ -13,7 +14,7 @@ export type CombatView = { id: string; name: string; round: number; started: boo
   regenerationWindow?: { id: string; actorId: string; mode: number; canAccept: boolean } | null;
   anatomyProtection?: { id: string; defenderId: string; regionId: string; regionName: string; severity: number; bonus: number; penetrates: boolean; options: { id: string; name: string; severity: number }[] } | null;
   racial?: RacialArsenal | null; racialInterruption?: { actorId: string; name: string; natural: number; total: number; difficulty: number } | null;
-  private: { roundDue: boolean; pending: unknown; events: unknown[]; randomCursor?: number; reward?: CombatReward | null } | null };
+  private: { roundDue: boolean; pending: unknown; events: unknown[]; randomCursor?: number; reward?: CombatReward | null; score?: CombatScore | null } | null };
 export type CombatReward = { unit: number; amount: number };
 export const rewardText = (reward?: CombatReward | null) => reward ? `${reward.amount.toLocaleString('pt-BR', { maximumFractionDigits: 20 })}${reward.unit === 1 ? ' XP bruto de maestria (boss)' : '% por maestria relevante'}` : 'não configurada';
 export const defenseNames = ['Sem reação', 'Esquiva', 'Bloqueio', 'Aparo', 'Meio bloqueio', 'Força', 'Velocidade', 'Precisão', 'Oportunidade'];

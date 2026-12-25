@@ -87,6 +87,10 @@ dialog::backdrop { background: #000a; }
 .reaction-popup { position: fixed; right: 20px; bottom: 20px; width: min(520px, calc(100vw - 40px)); max-height: 78vh; overflow: auto; background: var(--surface); color: var(--text); border: 2px solid var(--border); border-radius: 12px; padding: 20px; z-index: 10; box-shadow: 0 12px 40px #0008; }
 .reaction-popup .panel { margin: 0; padding: 14px; }
 .table-review { max-height: 38vh; overflow: auto; overflow-wrap: anywhere; }
+.combat-score table { min-width: 720px; width: 100%; border-collapse: collapse; }
+.combat-score :is(th, td) { padding: 6px 10px; border-bottom: 1px solid var(--border); overflow-wrap: break-word; }
+.combat-score :is(th:first-child, caption) { text-align: left; }
+.combat-score :is(td, th:not(:first-child)) { text-align: right; }
 
 /* G09-11c: contain wide review tables and long, manually entered identities. */
 .layout > main { min-width: 0; }
