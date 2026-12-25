@@ -2990,6 +2990,68 @@ test('gerador real: conjunto de equipamento recusa campo ausente e abre qualquer
   } finally { await gm.close(); }
 });
 
+// D09-126, 128 e 129: as contas são do servidor, para as fichas da tela, contra números do mestre, e não mudam nada.
+test('gerador real: contas de combate leem a ficha preparada sem rolar, gravar nem ordenar', async ({ browser }) => {
+  const gm = await browser.newContext(); const player = await browser.newContext();
+  try {
+    await login(player.request, 'a@dualidade.test');
+    const { path, page, panel, view } = await equipmentTable(gm);
+    const { revision } = await view();
+    const draft = crypto.randomUUID();
+    expect((await post(gm.request, `${path}/generation/quick-drafts`, { draftId: draft, expectedDraftRevision: 0, recipeVersion: 'quick-human-martial-partial-v2', algorithmVersion: 1, masteryBudgetVersion: 'mastery-budget-n-plus-one-v1',
+      recipe: { expectedRevision: revision, seed: '5', quantity: 2, level: 2, potential: 1, energyStock: 10000, variability: .25, specialization: 0, primary: [], secondary: [] },
+      review: [0, 1].map(slot => ({ slot, favorite: false, selected: true, discarded: false, name: `Sentinela ${slot}` })) })).status()).toBe(200);
+    await panel.getByLabel('ID do rascunho salvo').fill(draft);
+    await panel.getByRole('button', { name: 'Reabrir rascunho', exact: true }).click();
+    const prepare = panel.getByRole('button', { name: 'Preparar fichas integrais N2' });
+    const scenario = panel.getByRole('region', { name: 'Contas de combate' });
+    await expect(scenario).toHaveCount(0);
+
+    // Sem arma: a defesa tem conta e o ataque diz por que não tem.
+    await prepare.click(); await expect(scenario).toBeVisible();
+    const calculate = scenario.getByRole('button', { name: 'Fazer as contas' });
+    await calculate.click(); await expect(scenario.getByRole('alert')).toContainText('Digite a defesa do alvo');
+    await scenario.getByLabel('Defesa do alvo').fill('14,5'); await calculate.click();
+    await expect(scenario.getByRole('alert')).toContainText('Use números inteiros');
+    await scenario.getByLabel('Defesa do alvo').fill('14'); await calculate.click();
+    await expect(scenario.getByText('Sem arma nas mãos', { exact: false })).toHaveCount(2);
+    await expect(scenario.getByText(/escapa de/)).toHaveCount(0);
+
+    await panel.getByText('Equipamento inicial (opcional)', { exact: true }).click();
+    await panel.getByRole('combobox', { name: 'Modelo inicial', exact: true }).selectOption(JSON.stringify(['qa-legend', '1']));
+    await panel.getByRole('combobox', { name: 'Posição inicial', exact: true }).selectOption('1');
+    await panel.getByRole('button', { name: 'Adicionar equipamento inicial' }).click();
+    await expect(scenario).toHaveCount(0);
+    await prepare.click(); await expect(scenario.getByLabel('Defesa do alvo')).toHaveValue('');
+    await scenario.getByLabel('Defesa do alvo').fill('14'); await scenario.getByLabel('HP atual do alvo (opcional)').fill('5'); await scenario.getByLabel('Bônus total de quem ataca o NPC').fill('6');
+    const before = await view();
+    const answered = page.waitForResponse(response => response.url().endsWith(`/quick-drafts/${draft}/starter-scenario`));
+    await calculate.click(); const response = await answered; expect(response.status(), await response.text()).toBe(200);
+    const made = await response.json() as { candidates: { slot: number; report: { weapons: { hit: number; expected: number }[]; defenses: { dodge: number; evasion: { dodge: number } } } }[] };
+    expect(made.candidates.map(row => row.slot)).toEqual([0, 1]);
+    const local = (value: number) => value.toLocaleString('pt-BR', { maximumFractionDigits: 2 }), percent = (value: number) => value.toLocaleString('pt-BR', { style: 'percent' });
+    for (const { slot, report } of made.candidates) {
+      const card = scenario.getByRole('article', { name: `Contas do candidato ${slot + 1}`, exact: true });
+      await expect(card.getByRole('list', { name: 'Ataque' }).getByRole('listitem')).toHaveCount(1);
+      await expect(card).toContainText(`Espada lendária QA (Mão principal, FOR): acerta ${percent(report.weapons[0].hit)}, crítico 5%`); await expect(card).toContainText(`média de ${local(report.weapons[0].expected)} por golpe`);
+      await expect(card).toContainText('sem passar do HP digitado'); await expect(card).toContainText(`Esquiva: ${local(report.defenses.dodge)}, escapa de ${percent(report.defenses.evasion.dodge)}`);
+    }
+    await scenario.screenshot({ path: '../../.tools/generation-scenario.png' });
+    expect(await view()).toEqual(before);
+    const body = response.request().postDataJSON() as object;
+    expect((await post(player.request, `${path}/generation/quick-drafts/${draft}/starter-scenario`, body)).status()).toBe(404);
+    expect((await post(gm.request, `${path}/generation/quick-drafts/${draft}/starter-scenario`, { ...body, scenario: {} })).status()).toBe(400);
+
+    // Mudar um número apaga o resultado velho; a confirmação continua valendo.
+    await scenario.getByLabel('Defesa do alvo').fill('15'); await expect(scenario.getByRole('group', { name: 'Resultado das contas' })).toHaveCount(0);
+    page.once('dialog', dialog => dialog.accept());
+    await panel.getByRole('button', { name: 'Confirmar NPCs privados na campanha' }).click();
+    await expect.poll(async () => (await view()).characters.length).toBe(2);
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  } finally { await gm.close(); await player.close(); }
+});
+
 // D09-078 e 162: preferência por talento pesa o sorteio do pacote, com pré-requisitos, chances à vista e recusa quando não fecha.
 test('gerador real: talento obrigatório, preferido e excluído pesam o sorteio sem relaxar nada', async ({ browser }) => {
   const gm = await browser.newContext();

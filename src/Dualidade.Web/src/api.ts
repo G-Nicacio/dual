@@ -73,6 +73,7 @@ const errors: Record<string, string> = {
   starter_talent_required_unavailable: 'Pelo menos um dos candidatos selecionados não pode ter um dos talentos obrigatórios. Nada foi trocado por conta própria.',
   starter_talent_preferences_infeasible: 'Nenhum pacote gasta todos os pontos de talento de um dos candidatos respeitando essas preferências. Nada foi relaxado.',
   starter_talent_budget_unavailable: 'Não foi possível completar o orçamento com os talentos homologados.',
+  invalid_generation_scenario: 'Os números das contas de combate precisam ser inteiros, até 1.000.000.',
   starter_confirmation_preview_changed: 'A prévia integral mudou. Prepare novamente antes de confirmar.',
   generation_candidate_already_confirmed: 'Este candidato já foi confirmado neste rascunho.',
   generation_confirmation_name_required: 'Nome obrigatório, sem espaços nas extremidades, até 100 caracteres.',

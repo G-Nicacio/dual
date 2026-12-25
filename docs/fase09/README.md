@@ -18,6 +18,7 @@
 - [Raridade com pesos do mestre e conjunto de equipamento, D09-082, 083, 086 e parte da 094](mega3-equipamento-082-083-086-094.md).
 - [Receita a partir de um personagem existente, D09-167](mega3-receita-da-ficha-167.md).
 - [Preferência por talento, D09-078](mega3-preferencia-de-talento-078.md).
+- [Contas de combate na ficha integral, D09-126, 128 e 129](mega3-contas-de-combate-128.md).
 - [Prévia do ápice para o mestre, só leitura, D09-180](mega3-previa-apice-180.md).
 - [Mapa de testes Q09-01 a Q09-20, D09-222](mega3-mapa-testes-222.md).
 - [Seleção por métrica, D09-155](mega3-selecao-155.md).

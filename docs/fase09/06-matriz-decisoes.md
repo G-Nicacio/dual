@@ -7,8 +7,8 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | Situação | Significado | Total |
 |---|---|---|
 | Pronta | Está no produto e há teste nomeado para o ponto central | 83 |
-| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 63 |
-| Núcleo | Há código com teste, mas o produto não chega até ele | 40 |
+| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 66 |
+| Núcleo | Há código com teste, mas o produto não chega até ele | 37 |
 | Falta | Não existe | 24 |
 | Autor | Depende de decisão do Gustavo | 1 |
 | Fora | A própria decisão ou o plano coloca em F10, F11 ou extensão futura | 13 |
@@ -21,7 +21,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 ## O que isso mostra
 
 - **A base está sólida:** identidade, orçamentos, exceções, rascunhos, confirmação e sigilo.
-- **Muita coisa testada não chega ao mestre:** avaliação mecânica e índice de poder existem só no núcleo; do ápice, o mestre só lê a prévia (D09-180).
+- **Muita coisa testada não chega ao mestre:** índice de poder, utilidade e comparação existem só no núcleo; da avaliação mecânica, o mestre lê um golpe por vez (D09-128); do ápice, o mestre só lê a prévia (D09-180).
 - **A maior ausência é a escolha inteligente:** não há arquétipos, sinergia, retorno marginal nem perfil otimizado. A explicação cobre só a prévia rápida. É o centro da MEGA3.
 - **A revisão visual e de usabilidade (D09-232)** precisa acontecer antes do aceite. A repaginação forte do site fica para depois da F09.
 
@@ -40,7 +40,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | P09 | 8 | 4 | 3 |  |  |  |  |
 | P10 | 9 | 2 |  | 3 |  | 1 |  |
 | P11 | 5 | 4 | 4 |  |  |  |  |
-| P12 | 2 | 5 | 7 | 3 |  |  |  |
+| P12 | 2 | 8 | 4 | 3 |  |  |  |
 | P13 | 8 | 6 | 2 |  |  |  |  |
 | P14 | 5 | 8 | 2 |  |  |  |  |
 | P15 | 2 |  | 10 |  | 1 |  |  |
@@ -179,10 +179,10 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-123 | P11 | Núcleo | `CandidateResourceInitialization` | `CandidateResourceInitializationTests.InjuryDrawRequiresAnAuthorizedPoolAndAnExplicitRecipe` | Ligar ao produto |
 | D09-124 | P11 | Pronta | `CandidateResourceInitialization` | `CandidateResourceInitializationTests.LegitimateAssimilationStaysPermanentWithoutCreatingAscensionOrEffects` |  |
 | D09-125 | P12 | Pronta | `CandidateTalentEligibility`, `CandidateIdentityRules` | `CandidateIdentityTests.IdentityConditioningNeverRepairsAnInvalidLockAndPropagatesTheLimit` |  |
-| D09-126 | P12 | Núcleo | `CandidateUtility` | `CandidateUtilityTests.UnknownMetricLowersCoverageWhereasMeasuredZeroIsARealValue` | O produto não usa avaliação |
+| D09-126 | P12 | Parcial | `ScenarioReading` | `ScenarioReadingTests.EachWeaponKeepsItsOwnAttributesAndUnknownIsNeverZero` | Medidas separadas de um golpe, sem nota única; utilidade e outras dimensões só no núcleo |
 | D09-127 | P12 | Núcleo | `CandidateUtility` | `CandidateUtilityTests.VersionedProfilesPreferTheirOwnDimensionsAndRejectAnotherScenario` | O produto não usa avaliação |
-| D09-128 | P12 | Núcleo | `CandidateMechanicalEvaluation` | `CandidateMechanicalEvaluationTests.EnumeratesNaturalOneTwentyAndCriticalDamageWithRealFloor` | O produto não usa avaliação |
-| D09-129 | P12 | Núcleo | `CandidateUtility` | `CandidateUtilityTests.VersionedProfilesPreferTheirOwnDimensionsAndRejectAnotherScenario` | Cenários não calibrados |
+| D09-128 | P12 | Parcial | `ScenarioReading`, `CandidateMechanicalEvaluation` | `ScenarioReadingTests.HitAndDamageMatchEveryFaceAndEveryDiceSumCountedByHand` | Armas equipadas na ficha integral; armadura, escudo, Vox e técnicas sem conta |
+| D09-129 | P12 | Parcial | `ScenarioReading` | `ScenarioReadingTests.OnlyTypedNumbersInsideTheTechnicalRangeAreRead` | Cenário digitado pelo mestre; nenhum pronto nem calibrado |
 | D09-130 | P12 | Parcial | `CandidateMechanicalEvaluation` | `CandidateMechanicalEvaluationTests.StaticPolicyUsesActualOverloadAndDoesNotChangeCandidateBalance` | Só custo e sobrecarga, no núcleo; faltam horizontes |
 | D09-131 | P12 | Núcleo | `CandidateUtility` | `CandidateUtilityTests.CounterfactualShowsIndirectDamageGainWithoutCountingPrecisionTwice` | O produto não usa avaliação |
 | D09-132 | P12 | Núcleo | `CandidateUtility` | `CandidateUtilityTests.UnknownMetricLowersCoverageWhereasMeasuredZeroIsARealValue` | Parâmetros não calibrados |

@@ -39,12 +39,7 @@ public static class CandidateMechanicalEvaluation
         ArgumentNullException.ThrowIfNull(build);
         ArgumentNullException.ThrowIfNull(attack);
         ArgumentNullException.ThrowIfNull(scenario);
-        if (scenario.OperationLimit < 1 || scenario.TargetHpMaximum <= 0 || scenario.TargetCurrentHp < 0
-            || scenario.TargetCurrentHp > scenario.TargetHpMaximum || scenario.CriticalResistance is < 0 or > 1
-            || scenario.DistanceMetres < 0 || scenario.AvailableActions < 0 || scenario.ImmediateBarrier < 0
-            || scenario.PersistentBarrier < 0 || scenario.Traits is null || scenario.Mitigations is null
-            || scenario.Defenses is null || scenario.Defense is not (DefenseChoice.None or DefenseChoice.Block or DefenseChoice.HalfBlock
-                or DefenseChoice.Parry or DefenseChoice.Dodge))
+        if (Invalid(scenario))
             return UnavailableAttack(scenario.Reference, MetricCoverage.Unknown, "invalid_attack_reference");
 
         var sheet = build.Foundation.Project();
@@ -65,12 +60,39 @@ public static class CandidateMechanicalEvaluation
             return UnavailableAttack(scenario.Reference, MetricCoverage.Unknown, "weapon_reference_not_bound");
         }
 
+        return Resolved(sheet, build.Resources.Conditions, build.Foundation.Attributes.Identity.Exceptions.HasFlag(CandidateIdentityException.FirstEcho), attack, scenario);
+    }
+
+    // Ficha integral já montada, com a arma escolhida pelo plano de equipamento. Mesma conta da avaliação do candidato.
+    public static IReadOnlyList<MechanicalMetric> Weapon(SheetState sheet, ItemModel model, AttributeKind attribute, ReferenceAttackScenario scenario)
+    {
+        ArgumentNullException.ThrowIfNull(sheet);
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(scenario);
+        if (Invalid(scenario))
+            return UnavailableAttack(scenario.Reference, MetricCoverage.Unknown, "invalid_attack_reference");
+        var bound = CombatEquipmentRules.BindModel(sheet, new(model.Id, model.Name, model.Source, model.Version, attribute, []), model);
+        return bound.IsSuccess ? Resolved(sheet, [], sheet.Secrets.Access?.FirstEcho == true, bound.Value!, scenario)
+            : UnavailableAttack(scenario.Reference, MetricCoverage.Unknown, bound.Error!);
+    }
+
+    private static bool Invalid(ReferenceAttackScenario scenario) =>
+        scenario.OperationLimit < 1 || scenario.TargetHpMaximum <= 0 || scenario.TargetCurrentHp < 0
+        || scenario.TargetCurrentHp > scenario.TargetHpMaximum || scenario.CriticalResistance is < 0 or > 1
+        || scenario.DistanceMetres < 0 || scenario.AvailableActions < 0 || scenario.ImmediateBarrier < 0
+        || scenario.PersistentBarrier < 0 || scenario.Traits is null || scenario.Mitigations is null
+        || scenario.Defenses is null || scenario.Defense is not (DefenseChoice.None or DefenseChoice.Block or DefenseChoice.HalfBlock
+            or DefenseChoice.Parry or DefenseChoice.Dodge);
+
+    private static IReadOnlyList<MechanicalMetric> Resolved(SheetState sheet, IReadOnlyList<ConditionInstance> conditions, bool firstEcho,
+        CombatAttack attack, ReferenceAttackScenario scenario)
+    {
         if (attack.Strahl is not null)
             return UnavailableAttack(scenario.Reference, MetricCoverage.Unknown, "strahl_requires_joint_execution_context");
         if (!Enum.IsDefined(attack.Attribute) || !CombatMath.Available(sheet, attack.Attribute))
             return UnavailableAttack(scenario.Reference, MetricCoverage.Unknown, "offensive_attribute_unavailable");
         if (scenario.DistanceMetres > attack.ReachMetres || scenario.AvailableActions == 0
-            || build.Resources.Conditions.Any(condition => (attack.RequiresBody && condition.Restrictions.HasFlag(ActionRestriction.Body))
+            || conditions.Any(condition => (attack.RequiresBody && condition.Restrictions.HasFlag(ActionRestriction.Body))
                 || (attack.RequiresSpeech && condition.Restrictions.HasFlag(ActionRestriction.Speech))))
             return UnavailableAttack(scenario.Reference, MetricCoverage.NotApplicable, "attack_unavailable_in_reference");
         if (attack.Dice is null || attack.Dice.Any(term => term is null || term.Count < 1 || term.Sides < 1)
@@ -78,12 +100,12 @@ public static class CandidateMechanicalEvaluation
             return UnavailableAttack(scenario.Reference, MetricCoverage.Unknown, "invalid_attack_damage_definition");
         if (scenario.Echo is ReferenceEcho.AuthorizedFirst or ReferenceEcho.EstablishedAndEligible
             && (!attack.EchoEligible || attack.Area || (scenario.Echo == ReferenceEcho.EstablishedAndEligible
-                && !build.Foundation.Attributes.Identity.Exceptions.HasFlag(CandidateIdentityException.FirstEcho))))
+                && !firstEcho)))
             return UnavailableAttack(scenario.Reference, MetricCoverage.Unknown, "echo_context_not_eligible");
 
         try
         {
-            return EvaluateAttack(build, sheet, attack, scenario);
+            return EvaluateAttack(conditions, sheet, attack, scenario);
         }
         catch (OverflowException)
         {
@@ -91,12 +113,12 @@ public static class CandidateMechanicalEvaluation
         }
     }
 
-    private static IReadOnlyList<MechanicalMetric> EvaluateAttack(CandidateBuildPreview build, SheetState sheet,
+    private static IReadOnlyList<MechanicalMetric> EvaluateAttack(IReadOnlyList<ConditionInstance> conditions, SheetState sheet,
         CombatAttack attack, ReferenceAttackScenario scenario)
     {
         var reference = scenario.Reference;
         var metrics = new List<MechanicalMetric>();
-        var penalty = attack.Attribute <= AttributeKind.Precision ? build.Resources.Conditions.Sum(condition => condition.PhysicalPenalty) : 0;
+        var penalty = attack.Attribute <= AttributeKind.Precision ? conditions.Sum(condition => condition.PhysicalPenalty) : 0;
         var modifier = CombatMath.Mod(sheet, attack.Attribute);
         var rank = attack.MasteryRank;
         var rolls = Enumerable.Range(1, 20).Select(face =>

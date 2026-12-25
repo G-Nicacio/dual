@@ -75,6 +75,10 @@ public sealed record GenerationStarterRow(int Slot, string Name, string PrivateD
 public sealed record GenerationStarterTalentPlan(StarterTalentPreference[] Preferences, StarterTalentChance[] Chances);
 public sealed record GenerationStarterPreview(Guid DraftId, long DraftRevision, long CampaignRevision, string Seal, GenerationStarterRow[] Candidates);
 public sealed record GenerationStarterCommit(Guid CommandId, string Seal, GenerationStarterRequest Selection);
+public sealed record GenerationStarterScenarioRequest([property: System.Text.Json.Serialization.JsonRequired] string Seal,
+    [property: System.Text.Json.Serialization.JsonRequired] GenerationStarterRequest Selection, [property: System.Text.Json.Serialization.JsonRequired] ScenarioInput Scenario);
+public sealed record GenerationStarterScenarioRow(int Slot, string Name, ScenarioReport Report);
+public sealed record GenerationStarterScenario(string Seal, string Version, ScenarioInput Scenario, GenerationStarterScenarioRow[] Candidates);
 public sealed record GenerationStarterInstall(Guid CommandId, long ExpectedRevision);
 
 // Complete, narrow server-owned replay of a saved quick draft; never accepts a sheet or gate from the browser.
@@ -373,6 +377,27 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             return prepared.IsSuccess ? Result<GenerationStarterPreview>.Success(prepared.Value!.Preview) : Fail<GenerationStarterPreview>(prepared.Error!);
         }
         catch (KeyNotFoundException) { return Fail<GenerationStarterPreview>("not_found"); }
+    }
+
+    // Refaz a mesma preparação e só lê: o selo garante que as contas são da ficha que está na tela. Nada é gravado.
+    public async Task<Result<GenerationStarterScenario>> Evaluate(Guid campaign, UserIdentity actor, Guid draft, GenerationStarterScenarioRequest input, CancellationToken ct = default)
+    {
+        try
+        {
+            await using var tx = await store.BeginConfirmation(campaign, ct);
+            if (!AccessPolicy.IsGameMaster(tx.State, actor.Id)) return Fail<GenerationStarterScenario>("not_found");
+            if (!ScenarioReading.Valid(input.Scenario)) return Fail<GenerationStarterScenario>("invalid_generation_scenario");
+            var prepared = await PrepareLocked(tx, campaign, actor, draft, input.Selection, ct);
+            if (!prepared.IsSuccess) return Fail<GenerationStarterScenario>(prepared.Error!);
+            var (preview, sheets, _) = prepared.Value!;
+            if (preview.Seal != input.Seal) return Fail<GenerationStarterScenario>("starter_confirmation_preview_changed");
+            var models = tx.State.Assets?.Catalog?.Items ?? [];
+            return Result<GenerationStarterScenario>.Success(new(preview.Seal, ScenarioReading.Version, input.Scenario, preview.Candidates.Select((row, index) =>
+                new GenerationStarterScenarioRow(row.Slot, row.Name, ScenarioReading.Read(sheets[index],
+                    (row.Equipment?.Items ?? []).Select(item => (item.Placement, models.Single(model => model.Id == item.ModelId && model.Version == item.Version))).ToArray(),
+                    row.Bonuses, input.Scenario))).ToArray()));
+        }
+        catch (KeyNotFoundException) { return Fail<GenerationStarterScenario>("not_found"); }
     }
 
     public async Task<Result<GenerationConfirmationAck>> Confirm(Guid campaign, UserIdentity actor, Guid draft, GenerationStarterCommit input, CancellationToken ct = default)

@@ -1,0 +1,46 @@
+# D09-126, 128 e 129: contas de combate na ficha integral
+
+Depois de preparar as fichas integrais, o mestre pode digitar a defesa de um alvo, o HP dele e o bônus de quem ataca o NPC. O servidor devolve, para cada ficha, o que aconteceria em **um golpe**, com as mesmas contas do combate.
+
+É só leitura. Não rola dado, não grava, não muda o que será criado, não dá nota e não ordena ninguém.
+
+## O que o mestre digita
+
+| Campo | Para quê |
+|---|---|
+| Defesa do alvo | Contas de ataque do NPC. Vale para a defesa que o alvo estiver usando |
+| HP atual do alvo, opcional | Mostra também a média sem passar desse HP |
+| Bônus total de quem ataca o NPC | Chance de o NPC escapar parado, com esquiva e com aparo |
+
+Precisa de pelo menos a defesa ou o bônus. Nada tem valor padrão: campo vazio fica fora da conta, e texto inválido segura o pedido inteiro. O teto de 1.000.000 é técnico.
+
+## O que aparece
+
+- **Ataque**, um resultado por arma nas mãos e por atributo que ela permite: chance de acertar, chance de crítico, menor e maior dano dos dados e média por golpe, já contando os erros. O servidor soma as 20 faces e todas as combinações de dados, e arredonda cada resultado como o combate faz.
+- **Defesa:** valores parado, com esquiva, com aparo e com bloqueio, já com os talentos da ficha.
+- **HP máximo e movimento**, este antes da carga.
+
+## O que fica sem conta, com motivo
+
+- **Defesa com armadura vestida.** O combate lê o tipo da armadura no perfil que o mestre preenche, não no item. Sem esse perfil, qualquer número seria chute.
+- **Bloqueio com escudo.** O bônus do escudo também mora no perfil.
+- **Arma que pede arbitragem.** Vale a mesma recusa do combate.
+
+Também não entram: condição, Eco, Vox, resistência, armadura do alvo, cobertura, alcance e bônus do perfil de combate. Arma de munição é calculada com o aviso de que a munição não foi conferida.
+
+## Sigilo e consistência
+
+Só o mestre lê; jogador recebe 404. O pedido leva o selo da ficha integral, e o servidor refaz a preparação e confere o selo antes de calcular. Se algo mudou, recusa.
+
+## Limites
+
+- **Sem nota e sem comparação automática (D09-127, 131 e 132).** Pesos por arquétipo e escalas de comparação são decisão de autor e continuam sem fonte.
+- **Sem cenários prontos.** D09-129 fica parcial: o cenário é o que o mestre digita, sem calibração.
+- **Um golpe só.** Custo de Energy, sobrecarga e horizontes de várias rodadas (D09-130) não entram.
+- O Índice de Poder não usa estas contas.
+
+## Testes
+
+- `ScenarioReadingTests`: acerto, crítico e média conferidos contra todas as faces e somas de dados contadas por fora; atributos por arma; defesas com talentos; armadura e escudo sem conta; formato do pedido; integração com selo, sigilo, nada gravado e ficha criada igual à lida.
+- `scenarioReading.test.mjs`: leitura dos campos e conferência da resposta.
+- `generation-real.spec.ts`, "contas de combate": tela, recusas, resultado, sigilo e confirmação depois da leitura.
