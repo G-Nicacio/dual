@@ -3007,19 +3007,20 @@ test('gerador real: receita a partir de um personagem existente leva só o que o
     await sheet(hero, { action: 2, secrets: { ...secrets, realRace: 'SEGREDO_DA_FICHA', energyStock: 12345 }, reason: 'Fixture' });
     await sheet(hero, { action: 3, investments: [30, 20, 0, 0, 0, 0].map((investedPoints, kind) => ({ kind, investedPoints })), skillPoints: skills.map(item => ({ id: item.id, points: item.id === 'athletics' ? 6 : item.id === 'stealth' ? 3 : 0 })) });
 
-    // Fichas reais, com a classe projetada pelo servidor: Avatar (só de humano) e Primeiro Eco não tornam ninguém Sobrenatural; a Inata torna.
+    // Fichas reais, com a classe projetada pelo servidor: Avatar e Primeiro Eco não tornam ninguém Sobrenatural; a Inata torna.
     const none = { innate: false, relic: false, otherSupernatural: false, firstEcho: false, avatar: false }, marked = { ...none, firstEcho: true };
     const cast: [string, object, object, string][] = [['Humana Marcial', { origin: 0, nature: 0 }, marked, 'Origem: Humano · Marcial'], ['Híbrido Marcial', { origin: 1, nature: 1, stage: 1 }, marked, 'Origem: Híbrido Demoníaco'],
       ['Humano com Inata', { origin: 0, nature: 0 }, { ...none, innate: true }, 'Humano Sobrenatural não tem origem correspondente na receita.'], ['Pura Marcial', { origin: 2, nature: 1 }, marked, 'A origem e a classe registradas não têm correspondência na receita.']];
     const ids: string[] = [];
-    for (const [name, racialIdentity, access] of cast) {
+    for (const [index, [name, racialIdentity, access]] of cast.entries()) {
       const target = (await command(0, { name, campaignVisible: false })).createdId; ids.push(target);
       await sheet(target, { action: 0 }); await sheet(target, { action: 14, racialIdentity: { ...racialIdentity, source: 'Fixture' }, reason: 'Fixture' });
       await sheet(target, { action: 2, secrets: { ...secrets, access }, reason: 'Fixture' });
-      if (name === 'Humana Marcial') await sheet(target, { action: 16, avatarMoment: 'Fixture', reason: 'Fixture' });
+      if (index < 2) await sheet(target, { action: 16, avatarMoment: 'Fixture', reason: 'Fixture' }); // Origem mortal: humana ou híbrida.
     }
-    const classes = (await view()).characters.filter(item => ids.includes(item.id)).map(item => (item.sheet.private as unknown as { historicalClass: number | null }).historicalClass);
-    expect(classes).toEqual([0, 0, 1, 0]);
+    const classes = (await view()).characters.filter(item => ids.includes(item.id)).map(item => item.sheet.private as unknown as { historicalClass: number | null; avatarAcquisition?: object; levelCap: number; secrets: { access: { firstEcho: boolean } } });
+    expect(classes.map(item => [item.historicalClass, !!item.avatarAcquisition, item.secrets.access.firstEcho, item.levelCap]))
+      .toEqual([[0, true, true, 6], [0, true, true, 6], [1, false, false, 6], [0, false, true, 6]]);
 
     const page = await gm.newPage(); await page.goto(`/#campaign/${id}`);
     await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
