@@ -681,3 +681,25 @@ test('Manutenção divina: escolha privada, prévia cancelada, reconexão e liqu
     expect(await (await f.b.request.get(`${f.path}/export`)).text()).not.toContain(offer.id);
   } finally { await f.close(); }
 });
+
+test('F1: mestre define a recompensa ao criar o encontro, jogador não a vê', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    await f.command(20, { combatChange: { action: 16, reason: 'Fixture' } });
+    const page = await f.gm.newPage(); await page.goto('/#campaign/' + f.id); await page.getByRole('button', { name: 'Combate', exact: true }).click();
+    await page.getByText('Preparar encontro (mestre)', { exact: true }).click(); const form = page.locator('form').filter({ has: page.getByLabel('Nome do encontro', { exact: true }) });
+    await form.getByLabel('Nome do encontro', { exact: true }).fill('Luta com recompensa'); await form.getByLabel('Fonte e decisões do mestre', { exact: true }).fill('Fixture');
+    await form.getByRole('textbox', { name: /^Perfis aprovados/ }).fill(JSON.stringify([f.owned, f.target].map((characterId, i) => ({ characterId, position: { x: i }, source: 'Fixture', manualGeometryApproved: true, pendingAllocationApproval: 'Fixture', attacks: [{ id: 'hit', name: 'Golpe', source: 'Fixture', version: 'test-1', attribute: 0, dice: [], fixedDamage: [{ type: 0, amount: 5 }], knownToController: true }] }))));
+    await expect(form.getByLabel('Percentual por maestria relevante', { exact: true })).toHaveCount(0);
+    await form.getByRole('combobox', { name: /^Tipo/ }).selectOption('1'); await expect(form.getByLabel('XP bruto por maestria relevante', { exact: true })).toBeVisible();
+    await form.getByRole('combobox', { name: /^Tipo/ }).selectOption('0'); await form.getByLabel('Percentual por maestria relevante', { exact: true }).fill('0');
+    await form.getByRole('button', { name: 'Revisar encontro', exact: true }).click(); await expect(form.locator('..').getByRole('alert')).toContainText('maior que zero');
+    await form.getByLabel('Percentual por maestria relevante', { exact: true }).fill('12.5'); await form.getByRole('button', { name: 'Revisar encontro', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Confirmar encontro?' }); await expect(dialog).toContainText('12,5%'); await expect(dialog).toContainText('ainda não é paga');
+    await dialog.getByRole('button', { name: 'Criar encontro', exact: true }).click();
+    await expect(page.getByText('Recompensa de maestria: 12,5% por maestria relevante · ainda não é paga', { exact: true })).toBeVisible();
+    const player = await f.a.newPage(); await player.goto('/#campaign/' + f.id); await player.getByRole('button', { name: 'Combate', exact: true }).click();
+    await expect(player.getByText('Preparado', { exact: false })).toBeVisible(); await expect(player.getByText('Recompensa de maestria')).toHaveCount(0);
+    expect(JSON.stringify(await f.view(f.a.request))).not.toContain('reward');
+  } finally { await f.close(); }
+});

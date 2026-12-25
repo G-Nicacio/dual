@@ -115,6 +115,7 @@ const errors: Record<string, string> = {
   combat_hands_occupied: 'Agarrar ocupa uma mão; esta arma exige as duas mãos disponíveis.',
   armor_change_requires_narrative_resolution: 'A troca de armadura exige resolução narrativa pelo mestre.',
   invalid_combat_interaction: 'Confira o tipo da cópia e o destino da interação.',
+  invalid_combat_reward: 'Informe um valor maior que zero. A recompensa só pode ser definida ao criar o encontro.',
   invalid_combat_command: 'Confira a ação, os participantes e os campos informados.',
   invalid_combat_profiles: 'Confira os perfis: fichas e recursos inicializados, fontes, geometria aprovada e ataques válidos.',
   invalid_combat_attack: 'Confira a definição do ataque e sua revisão.',

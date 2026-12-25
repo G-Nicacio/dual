@@ -28,6 +28,8 @@ public static class CombatEngine
         // Encerrar um encontro não distribui aprendizado igual para todos: a concessão é individual, pela ficha.
         if (change.MasteryExperience != 0 || change.RelevantMasteries is { Length: > 0 }) return Result<bool>.Fail("combat_experience_retired");
         if (change.LevelExperience != 0) return Result<bool>.Fail("general_experience_retired");
+        // A recompensa nasce com o encontro. Zero não é uma configuração: ou o mestre define, ou fica ausente.
+        if (change.Reward is { } reward && (change.Action != CombatAction.Create || !Enum.IsDefined(reward.Unit) || reward.Amount <= 0)) return Result<bool>.Fail("invalid_combat_reward");
         if (state.Table?.Paused == true && !TableRules.CombatArbitration(change.Action)) return Result<bool>.Fail("session_paused");
         if (change.Action == CombatAction.Create)
         {
@@ -191,7 +193,7 @@ public static class CombatEngine
                     {
                         var carried = CombatAwakeningRules.CarryToEncounter(original, p.CharacterId);
                         return new Participant(p, Conditions: carried.Length == 0 ? null : carried, Anatomy: p.Anatomy ?? []);
-                    }).ToArray(), []);
+                    }).ToArray(), [], Reward: change.Reward);
                 return Result<CampaignState>.Success(original with { Encounters = [.. original.Encounters ?? [], encounter] });
             }
             var current = Find(original, change.EncounterId)!;

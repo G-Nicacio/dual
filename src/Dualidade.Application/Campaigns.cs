@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -68,7 +69,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         if (!AccessPolicy.CanControl(state, actor, id)) return "forbidden";
         if (command.TargetId != id || command.UserId is not null || command.Name is not null || command.GmNotes is not null || command.SheetChange is not null || command.AssetChange is not null || command.ResourceChange is not null
             || c.Profiles is not null || c.PhysicalRolls is not null || c.AuthorizeFirstEcho || c.Condition is not null || c.ConditionId is not null
-            || c.LevelExperience != 0 || c.MasteryExperience != 0 || c.RelevantMasteries is not null || c.RecoveryId is not null || c.ParcelIds is not null || c.Name is not null) return "forbidden";
+            || c.LevelExperience != 0 || c.MasteryExperience != 0 || c.RelevantMasteries is not null || c.RecoveryId is not null || c.ParcelIds is not null || c.Name is not null || c.Reward is not null) return "forbidden";
         if (c.TargetId is { } target && !state.Characters.Any(ch => ch.Id == target && AccessPolicy.CanView(state, actor, ch))) return "not_found";
         var encounter = CombatEngine.Find(state, c.EncounterId); var profile = encounter?.Participants.FirstOrDefault(p => p.Profile.CharacterId == id)?.Profile;
         if (profile is null || encounter is null) return "not_found";
@@ -219,7 +220,9 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
             }
         }
         return Result<CombatPreview>.Success(new(AccessPolicy.Project(tx.State, actor.Id)!,
-            c.Action == CombatAction.ResolveAnatomyProtection ? c.RegionId is null ? "Deixar passar: o ferimento fica na região atingida. O HP não muda."
+            c.Action == CombatAction.Create ? "O encontro será criado; nenhum dado foi rolado. " + (c.Reward is not { } reward ? "Recompensa de maestria: não configurada."
+                    : $"Recompensa de maestria: {reward.Amount.ToString("0.############################", CultureInfo.GetCultureInfo("pt-BR"))}{(reward.Unit == MasteryLearningUnit.RawExperience ? " XP bruto (boss)" : "%")}, a base de cada maestria relevante.") + " Ela não muda depois da criação e ainda não é paga."
+                : c.Action == CombatAction.ResolveAnatomyProtection ? c.RegionId is null ? "Deixar passar: o ferimento fica na região atingida. O HP não muda."
                 : "Pôr o membro na frente: 1d20 + VEL + Reflexos contra o acerto. Se conseguir, o ferimento vai para o membro escolhido. Não gasta reação e o HP não muda."
                 : c.Action is (CombatAction.Regenerate or CombatAction.ResolveRegeneration) ? "Regeneração: cura e custo calculados pelo servidor. Taxas fixas exigem pagamento integral; janela vital sem bônus, antes da sobrevivência. Recusa ou insuficiência vital prossegue para o teste normal."
                 : c.Action == CombatAction.ActivateTrwanie ? "Trwanie: ação bônus, pagamento antes do congelamento; duração e manutenção globais conforme maestria."

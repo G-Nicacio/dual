@@ -2,12 +2,6 @@ using Dualidade.Domain;
 
 namespace Dualidade.Rules;
 
-public enum MasteryLearningUnit
-{
-    PercentagePoints,
-    RawExperience
-}
-
 public sealed record MasteryLearningNormalized(decimal PercentagePoints, decimal? Reference);
 public sealed record MasteryLearningFactors(decimal RankFactor, decimal IntelligenceFactor, decimal AptitudeFactor);
 public sealed record MasteryLearningRankQuote(MasteryLearningNormalized Basis, MasteryLearningFactors Factors,
