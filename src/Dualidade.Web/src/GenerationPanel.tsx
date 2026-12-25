@@ -233,7 +233,6 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
       return;
     }
     if (intent === 'odds') {
-      if (!genetics?.potentialChoices && !genetics?.stockRange) { setError('Preencha os Potenciais e pesos, ou a faixa do estoque, em “Genética probabilística” para conferir as probabilidades.'); return; }
       inFlight.current = true; setPending(true); setError(''); setFormOdds(null);
       try {
         const odds = await api<QuickOdds>(`/api/campaigns/${campaign}/generation/quick-odds`, request);
@@ -444,7 +443,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
     </form>
     {limitCheck?.campaignRevision === revision && <section className="panel" aria-label="Conferência dos limites"><h3>Conferência dos limites</h3>
       <GenerationLimitCheck check={limitCheck} name={limitName} /></section>}
-    {formOdds?.campaignRevision === revision && <section className="panel" aria-label="Probabilidades antes de gerar"><h3>Probabilidades da receita</h3><GenerationOddsTable odds={formOdds} /></section>}
+    {formOdds?.campaignRevision === revision && <section className="panel" aria-label="Probabilidades antes de gerar"><h3>Probabilidades da receita</h3><GenerationOddsTable odds={formOdds} skillNames={skillNames} /></section>}
     {pending && <p role="status">Gerando prévia parcial. Aguarde a resposta do motor.</p>}
     {error && <p className="error" role="alert">{error}</p>}
     {result && <>
@@ -1229,11 +1228,11 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
       </div>
     </section>
     <GenerationStatisticsPanel result={result} selected={selected} active={active} />
-    {(result.genetics?.potentialChoices || result.genetics?.stockRange) && <section className="panel" aria-label="Probabilidades da população">
+    <section className="panel" aria-label="Probabilidades da população">
       <h3>Pedida, efetiva e observada</h3>
-      {odds?.result === result ? <GenerationOddsTable odds={odds.value} preview={result} />
+      {odds?.result === result ? <GenerationOddsTable odds={odds.value} preview={result} skillNames={skillNames} />
         : <button type="button" disabled={saving || blocked} onClick={() => void compareOdds()}>Comparar probabilidades</button>}
-    </section>}
+    </section>
     {!visible.length && <p>Nenhum candidato corresponde ao filtro.</p>}
       <div className="cards">{visible.map(row => { const candidate = result.candidates.find(c => c.slot === row.slot)!; return <article className="panel" key={candidate.slot} aria-label={`Candidato ${candidate.slot + 1}`}>
         <h3>Candidato {candidate.slot + 1}{row.identity?.name.trim() && ` — ${row.identity.name.trim()}`}{row.discarded ? ' · Descartado' : ''}</h3>

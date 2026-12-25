@@ -466,14 +466,7 @@ public static class GenerationQuickPreview
             }
             var skillsSeed = StageSeed(seed, selected?.SkillsSeed);
             var masteriesSeed = StageSeed(seed, selected?.MasteriesSeed);
-            var skillPreferences = skillPriorities?.ToDictionary(id => id, _ => new SkillPreference(Weight: 4), StringComparer.Ordinal);
-            if (limits?.Skills is { } skillLimits)
-            {
-                skillPreferences ??= new(StringComparer.Ordinal);
-                foreach (var limit in skillLimits)
-                    skillPreferences[limit.Id] = (skillPreferences.GetValueOrDefault(limit.Id) ?? new()) with
-                    { Minimum = limit.Minimum ?? 0, Maximum = limit.Maximum ?? 10, Excluded = limit.Excluded, Weight = limit.Weight ?? skillPreferences.GetValueOrDefault(limit.Id)?.Weight ?? 1 };
-            }
+            var skillPreferences = SkillPreferences(skillPriorities, limits);
             if (selected?.SkillPins is { } skillPins)
             {
                 skillPreferences ??= new(StringComparer.Ordinal);
@@ -633,6 +626,20 @@ public static class GenerationQuickPreview
             || error.StartsWith("invalid_candidate_skill_preference:", StringComparison.Ordinal)
             || error.StartsWith("candidate_skill_requirement_ineligible:", StringComparison.Ordinal))
         ? LimitsInfeasible : error;
+
+    // A mesma leitura de prioridades e limites serve ao sorteio e à conta das chances.
+    internal static Dictionary<string, SkillPreference>? SkillPreferences(string[]? priorities, GenerationQuickLimits? limits)
+    {
+        var preferences = priorities is { Length: > 0 }
+            ? priorities.ToDictionary(id => id, _ => new SkillPreference(Weight: 4), StringComparer.Ordinal) : null;
+        if (limits?.Skills is not { } skillLimits)
+            return preferences;
+        preferences ??= new(StringComparer.Ordinal);
+        foreach (var limit in skillLimits)
+            preferences[limit.Id] = (preferences.GetValueOrDefault(limit.Id) ?? new()) with
+            { Minimum = limit.Minimum ?? 0, Maximum = limit.Maximum ?? 10, Excluded = limit.Excluded, Weight = limit.Weight ?? preferences.GetValueOrDefault(limit.Id)?.Weight ?? 1 };
+        return preferences;
+    }
 
     private static string[]? CanonicalPriorities(string[]? values) => values is { Length: > 0 }
         ? values.Order(StringComparer.Ordinal).ToArray() : null;

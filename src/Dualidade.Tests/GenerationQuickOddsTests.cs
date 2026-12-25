@@ -69,7 +69,9 @@ public sealed class GenerationQuickOddsTests
         Assert.Equal("not_found", GenerationQuickOdds.Build(state, Player, request).Error);
         Assert.Equal("not_found", GenerationQuickOdds.Build(state, Guid.NewGuid(), request with { Genetics = null }).Error);
         Assert.Equal("stale_revision", GenerationQuickOdds.Build(state, Master, request with { ExpectedRevision = state.Revision + 1 }).Error);
-        Assert.Equal("generation_quick_odds_nothing_drawn", GenerationQuickOdds.Build(state, Master, request with { Genetics = null }).Error);
+        // Genética fixa ainda deixa o sorteio de perícias.
+        var genetic = GenerationQuickOdds.Build(state, Master, request with { Genetics = null }).Value!;
+        Assert.Empty(genetic.Potentials); Assert.Null(genetic.Stock); Assert.Equal(16, genetic.Skills.Skills.Length);
         Assert.Equal("invalid_generation_quick_genetics", GenerationQuickOdds.Build(state, Master, request with { Genetics = new() }).Error);
         Assert.Equal("invalid_generation_quick_genetics", GenerationQuickOdds.Build(state, Master, request with { Genetics = new([new(1, 1), new(1, 2)]) }).Error);
         Assert.Equal("invalid_generation_quick_request", GenerationQuickOdds.Build(state, Master, request with { Quantity = 21 }).Error);
@@ -141,5 +143,8 @@ public sealed class GenerationQuickOddsTests
         Assert.True(limited.IsSuccess, limited.Error);
         Assert.All(limited.Value!.Potentials, row => Assert.Equal(GenerationQuickOddsStatus.Unknown, row.Status));
         Assert.Equal(GenerationQuickOddsStatus.Unknown, limited.Value!.Stock!.Status);
+        // Mesmo quando tudo cabe, a conta de perícias não foi demonstrada para planos.
+        Assert.Equal(GenerationQuickOddsStatus.Unknown, GenerationQuickOdds.Build(state, Master, request).Value!.Skills.Status);
+        Assert.Empty(limited.Value.Skills.Skills);
     }
 }

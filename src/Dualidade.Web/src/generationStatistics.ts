@@ -52,11 +52,16 @@ export function pairedMetrics(preview: QuickPreview, rows: ReviewRow[], x: Quick
 
 // QA-01: o que foi pedido, o que cabe na receita e o que saiu são três coisas diferentes.
 // Status: 0 cabe, 1 excluído pelos limites, 2 não dá para saber. Excluído e desconhecido nunca viram 0%.
-export type QuickOdds = { campaignRevision: number; potentials: { potential: number; weight: number; status: 0 | 1 | 2; cause?: string }[]; stock?: StockOdds };
+export type QuickOdds = { campaignRevision: number; potentials: { potential: number; weight: number; status: 0 | 1 | 2; cause?: string }[]; stock?: StockOdds; skills: SkillOdds };
+export type SkillOdds = { status: 0 | 1 | 2; drawnPoints: number; skills: { id: string; weight: number; firstPoint: number | null; maximum: number; mean: number; atLeastOne: number; atMaximum: number }[] };
 export type StockOdds = { minimum: number; maximum: number; status: 0 | 1 | 2 };
 export function matchesOdds(odds: QuickOdds, genetics: QuickGenetics | undefined, revision: number): boolean {
   const range = genetics?.stockRange, stock = odds.stock;
   if (range ? !stock || stock.minimum !== range.minimum || stock.maximum !== range.maximum || ![0, 1, 2].includes(stock.status) : stock !== undefined) return false;
+  const skills = odds.skills, chance = (value: number) => Number.isFinite(value) && value >= 0 && value <= 1;
+  if (!skills || ![0, 1, 2].includes(skills.status) || (skills.status === 0) !== (skills.skills.length > 0)
+    || !Number.isInteger(skills.drawnPoints) || skills.drawnPoints < 0
+    || !skills.skills.every(row => (row.firstPoint === null || skills.drawnPoints > 0 && chance(row.firstPoint)) && chance(row.atLeastOne) && chance(row.atMaximum) && row.mean >= 0 && row.mean <= row.maximum + 1e-6)) return false;
   return odds.campaignRevision === revision && odds.potentials.every(row => [0, 1, 2].includes(row.status))
     && JSON.stringify(odds.potentials.map(({ potential, weight }) => ({ potential, weight })))
       === JSON.stringify([...(genetics?.potentialChoices ?? [])].sort((a, b) => a.potential - b.potential).map(({ potential, weight }) => ({ potential, weight })));
@@ -85,6 +90,23 @@ export function stockOdds(stock: StockOdds, preview?: QuickPreview, bandCount = 
     return { lower, upper, count, requestedShare: count / values, effectiveShare: stock.status === 0 ? count / values : null,
       observed: measured.length ? measured.filter(value => value >= lower && value <= upper).length : null };
   }) };
+}
+
+// Só 0 e 1 exatos são impossibilidade e certeza provadas; perto deles, o texto diz que é só quase.
+export const chanceText = (value: number) => value > 0 && value < .0001 ? 'menos de 0,01%' : value < 1 && value > .9999 ? 'mais de 99,99%'
+  : `${(100 * value).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`;
+
+// Observada das perícias: quem teve a perícia fixada à mão não foi sorteado, e fica fora da conta.
+export function skillOdds(odds: SkillOdds, preview?: QuickPreview) {
+  const rows = odds.skills.map(row => {
+    const points = (preview?.candidates ?? []).filter(candidate => !preview?.seedOverrides?.some(seed => seed.slot === candidate.slot && seed.skillPins?.length))
+      .map(candidate => candidate.skills.find(skill => skill.id === row.id)?.points).filter((value): value is number => value !== undefined);
+    return { ...row, measured: points.length, observedMean: points.length ? points.reduce((sum, value) => sum + value, 0) / points.length : null,
+      observedAtLeastOne: points.length ? points.filter(value => value >= 1).length : null };
+  });
+  // Regenerar perícias ou escolher uma alternativa troca a seed delas: a ficha entrou por escolha, não por acaso.
+  const chosen = (preview?.candidates ?? []).filter(candidate => preview?.seedOverrides?.some(seed => seed.slot === candidate.slot && seed.skillsSeed && seed.skillsSeed !== preview.seed && !seed.skillPins?.length)).length;
+  return { rows, generated: preview?.candidates.length ?? 0, measured: rows[0]?.measured ?? 0, chosen };
 }
 
 // D09-188: qual limite não coube. Só o que o servidor testou; "single" é um limite que, retirado sozinho, faz o grupo caber.

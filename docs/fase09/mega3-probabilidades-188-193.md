@@ -2,7 +2,7 @@
 
 25/12/2026. Implementada em cópia isolada; aguarda auditoria da Dot. Fontes: D09-188, "explicar exclusões, probabilidades efetivas e incompatibilidades"; D09-193, "probabilidades solicitadas/efetivas/observadas"; QA-01 e a seção correspondente dos [contratos](02-contratos.md).
 
-O mestre escreve pesos para o Potencial, os atributos e as perícias ([limites e pesos](mega3-limites-047-055.md)). Só os dois sorteios da genética têm as probabilidades calculadas aqui: o Potencial, nesta seção, e o [estoque verdadeiro](#sorteio-do-estoque).
+O mestre escreve pesos para o Potencial, os atributos e as perícias ([limites e pesos](mega3-limites-047-055.md)). Têm probabilidade calculada o Potencial, nesta seção, o [estoque verdadeiro](#sorteio-do-estoque) e as [perícias](#sorteio-das-perícias). Atributos e maestrias não têm, e a tela diz por quê.
 
 | Coluna | O que é | Denominador |
 |---|---|---|
@@ -28,7 +28,35 @@ O sorteio do estoque verdadeiro já existia: cada número inteiro da faixa escri
 - Um Potencial excluído não muda a chance do estoque dos outros. Se todos forem excluídos, ou se algum resultado for desconhecido, a efetiva fica "não calculada", nunca 0%.
 - **Observada** conta o estoque registrado nos candidatos gerados, inclusive descartados. Candidato sem registro fica fora da conta e é informado.
 - Funciona com o Potencial fixo. Sem faixa de estoque, a resposta não ganha campo novo.
+- Conferir os dois extremos não é prova universal: os valores do meio são cobertos pela leitura do código. Não se conhece receita em que um extremo falhe, e esse ramo não tem teste próprio.
+- A conclusão vale só para esta receita. Se limite, custo, déficit ou escolha de build passar a depender do estoque, ela precisa ser refeita.
 - Sorteio, sementes, limites e fichas não mudaram.
+
+## Sorteio das perícias
+
+Os pontos de perícia já eram sorteados um a um, na proporção dos pesos. Quem chega ao máximo sai do sorteio. A quantidade de pontos depende só do nível. Esta parte mostra o que isso dá no fim da ficha.
+
+| Coluna | O que é |
+|---|---|
+| Peso · chance no 1º ponto sorteado | O peso pedido, sobre a soma dos pesos das perícias que podem receber pontos |
+| 1 ponto ou mais, No máximo | Chance teórica de a ficha terminar assim |
+| Média teórica | Pontos esperados; a soma das 16 é sempre o orçamento |
+| Observadas | O que saiu nos candidatos gerados, inclusive descartados e regenerados |
+
+- **Peso não é chance final.** Peso 4 não dá quatro vezes a média de peso 1 quando há máximo ou mínimo no caminho.
+- As chances são teóricas e **aproximadas**: fórmula com cálculo numérico, sem simulação. Nas oito receitas pequenas dos testes, a maior diferença para a enumeração exata do mesmo sorteio em frações foi de 0,0000000000012. É o que se observou nelas, não uma garantia para toda receita.
+- Se os mínimos pedidos gastam o orçamento inteiro, nada é sorteado: não existe chance no primeiro ponto, e a tela diz "sem sorteio". O resultado final continua aparecendo, porque é certo. Perícia que já começa no máximo aparece como "já no máximo".
+- Perícia com mínimo mostra a chance de o resultado final ter ao menos 1 ponto, e não de sortear um ponto.
+- 0% e 100% só aparecem quando a receita prova impossibilidade ou certeza. Todo o resto entre 0 e 0,01% vira "menos de 0,01%", e acima de 99,99%, "mais de 99,99%", por menor que seja a diferença. Perícia excluída aparece como excluída.
+- Candidato com perícia fixada à mão fica fora da observada, e a tela informa quantos. Regenerar perícias ou escolher uma alternativa é seleção do mestre: a tela avisa que a observada não é amostra neutra nem estimativa da chance, e diz quantos candidatos passaram por isso.
+- Com plano por candidato (Relíquia, Avatar, Primeiro Eco, Profano, Imortalidade ou atributo extraordinário), a tela diz que não calculou.
+- "Conferir probabilidades sem gerar" passa a valer também com Potencial e estoque fixos, porque as perícias são sempre sorteadas.
+
+## Atributos e maestrias
+
+- **Atributos, variabilidade zero:** nada é sorteado. A mesma receita e o mesmo Potencial dão a mesma divisão.
+- **Atributos, variabilidade acima de zero:** cada um dos seis pesos varia numa faixa quase contínua, e os pontos são divididos e arredondados em conjunto. Não há conta exata aqui, então nenhuma chance é mostrada. Uma simulação seria estimativa, e não foi feita.
+- **Maestrias:** a primeira geração não sorteia nada. Só uma regeneração de maestrias sorteia pesos. A prioridade muda a divisão, não uma chance.
 
 ## Qual limite não coube
 
@@ -50,4 +78,4 @@ Quando uma transferência manual é recusada pelos limites, a tela mostra quais 
 - Nenhum valor, trava ou limite é mudado, e nada é sugerido. A transferência continua recusada.
 - A consulta aceita também valores fixados enviados direto à API. Maestrias não têm limites nesta receita e ficam de fora.
 
-**Fora desta fatia.** Probabilidades da variabilidade de atributos e dos pesos e prioridades de atributos, perícias e maestrias. Por isso as duas decisões seguem Parciais.
+**Fora desta fatia.** Chances para atributos com variabilidade e para maestrias regeneradas. Por isso as duas decisões seguem Parciais.

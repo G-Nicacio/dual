@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { distribution, pairedMetrics, potentialOdds, stockOdds, matchesOdds, matchesLimitCheck, conflictText, pinCheckFor, pinConflictText } from '../src/generationStatistics.ts';
+import { distribution, pairedMetrics, potentialOdds, stockOdds, skillOdds, chanceText, matchesOdds, matchesLimitCheck, conflictText, pinCheckFor, pinConflictText } from '../src/generationStatistics.ts';
 import { initialReview, applyReview, editIdentity, selectedExport } from '../src/generationReview.ts';
 const row = (slot, hp, energy) => ({ slot, attributes: [], skills: [], masteries: null, provisionalResources: { hpMaximum: hp, reserve: energy } });
 const preview = { candidates: [row(0, 0, 30), row(1, 10, 20), row(2, 20, 10), row(3, 30, 0)] };
@@ -58,7 +58,7 @@ test('manual identity is exported only for selected active rows, never into CSV 
   assert.equal(applyReview(a, 'restore', [1])[1].identity.name, 'Private excluded');
 });
 
-const oddsOf = (...status) => ({ campaignRevision: 9, potentials: [{ potential: .5, weight: 7 }, { potential: 1, weight: 2 }, { potential: 2, weight: 1 }].map((row, i) => ({ ...row, status: status[i] })) });
+const oddsOf = (...status) => ({ campaignRevision: 9, potentials: [{ potential: .5, weight: 7 }, { potential: 1, weight: 2 }, { potential: 2, weight: 1 }].map((row, i) => ({ ...row, status: status[i] })), skills: { status: 1, drawnPoints: 0, skills: [] } });
 const drawn = values => ({ candidates: values.map((potential, slot) => ({ slot, ...(potential === null ? {} : { genetics: { potential } }) })) });
 const near = (actual, expected) => actual.forEach((value, i) => expected[i] === null ? assert.equal(value, null) : assert.ok(Math.abs(value - expected[i]) < 1e-12, `${value} != ${expected[i]}`));
 test('QA-01: efetiva renormaliza só o que cabe; excluído e desconhecido não são zero', () => {
@@ -89,10 +89,36 @@ test('estoque: excluído ou desconhecido fica sem efetiva, e observada não conf
   assert.deepEqual(stockOdds(range, stocked([null])).rows.map(row => row.observed), [null, null, null, null]);
 });
 test('a resposta precisa trazer a mesma faixa de estoque pedida', () => {
-  const reply = stock => ({ campaignRevision: 9, potentials: [], ...(stock ? { stock } : {}) }), genetics = { stockRange: { minimum: 5, maximum: 9 } };
+  const reply = stock => ({ campaignRevision: 9, potentials: [], skills: { status: 1, drawnPoints: 0, skills: [] }, ...(stock ? { stock } : {}) }), genetics = { stockRange: { minimum: 5, maximum: 9 } };
   assert.equal(matchesOdds(reply({ minimum: 5, maximum: 9, status: 0 }), genetics, 9), true);
   for (const stock of [undefined, { minimum: 4, maximum: 9, status: 0 }, { minimum: 5, maximum: 8, status: 0 }, { minimum: 5, maximum: 9, status: 3 }]) assert.equal(matchesOdds(reply(stock), genetics, 9), false);
   assert.equal(matchesOdds({ ...oddsOf(0, 0, 0), stock: { minimum: 5, maximum: 9, status: 0 } }, { potentialChoices: [{ potential: 2, weight: 1 }, { potential: .5, weight: 7 }, { potential: 1, weight: 2 }] }, 9), false);
+});
+const chance = { id: 'stealth', weight: 4, firstPoint: .2, maximum: 10, mean: 3.5, atLeastOne: .9, atMaximum: .01 };
+test('perícias: a observada ignora quem foi fixado à mão e não confunde zero com ausência', () => {
+  const preview = { candidates: [0, 1, 2].map(slot => ({ slot, skills: [{ id: 'stealth', points: [0, 4, 9][slot] }] })), seedOverrides: [{ slot: 2, skillPins: [{ id: 'athletics', points: 1 }] }, { slot: 1, skillsSeed: '7' }] };
+  const seen = skillOdds({ status: 0, drawnPoints: 9, skills: [chance] }, preview);
+  assert.equal(seen.generated, 3); assert.equal(seen.measured, 2); assert.equal(seen.rows[0].observedMean, 2); assert.equal(seen.rows[0].observedAtLeastOne, 1);
+  assert.equal(seen.chosen, 1);
+  const none = skillOdds({ status: 0, drawnPoints: 9, skills: [chance, { ...chance, id: 'insight' }] }, { candidates: [{ slot: 0, skills: [{ id: 'stealth', points: 0 }] }] });
+  assert.equal(none.rows[0].observedAtLeastOne, 0); assert.equal(none.rows[1].observedAtLeastOne, null); assert.equal(none.rows[1].observedMean, null);
+  assert.equal(skillOdds({ status: 0, drawnPoints: 9, skills: [chance] }).rows[0].observedMean, null);
+});
+test('quase zero não é 0% e quase certo não é 100%, por menor que seja a diferença', () => {
+  for (const value of [5e-324, 1e-13, .00009]) assert.equal(chanceText(value), 'menos de 0,01%');
+  for (const value of [1 - 2 ** -53, 1 - 1e-13, .99991]) assert.equal(chanceText(value), 'mais de 99,99%');
+  assert.deepEqual([0, 1, .5, .0001].map(chanceText), ['0%', '100%', '50%', '0,01%']);
+});
+test('a resposta precisa trazer as perícias com chances válidas, ou dizer que não calculou', () => {
+  const reply = skills => ({ campaignRevision: 9, potentials: [], ...(skills ? { skills } : {}) });
+  assert.equal(matchesOdds(reply({ status: 0, drawnPoints: 9, skills: [chance] }), undefined, 9), true); assert.equal(matchesOdds(reply({ status: 2, drawnPoints: 0, skills: [] }), undefined, 9), true);
+  for (const skills of [undefined, { status: 0, drawnPoints: 9, skills: [] }, { status: 2, drawnPoints: 0, skills: [chance] }, { status: 3, drawnPoints: 0, skills: [] }, { status: 0, drawnPoints: 9, skills: [{ ...chance, atLeastOne: 1.1 }] },
+    { status: 0, drawnPoints: 9, skills: [{ ...chance, atMaximum: null }] }, { status: 0, drawnPoints: 9, skills: [{ ...chance, mean: 11 }] }]) assert.equal(matchesOdds(reply(skills), undefined, 9), false);
+  // Sem ponto a sortear, não existe chance no primeiro ponto; com sorteio, quem está no máximo também não tem.
+  const still = { ...chance, firstPoint: null };
+  for (const drawnPoints of [0, 9]) assert.equal(matchesOdds(reply({ status: 0, drawnPoints, skills: [still] }), undefined, 9), true);
+  assert.equal(matchesOdds(reply({ status: 0, drawnPoints: 0, skills: [chance] }), undefined, 9), false);
+  assert.equal(matchesOdds(reply({ status: 0, skills: [chance] }), undefined, 9), false);
 });
 test('a resposta precisa trazer os mesmos Potenciais, pesos e revisão', () => {
   const genetics = { potentialChoices: [{ potential: 2, weight: 1 }, { potential: .5, weight: 7 }, { potential: 1, weight: 2 }] };

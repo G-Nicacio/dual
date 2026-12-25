@@ -60,29 +60,11 @@ public static class CandidateSkillGeneration
         try
         {
             var budget = SheetRules.Budget(attributes.Identity.Level, attributes.Potential.Value!.Value).Skills;
-            var bounds = new AllocationPreference[ids.Length];
-            var ineligible = new bool[ids.Length];
-            for (var index = 0; index < ids.Length; index++)
-            {
-                var id = ids[index];
-                var preference = recipe.Skills?.GetValueOrDefault(id) ?? new();
-                if (preference.Minimum < 0 || preference.Maximum is < 0 or > 10 || preference.Minimum > preference.Maximum
-                    || preference.Weight < 0 || preference.SecondaryWeight < 0 || preference.Locked && preference.Fixed is null
-                    || preference.Fixed < preference.Minimum || preference.Fixed > preference.Maximum)
-                    return Fail($"invalid_candidate_skill_preference:{id}");
-
-                ineligible[index] = evidence?.CognitivelyIneligible?.Contains(id) == true;
-                var unavailable = ineligible[index] || preference.Excluded;
-                if (unavailable && (preference.Minimum > 0 || preference.Fixed > 0))
-                    return Fail($"candidate_skill_requirement_ineligible:{id}");
-
-                var weight = preference.Weight + preference.SecondaryWeight;
-                foreach (var group in groups.Where(group => group.Skills.Contains(id, StringComparer.Ordinal)))
-                    weight *= group.Multiplier;
-
-                bounds[index] = unavailable ? new(0, 0, weight)
-                    : new(preference.Fixed ?? preference.Minimum, preference.Fixed ?? preference.Maximum, weight);
-            }
+            var ineligible = ids.Select(id => evidence?.CognitivelyIneligible?.Contains(id) == true).ToArray();
+            var bounded = Bounds(ids, recipe.Skills, groups, ineligible);
+            if (!bounded.IsSuccess)
+                return Fail(bounded.Error!);
+            var bounds = bounded.Value!;
 
             var bought = recipe.IncrementalSampling
                 ? AllocateIncrementally(budget, ids, bounds, seed.CreateStream(recipeId, slot, "skill-purchases"))
@@ -117,6 +99,50 @@ public static class CandidateSkillGeneration
         {
             return Fail(error.Message);
         }
+    }
+
+    // Chances teóricas do sorteio incremental, para a mesma receita que Build usaria. Não consome seed.
+    public static Result<SkillOdds[]> Odds(int level, IReadOnlyDictionary<string, SkillPreference>? preferences)
+    {
+        var ids = SheetCatalog.Skills.Order(StringComparer.Ordinal).ToArray();
+        if (preferences?.Keys.Any(id => !ids.Contains(id, StringComparer.Ordinal)) == true)
+            return Result<SkillOdds[]>.Fail("invalid_candidate_skill_recipe");
+        var bounded = Bounds(ids, preferences, [], new bool[ids.Length]);
+        if (!bounded.IsSuccess)
+            return Result<SkillOdds[]>.Fail(bounded.Error!);
+        var budget = SheetRules.Budget(level).Skills;
+        if (!CandidatePointAllocation.Feasible(budget, bounded.Value!))
+            return Result<SkillOdds[]>.Fail("candidate_allocation_infeasible");
+        var chances = CandidateSkillOdds.AtLeast(budget, bounded.Value!);
+        return Result<SkillOdds[]>.Success(bounded.Value!.Select((bound, index) =>
+            new SkillOdds(ids[index], bound.Weight, bound.Minimum, bound.Maximum, chances[index])).ToArray());
+    }
+
+    private static Result<AllocationPreference[]> Bounds(string[] ids, IReadOnlyDictionary<string, SkillPreference>? preferences,
+        SkillGroupPreference[] groups, bool[] ineligible)
+    {
+        var bounds = new AllocationPreference[ids.Length];
+        for (var index = 0; index < ids.Length; index++)
+        {
+            var id = ids[index];
+            var preference = preferences?.GetValueOrDefault(id) ?? new();
+            if (preference.Minimum < 0 || preference.Maximum is < 0 or > 10 || preference.Minimum > preference.Maximum
+                || preference.Weight < 0 || preference.SecondaryWeight < 0 || preference.Locked && preference.Fixed is null
+                || preference.Fixed < preference.Minimum || preference.Fixed > preference.Maximum)
+                return Result<AllocationPreference[]>.Fail($"invalid_candidate_skill_preference:{id}");
+
+            var unavailable = ineligible[index] || preference.Excluded;
+            if (unavailable && (preference.Minimum > 0 || preference.Fixed > 0))
+                return Result<AllocationPreference[]>.Fail($"candidate_skill_requirement_ineligible:{id}");
+
+            var weight = preference.Weight + preference.SecondaryWeight;
+            foreach (var group in groups.Where(group => group.Skills.Contains(id, StringComparer.Ordinal)))
+                weight *= group.Multiplier;
+
+            bounds[index] = unavailable ? new(0, 0, weight)
+                : new(preference.Fixed ?? preference.Minimum, preference.Fixed ?? preference.Maximum, weight);
+        }
+        return Result<AllocationPreference[]>.Success(bounds);
     }
 
     private static Result<int[]> AllocateIncrementally(int budget, string[] ids, AllocationPreference[] bounds,

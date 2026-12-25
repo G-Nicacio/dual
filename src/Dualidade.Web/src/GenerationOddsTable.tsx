@@ -1,13 +1,41 @@
 import type { QuickPreview } from './generationReview';
-import { potentialOdds, stockOdds, type QuickOdds, type StockOdds } from './generationStatistics';
+import { chanceText, potentialOdds, skillOdds, stockOdds, type QuickOdds, type SkillOdds, type StockOdds } from './generationStatistics';
 
 const number = (value: number) => value.toLocaleString('pt-BR', { maximumFractionDigits: 4 });
+const decimal = (value: number) => value > 0 && value < .01 ? 'menos de 0,01' : value.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
 const percent = (value: number) => `${(100 * value).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`;
 
-export function GenerationOddsTable({ odds, preview }: { odds: QuickOdds; preview?: QuickPreview }) {
+export function GenerationOddsTable({ odds, preview, skillNames }: { odds: QuickOdds; preview?: QuickPreview; skillNames: Record<string, string> }) {
   return <>
     {odds.potentials.length > 0 && <><h4>Potencial</h4><PotentialOddsTable odds={odds} preview={preview} /></>}
     {odds.stock && <><h4>Estoque verdadeiro</h4><StockOddsTable stock={odds.stock} preview={preview} /></>}
+    <h4>Perícias</h4><SkillOddsTable odds={odds.skills} preview={preview} names={skillNames} />
+    <h4>Atributos e maestrias</h4>
+    <p>Não há chance calculada para os atributos. Com variabilidade zero nada é sorteado: a mesma receita e o mesmo Potencial dão a mesma divisão. Acima de zero, os seis pesos variam juntos e os pontos são arredondados em conjunto, sem conta exata disponível aqui.</p>
+    <p>As maestrias também não são sorteadas na primeira geração. A prioridade muda a divisão, não uma chance.</p>
+  </>;
+}
+
+function SkillOddsTable({ odds, preview, names }: { odds: SkillOdds; preview?: QuickPreview; names: Record<string, string> }) {
+  if (odds.status !== 0) return <p role="status">{odds.status === 1 ? 'As chances não foram calculadas: os limites pedidos não deixam gerar ninguém.'
+    : 'As chances não foram calculadas: a receita tem plano por candidato ou resultado que depende de cada um.'}</p>;
+  const { rows, generated, measured, chosen } = skillOdds(odds, preview);
+  return <>
+    <div className="table-review" tabIndex={0} role="region" aria-label="Probabilidades das perícias"><table>
+      <thead><tr><th scope="col">Perícia</th><th scope="col">Peso · chance no 1º ponto sorteado</th><th scope="col">1 ponto ou mais</th>
+        <th scope="col">No máximo</th><th scope="col">Média teórica</th>
+        {preview && <><th scope="col">Observada com 1 ou mais (de {measured})</th><th scope="col" style={{ whiteSpace: 'nowrap' }}>Média observada</th></>}</tr></thead>
+      <tbody>{rows.map(row => <tr key={row.id}><th scope="row" style={{ whiteSpace: 'nowrap' }}>{names[row.id] ?? row.id}</th>
+        {row.maximum === 0 ? <td colSpan={4}>excluída ou limitada a zero</td> : <><td>{number(row.weight)} · {row.firstPoint !== null ? chanceText(row.firstPoint) : odds.drawnPoints ? 'já no máximo' : 'sem sorteio'}</td><td>{chanceText(row.atLeastOne)}</td>
+          <td>{chanceText(row.atMaximum)} ({row.maximum})</td><td>{decimal(row.mean)}</td></>}
+        {preview && <><td>{row.observedAtLeastOne === null ? 'sem dado' : `${row.observedAtLeastOne} · ${percent(row.observedAtLeastOne / row.measured)}`}</td>
+          <td>{row.observedMean === null ? 'sem dado' : decimal(row.observedMean)}</td></>}</tr>)}</tbody>
+    </table></div>
+    <p>O peso não é a chance final. Cada ponto é sorteado em separado, e a perícia que chega ao máximo, entre parênteses, sai do sorteio. As chances são teóricas e aproximadas: fórmula com cálculo numérico, sem simulação.</p>
+    {odds.drawnPoints === 0 ? <p role="status">Nenhum ponto de perícia é sorteado: os mínimos pedidos já gastam o orçamento inteiro.</p>
+      : <p>{odds.drawnPoints === 1 ? '1 ponto é sorteado' : `${number(odds.drawnPoints)} pontos são sorteados`} por ficha; mínimos pedidos entram antes.</p>}
+    {preview && <p role="note">A observada descreve só esta população. Regenerar perícias ou escolher alternativas é seleção sua, não amostra neutra: não use como estimativa da chance.{chosen > 0 && ` Aqui, ${chosen} de ${generated} candidatos passaram por isso.`}</p>}
+    {preview && generated !== measured && <p role="status">{generated - measured} de {generated} candidatos com perícias fixadas à mão, fora da observada.</p>}
   </>;
 }
 
