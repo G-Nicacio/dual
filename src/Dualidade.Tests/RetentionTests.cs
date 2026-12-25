@@ -199,4 +199,35 @@ public sealed partial class StabilityTests
         Assert.Null((await f.Read()).Encounters!.Single().Score); for (var n = 0; n < 3; n++) await Step();
         Assert.True((await f.Read()).Encounters!.Single().Score!.Incomplete);
     }
+    [PostgresFact]
+    public async Task BlowThatKillsSomeoneAlreadyDownSurvivesReplayReopenAndUndo()
+    {
+        await using var f = await Mesa.Create(); Guid down = await f.Character("Derruba"), executes = await f.Character("Executa"), victim = await f.Character("Alvo");
+        Task<CampaignAck> Combat(CombatChange change) => f.Master(Command(CampaignAction.Combat) with { CombatChange = change with { Reason = "F" } });
+        await Combat(new(CombatAction.Create, Name: "Execução", Profiles: [Profile(down, Attack(damage: 9999, bonus: 100)), Profile(executes, Attack(damage: 40, bonus: 100), x: 1), Profile(victim, x: .5m)]));
+        await Combat(new(CombatAction.Start));
+        async Task<(LifeState Life, CombatScore Score)> Now() { var s = await f.Read(); return (s.Characters.Single(c => c.Id == victim).Sheet!.Resources!.Health!.Life, s.Encounters!.Single().Score!); }
+        // A derruba, B bate até matar. Os dados do alvo sempre passam uma vez, para a morte vir do golpe.
+        async Task<CampaignCommand> Next()
+        {
+            var state = await f.Read(); var e = state.Encounters!.Single(); var actor = e.Turn!.CharacterId; var life = state.Characters.Single(c => c.Id == victim).Sheet!.Resources!.Health!.Life;
+            var strikes = e.Turn.MainAvailable && (actor == down && life == LifeState.Alive || actor == executes && life == LifeState.Dying);
+            CombatChange change = e.Pending is not null ? new(CombatAction.React, ActorId: victim, PhysicalRolls: [new(20, e.Pending.Plan.ActorId == executes ? 20 : 15)])
+                : strikes ? new(CombatAction.Attack, ActorId: actor, TargetId: victim, AttackId: "hit", PhysicalRolls: actor == executes ? [new(20, 20)] : null)
+                : new(CombatAction.EndTurn, ActorId: actor, PhysicalRolls: life == LifeState.Dying && actor == victim ? [new(20, 12)] : null);
+            return Command(CampaignAction.Combat) with { ExpectedRevision = state.Revision, CombatChange = change with { Reason = "F" } };
+        }
+        CampaignCommand last = null!; var beforeDeath = 0L;
+        for (var n = 0; n < 60 && (await Now()).Life != LifeState.Dead; n++) { last = await Next(); beforeDeath = last.ExpectedRevision; await f.As(f.Gm, last); }
+        var (dead, score) = await Now(); Assert.Equal(LifeState.Dead, dead); Assert.False(score.Incomplete);
+        Assert.Equal([false, true], score.Milestones.Select(m => m.Death)); Assert.Equal(down, Assert.Single(score.Milestones[0].Impact!).AuthorId);
+        var killing = Assert.Single(score.Milestones[1].Impact!); Assert.Equal((executes, 0m, VitalCause.Damage), (killing.AuthorId!.Value, killing.Effective, score.Milestones[1].Cause!.Value)); Assert.True(killing.Overkill > 0);
+        var line = Assert.Single(score.Lines, l => l.AuthorId == executes); Assert.Equal(0, line.Amount); Assert.True(line.Overkill >= killing.Overkill);
+
+        await f.As(f.Gm, last); Assert.Equal(JsonSerializer.Serialize(score), JsonSerializer.Serialize((await Now()).Score));
+        await using (var reopened = await new CampaignStore(f.Db).Begin(f.Id, default)) Assert.Equal(JsonSerializer.Serialize(score), JsonSerializer.Serialize(reopened.State.Encounters!.Single().Score));
+        await f.Table(new(TableAction.Pause, "F")); await f.Table(new(TableAction.Correct, "Desfazer a execução", CheckpointRevision: beforeDeath));
+        var undone = await Now(); Assert.Equal(LifeState.Dying, undone.Life); Assert.False(Assert.Single(undone.Score.Milestones).Death);
+        Assert.True((undone.Score.Lines.SingleOrDefault(l => l.AuthorId == executes)?.Overkill ?? 0) < line.Overkill);
+    }
 }

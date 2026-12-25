@@ -11,6 +11,13 @@ public static class TrwanieMaximumRules
         .. sheet.Modifiers.Where(m => m.Active && m.Attribute == AttributeKind.Constitution).Select(m => new MaximumReductionSource("modifier:" + m.Id, Modifier: m)),
         .. (sheet.PropertyOverlays ?? []).Where(p => p.Binding == PropertyBinding.Constitution).Select(p => new MaximumReductionSource("property:" + p.PropertyId, Property: p)),
         new("constitution-base", Constitution: sheet.Attributes.Single(a => a.Kind == AttributeKind.Constitution))];
+    // Quais origens de CON mudaram entre as duas fichas. Só proveniência: não diz quem as aplicou.
+    public static string? Changed(SheetState before, SheetState after)
+    {
+        var old = Sources(before); var next = Sources(after);
+        var ids = old.Except(next).Concat(next.Except(old)).Select(s => s.Id).Distinct().Order(StringComparer.Ordinal).ToArray();
+        return ids.Length == 0 ? null : string.Join(", ", ids);
+    }
     public static bool Active(SheetState sheet, MaximumReductionSource source) => Sources(sheet).Any(s => s == source with { PreviousConstitution = null });
     public static decimal Contribution(SheetState sheet) => (sheet.Resources?.Health?.MaximumNeutralizations ?? []).Where(n => !n.Released && Active(sheet, n.Source)).Sum(n => n.Amount);
     private static SheetState Undo(SheetState sheet, MaximumReductionSource source) => sheet with

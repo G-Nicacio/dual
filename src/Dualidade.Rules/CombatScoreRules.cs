@@ -56,8 +56,12 @@ public static class CombatScoreRules
 
     private static void Add(List<ScoreLine> lines, Guid target, VitalFact fact)
     {
+        // Golpe de mais de uma origem não informa qual delas cada etapa deteve: fica sem atacante.
+        var origins = (fact.Shares ?? []).Select(s => (s.AuthorId, s.OriginatorId)).Distinct().ToArray();
+        var against = origins.Length == 1 ? origins[0] : default;
         foreach (var stage in fact.Prevention ?? [])
-            Merge(lines, new(ScoreCategory.Prevention, target, stage.Amount, stage.AuthorId ?? target, Stage: stage.Kind, Detail: stage.Detail));
+            Merge(lines, new(ScoreCategory.Prevention, target, stage.Amount, stage.AuthorId ?? target, OriginatorId: against.OriginatorId,
+                Stage: stage.Kind, Detail: stage.Detail, AgainstId: against.AuthorId, Frozen: fact.Frozen));
         var category = fact.Cause switch
         {
             VitalCause.Damage => ScoreCategory.Damage,
@@ -69,7 +73,7 @@ public static class CombatScoreRules
             _ => ScoreCategory.Resurgence
         };
         // Dano, custo e cura são quantidades positivas; ajustes conservam o sinal de HP antes menos depois.
-        if (fact.Cause is not (VitalCause.Damage or VitalCause.VitalCost or VitalCause.Healing)) { Merge(lines, new(category, target, fact.Change)); return; }
+        if (fact.Cause is not (VitalCause.Damage or VitalCause.VitalCost or VitalCause.Healing)) { Merge(lines, new(category, target, fact.Change, Detail: fact.Detail)); return; }
         var self = fact.Self || fact.Cause == VitalCause.VitalCost;
         if (fact.Change == 0 && fact.Shares is null) return;
         foreach (var share in fact.Shares ?? [new(null, Math.Abs(fact.Change))])

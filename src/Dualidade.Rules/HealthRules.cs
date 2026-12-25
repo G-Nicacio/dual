@@ -42,7 +42,8 @@ public static class HealthRules
         health = health with { LastMaximum = maximum, Life = health.Life == LifeState.Alive && hp == 0 ? LifeState.Dying : health.Life, RequiresArbitration = needsDecision };
         var settled = after with { CurrentHp = hp, Resources = after.Resources with { Health = health } };
         // Anexa a mudança de máximo separada do que o próprio comando já fez ao HP.
-        return Result<SheetState>.Success(VitalJournal.Add(settled, new("maximum", VitalCause.Maximum, (after.CurrentHp ?? 0) - (hp ?? 0), health.Life)));
+        return Result<SheetState>.Success(VitalJournal.Add(settled, new("maximum", VitalCause.Maximum, (after.CurrentHp ?? 0) - (hp ?? 0), health.Life,
+            Detail: TrwanieMaximumRules.Changed(before, after))));
     }
     public static Result<SheetState> Damage(SheetState sheet, HealthCommand command, string id, decimal time)
     {

@@ -1,6 +1,6 @@
 # D1: placar acumulado do combate
 
-25/12/2026. Implementada em cópia isolada; aguarda auditoria da Dot. Parte do [inventário D0](mega2-combat-analytics-d0.md). Não cria regra, não paga recompensa e não aparece em nenhuma tela.
+25/12/2026, revisão 2. Implementada em cópia isolada; aguarda nova auditoria da Dot, que reprovou a revisão 1 porque um golpe em personagem já a 0 HP sumia do placar. Parte do [inventário D0](mega2-combat-analytics-d0.md). Não cria regra, não paga recompensa e não aparece em nenhuma tela.
 
 ## O que faz
 
@@ -19,17 +19,23 @@ O placar tem uma linha por categoria, autor e alvo. Ele não cresce com a duraç
 | Dano com autor conhecido | Autor, com efetivo e excesso separados |
 | Dano refletido | Quem refletiu; quem atirou fica em `OriginatorId` |
 | Dano sem autor conhecido (queda, sol, corrosão, arbitragem) | Dano com autor vazio. Vazio nunca vira zero, alvo ou último atacante |
-| Barreira | Quem a ergueu |
-| Resistência, bloqueio, armadura e outras mitigações | O alvo, uma linha por etapa e por política |
+| Prevenção por barreira | Quem a ergueu |
+| Prevenção por resistência, bloqueio, armadura e outras mitigações | O alvo, uma linha por etapa e por política |
 | Vulnerabilidade | Não desconta a prevenção de ninguém |
 | Regeneração, dreno e recuperação do Carmim | O próprio |
 | Custo vital | Linha de custo do próprio; nunca dano recebido |
-| HP máximo alterado, ajuste do mestre, retorno no teste de morte, Ressurgimento | Linhas próprias, com sinal, sem autor |
+| Golpe em quem já está a 0 HP | Autor do golpe, com efetivo zero e todo o dano em excesso |
+| HP máximo alterado | Linha própria, com sinal e sem autor. `Detail` guarda quais modificadores de CON mudaram, só como origem |
+| Ajuste do mestre, retorno no teste de morte, Ressurgimento | Linhas próprias, com sinal, sem autor |
 | Mudança de HP sem fato | `Unexplained`, sem autor, e o placar fica marcado como incompleto |
 
-**Adiado não conta.** Trwanie entra uma única vez, ao encerrar, com o rateio de AN05. A regeneração de último instante entra quando o golpe é liquidado, com o atacante original. Com o HP congelado, alterar CON não gera linha. A prevenção de um golpe recebido em Trwanie conta na hora, porque a proteção já agiu.
+**Adiado não conta.** Trwanie entra uma única vez, ao encerrar, com o rateio de AN05. A regeneração de último instante entra quando o golpe é liquidado, com o atacante original. Com o HP congelado, alterar CON não gera linha. A prevenção de um golpe recebido em Trwanie é registrada na hora, com `Frozen`, porque a proteção já agiu.
+
+**Prevenção é dado bruto.** Cada linha diz quanto a etapa retirou, quem protegeu, de quem veio o golpe (`AgainstId`) e se o HP estava congelado. Golpe com mais de uma origem, ou sem origem conhecida, fica sem atacante. O valor inclui a parte que passaria do HP restante. Não é crédito nem peso: nenhuma recompensa pode somá-lo antes de o autor decidir como.
 
 **Queda e morte** guardam as contribuições do impacto e o dano acumulado até ali. O registro não escolhe vencedor.
+
+Quem derruba e quem executa ficam separados: a queda guarda o golpe que levou a 0 HP, e a morte guarda o golpe que a causou, mesmo sem mudar o HP. Um golpe em moribundo não cria outra queda. Morte por falha no teste ou por decisão do mestre tem causa própria e nenhum golpe associado. Se as falhas chegam ao limite por dano aplicado fora do motor de ataque, a morte só é declarada no fim do turno do alvo e fica sem causa; o autor do dano continua na lista acumulada.
 
 ## Desfazer, repetir e lutas antigas
 
@@ -42,6 +48,7 @@ O placar tem uma linha por categoria, autor e alvo. Ele não cresce com a duraç
 
 - Numa cópia instrumentada, a suíte .NET inteira, com PostgreSQL, comparou HP e fatos em cada comando dos motores de combate, recursos e capacidades: nenhuma diferença. Na D0 eram 91.
 - AN01, AN05, reflexão, barreira de terceiro, vulnerabilidade, regeneração Expert aceita e recusada, HP máximo com e sem congelamento, custo vital, ajuste, morte e HP adulterado: `CombatScoreTests`, `RegenerationCombatTests`, `RacialArsenalTests`.
+- Golpe fatal e não fatal a 0 HP, armadura e defesa total a 0 HP, morte sem golpe, reflexão e golpe de origem múltipla: `CombatScoreTests`. Execução com repetição, reabertura e correção no PostgreSQL: `StabilityTests.BlowThatKillsSomeoneAlreadyDownSurvivesReplayReopenAndUndo`.
 - Luta acima da retenção, reabertura, comando repetido, correção para o ponto mais antigo, sigilo do jogador e luta antiga no PostgreSQL: `StabilityTests.ScoreSurvivesRetentionUndoReplayAndReopenAndStaysPrivate`.
 
 ## O que não faz

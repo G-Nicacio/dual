@@ -25,7 +25,7 @@ public static class CombatImpactRules
                 || sources is not null && (sources.Length != damage.Components.Length || sources.Any(s => s is not null && !ValidSource(s))))
                 return Result<CombatImpactCandidate>.Fail("invalid_combat_damage");
             if (damage.Final == 0)
-                return Result<CombatImpactCandidate>.Success(new(VitalJournal.Prevented(sheet, id, damage), id, time, 0, 0,
+                return Result<CombatImpactCandidate>.Success(new(VitalJournal.Prevented(sheet, id, damage, sources), id, time, 0, 0,
                     damage.Components.Select((c, i) => new AppliedImpactComponent(c, 0, sources?[i])).ToArray()));
             if (sheet.Resources?.Health is not { } health || sheet.CurrentHp is not { } before || before < 0)
                 return Result<CombatImpactCandidate>.Fail("health_not_recorded");
@@ -36,7 +36,7 @@ public static class CombatImpactRules
                     c.Type == DamageType.Solar ? HealthParcelKind.Solar : c.Type == DamageType.Cursed ? HealthParcelKind.Cursed : HealthParcelKind.Conventional,
                     "Combate " + id + ":" + c.Type, c.Amount, c.Restrictions, c.Type, c.Direct, sources?[i])).ToArray();
                 var queued = TrwanieRules.Queue(sheet, new(id, time, deferred, critical, anatomy));
-                return queued.IsSuccess ? Result<CombatImpactCandidate>.Success(new(VitalJournal.Prevented(queued.Value!, id, damage), id, time, 0, 0,
+                return queued.IsSuccess ? Result<CombatImpactCandidate>.Success(new(VitalJournal.Prevented(queued.Value!, id, damage, sources), id, time, 0, 0,
                     damage.Components.Select((c, i) => new AppliedImpactComponent(c, 0, sources?[i], true)).ToArray(), true))
                     : Result<CombatImpactCandidate>.Fail(queued.Error!);
             }

@@ -214,7 +214,7 @@ public static class CombatAttackResolution
     {
         if (damage.Final <= 0)
         {
-            if (damage.Stages is not null) s.SetSheet(target, VitalJournal.Prevented(s.Sheet(target), id, damage));
+            if (damage.Stages is not null) s.SetSheet(target, VitalJournal.Prevented(s.Sheet(target), id, damage, source is null ? null : [source]));
             return null;
         }
         var sources = source is null ? null : damage.Components.Select(_ => (DamageComponentSource?)source).ToArray();

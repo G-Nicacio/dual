@@ -101,7 +101,8 @@ public static class CombatTurns
             else
             {
                 if (failures >= DeathFailureLimit(sheet, s.State)) health = health with { Life = LifeState.Dead };
-                s.SetSheet(actor, sheet with { Resources = sheet.Resources with { Health = health with { DeathFailures = failures } } });
+                s.SetSheet(actor, VitalJournal.Add(sheet with { Resources = sheet.Resources with { Health = health with { DeathFailures = failures } } },
+                    new("death-save", VitalCause.DeathSave, 0, health.Life)));
                 s.SetParticipant(actor, p => p with { DeathSuccesses = success });
             }
             s.Event("death_save", actor, message: "Sobrevivência resolvida; recuperação legítima não reconcilia parcelas automaticamente (P06).", details: new(0, s.CommandId, s.Time, "death_save", Natural: natural));
