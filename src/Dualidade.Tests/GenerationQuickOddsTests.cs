@@ -70,12 +70,61 @@ public sealed class GenerationQuickOddsTests
         Assert.Equal("not_found", GenerationQuickOdds.Build(state, Guid.NewGuid(), request with { Genetics = null }).Error);
         Assert.Equal("stale_revision", GenerationQuickOdds.Build(state, Master, request with { ExpectedRevision = state.Revision + 1 }).Error);
         Assert.Equal("generation_quick_odds_nothing_drawn", GenerationQuickOdds.Build(state, Master, request with { Genetics = null }).Error);
-        Assert.Equal("generation_quick_odds_nothing_drawn", GenerationQuickOdds.Build(state, Master, request with { Genetics = new(StockRange: new(1, 2)) }).Error);
+        Assert.Equal("invalid_generation_quick_genetics", GenerationQuickOdds.Build(state, Master, request with { Genetics = new() }).Error);
         Assert.Equal("invalid_generation_quick_genetics", GenerationQuickOdds.Build(state, Master, request with { Genetics = new([new(1, 1), new(1, 2)]) }).Error);
         Assert.Equal("invalid_generation_quick_request", GenerationQuickOdds.Build(state, Master, request with { Quantity = 21 }).Error);
         // Receita inválida é erro da receita, não Potencial excluído.
         Assert.Equal("invalid_generation_quick_limits", GenerationQuickOdds.Build(state, Master, request with { Limits = new([new(AttributeKind.Strength)]) }).Error);
         Assert.All(GenerationQuickOdds.Build(state, Master, request).Value!.Potentials, row => Assert.Equal(GenerationQuickOddsStatus.Feasible, row.Status));
+    }
+
+    [Fact]
+    public void StockIsTheAskedRangeAndOnlyFeasibleWhenTheEngineBuildsBothEnds()
+    {
+        var state = State(); var request = Request(state);
+        var both = GenerationQuickOdds.Build(state, Master, request).Value!;
+        Assert.Equal(new GenerationQuickStockOdds(500, 1500, GenerationQuickOddsStatus.Feasible), both.Stock);
+        // Só o estoque sorteado: nenhum Potencial entra na conta. Só o Potencial: a resposta não ganha campo novo.
+        var alone = GenerationQuickOdds.Build(state, Master, request with { Genetics = new(StockRange: new(0, 1_000_000_000)) }).Value!;
+        Assert.Empty(alone.Potentials);
+        Assert.Equal(new GenerationQuickStockOdds(0, 1_000_000_000, GenerationQuickOddsStatus.Feasible), alone.Stock);
+        var potentials = GenerationQuickOdds.Build(state, Master, request with { Genetics = new(request.Genetics!.PotentialChoices) }).Value!;
+        Assert.DoesNotContain("stock", JsonSerializer.Serialize(potentials, JsonSerializerOptions.Web), StringComparison.OrdinalIgnoreCase);
+        // Um Potencial excluído não muda o estoque dos outros; todos excluídos deixam a efetiva sem conta.
+        var floor = (int)Bases(state, 1).Sum() - 4;
+        var some = GenerationQuickOdds.Build(state, Master, request with { Limits = new([new(AttributeKind.Strength, floor)]) }).Value!;
+        Assert.Contains(some.Potentials, row => row.Status == GenerationQuickOddsStatus.Excluded);
+        Assert.Equal(GenerationQuickOddsStatus.Feasible, some.Stock!.Status);
+        Assert.Equal(GenerationQuickOddsStatus.Excluded, GenerationQuickOdds.Build(state, Master, request with { Limits = new([new(AttributeKind.Strength, int.MaxValue)]) }).Value!.Stock!.Status);
+        Assert.Equal("invalid_generation_quick_genetics", GenerationQuickOdds.Build(state, Master, request with { Genetics = new(StockRange: new(2, 1)) }).Error);
+    }
+
+    [Fact]
+    public void StockDrawNeverChangesAttributesSkillsOrWhoFits()
+    {
+        var state = State();
+        var request = Request(state) with { Quantity = 20, Limits = new([new(AttributeKind.Strength, (int)Bases(state, 0.5m)[0])]) };
+        string Shape(GenerationQuickResult result) => JsonSerializer.Serialize(result.Candidates.Select(row => new { row.Slot, row.Genetics!.Potential, row.Attributes, row.Skills }));
+        GenerationQuickResult Draw(GenerationQuickStockRange? range) => GenerationQuickPreview.Build(state, Master,
+            request with { Genetics = request.Genetics! with { StockRange = range } }).Value!;
+        var fixedStock = Draw(null); var low = Draw(new(0, 0)); var wide = Draw(new(0, 1_000_000_000));
+        Assert.Equal(Shape(fixedStock), Shape(low)); Assert.Equal(Shape(fixedStock), Shape(wide));
+        Assert.All(wide.Candidates, row => Assert.InRange(row.Genetics!.EnergyStock, 0, 1_000_000_000));
+        Assert.True(wide.Candidates.Select(row => row.Genetics!.EnergyStock).Distinct().Count() > 1);
+    }
+
+    // A tela promete a mesma chance para cada inteiro da faixa. Seeds fixas: o resultado é sempre o mesmo.
+    [Fact]
+    public void EveryIntegerOfTheStockRangeIsDrawnEvenly()
+    {
+        var state = State();
+        var request = Request(state) with { Quantity = 20, Genetics = new(StockRange: new(7, 10)) };
+        var seen = Enumerable.Range(1, 100)
+            .SelectMany(seed => GenerationQuickPreview.Build(state, Master, request with { Seed = $"{seed}" }).Value!.Candidates)
+            .CountBy(row => row.Genetics!.EnergyStock).ToDictionary();
+        Assert.Equal([7L, 8L, 9L, 10L], seen.Keys.Order());
+        // 2.000 sorteios, 500 esperados por valor; 80 são mais de quatro desvios padrão.
+        Assert.All(seen.Values, count => Assert.InRange(count, 420, 580));
     }
 
     [Fact]
@@ -91,5 +140,6 @@ public sealed class GenerationQuickOddsTests
         var limited = GenerationQuickOdds.Build(state, Master, request with { Limits = new([new(AttributeKind.Strength, int.MaxValue)]) });
         Assert.True(limited.IsSuccess, limited.Error);
         Assert.All(limited.Value!.Potentials, row => Assert.Equal(GenerationQuickOddsStatus.Unknown, row.Status));
+        Assert.Equal(GenerationQuickOddsStatus.Unknown, limited.Value!.Stock!.Status);
     }
 }

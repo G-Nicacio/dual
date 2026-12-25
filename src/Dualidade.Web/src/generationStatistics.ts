@@ -52,8 +52,11 @@ export function pairedMetrics(preview: QuickPreview, rows: ReviewRow[], x: Quick
 
 // QA-01: o que foi pedido, o que cabe na receita e o que saiu são três coisas diferentes.
 // Status: 0 cabe, 1 excluído pelos limites, 2 não dá para saber. Excluído e desconhecido nunca viram 0%.
-export type QuickOdds = { campaignRevision: number; potentials: { potential: number; weight: number; status: 0 | 1 | 2; cause?: string }[] };
+export type QuickOdds = { campaignRevision: number; potentials: { potential: number; weight: number; status: 0 | 1 | 2; cause?: string }[]; stock?: StockOdds };
+export type StockOdds = { minimum: number; maximum: number; status: 0 | 1 | 2 };
 export function matchesOdds(odds: QuickOdds, genetics: QuickGenetics | undefined, revision: number): boolean {
+  const range = genetics?.stockRange, stock = odds.stock;
+  if (range ? !stock || stock.minimum !== range.minimum || stock.maximum !== range.maximum || ![0, 1, 2].includes(stock.status) : stock !== undefined) return false;
   return odds.campaignRevision === revision && odds.potentials.every(row => [0, 1, 2].includes(row.status))
     && JSON.stringify(odds.potentials.map(({ potential, weight }) => ({ potential, weight })))
       === JSON.stringify([...(genetics?.potentialChoices ?? [])].sort((a, b) => a.potential - b.potential).map(({ potential, weight }) => ({ potential, weight })));
@@ -69,6 +72,19 @@ export function potentialOdds(odds: QuickOdds, preview?: QuickPreview) {
     rows: odds.potentials.map(row => ({ ...row, requestedShare: row.weight / requested,
       effectiveShare: known && row.status === 0 ? row.weight / feasible : null,
       observed: preview && measured ? drawn.filter(value => value === row.potential).length : null })) };
+}
+
+// Sorteio uniforme de inteiros: a chance de uma faixa é quantos inteiros ela tem sobre o total. Contagem exata, sem estimativa.
+export function stockOdds(stock: StockOdds, preview?: QuickPreview, bandCount = 4) {
+  const values = stock.maximum - stock.minimum + 1;
+  const bands = Math.min(bandCount, values), size = Math.floor(values / bands), larger = values % bands;
+  const drawn = preview?.candidates.map(row => row.genetics?.energyStock ?? null) ?? [];
+  const measured = drawn.filter((value): value is number => value !== null);
+  return { values, generated: drawn.length, measured: measured.length, rows: Array.from({ length: bands }, (_, i) => {
+    const lower = stock.minimum + i * size + Math.min(i, larger), count = size + (i < larger ? 1 : 0), upper = lower + count - 1;
+    return { lower, upper, count, requestedShare: count / values, effectiveShare: stock.status === 0 ? count / values : null,
+      observed: measured.length ? measured.filter(value => value >= lower && value <= upper).length : null };
+  }) };
 }
 
 // D09-188: qual limite não coube. Só o que o servidor testou; "single" é um limite que, retirado sozinho, faz o grupo caber.

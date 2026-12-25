@@ -2,7 +2,7 @@
 
 25/12/2026. Implementada em cópia isolada; aguarda auditoria da Dot. Fontes: D09-188, "explicar exclusões, probabilidades efetivas e incompatibilidades"; D09-193, "probabilidades solicitadas/efetivas/observadas"; QA-01 e a seção correspondente dos [contratos](02-contratos.md).
 
-O mestre escreve pesos para o Potencial, os atributos e as perícias ([limites e pesos](mega3-limites-047-055.md)). Só o Potencial tem as probabilidades calculadas aqui.
+O mestre escreve pesos para o Potencial, os atributos e as perícias ([limites e pesos](mega3-limites-047-055.md)). Só os dois sorteios da genética têm as probabilidades calculadas aqui: o Potencial, nesta seção, e o [estoque verdadeiro](#sorteio-do-estoque).
 
 | Coluna | O que é | Denominador |
 |---|---|---|
@@ -17,6 +17,18 @@ O mestre escreve pesos para o Potencial, os atributos e as perícias ([limites e
 - Com plano por candidato (Relíquia, Avatar, Primeiro Eco, Profano, Imortalidade), uma falha pode vir do plano ou do sorteio de um deles. Nesse caso a situação é "desconhecida", e um único desconhecido impede calcular todas as efetivas.
 - Defeito da receita é erro da receita, não Potencial excluído.
 - A consulta é do mestre, não grava nada e não entra na prévia, no rascunho, no template nem na exportação. Prévias e rascunhos antigos ficam idênticos.
+
+## Sorteio do estoque
+
+O sorteio do estoque verdadeiro já existia: cada número inteiro da faixa escrita pelo mestre tem a mesma chance, num sorteio separado do Potencial. Esta parte só mostra essa conta.
+
+- **Pedida** é a contagem exata: quantos inteiros a faixa da tabela tem, sobre todos os inteiros pedidos. Não há estimativa nem simulação.
+- A tabela divide a faixa em até quatro partes contíguas, só para leitura. Elas não são categorias do sistema, e nenhuma faixa padrão é sugerida.
+- **Efetiva** é igual à pedida quando o motor monta a receita e também os dois extremos da faixa. O estoque só entra nos recursos, depois de atributos e perícias prontos, e esta receita não tem limite de estoque.
+- Um Potencial excluído não muda a chance do estoque dos outros. Se todos forem excluídos, ou se algum resultado for desconhecido, a efetiva fica "não calculada", nunca 0%.
+- **Observada** conta o estoque registrado nos candidatos gerados, inclusive descartados. Candidato sem registro fica fora da conta e é informado.
+- Funciona com o Potencial fixo. Sem faixa de estoque, a resposta não ganha campo novo.
+- Sorteio, sementes, limites e fichas não mudaram.
 
 ## Qual limite não coube
 
@@ -38,4 +50,4 @@ Quando uma transferência manual é recusada pelos limites, a tela mostra quais 
 - Nenhum valor, trava ou limite é mudado, e nada é sugerido. A transferência continua recusada.
 - A consulta aceita também valores fixados enviados direto à API. Maestrias não têm limites nesta receita e ficam de fora.
 
-**Fora desta fatia.** Probabilidades do estoque uniforme, da variabilidade de atributos e dos pesos e prioridades de atributos, perícias e maestrias. Por isso as duas decisões seguem Parciais.
+**Fora desta fatia.** Probabilidades da variabilidade de atributos e dos pesos e prioridades de atributos, perícias e maestrias. Por isso as duas decisões seguem Parciais.

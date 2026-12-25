@@ -233,11 +233,11 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
       return;
     }
     if (intent === 'odds') {
-      if (!genetics?.potentialChoices) { setError('Preencha os Potenciais e pesos em “Genética probabilística” para conferir as probabilidades.'); return; }
+      if (!genetics?.potentialChoices && !genetics?.stockRange) { setError('Preencha os Potenciais e pesos, ou a faixa do estoque, em “Genética probabilística” para conferir as probabilidades.'); return; }
       inFlight.current = true; setPending(true); setError(''); setFormOdds(null);
       try {
         const odds = await api<QuickOdds>(`/api/campaigns/${campaign}/generation/quick-odds`, request);
-        if (!matchesOdds(odds, genetics, revision)) throw new Error('Resposta incompatível com os Potenciais pedidos.');
+        if (!matchesOdds(odds, genetics, revision)) throw new Error('Resposta incompatível com o sorteio pedido.');
         setFormOdds(odds);
       } catch (e) { setError(e instanceof Error ? e.message : 'Não foi possível conferir as probabilidades.'); }
       finally { inFlight.current = false; setPending(false); }
@@ -444,7 +444,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
     </form>
     {limitCheck?.campaignRevision === revision && <section className="panel" aria-label="Conferência dos limites"><h3>Conferência dos limites</h3>
       <GenerationLimitCheck check={limitCheck} name={limitName} /></section>}
-    {formOdds?.campaignRevision === revision && <section className="panel" aria-label="Probabilidades antes de gerar"><h3>Probabilidades do Potencial</h3><GenerationOddsTable odds={formOdds} /></section>}
+    {formOdds?.campaignRevision === revision && <section className="panel" aria-label="Probabilidades antes de gerar"><h3>Probabilidades da receita</h3><GenerationOddsTable odds={formOdds} /></section>}
     {pending && <p role="status">Gerando prévia parcial. Aguarde a resposta do motor.</p>}
     {error && <p className="error" role="alert">{error}</p>}
     {result && <>
@@ -648,7 +648,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         potential: result.potential, energyStock: result.energyStock, variability: result.variability, genetics: result.genetics, originPreset: result.originPreset,
         specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, limits: result.limits, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals, initialNaturals: result.initialNaturals,
       });
-      if (!matchesOdds(value, result.genetics, result.campaignRevision)) throw new Error('Resposta incompatível com os Potenciais pedidos.');
+      if (!matchesOdds(value, result.genetics, result.campaignRevision)) throw new Error('Resposta incompatível com o sorteio pedido.');
       setOdds({ result, value });
     } catch (e) { setSaveError(e instanceof Error ? e.message : 'Não foi possível comparar as probabilidades.'); }
     finally { savingRef.current = false; setSaving(false); onBusy(false); }
@@ -1229,8 +1229,8 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
       </div>
     </section>
     <GenerationStatisticsPanel result={result} selected={selected} active={active} />
-    {result.genetics?.potentialChoices && <section className="panel" aria-label="Probabilidades da população">
-      <h3>Potencial: pedida, efetiva e observada</h3>
+    {(result.genetics?.potentialChoices || result.genetics?.stockRange) && <section className="panel" aria-label="Probabilidades da população">
+      <h3>Pedida, efetiva e observada</h3>
       {odds?.result === result ? <GenerationOddsTable odds={odds.value} preview={result} />
         : <button type="button" disabled={saving || blocked} onClick={() => void compareOdds()}>Comparar probabilidades</button>}
     </section>}

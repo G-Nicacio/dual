@@ -411,6 +411,16 @@ test('gerador real: mestre, replay, leitura sem gravação e sigilo', async ({ b
     await expect(forecast.getByRole('row', { name: '1 2 · 20% 2 · 66,67%', exact: true })).toBeVisible();
     await expect(forecast.getByText(/a geração inteira é recusada/)).toBeVisible();
     await forecast.screenshot({ path: '../../.tools/generation-odds-before.png' });
+    // O estoque sorteado aparece em separado, com a contagem exata da faixa.
+    await panel.getByLabel('Estoque mínimo do sorteio').fill('500');
+    await panel.getByLabel('Estoque máximo do sorteio').fill('1500');
+    await panel.getByRole('button', { name: 'Conferir probabilidades sem gerar' }).click();
+    const stock = forecast.getByRole('region', { name: 'Probabilidades do estoque' });
+    await expect(stock.getByRole('row', { name: '500 a 750 251 · 25,07% 25,07%', exact: true })).toBeVisible();
+    await expect(stock.getByRole('row', { name: '1.251 a 1.500 250 · 24,98% 24,98%', exact: true })).toBeVisible();
+    await expect(forecast.getByText(/nenhum limite desta receita o restringe/)).toBeVisible();
+    await expect(forecast.getByRole('row', { name: '0,5 7 · 70% excluído pelos limites', exact: true })).toBeVisible();
+    await forecast.screenshot({ path: '../../.tools/generation-odds-stock-before.png' });
     // Mudar a receita apaga a conta antiga.
     await panel.getByLabel('Mínimo de FOR', { exact: true }).fill('');
     await expect(forecast).toHaveCount(0);
@@ -418,9 +428,11 @@ test('gerador real: mestre, replay, leitura sem gravação e sigilo', async ({ b
     await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
     const population = panel.getByRole('region', { name: 'Probabilidades da população' });
     await population.getByRole('button', { name: 'Comparar probabilidades' }).click();
-    await expect(population.getByRole('columnheader', { name: 'Observada (de 20 sorteados)' })).toBeVisible();
-    const observed = await population.locator('tbody tr td:last-child').allTextContents();
-    expect(observed.reduce((sum, text) => sum + Number(text.split(' ')[0]), 0)).toBe(20);
+    await expect(population.getByRole('columnheader', { name: 'Observada (de 20 sorteados)' })).toHaveCount(2);
+    for (const name of ['Probabilidades do Potencial', 'Probabilidades do estoque']) {
+      const observed = await population.getByRole('region', { name }).locator('tbody tr td:last-child').allTextContents();
+      expect(observed.reduce((sum, text) => sum + Number(text.split(' ')[0]), 0)).toBe(20);
+    }
     await population.screenshot({ path: '../../.tools/generation-odds-population.png' });
     expect(await view()).toEqual(renamedView);
   } finally {

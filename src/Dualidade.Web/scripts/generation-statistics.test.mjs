@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { distribution, pairedMetrics, potentialOdds, matchesOdds, matchesLimitCheck, conflictText, pinCheckFor, pinConflictText } from '../src/generationStatistics.ts';
+import { distribution, pairedMetrics, potentialOdds, stockOdds, matchesOdds, matchesLimitCheck, conflictText, pinCheckFor, pinConflictText } from '../src/generationStatistics.ts';
 import { initialReview, applyReview, editIdentity, selectedExport } from '../src/generationReview.ts';
 const row = (slot, hp, energy) => ({ slot, attributes: [], skills: [], masteries: null, provisionalResources: { hpMaximum: hp, reserve: energy } });
 const preview = { candidates: [row(0, 0, 30), row(1, 10, 20), row(2, 20, 10), row(3, 30, 0)] };
@@ -72,6 +72,27 @@ test('observada conta o lote inteiro: zero medido, ausência e consulta sem lote
   assert.deepEqual(seen.rows.map(row => row.observed), [2, 1, 0]); assert.equal(seen.generated, 4); assert.equal(seen.measured, 3);
   assert.deepEqual(potentialOdds(oddsOf(0, 0, 0), drawn([null])).rows.map(row => row.observed), [null, null, null]);
   assert.deepEqual(potentialOdds(oddsOf(0, 0, 0)).rows.map(row => row.observed), [null, null, null]);
+});
+const stocked = values => ({ candidates: values.map((energyStock, slot) => ({ slot, ...(energyStock === null ? {} : { genetics: { potential: 1, energyStock } }) })) });
+test('estoque: as faixas cobrem cada inteiro uma vez e a pedida é a contagem exata', () => {
+  const odds = stockOdds({ minimum: 500, maximum: 1500, status: 0 });
+  assert.equal(odds.values, 1001); assert.deepEqual(odds.rows.map(row => [row.lower, row.upper, row.count]), [[500, 750, 251], [751, 1000, 250], [1001, 1250, 250], [1251, 1500, 250]]);
+  near(odds.rows.map(row => row.requestedShare), [251 / 1001, 250 / 1001, 250 / 1001, 250 / 1001]); near(odds.rows.map(row => row.effectiveShare), odds.rows.map(row => row.requestedShare));
+  assert.deepEqual(stockOdds({ minimum: 7, maximum: 7, status: 0 }).rows.map(row => [row.lower, row.upper, row.requestedShare]), [[7, 7, 1]]);
+  assert.deepEqual(stockOdds({ minimum: 0, maximum: 2, status: 0 }).rows.map(row => [row.lower, row.upper]), [[0, 0], [1, 1], [2, 2]]);
+  for (const maximum of [3, 4, 5, 6, 1e9]) { const { rows, values } = stockOdds({ minimum: 0, maximum, status: 0 }); assert.equal(rows.reduce((sum, row) => sum + row.count, 0), values); assert.equal(rows.at(-1).upper, maximum); rows.slice(1).forEach((row, i) => assert.equal(row.lower, rows[i].upper + 1)); }
+});
+test('estoque: excluído ou desconhecido fica sem efetiva, e observada não confunde zero com ausência', () => {
+  for (const status of [1, 2]) near(stockOdds({ minimum: 0, maximum: 3, status }).rows.map(row => row.effectiveShare), [null, null, null, null]);
+  const range = { minimum: 0, maximum: 3, status: 0 }, seen = stockOdds(range, stocked([0, 0, 3, null]));
+  assert.deepEqual(seen.rows.map(row => row.observed), [2, 0, 0, 1]); assert.equal(seen.generated, 4); assert.equal(seen.measured, 3);
+  assert.deepEqual(stockOdds(range, stocked([null])).rows.map(row => row.observed), [null, null, null, null]);
+});
+test('a resposta precisa trazer a mesma faixa de estoque pedida', () => {
+  const reply = stock => ({ campaignRevision: 9, potentials: [], ...(stock ? { stock } : {}) }), genetics = { stockRange: { minimum: 5, maximum: 9 } };
+  assert.equal(matchesOdds(reply({ minimum: 5, maximum: 9, status: 0 }), genetics, 9), true);
+  for (const stock of [undefined, { minimum: 4, maximum: 9, status: 0 }, { minimum: 5, maximum: 8, status: 0 }, { minimum: 5, maximum: 9, status: 3 }]) assert.equal(matchesOdds(reply(stock), genetics, 9), false);
+  assert.equal(matchesOdds({ ...oddsOf(0, 0, 0), stock: { minimum: 5, maximum: 9, status: 0 } }, { potentialChoices: [{ potential: 2, weight: 1 }, { potential: .5, weight: 7 }, { potential: 1, weight: 2 }] }, 9), false);
 });
 test('a resposta precisa trazer os mesmos Potenciais, pesos e revisão', () => {
   const genetics = { potentialChoices: [{ potential: 2, weight: 1 }, { potential: .5, weight: 7 }, { potential: 1, weight: 2 }] };

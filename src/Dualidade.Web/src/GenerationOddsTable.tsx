@@ -1,10 +1,36 @@
 import type { QuickPreview } from './generationReview';
-import { potentialOdds, type QuickOdds } from './generationStatistics';
+import { potentialOdds, stockOdds, type QuickOdds, type StockOdds } from './generationStatistics';
 
 const number = (value: number) => value.toLocaleString('pt-BR', { maximumFractionDigits: 4 });
 const percent = (value: number) => `${(100 * value).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`;
 
 export function GenerationOddsTable({ odds, preview }: { odds: QuickOdds; preview?: QuickPreview }) {
+  return <>
+    {odds.potentials.length > 0 && <><h4>Potencial</h4><PotentialOddsTable odds={odds} preview={preview} /></>}
+    {odds.stock && <><h4>Estoque verdadeiro</h4><StockOddsTable stock={odds.stock} preview={preview} /></>}
+  </>;
+}
+
+function StockOddsTable({ stock, preview }: { stock: StockOdds; preview?: QuickPreview }) {
+  const { rows, values, generated, measured } = stockOdds(stock, preview);
+  return <>
+    <div className="table-review" tabIndex={0} role="region" aria-label="Probabilidades do estoque"><table>
+      <thead><tr><th scope="col">Faixa de estoque</th><th scope="col">Pedida (de {number(values)} valores)</th><th scope="col">Efetiva</th>
+        {preview && <th scope="col">Observada (de {measured} sorteados)</th>}</tr></thead>
+      <tbody>{rows.map(row => <tr key={row.lower}><th scope="row">{row.lower === row.upper ? number(row.lower) : `${number(row.lower)} a ${number(row.upper)}`}</th>
+        <td>{number(row.count)} · {percent(row.requestedShare)}</td>
+        <td>{row.effectiveShare === null ? 'não calculada' : percent(row.effectiveShare)}</td>
+        {preview && <td>{row.observed === null ? 'sem dado' : `${row.observed} · ${percent(row.observed / measured)}`}</td>}</tr>)}</tbody>
+    </table></div>
+    {stock.status === 0 && <p>O estoque é sorteado em separado do Potencial, e nenhum limite desta receita o restringe. Por isso a efetiva é igual à pedida.</p>}
+    {stock.status === 1 && <p role="status">A efetiva não foi calculada: os limites pedidos não deixam gerar ninguém, seja qual for o estoque.</p>}
+    {stock.status === 2 && <p role="status">A efetiva não foi calculada: o resultado depende do plano ou do sorteio de cada candidato.</p>}
+    {preview && generated !== measured && <p role="status">{generated - measured} de {generated} candidatos sem estoque registrado, fora da conta.</p>}
+    <p className="muted">Cada número inteiro da faixa pedida tem a mesma chance: 1 em {number(values)}. As faixas da tabela só dividem os valores para leitura; não são categorias do sistema.</p>
+  </>;
+}
+
+function PotentialOddsTable({ odds, preview }: { odds: QuickOdds; preview?: QuickPreview }) {
   const { rows, requested, feasible, generated, measured } = potentialOdds(odds, preview);
   const excluded = rows.some(row => row.status === 1);
   return <>
