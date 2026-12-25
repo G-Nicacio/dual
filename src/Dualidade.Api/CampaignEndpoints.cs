@@ -117,6 +117,23 @@ public static class CampaignEndpoints
             }
             catch (KeyNotFoundException) { return Missing(); }
         });
+        app.MapPost("/api/campaigns/{campaign:guid}/generation/quick-odds", async (Guid campaign, GenerationQuickRequest request,
+            ClaimsPrincipal user, CampaignStore store, HttpContext http, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            try
+            {
+                await using var tx = await store.Begin(campaign, ct);
+                var result = GenerationQuickOdds.Build(tx.State, SessionIdentity.User(user).Id, request);
+                return result.IsSuccess ? Results.Ok(result.Value) : Results.Json(new { error = result.Error }, statusCode: result.Error switch
+                {
+                    "not_found" => 404,
+                    "stale_revision" => 409,
+                    _ => 400
+                });
+            }
+            catch (KeyNotFoundException) { return Missing(); }
+        });
         app.MapPost("/api/campaigns/{campaign:guid}/table-preview", async (Guid campaign, CampaignCommand command, ClaimsPrincipal user, CampaignService service, CancellationToken ct) =>
         {
             var result = await service.PreviewTable(campaign, SessionIdentity.User(user), command, ct);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { distribution, pairedMetrics } from '../src/generationStatistics.ts';
+import { distribution, pairedMetrics, potentialOdds, matchesOdds } from '../src/generationStatistics.ts';
 import { initialReview, applyReview, editIdentity, selectedExport } from '../src/generationReview.ts';
 const row = (slot, hp, energy) => ({ slot, attributes: [], skills: [], masteries: null, provisionalResources: { hpMaximum: hp, reserve: energy } });
 const preview = { candidates: [row(0, 0, 30), row(1, 10, 20), row(2, 20, 10), row(3, 30, 0)] };
@@ -56,4 +56,26 @@ test('manual identity is exported only for selected active rows, never into CSV 
   assert.deepEqual(parsed.manualIdentity, [{ slot: 0, name: '=SUM(1,2)', description: 'GM', provenance: 'manual' }]);
   assert.ok(!data.csv.includes('SUM')); assert.ok(!data.json.includes('Private excluded'));
   assert.equal(applyReview(a, 'restore', [1])[1].identity.name, 'Private excluded');
+});
+
+const oddsOf = (...status) => ({ campaignRevision: 9, potentials: [{ potential: .5, weight: 7 }, { potential: 1, weight: 2 }, { potential: 2, weight: 1 }].map((row, i) => ({ ...row, status: status[i] })) });
+const drawn = values => ({ candidates: values.map((potential, slot) => ({ slot, ...(potential === null ? {} : { genetics: { potential } }) })) });
+const near = (actual, expected) => actual.forEach((value, i) => expected[i] === null ? assert.equal(value, null) : assert.ok(Math.abs(value - expected[i]) < 1e-12, `${value} != ${expected[i]}`));
+test('QA-01: efetiva renormaliza só o que cabe; excluído e desconhecido não são zero', () => {
+  const all = potentialOdds(oddsOf(0, 0, 0)); near(all.rows.map(row => row.effectiveShare), [.7, .2, .1]); near(all.rows.map(row => row.requestedShare), [.7, .2, .1]);
+  const some = potentialOdds(oddsOf(1, 0, 0)); near(some.rows.map(row => row.requestedShare), [.7, .2, .1]); near(some.rows.map(row => row.effectiveShare), [null, 2 / 3, 1 / 3]); assert.equal(some.feasible, 3); assert.equal(some.requested, 10);
+  const unknown = potentialOdds(oddsOf(2, 0, 1)); near(unknown.rows.map(row => row.effectiveShare), [null, null, null]); assert.equal(unknown.feasible, null);
+  const none = potentialOdds(oddsOf(1, 1, 1)); near(none.rows.map(row => row.effectiveShare), [null, null, null]); assert.equal(none.feasible, 0);
+});
+test('observada conta o lote inteiro: zero medido, ausência e consulta sem lote são diferentes', () => {
+  const seen = potentialOdds(oddsOf(0, 0, 0), drawn([.5, .5, 1, null]));
+  assert.deepEqual(seen.rows.map(row => row.observed), [2, 1, 0]); assert.equal(seen.generated, 4); assert.equal(seen.measured, 3);
+  assert.deepEqual(potentialOdds(oddsOf(0, 0, 0), drawn([null])).rows.map(row => row.observed), [null, null, null]);
+  assert.deepEqual(potentialOdds(oddsOf(0, 0, 0)).rows.map(row => row.observed), [null, null, null]);
+});
+test('a resposta precisa trazer os mesmos Potenciais, pesos e revisão', () => {
+  const genetics = { potentialChoices: [{ potential: 2, weight: 1 }, { potential: .5, weight: 7 }, { potential: 1, weight: 2 }] };
+  assert.equal(matchesOdds(oddsOf(0, 1, 2), genetics, 9), true); assert.equal(matchesOdds(oddsOf(0, 1, 2), genetics, 8), false);
+  assert.equal(matchesOdds(oddsOf(0, 1, 3), genetics, 9), false); assert.equal(matchesOdds(oddsOf(0, 0, 0), undefined, 9), false);
+  assert.equal(matchesOdds(oddsOf(0, 0, 0), { potentialChoices: genetics.potentialChoices.slice(1) }, 9), false);
 });

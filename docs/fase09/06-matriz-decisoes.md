@@ -241,12 +241,12 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-185 | P15 | Autor |  |  | Dano estrutural sem fórmula aprovada |
 | D09-186 | P16 | Pronta | `GenerationPanel.tsx` | `GenerationQuickPreviewTests.AuthorizationPrecedesRevisionAndRecipeDiagnostics` |  |
 | D09-187 | P16 | Parcial | `GenerationPanel.tsx` |  | Opções avançadas recolhidas; faltam presets |
-| D09-188 | P16 | Parcial | `GenerationQuickPreview` | `GenerationQuickPreviewTests.AuthorizationPrecedesRevisionAndRecipeDiagnostics` | Servidor revalida; probabilidade efetiva não aparece |
+| D09-188 | P16 | Parcial | `GenerationQuickPreview`, `GenerationQuickOdds` | `GenerationQuickOddsTests.ExclusionMatchesExactlyWhatTheRealDrawRefuses` | Efetiva e exclusões do Potencial aparecem antes de gerar; falta dizer qual limite não coube e cobrir os outros sorteios |
 | D09-189 | P16 | Pronta | `GenerationPanel.tsx` | `GenerationDraftPersistenceTests.QuickDraftRebuildsOnServerPersistsReviewAndProtectsCampaign` | Coberto também no Chromium |
 | D09-190 | P16 | Parcial | `GenerationPanel.tsx` |  | Controles próprios prontos; não reutiliza a ficha |
 | D09-191 | P16 | Parcial | `GenerationQuickPreview`, `generationReview.ts` | `GenerationQuickPreviewTests.PinOriginIsKeptSortedAndNeverChangesTheDraw` | Só na prévia rápida. Talentos, equipamento, prévia integral, exportação e ficha não recebem; a marca é declarada pelo cliente do mestre, não é fato auditado |
 | D09-192 | P16 | Parcial | `GenerationStatisticsPanel.tsx` |  | Compara candidatos, não alternativas do mesmo indivíduo |
-| D09-193 | P16 | Parcial | `GenerationStatisticsPanel.tsx` |  | Tem histograma, boxplot e dispersão; falta probabilidade solicitada, efetiva e observada |
+| D09-193 | P16 | Parcial | `GenerationStatisticsPanel.tsx`, `GenerationOddsTable.tsx` | `GenerationQuickOddsTests.ExclusionMatchesExactlyWhatTheRealDrawRefuses` | Pedida, efetiva e observada só para o Potencial; estoque, variabilidade e prioridades não |
 | D09-194 | P16 | Pronta | `generationReview.ts` | `CandidateBatchReviewTests.ExportUsesRestrictedProjectionAndEscapesFormulaAndCsvDelimiters` | CSV e JSON na tela; a versão da tela tem testes em Node e Chromium |
 | D09-195 | P16 | Núcleo | `CandidatePowerIndex` | `CandidatePowerIndexTests.MissingCoverageIsSeparateFromZeroAndBlocksRanking` | Sem IP na tela |
 | D09-196 | P16 | Pronta | `GenerationPlacement` | `GenerationConfirmationTests.OptionalPlacementIsAtomicAndIdempotentWithConfirmation` |  |

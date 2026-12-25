@@ -358,6 +358,43 @@ test('gerador real: mestre, replay, leitura sem gravação e sigilo', async ({ b
     for (const name of ['FOR', 'VEL', 'CON', 'PRE', 'INT', 'VON']) await panel.getByLabel(`Máximo de ${name}`, { exact: true }).fill('1');
     await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
     await expect(panel.getByRole('alert')).toContainText('Os limites pedidos não fecham com o orçamento');
+
+    // D09-188, D09-193 e QA-01: pedida, efetiva e observada, sem gerar nem gravar.
+    for (const name of ['FOR', 'VEL', 'CON', 'PRE', 'INT', 'VON']) await panel.getByLabel(`Máximo de ${name}`, { exact: true }).fill('');
+    await panel.getByText('Genética probabilística (opcional)', { exact: true }).click();
+    await panel.getByLabel('Potenciais e pesos (potencial;peso por linha)').fill('0,5;7\n1;2\n2;1');
+    const level = Number(await panel.getByLabel('Nível', { exact: true }).inputValue());
+    const oddsUrl = `${path}/generation/quick-odds`;
+    const ask = (minimum: number) => ({ expectedRevision: renamedView.revision, seed: '1', quantity: 1, level, potential: 1, energyStock: 10000, variability: .25,
+      genetics: { potentialChoices: [{ potential: .5, weight: 7 }, { potential: 1, weight: 2 }, { potential: 2, weight: 1 }] }, limits: { attributes: [{ kind: 0, minimum }] } });
+    expect((await post(player.request, oddsUrl, ask(1))).status()).toBe(404);
+    expect((await post(outsider.request, oddsUrl, ask(1))).status()).toBe(404);
+    let floor = 0;
+    for (let low = 1, high = 100000; low <= high;) {
+      const middle = Math.floor((low + high) / 2);
+      const { potentials } = await (await post(gm.request, oddsUrl, ask(middle))).json() as { potentials: { status: number }[] };
+      if (potentials[0].status === 1 && potentials[1].status === 0) { floor = middle; break; }
+      if (potentials[0].status === 0) low = middle + 1; else high = middle - 1;
+    }
+    expect(floor).toBeGreaterThan(0);
+    await panel.getByLabel('Mínimo de FOR', { exact: true }).fill(String(floor));
+    await panel.getByRole('button', { name: 'Conferir probabilidades sem gerar' }).click();
+    const forecast = panel.getByRole('region', { name: 'Probabilidades antes de gerar' });
+    await expect(forecast.getByRole('row', { name: '0,5 7 · 70% excluído pelos limites', exact: true })).toBeVisible();
+    await expect(forecast.getByRole('row', { name: '1 2 · 20% 2 · 66,67%', exact: true })).toBeVisible();
+    await expect(forecast.getByText(/a geração inteira é recusada/)).toBeVisible();
+    await forecast.screenshot({ path: '../../.tools/generation-odds-before.png' });
+    // Mudar a receita apaga a conta antiga.
+    await panel.getByLabel('Mínimo de FOR', { exact: true }).fill('');
+    await expect(forecast).toHaveCount(0);
+    await panel.getByLabel('Quantidade', { exact: true }).fill('20');
+    await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
+    const population = panel.getByRole('region', { name: 'Probabilidades da população' });
+    await population.getByRole('button', { name: 'Comparar probabilidades' }).click();
+    await expect(population.getByRole('columnheader', { name: 'Observada (de 20 sorteados)' })).toBeVisible();
+    const observed = await population.locator('tbody tr td:last-child').allTextContents();
+    expect(observed.reduce((sum, text) => sum + Number(text.split(' ')[0]), 0)).toBe(20);
+    await population.screenshot({ path: '../../.tools/generation-odds-population.png' });
     expect(await view()).toEqual(renamedView);
   } finally {
     await Promise.all([gm.close(), player.close(), outsider.close()]);

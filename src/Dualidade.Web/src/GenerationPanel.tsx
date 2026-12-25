@@ -2,6 +2,8 @@ import { useRef, useState, type FormEvent } from 'react';
 import { api } from './api';
 import type { Model, Definition, Assets } from './assets';
 import { GenerationStatisticsPanel } from './GenerationStatisticsPanel';
+import { GenerationOddsTable } from './GenerationOddsTable';
+import { matchesOdds, type QuickOdds } from './generationStatistics';
 
 import { initialReview, applyReview, filterReview, compareMetric, metrics, selectedExport, editIdentity, stageSeeds, respectsStageLocks,
   startReviewHistory, recordReview, samePopulation, undoReview, redoReview, restoreReviewCheckpoint, duplicateReview, conventionalMasteries,
@@ -64,6 +66,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
   const inFlight = useRef(false);
+  const [formOdds, setFormOdds] = useState<QuickOdds | null>(null);
   const [specialization, setSpecialization] = useState(0);
   const [originPreset, setOriginPreset] = useState<OriginPreset | undefined>(undefined);
   const [quantity, setQuantity] = useState('3');
@@ -203,15 +206,28 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
     if (limits === null) {
       setError('Confira os limites: inteiros, mínimo até o máximo, perícia de 0 a 10. Uma perícia excluída não pode ser prioritária nem ter limite.'); return;
     }
+    const request = {
+      expectedRevision: revision, seed: String(data.get('seed')), quantity: Number(data.get('quantity')),
+      level: Number(data.get('level')), potential: Number(data.get('potential')), energyStock: Number(data.get('energyStock')),
+      variability: Number(data.get('variability')), specialization, primary, secondary,
+      skillPriorities: data.getAll('skillPriority').map(String), masteryPriorities: data.getAll('masteryPriority').map(String), genetics, limits, originPreset, initialRelics: highRelic ? choices : undefined, initialProfanes: profanes, initialAvatars: avatars, initialFirstEchoes: echoes, initialImmortals: immortals,
+    };
+    // Conferir não gera nada: a prévia aberta continua como está.
+    if ((event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'odds') {
+      if (!genetics?.potentialChoices) { setError('Preencha os Potenciais e pesos em “Genética probabilística” para conferir as probabilidades.'); return; }
+      inFlight.current = true; setPending(true); setError(''); setFormOdds(null);
+      try {
+        const odds = await api<QuickOdds>(`/api/campaigns/${campaign}/generation/quick-odds`, request);
+        if (!matchesOdds(odds, genetics, revision)) throw new Error('Resposta incompatível com os Potenciais pedidos.');
+        setFormOdds(odds);
+      } catch (e) { setError(e instanceof Error ? e.message : 'Não foi possível conferir as probabilidades.'); }
+      finally { inFlight.current = false; setPending(false); }
+      return;
+    }
     inFlight.current = true;
     setPending(true); setError(''); setResult(null); setLoadedDraft(null);
     try {
-      const next = await api<QuickPreview>(`/api/campaigns/${campaign}/generation/quick-preview`, {
-        expectedRevision: revision, seed: String(data.get('seed')), quantity: Number(data.get('quantity')),
-        level: Number(data.get('level')), potential: Number(data.get('potential')), energyStock: Number(data.get('energyStock')),
-        variability: Number(data.get('variability')), specialization, primary, secondary,
-        skillPriorities: data.getAll('skillPriority').map(String), masteryPriorities: data.getAll('masteryPriority').map(String), genetics, limits, originPreset, initialRelics: highRelic ? choices : undefined, initialProfanes: profanes, initialAvatars: avatars, initialFirstEchoes: echoes, initialImmortals: immortals,
-      });
+      const next = await api<QuickPreview>(`/api/campaigns/${campaign}/generation/quick-preview`, request);
       if (next.campaignRevision !== revision) throw new Error('A campanha mudou. Atualize a prévia.');
       if (JSON.stringify(next.relicPlans?.map(plan => plan.choice)) !== JSON.stringify(highRelic ? choices : undefined)) throw new Error('Planos de Relíquia incompatíveis com a solicitação.');
       if (JSON.stringify(next.profanePlans?.map(plan => plan.choice)) !== JSON.stringify(profanes)) throw new Error('Planos de Profano incompatíveis com a solicitação.');
@@ -293,7 +309,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
         <button type="button" disabled={!importedTemplate || !quickTemplateRequest(importedTemplate, templateSeed, Number(templateQuantity), revision)} onClick={() => void generateFromTemplate()}>Gerar nova prévia pelo template</button>
       </fieldset>
     </details>
-    <form onSubmit={e => void preview(e)} aria-label="Gerar prévia de NPCs" aria-busy={pending}>
+    <form onSubmit={e => void preview(e)} onChange={() => setFormOdds(null)} aria-label="Gerar prévia de NPCs" aria-busy={pending}>
       <fieldset disabled={pending || loadingDraft || draftBusy}>
         <legend>Receita da prévia</legend>
         <label>Quantidade<input name="quantity" type="number" min="1" max="20" value={quantity} onChange={e => setQuantity(e.target.value)} required /></label>
@@ -399,8 +415,10 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
         </details>
         <p className="muted">Os limites e valores iniciais são operacionais desta tela, não novas regras da lore. Iniciar outra geração descarta a revisão local anterior, mesmo se a solicitação falhar.</p>
         <button className="primary" disabled={pending}>{pending ? 'Gerando…' : 'Gerar prévia parcial'}</button>
+        <button type="submit" name="intent" value="odds" disabled={pending}>Conferir probabilidades sem gerar</button>
       </fieldset>
     </form>
+    {formOdds?.campaignRevision === revision && <section className="panel" aria-label="Probabilidades antes de gerar"><h3>Probabilidades do Potencial</h3><GenerationOddsTable odds={formOdds} /></section>}
     {pending && <p role="status">Gerando prévia parcial. Aguarde a resposta do motor.</p>}
     {error && <p className="error" role="alert">{error}</p>}
     {result && <>
@@ -429,6 +447,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
     rows: loadedDraft ? fromDraft(loadedDraft) : initialReview(initialResult),
     draftId: loadedDraft?.draftId ?? '', draftRevision: loadedDraft?.draftRevision ?? 0 }));
   const { result, rows, draftId, draftRevision } = history.current;
+  const [odds, setOdds] = useState<{ result: QuickPreview; value: QuickOdds } | null>(null);
   // A mesa continua andando enquanto o mestre revisa. Nada local se perde; só o que depende do servidor espera a conferência.
   const outdated = !blocked && result.campaignRevision !== revision;
   const outdatedMessage = 'A mesa mudou desde esta prévia. Use “Conferir na mesa atual” antes desta ação; seu trabalho está guardado.';
@@ -583,6 +602,21 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
   const releaseOptions = assistedReleaseOptions(includeSkills, activeAttributes, lockedKinds, lockedSkills, lockedMasteries, includeMasteries);
   const configuration = JSON.stringify([rerollSeed, includeSkills, activeAttributes, includeMasteries, lockedKinds, lockedSkills, lockedMasteries, release]);
   const proposal = assisted?.snapshot === history.current && assisted.configuration === configuration ? assisted : null;
+  async function compareOdds() {
+    if (outdated) { setSaveError(outdatedMessage); return; }
+    if (savingRef.current || blocked) return;
+    savingRef.current = true; setSaving(true); onBusy(true); setSaveError('');
+    try {
+      const value = await api<QuickOdds>(`/api/campaigns/${campaign}/generation/quick-odds`, {
+        expectedRevision: result.campaignRevision, seed: result.seed, quantity: result.candidates.length, level: result.level,
+        potential: result.potential, energyStock: result.energyStock, variability: result.variability, genetics: result.genetics, originPreset: result.originPreset,
+        specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, limits: result.limits, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals,
+      });
+      if (!matchesOdds(value, result.genetics, result.campaignRevision)) throw new Error('Resposta incompatível com os Potenciais pedidos.');
+      setOdds({ result, value });
+    } catch (e) { setSaveError(e instanceof Error ? e.message : 'Não foi possível comparar as probabilidades.'); }
+    finally { savingRef.current = false; setSaving(false); onBusy(false); }
+  }
   async function previewAssisted() {
     if (outdated) { setSaveError(outdatedMessage); return; }
     if (savingRef.current || blocked || structuralLocked) return;
@@ -1070,6 +1104,11 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
       </div>
     </section>
     <GenerationStatisticsPanel result={result} selected={selected} active={active} />
+    {result.genetics?.potentialChoices && <section className="panel" aria-label="Probabilidades da população">
+      <h3>Potencial: pedida, efetiva e observada</h3>
+      {odds?.result === result ? <GenerationOddsTable odds={odds.value} preview={result} />
+        : <button type="button" disabled={saving || blocked} onClick={() => void compareOdds()}>Comparar probabilidades</button>}
+    </section>}
     {!visible.length && <p>Nenhum candidato corresponde ao filtro.</p>}
       <div className="cards">{visible.map(row => { const candidate = result.candidates.find(c => c.slot === row.slot)!; return <article className="panel" key={candidate.slot} aria-label={`Candidato ${candidate.slot + 1}`}>
         <h3>Candidato {candidate.slot + 1}{row.identity?.name.trim() && ` — ${row.identity.name.trim()}`}{row.discarded ? ' · Descartado' : ''}</h3>

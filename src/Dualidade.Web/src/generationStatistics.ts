@@ -1,4 +1,4 @@
-import { metricValue, type QuickMetric, type QuickPreview, type ReviewRow } from './generationReview.ts';
+import { metricValue, type QuickGenetics, type QuickMetric, type QuickPreview, type ReviewRow } from './generationReview.ts';
 
 // The screen is bounded to 20 candidates and finite, bounded engine values.
 // Quantiles use linear interpolation at (n - 1) * p; whiskers are observed extremes.
@@ -48,4 +48,25 @@ export function pairedMetrics(preview: QuickPreview, rows: ReviewRow[], x: Quick
   if (xx === 0 || yy === 0) return { ...result, correlation: null, reason: 'constant_metric' as const };
   const xy = points.reduce((sum, point) => sum + (point.x - mx) * (point.y - my), 0);
   return { ...result, correlation: Math.max(-1, Math.min(1, xy / Math.sqrt(xx * yy))), reason: null };
+}
+
+// QA-01: o que foi pedido, o que cabe na receita e o que saiu são três coisas diferentes.
+// Status: 0 cabe, 1 excluído pelos limites, 2 não dá para saber. Excluído e desconhecido nunca viram 0%.
+export type QuickOdds = { campaignRevision: number; potentials: { potential: number; weight: number; status: 0 | 1 | 2; cause?: string }[] };
+export function matchesOdds(odds: QuickOdds, genetics: QuickGenetics | undefined, revision: number): boolean {
+  return odds.campaignRevision === revision && odds.potentials.every(row => [0, 1, 2].includes(row.status))
+    && JSON.stringify(odds.potentials.map(({ potential, weight }) => ({ potential, weight })))
+      === JSON.stringify([...(genetics?.potentialChoices ?? [])].sort((a, b) => a.potential - b.potential).map(({ potential, weight }) => ({ potential, weight })));
+}
+export function potentialOdds(odds: QuickOdds, preview?: QuickPreview) {
+  const requested = odds.potentials.reduce((sum, row) => sum + row.weight, 0);
+  const feasible = odds.potentials.reduce((sum, row) => sum + (row.status === 0 ? row.weight : 0), 0);
+  // Um único desconhecido impede fechar o denominador: nenhuma efetiva é calculada.
+  const known = odds.potentials.every(row => row.status !== 2);
+  const drawn = preview?.candidates.map(row => row.genetics?.potential ?? null) ?? [];
+  const measured = drawn.filter(value => value !== null).length;
+  return { requested, feasible: known ? feasible : null, generated: drawn.length, measured,
+    rows: odds.potentials.map(row => ({ ...row, requestedShare: row.weight / requested,
+      effectiveShare: known && row.status === 0 ? row.weight / feasible : null,
+      observed: preview && measured ? drawn.filter(value => value === row.potential).length : null })) };
 }
