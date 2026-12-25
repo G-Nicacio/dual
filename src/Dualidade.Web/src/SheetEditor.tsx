@@ -3,6 +3,7 @@ import { api } from './api';
 import { Confirmation } from './components';
 import type { AcceptanceCapacity, Character, Command, Mesa, RacialIdentity, Sheet } from './mesa';
 import { ResourceEditor } from './ResourceEditor';
+import { InitialNaturalOrigin } from './InitialNaturalOrigin';
 
 const attributes = ['FOR', 'VEL', 'CON', 'PRE', 'INT', 'VON'];
 const skillNames = ['Atletismo', 'Acrobacia', 'Furtividade', 'Prestidigitação', 'Reflexos', 'Instinto', 'Percepção', 'Investigação', 'Intuição', 'Medicina', 'Conhecimento', 'Manipulação', 'Persuasão', 'Enganação', 'Intimidação', 'Atuação'];
@@ -161,6 +162,7 @@ export function SheetEditor({ mesa, character, busy, command }: { mesa: Mesa; ch
           titles: val(d, 'titles'), portrait: val(d, 'portrait'), biography: val(d, 'biography'), apparentRace: val(d, 'race'), age: optional(d, 'age'), heightMetres: optional(d, 'height'), weightKg: optional(d, 'weight') } }))}>
           <label>Títulos<input name="titles" defaultValue={sheet.profile.titles} maxLength={1000} /></label><label>Retrato (URL HTTPS)<input type="url" name="portrait" defaultValue={sheet.profile.portrait} /></label><label>Biografia<textarea name="biography" defaultValue={sheet.profile.biography} maxLength={10000} /></label><label>Raça aparente<input name="race" defaultValue={sheet.profile.apparentRace} maxLength={200} /></label>
           <label>Idade<input name="age" type="number" min="0" step="any" defaultValue={sheet.profile.age ?? ''} /></label><label>Altura em metros<input name="height" type="number" min="0.01" step="any" defaultValue={sheet.profile.heightMetres ?? ''} /></label><label>Peso em kg<input name="weight" type="number" min="0" step="any" defaultValue={sheet.profile.weightKg ?? ''} /></label><button disabled={disabled}>Prévia do perfil</button></form></details>
+        <InitialNaturalOrigin key={character.id} campaign={mesa.id} character={character.id} names={attributes} current={sheet.private.naturalAllocations} />
         <details><summary>Dados reservados e concessões do mestre</summary>{sheet.private.classResolutionRequired && <p role="alert">Classe histórica sem prova suficiente no legado. O mestre deve registrá-la antes de autorizar progressão geral.</p>}<p>Classe histórica: {sheet.private.historicalClass == null ? 'a resolver' : ['Marcial', 'Sobrenatural'][sheet.private.historicalClass]}. Teto natural: {sheet.private.levelCap ?? 'a resolver'}. Perder acesso não remove desenvolvimento.</p><form key={`gm-2-${mesa.revision}`} onSubmit={e => submit(e, d => ({ action: 2, reason: val(d, 'reason'), historicalClass: optional(d, 'historicalClass'), secrets: {
           realRace: val(d, 'realRace'), nature: val(d, 'nature'), threat: val(d, 'threat'), avatarAspect: val(d, 'avatarAspect'), potential: num(d, 'potential'), energyStock: optional(d, 'stock'),
           access: { innate: d.has('innate'), relic: d.has('relic'), otherSupernatural: d.has('other'), firstEcho: d.has('echo'), avatar: sheet.private!.secrets.access?.avatar ?? false } },

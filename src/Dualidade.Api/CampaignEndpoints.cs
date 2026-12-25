@@ -9,6 +9,8 @@ namespace Dualidade.Api;
 public static class CampaignEndpoints
 {
     private static IResult Missing() => Results.Json(new { error = "not_found" }, statusCode: 404);
+    private static IResult CreationRecord<T>(Result<T>? record) => record is null ? Missing()
+        : record.IsSuccess ? Results.Ok(record.Value) : Results.Json(new { error = record.Error }, statusCode: record.Error == "forbidden" ? 403 : 409);
     private static IResult QuickDraftResponse(Result<GenerationQuickDraftResult> result) =>
         result.IsSuccess ? Results.Ok(result.Value) : Results.Json(new { error = result.Error }, statusCode: result.Error switch
         {
@@ -238,10 +240,9 @@ public static class CampaignEndpoints
         app.MapGet("/api/campaigns/{campaign:guid}/characters/{character:guid}", async (Guid campaign, Guid character, ClaimsPrincipal user, CampaignStore store, CancellationToken ct) =>
             (await store.Project(campaign, SessionIdentity.User(user).Id, ct))?.Characters.FirstOrDefault(c => c.Id == character) is { } visible ? Results.Ok(visible) : Missing());
         app.MapGet("/api/campaigns/{campaign:guid}/characters/{character:guid}/initial-deficits", async (Guid campaign, Guid character, ClaimsPrincipal user, CampaignStore store, CancellationToken ct) =>
-        {
-            if (await store.InitialDeficits(campaign, SessionIdentity.User(user).Id, character, ct) is not { } deficits) return Missing();
-            return deficits.IsSuccess ? Results.Ok(deficits.Value) : Results.Json(new { error = deficits.Error }, statusCode: deficits.Error == "forbidden" ? 403 : 409);
-        });
+            CreationRecord(await store.InitialDeficits(campaign, SessionIdentity.User(user).Id, character, ct)));
+        app.MapGet("/api/campaigns/{campaign:guid}/characters/{character:guid}/initial-naturals", async (Guid campaign, Guid character, ClaimsPrincipal user, CampaignStore store, CancellationToken ct) =>
+            CreationRecord(await store.InitialNaturals(campaign, SessionIdentity.User(user).Id, character, ct)));
         app.MapGet("/api/campaigns/{campaign:guid}/entries/{entry:guid}", async (Guid campaign, Guid entry, ClaimsPrincipal user, CampaignStore store, CancellationToken ct) =>
             (await store.Project(campaign, SessionIdentity.User(user).Id, ct))?.Entries.FirstOrDefault(e => e.Id == entry) is { } visible ? Results.Ok(visible) : Missing());
         app.MapGet("/api/campaigns/{campaign:guid}/search", async (Guid campaign, string? q, ClaimsPrincipal user, CampaignStore store, CancellationToken ct) =>

@@ -65,7 +65,8 @@ public sealed class GenerationInitialDeficitOriginTests
             Assert.Equal("generation_initial_deficit_unreadable", GenerationInitialDeficits.Find(bad, A).Error);
     }
 
-    private sealed record Table(NpgsqlDataSource Db, UserIdentity Gm, CampaignStore Store, Guid Campaign, CampaignService Commands) : IAsyncDisposable
+    // Também usada por GenerationInitialNaturalOriginTests.
+    internal sealed record Table(NpgsqlDataSource Db, UserIdentity Gm, CampaignStore Store, Guid Campaign, CampaignService Commands) : IAsyncDisposable
     {
         public static async Task<Table> Create()
         {
@@ -87,27 +88,55 @@ public sealed class GenerationInitialDeficitOriginTests
             return result.Value!;
         }
         // Loja nova a cada leitura, como depois de reabrir.
+        public Task<Result<InitialNaturalView>?> ReadNaturals(UserIdentity actor, Guid character) => new CampaignStore(Db).InitialNaturals(Campaign, actor.Id, character, default);
         public Task<Result<InitialDeficitView>?> Read(UserIdentity actor, Guid character) => new CampaignStore(Db).InitialDeficits(Campaign, actor.Id, character, default);
 
-        public async Task<(Guid Draft, GenerationStarterRequest Selection)> Draft(params GenerationQuickInitialState?[] states)
+        public Task<(Guid Draft, GenerationStarterRequest Selection)> Draft(params GenerationQuickInitialState?[] states) => Draft(states, null);
+        public async Task<(Guid Draft, GenerationStarterRequest Selection)> Draft(GenerationQuickInitialState?[] states, GenerationQuickNaturalGrant[]? naturals)
         {
             var revision = (await State()).Revision;
             var id = Guid.NewGuid();
             var review = states.Select((state, slot) => new GenerationQuickReviewRow(slot, false, true, false, $"NPC {slot}", "Private", state)).ToArray();
             var saved = await new GenerationQuickDrafts(new GenerationDraftService(Store)).Save(Campaign, Gm, new(id, 0, GenerationQuickPreview.Version, 1,
-                new(revision, "42", states.Length, 2, 1, 10000, .25m), review, Dualidade.Rules.SheetRules.MasteryBudgetVersion));
+                new(revision, "42", states.Length, 2, 1, 10000, .25m, InitialNaturals: naturals), review, Dualidade.Rules.SheetRules.MasteryBudgetVersion));
             Assert.True(saved.IsSuccess, saved.Error);
             return (id, new(1, revision, review));
         }
         public GenerationStarterConfirmation Starter => new(Store, TimeProvider.System);
-        public async Task<Guid[]> Confirm(params GenerationQuickInitialState?[] states)
+        public Task<Guid[]> Confirm(params GenerationQuickInitialState?[] states) => Confirm(states, null);
+        public async Task<Guid[]> Confirm(GenerationQuickInitialState?[] states, GenerationQuickNaturalGrant[]? naturals)
         {
-            var (id, selection) = await Draft(states);
+            var (id, selection) = await Draft(states, naturals);
             var prepared = await Starter.Prepare(Campaign, Gm, id, selection);
             Assert.True(prepared.IsSuccess, prepared.Error);
             var confirmed = await Starter.Confirm(Campaign, Gm, id, new(Guid.NewGuid(), prepared.Value!.Seal, selection));
             Assert.True(confirmed.IsSuccess, confirmed.Error);
             return confirmed.Value!.Characters.Select(character => character.CharacterId).ToArray();
+        }
+        public async Task Change(TableChange change)
+        {
+            var command = await Next(Command(CampaignAction.Table) with { TableChange = change });
+            var preview = await Commands.PreviewTable(Campaign, Gm, command);
+            Assert.True(preview.IsSuccess, preview.Error);
+            var done = await Commands.Execute(Campaign, Gm, command with { TableChange = change with { Approval = preview.Value!.Approval } });
+            Assert.True(done.IsSuccess, done.Error);
+        }
+        // Só para montar o que nenhum comando do produto produz, no banco descartável.
+        public async Task Sql(string sql, params object[] values)
+        {
+            await using var command = Db.CreateCommand(sql);
+            foreach (var value in values) command.Parameters.AddWithValue(value);
+            Assert.True(await command.ExecuteNonQueryAsync() > 0);
+        }
+        public Task Remove(Guid character) => Sql("UPDATE app_campaigns SET state=jsonb_set(state,'{Characters}',(SELECT jsonb_agg(c) FROM jsonb_array_elements(state->'Characters') c WHERE c->>'Id'<>$2)) WHERE id=$1",
+            Campaign, character.ToString());
+        public async Task StoreConfirmation(object detail)
+        {
+            var revision = (await State()).Revision + 1;
+            var stored = new AuditEntry(Guid.NewGuid(), revision, Gm.Id, "ConfirmGeneration", null, At, Detail: JsonSerializer.Serialize(detail));
+            await Sql("INSERT INTO campaign_events SELECT $1,campaign_id,$2,actor_id,$3,rule_version,game_time_seconds,$4::jsonb FROM campaign_events WHERE campaign_id=$5 AND sequence=0",
+                stored.Id, revision, Guid.NewGuid(), JsonSerializer.Serialize(stored), Campaign);
+            await Sql("UPDATE app_campaigns SET state=jsonb_set(state,'{Revision}',to_jsonb($2::bigint)) WHERE id=$1", Campaign, revision);
         }
         public ValueTask DisposeAsync() => Db.DisposeAsync();
     }
@@ -166,16 +195,9 @@ public sealed class GenerationInitialDeficitOriginTests
         var record = (await table.Read(table.Gm, hurt))!.Value!.Record;
         Assert.Equal(Hurt.Hp, record!.Hp);
 
-        async Task<CampaignCommand> Change(TableChange change)
-        {
-            var command = await table.Next(Table.Command(CampaignAction.Table) with { TableChange = change });
-            var preview = await table.Commands.PreviewTable(table.Campaign, table.Gm, command);
-            Assert.True(preview.IsSuccess, preview.Error);
-            return command with { TableChange = change with { Approval = preview.Value!.Approval } };
-        }
         var afterConfirmation = (await table.State()).Revision;
         await table.Do(Attribute(hurt));
-        Assert.True((await table.Commands.Execute(table.Campaign, table.Gm, await Change(new(TableAction.Pause, "Pausa")))).IsSuccess);
+        await table.Change(new(TableAction.Pause, "Pausa"));
 
         // Voltar para antes da confirmação: o ponto nem é oferecido, e pedir por ele é recusado sem mudar nada.
         var before = JsonSerializer.Serialize(await table.State());
@@ -188,10 +210,10 @@ public sealed class GenerationInitialDeficitOriginTests
 
         // Voltar para depois dela desfaz a atribuição de origem na ficha e mantém o registro.
         Assert.Equal(0, Unattributed(await table.State(), hurt));
-        Assert.True((await table.Commands.Execute(table.Campaign, table.Gm, await Change(new(TableAction.Correct, "Desfazer atribuição", CheckpointRevision: afterConfirmation)))).IsSuccess);
+        await table.Change(new(TableAction.Correct, "Desfazer atribuição", CheckpointRevision: afterConfirmation));
         Assert.Equal(3.5m, Unattributed(await table.State(), hurt));
         Assert.Equal(record, (await table.Read(table.Gm, hurt))!.Value!.Record);
-        Assert.True((await table.Commands.Execute(table.Campaign, table.Gm, await Change(new(TableAction.Resume, "Retomada")))).IsSuccess);
+        await table.Change(new(TableAction.Resume, "Retomada"));
 
         // O mesmo candidato não é confirmado de novo; NPC de outro rascunho, com o mesmo nome e seed, nasce sem a fonte antiga.
         var refreshed = await new GenerationQuickDrafts(new GenerationDraftService(table.Store)).Revalidate(table.Campaign, table.Gm, draft, new(1, (await table.State()).Revision));
@@ -212,24 +234,12 @@ public sealed class GenerationInitialDeficitOriginTests
     {
         await using var table = await Table.Create();
         var ids = await table.Confirm(Hurt, Hurt);
-        async Task Sql(string sql, params object[] values)
-        {
-            await using var command = table.Db.CreateCommand(sql);
-            foreach (var value in values) command.Parameters.AddWithValue(value);
-            Assert.True(await command.ExecuteNonQueryAsync() > 0);
-        }
         // A ficha sai do estado e o evento dela fica: existência corrente decide, e o evento sozinho não responde nada.
-        await Sql("UPDATE app_campaigns SET state=jsonb_set(state,'{Characters}',(SELECT jsonb_agg(c) FROM jsonb_array_elements(state->'Characters') c WHERE c->>'Id'<>$2)) WHERE id=$1",
-            table.Campaign, ids[0].ToString());
+        await table.Remove(ids[0]);
         Assert.Null(await table.Read(table.Gm, ids[0]));
         Assert.Equal(Hurt.Hp, (await table.Read(table.Gm, ids[1]))!.Value!.Record!.Hp);
 
-        var revision = (await table.State()).Revision + 1;
-        var damaged = new AuditEntry(Guid.NewGuid(), revision, table.Gm.Id, "ConfirmGeneration", null, At,
-            Detail: JsonSerializer.Serialize(new { InitialDeficits = new[] { null, Deficit(ids[1], 1, "Fonte") } }));
-        await Sql("INSERT INTO campaign_events SELECT $1,campaign_id,$2,actor_id,$3,rule_version,game_time_seconds,$4::jsonb FROM campaign_events WHERE campaign_id=$5 AND sequence=0",
-            damaged.Id, revision, Guid.NewGuid(), JsonSerializer.Serialize(damaged), table.Campaign);
-        await Sql("UPDATE app_campaigns SET state=jsonb_set(state,'{Revision}',to_jsonb($2::bigint)) WHERE id=$1", table.Campaign, revision);
+        await table.StoreConfirmation(new { InitialDeficits = new[] { null, Deficit(ids[1], 1, "Fonte") } });
         Assert.Equal("generation_initial_deficit_unreadable", (await table.Read(table.Gm, ids[1]))!.Error);
     }
 }

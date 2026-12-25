@@ -80,7 +80,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-024 | P03 | Falta |  |  | Presets de estoque dependem de calibração do Leo |
 | D09-025 | P03 | Pronta | `CandidateResourceInitialization` | `CandidateResourceInitializationTests.NewCandidateStartsWithFullHpAndAccessibleEnergyOnly` |  |
 | D09-026 | P03 | Pronta | `QuickGeneticsRules` | `GenerationQuickPreviewTests.InvalidGeneticInputsFailClosedAndDoNotLeakToPlayers` |  |
-| D09-027 | P03 | Parcial | `CandidateAttributeGeneration`, `GenerationQuickNaturalGrant` | `GenerationQuickNaturalGrantTests.GrantSurvivesDraftAndConfirmationWithItsSourceAndWithoutExtraAccess` | O mestre atribui na prévia rápida, uma vez por NPC. Falta combinar com Relíquia, Profano, Avatar, Primeiro Eco e Imortalidade: é limitação da implementação, não regra |
+| D09-027 | P03 | Parcial | `CandidateAttributeGeneration`, `GenerationQuickNaturalGrant`, `GenerationInitialNaturals` | `GenerationQuickNaturalGrantTests.GrantSurvivesDraftAndConfirmationWithItsSourceAndWithoutExtraAccess`, `GenerationInitialNaturalOriginTests.OnlyTheGameMasterReadsItAndLaterChangesOrCorrectionsNeverRewriteIt` | O mestre atribui na prévia rápida, uma vez por NPC, e consulta a fonte na ficha. Falta combinar com Relíquia, Profano, Avatar, Primeiro Eco e Imortalidade: é limitação da implementação, não regra |
 | D09-028 | P04 | Núcleo | `CandidateUtility` | `CandidateUtilityTests.VersionedProfilesPreferTheirOwnDimensionsAndRejectAnotherScenario` | Só perfis de utilidade; não há arquétipo como receita |
 | D09-029 | P04 | Falta |  |  | Biblioteca de arquétipos não existe |
 | D09-030 | P04 | Falta |  |  | Depende de D09-029 |

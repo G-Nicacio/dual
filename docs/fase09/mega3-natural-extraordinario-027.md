@@ -16,4 +16,15 @@
 
 **O que falta para a decisão ficar completa.** Somar a concessão a Relíquia, Profano, Avatar, Primeiro Eco ou Imortalidade no mesmo lote, ou a uma Relíquia escolhida na confirmação do mesmo NPC. Hoje isso é recusado, porque nenhuma decisão diz como as concessões se combinam. É limitação da implementação, não regra do cânone. Enquanto faltar, D09-027 continua Parcial.
 
-**Limites desta fatia.** Vale para a criação pelo gerador rápido; não edita personagens já existentes. A ficha criada mostra o valor, mas não a fonte.
+**Limites desta fatia.** Vale para a criação pelo gerador rápido; não edita personagens já existentes.
+
+## Consulta da fonte na ficha criada
+
+Na ficha do NPC, o mestre abre "Atributo extraordinário concedido na criação do NPC" e vê atributo, valor, custo, fonte e data gravados na confirmação. Ao lado aparece o natural de hoje, tirado da própria ficha.
+
+- **Registro, não concessão.** A consulta não calcula orçamento, não transfere e não concede de novo. A identidade da concessão não sai do servidor. Mudar o natural depois muda a ficha, não o registro.
+- **Mesmas garantias da fonte do déficit** ([D09-117](mega3-estado-inicial-116-117.md)), pelo mesmo código: só o mestre lê; ficha ausente responde 404; correção não atravessa a confirmação; NPC novo não herda. A rota é `GET /api/campaigns/{campanha}/characters/{ficha}/initial-naturals`.
+- **Nada ausente é preenchido.** Registro sem atributo, valor, custo ou fonte, ou fora das regras da concessão, vira erro 409. Um custo ausente não aparece como zero.
+- **Seções separadas.** A consulta de déficit não mostra a concessão, e a de concessão não mostra o déficit.
+
+Ficha feita fora do gerador não tem registro, e nada é deduzido de um natural alto nela.

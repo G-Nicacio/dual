@@ -962,7 +962,7 @@ test('gerador real: transferência que esbarra num limite é explicada sem alter
 });
 
 test('gerador real: atributo extraordinário é do mestre, sobrevive ao rascunho e chega só àquele NPC', async ({ browser }) => {
-  const gm = await browser.newContext();
+  const gm = await browser.newContext(); const player = await browser.newContext();
   try {
     await login(gm.request);
     const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA natural ${crypto.randomUUID()}` });
@@ -1034,7 +1034,38 @@ test('gerador real: atributo extraordinário é do mestre, sobrevive ao rascunho
     expect(npc.campaignVisible).toBe(false);
     expect(JSON.stringify(npc)).toContain('777');
     expect(JSON.stringify(view)).not.toContain('Decisão de QA');
-  } finally { await gm.close(); }
+
+    // A fonte volta na ficha criada, só para o mestre e só como registro.
+    const url = `${path}/characters/${npc.id}/initial-naturals`;
+    const actor = await login(player.request, 'a@dualidade.test');
+    const command = async (action: number, data: object) => {
+      const { revision: expectedRevision } = await (await gm.request.get(path)).json();
+      const result = await post(gm.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision, action, ...data });
+      expect(result.status(), await result.text()).toBe(200);
+      return await result.json() as { inviteCode: string };
+    };
+    expect((await player.request.get(url)).status()).toBe(404);
+    const { inviteCode } = await command(9, { email: actor.email });
+    expect((await post(player.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: 0, action: 10, inviteCode })).status()).toBe(200);
+    await command(2, { targetId: npc.id, userId: actor.id });
+    const denied = await player.request.get(url);
+    expect(denied.status()).toBe(403); expect(await denied.json()).toEqual({ error: 'forbidden' });
+    expect(await (await player.request.get(path)).text()).not.toContain('Decisão de QA');
+    const open = async () => {
+      await page.goto(`/#campaign/${path.split('/').at(-1)}/character/${npc.id}`); await page.reload();
+      const title = page.getByText('Atributo extraordinário concedido na criação do NPC', { exact: true });
+      await title.click();
+      return title.locator('xpath=ancestor::details');
+    };
+    const origin = await open();
+    await expect(origin.getByText('VON natural 777 · Custo 0 · Fonte: Decisão de QA (hoje, a ficha tem natural 777 e custo 0)', { exact: true })).toBeVisible();
+    await origin.screenshot({ path: '../../.tools/generation-natural-origin.png' });
+    await page.route(`**${url}`, route => route.fulfill({ json: { record: null } }));
+    await expect((await open()).getByText('Sem registro de atributo extraordinário na criação desta ficha.', { exact: true })).toBeVisible();
+    await page.unroute(`**${url}`);
+    await page.route(`**${url}`, route => route.fulfill({ status: 409, json: { error: 'generation_initial_natural_unreadable' } }));
+    await expect((await open()).getByRole('alert')).toContainText('existe, mas não pôde ser lido');
+  } finally { await gm.close(); await player.close(); }
 });
 
 test('gerador real: nível sorteado segue os pesos do mestre, da prévia à ficha criada', async ({ browser }) => {

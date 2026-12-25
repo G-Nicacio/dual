@@ -83,23 +83,27 @@ public sealed class CampaignStore(NpgsqlDataSource source) : ICampaignStore, IGe
         return Result<AuditEntry[]>.Success(entries.ToArray());
     }
     // null: não participa ou a ficha não existe. Lê os eventos gravados, porque o estado da campanha só guarda os mais recentes.
-    public async Task<Result<InitialDeficitView>?> InitialDeficits(Guid campaign, Guid actor, Guid character, CancellationToken ct)
+    public Task<Result<InitialDeficitView>?> InitialDeficits(Guid campaign, Guid actor, Guid character, CancellationToken ct) =>
+        CreationRecord(campaign, actor, character, GenerationInitialDeficits.Find, ct);
+    public Task<Result<InitialNaturalView>?> InitialNaturals(Guid campaign, Guid actor, Guid character, CancellationToken ct) =>
+        CreationRecord(campaign, actor, character, GenerationInitialNaturals.Find, ct);
+    private async Task<Result<T>?> CreationRecord<T>(Guid campaign, Guid actor, Guid character, Func<IEnumerable<AuditEntry>, Guid, Result<T>> find, CancellationToken ct)
     {
         CampaignState state;
         try { await using var tx = await Begin(campaign, ct); state = tx.State; }
         catch (KeyNotFoundException) { return null; }
         if (!AccessPolicy.IsMember(state, actor)) return null;
-        if (!AccessPolicy.IsGameMaster(state, actor)) return Result<InitialDeficitView>.Fail("forbidden");
+        if (!AccessPolicy.IsGameMaster(state, actor)) return Result<T>.Fail("forbidden");
         if (!state.Characters.Any(c => c.Id == character)) return null;
         await using var command = source.CreateCommand("""
             SELECT event::text FROM campaign_events WHERE campaign_id=$1 AND sequence<=$2
                 AND event->>'Action'=$3 AND strpos(event->>'Detail',$4)>0 ORDER BY sequence
             """);
         command.Parameters.AddWithValue(campaign); command.Parameters.AddWithValue(state.Revision);
-        command.Parameters.AddWithValue(GenerationInitialDeficits.AuditAction); command.Parameters.AddWithValue(character.ToString("D"));
+        command.Parameters.AddWithValue(GenerationCreationRecords.AuditAction); command.Parameters.AddWithValue(character.ToString("D"));
         var entries = new List<AuditEntry>(); await using var rows = await command.ExecuteReaderAsync(ct);
         while (await rows.ReadAsync(ct)) entries.Add(PostgresStore.Parse<AuditEntry>(rows.GetString(0)));
-        return GenerationInitialDeficits.Find(entries, character);
+        return find(entries, character);
     }
     // Eventos antigos passam pela mesma projeção dos recentes, então o sigilo de hoje vale também para o arquivo.
     public async Task<CombatEventPage?> CombatHistory(Guid campaign, Guid actor, string encounter, int page, CancellationToken ct)

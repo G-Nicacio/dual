@@ -14,6 +14,7 @@ const errors: Record<string, string> = {
   generation_level_plan_unsupported: 'O nível não pode ser sorteado junto de Relíquia, Profano, Avatar, Primeiro Eco, Imortalidade ou atributo extraordinário: ainda não há decisão sobre essa combinação. Use o nível fixo.',
   generation_quick_limits_nothing_set: 'Nenhum limite preenchido: não há o que conferir.',
   generation_quick_limits_infeasible: 'Os limites pedidos não fecham com o orçamento ou contradizem um valor fixado. Nada foi gerado; os limites não foram afrouxados. No formulário, “Conferir limites sem gerar” mostra quais não cabem.',
+  generation_initial_natural_unreadable: 'O registro do atributo extraordinário existe, mas não pôde ser lido. A ficha não foi alterada.',
   generation_initial_deficit_unreadable: 'O registro do déficit inicial existe, mas não pôde ser lido. A ficha não foi alterada.',
   invalid_generation_initial_deficit: 'Confira o estado inicial: cada déficit precisa de um valor maior que zero e da fonte.',
   invalid_generation_natural_grant: 'Confira o atributo extraordinário: valor inteiro maior que 10, custo inteiro a partir de zero, fonte escrita e uma concessão por atributo. Nada foi alterado.',
