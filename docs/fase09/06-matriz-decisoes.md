@@ -6,9 +6,9 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 
 | Situação | Significado | Total |
 |---|---|---|
-| Pronta | Está no produto e há teste nomeado para o ponto central | 73 |
+| Pronta | Está no produto e há teste nomeado para o ponto central | 74 |
 | Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 59 |
-| Núcleo | Há código com teste, mas o produto não chega até ele | 48 |
+| Núcleo | Há código com teste, mas o produto não chega até ele | 47 |
 | Falta | Não existe | 30 |
 | Autor | Depende de decisão do Gustavo | 1 |
 | Fora | A própria decisão ou o plano coloca em F10, F11 ou extensão futura | 13 |
@@ -41,7 +41,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | P10 | 9 | 2 |  | 3 |  | 1 |  |
 | P11 | 5 | 4 | 4 |  |  |  |  |
 | P12 | 2 | 4 | 7 | 4 |  |  |  |
-| P13 | 6 | 6 | 4 |  |  |  |  |
+| P13 | 7 | 6 | 3 |  |  |  |  |
 | P14 | 3 | 7 | 4 | 1 |  |  |  |
 | P15 | 1 |  | 11 |  | 1 |  |  |
 | P16 | 6 | 7 | 1 | 1 |  |  |  |
@@ -208,7 +208,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-152 | P13 | Pronta | `generationReview.ts`, `GenerationStarterConfirmation` | `CandidateBatchReviewTests.DiscardIsReversibleButDoesNotRestorePriorSelection` |  |
 | D09-153 | P13 | Parcial | `GenerationConfirmation` | `GenerationConfirmationTests.InvalidSecondCandidateAndDatabaseFailureLeaveNoCanonicalWrites` | Confirmação atômica pronta; falha parcial do lote só no núcleo |
 | D09-154 | P13 | Pronta | `GenerationQuickPreview` | `GenerationQuickPreviewTests.QuickPreviewSpendsThreeBudgetsAndDoesNotMutateCampaign` |  |
-| D09-155 | P13 | Núcleo | `CandidateBatchStatistics` | `CandidateBatchStatisticsTests.TopNPreservesUnselectedAndDoesNotRankPartialValues` | Ligar ao produto |
+| D09-155 | P13 | Pronta | `generationReview.ts`, `CandidateBatchStatistics` | `generation-review.test.mjs`, `CandidateBatchStatisticsTests.TopNPreservesUnselectedAndDoesNotRankPartialValues` | Critério é uma métrica da prévia por vez, até 20 candidatos; não usa Índice de Poder nem função |
 | D09-156 | P13 | Núcleo | `CandidateBatchStatistics` | `CandidateBatchStatisticsTests.TopNPreservesUnselectedAndDoesNotRankPartialValues` | Falta eficiência por função |
 | D09-157 | P13 | Parcial | `CandidateBatch` | `CandidateBatchTests.TenThousandLogicalSlotsDoNotDropOrDuplicateAddresses` | Prévia não grava; população grande só no núcleo |
 | D09-158 | P14 | Parcial | `CandidateTemplates`, `generationReview.ts` | `CandidateTemplateTests.LibrarySnapshotsInputsAndDuplicateOnlyCopiesDefinitionReferences` | A tela exporta a receita-base; sem arquétipo ou loadout |

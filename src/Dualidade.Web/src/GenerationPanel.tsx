@@ -8,7 +8,7 @@ import { GenerationOddsTable } from './GenerationOddsTable';
 import { GenerationLimitCheck } from './GenerationLimitCheck';
 import { matchesLimitCheck, matchesOdds, type LimitCheck, type QuickOdds } from './generationStatistics';
 
-import { initialReview, applyReview, filterReview, compareMetric, metrics, selectedExport, editIdentity, editInitial, emptyInitial, toDraftRows, fromDraftRows, sameDraftRows, type DraftRow, type InitialForm, type InitialState, stageSeeds, respectsStageLocks,
+import { initialReview, applyReview, filterReview, compareMetric, topByMetric, selectOnly, type MetricOrder, metrics, selectedExport, editIdentity, editInitial, emptyInitial, toDraftRows, fromDraftRows, sameDraftRows, type DraftRow, type InitialForm, type InitialState, stageSeeds, respectsStageLocks,
   startReviewHistory, recordReview, samePopulation, undoReview, redoReview, restoreReviewCheckpoint, duplicateReview, conventionalMasteries,
   parseQuickTemplate, exportQuickTemplate, quickTemplateRequest, matchesQuickTemplate, parseGeneticsForm, parseLimitsForm, respectsLimits, weighsAttributes, limitText, originPresets, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation, type InitialImmortal, type PreparedImmortality, type InitialFirstEchoChoice, type PreparedFirstEcho, type InitialAvatar, type AvatarAcquisition, type InitialProfane, type InitialProfanePlan, type InitialRelic, type InitialRelicPlan, type OriginPreset,
   assistedReleaseOptions, assistedStagePlan, assistedStageChanges, type AssistedChange,
@@ -826,6 +826,18 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
   const selected = filterReview(rows, 'selected');
   const active = filterReview(rows, 'active');
   const comparison = compareMetric(result, selected, metric);
+  const [topCount, setTopCount] = useState('3');
+  const [topOrder, setTopOrder] = useState<MetricOrder>('highest');
+  const top = /^\d{1,3}$/.test(topCount) ? topByMetric(result, rows, metric, Number(topCount), topOrder) : null;
+  function selectTop() {
+    if (savingRef.current || blocked || !top) return;
+    setReadiness(null); setSaveError('');
+    setHistory(previous => recordReview(previous, { ...previous.current, rows: selectOnly(previous.current.rows, top.slots) }));
+    const names = (slots: number[]) => slots.map(slot => slot + 1).join(', ');
+    setSaveMessage(`Seleção trocada por ${topOrder === 'highest' ? 'maior' : 'menor'} ${label}: candidatos ${names(top.slots)}.${
+      top.tied.length ? ` Empatados com o último e fora pela ordem dos candidatos: ${names(top.tied)}.` : ''}${
+      top.missing.length ? ` Sem essa medida, não concorreram: ${names(top.missing)}.` : ''} Nada foi aprovado ou descartado.`);
+  }
   const label = metrics.find(item => item.id === metric)?.label ?? metric;
   const number = (value: number) => value.toLocaleString('pt-BR', { maximumFractionDigits: 3 });
   function change(action: ReviewAction, slots: number[]) {
@@ -1156,6 +1168,12 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
       <h3>Comparação e estatísticas dos selecionados</h3>
       <p className="muted">A seleção inclui candidatos ocultos pelo filtro. Métricas isoladas não representam Índice de Poder ou força global.</p>
       <label>Métrica<select value={metric} onChange={e => setMetric(e.target.value as QuickMetric)}>{metrics.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+      <fieldset><legend>Selecionar por esta métrica</legend>
+        <p className="muted">Troca a seleção atual pelos primeiros entre todos os ativos, inclusive os ocultos pelo filtro. Os outros continuam na lista, e dá para desfazer.</p>
+        <label>Ordem<select value={topOrder} onChange={e => setTopOrder(e.target.value as MetricOrder)}><option value="highest">Maiores valores</option><option value="lowest">Menores valores</option></select></label>
+        <label>Quantos selecionar<input inputMode="numeric" value={topCount} onChange={e => setTopCount(e.target.value)} maxLength={3} /></label>
+        <button type="button" disabled={!top} onClick={selectTop}>Selecionar por métrica</button>
+      </fieldset>
       <p>{comparison.measured.length}/{comparison.total} selecionados com {label} disponível.</p>
       {comparison.summary ? <>
         <p>Mínimo {number(comparison.summary.min)} · Média {number(comparison.summary.mean)} · Mediana {number(comparison.summary.median)} · Máximo {number(comparison.summary.max)}</p>

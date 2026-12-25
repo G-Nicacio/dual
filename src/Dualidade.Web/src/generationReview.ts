@@ -355,6 +355,21 @@ export function compareMetric(preview: QuickPreview, rows: ReviewRow[], metric: 
     median: n % 2 ? ordered[Math.floor(n / 2)] : (ordered[n / 2 - 1] + ordered[n / 2]) / 2 };
   return { measured, missing: values.filter(row => row.value === null).map(row => row.slot), total: rows.length, summary };
 }
+// D09-155: os N primeiros de uma métrica entre os ativos. Seleciona para revisão; não aprova, descarta nem reordena.
+// Quem não tem a medida não concorre. O empate no corte é resolvido pela posição do candidato e informado, nunca escondido.
+export type MetricOrder = 'highest' | 'lowest';
+export function topByMetric(preview: QuickPreview, rows: ReviewRow[], metric: QuickMetric, count: number, order: MetricOrder) {
+  const { measured, missing } = compareMetric(preview, filterReview(rows, 'active'), metric);
+  if (!Number.isInteger(count) || count < 1 || !measured.length) return null;
+  const ranked = [...measured].sort((a, b) => (order === 'highest' ? b.value - a.value : a.value - b.value) || a.slot - b.slot);
+  const chosen = ranked.slice(0, count), rest = ranked.slice(count);
+  return { slots: chosen.map(row => row.slot), missing, tied: rest.filter(row => row.value === chosen[chosen.length - 1].value).map(row => row.slot) };
+}
+export function selectOnly(rows: ReviewRow[], slots: number[]): ReviewRow[] {
+  const wanted = new Set(slots);
+  if (!wanted.size || wanted.size !== slots.length || filterReview(rows, 'active').filter(row => wanted.has(row.slot)).length !== wanted.size) return rows;
+  return rows.map(row => row.selected === wanted.has(row.slot) ? row : { ...row, selected: wanted.has(row.slot) });
+}
 // Explicit local export, never a canonical sheet, authorization token or replay document.
 // CSV is an intentionally numeric summary; JSON includes only the selected partial projections.
 export function selectedExport(preview: QuickPreview, rows: ReviewRow[]) {

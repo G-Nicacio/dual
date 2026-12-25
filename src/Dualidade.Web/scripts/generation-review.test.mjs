@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseLimitsForm, normalizeQuickLimits, limitText, weighsAttributes, editInitial, parseInitial, toDraftRows, fromDraftRows, sameDraftRows, respectsLimits, initialReview, applyReview, filterReview, compareMetric, selectedExport, stageSeeds, respectsStageLocks, startReviewHistory, recordReview, undoReview, redoReview, restoreReviewCheckpoint, duplicateReview, reviewHistoryLimit, exportQuickTemplate, parseQuickTemplate, quickTemplateRequest, matchesQuickTemplate, assistedReleaseOptions, assistedStagePlan, assistedStageChanges, transferValues, manualTransferPlan, matchesManualTransfer, valueOrigin, conventionalMasteries, normalizeQuickGenetics, parseGeneticsForm, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, originPresets, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation } from '../src/generationReview.ts';
+import { topByMetric, selectOnly, parseLimitsForm, normalizeQuickLimits, limitText, weighsAttributes, editInitial, parseInitial, toDraftRows, fromDraftRows, sameDraftRows, respectsLimits, initialReview, applyReview, filterReview, compareMetric, selectedExport, stageSeeds, respectsStageLocks, startReviewHistory, recordReview, undoReview, redoReview, restoreReviewCheckpoint, duplicateReview, reviewHistoryLimit, exportQuickTemplate, parseQuickTemplate, quickTemplateRequest, matchesQuickTemplate, assistedReleaseOptions, assistedStagePlan, assistedStageChanges, transferValues, manualTransferPlan, matchesManualTransfer, valueOrigin, conventionalMasteries, normalizeQuickGenetics, parseGeneticsForm, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, originPresets, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation } from '../src/generationReview.ts';
 const row = (slot, hp) => ({ slot, attributes: [{ kind: 0, base: hp }], skills: [], masteries: null,
   provisionalResources: { hpMaximum: hp, reserve: 0, limit: 0, passivePool: 0 } });
 const preview = { campaignRevision: 3, recipeVersion: 'v2', algorithmVersion: 1, seed: '18446744073709551615',
@@ -35,6 +35,20 @@ test('comparison is scoped to supplied rows, stable on ties and includes zero', 
   assert.deepEqual(hp.summary, { min: 10, max: 30, mean: 70 / 3, median: 30 });
   assert.deepEqual(compareMetric(preview, rows.slice(0, 2), 'hp').summary, { min: 10, max: 30, mean: 20, median: 20 });
   assert.equal(compareMetric(preview, rows, 'energy').summary.mean, 0);
+});
+test('top N picks among active rows, reports cutoff ties and never ranks a missing value', () => {
+  const source = { ...preview, candidates: [row(0, 10), row(1, 30), row(2, 30), row(3, NaN), row(4, 99), row(5, 0)] };
+  const rows = applyReview(applyReview(initialReview(source), 'select', [0, 3]), 'discard', [4]);
+  assert.deepEqual(topByMetric(source, rows, 'hp', 1, 'highest'), { slots: [1], missing: [3], tied: [2] });
+  assert.deepEqual(topByMetric(source, rows, 'hp', 2, 'highest'), { slots: [1, 2], missing: [3], tied: [] });
+  assert.deepEqual(topByMetric(source, rows, 'hp', 3, 'lowest'), { slots: [5, 0, 1], missing: [3], tied: [2] });
+  assert.deepEqual(topByMetric(source, rows, 'hp', 99, 'highest').slots, [1, 2, 0, 5]);
+  assert.equal(topByMetric(source, rows, 'von', 2, 'highest'), null);
+  for (const count of [0, -1, 1.5, NaN]) assert.equal(topByMetric(source, rows, 'hp', count, 'highest'), null);
+  const next = selectOnly(rows, [1, 2]);
+  assert.deepEqual(filterReview(next, 'selected').map(r => r.slot), [1, 2]);
+  assert.deepEqual(next.map(r => ({ ...r, selected: false })), rows.map(r => ({ ...r, selected: false })));
+  for (const slots of [[], [1, 1], [1, 9], [1, 4]]) assert.equal(selectOnly(rows, slots), rows);
 });
 test('missing metrics are excluded rather than zero-filled; empty comparison has no summary', () => {
   const rows = initialReview(preview);

@@ -737,6 +737,18 @@ test('gerador real: alternativas do mesmo candidato são comparadas sem ranking 
     await panel.getByLabel('Preservar perícia Atletismo', { exact: true }).check();
     const kept = first.candidates[0].skills.find(s => s.id === 'athletics')!;
 
+    // D09-155: os primeiros de uma métrica viram a seleção; ninguém é aprovado nem sai da lista.
+    await panel.getByLabel('Selecionar candidato 1 para revisão').check();
+    const byHp = first.candidates.map(row => ({ slot: row.slot, hp: row.provisionalResources.hpMaximum })).sort((a, b) => a.hp - b.hp || a.slot - b.slot);
+    await panel.getByRole('combobox', { name: 'Ordem', exact: true }).selectOption('lowest');
+    await panel.getByLabel('Quantos selecionar').fill('0');
+    await expect(panel.getByRole('button', { name: 'Selecionar por métrica' })).toBeDisabled();
+    await panel.getByLabel('Quantos selecionar').fill('2');
+    await panel.getByRole('button', { name: 'Selecionar por métrica' }).click();
+    await expect(panel.getByText(`Seleção trocada por menor HP máximo preliminar: candidatos ${byHp[0].slot + 1}, ${byHp[1].slot + 1}.`, { exact: false })).toContainText('Nada foi aprovado ou descartado.');
+    for (const { slot } of byHp) await expect(panel.getByLabel(`Selecionar candidato ${slot + 1} para revisão`)).toBeChecked({ checked: slot !== byHp[2].slot });
+    await panel.getByRole('button', { name: 'Limpar toda a seleção' }).click();
+
     // Nenhum candidato está selecionado: a comparação só depende do escolhido aqui.
     await panel.getByText('Comparar alternativas do mesmo candidato', { exact: true }).click();
     await expect(panel.getByRole('button', { name: 'Comparar sem aplicar' })).toBeDisabled();
