@@ -85,7 +85,6 @@ Isso não muda a contagem: os três grupos seguem parciais pelos outros motivos 
 
 **Falta programar, com regra já fechada**
 - Conjunto de equipamento reutilizável (D09-086).
-- Lote composto e cotas exatas na tela (D09-010, 011, 146). O núcleo está pronto.
 - Raridade ponderada de equipamento na tela (D09-082, 083, 094), com pesos digitados pelo mestre.
 - Prévia do ápice para o mestre, somente leitura (D09-180), sem ativação.
 

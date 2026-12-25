@@ -6,7 +6,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 
 | Situação | Significado | Total |
 |---|---|---|
-| Pronta | Está no produto e há teste nomeado para o ponto central | 76 |
+| Pronta | Está no produto e há teste nomeado para o ponto central | 79 |
 | Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 61 |
 | Núcleo | Há código com teste, mas o produto não chega até ele | 45 |
 | Falta | Não existe | 28 |
@@ -30,7 +30,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | Bloco | Pronta | Parcial | Núcleo | Falta | Autor | Fora | Processo |
 |---|---|---|---|---|---|---|---|
 | P01 | 1 | 6 |  | 1 |  |  |  |
-| P02 | 5 | 2 | 2 |  |  |  |  |
+| P02 | 7 | 2 |  |  |  |  |  |
 | P03 | 6 | 2 | 1 | 1 |  |  |  |
 | P04 | 1 | 3 | 1 | 5 |  |  |  |
 | P05 | 6 | 2 | 1 | 2 |  |  |  |
@@ -41,7 +41,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | P10 | 9 | 2 |  | 3 |  | 1 |  |
 | P11 | 5 | 4 | 4 |  |  |  |  |
 | P12 | 2 | 5 | 7 | 3 |  |  |  |
-| P13 | 7 | 6 | 3 |  |  |  |  |
+| P13 | 8 | 6 | 2 |  |  |  |  |
 | P14 | 5 | 7 | 2 | 1 |  |  |  |
 | P15 | 1 |  | 11 |  | 1 |  |  |
 | P16 | 6 | 7 | 1 | 1 |  |  |  |
@@ -63,8 +63,8 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-007 | P01 | Pronta | `CandidateIdentityRules` | `CandidateIdentityTests.ProfileAndNaDoNotCreateAccessOrChangeWithLevel` |  |
 | D09-008 | P01 | Parcial | `GenerationQuickPreview`, `GenerationAdministrativeEdit` | `GenerationConfirmationTests.AdministrativeRebalanceOfConfirmedNpcPreservesIdentityAndAppendsHistoryOnce` | Persistido pronto. Prévia permite transferir pontos, não editar livremente |
 | D09-009 | P02 | Parcial | `CandidateIdentityConditioning` | `CandidateIdentityTests.IdentityConditioningPreservesJointWeightsExclusionsAndExactQuotas` | Sorteio ponderado de identidade só no núcleo; a tela usa origem escolhida |
-| D09-010 | P02 | Núcleo | `ExactComposition`, `CandidateBatch` | `CandidateBatchTests.ExactQuotaIsAPlanAndFailedSlotsAreNotReplaced` | Ligar ao produto |
-| D09-011 | P02 | Núcleo | `CandidateBatch` | `CandidateBatchTests.CompositeRecipesKeepStableSlotsDespiteReorderingAndPartialFailure` | Ligar ao produto |
+| D09-010 | P02 | Pronta | `GenerationComposites`, `CompositePanel.tsx` | `GenerationCompositeTests.ExactCountsAlwaysHoldWhileWeightsOnlyInfluenceTheDraw` | Recorte simples: contagem por nível ou Potencial, um eixo por grupo. Percentual é recusado; cota conjunta em vários eixos segue só no núcleo. [Detalhes](mega3-lote-composto-010-011-146.md) |
+| D09-011 | P02 | Pronta | `GenerationComposites` | `GenerationCompositeTests.OrderAdditionsRemovalsAndFailuresOfOtherGroupsNeverMoveAGroup` | Cada parte é confirmada separadamente |
 | D09-012 | P02 | Pronta | `CandidateIdentityRules` | `CandidateIdentityTests.HumanSupernaturalRequiresLegitimateRelicOrVerifiedLoss` |  |
 | D09-013 | P02 | Pronta | `GenerationQuickPreview` | `GenerationQuickPreviewTests.RacialPresetsReplayAndRespectConventionalCaps` | N7–10 ordinários continuam fechados |
 | D09-014 | P02 | Parcial | `GenerationQuickPreview` | `GenerationLevelDrawTests.EachCandidateIsExactlyTheOneOfTheFixedLevelItDrew` | Níveis N1 a N4 com pesos do mestre. Faltam N5 e acima, cotas exatas e receitas com plano por candidato |
@@ -199,7 +199,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-143 | P13 | Parcial | `GenerationQuickPreview` | `GenerationQuickPreviewTests.DegenerateDistributionAndLegacyFixedRecipeHaveSameMechanics` | Só atributos |
 | D09-144 | P13 | Núcleo | `FiniteConditioning` | `CandidateIdentityTests.IdentityConditioningPreservesJointWeightsExclusionsAndExactQuotas` | Condicionamento não aparece na tela |
 | D09-145 | P13 | Pronta | `QuickGeneticsRules` | `GenerationDistributionTests.TwoCategoryStreamsHaveTheExpectedJointFrequencies` |  |
-| D09-146 | P13 | Núcleo | `CandidateBatch` | `CandidateBatchTests.CompositeRecipesKeepStableSlotsDespiteReorderingAndPartialFailure` | Ligar ao produto |
+| D09-146 | P13 | Pronta | `GenerationComposites` | `GenerationCompositeTests.AnImpossiblePartStaysEmptyWithItsReasonAndIsNeverReplaced` | Recorte simples: receitas da biblioteca, sem planos de um indivíduo |
 | D09-147 | P13 | Parcial | `GenerationQuickPreview` | `GenerationIntegratedScaleTests.FullSyntheticBuildsAtFourVolumesPreserveBudgetsReplayAndCampaign` | Medido em teste; falta justificar o limite do produto no ambiente oficial |
 | D09-148 | P13 | Pronta | `GenerationSeed` | `GenerationRandomTests.CandidateAndCategoryStreamsCanBeProcessedInAnyOrder` |  |
 | D09-149 | P13 | Pronta | `generationReview.ts` | `CandidateBatchReviewTests.ReviewKeepsAllRowsAndFilteringDoesNotChangeSelectionOrPopulation` |  |

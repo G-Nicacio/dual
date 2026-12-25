@@ -108,7 +108,7 @@ dialog::backdrop { background: #000a; }
 .generation-alternatives thead th:nth-child(2) { min-width: 48px; }
 .template-parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 6px 18px; margin: 8px 0; }
 .template-parts dt { font-size: .8rem; opacity: .8; } .template-parts dd { margin: 0; overflow-wrap: anywhere; }
-form.actions { align-items: end; }
+form.actions, .actions.fields { align-items: end; }
 .generation-limits { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 6px 18px; }
 .generation-limits > div { display: grid; grid-template-columns: minmax(0, 1fr) 62px 62px 72px; gap: 6px; align-items: center; }
 .generation-limits-skills { grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); }

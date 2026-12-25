@@ -7,6 +7,7 @@ import { GenerationExplanation } from './GenerationExplanation';
 import { GenerationComparison } from './GenerationComparison';
 import { MetricOptions } from './MetricOptions';
 import { alternativePlan, compareAlternatives } from './generationAlternatives';
+import { CompositePanel } from './CompositePanel';
 import { TemplateLibraryPanel, TemplateSaveForm } from './TemplateLibraryPanel';
 import { fillRecipeForm, recipeOf, toQuickTemplate, type LibraryTemplate, type TemplatePage, type TemplateRecipe } from './templateLibrary';
 import { GenerationStatisticsPanel } from './GenerationStatisticsPanel';
@@ -348,6 +349,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
     </form>
     <TemplateLibraryPanel campaign={campaign} revision={revision} disabled={pending || loadingDraft || draftBusy} page={library} labels={templateLabels}
       onPage={setLibrary} onForm={openInForm} onGenerate={(recipe, seed, count) => void generateFromTemplate(toQuickTemplate(recipe), seed, Number(count))} />
+    <CompositePanel campaign={campaign} revision={revision} disabled={pending || loadingDraft || draftBusy} page={library} labels={templateLabels} onDraft={id => void reopenDraft(id)} />
     <details>
       <summary>Templates portáteis de receita</summary>
       <p className="muted">Cole o JSON de um template exportado. A receita-base é reutilizada com seed e quantidade escolhidas agora; travas, identidades e candidatos não são copiados. Uma geração bem-sucedida substitui a revisão local anterior.</p>

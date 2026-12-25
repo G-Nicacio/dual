@@ -19,6 +19,11 @@ const errors: Record<string, string> = {
   template_revision_unreadable: 'O conteúdo gravado de um template não pôde ser lido. Nada foi alterado.',
   template_unchanged: 'Nada mudou em relação à versão atual, então nenhuma versão nova foi criada.',
   stale_generation_template_revision: 'Este template já ganhou outra versão. Atualize a lista antes de salvar.',
+  invalid_generation_composite: 'Confira o lote composto: seed inteira, até 8 grupos, nomes únicos de até 60 caracteres e quantidades a partir de 1.',
+  invalid_generation_composite_quota: 'Confira as cotas exatas: valores diferentes, cada um com quantidade inteira a partir de 1.',
+  generation_composite_quota_mismatch: 'A soma das cotas não bate com a quantidade do grupo. Nada foi gerado nem arredondado.',
+  generation_composite_quota_axes: 'Use cota de nível ou de Potencial no mesmo grupo, não as duas. Para combinar, crie um grupo por combinação.',
+  generation_composite_candidate_limit: 'O lote composto vai até 20 candidatos no total.',
   invalid_generation_quick_genetics: 'Configuração genética inválida. Revise os potenciais, pesos e limites do estoque.',
   invalid_generation_quick_limits: 'Confira os limites: mínimo não pode passar do máximo, perícia vai de 0 a 10, e uma perícia excluída não pode ser prioritária nem ter limite, e peso não se soma à prioridade nem à especialização.',
   invalid_generation_quick_levels: 'Confira o sorteio de nível: de 1 a 4 níveis distintos, de N1 a N4, cada um com peso inteiro de 1 a 1.000.000.',
@@ -300,6 +305,8 @@ const errors: Record<string, string> = {
   sheet_already_initialized: 'Esta ficha já foi inicializada. Atualize a página.',
   reason_required: 'Registre a fonte ou o motivo da concessão do mestre.',
 };
+// Para recusas que chegam dentro de uma resposta bem-sucedida, como uma parte que falhou num lote composto.
+export const refusal = (code: string) => errors[code] ?? 'O servidor recusou esta parte sem um motivo conhecido.';
 export async function csrf(): Promise<string> {
   const result = await fetch('/api/auth/csrf');
   return ((await result.json()) as { token: string }).token;

@@ -2705,3 +2705,119 @@ test('gerador real: salvar por cima de um template nunca perde as bases dele sem
     await expect(article.getByRole('region', { name: 'Versão 1 de Filha' })).toContainText('vem de “Base”, versão 1');
   } finally { await gm.close(); }
 });
+
+test('gerador real: lote composto respeita cotas exatas, mostra o que faltou e guarda cada parte como rascunho', async ({ browser }) => {
+  const gm = await browser.newContext(); const player = await browser.newContext();
+  try {
+    await login(gm.request); await login(player.request, 'a@dualidade.test');
+    const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA lote ${crypto.randomUUID()}` });
+    const id = (await create.json() as { id: string }).id; const path = `/api/campaigns/${id}`;
+    const revision = (await (await gm.request.get(path)).json() as { revision: number }).revision;
+    const recipe = { level: 2, potential: 1, energyStock: 10000, variability: .25, specialization: 0, primary: [], secondary: [] };
+    const own = ['origin', 'level', 'potential', 'energyStock', 'variability', 'specialization', 'skillPriorities', 'masteryPriorities', 'limits'];
+    for (const [name, change] of [['Guarda', { levelChoices: [{ level: 1, weight: 1 }, { level: 4, weight: 1 }] }], ['Bruto', { limits: { attributes: [{ kind: 0, minimum: 250 }] } }]] as const)
+      expect((await post(gm.request, `${path}/generation/templates`, { templateId: crypto.randomUUID(), expectedTemplateRevision: 0, expectedCampaignRevision: revision, recipeVersion: 'quick-human-martial-partial-v2',
+        algorithmVersion: 1, name, parents: [], own, recipe: { ...recipe, ...change } })).status()).toBe(200);
+    const page = await gm.newPage();
+    await page.goto(`/#campaign/${id}`);
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
+    const lot = panel.getByRole('region', { name: 'Lote composto', exact: true });
+    const outcome = lot.getByRole('region', { name: 'Resultado do lote composto' });
+    await expect(lot.getByText('Liste os templates da biblioteca')).toBeVisible();
+    await panel.getByRole('button', { name: 'Listar templates' }).click();
+    const add = async (template: string) => { await lot.getByRole('combobox', { name: /^Template do grupo/ }).selectOption({ label: `${template}, versão 1` }); await lot.getByRole('button', { name: 'Adicionar grupo' }).click(); };
+    await add('Guarda'); await add('Bruto'); await add('Guarda');
+    await lot.getByRole('combobox', { name: /^Quantos no grupo 1/ }).selectOption('level');
+    await lot.getByLabel('Níveis do grupo 1 (valor;quantidade por linha)').fill('1;2\n3;50%');
+    await lot.getByRole('combobox', { name: /^Quantos no grupo 2/ }).selectOption('level');
+    await lot.getByLabel('Níveis do grupo 2 (valor;quantidade por linha)').fill('1;2\n4;1');
+    await lot.getByLabel('Nome do grupo 3').fill('Vigias');
+    await lot.getByLabel('Quantidade do grupo 3').fill('4');
+    await lot.getByRole('button', { name: 'Gerar lote composto' }).click();
+    // Percentual não vira contagem escondida.
+    await expect(lot.getByRole('alert')).toContainText('escreva as cotas como 1;3');
+    await expect(outcome).toHaveCount(0);
+    await lot.getByLabel('Níveis do grupo 1 (valor;quantidade por linha)').fill('1;2\n3;3');
+    const response = page.waitForResponse(result => result.url().endsWith('/composite-preview'));
+    await lot.getByRole('button', { name: 'Gerar lote composto' }).click();
+    type Made = { groups: { name: string; parts: { level?: number; seed: string; preview?: QuickPreview }[] }[] };
+    const made = await (await response).json() as Made;
+    await expect(outcome.getByRole('heading', { level: 4 })).toContainText('10 de 12 candidatos gerados');
+    await expect(outcome.getByText('Faltam 2.', { exact: false })).toBeVisible();
+    const group = (name: string) => outcome.getByRole('article', { name: `Grupo ${name}`, exact: true });
+    await expect(group('Guarda')).toContainText('Nível 1: 2 de 2.'); await expect(group('Guarda')).toContainText('Nível 3: 3 de 3.');
+    await expect(group('Bruto')).toContainText('1 de 3'); await expect(group('Bruto')).toContainText('Nível 1: 0 de 2.');
+    await expect(group('Bruto')).toContainText('Nenhum outro candidato entrou no lugar.');
+    await expect(group('Vigias')).toContainText('Sorteado por peso: nível.');
+    await outcome.getByText('O que muda entre as receitas', { exact: true }).click();
+    await expect(outcome.getByRole('row', { name: /^Bruto/ })).toContainText('exato: 2 de N1, 1 de N4');
+    await expect(outcome.getByRole('row', { name: /^Bruto/ })).toContainText('FOR pelo menos 250');
+    expect(made.groups[0].parts.map(part => [part.level, part.preview!.candidates.length])).toEqual([[1, 2], [3, 3]]);
+    await lot.screenshot({ path: '../../.tools/generation-composite.png' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await lot.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    // Revisar grava antes, com o ID da parte: salvar de novo na revisão e salvar o resto não cria um segundo rascunho dela.
+    const list = async () => (await (await gm.request.get(`${path}/generation/quick-drafts`)).json() as { items: { draftId: string; draftRevision: number; quantity: number; seed: string }[] }).items;
+    await group('Bruto').getByRole('button', { name: 'Salvar e revisar Bruto, Nível 4' }).click();
+    await expect(panel.getByText(`1 candidatos parciais gerados. Seed ${made.groups[1].parts[1].seed}.`)).toBeVisible();
+    await panel.getByRole('button', { name: 'Salvar rascunho privado' }).click();
+    await expect(panel.getByText('Rascunho salvo · revisão', { exact: false })).toBeVisible();
+    expect(await list()).toHaveLength(1);
+    const reviewed = (await list())[0].draftId;
+
+    // A rede cai no segundo rascunho depois de ele chegar ao servidor: o que já foi salvo fica, e repetir não duplica.
+    let sent = 0; const drafts = (url: URL) => url.pathname.endsWith('/generation/quick-drafts');
+    await page.route(drafts, async route => {
+      if (route.request().method() !== 'POST') return route.continue();
+      if (++sent === 2) { await route.fetch(); return route.abort(); }
+      return route.continue();
+    });
+    await outcome.getByRole('button', { name: 'Salvar 3 rascunhos' }).click();
+    await expect(lot.getByRole('alert')).toContainText('1 de 3 rascunhos salvos agora.');
+    await page.unroute(drafts);
+    // Enquanto a resposta estava perdida, o rascunho ganhou outra revisão por fora: continua sendo o mesmo.
+    const lost = (await list()).find(item => item.seed === made.groups[0].parts[1].seed)!;
+    const kept = await (await gm.request.get(`${path}/generation/quick-drafts/${lost.draftId}`)).json() as { preview: QuickPreview; review: { selected: boolean }[] };
+    const { campaignRevision, seed, candidates, level, potential, energyStock, variability, specialization, primary, secondary } = kept.preview;
+    expect((await post(gm.request, `${path}/generation/quick-drafts`, { draftId: lost.draftId, expectedDraftRevision: 1, recipeVersion: kept.preview.recipeVersion, algorithmVersion: kept.preview.algorithmVersion,
+      masteryBudgetVersion: kept.preview.masteryBudgetVersion, recipe: { expectedRevision: campaignRevision, seed, quantity: candidates.length, level, potential, energyStock, variability, specialization, primary, secondary },
+      review: kept.review.map(row => ({ ...row, selected: true })) })).status()).toBe(200);
+    await outcome.getByRole('button', { name: 'Salvar 2 rascunhos' }).click();
+    await expect(lot.getByText('2 rascunhos salvos.', { exact: false })).toBeVisible();
+    const expected = made.groups.flatMap(row => row.parts).filter(part => part.preview).map(part => [part.seed, part.preview!.candidates.length]).sort();
+    expect((await list()).map(item => [item.seed, item.quantity]).sort()).toEqual(expected);
+    expect((await list()).find(item => item.draftId === lost.draftId)!.draftRevision).toBe(2);
+    await group('Guarda').getByRole('button', { name: 'Abrir rascunho de Guarda, Nível 3' }).click();
+    await expect(panel.getByText(`3 candidatos parciais gerados. Seed ${made.groups[0].parts[1].seed}.`)).toBeVisible();
+    await expect(panel.locator('input[value="Guarda 3"]')).toHaveCount(1);
+
+    // Gerar o mesmo lote outra vez, até depois de a campanha mudar, reconhece os quatro rascunhos.
+    await lot.getByRole('button', { name: 'Gerar lote composto' }).click();
+    await expect(outcome.getByRole('button', { name: /^Abrir rascunho/ })).toHaveCount(4);
+    await expect(outcome.getByRole('button', { name: /^Salvar/ })).toHaveCount(0);
+    await expect(outcome.getByText(reviewed, { exact: false })).toBeVisible();
+
+    // Tirar um grupo e gerar de novo não muda os candidatos dos outros, e a campanha não se mexeu.
+    await lot.getByRole('button', { name: 'Remover grupo 2' }).click();
+    const again = page.waitForResponse(result => result.url().endsWith('/composite-preview'));
+    await lot.getByRole('button', { name: 'Gerar lote composto' }).click();
+    expect((await (await again).json() as Made).groups).toEqual([made.groups[0], made.groups[2]]);
+    await expect(outcome.getByRole('heading', { level: 4 })).toContainText('9 de 9');
+    // Bruto saiu do lote, mas o rascunho dele não sumiu.
+    await expect(outcome.getByText('1 rascunho salvo de um lote anterior continua guardado', { exact: false })).toBeVisible();
+    const state = await (await gm.request.get(path)).json() as { revision: number; characters: unknown[] };
+    expect([state.revision, state.characters.length]).toEqual([revision, 0]);
+    expect((await post(player.request, `${path}/generation/composite-preview`, { expectedRevision: revision, seed: '1', groups: [{ name: 'Invasor', quantity: 1, recipe }] })).status()).toBe(404);
+    // A campanha muda: gerar de novo reconhece os rascunhos, avisa que pedem revalidação e continua sem duplicar.
+    expect((await post(gm.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: revision, action: 0, name: 'Alguém' })).status()).toBe(200);
+    await expect(outcome.getByText('A campanha mudou depois deste lote.', { exact: false })).toBeVisible();
+    await lot.getByRole('button', { name: 'Gerar lote composto' }).click();
+    await expect(outcome.getByText('A campanha mudou depois deste lote.', { exact: false })).toHaveCount(0);
+    await expect(outcome.getByText('Salvo antes de a campanha mudar', { exact: false })).toHaveCount(3);
+    await expect(outcome.getByRole('button', { name: /^Salvar/ })).toHaveCount(0);
+    expect(await list()).toHaveLength(4);
+  } finally { await gm.close(); await player.close(); }
+});
