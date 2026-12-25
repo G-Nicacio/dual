@@ -13,10 +13,10 @@ const stages = ['unawareness', 'conflict', 'coexistence', 'acceptance-empty', 'a
 // undefined é Humano Marcial, que na receita é a ausência de origem. String é o motivo de não caber.
 export function originOf(sheet: Sheet): { preset: OriginPreset | undefined } | string {
   const own = sheet.private;
-  const access = own?.secrets.access;
-  const supernatural = own?.historicalClass === 1 || !!access && Object.values(access).some(Boolean);
   if (!own?.racialIdentity || own.racialIdentity.origin === null) return 'A origem não está registrada na ficha.';
-  if (!supernatural && own.historicalClass !== 0) return 'A classe não está registrada na ficha.';
+  // historicalClass já vem projetada pelo servidor (SheetRules.Class), com o acesso vigente. Avatar, Primeiro Eco, nível e teto não mudam a classe.
+  if (own.historicalClass !== 0 && own.historicalClass !== 1) return 'A classe não está registrada na ficha.';
+  const supernatural = own.historicalClass === 1;
   const { origin, nature, stage } = own.racialIdentity;
   if (origin === 0) return supernatural ? 'Humano Sobrenatural não tem origem correspondente na receita.' : { preset: undefined };
   if (origin === 1) {

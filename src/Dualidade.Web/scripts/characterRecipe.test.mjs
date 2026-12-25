@@ -48,14 +48,14 @@ test('maestria vira prioridade só quando foi comprada e é convencional', () =>
   assert.ok('error' in take({ masteries: 'prefer' }, form, sheet({ masteries: [] })));
 });
 test('origem ausente não vira Humano, e o que a receita não representa é recusado', () => {
-  const origin = (racialIdentity, historicalClass = 0, access = null) => originOf(sheet({ private: own({ racialIdentity, historicalClass }, { access }) }));
+  const origin = (racialIdentity, historicalClass = 0) => originOf(sheet({ private: own({ racialIdentity, historicalClass }) }));
   assert.deepEqual(origin({ origin: 0, nature: 0, stage: null }), { preset: undefined });
   assert.deepEqual(origin({ origin: 1, nature: 1, stage: 3 }), { preset: 'hybrid-demonic-acceptance-empty' });
   assert.deepEqual(origin({ origin: 1, nature: 2, stage: 0 }), { preset: 'hybrid-divine-unawareness' });
   assert.deepEqual(origin({ origin: 2, nature: 1, stage: null }, 1), { preset: 'pure-demon' });
-  assert.deepEqual(origin({ origin: 3, nature: 2, stage: null }, 0, { innate: true }), { preset: 'pure-goddess' });
-  for (const [identity, kind, access] of [[null, 0], [{ origin: null }, 0], [{ origin: 0 }, null], [{ origin: 0 }, 1], [{ origin: 0 }, 0, { relic: true }], [{ origin: 1, nature: 1, stage: null }, 0], [{ origin: 1, nature: null, stage: 2 }, 0],
-    [{ origin: 1, nature: 0, stage: 2 }, 0], [{ origin: 1, nature: 1, stage: 2 }, 1], [{ origin: 2, nature: 1 }, 0], [{ origin: 4 }, 1]]) assert.equal(typeof origin(identity, kind, access), 'string', JSON.stringify([identity, kind, access]));
+  assert.deepEqual(origin({ origin: 3, nature: 2, stage: null }, 1), { preset: 'pure-goddess' });
+  for (const [identity, kind] of [[null, 0], [{ origin: null }, 0], [{ origin: 0 }, null], [{ origin: 0 }, undefined], [{ origin: 0 }, 1], [{ origin: 1, nature: 1, stage: null }, 0], [{ origin: 1, nature: null, stage: 2 }, 0],
+    [{ origin: 1, nature: 0, stage: 2 }, 0], [{ origin: 1, nature: 1, stage: 2 }, 1], [{ origin: 2, nature: 1 }, 0], [{ origin: 4 }, 1]]) assert.equal(typeof originOf(sheet({ private: own({ racialIdentity: identity, historicalClass: kind }) })), 'string', JSON.stringify([identity, kind]));
   assert.equal(take({ origin: 'fix' }, { ...form, originPreset: 'pure-demon' }).recipe.originPreset, undefined);
 });
 test('conflito com a especialização e nível fora da origem são recusados, sem escolher pelo mestre', () => {
@@ -72,4 +72,17 @@ test('o formulário é lido como está, e campo inválido não vira zero', () =>
   assert.deepEqual(readRecipeForm(data({ primary1: '0', primary2: '1', secondary1: '2', secondary2: '3', skillPriority: 'stealth', 'limit-attribute-5-min': '12' }), 1, 50, 'pure-demon'),
     { ...form, specialization: 50, primary: [0, 1], secondary: [2, 3], skillPriorities: ['stealth'], limits: { attributes: [{ kind: 5, minimum: 12 }] }, originPreset: 'pure-demon' });
   for (const wrong of [{ potential: '' }, { levelChoices: 'x' }, { 'limit-attribute-0-min': '-1' }, { stockMinimum: '5' }]) assert.equal(readRecipeForm(data(wrong), 1, 0), null, JSON.stringify(wrong));
+});
+test('a classe é a que o servidor projetou: Avatar, Primeiro Eco, acesso e nível não a mudam', () => {
+  const none = { innate: false, relic: false, otherSupernatural: false, firstEcho: false, avatar: false };
+  const origin = (racialIdentity, historicalClass, access, level = 2) => originOf(sheet({ level, private: own({ racialIdentity, historicalClass }, { access }) }));
+  const human = { origin: 0, nature: 0, stage: null }, hybrid = { origin: 1, nature: 1, stage: 2 };
+  for (const access of [null, none, { ...none, avatar: true }, { ...none, firstEcho: true }, { ...none, avatar: true, firstEcho: true }]) for (const level of [2, 6]) {
+    assert.deepEqual(origin(human, 0, access, level), { preset: undefined });
+    assert.deepEqual(origin(hybrid, 0, access, level), { preset: 'hybrid-demonic-coexistence' });
+    // Marcial com Avatar ou Eco não vira origem pura; Sobrenatural histórico sem acesso continua Sobrenatural.
+    assert.equal(typeof origin({ origin: 2, nature: 1, stage: null }, 0, access, level), 'string');
+    for (const identity of [human, hybrid]) assert.match(origin(identity, 1, access, level), /Sobrenatural não tem origem/);
+    assert.match(origin(human, null, access, level), /classe não está registrada/);
+  }
 });

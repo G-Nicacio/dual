@@ -18,7 +18,7 @@ No gerador, em "Receita a partir de um personagem", o mestre escolhe uma ficha d
 
 ## O que é recusado, com motivo
 
-- **Origem ou classe não registrada.** Não vira Humano nem Marcial por falta de registro.
+- **Origem ou classe não registrada.** Não vira Humano nem Marcial por falta de registro. A classe é a que o servidor já calculou para a ficha; Avatar, Primeiro Eco, nível e teto não a mudam.
 - **Origem sem correspondência na receita:** Humano ou Híbrido Sobrenatural e Profano.
 - **Preferência de atributo com especialização ligada.** A especialização já define os seis pesos; o mestre escolhe uma das duas.
 - **Nível acima do que o template da origem aceita.** Nada é cortado.

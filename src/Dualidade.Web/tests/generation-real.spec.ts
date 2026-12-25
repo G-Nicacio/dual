@@ -3007,12 +3007,31 @@ test('gerador real: receita a partir de um personagem existente leva só o que o
     await sheet(hero, { action: 2, secrets: { ...secrets, realRace: 'SEGREDO_DA_FICHA', energyStock: 12345 }, reason: 'Fixture' });
     await sheet(hero, { action: 3, investments: [30, 20, 0, 0, 0, 0].map((investedPoints, kind) => ({ kind, investedPoints })), skillPoints: skills.map(item => ({ id: item.id, points: item.id === 'athletics' ? 6 : item.id === 'stealth' ? 3 : 0 })) });
 
+    // Fichas reais, com a classe projetada pelo servidor: Avatar (só de humano) e Primeiro Eco não tornam ninguém Sobrenatural; a Inata torna.
+    const none = { innate: false, relic: false, otherSupernatural: false, firstEcho: false, avatar: false }, marked = { ...none, firstEcho: true };
+    const cast: [string, object, object, string][] = [['Humana Marcial', { origin: 0, nature: 0 }, marked, 'Origem: Humano · Marcial'], ['Híbrido Marcial', { origin: 1, nature: 1, stage: 1 }, marked, 'Origem: Híbrido Demoníaco'],
+      ['Humano com Inata', { origin: 0, nature: 0 }, { ...none, innate: true }, 'Humano Sobrenatural não tem origem correspondente na receita.'], ['Pura Marcial', { origin: 2, nature: 1 }, marked, 'A origem e a classe registradas não têm correspondência na receita.']];
+    const ids: string[] = [];
+    for (const [name, racialIdentity, access] of cast) {
+      const target = (await command(0, { name, campaignVisible: false })).createdId; ids.push(target);
+      await sheet(target, { action: 0 }); await sheet(target, { action: 14, racialIdentity: { ...racialIdentity, source: 'Fixture' }, reason: 'Fixture' });
+      await sheet(target, { action: 2, secrets: { ...secrets, access }, reason: 'Fixture' });
+      if (name === 'Humana Marcial') await sheet(target, { action: 16, avatarMoment: 'Fixture', reason: 'Fixture' });
+    }
+    const classes = (await view()).characters.filter(item => ids.includes(item.id)).map(item => (item.sheet.private as unknown as { historicalClass: number | null }).historicalClass);
+    expect(classes).toEqual([0, 0, 1, 0]);
+
     const page = await gm.newPage(); await page.goto(`/#campaign/${id}`);
     await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
     const panel = page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
     await panel.getByText('Receita a partir de um personagem', { exact: true }).click();
     const source = panel.getByRole('group', { name: 'Personagem de origem' });
-    await expect(source.getByRole('option')).toHaveText(['Escolha um personagem', 'Sargento sintético']);
+    for (const [index, [name, , , text]] of cast.entries()) {
+      await source.getByRole('combobox', { name: 'Personagem', exact: true }).selectOption(ids[index]);
+      await expect(source.getByText(text, { exact: false }).first(), name).toBeVisible();
+      await expect(source.getByRole('combobox', { name: /^Origem/ }), name).toHaveCount(index < 2 ? 1 : 0);
+    }
+    await expect(source.getByRole('option').filter({ hasNotText: /formulário|ficha|livre|preferência/ })).toHaveText(['Escolha um personagem', 'Sargento sintético', ...cast.map(([name]) => name)]);
     await source.getByRole('combobox', { name: 'Personagem', exact: true }).selectOption(hero);
     // A origem não registrada não é tratada como Humano.
     await expect(source.getByText('A origem não está registrada na ficha.')).toBeVisible();
