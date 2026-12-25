@@ -16,6 +16,7 @@
 - [Biblioteca de templates da campanha, D09-159, D09-160 e D09-172](mega3-biblioteca-templates-159-160-172.md).
 - [Lote composto e cotas exatas, D09-010, D09-011 e D09-146](mega3-lote-composto-010-011-146.md).
 - [Raridade com pesos do mestre e conjunto de equipamento, D09-082, 083, 086 e parte da 094](mega3-equipamento-082-083-086-094.md).
+- [Integridade inicial do equipamento, D09-091](mega3-integridade-inicial-091.md).
 - [Receita a partir de um personagem existente, D09-167](mega3-receita-da-ficha-167.md).
 - [Preferência por talento, D09-078](mega3-preferencia-de-talento-078.md).
 - [Contas de combate na ficha integral, D09-126, 128 e 129](mega3-contas-de-combate-128.md).

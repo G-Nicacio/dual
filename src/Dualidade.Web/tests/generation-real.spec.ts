@@ -2826,7 +2826,7 @@ async function equipmentTable(gm: BrowserContext) {
   await login(gm.request);
   const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA equipamento ${crypto.randomUUID()}` });
   const id = (await create.json() as { id: string }).id; const path = `/api/campaigns/${id}`;
-  type World = { revision: number; characters: { id: string; name: string }[]; assets: { items: { modelId: string; ownerCharacterId: string }[] } };
+  type World = { revision: number; characters: { id: string; name: string }[]; assets: { items: { modelId: string; ownerCharacterId: string; exactIntegrity: number | null }[]; models: { id: string; maximumIntegrity: number }[] } };
   const view = async () => await (await gm.request.get(path)).json() as World;
   const command = async (body: object) => expect((await post(gm.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: (await view()).revision, ...body })).status()).toBe(200);
   const sword = (key: string, name: string, rarity: number, weightKg = 1) => ({ id: key, version: '1', name, kind: 0, source: 'Fixture', verified: true, visibility: 0, weightKg, maximumIntegrity: 100, rarity, interaction: '', description: '',
@@ -3103,6 +3103,90 @@ test('gerador real: fichas integrais lado a lado repetem a ficha e não mudam na
     page.once('dialog', dialog => dialog.accept());
     await panel.getByRole('button', { name: 'Confirmar NPCs privados na campanha' }).click();
     await expect.poll(async () => (await view()).characters.length).toBe(3);
+  } finally { await gm.close(); }
+});
+
+// D09-091: peça que começa gasta é escolha do mestre, vai do conjunto à cópia do NPC e nunca é corrigida em silêncio.
+test('gerador real: integridade inicial digitada chega à cópia do NPC e em branco é a máxima', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    const { path, page, panel, view, sets } = await equipmentTable(gm);
+    const { revision, assets } = await view();
+    const maximum = assets.models.find(item => item.id === 'qa-legend')!.maximumIntegrity;
+    const draft = crypto.randomUUID();
+    expect((await post(gm.request, `${path}/generation/quick-drafts`, { draftId: draft, expectedDraftRevision: 0, recipeVersion: 'quick-human-martial-partial-v2', algorithmVersion: 1, masteryBudgetVersion: 'mastery-budget-n-plus-one-v1',
+      recipe: { expectedRevision: revision, seed: '5', quantity: 1, level: 2, potential: 1, energyStock: 10000, variability: .25, specialization: 0, primary: [], secondary: [] },
+      review: [{ slot: 0, favorite: false, selected: true, discarded: false, name: 'Veterano' }] })).status()).toBe(200);
+    await panel.getByLabel('ID do rascunho salvo').fill(draft);
+    await panel.getByRole('button', { name: 'Reabrir rascunho', exact: true }).click();
+    await panel.getByText('Equipamento inicial (opcional)', { exact: true }).click();
+    const model = panel.getByRole('combobox', { name: 'Modelo inicial', exact: true }), integrity = panel.getByLabel(/^Integridade inicial \(opcional, máxima/);
+    const add = panel.getByRole('button', { name: 'Adicionar equipamento inicial' });
+    await model.selectOption(JSON.stringify(['qa-legend', '1']));
+    await panel.getByRole('combobox', { name: 'Posição inicial', exact: true }).selectOption('1');
+    for (const wrong of ['0', '-3', String(maximum + 1), 'metade']) { await integrity.fill(wrong); await expect(add).toBeDisabled(); }
+    await expect(panel.getByText('Digite um valor maior que zero e até a máxima do modelo', { exact: false })).toBeVisible();
+    await integrity.fill('12,5'); await add.click();
+    await expect(integrity).toHaveValue('');
+    await model.selectOption(JSON.stringify(['qa-pack', '1'])); await add.click();
+    await expect(panel.getByText('Integridade inicial 12,5', { exact: false })).toHaveCount(1);
+
+    // O conjunto guarda o número e devolve a mesma escolha.
+    await sets.getByLabel('Nome do conjunto').fill('Gasto');
+    await sets.getByRole('button', { name: 'Salvar conjunto' }).click();
+    const card = sets.getByRole('article', { name: 'Conjunto Gasto' });
+    await expect(card.getByText('Integridade inicial 12,5', { exact: false })).toBeVisible();
+    await panel.getByRole('button', { name: 'Remover equipamento 1' }).click(); await panel.getByRole('button', { name: 'Remover equipamento 1' }).click();
+    await card.getByRole('button', { name: 'Usar “Gasto”, versão 1' }).click();
+    await expect(panel.getByRole('button', { name: /^Remover equipamento/ })).toHaveCount(2);
+
+    await panel.getByRole('button', { name: 'Preparar fichas integrais N2' }).click();
+    const full = panel.getByRole('article', { name: 'Ficha integral 1', exact: true });
+    await expect(full).toContainText(`Mão principal · Integridade 12,5 de ${maximum.toLocaleString('pt-BR')}`);
+    await panel.screenshot({ path: '../../.tools/generation-initial-integrity.png' });
+    page.once('dialog', dialog => dialog.accept());
+    await panel.getByRole('button', { name: 'Confirmar NPCs privados na campanha' }).click();
+    await expect.poll(async () => (await view()).characters.length).toBe(1);
+    const world = await view(), items = world.assets.items.filter(item => item.ownerCharacterId === world.characters[0].id);
+    expect(items.map(item => [item.modelId, item.exactIntegrity]).sort()).toEqual([['qa-legend', 12.5], ['qa-pack', assets.models.find(item => item.id === 'qa-pack')!.maximumIntegrity]]);
+  } finally { await gm.close(); }
+});
+
+// Integridade 0 é peça destruída: a tela não pode mostrar zero para um valor positivo, por menor que seja.
+test('gerador real: integridade minúscula vinda do conjunto aparece inteira até a cópia do NPC', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    const { path, page, panel, view, sets } = await equipmentTable(gm);
+    const { revision } = await view();
+    const save = (integrity: number) => post(gm.request, `${path}/generation/equipment-sets`, { setId: crypto.randomUUID(), expectedSetRevision: 0, expectedCampaignRevision: revision, name: 'Por um fio',
+      recipe: { assisted: false, items: [{ modelId: 'qa-legend', version: '1', placement: 1, quantity: 1, integrity }] } });
+    expect((await save(.00001)).status()).toBe(200);
+    const draft = crypto.randomUUID();
+    expect((await post(gm.request, `${path}/generation/quick-drafts`, { draftId: draft, expectedDraftRevision: 0, recipeVersion: 'quick-human-martial-partial-v2', algorithmVersion: 1, masteryBudgetVersion: 'mastery-budget-n-plus-one-v1',
+      recipe: { expectedRevision: revision, seed: '5', quantity: 2, level: 2, potential: 1, energyStock: 10000, variability: .25, specialization: 0, primary: [], secondary: [] },
+      review: [0, 1].map(slot => ({ slot, favorite: false, selected: true, discarded: false, name: `Fio ${slot}` })) })).status()).toBe(200);
+    await panel.getByLabel('ID do rascunho salvo').fill(draft);
+    await panel.getByRole('button', { name: 'Reabrir rascunho', exact: true }).click();
+    await panel.getByText('Equipamento inicial (opcional)', { exact: true }).click();
+    await sets.getByRole('button', { name: 'Listar conjuntos' }).click();
+    const card = sets.getByRole('article', { name: 'Conjunto Por um fio' });
+    await expect(card).toContainText('Integridade inicial 0,00001');
+    await card.getByRole('button', { name: 'Usar “Por um fio”, versão 1' }).click();
+    await panel.getByRole('button', { name: 'Preparar fichas integrais N2' }).click();
+    await expect(panel.getByRole('article', { name: 'Ficha integral 1', exact: true })).toContainText('Mão principal · Integridade 0,00001 de 100');
+    await panel.getByText('Comparar fichas integrais lado a lado', { exact: true }).click();
+    await panel.getByLabel('Mostrar também o que é igual em todas').check();
+    const comparison = panel.getByRole('region', { name: 'Fichas integrais: equipamento' });
+    await expect(comparison.getByRole('cell', { name: '1 un., Integridade 0,00001', exact: true })).toHaveCount(2);
+    // Sem preparo de Vox não é o mesmo que nenhum Vox aprendido.
+    await expect(panel.getByText('Estas fichas foram preparadas sem Vox inicial, então não há o que comparar.')).toBeVisible(); await expect(panel.getByText('Nenhum Vox aprendido', { exact: false })).toHaveCount(0);
+    await comparison.screenshot({ path: '../../.tools/generation-tiny-integrity.png' });
+    page.once('dialog', dialog => dialog.accept());
+    await panel.getByRole('button', { name: 'Confirmar NPCs privados na campanha' }).click();
+    await expect.poll(async () => (await view()).characters.length).toBe(2);
+    expect((await view()).assets.items.map(item => item.exactIntegrity)).toEqual([.00001, .00001]);
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   } finally { await gm.close(); }
 });
 

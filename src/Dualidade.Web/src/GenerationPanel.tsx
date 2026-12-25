@@ -10,7 +10,7 @@ import { MetricOptions } from './MetricOptions';
 import { alternativePlan, compareAlternatives } from './generationAlternatives';
 import { CompositePanel } from './CompositePanel';
 import { EquipmentSetPanel } from './EquipmentSetPanel';
-import { chanceText, drawnRarities, equipmentPositions, matchesChances, modelName, parseWeights, rarityName, type EquipmentChance, type EquipmentItem, type EquipmentRecipe, type RarityWeight } from './equipmentSets';
+import { chanceText, drawnRarities, equipmentPositions, exactNumber, integrityText, matchesChances, matchesIntegrity, modelName, parseIntegrity, parseWeights, pieceIntegrity, rarityName, type EquipmentChance, type EquipmentItem, type EquipmentRecipe, type RarityWeight } from './equipmentSets';
 import { ScenarioPanel } from './ScenarioPanel';
 import { TalentPreferencePanel } from './TalentPreferencePanel';
 import { generatorTalents, matchesTalentPlan, parsePreferences, strandedPreferences, talentModes, unrecognized, type Authorization, type TalentForm, type TalentPlan, type TalentPreference } from './talentPreferences';
@@ -57,7 +57,7 @@ const pendingLabels: Record<string, string> = { immortal_materialization: 'Imort
 type QuickDraft = { draftId: string; draftRevision: number; currentCampaignRevision: number; requiresRevalidation: boolean;
   staleReason?: string | null; preview: QuickPreview; review: DraftRow[] };
 type EquipmentChoice = EquipmentItem;
-type EquipmentPlan = { items: { modelId: string; version: string; name: string; placement: number; quantity: number; integrity: number; weightKg: number }[];
+type EquipmentPlan = { items: { modelId: string; version: string; name: string; placement: number; quantity: number; integrity: number; maximumIntegrity?: number | null; weightKg: number }[];
   weightKg: number; comfortableKg: number; transportKg: number; totalPrice: number | null; handsUsed: number; chances?: EquipmentChance[] };
 type VoxPin = { id: string; version: string };
 type VoxPayment = { status: 'payable' | 'blocked' | 'unknown'; cost: number | null; limit: number | null; balance: number | null; diagnostic: string | null };
@@ -617,6 +617,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
   const [equipmentModel, setEquipmentModel] = useState('');
   const [equipmentPlacement, setEquipmentPlacement] = useState(0);
   const [equipmentQuantity, setEquipmentQuantity] = useState(1);
+  const [equipmentIntegrity, setEquipmentIntegrity] = useState('');
   const availableModels = models.filter(m => m.verified && m.weightKg !== null && m.weightKg >= 0 && m.maximumIntegrity > 0);
   const rarities = assistedEquipment ? drawnRarities(equipment, availableModels) : [];
   const rarityWeights = weighRarity && rarities.length ? parseWeights(rarityText, rarities) : null;
@@ -634,14 +635,15 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
   const chosenModel = availableModels.find(m => JSON.stringify([m.id, m.version]) === equipmentModel);
   const stackable = chosenModel?.kind === 3 || chosenModel?.kind === 4;
   const positions = chosenModel?.kind === 0 ? [0, 1, 2] : chosenModel?.kind === 1 ? [0, 3] : chosenModel?.kind === 2 ? [0, 4] : [0];
-  const canAddEquipment = chosenModel && positions.includes(equipmentPlacement) && Number.isInteger(equipmentQuantity)
+  const initialIntegrity = parseIntegrity(equipmentIntegrity, chosenModel?.maximumIntegrity ?? 0);
+  const canAddEquipment = chosenModel && initialIntegrity && positions.includes(equipmentPlacement) && Number.isInteger(equipmentQuantity)
     && equipmentQuantity >= 1 && equipmentQuantity <= (stackable ? 100 : 1) && equipment.length < 12
     && !equipment.some(item => item.modelId === chosenModel.id && item.version === chosenModel.version && item.placement === equipmentPlacement
       || !assistedEquipment && item.placement !== 0 && item.placement === equipmentPlacement);
   function addEquipment() {
     if (!canAddEquipment || !chosenModel || savingRef.current || blocked) return;
-    setEquipment(old => [...old, { modelId: chosenModel.id, version: chosenModel.version, placement: equipmentPlacement, quantity: equipmentQuantity }]);
-    setStarter(null);
+    setEquipment(old => [...old, { modelId: chosenModel.id, version: chosenModel.version, placement: equipmentPlacement, quantity: equipmentQuantity, ...initialIntegrity }]);
+    setEquipmentIntegrity(''); setStarter(null);
   }
   function reviewForServer(): DraftRow[] | null {
     try { return toDraftRows(rows); }
@@ -683,6 +685,8 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         throw new Error('Atributos extraordinários incompatíveis com a revisão. Reabra o rascunho.');
       if (equipmentRecipe && report.candidates.some(row => !matchesChances(row.equipment?.chances, equipmentRecipe)))
         throw new Error('As chances de equipamento não correspondem ao que foi pedido. Nada foi criado.');
+      if (report.candidates.some(row => !matchesIntegrity(row.equipment?.items ?? [], equipment)))
+        throw new Error('A integridade do equipamento não corresponde ao que foi pedido. Nada foi criado.');
       if (report.candidates.some(row => !matchesTalentPlan(row.talentPlan, talentPreferences, row.talents, row.spent.talents)))
         throw new Error('Os talentos não correspondem às preferências pedidas. Nada foi criado.');
       if (profane && JSON.stringify(report.candidates.map(row => row.initialProfane?.choice)) !== JSON.stringify(profaneChoices))
@@ -1118,7 +1122,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
           <legend>Conjunto convencional para a seleção</legend>
           <label><input type="checkbox" checked={assistedEquipment} onChange={e => { setAssistedEquipment(e.target.checked); setEquipment([]); setWeighRarity(false); setStarter(null); }} /> Propor equipamento individual (alternativas indicadas pelo mestre)</label>
           <p className="muted">Alternar o modo limpa as escolhas anteriores.</p>
-          <label>Modelo inicial<select value={equipmentModel} onChange={e => { setEquipmentModel(e.target.value); setEquipmentPlacement(0); setEquipmentQuantity(1); }}>
+          <label>Modelo inicial<select value={equipmentModel} onChange={e => { setEquipmentModel(e.target.value); setEquipmentPlacement(0); setEquipmentQuantity(1); setEquipmentIntegrity(''); }}>
             <option value="">Escolha um modelo</option>
             {availableModels.map(m => <option key={JSON.stringify([m.id, m.version])} value={JSON.stringify([m.id, m.version])}>{m.name} ({m.version}) · {m.weightKg} kg</option>)}
           </select></label>
@@ -1126,10 +1130,13 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
             {positions.map(pos => <option key={pos} value={pos}>{equipmentPositions[pos]}</option>)}
           </select></label>
           <label>Quantidade por NPC<input type="number" min="1" max={stackable ? 100 : 1} value={equipmentQuantity} onChange={e => setEquipmentQuantity(Number(e.target.value))} /></label>
+          {chosenModel && <><label>Integridade inicial (opcional, máxima {exactNumber(chosenModel.maximumIntegrity)})<input inputMode="decimal" maxLength={30} value={equipmentIntegrity} onChange={e => setEquipmentIntegrity(e.target.value)} /></label>
+            {!initialIntegrity && <p role="status">Digite um valor maior que zero e até a máxima do modelo, com no máximo 15 algarismos.</p>}
+            <p className="muted">Em branco, a peça começa inteira. O valor vale para todas as unidades desta linha e para todos os NPCs que a receberem.</p></>}
           <button type="button" disabled={!canAddEquipment} onClick={addEquipment}>Adicionar equipamento inicial</button>
         </fieldset>}
         {equipment.map((item, index) => <p key={JSON.stringify([item.modelId, item.version, item.placement])}>
-          {availableModels.find(m => m.id === item.modelId && m.version === item.version)?.name ?? item.modelId} · {equipmentPositions[item.placement]} · {item.quantity} un.
+          {availableModels.find(m => m.id === item.modelId && m.version === item.version)?.name ?? item.modelId} · {equipmentPositions[item.placement]} · {item.quantity} un.{integrityText(item)}
           <button type="button" disabled={saving || blocked} onClick={() => { setEquipment(old => old.filter((_, i) => i !== index)); setStarter(null); }}>Remover equipamento {index + 1}</button>
         </p>)}
         {rarities.length > 0 && <fieldset disabled={saving || blocked}><legend>Raridade no sorteio</legend>
@@ -1217,7 +1224,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
           {row.equipment && <div>
             <h6>Equipamento inicial</h6>
             {row.equipment.items.length === 0 && <p>Nenhum equipamento proposto.</p>}
-            {row.equipment.items.map(item => <p key={JSON.stringify([item.modelId, item.version, item.placement])}>{item.name} · {item.quantity} un. · {equipmentPositions[item.placement]} · Integridade {item.integrity}</p>)}
+            {row.equipment.items.map(item => <p key={JSON.stringify([item.modelId, item.version, item.placement])}>{item.name} · {item.quantity} un. · {equipmentPositions[item.placement]} · {pieceIntegrity(item)}</p>)}
             <p>Carga {row.equipment.weightKg} / {row.equipment.transportKg} kg · {row.equipment.weightKg > row.equipment.comfortableKg ? 'Acima da carga confortável' : 'Confortável'} · Mãos ocupadas {row.equipment.handsUsed}/2</p>
             <p>Preço de referência: {row.equipment.totalPrice ?? 'Indisponível'} (sem débito ou compra)</p>
             {row.equipment.chances && <details><summary>Chances deste sorteio</summary>

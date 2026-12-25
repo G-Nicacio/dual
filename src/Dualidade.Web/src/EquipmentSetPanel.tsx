@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api, refusal } from './api';
-import { checkSet, equipmentPositions, modelName, rarityName, type EquipmentRecipe, type EquipmentSet, type EquipmentSetPage, type SetPin } from './equipmentSets';
+import { checkSet, equipmentPositions, integrityText, modelName, rarityName, type EquipmentRecipe, type EquipmentSet, type EquipmentSetPage, type SetPin } from './equipmentSets';
 
 const message = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback;
 const key = (pin: SetPin) => `${pin.setId}:${pin.revision}`;
@@ -51,7 +51,7 @@ export function EquipmentSetPanel({ campaign, revision, disabled, models, recipe
   const use = (item: EquipmentSet) => { onUse(item.recipe!); setError(''); setStatus(`“${item.name}”, versão ${item.revision}, levado para a preparação no lugar da escolha anterior. Nada foi entregue: prepare as fichas e confirme.`); };
   const contents = (item: EquipmentSet) => <>
     {item.recipe && <><p>{item.recipe.assisted ? 'Alternativas para sortear por NPC; a mochila vai para todos.' : 'O mesmo conjunto para todos.'}</p>
-      <ul>{item.recipe.items.map(row => <li key={JSON.stringify([row.modelId, row.version, row.placement])}>{modelName(row, models)} · {equipmentPositions[row.placement]} · {row.quantity} un.</li>)}</ul>
+      <ul>{item.recipe.items.map(row => <li key={JSON.stringify([row.modelId, row.version, row.placement])}>{modelName(row, models)} · {equipmentPositions[row.placement]} · {row.quantity} un.{integrityText(row)}</li>)}</ul>
       {item.recipe.rarityWeights && <p className="muted">Pesos digitados: {item.recipe.rarityWeights.map(row => `${rarityName(row.rarity)} peso ${row.weight}`).join(', ')}</p>}</>}
     {item.problem ? <p role="status">{refusal(item.problem)} Este conjunto não pode ser usado agora.</p>
       : <button type="button" disabled={off} onClick={() => use(item)}>Usar “{item.name}”, versão {item.revision}</button>}

@@ -53,7 +53,7 @@ export function ScenarioPanel({ path, seal, selection, candidates, disabled }: {
           <li>Bloqueio: {report.defenses.block === null ? 'sem conta, porque o bônus do escudo vem do perfil de combate' : number(report.defenses.block)}. Bloquear reduz o dano, não evita o golpe</li>
         </ul> : <p>{reason(report.defensesUnavailable ?? '')}</p>}
       </article>)}
-      <p className="muted">Um golpe, alvo ao alcance, sem condição, Eco, Vox, resistência, armadura do alvo, cobertura ou bônus do perfil de combate. A média não prevê um combate inteiro.</p>
+      <p className="muted">Um golpe com crítico comum, sem Crimson, alvo ao alcance, sem condição, Eco, Vox, resistência, armadura do alvo, cobertura ou bônus do perfil de combate. A média não prevê um combate inteiro.</p>
     </div>}
   </section>;
 }

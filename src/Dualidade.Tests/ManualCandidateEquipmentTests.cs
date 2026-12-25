@@ -38,6 +38,51 @@ public sealed class ManualCandidateEquipmentTests
         Assert.Equal(0, sword.Ammunition);
     }
 
+    // O catálogo aceita máxima enorme. Valor digitado que não cabe na tela é recusado com o erro próprio, nunca com exceção, e a máxima não ganha limite.
+    [Fact]
+    public void HugeCatalogMaximumStillRefusesOnlyTheTypedValue()
+    {
+        var state = State(Sword with { MaximumIntegrity = decimal.MaxValue });
+        var sheet = SheetRules.Create();
+        var seed = new GenerationSeed(42, 1, "rules", "catalog", "template");
+        foreach (var wrong in new[] { decimal.MaxValue, decimal.MaxValue - 1, 79228162514264300000000000001m, 1234567890123456m, .1234567890123456m })
+        {
+            ManualEquipmentChoice[] choices = [Hand("sword") with { Integrity = wrong }];
+            Assert.Equal(ManualCandidateEquipment.InvalidIntegrity, ManualCandidateEquipment.Check(state, choices).Error);
+            Assert.Equal(ManualCandidateEquipment.InvalidIntegrity, ManualCandidateEquipment.Prepare(state, sheet, choices).Error);
+            Assert.Equal(ManualCandidateEquipment.InvalidIntegrity, AssistedCandidateEquipment.Prepare(state, sheet, choices, seed, 0).Error);
+        }
+        decimal Made(decimal? integrity) => Assert.Single(ManualCandidateEquipment.Prepare(state, sheet, [Hand("sword") with { Integrity = integrity }]).Value!.Items).Integrity;
+        Assert.Equal(decimal.MaxValue, Made(null));
+        foreach (var good in new[] { 123456789012345m, 1.50000000000000000000m, 79228162514264000000000000000m, .0000000000000000000000000001m })
+            Assert.Equal(good, Made(good));
+    }
+
+    [Fact]
+    public void TypedIntegrityIsKeptWithinTheModelAndNeverCorrected()
+    {
+        var state = State(Sword, Pack);
+        var sheet = SheetRules.Create();
+        ManualEquipmentRow Row(decimal? integrity) => Assert.Single(ManualCandidateEquipment.Prepare(state, sheet, [Hand("sword") with { Integrity = integrity }]).Value!.Items);
+        Assert.Equal((100m, null), (Row(null).Integrity, Row(null).MaximumIntegrity));
+        Assert.Equal(Row(null), Row(100));
+        Assert.Equal((.5m, 100m), (Row(.5m).Integrity, Row(.5m).MaximumIntegrity));
+        Assert.Equal((.00001m, 100m), (Row(.00001m).Integrity, Row(.00001m).MaximumIntegrity));
+        Assert.Equal(12.3456789012345m, Row(12.3456789012345m).Integrity);
+        foreach (var wrong in new[] { 0, -1, 100.01m, decimal.MaxValue, 12.34567890123456m, 99.99999999999999999m })
+            Assert.Equal(ManualCandidateEquipment.InvalidIntegrity, ManualCandidateEquipment.Prepare(state, sheet, [Hand("sword") with { Integrity = wrong }]).Error);
+        // No sorteio, peça gasta não perde peso: integridade não é critério de escolha. E a errada recusa mesmo sem ser sorteada.
+        var seed = new GenerationSeed(42, 1, "rules", "catalog", "template");
+        for (ulong slot = 0; slot < 16; slot++)
+        {
+            var whole = AssistedCandidateEquipment.Prepare(state, sheet, [Hand("sword")], seed, slot).Value!;
+            var worn = AssistedCandidateEquipment.Prepare(state, sheet, [Hand("sword") with { Integrity = 7 }], seed, slot).Value!;
+            Assert.Equal(whole.Items.Select(item => item.ModelId), worn.Items.Select(item => item.ModelId));
+            Assert.All(worn.Items, item => Assert.Equal(7, item.Integrity));
+            Assert.Equal(ManualCandidateEquipment.InvalidIntegrity, AssistedCandidateEquipment.Prepare(state, sheet, [Hand("sword") with { Integrity = 101 }], seed, slot).Error);
+        }
+    }
+
     [Fact]
     public void RejectsUnknownVersionsMissingWeightsUnverifiedModelsAndNonStackableQuantity()
     {

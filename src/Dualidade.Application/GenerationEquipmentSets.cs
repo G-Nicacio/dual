@@ -5,12 +5,14 @@ using Dualidade.Rules.Generation;
 
 namespace Dualidade.Application;
 
-// Só a escolha do mestre: modelos versionados, posição, quantidade, modo e pesos. Dono, cópia, integridade, preço, estoque e Relíquia
+// Só a escolha do mestre: modelos versionados, posição, quantidade, integridade inicial, modo e pesos. Dono, cópia, preço, estoque e Relíquia
 // não têm campo aqui, e um campo desconhecido recusa o pedido inteiro em vez de ser ignorado.
-// Campo ausente também recusa: posição omitida não vira mochila, nem modo omitido vira manual. Só a quantidade tem o padrão de sempre, 1.
+// Campo ausente também recusa: posição omitida não vira mochila, nem modo omitido vira manual. Só a quantidade tem o padrão de sempre, 1,
+// e a integridade ausente é a máxima do modelo.
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record EquipmentSetItem([property: JsonRequired] string ModelId, [property: JsonRequired] string Version,
-    [property: JsonRequired] EquipmentPlacement Placement, int Quantity = 1);
+    [property: JsonRequired] EquipmentPlacement Placement, int Quantity = 1,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Integrity = null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record EquipmentSetRecipe([property: JsonRequired] bool Assisted, [property: JsonRequired] EquipmentSetItem[] Items,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EquipmentRarityWeight[]? RarityWeights = null);
@@ -49,7 +51,7 @@ public sealed class GenerationEquipmentSets(IGenerationDraftStore store)
     {
         if (recipe.Items is not { Length: > 0 } items || items.Any(item => item is null))
             return "generation_equipment_invalid_plan";
-        var choices = items.Select(item => new ManualEquipmentChoice(item.ModelId, item.Version, item.Placement, item.Quantity)).ToArray();
+        var choices = items.Select(item => new ManualEquipmentChoice(item.ModelId, item.Version, item.Placement, item.Quantity, item.Integrity)).ToArray();
         return recipe.Assisted ? AssistedCandidateEquipment.Error(state, choices, recipe.RarityWeights)
             : recipe.RarityWeights is not null ? "generation_equipment_rarity_weights_invalid" : ManualCandidateEquipment.Check(state, choices).Error;
     }

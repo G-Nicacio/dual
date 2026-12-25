@@ -21,11 +21,11 @@ Sem pesos digitados, sorteio, resposta e selo são os mesmos de antes.
 
 ## Conjunto reutilizável
 
-Uma escolha de equipamento pode ser guardada na campanha com nome e versões: modo, modelos com versão, posição, quantidade e pesos.
+Uma escolha de equipamento pode ser guardada na campanha com nome e versões: modo, modelos com versão, posição, quantidade, [integridade inicial](mega3-integridade-inicial-091.md) e pesos.
 
-- **Não é item nem entrega.** O conjunto não tem dono, cópia, integridade, preço, estoque ou Relíquia, e um campo desses recusa o pedido. Usar um conjunto só preenche a escolha da preparação. Itens nascem na confirmação das fichas, uma cópia por NPC.
+- **Não é item nem entrega.** O conjunto não tem dono, cópia, preço, estoque ou Relíquia, e um campo desses recusa o pedido. Usar um conjunto só preenche a escolha da preparação. Itens nascem na confirmação das fichas, uma cópia por NPC.
 - Salvar cria uma versão nova e guarda as anteriores, que podem ser abertas pelo número, desde a primeira, e usadas. NPCs existentes não mudam.
-- O que a preparação recusaria sem olhar a ficha é recusado ao salvar: modelo ausente ou não verificado, mais de duas mãos no modo manual, arma que exige munição, peso faltando. Modo, modelo, versão e posição são obrigatórios no pedido; só a quantidade tem padrão, 1. A **carga** só é conferida na preparação, porque depende de quem usa.
+- O que a preparação recusaria sem olhar a ficha é recusado ao salvar: modelo ausente ou não verificado, mais de duas mãos no modo manual, arma que exige munição, peso faltando. Modo, modelo, versão e posição são obrigatórios no pedido; só a quantidade tem padrão, 1, e integridade ausente é a máxima do modelo. A **carga** só é conferida na preparação, porque depende de quem usa.
 - Se um modelo citado não estiver mais disponível, o conjunto aparece com o motivo e não pode ser usado. Conteúdo ilegível também aparece, e não aceita versão nova por cima.
 - Só o mestre da campanha lê e grava. O conjunto não atravessa campanhas.
 

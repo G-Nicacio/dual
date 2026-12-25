@@ -1,4 +1,4 @@
-import { equipmentPositions } from './equipmentSets.ts';
+import { equipmentPositions, exactNumber } from './equipmentSets.ts';
 
 // D09-150: fichas integrais já preparadas, lado a lado. Tudo aqui é da própria ficha: sem chance, cenário, soma, nota ou ordem.
 // Potencial e estoque verdadeiro ficam na comparação da prévia, para o estoque não dividir tabela com a Energy acessível.
@@ -53,11 +53,12 @@ export function comparePrepared(all: PreparedSheet[], chosen: number[], draftLev
     // Sem plano de equipamento em nenhuma ficha não há o que comparar, e isso não quer dizer mochila vazia.
     equipment: carried.every(plan => !plan) ? null : [
       ...owned(carried.map(plan => plan?.items ?? []), item => JSON.stringify([item.modelId, item.version, item.placement]), item => `${item.name} (${item.version}), ${equipmentPositions[item.placement]}`,
-        item => `${number(item.quantity)} un., Integridade ${number(item.integrity)}`).map(item => row(item.key, item.label, item.cells.map((cell, index) => carried[index] ? cell : unknown))),
+        item => `${number(item.quantity)} un., Integridade ${exactNumber(item.integrity)}`).map(item => row(item.key, item.label, item.cells.map((cell, index) => carried[index] ? cell : unknown))),
       load('weight', 'Carga', plan => `${number(plan.weightKg)} de ${number(plan.transportKg)} kg${plan.weightKg > plan.comfortableKg ? ', acima da confortável' : ''}`),
       load('hands', 'Mãos ocupadas', plan => number(plan.handsUsed)), load('price', 'Preço de referência', plan => number(plan.totalPrice)),
     ],
-    vox: known.every(plan => !plan) ? null : owned(known.map(plan => plan?.learned ?? []), item => JSON.stringify([item.pin.id, item.pin.version]), item => `${item.name}, Grau ${item.grade}`, () => 'aprendido')
+    // Ficha sem preparo de Vox é desconhecida, mesmo quando as outras foram preparadas e não aprenderam nenhum.
+    vox: known.every(plan => !plan) ? null : known.some(plan => !plan) && known.every(plan => !plan?.learned.length) ? [row('vox', 'Vox aprendidos', known.map(plan => plan ? 'nenhum' : unknown))] : owned(known.map(plan => plan?.learned ?? []), item => JSON.stringify([item.pin.id, item.pin.version]), item => `${item.name}, Grau ${item.grade}`, () => 'aprendido')
       .map(item => row(item.key, item.label, item.cells.map((cell, index) => known[index] ? cell : unknown))),
     outside: sheets.map(sheet => Object.entries(outside).filter(([key]) => { const value = sheet[key as keyof typeof outside]; return Array.isArray(value) ? value.length > 0 : value != null; }).map(([, label]) => label)),
   };

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -6,9 +7,13 @@ using Dualidade.Domain;
 namespace Dualidade.Rules.Generation;
 
 // Explicit master-selected ordinary inventory. This does not confer automatic-generation gates.
-public sealed record ManualEquipmentChoice(string ModelId, string Version, EquipmentPlacement Placement, int Quantity = 1);
+public sealed record ManualEquipmentChoice(string ModelId, string Version, EquipmentPlacement Placement, int Quantity = 1,
+    // Só vem quando o mestre digitou a integridade inicial. Ausente é a máxima do modelo.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Integrity = null);
 public sealed record ManualEquipmentRow(string ModelId, string Version, string Name, EquipmentPlacement Placement,
-    int Quantity, decimal Integrity, decimal WeightKg, decimal? UnitPrice, string ModelFingerprint);
+    int Quantity, decimal Integrity, decimal WeightKg, decimal? UnitPrice, string ModelFingerprint,
+    // Só quando a peça começa abaixo da máxima, para a tela e o histórico dizerem de quanto.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? MaximumIntegrity = null);
 public sealed record ManualEquipmentPlan(ManualEquipmentRow[] Items, decimal WeightKg, decimal ComfortableKg, decimal TransportKg,
     decimal? TotalPrice, int HandsUsed,
     // Só vem quando o mestre digitou pesos por raridade: a chance real de cada alternativa para este candidato.
@@ -16,6 +21,21 @@ public sealed record ManualEquipmentPlan(ManualEquipmentRow[] Items, decimal Wei
 
 public static class ManualCandidateEquipment
 {
+    public const string InvalidIntegrity = "generation_equipment_integrity_invalid";
+
+    // Limite técnico do número digitado, não regra de RPG: até aqui um double guarda o valor sem trocar nenhum algarismo.
+    private const int MaximumDigits = 15;
+
+    // Algarismos significativos de um valor positivo, sem converter: decimal.MaxValue não cabe na volta de um double e lançaria exceção.
+    private static int Digits(decimal value)
+    {
+        var bits = decimal.GetBits(value);
+        var digits = new UInt128((uint)bits[2], (ulong)(uint)bits[1] << 32 | (uint)bits[0]);
+        while (digits != 0 && digits % 10 == 0)
+            digits /= 10;
+        return digits.ToString(CultureInfo.InvariantCulture).Length;
+    }
+
     // O que se sabe do conjunto sem conhecer quem vai usar: modelos, versões, posições e mãos. A carga depende da ficha.
     public static Result<(ManualEquipmentRow[] Rows, int Hands)> Check(CampaignState state, ManualEquipmentChoice[] choices)
     {
@@ -36,6 +56,10 @@ public static class ManualCandidateEquipment
             var model = matches[0];
             if (!InventoryRules.CanStack(model.Kind) && choice.Quantity != 1)
                 return Fail("equipment_requires_individual_copy");
+            // Zero seria peça destruída, que o inventário trata como outro estado. Acima da máxima não é corrigido: é recusado.
+            // Mais de 15 algarismos também: a tela lê números em ponto flutuante e devolveria outro valor sem avisar.
+            if (choice.Integrity is { } initial && (initial <= 0 || initial > model.MaximumIntegrity || Digits(initial) > MaximumDigits))
+                return Fail(InvalidIntegrity);
             switch (choice.Placement)
             {
                 case EquipmentPlacement.PrimaryHand:
@@ -55,8 +79,9 @@ public static class ManualCandidateEquipment
                         hands++;
                     break;
             }
-            rows.Add(new(model.Id, model.Version, model.Name, choice.Placement, choice.Quantity, model.MaximumIntegrity,
-                model.WeightKg!.Value, model.Price, Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(model)))));
+            rows.Add(new(model.Id, model.Version, model.Name, choice.Placement, choice.Quantity, choice.Integrity ?? model.MaximumIntegrity,
+                model.WeightKg!.Value, model.Price, Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(model))),
+                choice.Integrity < model.MaximumIntegrity ? model.MaximumIntegrity : null));
         }
         if (hands > 2)
             return Fail("equipment_hands_occupied");
@@ -101,7 +126,9 @@ public static class ManualCandidateEquipment
             EquipmentPlacement.SecondaryHand => "secundária",
             EquipmentPlacement.ShieldHand => "escudo",
             _ => "armadura"
-        }, row.Integrity, row.Quantity, WeightKg: row.WeightKg, History: [reason], Destroyed: false);
+        }, row.Integrity, row.Quantity, WeightKg: row.WeightKg,
+        History: row.MaximumIntegrity is { } maximum ? [reason, FormattableString.Invariant($"Integridade inicial {row.Integrity} de {maximum}, digitada pelo mestre na preparação; sem evento de dano registrado")] : [reason],
+        Destroyed: false);
 
     private static Result<ManualEquipmentPlan> Fail(string code) => Result<ManualEquipmentPlan>.Fail(code);
 }

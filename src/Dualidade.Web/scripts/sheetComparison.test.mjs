@@ -55,3 +55,13 @@ test('Vox segue a mesma regra, e concessão especial só é apontada', () => {
   assert.deepEqual(made.outside, [['Avatar'], ['atributo natural extraordinário'], []]); assert.ok(!JSON.stringify(made).includes('segredo'));
   assert.equal(comparePrepared([sheet(0), sheet(1)], [0, 1], 1).vox, null); assert.deepEqual(comparePrepared([sheet(0, { vox: vox() }), sheet(1, { vox: vox() })], [0, 1], 1).vox, []);
 });
+test('integridades diferentes nunca parecem iguais, por menor que seja a diferença', () => {
+  const pair = (left, right) => comparePrepared([sheet(0, { equipment: plan([item({ integrity: left })]) }), sheet(1, { equipment: plan([item({ integrity: right })]) })], [0, 1], 1).equipment.find(row => row.label.startsWith('Espada'));
+  assert.deepEqual(pair(.00001, .00002).cells, ['1 un., Integridade 0,00001', '1 un., Integridade 0,00002']);
+  for (const [left, right] of [[.00001, .00002], [99.99999, 100], [12.3456789012345, 12.3456789012344]]) assert.ok(pair(left, right).differs);
+  assert.equal(pair(.00001, .00001).differs, false);
+});
+test('sem preparo de Vox é desconhecido, mesmo ao lado de quem foi preparado e não aprendeu nenhum', () => {
+  const none = { vox: { learned: [] } };
+  assert.deepEqual(comparePrepared([sheet(0, none), sheet(1)], [0, 1], 1).vox, [{ key: 'vox', label: 'Vox aprendidos', cells: ['nenhum', 'desconhecido'], differs: true }]);
+});

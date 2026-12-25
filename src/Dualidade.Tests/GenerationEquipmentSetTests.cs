@@ -51,7 +51,7 @@ public sealed class GenerationEquipmentSetTests
 
     private static EquipmentSetItem Hand(string id) => new(id, "1", EquipmentPlacement.PrimaryHand);
     private static readonly EquipmentSetItem Carried = new("pack", "1", EquipmentPlacement.Carried, 3);
-    private static ManualEquipmentChoice Choice(EquipmentSetItem item) => new(item.ModelId, item.Version, item.Placement, item.Quantity);
+    private static ManualEquipmentChoice Choice(EquipmentSetItem item) => new(item.ModelId, item.Version, item.Placement, item.Quantity, item.Integrity);
     private static readonly EquipmentSetRecipe Patrol = new(true, [Hand("legendary"), Carried, Hand("common")], [new(4, 1), new(0, 20)]);
 
     private static async Task<EquipmentSetRequest> Request(Table table, Guid id, long expected, EquipmentSetRecipe recipe, string name = "Patrulha") =>
@@ -148,8 +148,8 @@ public sealed class GenerationEquipmentSetTests
         foreach (var name in new[] { "", " Patrulha", "a\nb", new string('a', 81) })
             await Refused("invalid_equipment_set", Patrol, name);
         Assert.Equal(before, await table.Fingerprint());
-        // Relíquia, dono ou integridade escolhida não têm campo: o pedido é recusado, não aceito sem eles.
-        foreach (var extra in new[] { "\"RelicId\":\"x\"", "\"Integrity\":1", "\"OwnerCharacterId\":\"x\"" })
+        // Relíquia e dono não têm campo: o pedido é recusado, não aceito sem eles.
+        foreach (var extra in new[] { "\"RelicId\":\"x\"", "\"Destroyed\":true", "\"OwnerCharacterId\":\"x\"" })
             Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<EquipmentSetRecipe>($$"""{"Assisted":false,"Items":[{"ModelId":"common","Version":"1","Placement":1,{{extra}}}]}"""));
     }
 
@@ -203,6 +203,47 @@ public sealed class GenerationEquipmentSetTests
                 Assert.Equal("equipment_set_unreadable", (await table.Sets.Save(table.Campaign, table.Gm, await Request(table, broken.SetId, 1, Patrol))).Error);
             }
         }
+    }
+
+    // D09-091: a integridade digitada vai do conjunto à cópia de cada NPC. Sem ela, pedido, conjunto e ficha são os de antes.
+    [PostgresFact]
+    public async Task TypedIntegrityReachesEveryCopyAndItsAbsenceChangesNothing()
+    {
+        await using var table = await Open();
+        EquipmentSetItem worn = Hand("legendary") with { Integrity = 12.5m }, pack = Carried with { Integrity = 1 };
+        var set = await Read(table, await Save(table, Guid.NewGuid(), 0, new(false, [worn, pack])));
+        Assert.Equal([pack, worn], set.Recipe!.Items);
+        Assert.Equal((2L, null), ((await Save(table, set.SetId, 1, new(false, [Hand("legendary"), pack]))).Revision, (await Read(table, new(set.SetId, 2))).Recipe!.Items[1].Integrity));
+        foreach (var wrong in new[] { 0m, -1m, Sword("legendary", 4).MaximumIntegrity + .5m, decimal.MaxValue, .1234567890123456m })
+            Assert.Equal(ManualCandidateEquipment.InvalidIntegrity, (await table.Sets.Save(table.Campaign, table.Gm,
+                await Request(table, Guid.NewGuid(), 0, new(false, [worn with { Integrity = wrong }])))).Error);
+        var state = await table.State();
+        var draft = Guid.NewGuid();
+        GenerationQuickReviewRow[] review = [new(0, true, true, false, "Gasto"), new(1, true, true, false, "Também")];
+        var saved = await new GenerationQuickDrafts(new GenerationDraftService(table.Store)).Save(table.Campaign, table.Gm, new(draft, 0, GenerationQuickPreview.Version,
+            GenerationSeed.CurrentAlgorithmVersion, new(state.Revision, "42", 2, 2, 1, 10000, .25m), review, Rules.SheetRules.MasteryBudgetVersion));
+        Assert.True(saved.IsSuccess, saved.Error);
+        var service = new GenerationStarterConfirmation(table.Store, TimeProvider.System);
+        var whole = new GenerationStarterRequest(1, state.Revision, review, [Choice(Hand("legendary")), Choice(Carried)]);
+        var plain = (await service.Prepare(table.Campaign, table.Gm, draft, whole)).Value!;
+        Assert.DoesNotContain("Integrity\":null", JsonSerializer.Serialize(whole));
+        Assert.DoesNotContain("MaximumIntegrity", JsonSerializer.Serialize(plain));
+        var request = whole with { Equipment = [.. set.Recipe.Items.Select(Choice)] };
+        Assert.Equal(ManualCandidateEquipment.InvalidIntegrity, (await service.Prepare(table.Campaign, table.Gm, draft, request with { Equipment = [Choice(worn with { Integrity = 0 })] })).Error);
+        var preview = (await service.Prepare(table.Campaign, table.Gm, draft, request)).Value!;
+        Assert.NotEqual(plain.Seal, preview.Seal);
+        // Nada além da integridade muda na ficha.
+        Assert.Equal(plain.Candidates.Select(row => (row.Hp, row.Energy, row.Equipment!.WeightKg, row.Equipment.TotalPrice)), preview.Candidates.Select(row => (row.Hp, row.Energy, row.Equipment!.WeightKg, row.Equipment.TotalPrice)));
+        Assert.False((await service.Confirm(table.Campaign, table.Gm, draft, new(Guid.NewGuid(), preview.Seal, whole))).IsSuccess);
+        var confirmed = await service.Confirm(table.Campaign, table.Gm, draft, new(Guid.NewGuid(), preview.Seal, request));
+        Assert.True(confirmed.IsSuccess, confirmed.Error);
+        var items = (await table.State()).Assets!.Items!;
+        var swords = items.Where(item => item.ModelId == "legendary").ToArray();
+        Assert.Equal(2, swords.Select(item => item.OwnerCharacterId).Distinct().Count());
+        Assert.All(swords, item => Assert.Equal((12.5m, false), (item.Integrity, item.Destroyed)));
+        Assert.All(swords, item => Assert.Contains(item.History!, line => line.StartsWith($"Integridade inicial 12.5 de {Sword("legendary", 4).MaximumIntegrity}, digitada pelo mestre", StringComparison.Ordinal)));
+        // Uma peça na máxima não ganha anotação de desgaste, mesmo com o número digitado.
+        Assert.All(items.Where(item => item.ModelId == "pack"), item => Assert.Single(item.History!));
     }
 
     private static async Task Force(Table table, Guid set, string json)

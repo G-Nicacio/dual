@@ -28,7 +28,7 @@ export function PreparedComparison({ sheets, level }: { sheets: PreparedSheet[];
       {table('Recursos e pontos', comparison.sheet, '', '')}
       {table('Talentos', comparison.talents, '', 'Nenhuma das fichas escolhidas tem talento.')}
       {table('Equipamento', comparison.equipment, 'Estas fichas foram preparadas sem equipamento inicial.', '')}
-      {comparison.vox && table('Vox', comparison.vox, '', 'Nenhum Vox aprendido nestas fichas.')}
+      {table('Vox', comparison.vox, 'Estas fichas foram preparadas sem Vox inicial, então não há o que comparar.', 'Nenhum Vox aprendido nestas fichas.')}
       {comparison.outside.some(items => items.length > 0) && <div><p>Fora da tabela, para ler na ficha de cada um:</p>
         <ul>{comparison.outside.map((items, index) => items.length > 0 && <li key={comparison.slots[index]}>{title(comparison.slots[index])}: {items.join(', ')}</li>)}</ul></div>}
     </>}

@@ -26,7 +26,7 @@ Precisa de pelo menos a defesa ou o bônus. Nada tem valor padrão: campo vazio 
 - **Bloqueio com escudo.** O bônus do escudo também mora no perfil.
 - **Arma que pede arbitragem.** Vale a mesma recusa do combate.
 
-Também não entram: condição, Eco, Vox, resistência, armadura do alvo, cobertura, alcance e bônus do perfil de combate. Arma de munição é calculada com o aviso de que a munição não foi conferida.
+Também não entram: Crimson (o crítico é o comum), condição, Eco, Vox, resistência, armadura do alvo, cobertura, alcance e bônus do perfil de combate. Arma de munição é calculada com o aviso de que a munição não foi conferida.
 
 ## Sigilo e consistência
 

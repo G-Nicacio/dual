@@ -20,6 +20,7 @@ const errors: Record<string, string> = {
   template_unchanged: 'Nada mudou em relação à versão atual, então nenhuma versão nova foi criada.',
   stale_generation_template_revision: 'Este template já ganhou outra versão. Atualize a lista antes de salvar.',
   generation_equipment_invalid_plan: 'Confira o equipamento: de 1 a 12 linhas, sem repetir modelo na mesma posição e, no modo manual, uma peça por posição.',
+  generation_equipment_integrity_invalid: 'Confira a integridade inicial: maior que zero, até a máxima do modelo e com no máximo 15 algarismos.',
   generation_equipment_model_unavailable: 'Um dos modelos não existe mais nesta versão, não está verificado ou não tem peso registrado.',
   generation_equipment_weapon_requires_arbitration: 'Uma das armas tem munição, requisito ou efeito que o mestre precisa resolver antes.',
   generation_equipment_defense_requires_arbitration: 'Uma das defesas tem restrição que o mestre precisa resolver antes, ou está na posição errada.',

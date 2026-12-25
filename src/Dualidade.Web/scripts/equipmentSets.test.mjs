@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chanceText, checkSet, drawnRarities, matchesChances, parseWeights } from '../src/equipmentSets.ts';
+import { chanceText, checkSet, drawnRarities, exactNumber, integrityText, matchesChances, matchesIntegrity, parseIntegrity, parseWeights, pieceIntegrity } from '../src/equipmentSets.ts';
 
 const models = [{ id: 'a', version: '1', name: 'A', rarity: 0 }, { id: 'b', version: '1', name: 'B', rarity: 4 }, { id: 'p', version: '1', name: 'P', rarity: 2 }];
 const row = (modelId, placement) => ({ modelId, version: '1', placement, quantity: 1 });
@@ -35,4 +35,31 @@ test('a set with a reason stays visible, a malformed one is refused', () => {
   assert.ok(checkSet({ setId: 'x', revision: 1, latestRevision: 1, problem: 'equipment_set_unreadable' }));
   for (const change of [{ recipe: undefined }, { name: undefined }, { revision: 0 }, { latestRevision: 0 }, { recipe: { assisted: true, items: [] } }, { recipe: { assisted: true, items: [row('a', 9)] } }, { recipe: { assisted: true, items, rarityWeights: [{ rarity: 0, weight: -1 }] } }])
     assert.throws(() => checkSet({ ...set, ...change }));
+});
+
+test('integridade em branco é a máxima, e número errado segura a adição sem ser corrigido', () => {
+  assert.deepEqual(parseIntegrity(' ', 100), {}); assert.deepEqual(parseIntegrity(' 12,5 ', 100), { integrity: 12.5 }); assert.deepEqual(parseIntegrity('0.01', 100), { integrity: .01 });
+  assert.deepEqual(parseIntegrity('100', 100), { integrity: 100 });
+  for (const text of ['0', '0,00', '-1', '100,01', '101', '1e1', '12,', ',5', '1.000,5', '12,34567890123456', 'x', '50%']) assert.equal(parseIntegrity(text, 100), null, text);
+  assert.deepEqual(parseIntegrity('0,00001', 100), { integrity: .00001 }); assert.deepEqual(parseIntegrity('12,3456789012345', 100), { integrity: 12.3456789012345 }); assert.deepEqual(parseIntegrity('0,005', .005), { integrity: .005 }); assert.deepEqual(parseIntegrity('0,00000000000000001', 100), { integrity: 1e-17 });
+  assert.equal(integrityText({}), ''); assert.equal(integrityText({ integrity: 1234.5 }), ' · Integridade inicial 1.234,5');
+});
+
+test('integridade aparece com todos os algarismos, e só zero aparece como zero', () => {
+  for (const [value, text] of [[0, '0'], [.00001, '0,00001'], [1e-7, '0,0000001'], [1.25e-9, '0,00000000125'], [1e-28, `0,${'0'.repeat(27)}1`], [.1, '0,1'], [99.99999, '99,99999'], [1234.5, '1.234,5'], [100, '100'], [1e21, '1.000.000.000.000.000.000.000'], [1.5e21, '1.500.000.000.000.000.000.000']]) assert.equal(exactNumber(value), text);
+  assert.equal(integrityText({ integrity: .00001 }), ' · Integridade inicial 0,00001');
+  assert.equal(pieceIntegrity({ integrity: .00001, maximumIntegrity: .005 }), 'Integridade 0,00001 de 0,005'); assert.equal(pieceIntegrity({ integrity: 100 }), 'Integridade 100'); assert.equal(pieceIntegrity({ integrity: 7, maximumIntegrity: null }), 'Integridade 7');
+});
+
+test('a ficha precisa trazer a integridade pedida, e só dizer que a peça está gasta quando foi pedido', () => {
+  const asked = [{ ...row('a', 1), integrity: 40 }, { ...row('a', 2), integrity: 100 }, row('b', 1)];
+  const made = (modelId, placement, integrity, maximumIntegrity) => ({ modelId, version: '1', placement, integrity, ...(maximumIntegrity !== undefined && { maximumIntegrity }) });
+  assert.ok(matchesIntegrity([made('a', 1, 40, 100), made('a', 2, 100), made('b', 1, 60)], asked)); assert.ok(matchesIntegrity([], asked)); assert.ok(matchesIntegrity([made('b', 1, 60, null)], asked));
+  for (const wrong of [made('a', 1, 100), made('a', 1, 41, 100), made('a', 1, 40, 40), made('a', 2, 40, 100), made('b', 1, 60, 100)]) assert.equal(matchesIntegrity([wrong], asked), false, JSON.stringify(wrong));
+});
+
+test('conjunto com integridade impossível é recusado', () => {
+  const set = integrity => ({ setId: 'x', revision: 1, latestRevision: 1, name: 'Gasto', recipe: { assisted: false, items: [{ ...row('a', 1), integrity }] } });
+  assert.ok(checkSet(set(.5))); assert.ok(checkSet(set(undefined)));
+  for (const integrity of [0, -1, NaN, '5', null]) assert.throws(() => checkSet(set(integrity)), String(integrity));
 });
