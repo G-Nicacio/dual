@@ -25,7 +25,17 @@ O mestre escreve pesos para o Potencial, os atributos e as perícias ([limites e
 - O motor testa de novo a mesma receita com um limite a menos. São apontados todos os mínimos, máximos e exclusões que, retirados sozinhos, fazem o grupo caber. A lista não escolhe culpado nem sugere valor.
 - Se nenhum resolve sozinho, a tela diz isso e informa se o grupo caberia sem nenhum mínimo, ou sem nenhum máximo e nenhuma exclusão.
 - Com plano por candidato, uma falha é "não dá para dizer": nenhum limite é apontado.
-- Valores fixados num candidato ficam de fora, e a tela avisa. Peso nunca impede e é mantido nos testes.
+- Valores fixados num candidato ficam de fora desta conferência, e a tela avisa. Peso nunca impede e é mantido nos testes.
 - Nenhum limite é afrouxado, a prévia continua recusando a receita, e a consulta é do mestre e não grava nada.
 
-**Fora desta fatia.** Probabilidades do estoque uniforme, da variabilidade de atributos e dos pesos e prioridades de atributos, perícias e maestrias; conflito com valor fixado num candidato. Por isso as duas decisões seguem Parciais.
+## Valor fixado contra limite
+
+Quando uma transferência manual é recusada pelos limites, a tela mostra quais limites recusam os valores daquele candidato.
+
+- São apontados os limites que, sozinhos, já não cabem com os valores fixados do grupo. Se o próprio valor está fixado, os dois números aparecem lado a lado.
+- Só há conflito provado quando os valores cabem sem os limites e os limites cabem sem os valores. Em qualquer outro caso, inclusive com plano por candidato, a resposta é "não dá para dizer".
+- Se cada limite cabe sozinho e só o conjunto não cabe, a tela diz isso e não escolhe nenhum.
+- Nenhum valor, trava ou limite é mudado, e nada é sugerido. A transferência continua recusada.
+- A consulta aceita também valores fixados enviados direto à API. Maestrias não têm limites nesta receita e ficam de fora.
+
+**Fora desta fatia.** Probabilidades do estoque uniforme, da variabilidade de atributos e dos pesos e prioridades de atributos, perícias e maestrias. Por isso as duas decisões seguem Parciais.

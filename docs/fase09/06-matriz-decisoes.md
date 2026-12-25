@@ -241,7 +241,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-185 | P15 | Autor |  |  | Dano estrutural sem fórmula aprovada |
 | D09-186 | P16 | Pronta | `GenerationPanel.tsx` | `GenerationQuickPreviewTests.AuthorizationPrecedesRevisionAndRecipeDiagnostics` |  |
 | D09-187 | P16 | Parcial | `GenerationPanel.tsx` |  | Opções avançadas recolhidas; faltam presets |
-| D09-188 | P16 | Parcial | `GenerationQuickPreview`, `GenerationQuickOdds`, `GenerationQuickLimitCheck` | `GenerationQuickLimitCheckTests.NamesOnlyTheLimitsWhoseRemovalReallyMakesThePreviewPass` | Efetiva, exclusões e o limite que não coube aparecem antes de gerar; faltam os outros sorteios e o conflito com valor fixado num candidato |
+| D09-188 | P16 | Parcial | `GenerationQuickPreview`, `GenerationQuickOdds`, `GenerationQuickLimitCheck` | `GenerationQuickLimitCheckTests.NamesOnlyTheLimitsWhoseRemovalReallyMakesThePreviewPass` | Efetiva, exclusões e o limite que não coube aparecem antes de gerar; o conflito com valor fixado aparece na transferência recusada; faltam os outros sorteios |
 | D09-189 | P16 | Pronta | `GenerationPanel.tsx` | `GenerationDraftPersistenceTests.QuickDraftRebuildsOnServerPersistsReviewAndProtectsCampaign` | Coberto também no Chromium |
 | D09-190 | P16 | Parcial | `GenerationPanel.tsx` |  | Controles próprios prontos; não reutiliza a ficha |
 | D09-191 | P16 | Parcial | `GenerationQuickPreview`, `generationReview.ts` | `GenerationQuickPreviewTests.PinOriginIsKeptSortedAndNeverChangesTheDraw` | Só na prévia rápida. Talentos, equipamento, prévia integral, exportação e ficha não recebem; a marca é declarada pelo cliente do mestre, não é fato auditado |

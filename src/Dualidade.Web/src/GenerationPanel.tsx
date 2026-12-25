@@ -1,12 +1,12 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { api } from './api';
+import { api, ApiError } from './api';
 import type { Model, Definition, Assets } from './assets';
 import { GenerationAlternatives, type AlternativeProposal } from './GenerationAlternatives';
 import { alternativePlan, compareAlternatives } from './generationAlternatives';
 import { GenerationStatisticsPanel } from './GenerationStatisticsPanel';
 import { GenerationOddsTable } from './GenerationOddsTable';
 import { GenerationLimitCheck } from './GenerationLimitCheck';
-import { matchesLimitCheck, matchesOdds, type LimitCheck, type QuickOdds } from './generationStatistics';
+import { matchesLimitCheck, matchesOdds, pinCheckFor, pinConflictText, type LimitCheck, type LimitRef, type PinCheck, type QuickOdds } from './generationStatistics';
 
 import { initialReview, applyReview, filterReview, compareMetric, topByMetric, selectOnly, type MetricOrder, metrics, selectedExport, editIdentity, editInitial, emptyInitial, toDraftRows, fromDraftRows, sameDraftRows, type DraftRow, type InitialForm, type InitialState, stageSeeds, respectsStageLocks,
   startReviewHistory, recordReview, samePopulation, undoReview, redoReview, restoreReviewCheckpoint, duplicateReview, conventionalMasteries,
@@ -21,6 +21,7 @@ const skillNames: Record<string, string> = { athletics: 'Atletismo', acrobatics:
   knowledge: 'Conhecimento', manipulation: 'Manipulação', persuasion: 'Persuasão', deception: 'Enganação', intimidation: 'Intimidação', performance: 'Atuação' };
 const resourceLabels: Record<string, string> = { hpMaximum: 'HP máximo', currentHp: 'HP atual', reserve: 'Reserva', currentEnergy: 'Energy atual',
   protected: 'Energy protegida', limit: 'Vazão', control: 'Controle (fração)', passivePool: 'Pool passivo' };
+const limitName = (ref: LimitRef) => ref.skill === undefined ? attributes[ref.attribute ?? -1] ?? '?' : skillNames[ref.skill] ?? ref.skill;
 function assistedPropertyLabel(property: string) {
   const [category, id] = property.split(':');
   return category === 'attribute' ? `Investimento ${attributes[Number(id)]}` : category === 'skill' ? `Perícia ${skillNames[id] ?? id}`
@@ -441,7 +442,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
       </fieldset>
     </form>
     {limitCheck?.campaignRevision === revision && <section className="panel" aria-label="Conferência dos limites"><h3>Conferência dos limites</h3>
-      <GenerationLimitCheck check={limitCheck} name={ref => ref.skill === undefined ? attributes[ref.attribute ?? -1] ?? '?' : skillNames[ref.skill] ?? ref.skill} /></section>}
+      <GenerationLimitCheck check={limitCheck} name={limitName} /></section>}
     {formOdds?.campaignRevision === revision && <section className="panel" aria-label="Probabilidades antes de gerar"><h3>Probabilidades do Potencial</h3><GenerationOddsTable odds={formOdds} /></section>}
     {pending && <p role="status">Gerando prévia parcial. Aguarde a resposta do motor.</p>}
     {error && <p className="error" role="alert">{error}</p>}
@@ -649,11 +650,12 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
     finally { savingRef.current = false; setSaving(false); onBusy(false); }
   }
   // A mesma receita, mudando só as seeds e travas individuais.
-  const previewWith = (seedOverrides: StageSeed[]) => api<QuickPreview>(`/api/campaigns/${campaign}/generation/quick-preview`, {
+  const recipeWith = (seedOverrides: StageSeed[]) => ({
     expectedRevision: result.campaignRevision, seed: result.seed, quantity: result.candidates.length, level: result.level,
     potential: result.potential, energyStock: result.energyStock, variability: result.variability, genetics: result.genetics, originPreset: result.originPreset,
     specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, limits: result.limits, seedOverrides, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals,
   });
+  const previewWith = (seedOverrides: StageSeed[]) => api<QuickPreview>(`/api/campaigns/${campaign}/generation/quick-preview`, recipeWith(seedOverrides));
   async function previewAssisted() {
     if (outdated) { setSaveError(outdatedMessage); return; }
     if (savingRef.current || blocked || structuralLocked) return;
@@ -806,17 +808,29 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
   const [transferAmount, setTransferAmount] = useState('1');
   const transferOptions = transferSlot === '' ? [] : transferValues(result, Number(transferSlot), transferCategory);
   const transferPlan = transferSlot === '' ? null : manualTransferPlan(result, rows, Number(transferSlot), transferCategory, transferFrom, transferTo, transferAmount);
+  // Diagnóstico da última transferência recusada. Só vale enquanto a mesma transferência estiver no formulário.
+  const [transferCheck, setTransferCheck] = useState<{ snapshot: typeof history.current; plan: string; row: PinCheck; seed: StageSeed } | null>(null);
+  const transferConflict = transferCheck?.snapshot === history.current && transferCheck.plan === JSON.stringify(transferPlan) ? transferCheck : null;
   async function applyTransfer() {
     if (outdated) { setSaveError(outdatedMessage); return; }
     if (savingRef.current || blocked || structuralLocked || !transferPlan) return;
     const snapshot = history.current;
-    savingRef.current = true; setSaving(true); onBusy(true); setReadiness(null); setSaveError(''); setSaveMessage('');
+    savingRef.current = true; setSaving(true); onBusy(true); setReadiness(null); setSaveError(''); setSaveMessage(''); setTransferCheck(null);
     try {
       const next = await previewWith(transferPlan.seeds);
       if (!matchesManualTransfer(result,next,transferPlan)) throw new Error('Resposta incompatível com a transferência. Prévia original preservada.');
       setHistory(previous => previous.current === snapshot ? recordReview(previous, { ...previous.current, result: next, draftId: '', draftRevision: 0 }) : previous);
       setSaveMessage('Transferência manual aplicada em nova prévia local. Rascunho anterior preservado.');
-    } catch (e) { setSaveError(e instanceof Error ? e.message : 'Não foi possível aplicar a transferência.'); }
+    } catch (e) {
+      setSaveError(e instanceof Error ? e.message : 'Não foi possível aplicar a transferência.');
+      const seed = transferPlan.seeds.find(item => item.slot === transferPlan.slot);
+      if (e instanceof ApiError && e.code === 'generation_quick_limits_infeasible' && result.limits && seed) {
+        // Só leitura. Se o diagnóstico falhar, fica a recusa original, sem palpite.
+        const check = await api<LimitCheck>(`/api/campaigns/${campaign}/generation/quick-limits-check`, recipeWith([seed])).catch(() => null);
+        const row = check && pinCheckFor(check, result.limits, transferPlan.slot, result.campaignRevision);
+        if (row) setTransferCheck({ snapshot, plan: JSON.stringify(transferPlan), row, seed });
+      }
+    }
     finally { savingRef.current = false; setSaving(false); onBusy(false); }
   }
   const [filter, setFilter] = useState<ReviewFilter>('active');
@@ -835,6 +849,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
     setHistory(previous => recordReview(previous, { ...previous.current, rows: selectOnly(previous.current.rows, top.slots) }));
     const names = (slots: number[]) => slots.map(slot => slot + 1).join(', ');
     setSaveMessage(`Seleção trocada por ${topOrder === 'highest' ? 'maior' : 'menor'} ${label}: candidatos ${names(top.slots)}.${
+      top.slots.length < Number(topCount) ? ` Pedidos ${Number(topCount)}, selecionados ${top.slots.length}: não há mais ativos com essa medida.` : ''}${
       top.tied.length ? ` Empatados com o último e fora pela ordem dos candidatos: ${names(top.tied)}.` : ''}${
       top.missing.length ? ` Sem essa medida, não concorreram: ${names(top.missing)}.` : ''} Nada foi aprovado ou descartado.`);
   }
@@ -1162,6 +1177,12 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         <label>Pontos a transferir<input inputMode="numeric" value={transferAmount} onChange={e => setTransferAmount(e.target.value)} /></label>
         {transferPlan && <p>Resultado solicitado: {assistedPropertyLabel(`${transferCategory}:${transferFrom}`)} {transferPlan.values.find(v => v.id === transferFrom)?.points} · {assistedPropertyLabel(`${transferCategory}:${transferTo}`)} {transferPlan.values.find(v => v.id === transferTo)?.points}. Orçamento preservado.</p>}
         <button type="button" disabled={structuralLocked || !transferPlan} onClick={() => void applyTransfer()}>Aplicar transferência em nova prévia</button>
+        {transferConflict && result.limits && <section aria-label="Conflito da transferência com os limites">
+          <h4>Limites que recusam esta transferência</h4>
+          {transferConflict.row.status === 1 ? <ul>{transferConflict.row.conflicts.flatMap(conflict => pinConflictText(conflict, result.limits!, result, transferConflict.seed, limitName)).map(text => <li key={text}>{text}</li>)}</ul>
+            : <p>Não dá para dizer qual limite conflita com os valores do candidato {transferConflict.row.slot + 1}.</p>}
+          <p className="muted">Nenhum valor, trava ou limite foi alterado. A escolha do que mudar é sua.</p>
+        </section>}
       </details>
     </section>
     <section className="panel" aria-label="Comparação de selecionados">

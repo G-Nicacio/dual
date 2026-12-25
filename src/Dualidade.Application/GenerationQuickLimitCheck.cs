@@ -13,7 +13,11 @@ public sealed record GenerationQuickLimitRef(GenerationQuickLimitSide Side,
 public sealed record GenerationQuickLimitConflict(GenerationQuickLimitGroup Group, GenerationQuickLimitRef[] Singles,
     bool FitsWithoutMinimums, bool FitsWithoutCeilings);
 public sealed record GenerationQuickLimitRow(decimal Potential, GenerationQuickOddsStatus Status, GenerationQuickLimitConflict[] Conflicts);
-public sealed record GenerationQuickLimitCheckResult(long CampaignRevision, GenerationQuickLimitRow[] Potentials);
+// Limits: cada limite que, sozinho, já não cabe com os valores fixados deste grupo no candidato. Vazio: só não cabem em conjunto.
+public sealed record GenerationQuickPinConflict(GenerationQuickLimitGroup Group, GenerationQuickLimitRef[] Limits);
+public sealed record GenerationQuickPinRow(int Slot, GenerationQuickOddsStatus Status, GenerationQuickPinConflict[] Conflicts);
+public sealed record GenerationQuickLimitCheckResult(long CampaignRevision, GenerationQuickLimitRow[] Potentials,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickPinRow[]? Pinned = null);
 
 // Qual limite não coube (D09-188). Consulta privada, só leitura. Cada resposta é um teste no próprio motor com um limite a menos;
 // nenhuma conta de orçamento é refeita aqui, e a prévia continua recusando a receita como foi pedida.
@@ -35,12 +39,15 @@ public static class GenerationQuickLimitCheck
         if (request.Quantity is < 1 or > 20)
             return Fail("invalid_generation_quick_request");
 
+        if (request.SeedOverrides is { } overrides && (overrides.Any(item => item is null) || overrides.DistinctBy(item => item.Slot).Count() != overrides.Length))
+            return Fail("invalid_generation_stage_seed");
+
         var planned = GenerationQuickOdds.HasPlans(request);
         var recipe = genetics.Value!.Recipe;
         var rows = new List<GenerationQuickLimitRow>();
         foreach (var choice in recipe?.PotentialChoices ?? [new(request.Potential, 1)])
         {
-            // Valores fixados num candidato ficam de fora: a conferência é da receita, igual para todos.
+            // Valores fixados num candidato ficam de fora desta parte: ela é da receita, igual para todos.
             var alone = request with
             {
                 SeedOverrides = null,
@@ -52,7 +59,57 @@ public static class GenerationQuickLimitCheck
                 return Fail(row.Error!);
             rows.Add(row.Value!);
         }
-        return Result<GenerationQuickLimitCheckResult>.Success(new(state.Revision, rows.ToArray()));
+        var pinned = new List<GenerationQuickPinRow>();
+        foreach (var item in (request.SeedOverrides ?? []).Where(item => item.AttributePins is not null || item.SkillPins is not null).OrderBy(item => item.Slot))
+        {
+            var row = PinRow(state, actor, request, limits, item, planned);
+            if (!row.IsSuccess)
+                return Fail(row.Error!);
+            pinned.Add(row.Value!);
+        }
+        return Result<GenerationQuickLimitCheckResult>.Success(new(state.Revision, rows.ToArray(), pinned.Count == 0 ? null : [.. pinned]));
+    }
+
+    // Valores fixados num candidato contra os limites da receita. Só há conflito entre os dois quando cada lado cabe sem o outro;
+    // qualquer outra falha fica como desconhecida, sem apontar limite nem valor.
+    private static Result<GenerationQuickPinRow> PinRow(CampaignState state, Guid actor, GenerationQuickRequest request,
+        GenerationQuickLimits limits, GenerationQuickStageSeed item, bool planned)
+    {
+        var whole = Probe(limits, item);
+        if (whole.IsSuccess)
+            return Done(GenerationQuickOddsStatus.Feasible);
+        if (whole.Error != GenerationQuickPreview.LimitsInfeasible && !GenerationQuickOdds.DependsOnCandidate(whole.Error!))
+            return Result<GenerationQuickPinRow>.Fail(whole.Error!);
+        if (planned || whole.Error != GenerationQuickPreview.LimitsInfeasible)
+            return Done(GenerationQuickOddsStatus.Unknown);
+
+        var conflicts = new List<GenerationQuickPinConflict>();
+        foreach (var group in Enum.GetValues<GenerationQuickLimitGroup>())
+        {
+            var attributes = group == GenerationQuickLimitGroup.Attributes;
+            var own = attributes ? limits with { Skills = null } : limits with { Attributes = null };
+            var pins = attributes ? item with { SkillPins = null, MasteryPins = null }
+                : item with { AttributesSeed = null, AttributePins = null, MasteryPins = null };
+            if ((attributes ? pins.AttributePins is null : pins.SkillPins is null) || Probe(own, pins).IsSuccess)
+                continue;
+            var entries = Entries(own);
+            if (!Probe(own, null).IsSuccess || !Probe(Without(own, entries), pins).IsSuccess)
+                continue;
+            conflicts.Add(new(group, entries.Where(entry => !Probe(Without(own, entries.Where(other => other != entry)), pins).IsSuccess)
+                .Select(entry => entry.Limit).ToArray()));
+        }
+        return Done(conflicts.Count == 0 ? GenerationQuickOddsStatus.Unknown : GenerationQuickOddsStatus.Excluded, [.. conflicts]);
+
+        // Os candidatos anteriores são refeitos junto porque a genética sai por posição; os seguintes não interferem.
+        Result<GenerationQuickResult> Probe(GenerationQuickLimits probe, GenerationQuickStageSeed? pins) =>
+            GenerationQuickPreview.Build(state, actor, request with
+            {
+                Limits = probe.Attributes is { Length: > 0 } || probe.Skills is { Length: > 0 } ? probe : null,
+                SeedOverrides = pins is null ? null : [pins],
+                Quantity = planned ? request.Quantity : Math.Clamp(item.Slot + 1, 1, request.Quantity)
+            });
+        Result<GenerationQuickPinRow> Done(GenerationQuickOddsStatus status, GenerationQuickPinConflict[]? found = null) =>
+            Result<GenerationQuickPinRow>.Success(new(item.Slot, status, found ?? []));
     }
 
     private static Result<GenerationQuickLimitRow> Row(CampaignState state, Guid actor, GenerationQuickRequest request,

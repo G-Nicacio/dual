@@ -1,5 +1,5 @@
 export class ApiError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  constructor(public status: number, message: string, public code?: string) { super(message); }
 }
 const errors: Record<string, string> = {
   starter_catalog_not_ready: 'Instale o catálogo experimental N1–N6 e verifique as autorizações vigentes.',
@@ -291,7 +291,7 @@ export async function api<T>(path: string, data?: unknown): Promise<T> {
   } catch { throw new Error('Não foi possível conectar à mesa. Tente novamente.'); }
   if (!response.ok) {
     const error = await response.json().catch(() => ({})) as { error?: string };
-    throw new ApiError(response.status, errors[error.error ?? ''] ?? (response.status === 401 ? 'Entre para continuar.' : 'Não foi possível concluir a solicitação.'));
+    throw new ApiError(response.status, errors[error.error ?? ''] ?? (response.status === 401 ? 'Entre para continuar.' : 'Não foi possível concluir a solicitação.'), error.error);
   }
   const text = await response.text();
   return text ? JSON.parse(text) as T : undefined as T;

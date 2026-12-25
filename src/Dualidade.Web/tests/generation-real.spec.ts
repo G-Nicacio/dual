@@ -747,6 +747,9 @@ test('gerador real: alternativas do mesmo candidato são comparadas sem ranking 
     await panel.getByRole('button', { name: 'Selecionar por métrica' }).click();
     await expect(panel.getByText(`Seleção trocada por menor HP máximo preliminar: candidatos ${byHp[0].slot + 1}, ${byHp[1].slot + 1}.`, { exact: false })).toContainText('Nada foi aprovado ou descartado.');
     for (const { slot } of byHp) await expect(panel.getByLabel(`Selecionar candidato ${slot + 1} para revisão`)).toBeChecked({ checked: slot !== byHp[2].slot });
+    await panel.getByLabel('Quantos selecionar').fill('5');
+    await panel.getByRole('button', { name: 'Selecionar por métrica' }).click();
+    await expect(panel.getByText('Pedidos 5, selecionados 3: não há mais ativos com essa medida.', { exact: false })).toBeVisible();
     await panel.getByRole('button', { name: 'Limpar toda a seleção' }).click();
 
     // Nenhum candidato está selecionado: a comparação só depende do escolhido aqui.
@@ -798,6 +801,55 @@ test('gerador real: alternativas do mesmo candidato são comparadas sem ranking 
     const saved = await (await gm.request.get(`${path}/generation/quick-drafts/${await panel.getByLabel('ID para reabrir').inputValue()}`)).json();
     expect(saved.preview).toEqual(answers[1]);
     expect(saved.review[0].name).toBe('NPC privado');
+    expect(await (await gm.request.get(path)).json()).toEqual(before);
+  } finally { await gm.close(); }
+});
+
+// D09-188: a transferência recusada mostra o limite e o valor fixado, sem mudar nenhum dos dois.
+test('gerador real: transferência que esbarra num limite é explicada sem alterar valor, trava ou limite', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    await login(gm.request);
+    const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA conflito ${crypto.randomUUID()}` });
+    expect(create.status()).toBe(200);
+    const path = `/api/campaigns/${(await create.json() as { id: string }).id}`;
+    const before = await (await gm.request.get(path)).json();
+    const page = await gm.newPage();
+    const answers: QuickPreview[] = [];
+    page.on('response', async response => { if (response.url().endsWith('/generation/quick-preview') && response.ok()) answers.push(await response.json()); });
+    await page.goto(`/#campaign/${path.split('/').at(-1)}`);
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
+    await panel.getByLabel('Nível', { exact: true }).fill('4');
+    await panel.getByText('Limites por atributo e perícia (opcional)', { exact: true }).click();
+    await panel.getByLabel('Máximo de Furtividade', { exact: true }).fill('1');
+    await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
+    await expect(panel.getByText(/^3 candidatos parciais gerados/)).toBeVisible();
+    const skills = answers[0].candidates[0].skills;
+    const stealth = skills.find(s => s.id === 'stealth')!.points;
+    const source = skills.filter(s => s.id !== 'stealth').sort((a, b) => b.points - a.points)[0];
+    await panel.getByText('Transferência manual de pontos', { exact: true }).click();
+    await panel.getByLabel('Candidato para edição manual').selectOption('0');
+    await panel.getByLabel('Retirar pontos de').selectOption(source.id);
+    await panel.getByLabel('Transferir pontos para').selectOption('stealth');
+    await panel.getByLabel('Pontos a transferir').fill(String(2 - stealth));
+    const apply = panel.getByRole('button', { name: 'Aplicar transferência em nova prévia' });
+    await apply.click();
+    await expect(panel.getByRole('alert')).toContainText('contradizem um valor fixado');
+    const conflict = panel.getByRole('region', { name: 'Conflito da transferência com os limites' });
+    await expect(conflict.getByRole('listitem')).toHaveText(['Furtividade: máximo 1, e o valor fixado é 2.']);
+    await conflict.screenshot({ path: '../../.tools/generation-transfer-conflict.png' });
+    // Nada mudou: mesma prévia, nada para desfazer. Trocar o pedido apaga a explicação.
+    expect(answers).toHaveLength(1);
+    await expect(panel.getByRole('button', { name: 'Desfazer alteração local' })).toBeDisabled();
+    await expect(panel.getByText('Limites pedidos: Furtividade até 1', { exact: true })).toBeVisible();
+    const other = skills.find(s => s.id !== 'stealth' && s.id !== source.id && s.points < 10)!;
+    await panel.getByLabel('Transferir pontos para').selectOption(other.id);
+    await expect(conflict).toHaveCount(0);
+    await panel.getByLabel('Pontos a transferir').fill('1');
+    await apply.click();
+    await expect(panel.getByText('Transferência manual aplicada em nova prévia local.', { exact: false })).toBeVisible();
+    await expect(conflict).toHaveCount(0);
     expect(await (await gm.request.get(path)).json()).toEqual(before);
   } finally { await gm.close(); }
 });

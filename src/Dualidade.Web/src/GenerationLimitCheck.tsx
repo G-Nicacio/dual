@@ -7,6 +7,6 @@ export function GenerationLimitCheck({ check, name }: { check: LimitCheck; name:
         : row.status === 1 ? 'os limites não cabem.' : 'não dá para dizer. O resultado depende do plano ou do sorteio de cada candidato.'}</p>
       {row.conflicts.length > 0 && <ul>{row.conflicts.map(conflict => <li key={conflict.group}>{conflictText(conflict, name)}</li>)}</ul>}
     </div>)}
-    <p className="muted">O motor testou a receita sem cada limite. Nada foi gerado, e nenhum limite foi alterado. Valores fixados num candidato não entram nesta conferência.</p>
+    <p className="muted">O motor testou a receita sem cada limite. Nada foi gerado, e nenhum limite foi alterado. Valores fixados num candidato não entram nesta conferência; se um deles esbarrar num limite, a própria edição mostra qual.</p>
   </>;
 }

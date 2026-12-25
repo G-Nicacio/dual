@@ -1,4 +1,4 @@
-import { metricValue, type QuickGenetics, type QuickLimits, type QuickMetric, type QuickPreview, type ReviewRow } from './generationReview.ts';
+import { metricValue, type StageSeed, type QuickGenetics, type QuickLimits, type QuickMetric, type QuickPreview, type ReviewRow } from './generationReview.ts';
 
 // The screen is bounded to 20 candidates and finite, bounded engine values.
 // Quantiles use linear interpolation at (n - 1) * p; whiskers are observed extremes.
@@ -74,16 +74,19 @@ export function potentialOdds(odds: QuickOdds, preview?: QuickPreview) {
 // D09-188: qual limite não coube. Só o que o servidor testou; "single" é um limite que, retirado sozinho, faz o grupo caber.
 export type LimitRef = { side: 0 | 1 | 2; attribute?: number; skill?: string };
 export type LimitConflict = { group: 0 | 1; singles: LimitRef[]; fitsWithoutMinimums: boolean; fitsWithoutCeilings: boolean };
-export type LimitCheck = { campaignRevision: number; potentials: { potential: number; status: 0 | 1 | 2; conflicts: LimitConflict[] }[] };
+export type PinConflict = { group: 0 | 1; limits: LimitRef[] };
+export type PinCheck = { slot: number; status: 0 | 1 | 2; conflicts: PinConflict[] };
+export type LimitCheck = { campaignRevision: number; potentials: { potential: number; status: 0 | 1 | 2; conflicts: LimitConflict[] }[]; pinned?: PinCheck[] };
+const askedIn = (limits: QuickLimits) => (ref: LimitRef, group: 0 | 1) => {
+  if (group === 0) {
+    const limit = limits.attributes?.find(item => item.kind === ref.attribute);
+    return ref.skill === undefined && (ref.side === 0 ? limit?.minimum : ref.side === 1 ? limit?.maximum : undefined) !== undefined;
+  }
+  const limit = limits.skills?.find(item => item.id === ref.skill);
+  return ref.attribute === undefined && (ref.side === 0 ? limit?.minimum : ref.side === 1 ? limit?.maximum : limit?.excluded) !== undefined;
+};
 export function matchesLimitCheck(check: LimitCheck, limits: QuickLimits, potentials: number[], revision: number): boolean {
-  const asked = (ref: LimitRef, group: 0 | 1) => {
-    if (group === 0) {
-      const limit = limits.attributes?.find(item => item.kind === ref.attribute);
-      return ref.skill === undefined && (ref.side === 0 ? limit?.minimum : ref.side === 1 ? limit?.maximum : undefined) !== undefined;
-    }
-    const limit = limits.skills?.find(item => item.id === ref.skill);
-    return ref.attribute === undefined && (ref.side === 0 ? limit?.minimum : ref.side === 1 ? limit?.maximum : limit?.excluded) !== undefined;
-  };
+  const asked = askedIn(limits);
   return check.campaignRevision === revision
     && JSON.stringify(check.potentials.map(row => row.potential)) === JSON.stringify([...potentials].sort((a, b) => a - b))
     && check.potentials.every(row => [0, 1, 2].includes(row.status) && (row.status === 1) === (row.conflicts.length > 0)
@@ -100,4 +103,24 @@ export function conflictText(conflict: LimitConflict, name: (ref: LimitRef) => s
   const { fitsWithoutMinimums: low, fitsWithoutCeilings: high } = conflict;
   return `${group}: não cabem, e retirar um limite só não resolve. ${low && high ? `Caberiam sem nenhum mínimo, ou sem ${ceilings}.`
     : low ? 'Caberiam sem nenhum mínimo.' : high ? `Caberiam sem ${ceilings}.` : 'Há conflito nos mínimos e também nos máximos.'}`;
+}
+
+// Valores fixados num só candidato contra os limites. Cada limite listado já não cabe sozinho com esses valores; a lista não diz o que mudar.
+export function pinCheckFor(check: LimitCheck, limits: QuickLimits, slot: number, revision: number): PinCheck | null {
+  const asked = askedIn(limits);
+  const row = check.pinned?.length === 1 ? check.pinned[0] : undefined;
+  return check.campaignRevision === revision && row?.slot === slot && [0, 1, 2].includes(row.status) && (row.status === 1) === (row.conflicts.length > 0)
+    && row.conflicts.every(conflict => [0, 1].includes(conflict.group) && conflict.limits.every(ref => asked(ref, conflict.group))) ? row : null;
+}
+export function pinConflictText(conflict: PinConflict, limits: QuickLimits, preview: QuickPreview, seed: StageSeed, name: (ref: LimitRef) => string): string[] {
+  const group = conflict.group === 0 ? 'Atributos' : 'Perícias';
+  if (!conflict.limits.length) return [`${group}: cada limite cabe sozinho com os valores fixados, mas não todos juntos.`];
+  return conflict.limits.map(ref => {
+    const limit = conflict.group === 0 ? limits.attributes?.find(item => item.kind === ref.attribute) : limits.skills?.find(item => item.id === ref.skill);
+    const asked = ref.side === 2 ? `${name(ref)}: excluída` : `${name(ref)}: ${ref.side === 0 ? 'mínimo' : 'máximo'} ${ref.side === 0 ? limit?.minimum : limit?.maximum}`;
+    const pin = conflict.group === 0 ? seed.attributePins?.find(item => item.kind === ref.attribute)?.invested : seed.skillPins?.find(item => item.id === ref.skill)?.points;
+    const natural = conflict.group === 0 ? preview.candidates.find(row => row.slot === seed.slot)?.attributes.find(item => item.kind === ref.attribute)?.natural : 0;
+    return pin === undefined || natural === undefined ? `${asked}. Não cabe com os outros valores fixados.`
+      : `${asked}, e o valor fixado é ${(natural + pin).toLocaleString('pt-BR', { maximumFractionDigits: 4 })}.`;
+  });
 }

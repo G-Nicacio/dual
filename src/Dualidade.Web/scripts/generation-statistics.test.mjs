@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { distribution, pairedMetrics, potentialOdds, matchesOdds, matchesLimitCheck, conflictText } from '../src/generationStatistics.ts';
+import { distribution, pairedMetrics, potentialOdds, matchesOdds, matchesLimitCheck, conflictText, pinCheckFor, pinConflictText } from '../src/generationStatistics.ts';
 import { initialReview, applyReview, editIdentity, selectedExport } from '../src/generationReview.ts';
 const row = (slot, hp, energy) => ({ slot, attributes: [], skills: [], masteries: null, provisionalResources: { hpMaximum: hp, reserve: energy } });
 const preview = { candidates: [row(0, 0, 30), row(1, 10, 20), row(2, 20, 10), row(3, 30, 0)] };
@@ -99,4 +99,26 @@ test('texto do conflito distingue um limite, qualquer um deles e nenhum sozinho'
   assert.equal(text(1, [], false, true), 'Perícias: não cabem, e retirar um limite só não resolve. Caberiam sem nenhum máximo nem exclusão.');
   assert.equal(text(0, [], false, false), 'Atributos: não cabem, e retirar um limite só não resolve. Há conflito nos mínimos e também nos máximos.');
   assert.equal(text(0, [], true, true), 'Atributos: não cabem, e retirar um limite só não resolve. Caberiam sem nenhum mínimo, ou sem nenhum máximo.');
+});
+
+const pinLimits = { attributes: [{ kind: 0, minimum: 7 }, { kind: 1, maximum: 9 }], skills: [{ id: 'stealth', maximum: 1 }, { id: 'medicine', excluded: true }] };
+test('conferência de valor fixado só aceita o candidato pedido e limites que foram pedidos', () => {
+  const answer = (row, extra = {}) => ({ campaignRevision: 4, potentials: [], pinned: [row], ...extra });
+  const row = { slot: 2, status: 1, conflicts: [{ group: 1, limits: [{ side: 1, skill: 'stealth' }, { side: 2, skill: 'medicine' }] }] };
+  const read = check => pinCheckFor(check, pinLimits, 2, 4);
+  assert.equal(read(answer(row)), row);
+  assert.deepEqual(read(answer({ slot: 2, status: 2, conflicts: [] })), { slot: 2, status: 2, conflicts: [] });
+  assert.ok(read(answer({ ...row, conflicts: [{ group: 0, limits: [] }] })));
+  for (const wrong of [answer(row, { campaignRevision: 5 }), answer(row, { pinned: undefined }), answer(row, { pinned: [row, row] }), answer({ ...row, slot: 1 }),
+    answer({ ...row, status: 0 }), answer({ ...row, conflicts: [] }), answer({ ...row, status: 3 }),
+    answer({ ...row, conflicts: [{ group: 1, limits: [{ side: 0, skill: 'stealth' }] }] }), answer({ ...row, conflicts: [{ group: 0, limits: [{ side: 1, skill: 'stealth' }] }] })])
+    assert.equal(read(wrong), null);
+});
+test('texto do valor fixado mostra os dois lados sem escolher um culpado', () => {
+  const source = { candidates: [{ slot: 2, attributes: [{ kind: 0, natural: 1, invested: 9 }] }] };
+  const seed = { slot: 2, attributePins: [{ kind: 0, invested: 4 }], skillPins: [{ id: 'stealth', points: 2 }, { id: 'medicine', points: 3 }] };
+  const text = (group, limits) => pinConflictText({ group, limits }, pinLimits, source, seed, ref => ref.skill ?? ['FOR', 'VEL'][ref.attribute]);
+  assert.deepEqual(text(1, [{ side: 1, skill: 'stealth' }, { side: 2, skill: 'medicine' }]), ['stealth: máximo 1, e o valor fixado é 2.', 'medicine: excluída, e o valor fixado é 3.']);
+  assert.deepEqual(text(0, [{ side: 0, attribute: 0 }, { side: 1, attribute: 1 }]), ['FOR: mínimo 7, e o valor fixado é 5.', 'VEL: máximo 9. Não cabe com os outros valores fixados.']);
+  assert.deepEqual(text(1, []), ['Perícias: cada limite cabe sozinho com os valores fixados, mas não todos juntos.']);
 });

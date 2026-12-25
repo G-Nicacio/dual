@@ -142,6 +142,108 @@ public sealed class GenerationQuickLimitCheckTests
             request with { Seed = "7", Quantity = 20, SeedOverrides = [new(0, "9", AttributesSeed: "9")] }).Value));
     }
 
+    private static Result<GenerationQuickLimitCheckResult> Pinned(CampaignState state, GenerationQuickLimits limits, params GenerationQuickStageSeed[] pins) =>
+        GenerationQuickLimitCheck.Build(state, Master, Request(state, limits) with { Quantity = 3, SeedOverrides = pins });
+    private static GenerationQuickRow Drawn(CampaignState state, int slot, GenerationQuickLimits? limits = null) =>
+        GenerationQuickPreview.Build(state, Master, Request(state, limits) with { Quantity = 3 }).Value!.Candidates[slot];
+
+    [Fact]
+    public void PinnedValuesNameEveryLimitThatAloneAlreadyRefusesThem()
+    {
+        var state = State();
+        var row = Drawn(state, 1);
+        var random = new Random(188);
+        var statuses = new HashSet<GenerationQuickOddsStatus>();
+        for (var round = 0; round < 60; round++)
+        {
+            // Todos os valores fixados: a resposta certa é só comparar cada valor com a própria faixa.
+            var skills = random.Next(2) == 0;
+            var values = skills ? row.Skills.Select(skill => (Attribute: (AttributeKind?)null, Skill: (string?)skill.Id, Value: (decimal)skill.Points)).ToArray()
+                : row.Attributes.Select(entry => (Attribute: (AttributeKind?)entry.Kind, Skill: (string?)null, Value: entry.Base)).ToArray();
+            var chosen = values.OrderBy(_ => random.Next()).Take(3).OrderBy(entry => Array.IndexOf(values, entry)).Select(entry =>
+            {
+                var floor = Math.Max(0, (int)entry.Value + random.Next(-3, 2));
+                return (entry, Minimum: floor, Maximum: Math.Min(10000, floor + random.Next(0, 4)));
+            }).Where(limit => !skills || limit.Maximum <= 10).ToArray();
+            if (chosen.Length == 0)
+                continue;
+            var limits = skills ? new GenerationQuickLimits(Skills: chosen.Select(limit => new GenerationQuickSkillLimit(limit.entry.Skill!, limit.Minimum, limit.Maximum)).ToArray())
+                : new GenerationQuickLimits(chosen.Select(limit => new GenerationQuickAttributeLimit(limit.entry.Attribute!.Value, limit.Minimum, limit.Maximum)).ToArray());
+            if (!GenerationQuickPreview.Build(state, Master, Request(state, limits) with { Quantity = 3 }).IsSuccess)
+                continue;
+            var pin = skills ? new GenerationQuickStageSeed(1, "9", SkillPins: row.Skills.Select(skill => new GenerationQuickSkillPin(skill.Id, skill.Points)).ToArray())
+                : new GenerationQuickStageSeed(1, AttributesSeed: "9", AttributePins: row.Attributes.Select(entry => new GenerationQuickAttributePin(entry.Kind, entry.Invested)).ToArray());
+            var result = Pinned(state, limits, pin);
+            Assert.True(result.IsSuccess, result.Error);
+            Assert.All(result.Value!.Potentials, item => Assert.Equal(GenerationQuickOddsStatus.Feasible, item.Status));
+            var answer = Assert.Single(result.Value.Pinned!);
+            Assert.Equal(1, answer.Slot);
+            statuses.Add(answer.Status);
+            var expected = chosen.SelectMany(limit => new[] { (Side: Minimum, Broken: limit.entry.Value < limit.Minimum, limit.entry), (Side: Maximum, Broken: limit.entry.Value > limit.Maximum, limit.entry) })
+                .Where(limit => limit.Broken).Select(limit => new GenerationQuickLimitRef(limit.Side, limit.entry.Attribute, limit.entry.Skill)).ToArray();
+            Assert.Equal(expected.Length == 0 ? GenerationQuickOddsStatus.Feasible : GenerationQuickOddsStatus.Excluded, answer.Status);
+            if (expected.Length == 0)
+                Assert.Empty(answer.Conflicts);
+            else
+                Assert.Equal(expected, Assert.Single(answer.Conflicts).Limits);
+        }
+        Assert.Equal(2, statuses.Count);
+    }
+
+    [Fact]
+    public void PinnedConflictsStaySeparateFromTheRecipeAndUnprovenCasesPointAtNothing()
+    {
+        var state = State();
+        var row = Drawn(state, 0);
+        var ids = SheetCatalog.Skills;
+        var budget = row.Skills.Sum(skill => skill.Points);
+        var zeros = ids[..^3].Select(id => new GenerationQuickSkillPin(id, 0)).ToArray();
+        GenerationQuickStageSeed Skills(params GenerationQuickSkillPin[] pins) => new(0, "9", SkillPins: pins);
+        GenerationQuickPinRow One(GenerationQuickLimits limits, GenerationQuickStageSeed pin) => Assert.Single(Pinned(state, limits, pin).Value!.Pinned!);
+
+        // Treze zeros deixam três perícias livres. Cada teto sozinho cabe; os três juntos, não: nenhum é apontado.
+        Assert.InRange(budget, 21, 30);
+        var cap = (budget - 1) / 3;
+        Assert.True(cap + 20 >= budget);
+        var together = One(new(Skills: ids[^3..].Select(id => new GenerationQuickSkillLimit(id, Maximum: cap)).ToArray()), Skills(zeros));
+        Assert.Equal(GenerationQuickOddsStatus.Excluded, together.Status);
+        Assert.Empty(Assert.Single(together.Conflicts).Limits);
+
+        // Um teto numa perícia livre também pode ser recusado pelos valores fixados nas outras.
+        var free = One(new(Skills: [new(ids[^1], Maximum: budget - 21)]), Skills(zeros));
+        Assert.Equal([Of(Maximum, ids[^1])], Assert.Single(free.Conflicts).Limits);
+
+        // Os dois grupos aparecem; peso e limite folgado, não. Exclusão contra valor fixado conta, e zero fixado aceita exclusão.
+        var strength = row.Attributes.Single(entry => entry.Kind == AttributeKind.Strength);
+        var both = One(new([new(AttributeKind.Strength, (int)strength.Base + 1, Weight: 3), new(AttributeKind.Speed, 1)], [new(ids[0], Excluded: true), new(ids[1], Excluded: true), new(ids[2], Weight: 9)]),
+            new(0, "9", AttributesSeed: "9", AttributePins: [new(AttributeKind.Strength, strength.Invested)], SkillPins: [new(ids[0], 2), new(ids[1], 0)]));
+        Assert.Equal([GenerationQuickLimitGroup.Attributes, GenerationQuickLimitGroup.Skills], both.Conflicts.Select(conflict => conflict.Group));
+        Assert.Equal([Of(Minimum, AttributeKind.Strength)], both.Conflicts[0].Limits);
+        Assert.Equal([Of(Excluded, ids[0])], both.Conflicts[1].Limits);
+
+        // Limites que já não cabem sem os valores, ou valores que não fecham sem os limites: não é um conflito entre os dois.
+        foreach (var unproven in new[]
+        {
+            One(new(Skills: ids[1..].Select(id => new GenerationQuickSkillLimit(id, Excluded: true)).ToArray()), Skills(new GenerationQuickSkillPin(ids[0], 1))),
+            One(new(Skills: [new(ids[0], Maximum: 5)]), Skills(ids.Select(id => new GenerationQuickSkillPin(id, 10)).ToArray()))
+        })
+        {
+            Assert.Equal(GenerationQuickOddsStatus.Unknown, unproven.Status);
+            Assert.Empty(unproven.Conflicts);
+        }
+        var planned = Request(state, new(Skills: [new(ids[0], Maximum: 1)])) with
+        { SeedOverrides = [Skills(new GenerationQuickSkillPin(ids[0], 2))], InitialAvatars = [new(new(0, "Momento", "Fonte"))] };
+        Assert.Equal(GenerationQuickOddsStatus.Unknown, Assert.Single(GenerationQuickLimitCheck.Build(state, Master, planned).Value!.Pinned!).Status);
+
+        // Só candidato com valor fixado aparece, na ordem, e sem valor fixado a resposta é a mesma de antes.
+        var limited = new GenerationQuickLimits(Skills: [new(ids[0], Maximum: 1)]);
+        Assert.Equal([0, 2], Pinned(state, limited, new(2, "9", SkillPins: [new(ids[0], 1)]), new(1, "9"), Skills(new GenerationQuickSkillPin(ids[0], 2))).Value!.Pinned!.Select(item => item.Slot));
+        Assert.DoesNotContain("Pinned", JsonSerializer.Serialize(Pinned(state, limited, new GenerationQuickStageSeed(1, "9")).Value));
+        Assert.Equal("invalid_generation_stage_seed", Pinned(state, limited, new(0, "9"), new(0, "8")).Error);
+        Assert.Equal("invalid_generation_stage_seed", Pinned(state, limited, new GenerationQuickStageSeed(3, "9", SkillPins: [new(ids[0], 1)])).Error);
+        Assert.Equal("invalid_generation_stage_seed", Pinned(state, limited, new GenerationQuickStageSeed(0, "9", SkillPins: [new("inventada", 1)])).Error);
+    }
+
     [Fact]
     public void OnlyTheMasterAsksAndNothingIsBlamedWhenItCannotBeKnown()
     {
