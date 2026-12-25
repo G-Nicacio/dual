@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { initialReview, applyReview, filterReview, compareMetric, selectedExport, stageSeeds, respectsStageLocks, startReviewHistory, recordReview, undoReview, redoReview, restoreReviewCheckpoint, duplicateReview, reviewHistoryLimit, exportQuickTemplate, parseQuickTemplate, quickTemplateRequest, matchesQuickTemplate, assistedReleaseOptions, assistedStagePlan, assistedStageChanges, transferValues, manualTransferPlan, matchesManualTransfer, conventionalMasteries, normalizeQuickGenetics, parseGeneticsForm, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, originPresets, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation } from '../src/generationReview.ts';
+import { initialReview, applyReview, filterReview, compareMetric, selectedExport, stageSeeds, respectsStageLocks, startReviewHistory, recordReview, undoReview, redoReview, restoreReviewCheckpoint, duplicateReview, reviewHistoryLimit, exportQuickTemplate, parseQuickTemplate, quickTemplateRequest, matchesQuickTemplate, assistedReleaseOptions, assistedStagePlan, assistedStageChanges, transferValues, manualTransferPlan, matchesManualTransfer, valueOrigin, conventionalMasteries, normalizeQuickGenetics, parseGeneticsForm, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, originPresets, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation } from '../src/generationReview.ts';
 const row = (slot, hp) => ({ slot, attributes: [{ kind: 0, base: hp }], skills: [], masteries: null,
   provisionalResources: { hpMaximum: hp, reserve: 0, limit: 0, passivePool: 0 } });
 const preview = { campaignRevision: 3, recipeVersion: 'v2', algorithmVersion: 1, seed: '18446744073709551615',
@@ -171,7 +171,7 @@ test('individual attribute pins capture each selected candidate’s own investme
   const input = { ...preview, variability: .25, masteryStatus: 'conventional_only', candidates: preview.candidates.map(c => ({ ...c, attributes: [{ kind: 0, invested: c.slot + 5 }] })), seedOverrides: [{ slot: 2, attributesSeed: '9', attributePins: [{ kind: 0, invested: 7 }] }] };
   const rows = applyReview(initialReview(input), 'select', [0, 1]);
   const seeds = stageSeeds(input, rows, '27', false, true, [0]);
-  assert.deepEqual(seeds, [0, 1].map(slot => ({ slot, skillsSeed: null, masteriesSeed: '27', attributesSeed: '27', attributePins: [{ kind: 0, invested: slot + 5 }] })).concat(input.seedOverrides));
+  assert.deepEqual(seeds, [0, 1].map(slot => ({ slot, skillsSeed: null, masteriesSeed: '27', attributesSeed: '27', attributePins: [{ kind: 0, invested: slot + 5, origin: 1 }] })).concat(input.seedOverrides));
   assert.equal(stageSeeds(input, rows, '27', false, true, [0, 0]), null);
   assert.equal(stageSeeds(input, rows, '27', false, true, [1]), null);
   const replay = { ...input, seedOverrides: seeds };
@@ -194,7 +194,7 @@ test('skill and mastery pins capture own values including absent rank zero and r
     skills: [{ id: 'athletics', points: c.slot }], masteries: c.slot === 0 ? [] : [{ id: 'shields', rank: 2, purchasedPoints: 2, experience: 0 }] })) };
   const rows = applyReview(initialReview(input), 'select', [0, 1]);
   const seeds = stageSeeds(input, rows, '27', true, false, [], ['athletics'], ['shields']);
-  assert.deepEqual(seeds, [0, 1].map(slot => ({ slot, skillsSeed: '27', masteriesSeed: '27', skillPins: [{ id: 'athletics', points: slot }], masteryPins: [{ id: 'shields', rank: slot === 0 ? 0 : 2 }] })));
+  assert.deepEqual(seeds, [0, 1].map(slot => ({ slot, skillsSeed: '27', masteriesSeed: '27', skillPins: [{ id: 'athletics', points: slot, origin: 1 }], masteryPins: [{ id: 'shields', rank: slot === 0 ? 0 : 2, origin: 1 }] })));
   assert.equal(stageSeeds(input, rows, '27', true, false, [], ['unknown']), null);
   assert.equal(stageSeeds(input, rows, '27', true, false, [], ['athletics', 'athletics']), null);
   assert.equal(stageSeeds(input, rows, '27', false, false, [], [], ['vox']), null);
@@ -271,10 +271,10 @@ test('assisted plan removes one lock and preserves all other individual values a
   const plan = assistedStagePlan(source, assistedRows, '23', true, true, [0, 1], ['athletics', 'medicine'], ['shields'], 'skill:medicine');
   assert.ok(plan);
   assert.deepEqual(plan.slots, [0, 1]);
-  assert.deepEqual(plan.seeds[0].skillPins, [{ id: 'athletics', points: 0 }]);
-  assert.deepEqual(plan.seeds[1].skillPins, [{ id: 'athletics', points: 1 }]);
-  assert.deepEqual(plan.seeds[0].attributePins, [{ kind: 0, invested: 4 }, { kind: 1, invested: 6 }]);
-  assert.deepEqual(plan.seeds[0].masteryPins, [{ id: 'shields', rank: 0 }]);
+  assert.deepEqual(plan.seeds[0].skillPins, [{ id: 'athletics', points: 0, origin: 1 }]);
+  assert.deepEqual(plan.seeds[1].skillPins, [{ id: 'athletics', points: 1, origin: 1 }]);
+  assert.deepEqual(plan.seeds[0].attributePins, [{ kind: 0, invested: 4, origin: 1 }, { kind: 1, invested: 6, origin: 1 }]);
+  assert.deepEqual(plan.seeds[0].masteryPins, [{ id: 'shields', rank: 0, origin: 1 }]);
   assert.deepEqual(plan.seeds[2], source.seedOverrides[0]);
   assert.deepEqual(source.seedOverrides, [{ slot: 2, masteriesSeed: '9' }]);
 });
@@ -704,4 +704,22 @@ test('Immortal historical declarations are excluded from portable templates and 
   const output = JSON.parse(selectedExport(source, applyReview(initialReview(source), 'select', [0])).json);
   assert.equal(output.immortalPlans, undefined);
   assert.equal(JSON.stringify(output).includes('Momento 0'), false);
+});
+test('cada valor diz se foi automático, manual ou preservado, e pino antigo não ganha origem inventada', () => {
+  assert.equal(valueOrigin(manualPreview, 0, 'skill', 'skill-00'), 'automática');
+  const moved = manualTransferPlan(manualPreview, manualRows, 0, 'skill', 'skill-00', 'skill-02', '2');
+  const after = { ...manualPreview, seedOverrides: moved.seeds, candidates: [{ ...manualRow, skills: moved.values.map(v => ({ id: v.id, points: v.points })) }, manualPreview.candidates[1]] };
+  assert.deepEqual(['skill-00', 'skill-02', 'skill-01'].map(id => valueOrigin(after, 0, 'skill', id)), ['manual', 'manual', 'preservada']);
+  // Outra categoria e outro candidato não mudam.
+  assert.equal(valueOrigin(after, 0, 'attribute', '0'), 'automática'); assert.equal(valueOrigin(after, 1, 'skill', 'skill-00'), 'automática');
+  // Travar depois conserva "manual"; soltar volta a ser automático.
+  const locked = { ...after, seedOverrides: stageSeeds(after, applyReview(manualRows, 'select', [0]), '9', true, false, [], ['skill-00', 'skill-01'], [], false) };
+  assert.deepEqual(['skill-00', 'skill-01', 'skill-02'].map(id => valueOrigin(locked, 0, 'skill', id)), ['manual', 'preservada', 'automática']);
+  // Segunda transferência não apaga a primeira.
+  const again = manualTransferPlan(after, manualRows, 0, 'skill', 'skill-02', 'skill-03', '1');
+  assert.equal(valueOrigin({ ...after, seedOverrides: again.seeds }, 0, 'skill', 'skill-00'), 'manual');
+  const legacy = { ...manualPreview, seedOverrides: [{ slot: 0, skillsSeed: '1', skillPins: manualRow.skills.map(s => ({ id: s.id, points: s.points })) }] };
+  assert.equal(valueOrigin(legacy, 0, 'skill', 'skill-00'), 'fixada, origem não registrada');
+  const relocked = { ...legacy, seedOverrides: stageSeeds(legacy, applyReview(manualRows, 'select', [0]), '9', true, false, [], ['skill-00'], [], false) };
+  assert.equal(valueOrigin(relocked, 0, 'skill', 'skill-00'), 'fixada, origem não registrada');
 });

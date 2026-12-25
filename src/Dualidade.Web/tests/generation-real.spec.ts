@@ -209,7 +209,7 @@ test('gerador real: mestre, replay, leitura sem gravação e sigilo', async ({ b
     expect(attributeBranch.status()).toBe(200);
     const attributePreview = (await attributeBranch.json()).preview as QuickPreview;
     const strength = branchPreview.candidates[0].attributes.find(a => a.kind === 0)!;
-    expect(attributePreview.seedOverrides).toEqual([{ slot: 0, skillsSeed: null, masteriesSeed: '28', attributesSeed: '28', attributePins: [{ kind: 0, invested: strength.invested }] }]);
+    expect(attributePreview.seedOverrides).toEqual([{ slot: 0, skillsSeed: null, masteriesSeed: '28', attributesSeed: '28', attributePins: [{ kind: 0, invested: strength.invested, origin: 1 }] }]);
     expect(attributePreview.candidates[0].attributes.find(a => a.kind === 0)).toEqual(strength);
     expect(attributePreview.candidates.slice(1)).toEqual(first.candidates.slice(1));
     expect(attributePreview.candidates[0].skills).toEqual(first.candidates[0].skills);
@@ -233,7 +233,7 @@ test('gerador real: mestre, replay, leitura sem gravação e sigilo', async ({ b
     const pinned = (await pinnedResponse.json()).preview as QuickPreview;
     const skill = attributePreview.candidates[0].skills.find(s => s.id === 'athletics')!;
     const shield = attributePreview.candidates[0].masteries?.find(m => m.id === 'shields');
-    expect(pinned.seedOverrides).toEqual([{ slot: 0, skillsSeed: '29', masteriesSeed: '29', attributesSeed: '28', attributePins: [{ kind: 0, invested: strength.invested }], skillPins: [{ id: 'athletics', points: skill.points }], masteryPins: [{ id: 'shields', rank: shield?.rank ?? 0 }] }]);
+    expect(pinned.seedOverrides).toEqual([{ slot: 0, skillsSeed: '29', masteriesSeed: '29', attributesSeed: '28', attributePins: [{ kind: 0, invested: strength.invested, origin: 1 }], skillPins: [{ id: 'athletics', points: skill.points, origin: 1 }], masteryPins: [{ id: 'shields', rank: shield?.rank ?? 0, origin: 1 }] }]);
     expect(pinned.candidates[0].skills.find(s => s.id === 'athletics')).toEqual(skill);
     expect(pinned.candidates[0].masteries?.find(m => m.id === 'shields')).toEqual(shield);
     expect(pinned.candidates[0].attributes).toEqual(attributePreview.candidates[0].attributes);
@@ -277,6 +277,12 @@ test('gerador real: mestre, replay, leitura sem gravação e sigilo', async ({ b
     expect(manual.candidates[0].skills.find(s => s.id === targetSkill.id)?.points).toBe(targetSkill.points + 1);
     expect(manual.candidates[0].skills.reduce((sum,s) => sum+s.points,0)).toBe(manual.budget.skills);
     expect(manual.candidates.slice(1)).toEqual(first.candidates.slice(1));
+    // D09-191: a origem sobrevive ao rascunho salvo e aparece em cada valor.
+    expect(manual.seedOverrides![0].skillPins!.filter(p => p.origin === 2).map(p => p.id).sort()).toEqual([sourceSkill.id, targetSkill.id].sort());
+    const provenance = panel.getByRole('article', { name: 'Candidato 1', exact: true }); await provenance.getByText(/^Perícias \(/).click();
+    await expect(provenance.getByRole('listitem').filter({ hasText: ': ' }).filter({ hasText: ' · manual' })).toHaveCount(2);
+    await expect(provenance.getByRole('row', { name: /^FOR/ })).toContainText('preservada'); await expect(provenance.getByRole('row', { name: /^VEL/ })).toContainText('automática');
+    await provenance.getByText('De onde vem cada valor', { exact: true }).click(); await expect(provenance.getByText('Rascunhos antigos não guardavam', { exact: false })).toBeVisible();
     expect(await view()).toEqual(renamedView);
     const templateDownload = page.waitForEvent('download');
     await panel.getByRole('button', { name: 'Exportar template da receita' }).click();

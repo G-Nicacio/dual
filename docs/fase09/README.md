@@ -6,6 +6,7 @@
 
 - [Contrato e critérios do pacote C1 — orçamento N+1 e versionamento de geração](mega2-mastery-budget-c1.md).
 - [Inventário D0 das estatísticas de combate](mega2-combat-analytics-d0.md), [placar acumulado D1](mega2-combat-analytics-d1.md), [leitura do mestre D2](mega2-combat-analytics-d2.md) e [recompensa configurada F1](mega2-combat-reward-f1.md).
+- [Origem de cada valor da prévia, D09-191](mega3-proveniencia-191.md).
 - [Decisões aprovadas](01-decisoes.md) e [matriz de rastreabilidade](06-matriz-decisoes.md).
 - [Contratos gerais](02-contratos.md), [entregas e QA](03-entregas-e-qa.md) e [protocolo de retomada](04-operacao-e-retomada.md).
 - [Planejamento geral da Fase 09](../planejamento-fase-09.md).

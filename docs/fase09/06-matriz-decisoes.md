@@ -7,9 +7,9 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | Situação | Significado | Total |
 |---|---|---|
 | Pronta | Está no produto e há teste nomeado para o ponto central | 70 |
-| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 57 |
+| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 58 |
 | Núcleo | Há código com teste, mas o produto não chega até ele | 52 |
-| Falta | Não existe | 31 |
+| Falta | Não existe | 30 |
 | Autor | Depende de decisão do Gustavo | 1 |
 | Fora | A própria decisão ou o plano coloca em F10, F11 ou extensão futura | 13 |
 | Processo | Regra de trabalho ou arquitetura, sem teste próprio | 9 |
@@ -44,7 +44,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | P13 | 6 | 6 | 4 |  |  |  |  |
 | P14 | 3 | 7 | 4 | 1 |  |  |  |
 | P15 | 1 |  | 11 |  | 1 |  |  |
-| P16 | 6 | 6 | 1 | 2 |  |  |  |
+| P16 | 6 | 7 | 1 | 1 |  |  |  |
 | P17 |  | 2 | 2 |  |  | 12 |  |
 | P18 | 3 | 4 |  | 1 |  |  | 9 |
 
@@ -244,7 +244,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-188 | P16 | Parcial | `GenerationQuickPreview` | `GenerationQuickPreviewTests.AuthorizationPrecedesRevisionAndRecipeDiagnostics` | Servidor revalida; probabilidade efetiva não aparece |
 | D09-189 | P16 | Pronta | `GenerationPanel.tsx` | `GenerationDraftPersistenceTests.QuickDraftRebuildsOnServerPersistsReviewAndProtectsCampaign` | Coberto também no Chromium |
 | D09-190 | P16 | Parcial | `GenerationPanel.tsx` |  | Controles próprios prontos; não reutiliza a ficha |
-| D09-191 | P16 | Falta |  |  | A prévia não identifica a origem de cada valor |
+| D09-191 | P16 | Parcial | `GenerationQuickPreview`, `generationReview.ts` | `GenerationQuickPreviewTests.PinOriginIsKeptSortedAndNeverChangesTheDraw` | Só na prévia rápida. Talentos, equipamento, prévia integral, exportação e ficha não recebem; a marca é declarada pelo cliente do mestre, não é fato auditado |
 | D09-192 | P16 | Parcial | `GenerationStatisticsPanel.tsx` |  | Compara candidatos, não alternativas do mesmo indivíduo |
 | D09-193 | P16 | Parcial | `GenerationStatisticsPanel.tsx` |  | Tem histograma, boxplot e dispersão; falta probabilidade solicitada, efetiva e observada |
 | D09-194 | P16 | Pronta | `generationReview.ts` | `CandidateBatchReviewTests.ExportUsesRestrictedProjectionAndEscapesFormulaAndCsvDelimiters` | CSV e JSON na tela; a versão da tela tem testes em Node e Chromium |

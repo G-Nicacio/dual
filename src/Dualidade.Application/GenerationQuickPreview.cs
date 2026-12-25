@@ -9,9 +9,15 @@ using Dualidade.Rules.Generation;
 namespace Dualidade.Application;
 
 // A deliberately partial, read-only UI recipe. No trusted evidence or canonical confirmation input.
-public sealed record GenerationQuickAttributePin(AttributeKind Kind, int Invested);
-public sealed record GenerationQuickSkillPin(string Id, int Points);
-public sealed record GenerationQuickMasteryPin(string Id, int Rank);
+// Por que um valor está fixado (D09-191). Ausente em rascunhos anteriores: a origem não foi registrada e não é presumida.
+// É só informação da prévia: não altera sorteio, orçamento nem confirmação.
+public enum GenerationPinOrigin { Preserved = 1, Manual }
+public sealed record GenerationQuickAttributePin(AttributeKind Kind, int Invested,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationPinOrigin? Origin = null);
+public sealed record GenerationQuickSkillPin(string Id, int Points,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationPinOrigin? Origin = null);
+public sealed record GenerationQuickMasteryPin(string Id, int Rank,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationPinOrigin? Origin = null);
 public sealed record GenerationQuickStageSeed(int Slot, string? SkillsSeed = null, string? MasteriesSeed = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AttributesSeed = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickAttributePin[]? AttributePins = null,
@@ -61,6 +67,7 @@ public static class GenerationQuickPreview
 {
     public const string Version = "quick-human-martial-partial-v2";
 
+    private static bool KnownOrigin(GenerationPinOrigin? origin) => origin is null || Enum.IsDefined(origin.Value);
     public static Result<GenerationQuickResult> Build(CampaignState state, Guid actor, GenerationQuickRequest request)
         => BuildCore(state, actor, request, null);
 
@@ -141,13 +148,13 @@ public static class GenerationQuickPreview
                 || (item.SkillsSeed is null && item.MasteriesSeed is null && item.AttributesSeed is null)
                 || !ValidStageSeed(item.SkillsSeed) || !ValidStageSeed(item.MasteriesSeed) || !ValidStageSeed(item.AttributesSeed)
                 || (item.AttributePins is not null && (item.AttributesSeed is null || item.AttributePins.Length is < 1 or > 6
-                    || item.AttributePins.Any(pin => pin is null || !Enum.IsDefined(pin.Kind) || pin.Invested < 0)
+                    || item.AttributePins.Any(pin => pin is null || !Enum.IsDefined(pin.Kind) || pin.Invested < 0 || !KnownOrigin(pin.Origin))
                     || item.AttributePins.Select(pin => pin.Kind).Distinct().Count() != item.AttributePins.Length))
                 || (item.SkillPins is not null && (item.SkillsSeed is null || item.SkillPins.Length == 0 || item.SkillPins.Length > SheetCatalog.Skills.Length
-                    || item.SkillPins.Any(pin => pin is null || !SheetCatalog.Skills.Contains(pin.Id, StringComparer.Ordinal) || pin.Points is < 0 or > 10)
+                    || item.SkillPins.Any(pin => pin is null || !SheetCatalog.Skills.Contains(pin.Id, StringComparer.Ordinal) || pin.Points is < 0 or > 10 || !KnownOrigin(pin.Origin))
                     || item.SkillPins.Select(pin => pin.Id).Distinct(StringComparer.Ordinal).Count() != item.SkillPins.Length))
                 || (item.MasteryPins is not null && (item.MasteriesSeed is null || item.MasteryPins.Length == 0 || item.MasteryPins.Length > SheetCatalog.Masteries.Length
-                    || item.MasteryPins.Any(pin => pin is null || !SheetCatalog.Masteries.Any(group => group.Conventional && group.Id == pin.Id) || pin.Rank is < 0 or > 5)
+                    || item.MasteryPins.Any(pin => pin is null || !SheetCatalog.Masteries.Any(group => group.Conventional && group.Id == pin.Id) || pin.Rank is < 0 or > 5 || !KnownOrigin(pin.Origin))
                     || item.MasteryPins.Select(pin => pin.Id).Distinct(StringComparer.Ordinal).Count() != item.MasteryPins.Length))
                 || !overrides.TryAdd(item.Slot, new(item.Slot, Normalize(item.SkillsSeed), Normalize(item.MasteriesSeed), Normalize(item.AttributesSeed),
                     item.AttributePins?.OrderBy(pin => pin.Kind).ToArray(), item.SkillPins?.OrderBy(pin => pin.Id, StringComparer.Ordinal).ToArray(),

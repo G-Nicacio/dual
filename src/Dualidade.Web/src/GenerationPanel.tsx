@@ -7,7 +7,7 @@ import { initialReview, applyReview, filterReview, compareMetric, metrics, selec
   startReviewHistory, recordReview, samePopulation, undoReview, redoReview, restoreReviewCheckpoint, duplicateReview, conventionalMasteries,
   parseQuickTemplate, exportQuickTemplate, quickTemplateRequest, matchesQuickTemplate, parseGeneticsForm, originPresets, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation, type InitialImmortal, type PreparedImmortality, type InitialFirstEchoChoice, type PreparedFirstEcho, type InitialAvatar, type AvatarAcquisition, type InitialProfane, type InitialProfanePlan, type InitialRelic, type InitialRelicPlan, type OriginPreset,
   assistedReleaseOptions, assistedStagePlan, assistedStageChanges, type AssistedChange,
-  transferValues, manualTransferPlan, matchesManualTransfer, type TransferCategory,
+  transferValues, valueOrigin, manualTransferPlan, matchesManualTransfer, type TransferCategory,
   type QuickPreview, type IndividualGenetics, type ReviewFilter, type ReviewAction, type QuickMetric, type ReviewRow } from './generationReview';
 
 const attributes = ['FOR', 'VEL', 'CON', 'PRE', 'INT', 'VON'];
@@ -1051,13 +1051,15 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
     {!visible.length && <p>Nenhum candidato corresponde ao filtro.</p>}
       <div className="cards">{visible.map(row => { const candidate = result.candidates.find(c => c.slot === row.slot)!; return <article className="panel" key={candidate.slot} aria-label={`Candidato ${candidate.slot + 1}`}>
         <h3>Candidato {candidate.slot + 1}{row.identity?.name.trim() && ` — ${row.identity.name.trim()}`}{row.discarded ? ' · Descartado' : ''}</h3>
+        {[...(result.immortalPlans ?? []).map(p => p.choice.slot), ...(result.firstEchoPlans ?? []).map(p => p.choice.acquisition.slot), ...(result.avatarPlans ?? []).map(p => p.choice.acquisition.slot), ...(result.profanePlans ?? []).map(p => p.choice.slot), ...(result.relicPlans ?? []).map(p => p.choice.slot)].includes(row.slot)
+          && <p>Origem excepcional, escolhida pelo mestre:</p>}
         {result.immortalPlans?.filter(plan => plan.choice.slot === row.slot).map(plan => <p key={plan.choice.slot}>Imortal: Sobrenatural · Cap 6 · Idade congelada: {plan.choice.ageAtAcquisition}</p>)}
         {result.firstEchoPlans?.filter(plan => plan.choice.acquisition.slot === row.slot).map(plan => <p key={plan.choice.acquisition.slot}>Primeiro Eco: {plan.relicPlan || result.originPreset === 'pure-demon' || result.originPreset === 'pure-goddess' ? 'Sobrenatural · Cap 10' : 'Marcial · Cap 6'} · {plan.choice.acquisition.moment}</p>)}
         {result.avatarPlans?.filter(plan => plan.choice.acquisition.slot === row.slot).map(plan => <p key={plan.choice.acquisition.slot}>Avatar: {plan.relicPlan ? `Sobrenatural · Cap 10 · ${plan.relicPlan.name}` : 'Marcial · Cap 6'} · {plan.choice.acquisition.moment}</p>)}
         {result.profanePlans?.filter(plan => plan.choice.slot === row.slot).map(plan => <p key={plan.choice.slot}>Profano: {plan.choice.innate.name} · {plan.relicPlan.name} · Sobrenatural · Cap 6</p>)}
         {result.relicPlans?.find(plan => plan.choice.slot === row.slot) && <p>Relíquia planejada: {result.relicPlans.find(plan => plan.choice.slot === row.slot)?.name} · Sobrenatural · Cap 6</p>}
         {result.relicFailures?.filter(failure => failure.slot === row.slot).map(failure => <p role="status" key={failure.slot}>Histórico inválido para confirmação: {readinessLabels[failure.error] ?? failure.error}</p>)}
-        {candidate.genetics && <p>Potencial {candidate.genetics.potential} · Estoque verdadeiro {candidate.genetics.energyStock} · Orçamento de atributos {candidate.genetics.attributeBudget}</p>}
+        {candidate.genetics && <p>Potencial {candidate.genetics.potential} ({result.genetics?.potentialChoices ? 'automática' : 'manual'}) · Estoque verdadeiro {candidate.genetics.energyStock} ({result.genetics?.stockRange ? 'automática' : 'manual'}) · Orçamento de atributos {candidate.genetics.attributeBudget} (derivada)</p>}
         <div className="actions">
           <button type="button" disabled={row.discarded} aria-pressed={row.favorite} aria-label={`${row.favorite ? 'Remover favorito' : 'Favoritar'} candidato ${row.slot + 1}`} onClick={() => change(row.favorite ? 'unfavorite' : 'favorite', [row.slot])}>{row.favorite ? 'Remover favorito' : 'Favoritar'}</button>
           <label className="checkbox"><input type="checkbox" disabled={row.discarded} checked={row.selected} onChange={e => change(e.target.checked ? 'select' : 'unselect', [row.slot])} />Selecionar candidato {row.slot + 1} para revisão</label>
@@ -1068,12 +1070,19 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
           <label>Descrição provisória do candidato {row.slot + 1}<textarea maxLength={1000} disabled={row.discarded} value={row.identity?.description ?? ''} onChange={e => changeIdentity(row.slot, 'description', e.target.value)} /></label>
           <p className="muted">Preenchimento opcional pelo mestre, sem efeito mecânico. Preservado nesta revisão e no JSON selecionado; não cria história canônica. Nomes repetidos são permitidos.</p>
         </details>
-        <div className="table-review" tabIndex={0} role="region" aria-label="Tabela de atributos"><table><caption>Atributos</caption><thead><tr><th scope="col">Atributo</th><th scope="col">Natural</th><th scope="col">Custo</th><th scope="col">Invest.</th><th scope="col">Base</th><th scope="col">MOD</th></tr></thead>
-          <tbody>{candidate.attributes.map(a => <tr key={a.kind}><th scope="row">{attributes[a.kind] ?? a.kind}</th><td>{a.natural}</td><td>{a.cost}</td><td>{a.invested}</td><td>{a.base}</td><td>{a.modifier}</td></tr>)}</tbody></table></div>
-        <p><strong>Recursos preliminares:</strong> HP {candidate.provisionalResources.currentHp}/{candidate.provisionalResources.hpMaximum} · Energy {candidate.provisionalResources.currentEnergy}/{candidate.provisionalResources.reserve}</p>
+        <div className="table-review" tabIndex={0} role="region" aria-label="Tabela de atributos"><table><caption>Atributos</caption><thead><tr><th scope="col">Atributo</th><th scope="col">Natural</th><th scope="col">Custo</th><th scope="col">Invest.</th><th scope="col">Origem do invest.</th><th scope="col">Base</th><th scope="col">MOD</th></tr></thead>
+          <tbody>{candidate.attributes.map(a => <tr key={a.kind}><th scope="row">{attributes[a.kind] ?? a.kind}</th><td>{a.natural}</td><td>{a.cost}</td><td>{a.invested}</td><td>{valueOrigin(result, row.slot, 'attribute', String(a.kind))}</td><td>{a.base}</td><td>{a.modifier}</td></tr>)}</tbody></table></div>
+        <details><summary>De onde vem cada valor</summary><ul>
+          <li><strong>Automática:</strong> o gerador escolheu, seguindo a receita e as prioridades.</li>
+          <li><strong>Manual:</strong> o mestre informou ou transferiu pontos.</li>
+          <li><strong>Preservada:</strong> veio da versão anterior por uma trava ou porque a transferência não a tocou.</li>
+          <li><strong>Derivada:</strong> Base, MOD, orçamento e recursos, calculados a partir dos outros.</li>
+          <li><strong>Excepcional:</strong> condições históricas como Avatar, Primeiro Eco, Profano, Imortalidade e Relíquia inicial, sempre escolhidas pelo mestre.</li>
+        </ul><p className="muted">Natural e custo seguem a origem racial, o Potencial e a condição excepcional escolhidos. Rascunhos antigos não guardavam a origem de valores fixados; eles aparecem como não registrada.</p></details>
+        <p><strong>Recursos preliminares (derivados):</strong> HP {candidate.provisionalResources.currentHp}/{candidate.provisionalResources.hpMaximum} · Energy {candidate.provisionalResources.currentEnergy}/{candidate.provisionalResources.reserve}</p>
         <details><summary>Detalhes dos recursos</summary><p>Parcela protegida: {candidate.provisionalResources.protected} · Vazão: {candidate.provisionalResources.limit} · Controle: {candidate.provisionalResources.control * 100}% · Pool passivo: {candidate.provisionalResources.passivePool}</p><p className="muted">Sem talentos, equipamento ou capacidades; não representa a ficha definitiva.</p></details>
-        {candidate.masteries !== null && <details><summary>Maestrias ({candidate.masteries.reduce((sum, m) => sum + m.purchasedPoints, 0)} pontos)</summary><ul>{candidate.masteries.map(m => <li key={m.id}>{m.name}: rank {m.rank} · XP {m.experience}</li>)}</ul></details>}
-        <details><summary>Perícias ({candidate.skills.reduce((sum, s) => sum + s.points, 0)} pontos)</summary><ul>{candidate.skills.map(s => <li key={s.id}>{skillNames[s.id] ?? s.id}: {s.points}</li>)}</ul></details>
+        {candidate.masteries !== null && <details><summary>Maestrias ({candidate.masteries.reduce((sum, m) => sum + m.purchasedPoints, 0)} pontos)</summary><ul>{candidate.masteries.map(m => <li key={m.id}>{m.name}: rank {m.rank} · XP {m.experience} · {valueOrigin(result, row.slot, 'mastery', m.id)}</li>)}</ul></details>}
+        <details><summary>Perícias ({candidate.skills.reduce((sum, s) => sum + s.points, 0)} pontos)</summary><ul>{candidate.skills.map(s => <li key={s.id}>{skillNames[s.id] ?? s.id}: {s.points} · {valueOrigin(result, row.slot, 'skill', s.id)}</li>)}</ul></details>
       </article>; })}</div>
     </fieldset>
   </section>;

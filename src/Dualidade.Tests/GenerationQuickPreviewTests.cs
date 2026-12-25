@@ -843,6 +843,30 @@ public sealed class GenerationQuickPreviewTests
     }
 
     [Fact]
+    public void PinOriginIsKeptSortedAndNeverChangesTheDraw()
+    {
+        var state = State(); var request = Request(state); var row = GenerationQuickPreview.Build(state, Master, request).Value!.Candidates[0];
+        GenerationQuickResult Build(GenerationPinOrigin? skill, GenerationPinOrigin? mastery, GenerationPinOrigin? attribute)
+        {
+            var result = GenerationQuickPreview.Build(state, Master, request with
+            {
+                SeedOverrides = [new(0, "5", "6", "7", [new(AttributeKind.Strength, row.Attributes.Single(a => a.Kind == AttributeKind.Strength).Invested, attribute)],
+                    [new(row.Skills[1].Id, row.Skills[1].Points, skill), new(row.Skills[0].Id, row.Skills[0].Points)], [new(row.Masteries![0].Id, row.Masteries[0].Rank, mastery)])]
+            });
+            Assert.True(result.IsSuccess, result.Error); return JsonSerializer.Deserialize<GenerationQuickResult>(JsonSerializer.Serialize(result.Value))!;
+        }
+        var marked = Build(GenerationPinOrigin.Manual, GenerationPinOrigin.Preserved, GenerationPinOrigin.Manual); var plain = Build(null, null, null);
+        var seed = Assert.Single(marked.SeedOverrides!);
+        Assert.Equal(GenerationPinOrigin.Manual, seed.SkillPins!.Single(p => p.Id == row.Skills[1].Id).Origin); Assert.Null(seed.SkillPins!.Single(p => p.Id == row.Skills[0].Id).Origin);
+        Assert.Equal((GenerationPinOrigin.Preserved, GenerationPinOrigin.Manual), (seed.MasteryPins![0].Origin!.Value, seed.AttributePins![0].Origin!.Value));
+        // Só informação: mesmos candidatos, e quem não marca continua com o JSON de antes.
+        Assert.Equal(JsonSerializer.Serialize(plain.Candidates), JsonSerializer.Serialize(marked.Candidates)); Assert.DoesNotContain("\"Origin\"", JsonSerializer.Serialize(plain.SeedOverrides));
+        var unknown = (GenerationPinOrigin)9;
+        foreach (var bad in new GenerationQuickStageSeed[] { new(0, "5", SkillPins: [new("athletics", 1, unknown)]), new(0, MasteriesSeed: "5", MasteryPins: [new("shields", 1, unknown)]), new(0, AttributesSeed: "5", AttributePins: [new(AttributeKind.Strength, 1, unknown)]) })
+            Assert.Equal("invalid_generation_stage_seed", GenerationQuickPreview.Build(state, Master, request with { SeedOverrides = [bad] }).Error);
+    }
+
+    [Fact]
     public void SkillAndMasteryPinsRejectInvalidAndInfeasibleCombinations()
     {
         var state = State();

@@ -3,9 +3,11 @@ type QuickSkill = { id: string; points: number };
 type QuickMastery = { id: string; name: string; rank: number; purchasedPoints: number; experience: number };
 type QuickResources = { hpMaximum: number; currentHp: number; reserve: number; currentEnergy: number;
   protected: number; limit: number; control: number; passivePool: number };
-export type AttributePin = { kind: number; invested: number };
-export type SkillPin = { id: string; points: number };
-export type MasteryPin = { id: string; rank: number };
+// 1 preservada por trava, 2 manual. Ausente em rascunhos antigos: não se sabe.
+export type PinOrigin = 1 | 2;
+export type AttributePin = { kind: number; invested: number; origin?: PinOrigin };
+export type SkillPin = { id: string; points: number; origin?: PinOrigin };
+export type MasteryPin = { id: string; rank: number; origin?: PinOrigin };
 // Only the conventional families in SheetCatalog. A missing mastery row represents rank zero in this quick recipe.
 export const conventionalMasteries: Record<string, string> = { 'short-blades': 'Lâminas curtas', 'long-blades': 'Lâminas longas', polearms: 'Haste',
   blunt: 'Contundentes', flexible: 'Flexíveis', bows: 'Arcos', crossbows: 'Bestas', firearms: 'Armas de fogo', shields: 'Escudos', 'martial-arts': 'Artes Marciais' };
@@ -179,6 +181,15 @@ export const metrics: { id: QuickMetric; label: string }[] = [
   { id: 'pre', label: 'PRE base' }, { id: 'int', label: 'INT base' }, { id: 'von', label: 'VON base' },
   { id: 'potential', label: 'Potencial' }, { id: 'stock', label: 'Estoque verdadeiro de Energy' },
 ];
+// Travar um valor conserva a origem que ele já tinha. Um pino antigo sem origem continua sem origem.
+const keptOrigin = (pin?: { origin?: PinOrigin }): { origin?: PinOrigin } => pin ? pin.origin ? { origin: pin.origin } : {} : { origin: 1 };
+export type ValueOrigin = 'automática' | 'manual' | 'preservada' | 'fixada, origem não registrada';
+export function valueOrigin(preview: QuickPreview, slot: number, category: TransferCategory, id: string): ValueOrigin {
+  const seed = (preview.seedOverrides ?? []).find(item => item.slot === slot);
+  const pin = category === 'attribute' ? seed?.attributePins?.find(p => String(p.kind) === id)
+    : (category === 'skill' ? seed?.skillPins : seed?.masteryPins)?.find(p => p.id === id);
+  return !pin ? 'automática' : pin.origin === 2 ? 'manual' : pin.origin === 1 ? 'preservada' : 'fixada, origem não registrada';
+}
 // Only an explicit selection is regenerated. Existing overrides for other slots are retained.
 export function stageSeeds(preview: QuickPreview, rows: ReviewRow[], seed: string, includeSkills: boolean, includeAttributes = false, lockedKinds: number[] = [], lockedSkills: string[] = [], lockedMasteries: string[] = [], includeMasteries = true): StageSeed[] | null {
   if ((!includeSkills && !includeAttributes && !includeMasteries) || (includeAttributes && preview.variability === 0) || preview.masteryStatus !== 'conventional_only' || !/^\d{1,20}$/.test(seed) || BigInt(seed) > 18446744073709551615n) return null;
@@ -193,14 +204,14 @@ export function stageSeeds(preview: QuickPreview, rows: ReviewRow[], seed: strin
     const attributesSeed = includeAttributes ? canonical : old?.attributesSeed;
     const pins = includeAttributes ? [...lockedKinds].sort((a, b) => a - b).map(kind => {
       const invested = preview.candidates.find(row => row.slot === slot)?.attributes.find(a => a.kind === kind)?.invested;
-      return { kind, invested: invested ?? -1 };
+      return { kind, invested: invested ?? -1, ...keptOrigin(old?.attributePins?.find(pin => pin.kind === kind)) };
     }) : old?.attributePins ?? [];
     if (pins.some(pin => !Number.isSafeInteger(pin.invested) || pin.invested < 0)) return null;
     const row = preview.candidates.find(candidate => candidate.slot === slot)!;
     if (new Set(lockedSkills).size !== lockedSkills.length || new Set(lockedMasteries).size !== lockedMasteries.length
       || lockedMasteries.some(id => !Object.hasOwn(conventionalMasteries, id)) || (lockedMasteries.length > 0 && row.masteries == null)) return null;
-    const skillPins = includeSkills ? [...lockedSkills].sort().map(id => ({ id, points: row.skills.find(skill => skill.id === id)?.points ?? -1 })) : old?.skillPins ?? [];
-    const masteryPins = includeMasteries ? [...lockedMasteries].sort().map(id => ({ id, rank: row.masteries?.find(mastery => mastery.id === id)?.rank ?? 0 })) : old?.masteryPins ?? [];
+    const skillPins = includeSkills ? [...lockedSkills].sort().map(id => ({ id, points: row.skills.find(skill => skill.id === id)?.points ?? -1, ...keptOrigin(old?.skillPins?.find(pin => pin.id === id)) })) : old?.skillPins ?? [];
+    const masteryPins = includeMasteries ? [...lockedMasteries].sort().map(id => ({ id, rank: row.masteries?.find(mastery => mastery.id === id)?.rank ?? 0, ...keptOrigin(old?.masteryPins?.find(pin => pin.id === id)) })) : old?.masteryPins ?? [];
     if (skillPins.some(pin => !Number.isSafeInteger(pin.points) || pin.points < 0 || pin.points > 10)
       || masteryPins.some(pin => !Number.isSafeInteger(pin.rank) || pin.rank < 0 || pin.rank > 5)) return null;
     result.set(slot, { slot, skillsSeed: includeSkills ? canonical : old?.skillsSeed ?? null, masteriesSeed: includeMasteries ? canonical : old?.masteriesSeed ?? null,
@@ -538,9 +549,10 @@ export function manualTransferPlan(preview: QuickPreview, rows: ReviewRow[], slo
   const skillsSeed = category === 'skill' ? previous?.skillsSeed ?? preview.seed : previous?.skillsSeed ?? null;
   const masteriesSeed = category === 'mastery' ? previous?.masteriesSeed ?? preview.seed : previous?.masteriesSeed ?? null;
   const attributesSeed = category === 'attribute' ? previous?.attributesSeed ?? preview.seed : previous?.attributesSeed;
-  const attributePins = category === 'attribute' ? changed.map(v => ({ kind: Number(v.id), invested: v.points })).sort((a,b) => a.kind-b.kind) : previous?.attributePins;
-  const skillPins = category === 'skill' ? changed.map(v => ({ id: v.id, points: v.points })).sort((a,b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : previous?.skillPins;
-  const masteryPins = category === 'mastery' ? changed.map(v => ({ id: v.id, rank: v.points })).sort((a,b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : previous?.masteryPins;
+  const moved = (id: string, pin?: { origin?: PinOrigin }) => id === from || id === to ? { origin: 2 as const } : keptOrigin(pin);
+  const attributePins = category === 'attribute' ? changed.map(v => ({ kind: Number(v.id), invested: v.points, ...moved(v.id, previous?.attributePins?.find(p => String(p.kind) === v.id)) })).sort((a,b) => a.kind-b.kind) : previous?.attributePins;
+  const skillPins = category === 'skill' ? changed.map(v => ({ id: v.id, points: v.points, ...moved(v.id, previous?.skillPins?.find(p => p.id === v.id)) })).sort((a,b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : previous?.skillPins;
+  const masteryPins = category === 'mastery' ? changed.map(v => ({ id: v.id, rank: v.points, ...moved(v.id, previous?.masteryPins?.find(p => p.id === v.id)) })).sort((a,b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : previous?.masteryPins;
   const override: StageSeed = { slot, skillsSeed, masteriesSeed, ...(attributesSeed != null ? { attributesSeed } : {}),
     ...(attributePins?.length ? { attributePins } : {}), ...(skillPins?.length ? { skillPins } : {}), ...(masteryPins?.length ? { masteryPins } : {}) };
   return { slot, category, values: changed, seeds: [...(preview.seedOverrides ?? []).filter(item => item.slot !== slot), override].sort((a,b) => a.slot-b.slot) };
