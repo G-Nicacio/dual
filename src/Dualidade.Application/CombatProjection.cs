@@ -102,9 +102,17 @@ public static class CombatProjection
                 e.Turn is { } own && (gm || Control(own.CharacterId)) ? own with { MovementRemaining = CombatMovement.Remaining(state, e) } : null, window, events, profiles,
                 gm ? e.Recoveries ?? [] : [], gm ? e : null,
                 gm || e.Ended ? null : profiles.Select(p => StrahlVariantAccess.DrainOptions(state, p)).OfType<StrahlDrainAllocation>().ToArray(),
-                e.DivineMaintenance is { } decision && (gm || Control(decision.ActorId) && profiles.Any(p => p.CharacterId == decision.ActorId && p.Hartowanie is not null && p.Trwanie is not null)) ? decision : null, RegenerationAccess.Window(state, e, gm, Control), RacialArsenalProjection.Project(state, e, actor), RacialArsenalProjection.Interruption(state, e, actor)));
+                e.DivineMaintenance is { } decision && (gm || Control(decision.ActorId) && profiles.Any(p => p.CharacterId == decision.ActorId && p.Hartowanie is not null && p.Trwanie is not null)) ? decision : null, RegenerationAccess.Window(state, e, gm, Control), RacialArsenalProjection.Project(state, e, actor), RacialArsenalProjection.Interruption(state, e, actor),
+                e.AnatomyProtections is [var wound, ..] && (gm || Control(wound.DefenderId)) ? Protection(e, wound) : null));
         }
         return views.ToArray();
+    }
+    // O número do acerto não aparece para ninguém aqui; a pessoa decide sabendo o que está em risco.
+    private static AnatomyProtectionWindowView Protection(Encounter e, AnatomyProtectionWindow w)
+    {
+        var defender = e.Participants.Single(p => p.Profile.CharacterId == w.DefenderId);
+        return new(w.Id, w.DefenderId, w.RegionId, (defender.Anatomy ?? []).FirstOrDefault(r => r.Id == w.RegionId)?.Name ?? w.RegionId, w.Severity, w.Bonus, w.Penetrates,
+            AnatomyProtectionRules.Options(defender, w.RegionId));
     }
     public static CampaignState Refresh(CampaignState before, CampaignState after)
     {

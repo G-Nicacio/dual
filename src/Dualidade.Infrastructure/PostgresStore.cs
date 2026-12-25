@@ -13,14 +13,36 @@ public sealed class PostgresStore(NpgsqlDataSource source) : ICommandStore
     internal static string Json<T>(T value) => JsonSerializer.Serialize(value);
     internal static T Parse<T>(object value) => JsonSerializer.Deserialize<T>((string)value)!;
 
-    public async Task Migrate(CancellationToken ct = default)
+    private static readonly (int Version, string Resource)[] Migrations =
+    [
+        (1, "001_foundation.sql"),
+        (2, "002_identity.sql"),
+        (3, "003_sheets.sql"),
+        (4, "004_resources.sql"),
+        (5, "005_assets.sql"),
+        (6, "006_combat.sql"),
+        (7, "007_arena.sql"),
+        (8, "008_table.sql"),
+        (9, "009_generation_drafts.sql"),
+        (10, "010_generation_confirmation.sql"),
+        (11, "011_retention.sql"),
+    ];
+
+    // Pronto somente com exatamente as migrações deste binário: banco atrasado ou mais novo não serve.
+    public async Task<bool> SchemaCurrent(CancellationToken ct = default)
+    {
+        await using var command = source.CreateCommand("SELECT coalesce(array_agg(version ORDER BY version), '{}') FROM schema_migrations");
+        return ((int[])(await command.ExecuteScalarAsync(ct))!).SequenceEqual(Migrations.Select(m => m.Version));
+    }
+
+    public async Task Migrate(CancellationToken ct = default, int through = int.MaxValue)
     {
         await using var connection = await source.OpenConnectionAsync(ct);
         await PostgresEncoding.Ensure(connection, ct);
         await using var tx = await connection.BeginTransactionAsync(ct);
         await using (var setup = new NpgsqlCommand("SELECT pg_advisory_xact_lock(420000); CREATE TABLE IF NOT EXISTS schema_migrations (version integer PRIMARY KEY, checksum text NOT NULL)", connection, tx))
             await setup.ExecuteNonQueryAsync(ct);
-        foreach (var (version, resource) in new[] { (1, "001_foundation.sql"), (2, "002_identity.sql"), (3, "003_sheets.sql"), (4, "004_resources.sql"), (5, "005_assets.sql"), (6, "006_combat.sql"), (7, "007_arena.sql"), (8, "008_table.sql"), (9, "009_generation_drafts.sql"), (10, "010_generation_confirmation.sql") })
+        foreach (var (version, resource) in Migrations.Where(m => m.Version <= through))
         {
             using var reader = new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream($"Dualidade.Infrastructure.Migrations.{resource}")!);
             var sql = await reader.ReadToEndAsync(ct);

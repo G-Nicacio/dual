@@ -13,7 +13,7 @@ public static class RacialFallRules
     public static decimal Damage(decimal metres, decimal hpMaximum) => Numbers.Floor(Math.Max(0, metres - 3) * hpMaximum / 100);
     public static void Settle(CombatSession s)
     {
-        if (!ArenaRules.Attached(s.State, s.Encounter) || s.Encounter.Pending is not null || s.Encounter.RegenerationWindow is not null) return;
+        if (!ArenaRules.Attached(s.State, s.Encounter) || s.Encounter.Pending is not null || s.Encounter.RegenerationWindow is not null || s.Encounter.AnatomyProtections is not null) return;
         foreach (var id in s.Encounter.Order)
         {
             var map = s.State.Arena!.Instance!; var profile = map.Profiles.Single(p => p.CharacterId == id);

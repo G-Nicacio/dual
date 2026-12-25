@@ -7,14 +7,20 @@ namespace Dualidade.Application;
 public sealed partial class CampaignService
 {
     private sealed record PreparedTable(CampaignState State, TablePreview Preview);
-    private static bool Undoable(string action) => action is "Combat" or "Arena" or "Resources" or "Assets" or "ChangeSheet";
+    private static bool Undone(string action) => action is "Combat" or "Arena" or "Resources" or "Assets" or "ChangeSheet";
+    // A correção pode atravessar o que ela desfaz e o que ela nem toca: TableRules.Restore parte do estado
+    // atual, então nome, notas, registros, convites e pausa continuam como estão. Permissões, conhecimento,
+    // membros, catálogos e fichas novas seguem sendo barreira.
+    private static bool Crossable(string action) => Undone(action)
+        || action is nameof(CampaignAction.EditCharacter) or nameof(CampaignAction.RenameCampaign) or nameof(CampaignAction.CreateEntry) or nameof(CampaignAction.EditEntry)
+        or nameof(CampaignAction.CreateInvite) or nameof(CampaignAction.RevokeInvite) or "Table.Pause" or "Table.Resume";
     private static string? TablePermission(CampaignState s, Guid actor, CampaignCommand command) => !AccessPolicy.IsMember(s, actor) ? "not_found"
         : !AccessPolicy.IsGameMaster(s, actor) ? "forbidden" : command.TableChange is null ? "invalid_table_command" : null;
     private static string? PauseGuard(CampaignState s, Guid actor, CampaignCommand c)
     {
         if ((s.Encounters ?? []).Any(e => e.Pending?.Kind == "racial-enclosure") && AccessPolicy.IsGameMaster(s, actor)
             && c.Action == CampaignAction.Arena && c.ArenaChange?.Action is ArenaAction.UpsertEntity or ArenaAction.RemoveEntity or ArenaAction.PlaceToken) return null;
-        if ((s.Encounters ?? []).Any(e => e.DivineMaintenance is not null || e.RegenerationWindow is not null || e.Pending?.Kind is "racial-enclosure" or "racial-manifestation")
+        if ((s.Encounters ?? []).Any(e => e.DivineMaintenance is not null || e.RegenerationWindow is not null || e.AnatomyProtections is not null || e.Pending?.Kind is "racial-enclosure" or "racial-manifestation")
             && c.Action is CampaignAction.Resources or CampaignAction.Assets or CampaignAction.ChangeSheet or CampaignAction.Arena
                 or CampaignAction.ImportTalents or CampaignAction.ImportMasteries or CampaignAction.SetMasteryCosts)
             return "combat_resolution_pending";
@@ -39,7 +45,7 @@ public sealed partial class CampaignService
             var saved = c.CheckpointRevision is { } revision ? await tx.ReadCheckpoint(revision, ct) : null;
             if (saved is null || !TableRules.SafeBoundary(saved) || saved.Revision >= current.Revision) return Result<PreparedTable>.Fail("checkpoint_unavailable");
             var after = current.Audit.Where(a => a.Sequence > saved.Revision).ToArray();
-            if (after.Any(a => !Undoable(a.Action) && a.Action is not ("Table.Pause" or "Table.Resume"))
+            if (after.Any(a => !Crossable(a.Action))
                 || !saved.Characters.Select(c => c.Id).Order().SequenceEqual(current.Characters.Select(c => c.Id).Order())) return Result<PreparedTable>.Fail("correction_barrier");
             if (L09RestorationRules.Barrier(current, saved) is { } l09Barrier) return Result<PreparedTable>.Fail(l09Barrier);
             if (L08RestorationRules.Barrier(current, saved) is { } l08Barrier) return Result<PreparedTable>.Fail(l08Barrier);
@@ -79,7 +85,7 @@ public sealed partial class CampaignService
             if ((current.Assets?.Recitations?.Length ?? 0) > 0 || (saved.Assets?.Recitations?.Length ?? 0) > 0)
                 return Result<PreparedTable>.Fail("vox_recitation_correction_barrier");
             // Inclui explicitamente ações dependentes de outros participantes; recibos/eventos não são apagados.
-            dependents.AddRange(after.Select(a => $"{a.Sequence}: {current.Members.FirstOrDefault(m => m.UserId == a.ActorId)?.DisplayName ?? "Participante"} · {a.Action}{(a.Detail is null ? "" : "." + a.Detail)}{(a.TargetId is { } target ? " · " + current.Characters.FirstOrDefault(c => c.Id == target)?.Name : "")}"));
+            dependents.AddRange(after.Select(a => $"{a.Sequence}: {current.Members.FirstOrDefault(m => m.UserId == a.ActorId)?.DisplayName ?? "Participante"} · {a.Action}{(a.Detail is null ? "" : "." + a.Detail)}{(a.TargetId is { } target ? " · " + current.Characters.FirstOrDefault(c => c.Id == target)?.Name : "")}{(Undone(a.Action) ? "" : " · mantida")}"));
             var commandIds = await tx.CommandsAfter(saved.Revision, ct);
             try { result = TableRules.Restore(current, saved, command, commandIds, c.Reason); }
             catch (InvalidOperationException error) { return Result<PreparedTable>.Fail(error.Message); }
@@ -182,7 +188,7 @@ public sealed partial class CampaignService
         await using var tx = await store.Begin(campaign, ct);
         if (!AccessPolicy.IsMember(tx.State, actor.Id)) return Result<TableCheckpoint[]>.Fail("not_found");
         if (!AccessPolicy.IsGameMaster(tx.State, actor.Id)) return Result<TableCheckpoint[]>.Fail("forbidden");
-        var barrier = tx.State.Audit.Where(a => !Undoable(a.Action) && a.Action is not ("Table.Pause" or "Table.Resume")).Select(a => a.Sequence).DefaultIfEmpty(0).Max();
+        var barrier = tx.State.Audit.Where(a => !Crossable(a.Action)).Select(a => a.Sequence).DefaultIfEmpty(0).Max();
         return Result<TableCheckpoint[]>.Success((await tx.Checkpoints(ct)).Where(c => c.Revision >= barrier).ToArray());
     }
 }

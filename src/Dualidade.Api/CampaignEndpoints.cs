@@ -200,28 +200,28 @@ public static class CampaignEndpoints
             return Results.Ok(new { commandId = request.CommandId, id });
         });
         app.MapGet("/api/campaigns/{campaign:guid}", async (Guid campaign, ClaimsPrincipal user, CampaignStore store, CancellationToken ct) =>
-            await store.WithProjection<IResult>(campaign, SessionIdentity.User(user).Id, view => Task.FromResult(view is null ? Missing() : Results.Ok(view)), ct));
+            await store.Project(campaign, SessionIdentity.User(user).Id, ct) is { } view ? Results.Ok(view) : Missing());
         app.MapGet("/api/campaigns/{campaign:guid}/characters/{character:guid}", async (Guid campaign, Guid character, ClaimsPrincipal user, CampaignStore store, CancellationToken ct) =>
-            await store.WithProjection<IResult>(campaign, SessionIdentity.User(user).Id, view => Task.FromResult<IResult>(
-                view?.Characters.FirstOrDefault(c => c.Id == character) is { } visible ? Results.Ok(visible) : Missing()), ct));
+            (await store.Project(campaign, SessionIdentity.User(user).Id, ct))?.Characters.FirstOrDefault(c => c.Id == character) is { } visible ? Results.Ok(visible) : Missing());
         app.MapGet("/api/campaigns/{campaign:guid}/entries/{entry:guid}", async (Guid campaign, Guid entry, ClaimsPrincipal user, CampaignStore store, CancellationToken ct) =>
-            await store.WithProjection<IResult>(campaign, SessionIdentity.User(user).Id, view => Task.FromResult<IResult>(
-                view?.Entries.FirstOrDefault(e => e.Id == entry) is { } visible ? Results.Ok(visible) : Missing()), ct));
+            (await store.Project(campaign, SessionIdentity.User(user).Id, ct))?.Entries.FirstOrDefault(e => e.Id == entry) is { } visible ? Results.Ok(visible) : Missing());
         app.MapGet("/api/campaigns/{campaign:guid}/search", async (Guid campaign, string? q, ClaimsPrincipal user, CampaignStore store, CancellationToken ct) =>
-            await store.WithProjection<IResult>(campaign, SessionIdentity.User(user).Id, view => Task.FromResult<IResult>(view is null ? Missing() : Results.Ok(new
+            await store.Project(campaign, SessionIdentity.User(user).Id, ct) is not { } view ? Missing() : Results.Ok(new
             {
                 characters = view.Characters.Where(c => c.Name.Contains(q ?? "", StringComparison.OrdinalIgnoreCase)),
                 entries = view.Entries.Where(e => e.Title.Contains(q ?? "", StringComparison.OrdinalIgnoreCase))
-            })), ct));
+            }));
         app.MapGet("/api/campaigns/{campaign:guid}/export", async (Guid campaign, ClaimsPrincipal user, CampaignStore store, CancellationToken ct) =>
-            await store.WithProjection<IResult>(campaign, SessionIdentity.User(user).Id, view => Task.FromResult<IResult>(view is null ? Missing() :
-                Results.File(JsonSerializer.SerializeToUtf8Bytes(view, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", "mesa.json")), ct));
+            await store.Project(campaign, SessionIdentity.User(user).Id, ct) is not { } view ? Missing() :
+                Results.File(JsonSerializer.SerializeToUtf8Bytes(view, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", "mesa.json"));
         app.MapGet("/api/campaigns/{campaign:guid}/audit", async (Guid campaign, ClaimsPrincipal user, CampaignStore store, CancellationToken ct) =>
         {
-            await using var tx = await store.Begin(campaign, ct); var actor = SessionIdentity.User(user).Id;
-            if (!AccessPolicy.IsMember(tx.State, actor)) return Missing();
-            return AccessPolicy.IsGameMaster(tx.State, actor) ? Results.Ok(tx.State.Audit) : Results.Json(new { error = "forbidden" }, statusCode: 403);
+            if (await store.Audit(campaign, SessionIdentity.User(user).Id, ct) is not { } audit) return Missing();
+            return audit.IsSuccess ? Results.Ok(audit.Value) : Results.Json(new { error = audit.Error }, statusCode: 403);
         });
+        app.MapGet("/api/campaigns/{campaign:guid}/encounters/{encounter}/events", async (Guid campaign, string encounter, int? page, ClaimsPrincipal user, CampaignStore store, CancellationToken ct) =>
+            page is < 0 or > 100_000 ? Results.BadRequest(new { error = "invalid_page" })
+                : await store.CombatHistory(campaign, SessionIdentity.User(user).Id, encounter, page ?? 0, ct) is { } history ? Results.Ok(history) : Missing());
         app.MapPost("/api/campaigns/{campaign:guid}/commands", async (Guid campaign, CampaignCommand command, ClaimsPrincipal user,
             CampaignService service, IInviteCodec codes, ProjectionDelivery delivery, CancellationToken ct) =>
         {
@@ -234,7 +234,7 @@ public static class CampaignEndpoints
                     "stale_revision" or "idempotency_conflict" => 409,
                     _ => 400
                 });
-            await delivery.Publish(campaign, ct);
+            await delivery.PublishAfterCommand(campaign);
             return Results.Ok(new
             {
                 result.Value!.CommandId,

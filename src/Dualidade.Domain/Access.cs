@@ -27,7 +27,8 @@ public sealed record CampaignState(Guid Id, string Name, long Revision, List<Mem
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] PowerIndexDisclosureGrant[]? PowerIndexDisclosures = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] MasteryAptitudeAssignment[]? MasteryAptitudes = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] EnergyPolicyRevision[]? EnergyPolicyRevisionHistory = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] EnergyPolicyIdentityBinding[]? EnergyPolicyIdentityBindings = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] EnergyPolicyIdentityBinding[]? EnergyPolicyIdentityBindings = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? SchemaVersion = null);
 
 // DTOs são allowlists. Nunca serializar CampaignState diretamente para clientes.
 public sealed record CharacterView(Guid Id, string Name, string PublicNotes, string? PlayerNotes,

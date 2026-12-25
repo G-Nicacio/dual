@@ -10,7 +10,7 @@ public sealed partial class ManifestationTransactionTests
 {
     private static async Task<CampaignView> ReadView(Fixture f, Guid actor)
     {
-        var view = await f.Store.WithProjection(f.Campaign, actor, v => Task.FromResult(v), default);
+        var view = await f.Store.Project(f.Campaign, actor, default);
         Assert.NotNull(view);
         return view;
     }

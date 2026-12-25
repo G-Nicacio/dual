@@ -60,7 +60,7 @@ public static class GenerationPowerIndexProjection
     }
 }
 
-// Consume the authorized view under the campaign lock, as with ICampaignStore.WithProjection.
+// Consume the authorized view under the campaign lock. Consumers must not wait on the network.
 // No DI registration or HTTP binding until a production source and grant policy are implemented.
 public sealed class GenerationPowerIndexReadService(ICampaignStore store, IGenerationPowerIndexSource source)
 {

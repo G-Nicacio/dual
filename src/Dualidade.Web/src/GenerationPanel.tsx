@@ -4,7 +4,7 @@ import type { Model, Definition, Assets } from './assets';
 import { GenerationStatisticsPanel } from './GenerationStatisticsPanel';
 
 import { initialReview, applyReview, filterReview, compareMetric, metrics, selectedExport, editIdentity, stageSeeds, respectsStageLocks,
-  startReviewHistory, recordReview, undoReview, redoReview, restoreReviewCheckpoint, duplicateReview, conventionalMasteries,
+  startReviewHistory, recordReview, samePopulation, undoReview, redoReview, restoreReviewCheckpoint, duplicateReview, conventionalMasteries,
   parseQuickTemplate, exportQuickTemplate, quickTemplateRequest, matchesQuickTemplate, parseGeneticsForm, originPresets, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation, type InitialImmortal, type PreparedImmortality, type InitialFirstEchoChoice, type PreparedFirstEcho, type InitialAvatar, type AvatarAcquisition, type InitialProfane, type InitialProfanePlan, type InitialRelic, type InitialRelicPlan, type OriginPreset,
   assistedReleaseOptions, assistedStagePlan, assistedStageChanges, type AssistedChange,
   transferValues, manualTransferPlan, matchesManualTransfer, type TransferCategory,
@@ -396,17 +396,20 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
       <p>Orçamentos preenchidos: {result.genetics ? 'atributos conforme orçamento individual' : `${result.budget.attributes} atributos`} e {result.budget.skills} perícias{result.masteryStatus === 'conventional_only' && ` e ${result.budget.masteries} maestrias`}. Talentos pendentes: {result.budget.talents}.</p>
       {result.masteryStatus === 'policy_conflict' ? <p role="status">Maestrias pendentes: a política de custos da campanha diverge da política unitária do gerador.</p> : <p className="muted">Maestrias limitadas às famílias convencionais do catálogo-base; Vox e grupos personalizados não são sorteados neste recorte.</p>}
       <p>Etapas pendentes: {result.pending.map(item => item === 'racial_materialization' && result.originPreset?.endsWith('-unawareness') ? 'Forma racial sob arbitragem narrativa' : pendingLabels[item] ?? item).join(', ')}.</p>
-      <GenerationReview key={epoch} result={result} campaign={campaign} models={models} definitions={definitions} relics={relics} loadedDraft={loadedDraft} onBusy={setDraftBusy} blocked={loadingDraft || pending || !!loadedDraft?.requiresRevalidation} />
+      <GenerationReview key={epoch} result={result} campaign={campaign} revision={revision} models={models} definitions={definitions} relics={relics} loadedDraft={loadedDraft} onBusy={setDraftBusy} blocked={loadingDraft || pending || !!loadedDraft?.requiresRevalidation} />
     </>}
   </section>;
 }
 
-function GenerationReview({ result: initialResult, campaign, models, definitions, relics, loadedDraft, onBusy, blocked }: { result: QuickPreview; campaign: string; models: Model[]; definitions: Definition[]; relics: Assets['relics'];
+function GenerationReview({ result: initialResult, campaign, revision, models, definitions, relics, loadedDraft, onBusy, blocked }: { result: QuickPreview; campaign: string; revision: number; models: Model[]; definitions: Definition[]; relics: Assets['relics'];
   loadedDraft: QuickDraft | null; onBusy: (busy: boolean) => void; blocked: boolean }) {
   const [history, setHistory] = useState(() => startReviewHistory({ result: initialResult,
     rows: loadedDraft ? fromDraft(loadedDraft) : initialReview(initialResult),
     draftId: loadedDraft?.draftId ?? '', draftRevision: loadedDraft?.draftRevision ?? 0 }));
   const { result, rows, draftId, draftRevision } = history.current;
+  // A mesa continua andando enquanto o mestre revisa. Nada local se perde; só o que depende do servidor espera a conferência.
+  const outdated = !blocked && result.campaignRevision !== revision;
+  const outdatedMessage = 'A mesa mudou desde esta prévia. Use “Conferir na mesa atual” antes desta ação; seu trabalho está guardado.';
   const [rerollSeed, setRerollSeed] = useState('2');
   const [includeSkills, setIncludeSkills] = useState(false);
   const [includeMasteries, setIncludeMasteries] = useState(true);
@@ -504,6 +507,7 @@ function GenerationReview({ result: initialResult, campaign, models, definitions
     setStarter(null);
   }
   async function prepareStarter() {
+    if (outdated) { setSaveError(outdatedMessage); return; }
     if (savingRef.current || blocked || invalidRelics || !draftId || draftRevision < 1 || result.level < 1 || result.level > 6 || !canConfirmOrigin(result.originPreset)) return;
     const snapshot = history.current;
     const commandId = crypto.randomUUID();
@@ -540,6 +544,7 @@ function GenerationReview({ result: initialResult, campaign, models, definitions
     finally { savingRef.current = false; setSaving(false); onBusy(false); }
   }
   async function confirmStarter() {
+    if (outdated) { setSaveError(outdatedMessage); return; }
     if (savingRef.current || blocked || !starter || starter.snapshot !== history.current) return;
     if (!window.confirm(`Criar ${starter.report.candidates.length} NPCs privados na campanha? Esta gravação não pode ser desfeita pelo histórico local.`)) return;
     savingRef.current = true; setSaving(true); onBusy(true); setSaveError('');
@@ -557,6 +562,7 @@ function GenerationReview({ result: initialResult, campaign, models, definitions
   const configuration = JSON.stringify([rerollSeed, includeSkills, activeAttributes, includeMasteries, lockedKinds, lockedSkills, lockedMasteries, release]);
   const proposal = assisted?.snapshot === history.current && assisted.configuration === configuration ? assisted : null;
   async function previewAssisted() {
+    if (outdated) { setSaveError(outdatedMessage); return; }
     if (savingRef.current || blocked || structuralLocked) return;
     const plan = assistedStagePlan(result, rows, rerollSeed, includeSkills, activeAttributes, lockedKinds, lockedSkills, lockedMasteries, release, includeMasteries);
     setAssisted(null);
@@ -586,6 +592,7 @@ function GenerationReview({ result: initialResult, campaign, models, definitions
     setSaveMessage('Alternativa assistida aceita em nova prévia local. Rascunho anterior preservado.');
   }
   async function inspectConfirmation() {
+    if (outdated) { setSaveError(outdatedMessage); return; }
     if (savingRef.current || blocked || !draftId || draftRevision < 1) return;
     const snapshot = history.current;
     setReadiness(null); savingRef.current = true; setSaving(true); onBusy(true); setSaveError('');
@@ -602,7 +609,34 @@ function GenerationReview({ result: initialResult, campaign, models, definitions
     } catch (e) { setSaveError(e instanceof Error ? e.message : 'Não foi possível verificar a confirmação.'); }
     finally { savingRef.current = false; setSaving(false); onBusy(false); }
   }
+  async function refreshRevision() {
+    if (savingRef.current || !outdated) return;
+    const snapshot = history.current; const target = revision;
+    savingRef.current = true; setSaving(true); onBusy(true); setSaveError(''); setSaveMessage(''); setReadiness(null); setStarter(null); setAssisted(null);
+    try {
+      let next: QuickPreview; let saved = draftRevision;
+      if (draftId && draftRevision > 0) {
+        const draft = await api<QuickDraft>(`/api/campaigns/${campaign}/generation/quick-drafts/${encodeURIComponent(draftId)}/revalidate`,
+          { expectedDraftRevision: draftRevision, expectedCampaignRevision: target });
+        if (draft.draftId !== draftId || draft.requiresRevalidation) throw new Error('Resposta incompatível. Seu trabalho local foi preservado.');
+        next = draft.preview; saved = draft.draftRevision;
+      } else next = await api<QuickPreview>(`/api/campaigns/${campaign}/generation/quick-preview`, {
+        expectedRevision: target, seed: result.seed, quantity: result.candidates.length, level: result.level,
+        potential: result.potential, energyStock: result.energyStock, variability: result.variability, genetics: result.genetics, originPreset: result.originPreset,
+        specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, seedOverrides: result.seedOverrides, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals,
+      });
+      if (next.campaignRevision !== target || !samePopulation(next, result))
+        throw new Error('As regras ou o catálogo mudaram e gerariam candidatos diferentes. Seu trabalho continua aqui para consulta; gere uma nova prévia para seguir.');
+      setHistory(startReviewHistory({ ...snapshot, result: next, draftRevision: saved }));
+      // Inatas e vínculos digitados continuam valendo para a mesma população; a reafirmação histórica é pedida de novo.
+      setInnates(old => old?.preview === result ? { ...old, preview: next } : old);
+      setRelicChoices(old => old?.preview === result ? { ...old, preview: next } : old);
+      setSaveMessage('Prévia conferida na mesa atual. Nomes, seleções e escolhas foram mantidos.');
+    } catch (e) { setSaveError(e instanceof Error ? e.message : 'Não foi possível conferir agora. Seu trabalho local foi preservado.'); }
+    finally { savingRef.current = false; setSaving(false); onBusy(false); }
+  }
   async function saveDraft() {
+    if (outdated) { setSaveError(outdatedMessage); return; }
     if (savingRef.current || blocked) return;
     setReadiness(null);
     const id = draftId || crypto.randomUUID();
@@ -630,6 +664,7 @@ function GenerationReview({ result: initialResult, campaign, models, definitions
     finally { savingRef.current = false; setSaving(false); onBusy(false); }
   }
   async function regenerate() {
+    if (outdated) { setSaveError(outdatedMessage); return; }
     if (savingRef.current || blocked || structuralLocked) return;
     setReadiness(null);
     const seeds = stageSeeds(result, rows, rerollSeed, includeSkills, includeAttributes && result.variability > 0, lockedKinds, lockedSkills, lockedMasteries, includeMasteries);
@@ -656,6 +691,7 @@ function GenerationReview({ result: initialResult, campaign, models, definitions
   const transferOptions = transferSlot === '' ? [] : transferValues(result, Number(transferSlot), transferCategory);
   const transferPlan = transferSlot === '' ? null : manualTransferPlan(result, rows, Number(transferSlot), transferCategory, transferFrom, transferTo, transferAmount);
   async function applyTransfer() {
+    if (outdated) { setSaveError(outdatedMessage); return; }
     if (savingRef.current || blocked || structuralLocked || !transferPlan) return;
     const snapshot = history.current;
     savingRef.current = true; setSaving(true); onBusy(true); setReadiness(null); setSaveError(''); setSaveMessage('');
@@ -709,7 +745,9 @@ function GenerationReview({ result: initialResult, campaign, models, definitions
   }
   return <section aria-label="Revisão da prévia">
     <h3>Revisão local dos candidatos</h3>
-    <p className="muted">Favoritos, seleção e descarte são locais até salvar. Gerar nova prévia, mudar a revisão da campanha ou sair da aba descarta alterações não salvas. Selecionar não confirma fichas.</p>
+    <p className="muted">Favoritos, seleção e descarte são locais até salvar. Gerar nova prévia ou sair da aba descarta alterações não salvas. Selecionar não confirma fichas.</p>
+    {outdated && <div role="status" className="panel"><p>A mesa mudou desde esta prévia. Você pode continuar editando; salvar, regenerar e confirmar pedem uma conferência rápida.</p>
+      <button type="button" disabled={saving} onClick={() => void refreshRevision()}>Conferir na mesa atual</button></div>}
     <fieldset disabled={saving || blocked} style={{ border: 0, padding: 0, margin: 0 }}>
     <section aria-label="Template da receita-base">
       <h4>Template da receita-base</h4>

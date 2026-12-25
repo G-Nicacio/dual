@@ -26,10 +26,12 @@ async function fixture(page: Page, master = true) {
   let send!: (packet: ProjectionPacket) => void;
   let revoke!: () => void;
   let reset!: () => void;
+  let drop!: () => void;
   let subscriptions = 0; let sequence = 0;
   await page.routeWebSocket('**/hubs/campaigns*', socket => {
     const raw = (value: unknown) => socket.send(JSON.stringify(value) + '\u001e');
     send = packet => raw({ type: 1, target: 'SessionProjection', arguments: [packet] });
+    drop = () => void socket.close();
     revoke = () => raw({ type: 1, target: 'AccessRevoked', arguments: [] });
     socket.onMessage(message => {
       for (const part of String(message).split('\u001e').filter(Boolean)) {
@@ -51,7 +53,7 @@ async function fixture(page: Page, master = true) {
     open: async () => { await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click(); await expect(page.getByRole('region', { name: 'Gerador de NPCs', exact: true })).toBeVisible(); },
     update: (revision: number) => { view = { ...view, revision }; sequence++; send({ streamId: `stream-${subscriptions}`, sequence, reset: false, snapshot: view, events: [{ sequence, kind: 'projection_changed' }] }); },
     gap: () => { sequence += 2; send({ streamId: `stream-${subscriptions}`, sequence, reset: false, snapshot: view, events: [{ sequence, kind: 'projection_changed' }] }); },
-    resume: () => reset(), subscriptions: () => subscriptions, revoke: () => revoke(), requests: () => requests, writes: () => writes,
+    resume: () => reset(), drop: () => drop(), subscriptions: () => subscriptions, revoke: () => revoke(), requests: () => requests, writes: () => writes,
   };
 }
 const panel = (page: Page) => page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
@@ -161,15 +163,42 @@ test('gerador: feedback de espera, falha recuperável, bloqueio duplicado e vali
   await expect(card(page, 1).getByRole('checkbox')).toBeChecked(); expect(calls).toBe(2); expect(f.writes()).toBe(0);
 });
 
-test('gerador: revisão nova, lacuna de sincronização e revogação removem prévia e seleção', async ({ page }) => {
+test('gerador: revisão nova e lacuna preservam o trabalho; conferência libera salvar; revogação remove tudo', async ({ page }) => {
   const f = await fixture(page); await f.open(); await generate(page);
-  await card(page, 1).getByRole('checkbox').check(); f.update(2);
-  await expect(card(page, 1)).toHaveCount(0); await expect(panel(page).getByLabel('Seed decimal')).toHaveValue('1');
-  await generate(page); f.gap(); await expect.poll(f.subscriptions).toBe(2);
-  await expect(panel(page)).toHaveCount(0); f.resume(); await f.open();
-  await expect(card(page, 1)).toHaveCount(0); await generate(page);
-  f.revoke(); await expect(panel(page)).toHaveCount(0);
+  await card(page, 1).getByRole('checkbox').check(); await card(page, 1).getByText('Identidade descritiva manual', { exact: true }).click(); await card(page, 1).getByLabel(/^Nome provis/).fill('Capitã Vera');
+  f.update(2);
+  await expect(panel(page).getByText('A mesa mudou desde esta prévia.', { exact: false })).toBeVisible();
+  await expect(card(page, 1).getByRole('checkbox')).toBeChecked(); await expect(card(page, 1).getByLabel(/^Nome provis/)).toHaveValue('Capitã Vera');
+  await panel(page).getByRole('button', { name: 'Salvar rascunho privado' }).click();
+  await expect(panel(page).getByRole('alert')).toContainText('A mesa mudou'); // nunca salva contra a revisão antiga
+  await panel(page).getByRole('button', { name: 'Conferir na mesa atual' }).click();
+  await expect(panel(page).getByText('Prévia conferida na mesa atual.', { exact: false })).toBeVisible();
+  await expect(panel(page).getByRole('button', { name: 'Conferir na mesa atual' })).toHaveCount(0);
+  await expect(card(page, 1).getByLabel(/^Nome provis/)).toHaveValue('Capitã Vera');
+  f.gap(); await expect.poll(f.subscriptions).toBe(2);
+  await expect(panel(page)).toHaveCount(0); f.resume(); // oculta enquanto desatualizada, volta como estava
+  await expect(card(page, 1).getByLabel(/^Nome provis/)).toHaveValue('Capitã Vera'); await expect(card(page, 1).getByRole('checkbox')).toBeChecked();
+  f.revoke(); await expect(page.locator('section.generation-panel')).toHaveCount(0);
   await expect(page.getByRole('alert')).toContainText('Não encontramos este recurso.'); expect(f.writes()).toBe(0);
+});
+
+test('sessão expirada durante a queda apaga a visão guardada e volta ao login', async ({ page }) => {
+  const f = await fixture(page); await f.open(); await generate(page);
+  await page.route('**/hubs/campaigns/negotiate*', route => route.fulfill({ status: 401, body: '' }));
+  f.gap(); await expect.poll(f.subscriptions).toBe(2); f.drop();
+  await page.getByRole('button', { name: 'Reconectar', exact: true }).click({ timeout: 60_000 });
+  await expect(page.locator('section.generation-panel')).toHaveCount(0); await expect(page.getByLabel(/senha/i)).toBeVisible();
+});
+
+test('gerador: candidatos diferentes na mesa nova não herdam nomes', async ({ page }) => {
+  const f = await fixture(page); await f.open(); await generate(page);
+  await card(page, 1).getByText('Identidade descritiva manual', { exact: true }).click(); await card(page, 1).getByLabel(/^Nome provis/).fill('Capitã Vera'); f.update(2);
+  const other = preview(2); other.candidates[0].skills[0].points = 1;
+  await page.route(`**${path}`, route => route.fulfill({ json: other }));
+  await panel(page).getByRole('button', { name: 'Conferir na mesa atual' }).click();
+  await expect(panel(page).getByRole('alert')).toContainText('candidatos diferentes');
+  await expect(card(page, 1).getByLabel(/^Nome provis/)).toHaveValue('Capitã Vera');
+  await expect(panel(page).getByRole('button', { name: 'Conferir na mesa atual' })).toBeVisible();
 });
 
 test('gerador: resposta obsoleta rejeitada e jogador não vê a aba', async ({ page, browser }) => {

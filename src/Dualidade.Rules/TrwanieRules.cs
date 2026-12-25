@@ -52,6 +52,14 @@ public static class TrwanieRules
         });
     }
 
+    // Ferimento cuja região só foi decidida depois do impacto entrar na fila.
+    public static Result<SheetState> AttachAnatomy(SheetState sheet, string impactId, DeferredAnatomy anatomy)
+    {
+        if (sheet.Resources?.Health is not { Frozen: true, Trwanie: { } active } h || !active.Impacts.Any(i => i.Id == impactId)) return Result<SheetState>.Fail("invalid_deferred_impact");
+        var impacts = active.Impacts.Select(i => i.Id == impactId ? i with { Anatomy = [.. i.Anatomy ?? [], anatomy] } : i).ToArray();
+        return impacts.All(Valid) ? Result<SheetState>.Success(sheet with { Resources = sheet.Resources with { Health = h with { Trwanie = active with { Impacts = impacts } } } })
+            : Result<SheetState>.Fail("invalid_deferred_impact");
+    }
     private static bool Valid(DeferredHealthImpact i) => AssetCatalogRules.Text(i.Id, 200) && i.At >= 0 && i.Components is { Length: > 0 }
         && i.Components.All(c => c is not null && AssetCatalogRules.Text(c.Id, 220) && AssetCatalogRules.Text(c.Origin) && c.Amount >= 0
             && Enum.IsDefined(c.Kind) && c.Kind != HealthParcelKind.VitalCost && ((int)c.Restrictions & ~7) == 0

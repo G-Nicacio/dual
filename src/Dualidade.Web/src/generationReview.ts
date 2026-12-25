@@ -337,6 +337,11 @@ export function recordReview(history: ReviewHistory, next: ReviewSnapshot): Revi
   if (next.result.campaignRevision !== history.current.result.campaignRevision) return history;
   return { ...history, past: [...history.past, history.current].slice(-reviewHistoryLimit), current: next, future: [] };
 }
+// Same population rebuilt on a newer campaign revision. Relic failures are a live diagnosis, not content.
+export function samePopulation(a: QuickPreview, b: QuickPreview): boolean {
+  const content = (preview: QuickPreview) => JSON.stringify({ ...preview, campaignRevision: 0, relicFailures: undefined });
+  return content(a) === content(b);
+}
 export function undoReview(history: ReviewHistory): ReviewHistory {
   const previous = history.past.at(-1);
   if (!previous) return history;

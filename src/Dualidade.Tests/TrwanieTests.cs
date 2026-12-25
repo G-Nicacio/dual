@@ -46,6 +46,17 @@ public sealed class TrwanieTests
     }
 
     [Fact]
+    public void LimbChosenAfterTheHitJoinsTheFrozenImpactAndSettlesOnce()
+    {
+        var s = Hit(Begin(Wounded()), 200); var frozen = s.CurrentHp;
+        Assert.Equal("invalid_deferred_impact", TrwanieRules.AttachAnatomy(s, "outro", new("arm", 2, false, 1000)).Error);
+        s = TrwanieRules.AttachAnatomy(s, "impact", new("arm", 2, false, 1000)).Value!;
+        Assert.Equal(frozen, s.CurrentHp); Assert.Equal("arm", Assert.Single(Assert.Single(s.Resources!.Health!.Trwanie!.Impacts).Anatomy!).RegionId);
+        Assert.Equal(400, End(s).CurrentHp); // o membro não muda o HP
+        Assert.Equal("invalid_deferred_impact", TrwanieRules.AttachAnatomy(End(s), "impact", new("arm", 2, false, 1000)).Error);
+    }
+
+    [Fact]
     public void P07_PersistentNeutralizationHealsTo600AndFullCurseRemovalRestores1000Not1200()
     {
         var s = Curse(Begin(Wounded())); Assert.Equal(600, s.CurrentHp); Assert.Equal(400, SheetRules.HpMaximum(s));

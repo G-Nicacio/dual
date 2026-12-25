@@ -78,7 +78,7 @@ Camadas: natural + investimento; aditivos permanentes, multiplicativos permanent
 
 Perícias (18+3*(N−1), cap 10 comprados; bônus racial fora): Atletismo, Acrobacia, Furtividade, Prestidigitação, Reflexos, Instinto, Percepção, Investigação, Intuição, Medicina, Conhecimento, Manipulação, Persuasão, Enganação, Intimidação, Atuação. Teste `d20+MOD(atributo contextual)+perícia+bônus`, sem vínculo rígido atributo-perícia. Ação impossível não rola. Nat1/20 automáticos são regra de ataque, não generalizar a todo teste. Percepção e Instinto são perícias, não atributos.
 
-Maestrias: 3+2*(N−1), rank 0 Leigo, 1 Iniciante, 2 Treinado, 3 Avançado, 4 Expert, 5 Mestre. Convencional +rank acerto, +min(rank,3) dados; bônus Expert/Mestre próprios cumulativos. Vox universal +rank acerto/CD e dados até 3 (truque até 1); sobrenaturais específicas conforme definição. Artes Demoníacas sem maestria; Strahl variantes compartilham; Zbrojownia usa família da arma. Talentos 4*N, catálogo experimental 195 nós, 1 ponto/nó por padrão. Sem desbloqueio automático de exceções secretas.
+Maestrias: N+1 pontos de compra no nível N (decisão vigente; substitui 3+2*(N−1), hoje só teto para reconhecer fichas legadas), rank 0 Leigo, 1 Iniciante, 2 Treinado, 3 Avançado, 4 Expert, 5 Mestre. Convencional +rank acerto, +min(rank,3) dados; bônus Expert/Mestre próprios cumulativos. Vox universal +rank acerto/CD e dados até 3 (truque até 1); sobrenaturais específicas conforme definição. Artes Demoníacas sem maestria; Strahl variantes compartilham; Zbrojownia usa família da arma. Talentos 4*N, catálogo experimental 195 nós, 1 ponto/nó por padrão. Sem desbloqueio automático de exceções secretas.
 
 ## 3. Convenções numéricas
 

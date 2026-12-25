@@ -191,6 +191,10 @@ Diagnóstico local da fase 00 continua disponível depois do login. Em produçã
 
 Nesta execução o SDK foi baixado em `.tools/dotnet`, ignorado pelo Git. Os scripts usam essa cópia no Windows quando presente. Uma instalação normal do SDK também funciona. A aplicação não depende da pasta `.tools` quando o SDK e o PostgreSQL estão instalados.
 
+## Migração, backup e restauração
+
+Veja [operação](docs/operacao.md). Resumo: `./scripts/dev.ps1 backup` antes de atualizar, depois `./scripts/dev.ps1 migrate`.
+
 ## Executar localmente
 
 Na raiz, prepare os dados fictícios e o banco:

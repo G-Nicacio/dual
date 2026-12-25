@@ -126,11 +126,11 @@ public sealed class AccessTests
         finally { await using var drop = source.CreateCommand("ALTER TABLE campaign_outbox DROP CONSTRAINT fixture_campaign_reject"); await drop.ExecuteNonQueryAsync(); }
         await Execute(gm, new(Guid.NewGuid(), await Revision(), CampaignAction.RevokeCharacter, TargetId: character, UserId: a.Id));
         Assert.Equal("not_found", (await service.Execute(campaign, a, edit)).Error); // recibo antigo não restaura permissão
-        var projection = await store.WithProjection(campaign, a.Id, view => Task.FromResult(view), default);
+        var projection = await store.Project(campaign, a.Id, default);
         Assert.Empty(projection!.Characters); Assert.Empty(projection.Notifications);
         await Execute(gm, new(Guid.NewGuid(), await Revision(), CampaignAction.RemoveMember, UserId: a.Id));
         Assert.DoesNotContain(await store.List(a.Id, default), c => c.Id == campaign);
-        Assert.Null(await store.WithProjection(campaign, a.Id, view => Task.FromResult(view), default));
+        Assert.Null(await store.Project(campaign, a.Id, default));
         await using var audit = source.CreateCommand("SELECT count(*) FROM campaign_events WHERE campaign_id=$1");
         audit.Parameters.AddWithValue(campaign); Assert.Equal(await Revision() + 1, (long)(await audit.ExecuteScalarAsync())!);
         await using var mutation = source.CreateCommand("DELETE FROM campaign_events WHERE campaign_id=$1");

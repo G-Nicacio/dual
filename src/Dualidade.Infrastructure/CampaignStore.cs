@@ -1,8 +1,11 @@
 using Dualidade.Application;
 using Dualidade.Domain;
+using Dualidade.Rules;
 using Npgsql;
 
 namespace Dualidade.Infrastructure;
+
+public sealed record CombatEventPage(CombatEventView[] Events, bool More);
 
 public sealed class CampaignStore(NpgsqlDataSource source) : ICampaignStore, IGenerationDraftStore, IGenerationConfirmationStore
 {
@@ -47,7 +50,7 @@ public sealed class CampaignStore(NpgsqlDataSource source) : ICampaignStore, IGe
             await using var command = new NpgsqlCommand("SELECT state::text FROM app_campaigns WHERE id=$1 FOR UPDATE", connection, tx);
             command.Parameters.AddWithValue(campaign);
             var value = await command.ExecuteScalarAsync(ct) ?? throw new KeyNotFoundException();
-            return new Transaction(connection, tx, PostgresStore.Parse<CampaignState>(value));
+            return new Transaction(connection, tx, CampaignRetention.RequireKnownSchema(PostgresStore.Parse<CampaignState>(value)));
         }
         catch { await tx.DisposeAsync(); await connection.DisposeAsync(); throw; }
     }
@@ -57,14 +60,46 @@ public sealed class CampaignStore(NpgsqlDataSource source) : ICampaignStore, IGe
     public async Task<IGenerationConfirmationTransaction> BeginConfirmation(Guid campaign, CancellationToken ct) =>
         (IGenerationConfirmationTransaction)await Begin(campaign, ct);
 
-    public async Task<T> WithProjection<T>(Guid campaign, Guid actor, Func<CampaignView?, Task<T>> consume, CancellationToken ct)
+    // A trava cobre somente a leitura: nada que dependa da rede de alguém pode segurar a campanha.
+    public async Task<CampaignView?> Project(Guid campaign, Guid actor, CancellationToken ct)
     {
-        try
+        CampaignState state;
+        try { await using var tx = await Begin(campaign, ct); state = tx.State; }
+        catch (KeyNotFoundException) { return null; }
+        return AccessPolicy.Project(state, actor);
+    }
+    // null: não participa. Forbidden: participa, mas não é mestre.
+    public async Task<Result<AuditEntry[]>?> Audit(Guid campaign, Guid actor, CancellationToken ct)
+    {
+        CampaignState state;
+        try { await using var tx = await Begin(campaign, ct); state = tx.State; }
+        catch (KeyNotFoundException) { return null; }
+        if (!AccessPolicy.IsMember(state, actor)) return null;
+        if (!AccessPolicy.IsGameMaster(state, actor)) return Result<AuditEntry[]>.Fail("forbidden");
+        await using var command = source.CreateCommand("SELECT event::text FROM campaign_events WHERE campaign_id=$1 AND sequence<=$2 ORDER BY sequence");
+        command.Parameters.AddWithValue(campaign); command.Parameters.AddWithValue(state.Revision);
+        var entries = new List<AuditEntry>(); await using var rows = await command.ExecuteReaderAsync(ct);
+        while (await rows.ReadAsync(ct)) entries.Add(PostgresStore.Parse<AuditEntry>(rows.GetString(0)));
+        return Result<AuditEntry[]>.Success(entries.ToArray());
+    }
+    // Eventos antigos passam pela mesma projeção dos recentes, então o sigilo de hoje vale também para o arquivo.
+    public async Task<CombatEventPage?> CombatHistory(Guid campaign, Guid actor, string encounter, int page, CancellationToken ct)
+    {
+        const int size = CampaignRetention.LiveCombatEvents;
+        CampaignState state;
+        try { await using var tx = await Begin(campaign, ct); state = tx.State; }
+        catch (KeyNotFoundException) { return null; }
+        if (!AccessPolicy.IsMember(state, actor) || state.Encounters?.FirstOrDefault(e => e.Id == encounter) is not { } live) return null;
+        var events = new List<CombatEvent>();
+        await using (var command = source.CreateCommand("SELECT event::text FROM campaign_combat_events WHERE campaign_id=$1 AND encounter_id=$2 ORDER BY sequence DESC LIMIT $3 OFFSET $4"))
         {
-            await using var tx = await Begin(campaign, ct);
-            return await consume(AccessPolicy.Project(tx.State, actor));
+            command.Parameters.AddWithValue(campaign); command.Parameters.AddWithValue(encounter); command.Parameters.AddWithValue(size + 1); command.Parameters.AddWithValue((long)page * size);
+            await using var rows = await command.ExecuteReaderAsync(ct);
+            while (await rows.ReadAsync(ct)) events.Add(PostgresStore.Parse<CombatEvent>(rows.GetString(0)));
         }
-        catch (KeyNotFoundException) { return await consume(null); }
+        var shown = events.Take(size).Reverse().ToArray();
+        var view = CombatProjection.Project(state with { Encounters = [live with { Events = shown }] }, actor).FirstOrDefault();
+        return view is null ? null : new(view.Events, events.Count > size);
     }
     public async Task<IReadOnlyList<Guid>> Pending(CancellationToken ct)
     {
@@ -201,16 +236,18 @@ public sealed class CampaignStore(NpgsqlDataSource source) : ICampaignStore, IGe
             await using var query = new NpgsqlCommand("INSERT INTO campaign_checkpoints VALUES ($1,$2,$3::jsonb,$4::jsonb) ON CONFLICT DO NOTHING", connection, tx);
             query.Parameters.AddWithValue(state.Id); query.Parameters.AddWithValue(saved.Revision); query.Parameters.AddWithValue(PostgresStore.Json(metadata)); query.Parameters.AddWithValue(PostgresStore.Json(saved));
             await query.ExecuteNonQueryAsync(ct);
+            await using var prune = new NpgsqlCommand("DELETE FROM campaign_checkpoints WHERE campaign_id=$1 AND revision < (SELECT min(revision) FROM (SELECT revision FROM campaign_checkpoints WHERE campaign_id=$1 ORDER BY revision DESC LIMIT $2) kept)", connection, tx);
+            prune.Parameters.AddWithValue(state.Id); prune.Parameters.AddWithValue(CampaignRetention.Checkpoints); await prune.ExecuteNonQueryAsync(ct);
         }
         public async Task<CampaignState?> ReadCheckpoint(long revision, CancellationToken ct)
         {
             await using var query = new NpgsqlCommand("SELECT state::text FROM campaign_checkpoints WHERE campaign_id=$1 AND revision=$2", connection, tx);
-            query.Parameters.AddWithValue(state.Id); query.Parameters.AddWithValue(revision); var value = await query.ExecuteScalarAsync(ct); return value is null ? null : PostgresStore.Parse<CampaignState>(value);
+            query.Parameters.AddWithValue(state.Id); query.Parameters.AddWithValue(revision); var value = await query.ExecuteScalarAsync(ct); return value is null ? null : CampaignRetention.RequireKnownSchema(PostgresStore.Parse<CampaignState>(value));
         }
         public async Task<TableCheckpoint[]> Checkpoints(CancellationToken ct)
         {
-            await using var query = new NpgsqlCommand("SELECT metadata::text FROM campaign_checkpoints WHERE campaign_id=$1 ORDER BY revision DESC LIMIT 50", connection, tx);
-            query.Parameters.AddWithValue(state.Id); var rows = new List<TableCheckpoint>(); await using var reader = await query.ExecuteReaderAsync(ct);
+            await using var query = new NpgsqlCommand("SELECT metadata::text FROM campaign_checkpoints WHERE campaign_id=$1 ORDER BY revision DESC LIMIT $2", connection, tx);
+            query.Parameters.AddWithValue(state.Id); query.Parameters.AddWithValue(CampaignRetention.Checkpoints); var rows = new List<TableCheckpoint>(); await using var reader = await query.ExecuteReaderAsync(ct);
             while (await reader.ReadAsync(ct)) rows.Add(PostgresStore.Parse<TableCheckpoint>(reader.GetString(0))); return rows.ToArray();
         }
         public async Task<Guid[]> CommandsAfter(long revision, CancellationToken ct)
@@ -228,13 +265,24 @@ public sealed class CampaignStore(NpgsqlDataSource source) : ICampaignStore, IGe
         public async Task Commit(CampaignState next, Guid actor, CampaignCommand input, CampaignReceipt receipt, CancellationToken ct)
         {
             var evt = next.Audit[^1];
+            await using var oldest = new NpgsqlCommand("SELECT min(revision) FROM campaign_checkpoints WHERE campaign_id=$1", connection, tx);
+            oldest.Parameters.AddWithValue(next.Id);
+            var (stored, archived) = CampaignRetention.Trim(next, await oldest.ExecuteScalarAsync(ct) as long?);
+            if (archived.Length > 0)
+            {
+                await using var archive = new NpgsqlCommand("INSERT INTO campaign_combat_events SELECT $1,* FROM unnest($2::text[],$3::bigint[],$4::jsonb[]) ON CONFLICT DO NOTHING", connection, tx);
+                archive.Parameters.AddWithValue(next.Id); archive.Parameters.AddWithValue(archived.Select(a => a.EncounterId).ToArray());
+                archive.Parameters.AddWithValue(archived.Select(a => a.Event.Sequence).ToArray());
+                archive.Parameters.AddWithValue(NpgsqlTypes.NpgsqlDbType.Array | NpgsqlTypes.NpgsqlDbType.Jsonb, archived.Select(a => PostgresStore.Json(a.Event)).ToArray());
+                await archive.ExecuteNonQueryAsync(ct);
+            }
             await using var command = new NpgsqlCommand("""
                 UPDATE app_campaigns SET state=@state::jsonb WHERE id=@campaign;
                 INSERT INTO campaign_receipts VALUES (@campaign,@actor,@command,@receipt::jsonb);
                 INSERT INTO campaign_events VALUES (@event,@campaign,@sequence,@actor,@command,@rules,@gameTime,@audit::jsonb);
                 INSERT INTO campaign_outbox VALUES (@event,@campaign,NULL);
                 """, connection, tx);
-            command.Parameters.AddWithValue("state", PostgresStore.Json(next)); command.Parameters.AddWithValue("campaign", next.Id);
+            command.Parameters.AddWithValue("state", PostgresStore.Json(stored)); command.Parameters.AddWithValue("campaign", next.Id);
             command.Parameters.AddWithValue("actor", actor); command.Parameters.AddWithValue("command", input.CommandId);
             command.Parameters.AddWithValue("receipt", PostgresStore.Json(receipt)); command.Parameters.AddWithValue("event", evt.Id);
             command.Parameters.AddWithValue("sequence", evt.Sequence); command.Parameters.AddWithValue("audit", PostgresStore.Json(evt));

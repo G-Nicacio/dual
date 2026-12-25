@@ -56,7 +56,7 @@ public static class CombatTurns
                 {
                     var amount = c.VoxPeriodicMagnitude ?? Numbers.Floor(SheetRules.HpMaximum(s.Sheet(id)) * c.PeriodicHpFraction);
                     var damage = CombatMath.Damage([new(c.PeriodicType, amount, false, false)], p.Profile.Traits ?? [], p.Profile.Mitigations ?? [], SheetRules.HpMaximum(s.Sheet(id))).Value!;
-                    var applied = CombatAttackResolution.ApplyDamage(s, id, damage, $"{c.Id}:{unit}:{s.Encounter.Events?.Length}",
+                    var applied = CombatAttackResolution.ApplyDamage(s, id, damage, $"{c.Id}:{unit}:{s.Encounter.Events?.LastOrDefault()?.Sequence}",
                         source: c.SourceCharacter is { } origin && origin != Guid.Empty ? new(CharacterId: origin) : null);
                     s.Event("condition_tick", c.SourceCharacter, id, c.Source, new(0, s.CommandId, s.Time, "condition_tick", Damage: damage, Effective: applied.Applied, Overkill: applied.Excess));
                 }
@@ -223,12 +223,6 @@ public static class CombatTurns
             var settled = CombatAscensionRules.SettleEncounter(s.Sheet(id), s.Encounter.Id, s.Encounter.Round);
             if (!settled.IsSuccess) throw new InvalidOperationException(settled.Error);
             var sheet = settled.Value! with { AllocationLocked = false };
-            if (c.MasteryExperience != 0)
-            {
-                var xp = SheetRules.Change(sheet, new(SheetAction.GrantExperience, MasteryExperience: c.MasteryExperience, RelevantMasteries: c.RelevantMasteries, Reason: c.Reason), true,
-                    s.State.TalentCatalog ?? [], s.State.MasteryRankCosts, [.. SheetCatalog.Masteries, .. s.State.MasteryCatalog ?? []]);
-                if (!xp.IsSuccess) throw new InvalidOperationException(xp.Error); sheet = xp.Value!;
-            }
             s.SetSheet(id, sheet);
             foreach (var active in (sheet.Resources?.Arsenal?.Active ?? []).Where(a => a.Kind == RacialCapabilityKind.Cisza).ToArray())
                 s.State = RacialArsenalCommands.End(s.State, id, active.Id);

@@ -68,10 +68,20 @@ await PostgresEncoding.Ensure(app.Services.GetRequiredService<NpgsqlDataSource>(
 
 if (args.Contains("--migrate") || args.Contains("--seed-dev"))
 {
-    if (!app.Environment.IsDevelopment()) throw new InvalidOperationException("Ferramentas locais exigem Development.");
+    // Migrar é operação de qualquer ambiente; só a carga de dados fictícios é restrita.
+    if (args.Contains("--seed-dev") && !app.Environment.IsDevelopment()) throw new InvalidOperationException("--seed-dev exige Development.");
     var store = app.Services.GetRequiredService<PostgresStore>();
     await store.Migrate();
     if (args.Contains("--seed-dev")) { await store.SeedDevelopment(); await DevelopmentSeed.Run(app.Services, app.Configuration); }
+    return;
+}
+if (args.Contains("--backup") || args.Contains("--restore"))
+{
+    var saving = args.Contains("--backup");
+    var file = args.SkipWhile(a => a != (saving ? "--backup" : "--restore")).Skip(1).FirstOrDefault() ?? throw new InvalidOperationException("Informe o arquivo do backup.");
+    var backup = new PostgresBackup(app.Services.GetRequiredService<NpgsqlDataSource>());
+    var manifest = saving ? await backup.Save(file) : await backup.Restore(file);
+    Console.WriteLine($"{(saving ? "Backup salvo" : "Backup restaurado")}: {file} ({manifest.Tables.Length} tabelas, {manifest.Tables.Sum(t => t.Rows)} linhas, esquema {manifest.Migrations.Max(m => m.Version)}).");
     return;
 }
 if (args.Contains("--provision-user"))
@@ -91,12 +101,20 @@ app.Use(async (context, next) =>
     using var scope = app.Logger.BeginScope(new Dictionary<string, object> { ["correlationId"] = correlationId });
     try { await next(context); }
     catch (BadHttpRequestException) { context.Response.StatusCode = 400; await context.Response.WriteAsJsonAsync(new { error = "invalid_request", correlationId }); }
+    catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { }
     catch (KeyNotFoundException) { context.Response.StatusCode = 404; await context.Response.WriteAsJsonAsync(new { error = "not_found" }); }
     catch (IdempotencyConflictException) { context.Response.StatusCode = 409; await context.Response.WriteAsJsonAsync(new { error = "idempotency_conflict" }); }
-    catch (ArgumentException) { context.Response.StatusCode = 400; await context.Response.WriteAsJsonAsync(new { error = "invalid_command" }); }
-    catch (Exception)
+    catch (ArgumentException error)
     {
-        app.Logger.LogError("Request failed: {CorrelationId}", correlationId);
+        app.Logger.LogWarning("Request rejected: {CorrelationId} {Cause}", correlationId, SafeFailure.Describe(error));
+        context.Response.StatusCode = 400;
+        await context.Response.WriteAsJsonAsync(new { error = "invalid_command" });
+    }
+    catch (Exception error)
+    {
+        app.Logger.LogError("Request failed: {CorrelationId} {Cause}", correlationId, SafeFailure.Describe(error));
+        // Relançar faria o servidor registrar a mensagem original.
+        if (context.Response.HasStarted) { context.Abort(); return; }
         context.Response.StatusCode = 503;
         await context.Response.WriteAsJsonAsync(new { error = "service_unavailable", correlationId });
     }
@@ -121,11 +139,8 @@ app.UseAuthorization();
 app.UseRateLimiter();
 
 app.MapGet("/health/live", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
-app.MapGet("/health/ready", async (NpgsqlDataSource source, CancellationToken ct) =>
-{
-    await using var command = source.CreateCommand("SELECT count(*) FROM schema_migrations WHERE version IN (1,2,3,4,5,6,7,8,9,10)");
-    return (long)(await command.ExecuteScalarAsync(ct))! == 10 ? Results.Ok(new { status = "ready" }) : Results.StatusCode(503);
-}).AllowAnonymous();
+app.MapGet("/health/ready", async (PostgresStore store, CancellationToken ct) =>
+    await store.SchemaCurrent(ct) ? Results.Ok(new { status = "ready" }) : Results.StatusCode(503)).AllowAnonymous();
 app.MapGet("/api/auth/csrf", (HttpContext context, IAntiforgery antiforgery) =>
     Results.Ok(new { token = antiforgery.GetAndStoreTokens(context).RequestToken })).AllowAnonymous();
 app.MapPost("/api/auth/login", async (LoginRequest request, HttpContext context, AccountStore accounts, CancellationToken ct) =>
@@ -186,7 +201,7 @@ public sealed class LocalDelivery(PostgresStore store, ILogger<LocalDelivery> lo
                     if (count > 0) logger.LogInformation("Local projection delivery acknowledged: {Count}", count);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
-                catch (Exception) { logger.LogWarning("Local delivery unavailable; retry scheduled"); }
+                catch (Exception error) { logger.LogWarning("Local delivery unavailable; retry scheduled {Cause}", SafeFailure.Describe(error)); }
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }

@@ -150,7 +150,7 @@ public sealed partial class ManifestationTransactionTests
         var stable = Snapshot(state);
         Assert.Equal("idempotency_conflict", (await f.Service.Execute(f.Campaign, f.Master, winner with { AssetChange = f.Activation("altered") })).Error);
         Assert.Equal(stable, Snapshot(await f.Read()));
-        var player = await f.Store.WithProjection(f.Campaign, f.Player.Id, v => Task.FromResult(v), default);
+        var player = await f.Store.Project(f.Campaign, f.Player.Id, default);
         Assert.NotNull(player);
         Assert.Null(player.Assets!.Private);
         Assert.Empty(player.Assets.Instances);
@@ -210,7 +210,7 @@ public sealed partial class ManifestationTransactionTests
         Assert.Equal(activationId, Instance(state).ActivationTrace!.CommandId);
         Assert.Equal(10m, Instance(state).Schedule!.MaintenancePolicy!.ReferenceCost);
         await f.AssertRecords(expire.CommandId, 1);
-        var player = await f.Store.WithProjection(f.Campaign, f.Player.Id, v => Task.FromResult(v), default);
+        var player = await f.Store.Project(f.Campaign, f.Player.Id, default);
         Assert.NotNull(player);
         Assert.Null(player.Timeline!.Private);
         Assert.Null(player.Assets!.Private);
@@ -290,7 +290,7 @@ public sealed partial class ManifestationTransactionTests
         Assert.Equal("idempotency_conflict", (await f.Service.Execute(f.Campaign, f.Master,
             winner with { AssetChange = winner.AssetChange! with { ImmediateTargets = [new(0, f.Caster), new(1, target)] } })).Error);
         Assert.Equal(Snapshot(after), Snapshot(await f.Read()));
-        var player = await f.Store.WithProjection(f.Campaign, f.Player.Id, v => Task.FromResult(v), default);
+        var player = await f.Store.Project(f.Campaign, f.Player.Id, default);
         Assert.NotNull(player);
         Assert.Null(player.Assets!.Private);
         Assert.Empty(player.Assets.Instances);

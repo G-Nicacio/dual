@@ -39,7 +39,7 @@ public static class RacialArsenalReactions
         Result<RacialCapabilityQuote> Fail(string error) => Result<RacialCapabilityQuote>.Fail(error);
         var actor = c.ActorId!.Value; var r = c.Racial!; var kind = d.Targeting.Racial!.Kind;
         if (e.Pending is not { } pending || pending.RacialResponse is not null || (pending.VoxReactionUsed || pending.TrwanieReactionUsed) && actor == (pending.Priority?.PrimaryReactorId ?? pending.ReactorId)
-            || !e.Started || e.Ended || state.Table?.Paused == true || e.RoundDue || e.RegenerationWindow is not null
+            || !e.Started || e.Ended || state.Table?.Paused == true || e.RoundDue || e.RegenerationWindow is not null || e.AnatomyProtections is not null
             || e.DivineMaintenance is not null || state.Timeline?.Decision is not null) return Fail("racial_reaction_unavailable");
         var sheet = CombatValidation.Sheet(state, actor); var participant = e.Participants.Single(p => p.Profile.CharacterId == actor);
         if (!CombatValidation.Living(sheet) || participant.ReactionsUsed >= participant.Profile.ReactionCapacity

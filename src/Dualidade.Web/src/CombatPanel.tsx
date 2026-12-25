@@ -21,6 +21,37 @@ export function CombatPanel({ mesa, busy, command, reactionOnly = false }: { mes
     {mesa.isGameMaster && (!encounter || encounter.ended) && <CreateEncounter mesa={mesa} busy={busy} command={command} />}
   </section>;
 }
+type EventView = CombatView['events'][number];
+function EventLine({ evt, name }: { evt: EventView; name: (id: string) => string }) {
+  return <li>{evt.kind === 'correction' ? 'Correção auditada' : evt.kind === 'rules_migrated' ? 'Revisões migradas' : evt.kind === 'teams_changed' ? 'Alianças atualizadas' : eventNames[evt.kind] ?? 'Evento'}{evt.actorId && ` · ${name(evt.actorId)}`}{evt.natural !== null && ` · d20 ${evt.natural}`}{evt.attackTotal !== null && ` · total ${evt.attackTotal}`}{(evt.kind === 'awakening' || evt.kind === 'awakening_hidden' || evt.kind === 'resurgence_awakening') && (evt.hit ? ' · despertou' : ' · permanece inconsciente')}{evt.critical && ' · crítico'}{evt.echo && ' · Eco'}{evt.effective !== null && ` · HP efetivo ${evt.effective}`}{evt.kind.startsWith('strahl_') && ` · ${evt.message}`}{evt.corrected && ' · resultado corrigido'}</li>;
+}
+// A mesa carrega só os eventos recentes; os anteriores ficam no banco e vêm quando alguém pede.
+function OlderEvents({ campaign, encounter, name }: { campaign: string; encounter: string; name: (id: string) => string }) {
+  const [pages, setPages] = useState<EventView[][]>([]); const [more, setMore] = useState(true); const [state, setState] = useState<'' | 'loading' | string>('');
+  async function load() {
+    setState('loading');
+    try {
+      const page = await api<{ events: EventView[]; more: boolean }>(`/api/campaigns/${campaign}/encounters/${encodeURIComponent(encounter)}/events?page=${pages.length}`);
+      setPages(old => [page.events, ...old]); setMore(page.more); setState('');
+    } catch (error) { setState(error instanceof Error ? error.message : 'Não foi possível carregar.'); }
+  }
+  const events = pages.flat();
+  return <details><summary>Eventos anteriores</summary>
+    {events.length > 0 && <ol aria-label="Eventos anteriores de combate">{events.map((evt, i) => <EventLine key={i} evt={evt} name={name} />)}</ol>}
+    {pages.length > 0 && events.length === 0 && !more && <p className="muted">Nenhum evento mais antigo.</p>}
+    {more && <button type="button" disabled={state === 'loading'} onClick={() => void load()}>Carregar anteriores</button>}
+    {state && state !== 'loading' && <p role="alert">{state}</p>}
+  </details>;
+}
+const injuryNames = ['', 'comprometida', 'incapacitada', 'destruída'];
+function AnatomyProtection({ value, name, disabled, review }: { value: NonNullable<CombatView['anatomyProtection']>; name: string; disabled: boolean; review: (region?: string) => void }) {
+  return <fieldset disabled={disabled}><legend>Proteger {name}</legend>
+    <p>O golpe vai deixar a região <strong>{value.regionName}</strong> {injuryNames[value.severity]}. Escolha um membro para pôr na frente ou deixe passar. O teste é 1d20 {value.bonus < 0 ? '−' : '+'} {Math.abs(value.bonus)}, sem gastar reação. O dano no HP não muda.</p>
+    {value.penetrates && <p>Este golpe atravessa a proteção: mesmo com sucesso, a região original também é ferida.</p>}
+    <div className="actions">{value.options.map(o => <button type="button" key={o.id} onClick={() => review(o.id)}>Proteger com {o.name}</button>)}
+      <button type="button" onClick={() => review()}>Deixar passar</button></div>
+  </fieldset>;
+}
 function CreateEncounter({ mesa, busy, command }: { mesa: Mesa; busy: boolean; command: (input: Command, revision?: number) => Promise<boolean> }) {
   const [error, setError] = useState(''); const [draft, setDraft] = useState('[]');
   const focus = useRef<HTMLButtonElement | null>(null);
@@ -69,7 +100,7 @@ function EncounterPanel({ mesa, e, busy, command, reactionOnly }: { mesa: Mesa; 
     setError(''); setLoading(true);
     try {
       const chosen = typeof change.attackId === 'string' ? (change.action === 3 ? reactor : acting)?.attacks.find(a => a.id === change.attackId) : null;
-      const combatChange = { ...change, ...(chosen?.strahl && amplify && (chosen.strahlAmplificationUses ?? 0) > 0 ? { strahlAmplified: true } : {}), encounterId: e.id, ...(mesa.isGameMaster ? { reason, ...(physical.trim() && (![30, 31, 32, 33, 34, 35, 36, 37, 38, 39].includes(Number(change.action)) || change.action === 37 && e.regenerationWindow?.mode === 2) ? { physicalRolls: JSON.parse(physical) as unknown } : {}), ...(firstEcho && change.action !== 28 && change.action !== 29 && ![30, 31, 32, 33, 34, 35, 36, 37, 38, 39].includes(Number(change.action)) && e.reaction?.kind !== 'strahl-salvo' && e.reaction?.kind !== 'strahl-variant' ? { authorizeFirstEcho: true } : {}) } : {}) };
+      const combatChange = { ...change, ...(chosen?.strahl && amplify && (chosen.strahlAmplificationUses ?? 0) > 0 ? { strahlAmplified: true } : {}), encounterId: e.id, ...(mesa.isGameMaster ? { reason, ...(physical.trim() && (![30, 31, 32, 33, 34, 35, 36, 37, 38, 39].includes(Number(change.action)) || change.action === 37 && e.regenerationWindow?.mode === 2) ? { physicalRolls: JSON.parse(physical) as unknown } : {}), ...(firstEcho && change.action !== 40 && change.action !== 28 && change.action !== 29 && ![30, 31, 32, 33, 34, 35, 36, 37, 38, 39].includes(Number(change.action)) && e.reaction?.kind !== 'strahl-salvo' && e.reaction?.kind !== 'strahl-variant' ? { authorizeFirstEcho: true } : {}) } : {}) };
       const input: Command = { action: 20, targetId: typeof change.actorId === 'string' ? change.actorId : undefined, combatChange };
       const preview = await api<Preview>(`/api/campaigns/${mesa.id}/combat-preview`, { ...input, commandId: crypto.randomUUID(), expectedRevision: e.revision });
       setPending({ input, preview, revision: e.revision });
@@ -78,6 +109,7 @@ function EncounterPanel({ mesa, e, busy, command, reactionOnly }: { mesa: Mesa; 
   }
   const disabled = busy || loading;
   const maintenance = e.divineMaintenance;
+  const protection = e.anatomyProtection;
   const recovery = e.regenerationWindow;
   const recoveryView = e.participants.find(p => p.characterId === recovery?.actorId)?.regeneration;
   function action(label: string, code: number) { return <button disabled={disabled} onClick={ev => { focus.current = ev.currentTarget; void review({ action: code, actorId: ownTurn?.characterId }); }}>{label}</button>; }
@@ -91,7 +123,7 @@ function EncounterPanel({ mesa, e, busy, command, reactionOnly }: { mesa: Mesa; 
     {mesa.isGameMaster && !e.ended && <fieldset><legend>Autorização do mestre</legend><label>Motivo da ação<input value={reason} onChange={ev => setReason(ev.target.value)} maxLength={1000} required /></label>
       <details><summary>Dados físicos e primeiro Eco</summary><p>Somente o mestre informa faces naturais, em ordem de consumo. O servidor calcula modificadores e consequências. Deixe vazio para dados digitais.</p>
         <label>Rolagens físicas (JSON)<textarea placeholder={'[{"sides":20,"value":15}]'} value={physical} onChange={ev => setPhysical(ev.target.value)} /></label><label className="checkbox"><input type="checkbox" checked={firstEcho} onChange={ev => setFirstEcho(ev.target.checked)} />Autorizar primeiro Eco narrativo se elegível</label></details></fieldset>}
-    {e.started && !e.ended && <RacialArsenalPanel mesa={mesa} encounter={e} disabled={disabled || !!maintenance || !!recovery} review={change => void review(change)} />}
+    {e.started && !e.ended && <RacialArsenalPanel mesa={mesa} encounter={e} disabled={disabled || !!maintenance || !!recovery || !!protection} review={change => void review(change)} />}
     {maintenance && !e.ended && <fieldset><legend>Prioridade de manutenção de {name(maintenance.actorId)}</legend>
       <p>Rodada {maintenance.round}: não há Energy ou Limite suficiente para manter ambas. A rodada aguarda sua confirmação. Encerrar Trwanie liquida o dano acumulado.</p>
       <button type="button" disabled={disabled || mesa.table?.paused || !maintenance.offer.canKeepHartowanie} onClick={() => void review({ action: 35, actorId: maintenance.actorId, divineMaintenanceId: maintenance.id, divineMaintenancePriority: 1 })}>Revisar manter Hartowanie ({maintenance.offer.hartowanieCost} Energy)</button>
@@ -104,11 +136,13 @@ function EncounterPanel({ mesa, e, busy, command, reactionOnly }: { mesa: Mesa; 
         <label>Defesa<select name="defense">{e.reaction.choices.map(c => <option key={c} value={c}>{defenseNames[c]}</option>)}</select></label>
         {e.reaction.kind.includes('movement') && opportunityAttacks && opportunityAttacks.length > 0 && <label>Ataque de oportunidade<select name="attackId">{opportunityAttacks.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
         <StrahlAmplification remaining={opportunityAttacks?.find(a => a.strahl)?.strahlAmplificationUses} checked={amplify} onChange={setAmplify} /><button disabled={disabled || mesa.table?.paused}>Revisar reação</button></form></fieldset>}
-    {recovery && recoveryView && <fieldset disabled={disabled || mesa.table?.paused}><legend>{recovery.mode === 2 ? "Recuperação vital pendente" : "Instinto de Sobrevivência pendente"}</legend>
+    {protection && !e.ended && <AnatomyProtection key={protection.id} value={protection} name={name(protection.defenderId)} disabled={disabled || !!mesa.table?.paused}
+      review={regionId => void review({ action: 40, actorId: protection.defenderId, anatomyWindowId: protection.id, ...(regionId ? { regionId } : {}) })} />}
+    {recovery && recoveryView && !protection && <fieldset disabled={disabled || mesa.table?.paused}><legend>{recovery.mode === 2 ? "Recuperação vital pendente" : "Instinto de Sobrevivência pendente"}</legend>
       <RegenerationForm key={recovery.id} value={recoveryView} disabled={false} window={recovery} review={regeneration => void review({ action: 37, actorId: recovery.actorId, regenerationWindowId: recovery.id, regenerationAccepted: true, regeneration })} />
       <button type="button" onClick={() => void review({ action: 37, actorId: recovery.actorId, regenerationWindowId: recovery.id, regenerationAccepted: false })}>Revisar recusa da recuperação</button>
     </fieldset>}
-    {ownTurn && !e.reaction && !e.regenerationWindow && !e.ended && <fieldset disabled={mesa.table?.paused}><legend>Ações de {name(ownTurn.characterId)}</legend><p>Principal: {ownTurn.mainAvailable ? 'disponível' : 'usada'} · Bônus: {ownTurn.bonusAvailable ? 'disponível' : 'usado'} · Movimento: {ownTurn.movementRemaining} m</p>
+    {ownTurn && !e.reaction && !e.regenerationWindow && !protection && !e.ended && <fieldset disabled={mesa.table?.paused}><legend>Ações de {name(ownTurn.characterId)}</legend><p>Principal: {ownTurn.mainAvailable ? 'disponível' : 'usada'} · Bônus: {ownTurn.bonusAvailable ? 'disponível' : 'usado'} · Movimento: {ownTurn.movementRemaining} m</p>
       {!spatial && <form onSubmit={ev => { const d = data(ev); void review({ action: 2, actorId: ownTurn.characterId, targetId: text(d, 'target'), attackId: text(d, 'attack'), ...(text(d, 'region') ? { regionId: text(d, 'region') } : {}) }); }}>
         <StrahlAmplification remaining={acting?.attacks.find(a => a.strahl)?.strahlAmplificationUses} checked={amplify} onChange={setAmplify} /><label>Ataque<select name="attack" required>{acting?.attacks.map(a => <option key={a.id} value={a.id}>{a.name} ({a.reachMetres ?? 2} m)</option>)}</select></label><label>Alvo do ataque<select name="target" required>{targets(ownTurn.characterId)}</select></label><label>Região direcionada (opcional)<input name="region" /></label><button disabled={disabled}>Revisar ataque</button></form>}
       {salvoDefinitions.length > 0 && <StrahlSalvoForm key={ownTurn.characterId} definitions={salvoDefinitions} candidates={e.participants.filter(p => p.characterId !== ownTurn.characterId).map(p => ({ id: p.characterId, name: name(p.characterId) }))} disabled={disabled || !ownTurn.mainAvailable} onReview={(salvo, amplified) => void review({ action: 28, actorId: ownTurn.characterId, salvo, strahlAmplified: amplified })} />}
@@ -133,17 +167,18 @@ function EncounterPanel({ mesa, e, busy, command, reactionOnly }: { mesa: Mesa; 
       <details><summary>Interagir com inventário</summary><form onSubmit={ev => { const d = data(ev); void review({ action: 19, actorId: ownTurn.characterId, itemId: text(d, 'item'), itemPosition: text(d, 'position'), consume: d.has('consume') }); }}>
         <label>Cópia<select name="item">{mesa.assets?.items.filter(i => i.ownerCharacterId === ownTurn.characterId).map(i => <option key={i.id} value={i.id}>{i.name}</option>)}</select></label><label>Guardar ou retirar<select name="position"><option value="mão">Mão</option><option value="mochila">Mochila</option><option value="cinto">Cinto</option><option value="chão">Chão</option></select></label><label className="checkbox"><input name="consume" type="checkbox" />Consumir uma unidade (sem efeito de cura presumido)</label><button disabled={disabled}>Revisar interação</button></form></details>
     </fieldset>}
-    {!reactionOnly && mesa.isGameMaster && e.started && !e.ended && !maintenance && !recovery && <details><summary>Arbitragem e encerramento</summary>
+    {!reactionOnly && mesa.isGameMaster && e.started && !e.ended && !maintenance && !recovery && !protection && <details><summary>Arbitragem e encerramento</summary>
       <div className="actions">{action('Cancelar resolução pendente', 17)}{e.private?.roundDue && action('Continuar rodada após decisão temporal', 22)}</div>
       <form onSubmit={ev => { const d = data(ev); void review({ action: 14, targetId: text(d, 'target') }); }}><label>Turno extra para<select name="target">{e.participants.map(p => <option key={p.characterId} value={p.characterId}>{name(p.characterId)}</option>)}</select></label><button disabled={disabled}>Revisar turno extra</button></form>
       <form onSubmit={ev => { const d = data(ev); try { void review({ action: 12, targetId: text(d, 'target'), condition: JSON.parse(text(d, 'condition')) as unknown }); } catch { setError('Confira o JSON da condição.'); } }}><label>Afetado<select name="target">{e.participants.map(p => <option key={p.characterId} value={p.characterId}>{name(p.characterId)}</option>)}</select></label><label>Condição aprovada (JSON)<textarea name="condition" required /></label><button disabled={disabled}>Revisar condição</button></form>
       {e.participants.flatMap(p => (p.conditions ?? []).map(c => <button key={`${p.characterId}:${c.id}`} disabled={disabled} onClick={() => void review({ action: 13, targetId: p.characterId, conditionId: c.id })}>Remover {c.definitionId} de {name(p.characterId)}</button>))}
       {ownTurn && <form onSubmit={ev => { const d = data(ev); void review({ action: 11, actorId: ownTurn.characterId, targetId: text(d, 'target'), healId: text(d, 'heal'), parcelIds: parcelIds(d) }); }}><label>Cura registrada<select name="heal">{acting?.heals?.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}</select></label><label>Beneficiário<select name="target">{e.participants.map(p => <option key={p.characterId} value={p.characterId}>{name(p.characterId)}</option>)}</select></label><label>IDs das parcelas em ordem (separados por vírgula)<input name="parcels" required /></label><button disabled={disabled}>Revisar cura</button></form>}
       {e.recoveries.map(r => <form key={r.id} onSubmit={ev => { const d = data(ev); void review({ action: 18, recoveryId: r.id, parcelIds: parcelIds(d) }); }}><p>Recuperação de {name(r.characterId)}: até {r.amount} HP. Selecione parcelas explícitas (P06).</p><label>Parcelas da recuperação<input name="parcels" required /></label><button disabled={disabled}>Revisar recuperação</button></form>)}
-      <form onSubmit={ev => { const d = data(ev); void review({ action: 16, masteryExperience: Number(d.get('masteryXp')), relevantMasteries: text(d, 'masteries').split(',').map(s => s.trim()).filter(Boolean) }); }}><label>XP de maestria<input name="masteryXp" type="number" min="0" step="1" defaultValue="0" required /></label><label>Maestrias relevantes (IDs separados por vírgula)<input name="masteries" /></label><button disabled={disabled}>Revisar encerramento</button></form>
+      <button type="button" disabled={disabled} onClick={() => void review({ action: 16 })}>Revisar encerramento</button>
+      <p className="muted">Encerrar não distribui experiência. Conceda o aprendizado de cada personagem pela ficha dele.</p>
       <details><summary>Registro reservado de consequências</summary><pre>{JSON.stringify(e.private?.events, null, 2)}</pre></details>
     </details>}
-    {!reactionOnly && <><h3>Eventos autorizados</h3><ol aria-label="Eventos de combate">{e.events.map(evt => <li key={evt.sequence}>{evt.kind === 'correction' ? 'Correção auditada' : evt.kind === 'rules_migrated' ? 'Revisões migradas' : evt.kind === 'teams_changed' ? 'Alianças atualizadas' : eventNames[evt.kind] ?? 'Evento'}{evt.actorId && ` · ${name(evt.actorId)}`}{evt.natural !== null && ` · d20 ${evt.natural}`}{evt.attackTotal !== null && ` · total ${evt.attackTotal}`}{(evt.kind === 'awakening' || evt.kind === 'awakening_hidden' || evt.kind === 'resurgence_awakening') && (evt.hit ? ' · despertou' : ' · permanece inconsciente')}{evt.critical && ' · crítico'}{evt.echo && ' · Eco'}{evt.effective !== null && ` · HP efetivo ${evt.effective}`}{evt.kind.startsWith('strahl_') && ` · ${evt.message}`}{evt.corrected && ' · resultado corrigido'}</li>)}</ol></>}
+    {!reactionOnly && <><h3>Eventos autorizados</h3><ol aria-label="Eventos de combate">{e.events.map(evt => <EventLine key={evt.sequence} evt={evt} name={name} />)}</ol><OlderEvents campaign={mesa.id} encounter={e.id} name={name} /></>}
     {loading && <p role="status">Revalidando ação…</p>}{error && <p role="alert" className="error">{error}</p>}
     {pending && pending.revision === e.revision && (mesa.isGameMaster || controlled.some(p => p.characterId === pending.input.targetId)) && <Confirmation title="Confirmar ação de combate?" confirmLabel="Confirmar ação" pending={busy} returnFocusTo={focus} onClose={() => setPending(null)} onConfirm={() => { void command(pending.input, pending.revision).then(ok => { if (ok) { setPending(null); setPhysical(''); setFirstEcho(false); } }); }}>
       <CombatVitals preview={pending.preview} />{pending.preview.regeneration && <p>HP solicitado: {pending.preview.regeneration.requestedHp}; limite: {pending.preview.regeneration.maximumHp}; HP efetivamente regenerado: {pending.preview.regeneration.healedHp}. Parcelas: {pending.preview.regeneration.allocations.map((p, i) => `${i + 1}: ${p.hp} HP`).join("; ")}. Reconstruções: {pending.preview.regeneration.injuryIds.length}.{pending.preview.regeneration.cerebral && " Recuperação cerebral especializada incluída."}</p>}<p>{pending.preview.summary}</p><p>Recurso de ação: {pending.preview.actionCost === null ? 'sem débito de principal/bônus' : ['principal', 'bônus', 'livre'][pending.preview.actionCost]}. Energy conhecida: {pending.preview.energyCost}. Movimento: {pending.preview.movementCost} m. {pending.preview.spendsReaction ? (e.reaction?.kind === 'strahl-salvo' || e.reaction?.kind === 'strahl-variant') ? 'Reserva uma reação para este impacto, se disponível na resolução.' : 'Consome uma reação.' : ''}</p>

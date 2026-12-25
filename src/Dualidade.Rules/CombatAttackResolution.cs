@@ -135,8 +135,8 @@ public static class CombatAttackResolution
                 };
         }
         CombatImpactCandidate? impact = null;
-        DamageResolution? resolved = null; decimal applied = 0, excess = 0; string? region = plan.RegionId; var protectedAnatomy = false;
-        var deferredAnatomy = new List<DeferredAnatomy>();
+        DamageResolution? resolved = null; decimal applied = 0, excess = 0; string? region = plan.RegionId;
+        AnatomyProtectionWindow? wound = null; var protectable = false;
         if (hit)
         {
             decimal diceTotal = 0;
@@ -158,27 +158,27 @@ public static class CombatAttackResolution
             if (attack.AnatomyCompatible && resolved.Final > 0 && (target.Anatomy?.Length ?? 0) > 0)
             {
                 region ??= RandomRegion(s.Dice.Draw(20), target.Anatomy!);
-                if (target.Profile.AnatomyProtection && target.Anatomy!.Any(r => r.Functional) && CombatValidation.Living(s.Sheet(targetId)) && !CombatValidation.Restricted(target, ActionRestriction.Body) && CombatMath.Available(s.Sheet(targetId), AttributeKind.Speed))
+                var aimed = plan.RegionId is not null; var maximum = SheetRules.HpMaximum(s.Sheet(targetId));
+                if (AnatomyProtectionRules.Severity(resolved.Final, maximum, aimed) is > 0 and var severity)
                 {
-                    var protection = s.Dice.Draw(20) + CombatMath.Mod(s.Sheet(targetId), AttributeKind.Speed) + CombatMath.Skill(s.Sheet(targetId), "reflexes");
-                    if (protection > total - aimedPenalty)
-                    {
-                        var replacement = target.Anatomy!.FirstOrDefault(r => r.Functional && r.Id != region);
-                        if (replacement is not null) { protectedAnatomy = true; if (attack.PenetratesProtection) Injury(s, targetId, region, resolved.Final, plan.RegionId is not null, deferredAnatomy); region = replacement.Id; }
-                    }
+                    wound = new(plan.Id + ":anatomy", targetId, plan.ActorId, plan.Id, region, severity, aimed, maximum, total - aimedPenalty,
+                        AnatomyProtectionRules.Bonus(s.Sheet(targetId)), attack.PenetratesProtection);
+                    protectable = AnatomyProtectionRules.CanAttempt(s, targetId, plan.ActorId, region);
                 }
-                Injury(s, targetId, region, resolved.Final, plan.RegionId is not null, deferredAnatomy);
             }
             impact = ApplyImpact(s, targetId, resolved, plan.Id, critical, new(CharacterId: plan.ActorId,
                 DefinitionId: attack.Strahl?.Id, DefinitionVersion: attack.Strahl?.Version,
-                Nature: attack.Strahl is not null ? DamageSourceNature.Demonic : CombatEquipmentRules.MaterializedSource(s.State, attack) is not null ? DamageSourceNature.Divine : DamageSourceNature.Unspecified, Recovery: attack.Recovery, ReflectorId: reflector), deferredAnatomy.ToArray());
+                Nature: attack.Strahl is not null ? DamageSourceNature.Demonic : CombatEquipmentRules.MaterializedSource(s.State, attack) is not null ? DamageSourceNature.Divine : DamageSourceNature.Unspecified, Recovery: attack.Recovery, ReflectorId: reflector));
+            // HP primeiro, ferimento depois: a escolha do membro nunca muda o dano sofrido.
+            if (wound is not null && protectable) AnatomyProtectionRules.Open(s, wound);
+            else if (wound is not null) AnatomyProtectionRules.Wound(s, wound, wound.RegionId);
             (applied, excess) = (impact?.Applied ?? 0, impact?.Overkill ?? 0);
             foreach (var condition in attack.OnHitConditions ?? []) s.AddCondition(targetId, condition with { Id = plan.Id + ":" + condition.Id, SourceCharacter = plan.ActorId });
         }
         s.SetParticipant(plan.ActorId, p => p with { HelpedBy = null }); s.SetParticipant(targetId, p => p with { FeintedBy = p.FeintedBy == plan.ActorId ? null : p.FeintedBy });
         s.Event(s.Encounter.RegenerationWindow?.ImpactId == plan.Id ? "attack_awaits_regeneration" : plan.Counter ? "counter_attack" : opportunity ? "opportunity_attack" : "attack", reflector ?? plan.ActorId, targetId, s.Encounter.RegenerationWindow?.ImpactId == plan.Id ? "Ataque acertou; impacto aguarda a decisão de regeneração." : hit ? "Ataque acertou." : "Ataque não acertou.",
             new(0, s.CommandId, s.Time, "attack", Rolls: s.Dice.Rolls.Skip(rollStart).ToArray(), Natural: natural, AttackTotal: total, Hit: hit, Critical: critical,
-                Echo: echo, EchoDie: echoDie, Damage: resolved, Effective: applied, Overkill: excess, RegionId: region, AnatomyProtected: protectedAnatomy));
+                Echo: echo, EchoDie: echoDie, Damage: resolved, Effective: applied, Overkill: excess, RegionId: region));
         if (strahl is not null)
         {
             var settled = StrahlRules.Settle(s.Sheet(plan.ActorId), strahl.VitalCost, plan.Id, s.Time);
@@ -203,27 +203,18 @@ public static class CombatAttackResolution
         var preferred = value <= 2 ? "head" : value <= 6 ? "torso" : value <= 10 ? "abdomen" : value <= 12 ? "right-arm" : value <= 14 ? "left-arm" : value <= 17 ? "right-leg" : "left-leg";
         return anatomy.FirstOrDefault(r => r.Id == preferred)?.Id ?? anatomy[(value - 1) % anatomy.Length].Id;
     }
-    private static void Injury(CombatSession s, Guid target, string? region, decimal damage, bool aimed, List<DeferredAnatomy> deferred)
-    {
-        var max = SheetRules.HpMaximum(s.Sheet(target)); if (region is null || damage <= max * (aimed ? .25m : .5m)) return;
-        var severity = damage > max ? 3 : damage > max * .75m ? 2 : 1;
-        if (s.Sheet(target).Resources!.Health!.Frozen) { deferred.Add(new(region, severity, aimed, max)); return; }
-        s.SetParticipant(target, p => p with { Anatomy = (p.Anatomy ?? []).Select(r => r.Id == region ? r with { Severity = Math.Max(r.Severity, severity), Functional = r.Functional && severity < 2 } : r).ToArray() });
-        var result = HealthRules.Apply(s.Sheet(target), new(HealthAction.RecordInjury, Injury: new("combat:" + region, region, severity == 3 ? "destruída" : severity == 2 ? "incapacitada" : "comprometida")), "injury", s.Time);
-        if (!result.IsSuccess) throw new InvalidOperationException(result.Error); s.SetSheet(target, result.Value!);
-    }
     public static (decimal Applied, decimal Excess) ApplyDamage(CombatSession s, Guid target, DamageResolution damage, string id, bool critical = false, DamageComponentSource? source = null)
     {
         var impact = ApplyImpact(s, target, damage, id, critical, source);
         return (impact?.Applied ?? 0, impact?.Overkill ?? 0);
     }
-    private static CombatImpactCandidate? ApplyImpact(CombatSession s, Guid target, DamageResolution damage, string id, bool critical, DamageComponentSource? source, DeferredAnatomy[]? anatomy = null)
+    private static CombatImpactCandidate? ApplyImpact(CombatSession s, Guid target, DamageResolution damage, string id, bool critical, DamageComponentSource? source)
     {
         if (damage.Final <= 0) return null;
         var sources = source is null ? null : damage.Components.Select(_ => (DamageComponentSource?)source).ToArray();
         if (RegenerationCombatRules.TryExpert(s, target, damage, id, critical, sources))
             return new(s.Sheet(target), id, s.Time, 0, 0, damage.Components.Select((c, i) => new AppliedImpactComponent(c, 0, sources?[i], true)).ToArray(), true);
-        var result = CombatImpactRules.ApplyResolved(s.Sheet(target), damage, id, s.Time, critical, sources, anatomy, campaign: s.State);
+        var result = CombatImpactRules.ApplyResolved(s.Sheet(target), damage, id, s.Time, critical, sources, campaign: s.State);
         if (!result.IsSuccess) throw new InvalidOperationException(result.Error);
         var candidate = result.Value!;
         s.SetSheet(target, candidate.Sheet);

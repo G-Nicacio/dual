@@ -20,7 +20,7 @@ public static class RacialArsenalCommands
         if (c.ActorId is not { } actor || c.Racial is not { } r
             || c != new CombatChange(CombatAction.UseRacialCapability, Reason: c.Reason, EncounterId: c.EncounterId,
                 ActorId: actor, TargetId: c.TargetId, Racial: r, PhysicalRolls: c.PhysicalRolls)) return Fail("invalid_combat_command");
-        if (e.RegenerationWindow is not null || e.DivineMaintenance is not null || e.RoundDue || e.RacialInterruption is not null || e.Pending?.Kind is "racial-enclosure" or "racial-fall-arbitration")
+        if (e.RegenerationWindow is not null || e.AnatomyProtections is not null || e.DivineMaintenance is not null || e.RoundDue || e.RacialInterruption is not null || e.Pending?.Kind is "racial-enclosure" or "racial-fall-arbitration")
             return Fail("combat_resolution_pending");
         if (e.Pending?.Priority is not null && e.Pending.ReactorId != actor) return Fail("reaction_priority_unavailable");
         var bound = RacialCapabilityRules.Bind(state, e, actor, r.Definition, !r.End);

@@ -25,6 +25,8 @@ public static class CombatEngine
         if (!Enum.IsDefined(change.Action) || change.Reason?.Length > 1000 || !Enum.IsDefined(change.Defense)) return Result<bool>.Fail("invalid_combat_command");
         if (change.Action is not (CombatAction.GrantResurgence or CombatAction.DamageResurgenceIntegrity)
             && (change.ResurgenceHistoryConfirmed is not null || change.ResurgenceIntegrity is not null)) return Result<bool>.Fail("invalid_combat_command");
+        // Encerrar um encontro não distribui aprendizado igual para todos: a concessão é individual, pela ficha.
+        if (change.MasteryExperience != 0 || change.RelevantMasteries is { Length: > 0 }) return Result<bool>.Fail("combat_experience_retired");
         if (change.LevelExperience != 0) return Result<bool>.Fail("general_experience_retired");
         if (state.Table?.Paused == true && !TableRules.CombatArbitration(change.Action)) return Result<bool>.Fail("session_paused");
         if (change.Action == CombatAction.Create)
@@ -36,7 +38,7 @@ public static class CombatEngine
         if (ArenaRules.Attached(state, e))
         {
             if (change.Action is CombatAction.Move or CombatAction.Attack) return Result<bool>.Fail("use_arena_planner");
-            if (state.Arena!.Instance!.Trajectory is not null && change.Action is not (CombatAction.React or CombatAction.CancelPending or CombatAction.AddCondition or CombatAction.RemoveCondition or CombatAction.ExtraTurn or CombatAction.ResolveRecovery or CombatAction.UseRacialCapability or CombatAction.ResolveRacialInterruption)) return Result<bool>.Fail("spatial_trajectory_pending");
+            if (state.Arena!.Instance!.Trajectory is not null && change.Action is not (CombatAction.React or CombatAction.CancelPending or CombatAction.AddCondition or CombatAction.RemoveCondition or CombatAction.ExtraTurn or CombatAction.ResolveRecovery or CombatAction.UseRacialCapability or CombatAction.ResolveRacialInterruption or CombatAction.ResolveAnatomyProtection)) return Result<bool>.Fail("spatial_trajectory_pending");
         }
         if (change.Action == CombatAction.Start)
         {
@@ -51,6 +53,9 @@ public static class CombatEngine
             return Result<bool>.Success(true);
         }
         if (!e.Started) return Result<bool>.Fail("encounter_not_started");
+        if (change.AnatomyWindowId is not null && change.Action != CombatAction.ResolveAnatomyProtection) return Result<bool>.Fail("invalid_combat_command");
+        if (change.Action == CombatAction.ResolveAnatomyProtection) return AnatomyProtectionRules.Validate(e, change);
+        if (e.AnatomyProtections is not null) return Result<bool>.Fail("anatomy_protection_pending");
         if (change.Action == CombatAction.ResolveRacialInterruption) return RacialInterruptionRules.ValidateChoice(state, e, change);
         if (e.RacialInterruption is not null) return Result<bool>.Fail("racial_interruption_pending");
         if (change.Action == CombatAction.UseRacialCapability)
@@ -314,6 +319,7 @@ public sealed class CombatSession
         {
             case CombatAction.Regenerate: RegenerationCombatRules.Deliberate(this, c); break;
             case CombatAction.ResolveRegeneration: RegenerationCombatRules.Respond(this, c); break;
+            case CombatAction.ResolveAnatomyProtection: AnatomyProtectionRules.Respond(this, c); break;
             case CombatAction.Start: CombatTurns.Start(this); break;
             case CombatAction.ContinueRound: CombatTurns.ContinueRound(this); break;
             case CombatAction.ChooseDivineMaintenance: CombatTurns.ChooseDivineMaintenance(this, c); break;

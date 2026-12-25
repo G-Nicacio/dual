@@ -46,7 +46,7 @@ public interface ICampaignStore
     Task<IReadOnlyList<(Guid Id, string Name)>> List(Guid actor, CancellationToken ct);
     Task<ICampaignTransaction> Begin(Guid campaign, CancellationToken ct);
     // A projeção e seu consumo acontecem sob o mesmo lock usado por revogações.
-    Task<T> WithProjection<T>(Guid campaign, Guid actor, Func<CampaignView?, Task<T>> consume, CancellationToken ct);
+    Task<CampaignView?> Project(Guid campaign, Guid actor, CancellationToken ct);
 }
 
 public sealed partial class CampaignService(ICampaignStore store, IInviteCodec codes, TimeProvider clock)
@@ -58,7 +58,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         if (state.Arena?.Instance is { } map && map.EncounterId == CombatEngine.Find(state, c.EncounterId)?.Id)
         {
             if (c.Action is CombatAction.Move or CombatAction.Attack) return "use_arena_planner";
-            if (map.Trajectory is not null && c.Action is not (CombatAction.React or CombatAction.CancelPending or CombatAction.AddCondition or CombatAction.RemoveCondition or CombatAction.ExtraTurn or CombatAction.ResolveRecovery or CombatAction.UseRacialCapability or CombatAction.ResolveRacialInterruption)) return "spatial_trajectory_pending";
+            if (map.Trajectory is not null && c.Action is not (CombatAction.React or CombatAction.CancelPending or CombatAction.AddCondition or CombatAction.RemoveCondition or CombatAction.ExtraTurn or CombatAction.ResolveRecovery or CombatAction.UseRacialCapability or CombatAction.ResolveRacialInterruption or CombatAction.ResolveAnatomyProtection)) return "spatial_trajectory_pending";
         }
         if (AccessPolicy.IsGameMaster(state, actor)) return string.IsNullOrWhiteSpace(c.Reason) ? "reason_required" : null;
         if (c.Action is CombatAction.Create or CombatAction.Start or CombatAction.End or CombatAction.CancelPending or CombatAction.ExtraTurn
@@ -219,7 +219,9 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
             }
         }
         return Result<CombatPreview>.Success(new(AccessPolicy.Project(tx.State, actor.Id)!,
-            c.Action is (CombatAction.Regenerate or CombatAction.ResolveRegeneration) ? "Regeneração: cura e custo calculados pelo servidor. Taxas fixas exigem pagamento integral; janela vital sem bônus, antes da sobrevivência. Recusa ou insuficiência vital prossegue para o teste normal."
+            c.Action == CombatAction.ResolveAnatomyProtection ? c.RegionId is null ? "Deixar passar: o ferimento fica na região atingida. O HP não muda."
+                : "Pôr o membro na frente: 1d20 + VEL + Reflexos contra o acerto. Se conseguir, o ferimento vai para o membro escolhido. Não gasta reação e o HP não muda."
+                : c.Action is (CombatAction.Regenerate or CombatAction.ResolveRegeneration) ? "Regeneração: cura e custo calculados pelo servidor. Taxas fixas exigem pagamento integral; janela vital sem bônus, antes da sobrevivência. Recusa ou insuficiência vital prossegue para o teste normal."
                 : c.Action == CombatAction.ActivateTrwanie ? "Trwanie: ação bônus, pagamento antes do congelamento; duração e manutenção globais conforme maestria."
                 : c.Action == CombatAction.ActivateReactiveTrwanie ? "Trwanie Expert: compromete uma reação e Energy antes de conhecer o acerto. Não devolve recursos se o ataque errar; não permite outra defesa para este ataque."
                 : c.Action == CombatAction.DeactivateTrwanie ? "Trwanie: encerramento gratuito no próprio turno; liquidação única do dano acumulado."
@@ -503,6 +505,12 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         var character = state.Characters.Find(c => c.Id == command.TargetId);
         var accepting = command.Action == CampaignAction.AcceptInvite;
         if (!accepting && !AccessPolicy.IsMember(state, actor.Id)) return Result<CampaignAck>.Fail("not_found");
+        // Uma reação já aplicada fecha a própria janela; repetir o envio depois de uma queda deve devolver o recibo, não uma recusa.
+        // Só enquanto a pessoa ainda controla quem agiu: revogação continua valendo.
+        if ((command.CombatChange?.ActorId ?? command.ArenaChange?.ActorId) is { } acting && command.Action is CampaignAction.Combat or CampaignAction.Arena
+            && AccessPolicy.CanControl(state, actor.Id, acting) && CommandEnvelopeError(command) is null
+            && await tx.FindReceipt(actor.Id, command.CommandId, ct) is { } repeated && ReceiptMatches(repeated, command, Hash(JsonSerializer.Serialize(command))))
+            return Result<CampaignAck>.Success(repeated.Ack);
         if (command.Action == CampaignAction.Table)
         {
             var permission = TablePermission(state, actor.Id, command); if (permission is not null) return Result<CampaignAck>.Fail(permission);
@@ -796,7 +804,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
             auditDetail ?? command.ArenaChange?.Action.ToString() ?? command.CombatChange?.Action.ToString() ?? command.AssetChange?.Action.ToString() ?? command.ResourceChange?.Action.ToString() ?? command.SheetChange?.Action.ToString(),
             Arbitration: command.Action == CampaignAction.Assets ? command.AssetChange?.Arbitration : null, CommandId: command.CommandId));
         var ack = new CampaignAck(command.CommandId, created, protectedCode);
-        if (TableRules.SafeBoundary(previous) && (Undoable(command.Action.ToString()) || command.TableChange?.Action == TableAction.Correct))
+        if (TableRules.SafeBoundary(previous) && (Undone(command.Action.ToString()) || command.TableChange?.Action == TableAction.Correct))
             await tx.SaveCheckpoint(previous, new(previous.Revision, command.Action.ToString(), actor.Id, now), ct);
         await tx.Commit(state, actor.Id, command, new(fingerprint, ack), ct);
         return Result<CampaignAck>.Success(ack);

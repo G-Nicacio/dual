@@ -22,6 +22,8 @@ export function Portal() {
   const [inviteLink, setInviteLink] = useState('');
   const [epoch, setEpoch] = useState(0);
   const [sync, setSync] = useState('Conectando');
+  // Visão desatualizada fica montada, porém oculta e sem controles: formulários em edição sobrevivem à reconexão.
+  const [live, setLive] = useState(false);
   const pending = useRef<{ fingerprint: string; id: string; payload: Command & { expectedRevision: number } } | null>(null);
   const creation = useRef<{ name: string; id: string } | null>(null);
   async function list() { setCampaigns(await api<Summary[]>('/api/campaigns')); }
@@ -42,21 +44,31 @@ export function Portal() {
     async function subscribe() {
       if (!active) return; if (resyncing) { resyncAgain = true; return; } resyncing = true; setSync('Ressincronizando');
       try { await connection.invoke('SubscribeStream', selected); }
-      catch { if (active) { setMesa(null); setError('Não encontramos este recurso.'); } }
+      catch (e) {
+        if (!active) return; setLive(false);
+        // Só o servidor dizendo que o acesso acabou apaga a visão; queda de rede no meio do pedido não.
+        if (String(e).includes('not_found')) { setMesa(null); setError('Não encontramos este recurso.'); }
+        else setError('Não foi possível ressincronizar. Reconecte para continuar.');
+      }
       finally { resyncing = false; if (resyncAgain && active) { resyncAgain = false; void subscribe(); } }
     }
     connection.on('SessionProjection', (packet: ProjectionPacket) => {
       if (!active) return; const accepted = inbox.accept(packet);
-      if (accepted === 'gap') { setMesa(null); setSync('Ressincronizando'); void subscribe(); return; }
+      if (accepted === 'gap') { setLive(false); setSync('Ressincronizando'); void subscribe(); return; }
       if (accepted === 'ignore') return;
-      const view = packet.snapshot; setMesa(view); setSync('Sincronizada'); setError(''); setCampaigns(previous => previous.map(c => c.id === view.id ? { id: c.id, name: view.name } : c));
+      const view = packet.snapshot; setMesa(view); setLive(true); setSync('Sincronizada'); setError(''); setCampaigns(previous => previous.map(c => c.id === view.id ? { id: c.id, name: view.name } : c));
     });
     connection.on('AccessRevoked', () => { if (active) { setMesa(null); pending.current = null; setSync('Acesso encerrado'); setCampaigns(previous => previous.filter(c => c.id !== selected)); setError('Não encontramos este recurso.'); } });
-    connection.onreconnecting(() => { if (active) { setMesa(null); setSync('Reconectando'); setError('Reconectando à mesa…'); } });
+    connection.onreconnecting(() => { if (active) { setLive(false); setSync('Reconectando'); setError('Reconectando à mesa…'); } });
     connection.onreconnected(() => { void subscribe(); });
-    connection.onclose(() => { if (active) { setMesa(null); setError('Conexão encerrada. Entre novamente ou reconecte.'); } });
+    connection.onclose(() => { if (active) { setLive(false); setError('Conexão encerrada. Entre novamente ou reconecte.'); } });
     void connection.start().then(() => active ? subscribe() : undefined)
-      .catch(() => { if (active) { setMesa(null); setError('Não encontramos este recurso.'); } });
+      .catch(e => {
+        if (!active) return; setLive(false);
+        // Sessão encerrada enquanto estava fora: a visão antiga não pode esperar na memória pelo próximo usuário.
+        if (/\b401\b/.test(String(e))) { setMesa(null); setUser(null); setSelected(''); setCampaigns([]); setError(''); }
+        else setError('Não foi possível conectar à mesa. Reconecte para continuar.');
+      });
     return () => { active = false; void connection.stop(); };
   }, [selected, user, epoch]);
   async function login(event: FormEvent<HTMLFormElement>) {
@@ -116,10 +128,11 @@ export function Portal() {
         {join && <section className="panel"><h2>Você recebeu um convite</h2><p>Aceite com a conta para a qual ele foi emitido.</p><button disabled={busy} className="primary" onClick={() => {
           void command({ action: 10, inviteCode: join[2] }, 0, join[1]).then(async ok => { if (ok) { location.hash = ''; await list(); select(join[1]); } });
         }}>Aceitar convite</button></section>}
-        {error && <div role="alert" className="error"><p>{error}</p>{selected && <button onClick={() => { setMesa(null); setEpoch(n => n + 1); }}>Reconectar</button>}</div>}
+        {error && <div role="alert" className="error"><p>{error}</p>{selected && <button onClick={() => { setLive(false); setEpoch(n => n + 1); }}>Reconectar</button>}</div>}
         {!selected && <div className="intro"><p className="eyebrow">SEU LUGAR À MESA</p><h1>Histórias compartilhadas.<br />Segredos bem guardados.</h1><p>Escolha uma campanha para continuar ou crie uma nova mesa.</p></div>}
         {selected && !mesa && !error && <p role="status">Conectando à campanha…</p>}
-        {mesa && <DeferredPanel key={mesa.id} label="campanha"><CampaignPanel key={mesa.id} mesa={mesa} busy={busy} command={command} inviteLink={inviteLink} initialCharacter={route?.[1] === mesa.id ? route[2] : undefined} /></DeferredPanel>}
+        {mesa && !live && <p role="status">Ressincronizando a mesa. O que você estava preenchendo volta em seguida.</p>}
+        {mesa && <div hidden={!live}><DeferredPanel key={mesa.id} label="campanha"><CampaignPanel key={mesa.id} mesa={mesa} busy={busy} command={command} inviteLink={inviteLink} initialCharacter={route?.[1] === mesa.id ? route[2] : undefined} /></DeferredPanel></div>}
         <footer>Dualidade Studios · Cada pessoa vê apenas o que lhe foi confiado.</footer>
       </main></div>
   </div>;
