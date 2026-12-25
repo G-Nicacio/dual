@@ -3,7 +3,8 @@ import { api } from './api';
 import type { Model, Definition, Assets } from './assets';
 import { GenerationStatisticsPanel } from './GenerationStatisticsPanel';
 import { GenerationOddsTable } from './GenerationOddsTable';
-import { matchesOdds, type QuickOdds } from './generationStatistics';
+import { GenerationLimitCheck } from './GenerationLimitCheck';
+import { matchesLimitCheck, matchesOdds, type LimitCheck, type QuickOdds } from './generationStatistics';
 
 import { initialReview, applyReview, filterReview, compareMetric, metrics, selectedExport, editIdentity, stageSeeds, respectsStageLocks,
   startReviewHistory, recordReview, samePopulation, undoReview, redoReview, restoreReviewCheckpoint, duplicateReview, conventionalMasteries,
@@ -67,6 +68,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
   const [pending, setPending] = useState(false);
   const inFlight = useRef(false);
   const [formOdds, setFormOdds] = useState<QuickOdds | null>(null);
+  const [limitCheck, setLimitCheck] = useState<LimitCheck | null>(null);
   const [specialization, setSpecialization] = useState(0);
   const [originPreset, setOriginPreset] = useState<OriginPreset | undefined>(undefined);
   const [quantity, setQuantity] = useState('3');
@@ -213,7 +215,19 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
       skillPriorities: data.getAll('skillPriority').map(String), masteryPriorities: data.getAll('masteryPriority').map(String), genetics, limits, originPreset, initialRelics: highRelic ? choices : undefined, initialProfanes: profanes, initialAvatars: avatars, initialFirstEchoes: echoes, initialImmortals: immortals,
     };
     // Conferir não gera nada: a prévia aberta continua como está.
-    if ((event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'odds') {
+    const intent = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value');
+    if (intent === 'limits') {
+      if (!limits) { setError('Preencha pelo menos um limite em “Limites por atributo e perícia” para conferir.'); return; }
+      inFlight.current = true; setPending(true); setError(''); setLimitCheck(null);
+      try {
+        const check = await api<LimitCheck>(`/api/campaigns/${campaign}/generation/quick-limits-check`, request);
+        if (!matchesLimitCheck(check, limits, genetics?.potentialChoices?.map(choice => choice.potential) ?? [request.potential], revision)) throw new Error('Resposta incompatível com os limites pedidos.');
+        setLimitCheck(check);
+      } catch (e) { setError(e instanceof Error ? e.message : 'Não foi possível conferir os limites.'); }
+      finally { inFlight.current = false; setPending(false); }
+      return;
+    }
+    if (intent === 'odds') {
       if (!genetics?.potentialChoices) { setError('Preencha os Potenciais e pesos em “Genética probabilística” para conferir as probabilidades.'); return; }
       inFlight.current = true; setPending(true); setError(''); setFormOdds(null);
       try {
@@ -309,7 +323,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
         <button type="button" disabled={!importedTemplate || !quickTemplateRequest(importedTemplate, templateSeed, Number(templateQuantity), revision)} onClick={() => void generateFromTemplate()}>Gerar nova prévia pelo template</button>
       </fieldset>
     </details>
-    <form onSubmit={e => void preview(e)} onChange={() => setFormOdds(null)} aria-label="Gerar prévia de NPCs" aria-busy={pending}>
+    <form onSubmit={e => void preview(e)} onChange={() => { setFormOdds(null); setLimitCheck(null); }} aria-label="Gerar prévia de NPCs" aria-busy={pending}>
       <fieldset disabled={pending || loadingDraft || draftBusy}>
         <legend>Receita da prévia</legend>
         <label>Quantidade<input name="quantity" type="number" min="1" max="20" value={quantity} onChange={e => setQuantity(e.target.value)} required /></label>
@@ -418,8 +432,11 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
         <p className="muted">Os limites e valores iniciais são operacionais desta tela, não novas regras da lore. Iniciar outra geração descarta a revisão local anterior, mesmo se a solicitação falhar.</p>
         <button className="primary" disabled={pending}>{pending ? 'Gerando…' : 'Gerar prévia parcial'}</button>
         <button type="submit" name="intent" value="odds" disabled={pending}>Conferir probabilidades sem gerar</button>
+        <button type="submit" name="intent" value="limits" disabled={pending}>Conferir limites sem gerar</button>
       </fieldset>
     </form>
+    {limitCheck?.campaignRevision === revision && <section className="panel" aria-label="Conferência dos limites"><h3>Conferência dos limites</h3>
+      <GenerationLimitCheck check={limitCheck} name={ref => ref.skill === undefined ? attributes[ref.attribute ?? -1] ?? '?' : skillNames[ref.skill] ?? ref.skill} /></section>}
     {formOdds?.campaignRevision === revision && <section className="panel" aria-label="Probabilidades antes de gerar"><h3>Probabilidades do Potencial</h3><GenerationOddsTable odds={formOdds} /></section>}
     {pending && <p role="status">Gerando prévia parcial. Aguarde a resposta do motor.</p>}
     {error && <p className="error" role="alert">{error}</p>}

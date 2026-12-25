@@ -343,7 +343,20 @@ test('gerador real: mestre, replay, leitura sem gravação e sigilo', async ({ b
     await panel.getByLabel('Máximo de Furtividade', { exact: true }).fill('1');
     await panel.getByLabel('Excluir perícia Medicina', { exact: true }).check();
     await panel.getByLabel('Peso de Intuição', { exact: true }).fill('3');
-    await panel.locator('.generation-limits').first().locator('..').screenshot({ path: '../../.tools/generation-limits.png' });
+    const limitsPanel = panel.locator('.generation-limits').first().locator('..');
+    await limitsPanel.screenshot({ path: '../../.tools/generation-limits.png' });
+    // No celular: nada passa da largura, nenhum controle some e nenhum nome fica cortado.
+    const desktop = page.viewportSize()!;
+    for (const width of [761, 760, 390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      expect(await limitsPanel.locator('.generation-limits').evaluateAll(groups => groups.flatMap(group => [...group.querySelectorAll('span, input, label')]
+        .filter(item => { const box = item.getBoundingClientRect(), outer = group.getBoundingClientRect();
+          return box.width < 12 || box.left < outer.left - 1 || box.right > outer.right + 1 || item.scrollWidth > item.clientWidth + 1 && item.tagName === 'SPAN'; })
+        .map(item => item.getAttribute('aria-label') ?? item.textContent)))).toEqual([]);
+      await limitsPanel.screenshot({ path: `../../.tools/generation-limits-${width}.png` });
+    }
+    await page.setViewportSize(desktop);
     await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
     await expect(panel.getByText('Limites pedidos: VEL até 2 · Intuição peso 3 · Medicina excluída · Furtividade até 1', { exact: true })).toBeVisible();
     await panel.getByRole('button', { name: 'Salvar rascunho privado' }).click();
@@ -359,6 +372,18 @@ test('gerador real: mestre, replay, leitura sem gravação e sigilo', async ({ b
     for (const name of ['FOR', 'VEL', 'CON', 'PRE', 'INT', 'VON']) await panel.getByLabel(`Máximo de ${name}`, { exact: true }).fill('1');
     await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
     await expect(panel.getByRole('alert')).toContainText('Os limites pedidos não fecham com o orçamento');
+
+    // D09-188: qual limite não coube, sem gerar e sem escolher culpado.
+    await panel.getByRole('button', { name: 'Conferir limites sem gerar' }).click();
+    const verdict = panel.getByRole('region', { name: 'Conferência dos limites' });
+    await expect(verdict.getByRole('listitem')).toHaveText(['Atributos: não cabem. Retirar só um destes, qualquer um, resolve o grupo: máximo de FOR, máximo de VEL, máximo de CON, máximo de PRE, máximo de INT, máximo de VON.']);
+    await verdict.screenshot({ path: '../../.tools/generation-limits-check.png' });
+    await panel.getByLabel('Máximo de FOR', { exact: true }).fill('');
+    await expect(verdict).toHaveCount(0);
+    await panel.getByRole('button', { name: 'Conferir limites sem gerar' }).click();
+    await expect(verdict.getByText('os limites cabem.')).toBeVisible();
+    const checkUrl = `${path}/generation/quick-limits-check`;
+    for (const context of [player, outsider]) expect((await post(context.request, checkUrl, { expectedRevision: renamedView.revision, seed: '1', quantity: 1, level: 1, potential: 1, energyStock: 10000, variability: .25, limits: { attributes: [{ kind: 0, minimum: 1 }] } })).status()).toBe(404);
 
     // D09-188, D09-193 e QA-01: pedida, efetiva e observada, sem gerar nem gravar.
     for (const name of ['FOR', 'VEL', 'CON', 'PRE', 'INT', 'VON']) await panel.getByLabel(`Máximo de ${name}`, { exact: true }).fill('');

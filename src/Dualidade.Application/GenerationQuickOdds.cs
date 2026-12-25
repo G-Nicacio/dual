@@ -27,8 +27,7 @@ public static class GenerationQuickOdds
             return Fail("invalid_generation_quick_request");
 
         // Sem plano por candidato, todos seguem a mesma receita e um basta. Com plano, cada um tem o próprio, e só vale "cabe" se couber em todos.
-        var planned = request.InitialRelics is not null || request.InitialProfanes is not null || request.InitialAvatars is not null
-            || request.InitialFirstEchoes is not null || request.InitialImmortals is not null;
+        var planned = HasPlans(request);
         var rows = new List<GenerationQuickPotentialOdds>();
         foreach (var choice in choices)
         {
@@ -42,9 +41,9 @@ public static class GenerationQuickOdds
             GenerationQuickOddsStatus status;
             if (probe.IsSuccess)
                 status = GenerationQuickOddsStatus.Feasible;
-            else if (probe.Error == "generation_quick_limits_infeasible")
+            else if (probe.Error == GenerationQuickPreview.LimitsInfeasible)
                 status = planned ? GenerationQuickOddsStatus.Unknown : GenerationQuickOddsStatus.Excluded;
-            else if (probe.Error is "generation_first_echo_control_below_floor" or "generation_genetics_sampling_limit")
+            else if (DependsOnCandidate(probe.Error!))
                 status = GenerationQuickOddsStatus.Unknown;
             else
                 return Fail(probe.Error!); // Defeito da receita inteira, não deste Potencial.
@@ -52,6 +51,13 @@ public static class GenerationQuickOdds
         }
         return Result<GenerationQuickOddsResult>.Success(new(state.Revision, rows.ToArray()));
     }
+
+    internal static bool HasPlans(GenerationQuickRequest request) => request.InitialRelics is not null || request.InitialProfanes is not null
+        || request.InitialAvatars is not null || request.InitialFirstEchoes is not null || request.InitialImmortals is not null;
+
+    // Falhas do sorteio ou do plano de um candidato: não dizem se os limites cabem.
+    internal static bool DependsOnCandidate(string error) =>
+        error is "generation_first_echo_control_below_floor" or "generation_genetics_sampling_limit";
 
     private static Result<GenerationQuickOddsResult> Fail(string error) => Result<GenerationQuickOddsResult>.Fail(error);
 }

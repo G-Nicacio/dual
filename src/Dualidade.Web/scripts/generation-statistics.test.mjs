@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { distribution, pairedMetrics, potentialOdds, matchesOdds } from '../src/generationStatistics.ts';
+import { distribution, pairedMetrics, potentialOdds, matchesOdds, matchesLimitCheck, conflictText } from '../src/generationStatistics.ts';
 import { initialReview, applyReview, editIdentity, selectedExport } from '../src/generationReview.ts';
 const row = (slot, hp, energy) => ({ slot, attributes: [], skills: [], masteries: null, provisionalResources: { hpMaximum: hp, reserve: energy } });
 const preview = { candidates: [row(0, 0, 30), row(1, 10, 20), row(2, 20, 10), row(3, 30, 0)] };
@@ -78,4 +78,25 @@ test('a resposta precisa trazer os mesmos Potenciais, pesos e revisão', () => {
   assert.equal(matchesOdds(oddsOf(0, 1, 2), genetics, 9), true); assert.equal(matchesOdds(oddsOf(0, 1, 2), genetics, 8), false);
   assert.equal(matchesOdds(oddsOf(0, 1, 3), genetics, 9), false); assert.equal(matchesOdds(oddsOf(0, 0, 0), undefined, 9), false);
   assert.equal(matchesOdds(oddsOf(0, 0, 0), { potentialChoices: genetics.potentialChoices.slice(1) }, 9), false);
+});
+
+const names = ref => ref.skill ?? ['FOR', 'VEL'][ref.attribute];
+test('conferência dos limites só aceita o que foi pedido, sem culpado inventado', () => {
+  const limits = { attributes: [{ kind: 0, minimum: 9 }, { kind: 1, maximum: 3 }], skills: [{ id: 'stealth', excluded: true }, { id: 'insight', weight: 3 }] };
+  const found = (group, ...singles) => ({ campaignRevision: 4, potentials: [{ potential: .5, status: 1, conflicts: [{ group, singles, fitsWithoutMinimums: true, fitsWithoutCeilings: false }] }, { potential: 2, status: 0, conflicts: [] }] });
+  const ok = (check, revision = 4, potentials = [2, .5]) => matchesLimitCheck(check, limits, potentials, revision);
+  assert.equal(ok(found(0, { side: 0, attribute: 0 }, { side: 1, attribute: 1 })), true); assert.equal(ok(found(1, { side: 2, skill: 'stealth' })), true); assert.equal(ok(found(0)), true);
+  assert.equal(ok(found(0), 5), false); assert.equal(ok(found(0), 4, [2]), false);
+  for (const wrong of [found(0, { side: 1, attribute: 0 }), found(0, { side: 0, attribute: 5 }), found(0, { side: 2, attribute: 0 }), found(1, { side: 0, attribute: 0 }), found(1, { side: 2, skill: 'insight' }), found(1, { side: 1, skill: 'medicine' })]) assert.equal(ok(wrong), false);
+  const blank = found(0); blank.potentials[0].conflicts = []; assert.equal(ok(blank), false);
+  const extra = found(0); extra.potentials[1].conflicts = extra.potentials[0].conflicts; assert.equal(ok(extra), false);
+});
+test('texto do conflito distingue um limite, qualquer um deles e nenhum sozinho', () => {
+  const text = (group, singles, low, high) => conflictText({ group, singles, fitsWithoutMinimums: low, fitsWithoutCeilings: high }, names);
+  assert.equal(text(0, [{ side: 0, attribute: 0 }], true, false), 'Atributos: não cabem. Retirar só este limite resolve o grupo: mínimo de FOR.');
+  assert.equal(text(1, [{ side: 1, skill: 'a' }, { side: 2, skill: 'b' }], false, true), 'Perícias: não cabem. Retirar só um destes, qualquer um, resolve o grupo: máximo de a, exclusão de b.');
+  assert.equal(text(0, [], true, false), 'Atributos: não cabem, e retirar um limite só não resolve. Caberiam sem nenhum mínimo.');
+  assert.equal(text(1, [], false, true), 'Perícias: não cabem, e retirar um limite só não resolve. Caberiam sem nenhum máximo nem exclusão.');
+  assert.equal(text(0, [], false, false), 'Atributos: não cabem, e retirar um limite só não resolve. Há conflito nos mínimos e também nos máximos.');
+  assert.equal(text(0, [], true, true), 'Atributos: não cabem, e retirar um limite só não resolve. Caberiam sem nenhum mínimo, ou sem nenhum máximo.');
 });

@@ -1,4 +1,4 @@
-import { metricValue, type QuickGenetics, type QuickMetric, type QuickPreview, type ReviewRow } from './generationReview.ts';
+import { metricValue, type QuickGenetics, type QuickLimits, type QuickMetric, type QuickPreview, type ReviewRow } from './generationReview.ts';
 
 // The screen is bounded to 20 candidates and finite, bounded engine values.
 // Quantiles use linear interpolation at (n - 1) * p; whiskers are observed extremes.
@@ -69,4 +69,35 @@ export function potentialOdds(odds: QuickOdds, preview?: QuickPreview) {
     rows: odds.potentials.map(row => ({ ...row, requestedShare: row.weight / requested,
       effectiveShare: known && row.status === 0 ? row.weight / feasible : null,
       observed: preview && measured ? drawn.filter(value => value === row.potential).length : null })) };
+}
+
+// D09-188: qual limite não coube. Só o que o servidor testou; "single" é um limite que, retirado sozinho, faz o grupo caber.
+export type LimitRef = { side: 0 | 1 | 2; attribute?: number; skill?: string };
+export type LimitConflict = { group: 0 | 1; singles: LimitRef[]; fitsWithoutMinimums: boolean; fitsWithoutCeilings: boolean };
+export type LimitCheck = { campaignRevision: number; potentials: { potential: number; status: 0 | 1 | 2; conflicts: LimitConflict[] }[] };
+export function matchesLimitCheck(check: LimitCheck, limits: QuickLimits, potentials: number[], revision: number): boolean {
+  const asked = (ref: LimitRef, group: 0 | 1) => {
+    if (group === 0) {
+      const limit = limits.attributes?.find(item => item.kind === ref.attribute);
+      return ref.skill === undefined && (ref.side === 0 ? limit?.minimum : ref.side === 1 ? limit?.maximum : undefined) !== undefined;
+    }
+    const limit = limits.skills?.find(item => item.id === ref.skill);
+    return ref.attribute === undefined && (ref.side === 0 ? limit?.minimum : ref.side === 1 ? limit?.maximum : limit?.excluded) !== undefined;
+  };
+  return check.campaignRevision === revision
+    && JSON.stringify(check.potentials.map(row => row.potential)) === JSON.stringify([...potentials].sort((a, b) => a - b))
+    && check.potentials.every(row => [0, 1, 2].includes(row.status) && (row.status === 1) === (row.conflicts.length > 0)
+      && row.conflicts.every(conflict => [0, 1].includes(conflict.group) && conflict.singles.every(ref => asked(ref, conflict.group))));
+}
+export function conflictText(conflict: LimitConflict, name: (ref: LimitRef) => string): string {
+  const group = conflict.group === 0 ? 'Atributos' : 'Perícias';
+  const ceilings = conflict.group === 0 ? 'nenhum máximo' : 'nenhum máximo nem exclusão';
+  if (conflict.singles.length) {
+    const list = conflict.singles.map(ref => `${['mínimo de', 'máximo de', 'exclusão de'][ref.side]} ${name(ref)}`).join(', ');
+    return conflict.singles.length === 1 ? `${group}: não cabem. Retirar só este limite resolve o grupo: ${list}.`
+      : `${group}: não cabem. Retirar só um destes, qualquer um, resolve o grupo: ${list}.`;
+  }
+  const { fitsWithoutMinimums: low, fitsWithoutCeilings: high } = conflict;
+  return `${group}: não cabem, e retirar um limite só não resolve. ${low && high ? `Caberiam sem nenhum mínimo, ou sem ${ceilings}.`
+    : low ? 'Caberiam sem nenhum mínimo.' : high ? `Caberiam sem ${ceilings}.` : 'Há conflito nos mínimos e também nos máximos.'}`;
 }

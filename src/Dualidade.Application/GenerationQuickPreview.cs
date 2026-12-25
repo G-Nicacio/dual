@@ -81,6 +81,7 @@ public sealed record GenerationQuickResult(long CampaignRevision, string Seed, s
 public static class GenerationQuickPreview
 {
     public const string Version = "quick-human-martial-partial-v2";
+    internal const string LimitsInfeasible = "generation_quick_limits_infeasible";
 
     private static bool KnownOrigin(GenerationPinOrigin? origin) => origin is null || Enum.IsDefined(origin.Value);
     public static Result<GenerationQuickResult> Build(CampaignState state, Guid actor, GenerationQuickRequest request)
@@ -589,7 +590,7 @@ public static class GenerationQuickPreview
                 or "invalid_candidate_attribute_preference" or "candidate_natural_minimum_exceeds_budget"
             || error.StartsWith("invalid_candidate_skill_preference:", StringComparison.Ordinal)
             || error.StartsWith("candidate_skill_requirement_ineligible:", StringComparison.Ordinal))
-        ? "generation_quick_limits_infeasible" : error;
+        ? LimitsInfeasible : error;
 
     private static string[]? CanonicalPriorities(string[]? values) => values is { Length: > 0 }
         ? values.Order(StringComparer.Ordinal).ToArray() : null;

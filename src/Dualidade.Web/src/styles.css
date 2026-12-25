@@ -104,6 +104,11 @@ dialog::backdrop { background: #000a; }
 .generation-limits-skills > div { grid-template-columns: minmax(0, 1fr) 62px 62px 72px auto; }
 .generation-limits > div label { display: flex; flex-direction: row; align-items: center; gap: 4px; margin: 0; overflow-wrap: normal; white-space: nowrap; }
 .generation-limits > div input { margin: 0; min-width: 0; }
+@media (max-width: 760px) {
+  .generation-limits-skills > div { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
+  .generation-limits-skills > div > span { grid-column: 1 / -1; }
+  .generation-limits-skills > div input { padding-inline: 6px; }
+}
 .generation-panel .actions > * { max-width: 100%; }
 .generation-panel svg { display: block; max-width: 100%; }
 @media (max-width: 760px) {
