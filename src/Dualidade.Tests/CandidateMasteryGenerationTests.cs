@@ -7,7 +7,7 @@ namespace Dualidade.Tests;
 public sealed class CandidateMasteryGenerationTests
 {
     [Fact]
-    public void BuysRankPackagesAtUnitCostAndResetsXpOnlyOnPurchase()
+    public void BuysRankPackagesAtUnitCostAndKeepsArchivedXp()
     {
         var authority = Authority(history: [new(new("a", 1, 42), "historical evidence"), new(new("b", 2, 99), "historic b")]);
         var recipe = new CandidateMasteryRecipe(new Dictionary<string, MasteryRankPreference>
@@ -19,7 +19,7 @@ public sealed class CandidateMasteryGenerationTests
         Assert.Equal(2, result.Budget);
         var a = Pick(result, "a");
         var b = Pick(result, "b");
-        Assert.Equal(new MasteryProgress("a", 3, 0, 2), a.Progress);
+        Assert.Equal(new MasteryProgress("a", 3, 42, 2), a.Progress);
         Assert.Equal("historical evidence", a.HistoricalSource);
         Assert.Equal(new MasteryProgress("b", 2, 99), b.Progress);
         Assert.Equal(42, authority.History![0].Progress.Experience);

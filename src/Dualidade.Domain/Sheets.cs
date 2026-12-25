@@ -16,7 +16,11 @@ public sealed record AttributeModifier(string Id, AttributeKind Attribute, Modif
     decimal Value, int Priority = 0, bool Active = true);
 public sealed record AttributeDerived(AttributeKind Kind, decimal Base, decimal Effective, decimal Modifier, bool Available = true);
 public sealed record SkillAllocation(string Id, int Points, int ExternalBonus = 0);
-public sealed record MasteryProgress(string GroupId, int Rank, long Experience, int PurchasedPoints = 0);
+// Experience is the archived integer XP from before percentage learning. Nothing earns, converts or resets it.
+// LearningPercent is the progress towards the next rank; it is omitted at zero, so older sheets keep the same JSON.
+public sealed record MasteryProgress(string GroupId, int Rank, long Experience, int PurchasedPoints = 0,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    decimal LearningPercent = 0);
 public sealed record MasteryDefinition(string Id, string Name, bool Conventional, bool Shared = true, string Source = "01_REGRAS_NORMATIVAS + 04_CATALOGO_E_IMPORTACAO", bool Public = false);
 public enum TalentEffectKind { Manual, AttributeBudgetPotential, StrahlProjection, StrahlConcentratedDamage, StrahlProximity, StrahlDevastation, PassiveDodge, PassiveBlock, PassiveParry, PassiveMovement, StarterDash, StarterFirstTurnMovement, StarterObservation, StarterEloquence, ReviewedContextualCheck, ReviewedDefensiveWear, ReviewedRiposte, ReviewedObstinacy, ReviewedVoxLearningSlots, ReviewedReposeRecovery, ReviewedItinerantRecitation, ReviewedDifficultTerrain, ReviewedFallDamage, ReviewedEnergyFlow, ReviewedMasteryLearning }
 public enum ReviewedCheckContext { EnergyAnalysis, DetectableEnergy, DemonicRitualKnowledge, EvidenceConnection, InsightAgainstDeception, MedicalDiagnosis, FalseIdentity, DirectIntimidation, AreaAttackReflex, PhysicalCondition, FallOrForcedMovement, RitualRecords, MentalCondition, SupernaturalFear, MentalManipulation, MentalConditionRecovery, VoxResearch, MovementAcrobatics, EnergyInterferenceResistance }
@@ -130,4 +134,6 @@ public sealed record SheetChange(SheetAction Action, SheetProfile? Profile = nul
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     SheetDisclosure? Disclosure = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    DefinitionPin? VoxDefinition = null);
+    DefinitionPin? VoxDefinition = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    decimal? LearningPercent = null);

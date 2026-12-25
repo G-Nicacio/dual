@@ -83,14 +83,14 @@ public sealed class SheetTests
         Assert.Equal("forbidden", SheetRules.Change(sheet, new(SheetAction.SetResourceSnapshot, CurrentHp: 70, Reason: "Ataque"), false, [], null).Error);
     }
     [Fact]
-    public void A009_MasteryExperienceIsIntegralAtGeneralCapAndPurchaseResetsProgress()
+    public void A009_MasteryLearningIsIntegralAtGeneralCapAndPurchaseResetsOnlyTheNewProgress()
     {
         var sheet = SheetRules.Create() with { Level = 4, Experience = SheetRules.ExperienceToReach(4) };
-        sheet = Apply(sheet, new(SheetAction.GrantExperience, MasteryExperience: 300, RelevantMasteries: ["long-blades", "bows"], Reason: "Combate de fixture"));
-        Assert.All(sheet.Masteries, m => Assert.Equal(300, m.Experience));
+        sheet = Apply(sheet, new(SheetAction.GrantExperience, LearningPercent: 30, RelevantMasteries: ["long-blades", "bows"], Reason: "Combate de fixture"));
+        Assert.All(sheet.Masteries, m => Assert.Equal(30, m.LearningPercent));
         Assert.Equal("mastery_cost_policy_pending", SheetRules.Change(sheet, new(SheetAction.BuyMastery, MasteryId: "bows", Rank: 1), false, [], null).Error);
         sheet = Apply(sheet, new(SheetAction.BuyMastery, MasteryId: "bows", Rank: 1), false, costs: [0, 1, 1, 1, 1, 1]);
-        Assert.Equal(0, sheet.Masteries.Single(m => m.GroupId == "bows").Experience); Assert.Equal(300, sheet.Masteries.Single(m => m.GroupId == "long-blades").Experience);
+        Assert.Equal(0, sheet.Masteries.Single(m => m.GroupId == "bows").LearningPercent); Assert.Equal(30, sheet.Masteries.Single(m => m.GroupId == "long-blades").LearningPercent);
     }
     [Fact]
     public void MaliciousAllocationAndCatalogGraphsAreRejected()
@@ -124,9 +124,9 @@ public sealed class SheetTests
         var definitions = new[] { new MasteryDefinition("fixture-group", "Grupo compartilhado fictício", false, true, "fixture", true),
             new MasteryDefinition("fixture-one", "Manifestação individual fictícia", false, false, "fixture", true) };
         var sheet = SheetRules.Create();
-        var changed = SheetRules.Change(sheet, new(SheetAction.GrantExperience, MasteryExperience: 300, RelevantMasteries: ["fixture-group", "fixture-one"], Reason: "Fixture"), true, [], null, definitions);
-        Assert.True(changed.IsSuccess); Assert.Equal(2, changed.Value!.Masteries.Length); Assert.All(changed.Value.Masteries, m => Assert.Equal(300, m.Experience));
-        Assert.Equal("invalid_mastery", SheetRules.Change(sheet, new(SheetAction.GrantExperience, MasteryExperience: 300, RelevantMasteries: ["fixture-group", "fixture-group"], Reason: "Fixture"), true, [], null, definitions).Error);
+        var changed = SheetRules.Change(sheet, new(SheetAction.GrantExperience, LearningPercent: 30, RelevantMasteries: ["fixture-group", "fixture-one"], Reason: "Fixture"), true, [], null, definitions);
+        Assert.True(changed.IsSuccess); Assert.Equal(2, changed.Value!.Masteries.Length); Assert.All(changed.Value.Masteries, m => Assert.Equal(30, m.LearningPercent));
+        Assert.Equal("invalid_mastery", SheetRules.Change(sheet, new(SheetAction.GrantExperience, LearningPercent: 30, RelevantMasteries: ["fixture-group", "fixture-group"], Reason: "Fixture"), true, [], null, definitions).Error);
         Assert.False(new MasteryDefinition("draft", "Rascunho", false).Public);
     }
     [Fact]

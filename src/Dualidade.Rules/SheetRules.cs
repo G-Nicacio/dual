@@ -102,7 +102,8 @@ public static class SheetRules
                 || sheet.Skills.Length != SheetCatalog.Skills.Length || sheet.Skills.Select(s => s.Id).Distinct().Count() != sheet.Skills.Length
                 || sheet.Skills.Any(s => !SheetCatalog.Skills.Contains(s.Id) || s.Points is < 0 or > 10)
                 || sheet.Masteries.Select(m => m.GroupId).Distinct().Count() != sheet.Masteries.Length
-                || sheet.Masteries.Any(m => (!(definitions ?? SheetCatalog.Masteries).Any(d => d.Id == m.GroupId) && !VoxOriginalRules.OwnMastery(sheet, m.GroupId)) || m.Rank is < 0 or > 5 || m.Experience < 0 || m.PurchasedPoints < 0)
+                || sheet.Masteries.Any(m => (!(definitions ?? SheetCatalog.Masteries).Any(d => d.Id == m.GroupId) && !VoxOriginalRules.OwnMastery(sheet, m.GroupId)) || m.Rank is < 0 or > 5 || m.Experience < 0 || m.PurchasedPoints < 0
+                    || !MasteryLearningPercentageAdvance.IsValid(new(m.Rank, m.LearningPercent)))
                 || sheet.Talents.Select(t => t.DefinitionId).Distinct().Count() != sheet.Talents.Length
                 || sheet.Talents.Any(t => t.Cost < 1 || string.IsNullOrWhiteSpace(t.DefinitionId) || string.IsNullOrWhiteSpace(t.Version)
                     || t.BudgetPotential <= 0 || t.MaxUses < 1 || t.RemainingUses < 0 || t.RemainingUses > t.MaxUses)
@@ -159,9 +160,11 @@ public static class SheetRules
         if (!gm && change.Action is not (SheetAction.Allocate or SheetAction.BuyMastery or SheetAction.AcquireTalent or SheetAction.FinishAllocation))
             return Result<SheetState>.Fail("forbidden");
         if (!gm && (change.Secrets is not null || change.Profile is not null || change.Modifier is not null || change.ModifierId is not null
-            || change.CurrentHp is not null || change.CurrentEnergy is not null || change.LevelExperience != 0 || change.MasteryExperience != 0
+            || change.CurrentHp is not null || change.CurrentEnergy is not null || change.LevelExperience != 0 || change.MasteryExperience != 0 || change.LearningPercent is not null
             || change.RelevantMasteries is not null || change.Locked || change.Reason is not null || change.HistoricalClass is not null)) return Result<SheetState>.Fail("forbidden");
         if (change.LevelExperience != 0) return Result<SheetState>.Fail("general_experience_retired");
+        if (change.MasteryExperience != 0) return Result<SheetState>.Fail("mastery_experience_retired");
+        if (change.LearningPercent is not null && change.Action != SheetAction.GrantExperience) return Result<SheetState>.Fail("invalid_command");
         if (change.Disclosure is not null && change.Action != SheetAction.SetDisclosure)
             return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
         if (change.Action == SheetAction.SetDisclosure)
@@ -282,14 +285,18 @@ public static class SheetRules
                     if (!sheet.Modifiers.Any(m => m.Id == change.ModifierId)) return Result<SheetState>.Fail("invalid_modifier");
                     sheet = sheet with { Modifiers = sheet.Modifiers.Select(m => m.Id == change.ModifierId ? m with { Active = false } : m).ToArray() }; break;
                 case SheetAction.GrantExperience:
-                    if (change.MasteryExperience < 0 || string.IsNullOrWhiteSpace(change.Reason)) return Result<SheetState>.Fail("invalid_experience");
+                    // The GM states the final award; learning factors, relations and combat rewards are not applied here.
+                    if (string.IsNullOrWhiteSpace(change.Reason) || change.LearningPercent is not > 0) return Result<SheetState>.Fail("invalid_experience");
                     var groups = change.RelevantMasteries ?? [];
-                    if (groups.Distinct().Count() != groups.Length || groups.Any(id => !masteryDefinitions.Any(m => m.Id == id))) return Result<SheetState>.Fail("invalid_mastery");
-                    if (change.MasteryExperience > 0 && groups.Length == 0) return Result<SheetState>.Fail("invalid_mastery");
+                    if (groups.Length == 0 || groups.Distinct().Count() != groups.Length || groups.Any(id => !masteryDefinitions.Any(m => m.Id == id))) return Result<SheetState>.Fail("invalid_mastery");
                     foreach (var id in groups)
                     {
                         var old = sheet.Masteries.FirstOrDefault(m => m.GroupId == id) ?? new(id, 0, 0);
-                        sheet = sheet with { Masteries = [.. sheet.Masteries.Where(m => m.GroupId != id), old with { Experience = checked(old.Experience + change.MasteryExperience) }] };
+                        if (old.Rank == 5) return Result<SheetState>.Fail("mastery_at_maximum");
+                        var advance = MasteryLearningPercentageAdvance.ApplyFinal(new(old.Rank, old.LearningPercent), change.LearningPercent.Value);
+                        if (!advance.IsSuccess) return Result<SheetState>.Fail("invalid_experience");
+                        var next = advance.Value!.Progress;
+                        sheet = sheet with { Masteries = [.. sheet.Masteries.Where(m => m.GroupId != id), old with { Rank = next.Rank, LearningPercent = next.PercentagePoints }] };
                     }
                     break;
                 case SheetAction.AdvanceLevel:
@@ -317,12 +324,12 @@ public static class SheetRules
                     var cost = masteryCosts.Skip(previous.Rank + 1).Take(change.Rank - previous.Rank).Sum();
                     if (cost > masteryBudget - masterySpent)
                         return Result<SheetState>.Fail("budget_exceeded");
-                    sheet = sheet with { Masteries = [.. sheet.Masteries.Where(m => m.GroupId != previous.GroupId), previous with { Rank = change.Rank, Experience = 0, PurchasedPoints = checked(previous.PurchasedPoints + cost) }] }; break;
+                    sheet = sheet with { Masteries = [.. sheet.Masteries.Where(m => m.GroupId != previous.GroupId), previous with { Rank = change.Rank, LearningPercent = 0, PurchasedPoints = checked(previous.PurchasedPoints + cost) }] }; break;
                 case SheetAction.GrantMastery:
                     if (!masteryDefinitions.Any(m => m.Id == change.MasteryId) || change.Rank is < 0 or > 5 || string.IsNullOrWhiteSpace(change.Reason)) return Result<SheetState>.Fail("invalid_mastery");
                     var mastery = sheet.Masteries.FirstOrDefault(m => m.GroupId == change.MasteryId) ?? new(change.MasteryId!, 0, 0);
                     if (change.Rank <= mastery.Rank) return Result<SheetState>.Fail("invalid_mastery");
-                    sheet = sheet with { Masteries = [.. sheet.Masteries.Where(m => m.GroupId != mastery.GroupId), mastery with { Rank = change.Rank, Experience = 0 }] }; break;
+                    sheet = sheet with { Masteries = [.. sheet.Masteries.Where(m => m.GroupId != mastery.GroupId), mastery with { Rank = change.Rank, LearningPercent = 0 }] }; break;
                 case SheetAction.AcquireTalent:
                     if (sheet.AllocationLocked) return Result<SheetState>.Fail("allocation_locked");
                     var node = talents.FirstOrDefault(t => t.Id == change.TalentId && SheetCatalog.IsPublishedTalent(t));

@@ -207,6 +207,17 @@ public sealed class SheetTransactionTests
         var finalSheet = final.Characters.Single(record => record.Id == character).Sheet!;
         Assert.Equal("Edição não relacionada fixture", finalSheet.Profile.Biography);
         Assert.Equal(5, SheetRules.Spent(finalSheet).Masteries);
+
+        // Learning goes through the same lock and receipt: one winner per revision, one effect per command, archive untouched.
+        CampaignCommand Train() => new(Guid.NewGuid(), final.Revision, CampaignAction.ChangeSheet, TargetId: character,
+            SheetChange: new(SheetAction.GrantExperience, LearningPercent: 60.5m, RelevantMasteries: ["bows", "long-blades"], Reason: "Treino fixture"));
+        var rivals = new[] { Train(), Train() };
+        var raced = await Task.WhenAll(rivals.Select(command => service.Execute(campaign, user, command)));
+        var winner = Assert.Single(rivals, command => raced[Array.IndexOf(rivals, command)].IsSuccess);
+        Assert.True((await service.Execute(campaign, user, winner)).IsSuccess);
+        var trained = (await Read(new CampaignStore(db))).Characters.Single(record => record.Id == character).Sheet!;
+        Assert.Equal(new MasteryProgress("bows", 4, 77, 5, 60.5m), trained.Masteries.Single(m => m.GroupId == "bows"));
+        Assert.Equal(new MasteryProgress("long-blades", 1, 0, 0, 60.5m), trained.Masteries.Single(m => m.GroupId == "long-blades"));
     }
 
     [PostgresFact]

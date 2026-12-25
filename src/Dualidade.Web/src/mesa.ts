@@ -24,7 +24,7 @@ export type Sheet = { profile: Profile; level: number; budget: { attributes: num
   investments: { kind: number; investedPoints: number }[]; skills: { id: string; points: number; externalBonus: number }[];
   talentSkillBonuses?: Record<string, number> | null;
   contextualTalentBonuses?: { talentId: string; context: number; skillId: string | null; label: string; bonus: number; skillTotal: number | null }[] | null;
-  masteries: { groupId: string; rank: number; experience: number; purchasedPoints: number }[]; talents: { definitionId: string; version: string; cost: number; budgetPotential: number | null; maxUses: number | null; remainingUses: number | null }[];
+  masteries: { groupId: string; rank: number; experience: number; learningPercent?: number; purchasedPoints: number }[]; talents: { definitionId: string; version: string; cost: number; budgetPotential: number | null; maxUses: number | null; remainingUses: number | null }[];
   hpMaximum: number; currentHp: number | null; currentEnergy: number | null; allocationPending: boolean; allocationLocked: boolean; canEnterEncounter: boolean; pendingRules: string[];
   history: { commandId: string; action: string; previousLevel: number; newLevel: number; grantedExperience: number; at: string }[];
   vox?: { slots: number; learned: { id: string; version: string }[]; masterBonusAvailable?: boolean | null; original?: { creatorId: string; definition: { id: string; version: string }; masteryId: string; researchEvidence: string } | null } | null;

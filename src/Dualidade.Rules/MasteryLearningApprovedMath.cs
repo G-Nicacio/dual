@@ -80,7 +80,7 @@ public static class MasteryLearningApprovedMath
     }
 }
 
-// A separate percentage-only value object. It is deliberately not MasteryProgress and has no purchased points or legacy XP.
+// Percentage-only value object. It has no purchased points or archived XP, so the arithmetic cannot touch either.
 public sealed record MasteryLearningPercentageProgress(int Rank, decimal PercentagePoints);
 public sealed record MasteryLearningAdvance(MasteryLearningPercentageProgress Progress, int LearnedRanks, decimal AcceptedPercentagePoints,
     decimal UnusedAtMax)
@@ -92,12 +92,14 @@ public static class MasteryLearningPercentageAdvance
 {
     private static bool IsQuantized(decimal value) => decimal.Round(value, 2) == value;
 
+    public static bool IsValid(MasteryLearningPercentageProgress progress) => progress.Rank is >= 0 and <= 5
+        && progress.PercentagePoints is >= 0 and < 100 && (progress.Rank < 5 || progress.PercentagePoints == 0)
+        && IsQuantized(progress.PercentagePoints);
+
     // Only an already-final, exactly representable percentage award may enter here. Never pass a base quote implicitly.
     public static Result<MasteryLearningAdvance> ApplyFinal(MasteryLearningPercentageProgress progress, decimal finalPercentagePoints)
     {
-        if (progress.Rank is < 0 or > 5 || progress.PercentagePoints is < 0 or >= 100 ||
-            (progress.Rank == 5 && progress.PercentagePoints != 0) || finalPercentagePoints < 0 ||
-            !IsQuantized(progress.PercentagePoints) || !IsQuantized(finalPercentagePoints))
+        if (!IsValid(progress) || finalPercentagePoints < 0 || !IsQuantized(finalPercentagePoints))
             return Result<MasteryLearningAdvance>.Fail("invalid_mastery_learning_percentage_progress");
         var capacity = (5 - progress.Rank) * 100m - progress.PercentagePoints;
         var accepted = Math.Min(capacity, finalPercentagePoints);
