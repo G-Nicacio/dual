@@ -693,3 +693,64 @@ test('ficha: XP de maestria arquivado, concessão de progresso fechada e rank na
     expect((await f.change({ action: 6, relevantMasteries: ['bows'], reason: 'Ainda fechado' })).status()).toBe(400);
   } finally { await f.close(); }
 });
+
+// D09-180: o mestre vê o ápice sem ativar nada. A ficha, a revisão e o histórico ficam idênticos.
+test('Ressurgimento: prévia do ápice é só leitura, exige seis pesos e confirmação, e some quando a ficha muda', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    expect((await f.change({ action: 0 })).status()).toBe(200);
+    expect((await f.change({ action: 12, currentHp: 23, currentEnergy: 17, reason: 'Saldo parcial sintético' })).status()).toBe(200);
+    const url = `${f.path}/characters/${f.character}/resurgence-peak-reading`;
+    const body = async (extra: Record<string, unknown> = {}) => ({ expectedRevision: (await f.view()).revision, neverUsedInCampaign: true, weights: [3, 1, 0, 0, 0, 0].map((weight, kind) => ({ kind, weight })), ...extra });
+    // Jogador que controla a ficha e estranho recebem a mesma resposta de inexistente.
+    for (const who of [f.player, f.other]) expect((await post(who.request, url, await body())).status()).toBe(404);
+    for (const missing of ['expectedRevision', 'neverUsedInCampaign', 'weights']) {
+      const sent: Record<string, unknown> = await body(); delete sent[missing];
+      expect((await post(f.gm.request, url, sent)).status(), missing).toBe(400);
+    }
+    expect((await post(f.gm.request, url, await body({ weights: [0, 1, 2, 3, 4, 5].map(kind => kind === 2 ? { kind } : { kind, weight: 1 }) }))).status()).toBe(400);
+
+    const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}/character/${f.character}`);
+    await page.getByText('Ressurgimento Instintivo (reservado)', { exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Prévia do ápice', exact: true });
+    const read = panel.getByRole('button', { name: 'Calcular prévia do ápice' });
+    const result = panel.getByRole('region', { name: 'Resultado do ápice' });
+    const names = ['FOR', 'VEL', 'CON', 'PRE', 'INT', 'VON'];
+    for (const [index, name] of names.entries()) { await expect(panel.getByLabel(`Peso de ${name}`)).toHaveValue(''); if (index < 5) await panel.getByLabel(`Peso de ${name}`).fill(index === 0 ? '3' : index === 1 ? '1' : '0'); }
+    await panel.getByLabel(/nunca usou o Ressurgimento/).check(); await expect(read).toBeDisabled();
+    await panel.getByLabel('Peso de VON').fill('0'); await expect(read).toBeEnabled();
+    await panel.getByLabel(/nunca usou o Ressurgimento/).uncheck(); await expect(read).toBeDisabled();
+    await panel.getByLabel(/nunca usou o Ressurgimento/).check();
+    await read.click(); await expect(panel.getByRole('alert')).toContainText('híbridos demoníacos ou divinos'); await expect(result).toHaveCount(0);
+
+    expect((await f.change({ action: 14, racialIdentity: { origin: 1, nature: 1, stage: 2, source: 'Fixture' }, reason: 'Fixture' })).status()).toBe(200);
+    // Saúde ainda não registrada: recusa com o motivo, sem supor que está tudo bem.
+    expect((await (await post(f.gm.request, url, await body())).json() as { error: string }).error).toBe('resurgence_peak_health_not_confirmed');
+    expect((await f.change({ action: 2, secrets: { ...(await f.sheet()).sheet!.private!.secrets, energyStock: 10001 }, reason: 'Fixture' })).status()).toBe(200);
+    await f.command(18, { targetId: f.character, resourceChange: { action: 0, configuration: { controlOverride: 1, policies: [] }, reason: 'Fixture' } });
+    await page.reload(); await page.getByText('Ressurgimento Instintivo (reservado)', { exact: true }).click();
+    for (const [index, name] of names.entries()) await panel.getByLabel(`Peso de ${name}`).fill(index === 0 ? '3' : index === 1 ? '1' : '0');
+    await panel.getByLabel(/nunca usou o Ressurgimento/).check();
+    // Visão completa do mestre (com revisão, HP, Energy e relógio) e registro de eventos, antes e depois.
+    const everything = async () => { const audit = await f.gm.request.get(`${f.path}/audit`); expect(audit.status()).toBe(200); return JSON.stringify([await f.view(), await audit.json()]); };
+    const before = await everything();
+    await read.click();
+    await expect(result.getByRole('status')).toHaveText(/^Nível 1 para nível temporário 6 \(Marcial\).*Nada foi ativado\.$/);
+    await expect(result.getByRole('row')).toHaveCount(7);
+    await expect(result.getByRole('list', { name: 'O que a prévia não cobre' })).toContainText('A ativação continua bloqueada');
+    await expect(result).not.toContainText('Pendência sem descrição');
+    await panel.screenshot({ path: '../../.tools/resurgence-peak.png' });
+    expect(await everything()).toBe(before);
+    // Mudar um peso ou a ficha apaga o resultado, que já não descreve o que está na tela.
+    await panel.getByLabel('Peso de INT').fill('2'); await expect(result).toHaveCount(0);
+    await read.click(); await expect(result).toBeVisible();
+    expect((await f.change({ action: 2, secrets: { ...(await f.sheet()).sheet!.private!.secrets, energyStock: 10002 }, reason: 'Mudança depois da prévia' })).status()).toBe(200);
+    await expect(result).toHaveCount(0);
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+
+    const player = await f.player.newPage(); await player.goto(`/#campaign/${f.id}/character/${f.character}`);
+    await expect(player.getByRole('region', { name: 'Ficha mecânica', exact: true })).toBeVisible();
+    await expect(player.getByText('Prévia do ápice')).toHaveCount(0);
+  } finally { await f.close(); }
+});

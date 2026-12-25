@@ -3,6 +3,7 @@ import { api } from './api';
 import { Confirmation } from './components';
 import type { AcceptanceCapacity, Character, Command, Mesa, RacialIdentity, Sheet } from './mesa';
 import { ResourceEditor } from './ResourceEditor';
+import { ResurgencePeakPanel } from './ResurgencePeakPanel';
 import { InitialNaturalOrigin } from './InitialNaturalOrigin';
 
 const attributes = ['FOR', 'VEL', 'CON', 'PRE', 'INT', 'VON'];
@@ -216,6 +217,7 @@ export function SheetEditor({ mesa, character, busy, command }: { mesa: Mesa; ch
         <details><summary>Ressurgimento Instintivo (reservado)</summary>
           {sheet.private.resurgence ? <dl><dt>Integridade inicial</dt><dd>{sheet.private.resurgence.initialIntegrity}</dd><dt>Integridade restante</dt><dd>{sheet.private.resurgence.remainingIntegrity}</dd><dt>Despertar pendente</dt><dd>{sheet.private.resurgence.awaitingAwakening ? 'Sim (CD 30)' : 'Não'}</dd></dl> : <p>Nenhum uso registrado digitalmente nesta campanha; isso não comprova histórico fora do sistema.</p>}
           <p>A concessão permanece bloqueada até a ficha de ápice e o bot com aprovação do mestre.</p>
+          {mesa.isGameMaster && mesa.revision != null && !sheet.private.resurgence && <ResurgencePeakPanel campaign={mesa.id} revision={mesa.revision} character={character.id} disabled={busy} />}
         </details>
         <details><summary>Condição de Avatar (reservada)</summary>{sheet.private.avatarAcquisition || sheet.private.secrets.access?.avatar ? <p>Condição confirmada. Aquisição irreversível.</p> : <form key={`gm-avatar-${mesa.revision}`} onSubmit={e => submit(e, d => ({ action: 16, avatarMoment: val(d, 'moment'), reason: val(d, 'reason') }))}><p>A aquisição é irreversível e exige origem mortal confirmada. Não concede níveis nem recursos.</p><label>Momento da aquisição<input name="moment" required maxLength={1000} /></label><label>Fonte / motivo<input name="reason" required maxLength={1000} /></label><button disabled={disabled}>Prévia da aquisição de Avatar</button></form>}</details>
         <details><summary>Progressão por marco</summary><form key={`gm-13-${mesa.revision}`} onSubmit={e => submit(e, d => ({ action: 13, reason: val(d, 'reason') }))}><p>Nível atual: {sheet.level}. Teto: {sheet.private.levelCap ?? 'classe histórica a resolver'}.</p><label>Motivo do marco<input name="reason" required maxLength={1000} /></label><button disabled={disabled}>Prévia de subir um nível</button></form></details>

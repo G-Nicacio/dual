@@ -6,9 +6,9 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 
 | Situação | Significado | Total |
 |---|---|---|
-| Pronta | Está no produto e há teste nomeado para o ponto central | 82 |
+| Pronta | Está no produto e há teste nomeado para o ponto central | 83 |
 | Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 62 |
-| Núcleo | Há código com teste, mas o produto não chega até ele | 41 |
+| Núcleo | Há código com teste, mas o produto não chega até ele | 40 |
 | Falta | Não existe | 25 |
 | Autor | Depende de decisão do Gustavo | 1 |
 | Fora | A própria decisão ou o plano coloca em F10, F11 ou extensão futura | 13 |
@@ -21,7 +21,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 ## O que isso mostra
 
 - **A base está sólida:** identidade, orçamentos, exceções, rascunhos, confirmação e sigilo.
-- **Muita coisa testada não chega ao mestre:** avaliação mecânica, índice de poder e ápice existem só no núcleo.
+- **Muita coisa testada não chega ao mestre:** avaliação mecânica e índice de poder existem só no núcleo; do ápice, o mestre só lê a prévia (D09-180).
 - **A maior ausência é a escolha inteligente:** não há arquétipos, sinergia, retorno marginal nem perfil otimizado. A explicação cobre só a prévia rápida. É o centro da MEGA3.
 - **A revisão visual e de usabilidade (D09-232)** precisa acontecer antes do aceite. A repaginação forte do site fica para depois da F09.
 
@@ -43,7 +43,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | P12 | 2 | 5 | 7 | 3 |  |  |  |
 | P13 | 8 | 6 | 2 |  |  |  |  |
 | P14 | 5 | 7 | 2 | 1 |  |  |  |
-| P15 | 1 |  | 11 |  | 1 |  |  |
+| P15 | 2 |  | 10 |  | 1 |  |  |
 | P16 | 6 | 7 | 1 | 1 |  |  |  |
 | P17 |  | 2 | 2 |  |  | 12 |  |
 | P18 | 3 | 4 |  | 1 |  |  | 9 |
@@ -233,7 +233,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-177 | P15 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.PreviewPreservesOriginalAcquisitionsNaturalsAndHistoryAsIndependentSnapshot` | Ativação espera a F10 |
 | D09-178 | P15 | Núcleo | `ResurgencePeakReturn` | `ResurgencePeakGenerationTests.PeakReturnClampsRemainingBalancesWithoutRestoringOriginalOrPeakResources` | Ativação espera a F10 |
 | D09-179 | P15 | Núcleo | `ResurgencePeakEvaluation` | `ResurgencePeakGenerationTests.PeakIndexKeepsContextAndProvenanceSeparateFromConventionalIndex` | Ativação espera a F10 |
-| D09-180 | P15 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.EligibilityAndHistoryFailClosedWithoutConsumingOpportunity` | Falta mostrar a prévia ao mestre |
+| D09-180 | P15 | Pronta | `ResurgencePeakReading`, `ResurgencePeakPreview` | `ResurgencePeakReadingTests.ReadsThePeakWithoutChangingAnythingAndIsRepeatable`, `ResurgencePeakGenerationTests.EligibilityAndHistoryFailClosedWithoutConsumingOpportunity` | Leitura do mestre na ficha, com pesos digitados; busca pelo arsenal (174) e índice do ápice (179) seguem no núcleo |
 | D09-181 | P15 | Pronta | `CombatResurgenceRules` | `ResurgencePeakGenerationTests.LivingEligibleHybridCanBePreviewedButNotGrantedAnActivation` | Continua bloqueada de propósito |
 | D09-182 | P15 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.VoluntaryWindowRequiresExplicitExceptionOwnTurnAndFullMovementAction` | Ativação espera a F10; restauração integral precisa de teste próprio |
 | D09-183 | P15 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.LivingEligibleHybridCanBePreviewedButNotGrantedAnActivation` | Ativação espera a F10 |

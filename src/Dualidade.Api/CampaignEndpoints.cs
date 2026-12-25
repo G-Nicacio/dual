@@ -336,6 +336,23 @@ public static class CampaignEndpoints
             await store.Project(campaign, SessionIdentity.User(user).Id, ct) is { } view ? Results.Ok(view) : Missing());
         app.MapGet("/api/campaigns/{campaign:guid}/characters/{character:guid}", async (Guid campaign, Guid character, ClaimsPrincipal user, CampaignStore store, CancellationToken ct) =>
             (await store.Project(campaign, SessionIdentity.User(user).Id, ct))?.Characters.FirstOrDefault(c => c.Id == character) is { } visible ? Results.Ok(visible) : Missing());
+        app.MapPost("/api/campaigns/{campaign:guid}/characters/{character:guid}/resurgence-peak-reading", async (Guid campaign, Guid character,
+            PeakReadingRequest request, ClaimsPrincipal user, CampaignStore store, HttpContext http, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            try
+            {
+                await using var tx = await store.Begin(campaign, ct);
+                var result = ResurgencePeakReading.Build(tx.State, SessionIdentity.User(user).Id, character, request);
+                return result.IsSuccess ? Results.Ok(result.Value) : Results.Json(new { error = result.Error }, statusCode: result.Error switch
+                {
+                    "not_found" => 404,
+                    "stale_revision" => 409,
+                    _ => 400
+                });
+            }
+            catch (KeyNotFoundException) { return Missing(); }
+        });
         app.MapGet("/api/campaigns/{campaign:guid}/characters/{character:guid}/initial-deficits", async (Guid campaign, Guid character, ClaimsPrincipal user, CampaignStore store, CancellationToken ct) =>
             CreationRecord(await store.InitialDeficits(campaign, SessionIdentity.User(user).Id, character, ct)));
         app.MapGet("/api/campaigns/{campaign:guid}/characters/{character:guid}/initial-naturals", async (Guid campaign, Guid character, ClaimsPrincipal user, CampaignStore store, CancellationToken ct) =>

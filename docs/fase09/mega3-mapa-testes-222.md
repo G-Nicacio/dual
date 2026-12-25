@@ -83,9 +83,6 @@ São amostras com seed fixa, não prova universal.
 
 Isso não muda a contagem: os três grupos seguem parciais pelos outros motivos da tabela.
 
-**Falta programar, com regra já fechada**
-- Prévia do ápice para o mestre, somente leitura (D09-180), sem ativação.
-
 **Falta decisão ou número do Gustavo ou do Leo**
 - Arquétipos iniciais e seus pesos (D09-029 a 031, 035, 099). Sem eles não há perfil otimizado (D09-135) nem presets simples (D09-139, 187).
 - Variabilidade por categoria além de atributos (D09-006, 143).
