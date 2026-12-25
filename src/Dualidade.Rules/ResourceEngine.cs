@@ -7,16 +7,36 @@ public static class ResourceEngine
     public const string Version = "resources-3-control";
     public static bool IsGlobal(ResourceAction action) => action is ResourceAction.AdvanceTime or ResourceAction.Rest or ResourceAction.ContinueRest
         or ResourceAction.CancelRest or ResourceAction.ResolveDecision or ResourceAction.ApproveRestUses;
-    public static Result<CampaignState> Apply(CampaignState original, Guid commandId, Guid? targetId, ResourceChange change)
+    public static Result<CampaignState> Apply(CampaignState original, Guid commandId, Guid? targetId, ResourceChange change) =>
+        ApplyCore(original, commandId, targetId, change, null);
+
+    public static Result<CampaignState> Apply(CampaignState original, Guid commandId, Guid? targetId, ResourceChange change,
+        VitalPaymentProvenance provenance)
+    {
+        if (change.Action != ResourceAction.Pay || commandId == Guid.Empty || provenance.CampaignId == Guid.Empty || provenance.CampaignId != original.Id
+            || provenance.ActorId == Guid.Empty || provenance.CommandId != commandId)
+            return Result<CampaignState>.Fail("invalid_resource_command");
+        return ApplyCore(original, commandId, targetId, change, provenance);
+    }
+
+    private static Result<CampaignState> ApplyCore(CampaignState original, Guid commandId, Guid? targetId, ResourceChange change,
+        VitalPaymentProvenance? provenance)
     {
         if (!Enum.IsDefined(change.Action) || change.Reason?.Length > 1000) return Result<CampaignState>.Fail("invalid_resource_command");
         if (change.Exposure is not null && change.Action != ResourceAction.SetSolarExposure) return Result<CampaignState>.Fail("invalid_resource_command");
         var state = original with { Characters = original.Characters.ToList(), Timeline = original.Timeline ?? new() };
         try
         {
+            if (!EnergyPolicyRevisionRules.ValidHistory(state)) return Result<CampaignState>.Fail("invalid_energy_policy_history");
             if (IsGlobal(change.Action))
             {
                 if (state.Table?.Paused == true) return Result<CampaignState>.Fail("session_paused");
+                foreach (var trackedCharacter in state.Characters.Where(c => c.Sheet?.Resources is not null).ToArray())
+                {
+                    var observed = EnergyPolicyRevisionRules.Observe(state, trackedCharacter.Id, trackedCharacter.Sheet!.Resources);
+                    if (!observed.IsSuccess) return Result<CampaignState>.Fail(observed.Error!);
+                    state = observed.Value!;
+                }
                 var advanced = ResourceTime.Apply(state, commandId, change);
                 if (!advanced.IsSuccess) return advanced;
                 foreach (var c in advanced.Value!.Characters.Where(c => c.Sheet?.Resources is not null))
@@ -32,6 +52,9 @@ public static class ResourceEngine
                 return Result<CampaignState>.Fail("session_paused");
             if (change.Action is not ResourceAction.Pay and not ResourceAction.AllocatePassive && string.IsNullOrWhiteSpace(change.Reason)) return Result<CampaignState>.Fail("reason_required");
             if (change.Action != ResourceAction.Initialize && sheet.Resources is null) return Result<CampaignState>.Fail("resources_not_initialized");
+            var observedResources = EnergyPolicyRevisionRules.Observe(state, character.Id, sheet.Resources);
+            if (!observedResources.IsSuccess) return Result<CampaignState>.Fail(observedResources.Error!);
+            state = observedResources.Value!;
             switch (change.Action)
             {
                 case ResourceAction.Initialize:
@@ -41,6 +64,9 @@ public static class ResourceEngine
                     if (input.AmbientIsolation is not null || input.Arsenal is not null || input.Imposition is not null || input.Regeneration is not null || input.RacialEffects is not null || input.Health is not null || input.Overload != 0 || input.RecoveryRemainder != 0 || input.PaidThisRound || input.ActedThisRound || input.PassiveWindowRound is not null || (input.Passive?.Length ?? 0) != 0 || input.ManifestationOverloads is not null || input.PolicyBindings is not null)
                         return Result<CampaignState>.Fail("invalid_resource_configuration");
                     var current = sheet.Resources ?? new(Health: HealthRules.Initialize(sheet));
+                    var knownBindings = EnergyPolicyRevisionRules.WithKnownBindings(state, character.Id, current);
+                    if (!knownBindings.IsSuccess) return Result<CampaignState>.Fail(knownBindings.Error!);
+                    current = knownBindings.Value!;
                     if (input.ControlLevel is < 0 or > 4 || input.ControlOverride is { } requestedControl && requestedControl != current.ControlOverride && EnergyRules.LegacyControl(requestedControl) is null)
                         return Result<CampaignState>.Fail("invalid_control");
                     if (input.Policies?.Any(p => p is null) == true) return Result<CampaignState>.Fail("invalid_energy_policy");
@@ -50,6 +76,9 @@ public static class ResourceEngine
                         return Result<CampaignState>.Fail("manifestation_identity_immutable");
                     if ((input.Policies ?? []).Any(next => !EnergyRules.IdentityMatches(current, next))) return Result<CampaignState>.Fail("manifestation_identity_immutable");
                     if (sheet.AllocationLocked && System.Text.Json.JsonSerializer.Serialize(input.Policies ?? []) != System.Text.Json.JsonSerializer.Serialize(current.Policies ?? [])) return Result<CampaignState>.Fail("energy_policy_revision_locked");
+                    var revisions = EnergyPolicyRevisionRules.Configure(state, character.Id, current, input.Policies ?? []);
+                    if (!revisions.IsSuccess) return Result<CampaignState>.Fail(revisions.Error!);
+                    state = revisions.Value!;
                     sheet = sheet with
                     {
                         Resources = current with
@@ -73,7 +102,9 @@ public static class ResourceEngine
                         var policy = (sheet.Resources!.Policies ?? []).FirstOrDefault(p => p.Id == id);
                         if (policy is null) return Result<CampaignState>.Fail("energy_policy_unavailable"); policies.Add(policy);
                     }
-                    var payment = EnergyRules.Pay(sheet, policies.ToArray(), change.Simultaneous, time);
+                    var payment = provenance is { } identity
+                        ? EnergyRules.Pay(state, sheet, policies.ToArray(), change.Simultaneous, time, identity)
+                        : EnergyRules.Pay(state, sheet, policies.ToArray(), change.Simultaneous, time);
                     if (!payment.IsSuccess) return Result<CampaignState>.Fail(payment.Error!);
                     sheet = payment.Value!.Sheet; break;
                 case ResourceAction.AllocatePassive:
@@ -114,14 +145,14 @@ public static class ResourceEngine
                 case ResourceAction.RegisterTimedEffect:
                     if (change.Effect is not { } effect || effect.CharacterId != character.Id || string.IsNullOrWhiteSpace(effect.Id) || string.IsNullOrWhiteSpace(effect.Source)
                         || !Enum.IsDefined(effect.Kind) || effect.Kind is TimedEffectKind.PropertyExpiry or TimedEffectKind.ManifestationExpiry || effect.ManifestationInstanceId is not null || effect.MaintenanceGroup is not null || effect.RacialInstanceId is not null || effect.PropertyId is not null || effect.ExpiresAt is null || effect.ExpiresAt < time || effect.NextMaintenanceAt < time || effect.IntervalSeconds <= 0
-                        || (state.Timeline.Effects ?? []).Any(e => e.Id == effect.Id)) return Result<CampaignState>.Fail("invalid_timed_effect");
+                        || (state.Timeline!.Effects ?? []).Any(e => e.Id == effect.Id)) return Result<CampaignState>.Fail("invalid_timed_effect");
                     if (effect.Kind == TimedEffectKind.Maintenance && (effect.NextMaintenanceAt is null || !(sheet.Resources!.Policies ?? []).Any(p => p.Id == effect.PolicyId && p.Maintenance))) return Result<CampaignState>.Fail("invalid_timed_effect");
                     if (effect.Kind == TimedEffectKind.ModifierExpiry && !sheet.Modifiers.Any(m => m.Id == effect.ModifierId && m.Layer == ModifierLayer.Temporary && m.Active)) return Result<CampaignState>.Fail("invalid_timed_effect");
                     if (effect.PinnedPolicy is not null) return Result<CampaignState>.Fail("invalid_timed_effect");
                     var pinned = effect.Kind == TimedEffectKind.Maintenance ? (sheet.Resources!.Policies ?? []).Single(p => p.Id == effect.PolicyId) : null;
                     state = state with { Timeline = state.Timeline with { Effects = [.. state.Timeline.Effects ?? [], effect with { PinnedPolicy = pinned }] } }; break;
                 case ResourceAction.CancelTimedEffect:
-                    if ((state.Timeline.Effects ?? []).Any(e => e.Id == change.EffectId && e.RacialInstanceId is not null)) return Result<CampaignState>.Fail("racial_end_required");
+                    if ((state.Timeline!.Effects ?? []).Any(e => e.Id == change.EffectId && e.RacialInstanceId is not null)) return Result<CampaignState>.Fail("racial_end_required");
                     if (!(state.Timeline.Effects ?? []).Any(e => e.Id == change.EffectId && e.CharacterId == character.Id && e.ManifestationInstanceId is null)) return Result<CampaignState>.Fail("invalid_timed_effect");
                     state = state with
                     {

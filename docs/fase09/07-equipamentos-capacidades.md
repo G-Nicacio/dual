@@ -1,0 +1,25 @@
+# G09-05a e G09-05b — contratos da prévia candidata
+
+Este documento complementa o [contrato consolidado](02-contratos.md) e preserva seus registros históricos. Cobre somente os recortes de D09-082–096 e D09-097–111 executáveis com as definições e evidências disponíveis.
+
+## PEN-04
+
+O adendo de Gustavo recupera a regra histórica da seção 2A, corroborada pela seção 2 das regras normativas. Cada natural convencional começa em 10. A construção de um novo candidato pode reduzir esse valor por unidades inteiras até 1, liberando um ponto de custo natural por unidade. O motor continua calculando o orçamento, o gasto e os MODs. Travas e limites declarados permanecem duros. Sob pressão de orçamento ou de requisitos, o redutor libera unidades dos atributos convencionais de menor peso primeiro, com desempate determinístico por alocação proporcional igualitária. A redução não transforma pontos convencionais em concessões extraordinárias, não mexe nos naturais verificados e não modifica históricos. A ausência de alocação legal sob os mínimos produz diagnóstico, sem impor piso biológico. O reparo posterior ligado ao talento reaproveita os naturais já realizados e reequilibra investimentos.
+
+## Equipamento e economia
+
+A receita descreve pools finitos de escolhas fixáveis por slot, com pesos por preferência e raridade, e a autoridade fornece ofertas exatas, gates, vínculos de munição, requisitos arbitrados, exclusividade e mãos disponíveis. Peso e preço continuam opcionais no catálogo. Sem peso de item transportado, a carga não é afirmada. Sem preço completo, o total permanece desconhecido e um orçamento econômico duro não pode ser satisfeito por aquela combinação. A raridade pondera a escolha e não reescreve os dados do item. As interações do campo de raridade com as regras vigentes de combate estão fora deste recorte.
+
+O gerador valida ocupação por mãos declaradas, arma primária quando exigida, integridade máxima ou explicitamente configurada, compatibilidade de atributo, requisito legítimo de maestria, permissão para empilhar, consumíveis e munição de catálogo. Um modelo pode gerar mais de uma peça convencional, mas um estoque exclusivo verificado aparece uma única vez por loadout e Relíquia não entra na seleção. A prévia representa itens candidatos por slot e pin, e só usa valores transitórios sem identidade canônica para consultar carga no motor. Não cria carrinhos, carteiras, preço, itens reais ou vínculos. Prefere carga confortável viável, com limite duro de transporte convencional, e mantém preço separado da propriedade.
+
+## Conhecimento e viabilidade
+
+Os oito gates são avaliados pelo motor com chave da definição, versão, fingerprint e campanha. A elegibilidade é vinculada à revisão da campanha e ao candidato. A receita não injeta conhecimento, aprendizado, contexto validado ou avaliação de gate. Vox padrão usa a definição vigente ou o escopo ativo, slots e INT base do motor. O plano puro pode propor aprendizado autorizado, preservando o conhecimento anterior, e Vox 0 permanece excluído. Slots vazios são legítimos. Custo, saldo, vazão e aptidão contextual são diagnósticos separados. A cotação de Vox reutiliza a resolução de política do executor; não debita Energy, não executa recitação nem afirma que a janela ou os alvos estão disponíveis.
+
+A rota convencional encontrada no motor exige ManualOnly. Esse indicador impede geração automática pelo contrato dos oito gates. Fixtures não manuais podem exercitar a preparação de aprendizado e o orçamento energético, com diagnóstico de falta de executor da rota. Nenhum Vox real é homologado por essa preparação. Capacidades raciais consultam forma, requisitos, Aceitação e contratos específicos. Strahl, Hartowanie, Trwanie e demais executores contextuais podem manter viabilidade situacional pendente, sem inferir custo não disponível nem autorizar ação. Uma cotação de política existente, quando possível, não substitui o executor específico. Técnica inata e Relíquia podem ter orientação descritiva autoral sem parâmetros ou efeitos. Assimilação permanente é preservada na prévia, sem nova Ascensão ou Ressurgimento.
+
+## LQA-13 e integração
+
+Os resultados distinguem incompatibilidade mecânica, falta de evidência, impossibilidade no contexto conhecido, viabilidade situacional e interrupção computacional. Uma massa válida zero entre opções comprovadas não demonstra impossibilidade universal quando opções dependem de informação faltante. Sem autorização ou adaptador suficiente, a cobertura permanece parcial.
+
+A integração vincula talentos à sua construção original, recusa mistura de componentes ou revisões de campanha e valida o gasto integral dos quatro orçamentos convencionais. Usa os atributos reparados e preserva genética sorteada, perícias, maestrias, XP e aquisições. Recalcula HP e Energy a partir do estado mais recente. O resultado é uma prévia pura, com equipamento, condições, perfis, proveniência e diagnósticos ainda abertos. O fluxo posterior permanece responsável por revalidar evidência e contexto, e qualquer confirmação de itens, vínculos ou ficha canônica requer contrato próprio. O ADR 0032 segue proposta.

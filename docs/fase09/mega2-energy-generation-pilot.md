@@ -1,0 +1,9 @@
+# MEGA2 — EnergyGenerationPilot (experimental)
+
+Baseline EnergyFlowManual: 2329 testes homologados, 355 caminhos, evidencias-20261223-145242951.zip. O fluxo público de importação, autorização, aquisição e revogação GM foi homologado. A promoção manual não amplia automaticamente o sampler instalado.
+
+Perfil isolado `g09-energy-generation-pilot-1`: 24 opções padrão, 27 defesa, 32 estudo, 35 mobilidade e 39 potenciais no piloto energético. Compõe as políticas anteriores com EN06–EN09 na revisão exata `g09-energy-flow-1`, autorização vigente e não duplicada, gates de geração independentes, custo unitário e pré-requisitos originais. Usa `DrawWide`, domínio de seed separado, seleção exata por orçamento e fechamento transitivo. Quantidade potencial não garante elegibilidade individual, utilidade universal ou domínio suficiente para N7–N10.
+
+Somente humanos convencionais ou Avatares humanos prospectivos com plano de Avatar revalidado no snapshot, nível 1–6. Reutiliza o caminho `ProspectiveEnergy` (a entrada experimental antiga mantém o recorte humano convencional); recursos e selo formato 2 exigem a autoridade energética atual. Não há promoção de geração convencional, endpoint, opção de UI, importação, autorização, publicação nem materialização do piloto. Mesmo sem EN selecionado o veto permanece. Não altera as seeds ou políticas dos perfis anteriores, aquisição manual, custos, reservas, regras ou efetividade dos talentos. Não amplia outras origens, N7–N10, salto ou aprendizado de Vox. Balanceamento sujeito a playtest.
+
+QA: 14 casos C# novos (perfis, Avatar N6 com 64 amostras e replay, oito revogações, importação sem autorização, pacote completo de energia e selo, autorização duplicada e bloqueio convencional, plano/nível). Usa fixtures com importação e autorização por regras reais, sem nova prova PostgreSQL ou de publicação. O selo histórico formato 1 não é alterado. C# e formato aguardam DEV.

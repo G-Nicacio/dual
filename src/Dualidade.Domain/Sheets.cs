@@ -7,7 +7,7 @@ public enum CharacterClass { Martial, Supernatural }
 public enum SheetAction
 {
     Initialize, EditProfile, Configure, Allocate, AddModifier, ExpireModifier, GrantExperience,
-    BuyMastery, GrantMastery, AcquireTalent, FinishAllocation, SetAllocationLock, SetResourceSnapshot, AdvanceLevel, RecordRacialIdentity, RecordAscensionUsage, AcquireAvatar, AdvanceHybridStage, RecordInactiveAscension, SetDisclosure, InitializeVoxKnowledge, LearnVox, ReviseVoxKnowledge, RegisterVoxOriginal, ReviseVoxOriginal
+    BuyMastery, GrantMastery, AcquireTalent, FinishAllocation, SetAllocationLock, SetResourceSnapshot, AdvanceLevel, RecordRacialIdentity, RecordAscensionUsage, AcquireAvatar, AdvanceHybridStage, RecordInactiveAscension, SetDisclosure, InitializeVoxKnowledge, LearnVox, ReviseVoxKnowledge, RegisterVoxOriginal, ReviseVoxOriginal, AdministrativeRebalance
 }
 public sealed record AttributeAllocation(AttributeKind Kind, decimal NaturalValue, int NaturalBudgetCost, int InvestedPoints);
 public sealed record AttributeInvestment(AttributeKind Kind, int InvestedPoints);
@@ -18,7 +18,9 @@ public sealed record AttributeDerived(AttributeKind Kind, decimal Base, decimal 
 public sealed record SkillAllocation(string Id, int Points, int ExternalBonus = 0);
 public sealed record MasteryProgress(string GroupId, int Rank, long Experience, int PurchasedPoints = 0);
 public sealed record MasteryDefinition(string Id, string Name, bool Conventional, bool Shared = true, string Source = "01_REGRAS_NORMATIVAS + 04_CATALOGO_E_IMPORTACAO", bool Public = false);
-public enum TalentEffectKind { Manual, AttributeBudgetPotential, StrahlProjection, StrahlConcentratedDamage, StrahlProximity, StrahlDevastation }
+public enum TalentEffectKind { Manual, AttributeBudgetPotential, StrahlProjection, StrahlConcentratedDamage, StrahlProximity, StrahlDevastation, PassiveDodge, PassiveBlock, PassiveParry, PassiveMovement, StarterDash, StarterFirstTurnMovement, StarterObservation, StarterEloquence, ReviewedContextualCheck, ReviewedDefensiveWear, ReviewedRiposte, ReviewedObstinacy, ReviewedVoxLearningSlots, ReviewedReposeRecovery, ReviewedItinerantRecitation, ReviewedDifficultTerrain, ReviewedFallDamage, ReviewedEnergyFlow, ReviewedMasteryLearning }
+public enum ReviewedCheckContext { EnergyAnalysis, DetectableEnergy, DemonicRitualKnowledge, EvidenceConnection, InsightAgainstDeception, MedicalDiagnosis, FalseIdentity, DirectIntimidation, AreaAttackReflex, PhysicalCondition, FallOrForcedMovement, RitualRecords, MentalCondition, SupernaturalFear, MentalManipulation, MentalConditionRecovery, VoxResearch, MovementAcrobatics, EnergyInterferenceResistance }
+public sealed record ReviewedCheckBonus(string TalentId, ReviewedCheckContext Context, string? SkillId, string Label, int Bonus, decimal? SkillTotal);
 public sealed record TalentEffect(TalentEffectKind Kind, string Description, decimal? Value = null);
 public enum TalentRequirementKind { CharacterClass, LearnedCapability, UnspecifiedCapability }
 public sealed record TalentRequirement(TalentRequirementKind Kind, string SourceText, string Source,
@@ -69,7 +71,9 @@ public sealed record SheetState(SheetProfile Profile, SheetSecrets Secrets, int 
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     VoxKnowledge? VoxKnowledge = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    bool VoxMasterBonusUsed = false);
+    bool VoxMasterBonusUsed = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    ImmortalityState? Immortality = null);
 public sealed record SheetHistoryEntry(Guid CommandId, string Action, int PreviousLevel, int NewLevel, long GrantedExperience, DateTimeOffset At);
 public sealed record SheetBudget(int Attributes, int Skills, int Masteries, int Talents);
 public sealed record SheetSpent(int Attributes, int Skills, int Masteries, int Talents);
@@ -92,7 +96,9 @@ public sealed record SheetPrivateView(SheetSecrets Secrets, AttributeAllocation[
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     ResurgenceUse? Resurgence = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    SheetDisclosure Disclosure = SheetDisclosure.None);
+    SheetDisclosure Disclosure = SheetDisclosure.None,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    ImmortalityState? Immortality = null);
 public sealed record SheetView(SheetProfile Profile, int Level, SheetBudget Budget, SheetSpent Spent,
     AttributeDerived[] Attributes, SkillAllocation[] Skills, MasteryProgress[] Masteries, TalentAcquisition[] Talents,
     decimal HpMaximum, decimal? CurrentHp, decimal? CurrentEnergy, bool AllocationPending, bool AllocationLocked,
@@ -100,7 +106,11 @@ public sealed record SheetView(SheetProfile Profile, int Level, SheetBudget Budg
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     Dictionary<string, object?>? Disclosed = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    VoxLearningView? Vox = null);
+    VoxLearningView? Vox = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    Dictionary<string, int>? TalentSkillBonuses = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    ReviewedCheckBonus[]? ContextualTalentBonuses = null);
 public sealed record SheetChange(SheetAction Action, SheetProfile? Profile = null, SheetSecrets? Secrets = null,
     AttributeAllocation[]? Attributes = null, SkillAllocation[]? Skills = null, AttributeModifier? Modifier = null,
     string? ModifierId = null, long LevelExperience = 0, long MasteryExperience = 0, string[]? RelevantMasteries = null,

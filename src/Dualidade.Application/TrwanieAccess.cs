@@ -27,7 +27,7 @@ public static class TrwanieAccess
         var active = p.Trwanie;
         var rank = active?.Binding.Rank ?? CombatMath.Mastery(sheet, definition.Access.MasteryId!);
         var policy = (sheet.Resources?.Policies ?? []).SingleOrDefault(x => x.Id == definition.EnergyPolicyIds![0]);
-        decimal? cost = policy is null ? null : EnergyRules.KnownCost(sheet, TrwanieCombatRules.ContextPolicy(sheet, p, policy));
+        decimal? cost = policy is null ? null : EnergyRules.KnownCost(state, sheet, TrwanieCombatRules.ContextPolicy(sheet, p, policy));
         return new(rank, TrwanieCombatRules.Duration(rank) + (RacialCapabilityRules.Doskonalosc(sheet) ? 2 : 0), active is not null,
             active is null ? null : Math.Max(0, TrwanieCombatRules.EffectiveExpiry(sheet, active) - e.Round + 1),
             active is null || active.NextDueRound >= TrwanieCombatRules.EffectiveExpiry(sheet, active) ? null : active.StartedAt + 10 * (active.NextDueRound - active.StartRound + 1),

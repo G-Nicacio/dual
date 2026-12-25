@@ -67,13 +67,13 @@ public static class VoxOriginalExecutionRules
         return CombatActionRules.PrepareTurnAction(state, state.Revision, active[0].Id, casterId, CombatCost.Main);
     }
 
-    internal static Result<ManifestationPaymentPlan> Payment(SheetState sheet, ManifestationDefinition d, decimal time)
+    internal static Result<ManifestationPaymentPlan> Payment(CampaignState state, SheetState sheet, ManifestationDefinition d, decimal time)
     {
         if (!Supported(d)) return Result<ManifestationPaymentPlan>.Fail("vox_original_requires_adapter");
-        return OwnPayment(sheet, d, time);
+        return OwnPayment(state, sheet, d, time);
     }
 
-    internal static Result<ManifestationPaymentPlan> OwnPayment(SheetState sheet, ManifestationDefinition d, decimal time)
+    internal static Result<ManifestationPaymentPlan> OwnPayment(CampaignState state, SheetState sheet, ManifestationDefinition d, decimal time)
     {
         var policy = (sheet.Resources?.Policies ?? []).SingleOrDefault(p => p.Id == d.EnergyPolicyIds![0]);
         if (policy is null) return Result<ManifestationPaymentPlan>.Fail("energy_policy_unavailable");
@@ -81,6 +81,6 @@ public static class VoxOriginalExecutionRules
             || !policy.SurchargeApplies || policy.Maintenance || policy.IgnoreLimit || policy.VitalPayment || policy.EcoEligible
             || policy.KnownToController || EnergyRules.Manifestation(policy) != d.Id)
             return Result<ManifestationPaymentPlan>.Fail("invalid_vox_energy_policy");
-        return ManifestationPaymentRules.Prepare(sheet, d, time);
+        return ManifestationPaymentRules.Prepare(state, sheet, d, time);
     }
 }

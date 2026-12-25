@@ -51,7 +51,7 @@ public sealed partial class CampaignService
         if (c.Action == ArenaAction.Teleport)
         {
             var profile = s.Arena.Instance.Profiles.Single(p => p.CharacterId == c.ActorId); actionCost = profile.TeleportActionCost;
-            energy = sheet.CurrentEnergy!.Value - CombatValidation.Payment(sheet, profile.TeleportEnergyPolicyIds, participant.CrimsonRounds > 0).Value!.CurrentEnergy!.Value;
+            energy = sheet.CurrentEnergy!.Value - CombatValidation.Payment(sheet, profile.TeleportEnergyPolicyIds, participant.CrimsonRounds > 0, s).Value!.CurrentEnergy!.Value;
         }
         else if (planned.Value.AttackId is { } attackId && !planned.Value.Partial)
         {
@@ -63,7 +63,7 @@ public sealed partial class CampaignService
                 benefits = StrahlTalentRules.Benefits(s, CombatEngine.Find(s, s.Arena.Instance.EncounterId)!,
                     new("preview", participant.Profile.CharacterId, planned.Value.TargetId, attackId, StrahlAmplified: c.StrahlAmplified), actorPosition: planned.Value.Path[^1]);
             }
-            else energy = sheet.CurrentEnergy!.Value - CombatValidation.Payment(sheet, attack.EnergyPolicyIds, participant.CrimsonRounds > 0).Value!.CurrentEnergy!.Value;
+            else energy = sheet.CurrentEnergy!.Value - CombatValidation.Payment(sheet, attack.EnergyPolicyIds, participant.CrimsonRounds > 0, s).Value!.CurrentEnergy!.Value;
         }
         return Result<ArenaPreview>.Success(new(ArenaProjection.Project(s, actor.Id), planned.Value, [], "Prévia do mapa percebido. Confirme o trajeto, custo e riscos conhecidos. A execução pode interromper; nenhuma rota diferente será tomada sem nova confirmação.", energy, actionCost, vital, life, benefits));
     }
@@ -74,7 +74,7 @@ public sealed partial class CampaignService
         if (!AccessPolicy.CanControl(s, actor.Id, character)) return Result<Position3[]>.Fail("forbidden");
         var map = s.Arena?.Instance; var e = CombatEngine.Find(s, map?.EncounterId);
         if (map is null || e is null || e.Turn?.CharacterId != character || !Enum.IsDefined(mode)) return Result<Position3[]>.Fail("spatial_map_unavailable");
-        var profile = RacialCapabilityRules.FlightProfile(s, e, map.Profiles.Single(p => p.CharacterId == character));
+        var profile = ReviewedMobility.Profile(s, CombatValidation.Sheet(s, character), RacialCapabilityRules.FlightProfile(s, e, map.Profiles.Single(p => p.CharacterId == character)));
         if (profile.RacialFlight is { } flightPin && mode == NavigationMode.Fly && !AccessPolicy.IsGameMaster(s, actor.Id) && !RacialArsenalProjection.Known(s, actor.Id, e.Participants.Single(p => p.Profile.CharacterId == character).Profile).Contains(flightPin)) return Result<Position3[]>.Fail("spatial_action_unavailable");
         if (!profile.Modes.Contains(mode)) return Result<Position3[]>.Fail("spatial_invalid_plan");
         var scene = ArenaProjection.Scene(s, actor.Id);

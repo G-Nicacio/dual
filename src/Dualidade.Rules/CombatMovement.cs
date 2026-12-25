@@ -4,14 +4,20 @@ namespace Dualidade.Rules;
 
 public static class CombatMovement
 {
+    public static decimal TotalAllowance(CampaignState state, Encounter e) => e.Turn is { } turn
+        ? checked(Maximum(state, e, turn.CharacterId) * (1 + turn.MovementGrants * ReviewedStarterTalents.DashGrant(state, CombatValidation.Sheet(state, turn.CharacterId)))) : 0;
     public static decimal Remaining(CampaignState state, Encounter e) => e.Turn is { } turn
-        ? Math.Max(0, checked(Maximum(state, e, turn.CharacterId) * (1 + turn.MovementGrants) - turn.MovementSpent)) : 0;
+        ? Math.Max(0, checked(TotalAllowance(state, e) - turn.MovementSpent)) : 0;
     public static decimal Maximum(CampaignState state, Encounter encounter, Guid actor)
     {
         var p = CombatValidation.Participant(state, encounter, actor); var sheet = CombatValidation.Sheet(state, actor);
         var load = InventoryRules.Load(actor, sheet, state.Assets?.Items ?? []);
         var multiplier = load.Incomplete ? p.Profile.ApprovedLoadMultiplier ?? 0 : load.WeightKg > load.TransportKg ? 0 : load.WeightKg > load.ComfortableKg ? .5m : 1;
-        return CombatMath.Movement(sheet, p) * multiplier;
+        var bonuses = ReviewedStarterTalents.Bonuses(state, sheet);
+        if (encounter.Started && !encounter.Ended && encounter.Turn?.CharacterId == actor
+            && !(encounter.Events ?? []).Any(ev => ev.Kind == "turn_ended" && ev.ActorId == actor))
+            bonuses = bonuses with { MovementBeforeConditionMultiplier = bonuses.MovementBeforeConditionMultiplier + ReviewedStarterTalents.FirstTurnMovement(state, sheet) };
+        return CombatMath.Movement(sheet, p, bonuses) * multiplier;
     }
     public static decimal Cost(Encounter e, Guid actor, Position3 destination)
     {
@@ -72,7 +78,9 @@ public static class CombatMovement
             return CombatValidation.Attack(state, e, StrahlMasterRules.Plan("master", pending.ReactorId, pending.Plan.ActorId, attack, c.StrahlAmplified,
                 SpatialService.Lerp(mover.Profile.Position, pending.Plan.Destination!, t)), true);
         }
-        return attack.Melee ? Result<bool>.Success(true) : Result<bool>.Fail("combat_attack_unavailable");
+        if (!attack.Melee) return Result<bool>.Fail("combat_attack_unavailable");
+        var payment = CombatValidation.Payment(CombatValidation.Sheet(state, pending.ReactorId), attack.EnergyPolicyIds, reactor.CrimsonRounds > 0, state);
+        return payment.IsSuccess ? Result<bool>.Success(true) : Result<bool>.Fail(payment.Error!);
     }
     public static void Respond(CombatSession s, PendingResolution pending, CombatChange c)
     {

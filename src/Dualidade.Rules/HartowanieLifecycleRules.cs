@@ -98,7 +98,7 @@ public static class HartowanieLifecycleRules
         var action = CombatActionRules.PrepareTurnAction(state, expectedRevision, encounterId, actor, CombatCost.Bonus);
         if (!action.IsSuccess) return Result<HartowanieStep>.Fail(action.Error!);
         var binding = bound.Value!;
-        var paid = EnergyRules.Pay(CombatValidation.Sheet(action.Value!, actor), [RacialCapabilityRules.ContextPolicy(sheet, encounter.Participants.Single(p => p.Profile.CharacterId == actor), binding.Activation)], false, state.Timeline?.Seconds ?? 0);
+        var paid = EnergyRules.Pay(action.Value!, CombatValidation.Sheet(action.Value!, actor), [RacialCapabilityRules.ContextPolicy(sheet, encounter.Participants.Single(p => p.Profile.CharacterId == actor), binding.Activation)], false, state.Timeline?.Seconds ?? 0);
         if (!paid.IsSuccess) return Result<HartowanieStep>.Fail(paid.Error!);
         var payment = paid.Value!;
         return Result<HartowanieStep>.Success(new(WithSheet(action.Value!, actor, payment.Sheet),
@@ -125,7 +125,7 @@ public static class HartowanieLifecycleRules
             return Result<HartowanieStep>.Fail("hartowanie_boundary_requires_arbitration");
         var valid = EnergyRules.Validate(sheet);
         if (!valid.IsSuccess) return Result<HartowanieStep>.Fail(valid.Error!);
-        var paid = EnergyRules.Pay(sheet, [RacialCapabilityRules.ContextPolicy(sheet, encounter.Participants.Single(p => p.Profile.CharacterId == active.ActorId), active.Binding.Maintenance)], false, timeline.Seconds);
+        var paid = EnergyRules.Pay(state, sheet, [RacialCapabilityRules.ContextPolicy(sheet, encounter.Participants.Single(p => p.Profile.CharacterId == active.ActorId), active.Binding.Maintenance)], false, timeline.Seconds);
         if (!paid.IsSuccess)
             return paid.Error is "insufficient_energy" or "energy_limit_exceeded"
                 ? Result<HartowanieStep>.Success(new(state, null, EndReason: paid.Error))

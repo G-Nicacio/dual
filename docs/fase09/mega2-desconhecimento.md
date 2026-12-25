@@ -1,0 +1,9 @@
+# MEGA2 — Híbridos no Desconhecimento
+
+Fonte: `Dualidade_Codex/04_CATALOGO_E_IMPORTACAO.md`, seção de hibridização (Desconhecimento narrativo), `RacialAccessRules.ResolveForm`, `AscensionBudgetRules.Describe`, `RacialEligibilityRules.InstinctiveResurgence` e `CandidateIdentityRules.ResolveStage`.
+
+A confirmação de um híbrido Marcial N1–N4 em Desconhecimento exige escolha explícita do mestre, natureza registrada e política de talentos que permita esse recorte narrativo. Mantém forma e acesso racial indeterminados, Ascensão manual, sem contador ou forma ativa, sem poderes ou capacidades de Aceitação, sem aprendizado inicial de Vox. A última restrição é um limite conservador do adaptador de geração, não uma nova proibição normativa de conhecimento de Vox. Não se presume que a ausência de Máscara signifique forma humana. O NPC é privado; preserva genética, quatro orçamentos, recursos, equipamentos autorizados e confirmação atômica. Não altera executores ou transições raciais.
+
+A receita parcial conserva seus campos e flags históricos de pendência para garantir replay byte a byte de rascunhos anteriores. Na interface, a pendência racial desse preset é apresentada como forma sob arbitragem narrativa. A confirmação integral utiliza a política de materialização independente, com opt-in explícito. Os dois novos cenários PostgreSQL verificam natureza, estágio, forma indeterminada, ausência de saldo de Ascensão ou conhecimento, inelegibilidade ao Ressurgimento, recusas de Vox e capacidades de Aceitação, sigilo e idempotência. Dois novos cenários Chromium confirmam as duas naturezas, sem oferecer controles de Vox. O teste de regras verifica opt-in e o teste Node verifica o contrato de interface.
+
+Pendências: manifestação concreta de Desconhecimento por arbitragem, Relíquias, Profanos, origens excepcionais, mistura de receitas, IP e otimização permanecem fora do recorte. Não altera cânone nem configura campanha real automaticamente.

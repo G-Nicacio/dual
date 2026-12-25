@@ -1,0 +1,1498 @@
+{
+  "schema": "g09-avatar-catalog-audit-v1",
+  "sourceSha256": "c0fc24eee0be70ecde9b68f14e2769c387b2254c6c5d76abc39ddf10e2c1a60a",
+  "costSourceLine": 47880,
+  "sourceRange": [
+    47897,
+    48117
+  ],
+  "baselineReviewedCount": 24,
+  "rows": [
+    {
+      "id": "DF01",
+      "name": "Reflexo Defensivo",
+      "sourceLine": 47897,
+      "effect": "+2 na CA de Esquiva.",
+      "requirements": "—",
+      "talentPrerequisites": [],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "reviewed_baseline",
+      "workstream": "existing_reviewed",
+      "priority": false
+    },
+    {
+      "id": "DF02",
+      "name": "Passo Evasivo",
+      "sourceLine": 47898,
+      "effect": "Após esquivar com sucesso, pode deslocar-se 2 m sem provocar oportunidades.",
+      "requirements": "DF01",
+      "talentPrerequisites": [
+        "DF01"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "defense_reaction_movement",
+      "priority": false
+    },
+    {
+      "id": "DF03",
+      "name": "Evasão",
+      "sourceLine": 47899,
+      "effect": "+3 em testes de Reflexos contra ataques em área.",
+      "requirements": "DF01",
+      "talentPrerequisites": [
+        "DF01"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "reviewed_baseline",
+      "workstream": "existing_reviewed",
+      "priority": false
+    },
+    {
+      "id": "DF04",
+      "name": "Intocável",
+      "sourceLine": 47900,
+      "effect": "Esquivar com sucesso concede +2 na CA passiva até o início do próximo turno.",
+      "requirements": "DF02",
+      "talentPrerequisites": [
+        "DF02"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "defense_reaction_movement",
+      "priority": false
+    },
+    {
+      "id": "DF05",
+      "name": "Corpo Fantasma",
+      "sourceLine": 47901,
+      "effect": "Uma vez por descanso curto, pode repetir um teste próprio de Reflexos malsucedido contra uma ameaça, ficando com o melhor resultado.",
+      "requirements": "DF03, DF04",
+      "talentPrerequisites": [
+        "DF03",
+        "DF04"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "survival_and_reroll",
+      "priority": false
+    },
+    {
+      "id": "DF06",
+      "name": "Guarda Sólida",
+      "sourceLine": 47902,
+      "effect": "+2 na CA de Bloqueio.",
+      "requirements": "—",
+      "talentPrerequisites": [],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "reviewed_baseline",
+      "workstream": "existing_reviewed",
+      "priority": false
+    },
+    {
+      "id": "DF07",
+      "name": "Absorção",
+      "sourceLine": 47903,
+      "effect": "Bloqueios bem-sucedidos reduzem o dano restante em mais 10%.",
+      "requirements": "DF06",
+      "talentPrerequisites": [
+        "DF06"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "block_mitigation_integrity",
+      "priority": true
+    },
+    {
+      "id": "DF08",
+      "name": "Equipamento Resiliente",
+      "sourceLine": 47904,
+      "effect": "Reduz em 25% o desgaste dos equipamentos defensivos.",
+      "requirements": "DF06",
+      "talentPrerequisites": [
+        "DF06"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "block_mitigation_integrity",
+      "priority": true
+    },
+    {
+      "id": "DF09",
+      "name": "Bastião Vivo",
+      "sourceLine": 47905,
+      "effect": "Bloquear com sucesso impede deslocamentos forçados provenientes daquele ataque.",
+      "requirements": "DF07",
+      "talentPrerequisites": [
+        "DF07"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "block_mitigation_integrity",
+      "priority": false
+    },
+    {
+      "id": "DF10",
+      "name": "Muralha",
+      "sourceLine": 47906,
+      "effect": "Uma vez por descanso curto, um Bloqueio bem-sucedido reduz o dano restante pela metade.",
+      "requirements": "DF08, DF09",
+      "talentPrerequisites": [
+        "DF08",
+        "DF09"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "block_mitigation_integrity",
+      "priority": false
+    },
+    {
+      "id": "DF11",
+      "name": "Guarda Técnica",
+      "sourceLine": 47907,
+      "effect": "+2 na CA de Aparo.",
+      "requirements": "—",
+      "talentPrerequisites": [],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "reviewed_baseline",
+      "workstream": "existing_reviewed",
+      "priority": false
+    },
+    {
+      "id": "DF12",
+      "name": "Postura Fluida",
+      "sourceLine": 47908,
+      "effect": "Uma vez por descanso curto, permite assumir Postura como ação bônus.",
+      "requirements": "DF11",
+      "talentPrerequisites": [
+        "DF11"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "defense_reaction_movement",
+      "priority": false
+    },
+    {
+      "id": "DF13",
+      "name": "Riposte",
+      "sourceLine": 47909,
+      "effect": "Contra-ataques provenientes de Aparo recebem +3 no acerto.",
+      "requirements": "DF11",
+      "talentPrerequisites": [
+        "DF11"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "defense_reaction_movement",
+      "priority": false
+    },
+    {
+      "id": "DF14",
+      "name": "Contra-ataque Letal",
+      "sourceLine": 47910,
+      "effect": "Contra-ataques provenientes de Aparo recebem um dado adicional de dano.",
+      "requirements": "DF13",
+      "talentPrerequisites": [
+        "DF13"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "defense_reaction_movement",
+      "priority": false
+    },
+    {
+      "id": "DF15",
+      "name": "Defesa Perfeita",
+      "sourceLine": 47911,
+      "effect": "Após um Aparo bem-sucedido, recupera a reação gasta. Uma vez por descanso curto.",
+      "requirements": "DF12, DF14",
+      "talentPrerequisites": [
+        "DF12",
+        "DF14"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "defense_reaction_movement",
+      "priority": false
+    },
+    {
+      "id": "DF16",
+      "name": "Constituição Resiliente",
+      "sourceLine": 47912,
+      "effect": "+3 em testes contra condições físicas.",
+      "requirements": "—",
+      "talentPrerequisites": [],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "reviewed_baseline",
+      "workstream": "existing_reviewed",
+      "priority": false
+    },
+    {
+      "id": "DF17",
+      "name": "Protetor",
+      "sourceLine": 47913,
+      "effect": "Ajudar um aliado adjacente pode conceder +3 na CA dele contra o próximo ataque, em vez do benefício ofensivo.",
+      "requirements": "DF16",
+      "talentPrerequisites": [
+        "DF16"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "defense_reaction_movement",
+      "priority": false
+    },
+    {
+      "id": "DF18",
+      "name": "Obstinação",
+      "sourceLine": 47914,
+      "effect": "+1 no limite de falhas dos testes de sobrevivência.",
+      "requirements": "DF16",
+      "talentPrerequisites": [
+        "DF16"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "survival_and_reroll",
+      "priority": false
+    },
+    {
+      "id": "DF19",
+      "name": "Último Fôlego",
+      "sourceLine": 47915,
+      "effect": "Uma vez por descanso longo, ignora a primeira falha em um teste de sobrevivência.",
+      "requirements": "DF18",
+      "talentPrerequisites": [
+        "DF18"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "survival_and_reroll",
+      "priority": false
+    },
+    {
+      "id": "DF20",
+      "name": "Guardião",
+      "sourceLine": 47916,
+      "effect": "Pode utilizar Bloqueio em benefício de um aliado adjacente, consumindo sua própria reação.",
+      "requirements": "DF17, DF19",
+      "talentPrerequisites": [
+        "DF17",
+        "DF19"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "defense_reaction_movement",
+      "priority": false
+    },
+    {
+      "id": "MB01",
+      "name": "Passadas Longas",
+      "sourceLine": 47953,
+      "effect": "+2 m de movimentação máxima.",
+      "requirements": "—",
+      "talentPrerequisites": [],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "reviewed_baseline",
+      "workstream": "existing_reviewed",
+      "priority": false
+    },
+    {
+      "id": "MB02",
+      "name": "Corredor",
+      "sourceLine": 47954,
+      "effect": "Corrida concede 2,5× o deslocamento, em vez de 2×.",
+      "requirements": "MB01",
+      "talentPrerequisites": [
+        "MB01"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "reviewed_baseline",
+      "workstream": "existing_reviewed",
+      "priority": false
+    },
+    {
+      "id": "MB03",
+      "name": "Arrancada",
+      "sourceLine": 47955,
+      "effect": "+2 m no primeiro turno de cada combate.",
+      "requirements": "MB01",
+      "talentPrerequisites": [
+        "MB01"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "reviewed_baseline",
+      "workstream": "existing_reviewed",
+      "priority": false
+    },
+    {
+      "id": "MB04",
+      "name": "Perseguidor",
+      "sourceLine": 47956,
+      "effect": "+3 m de deslocamento ao utilizar Corrida exclusivamente para aproximar-se de um adversário.",
+      "requirements": "MB02",
+      "talentPrerequisites": [
+        "MB02"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "movement_action_economy",
+      "priority": false
+    },
+    {
+      "id": "MB05",
+      "name": "Velocidade Explosiva",
+      "sourceLine": 47957,
+      "effect": "Pode utilizar Corrida como ação bônus, uma vez por descanso curto.",
+      "requirements": "MB03, MB04",
+      "talentPrerequisites": [
+        "MB03",
+        "MB04"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "movement_action_economy",
+      "priority": false
+    },
+    {
+      "id": "MB06",
+      "name": "Passos Leves",
+      "sourceLine": 47958,
+      "effect": "Terreno difícil custa 1,5× o deslocamento em vez de 2×.",
+      "requirements": "—",
+      "talentPrerequisites": [],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "movement_terrain_jump_fall",
+      "priority": true
+    },
+    {
+      "id": "MB07",
+      "name": "Acrobata",
+      "sourceLine": 47959,
+      "effect": "+3 em testes de Acrobacia relacionados à movimentação.",
+      "requirements": "MB06",
+      "talentPrerequisites": [
+        "MB06"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "movement_terrain_jump_fall",
+      "priority": true
+    },
+    {
+      "id": "MB08",
+      "name": "Saltador",
+      "sourceLine": 47960,
+      "effect": "Aumenta em 50% a distância máxima dos saltos.",
+      "requirements": "MB07",
+      "talentPrerequisites": [
+        "MB07"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "movement_terrain_jump_fall",
+      "priority": true
+    },
+    {
+      "id": "MB09",
+      "name": "Aterrissagem",
+      "sourceLine": 47961,
+      "effect": "Reduz em 50% o dano de queda.",
+      "requirements": "MB07",
+      "talentPrerequisites": [
+        "MB07"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "movement_terrain_jump_fall",
+      "priority": true
+    },
+    {
+      "id": "MB10",
+      "name": "Movimento Irrestrito",
+      "sourceLine": 47962,
+      "effect": "Ignora terreno difícil convencional.",
+      "requirements": "MB08, MB09",
+      "talentPrerequisites": [
+        "MB08",
+        "MB09"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "movement_terrain_jump_fall",
+      "priority": true
+    },
+    {
+      "id": "MB11",
+      "name": "Retirada Tática",
+      "sourceLine": 47963,
+      "effect": "Desengajar pode ser utilizado como ação bônus, uma vez por descanso curto.",
+      "requirements": "—",
+      "talentPrerequisites": [],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "movement_action_economy",
+      "priority": false
+    },
+    {
+      "id": "MB12",
+      "name": "Passagem Estreita",
+      "sourceLine": 47964,
+      "effect": "Pode tentar atravessar o espaço ocupado por um adversário mediante teste de Acrobacia contra Atletismo.",
+      "requirements": "MB11",
+      "talentPrerequisites": [
+        "MB11"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "movement_action_economy",
+      "priority": false
+    },
+    {
+      "id": "MB13",
+      "name": "Reposicionamento",
+      "sourceLine": 47965,
+      "effect": "Levantar-se consome apenas 25% da movimentação máxima.",
+      "requirements": "MB11",
+      "talentPrerequisites": [
+        "MB11"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "movement_action_economy",
+      "priority": false
+    },
+    {
+      "id": "MB14",
+      "name": "Passagem Segura",
+      "sourceLine": 47966,
+      "effect": "Uma passagem bem-sucedida com MB12 não provoca oportunidade daquele adversário.",
+      "requirements": "MB12",
+      "talentPrerequisites": [
+        "MB12"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "movement_action_economy",
+      "priority": false
+    },
+    {
+      "id": "MB15",
+      "name": "Escapista",
+      "sourceLine": 47967,
+      "effect": "Pode utilizar Desengajar como ação bônus sem limite de usos por descanso.",
+      "requirements": "MB13, MB14",
+      "talentPrerequisites": [
+        "MB13",
+        "MB14"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "movement_action_economy",
+      "priority": false
+    },
+    {
+      "id": "MB16",
+      "name": "Equilíbrio",
+      "sourceLine": 47968,
+      "effect": "+3 em testes contra quedas e deslocamentos involuntários.",
+      "requirements": "—",
+      "talentPrerequisites": [],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "reviewed_baseline",
+      "workstream": "existing_reviewed",
+      "priority": false
+    },
+    {
+      "id": "MB17",
+      "name": "Flanqueador",
+      "sourceLine": 47969,
+      "effect": "Recebe +2 adicionais no acerto quando satisfaz as condições de flanqueamento.",
+      "requirements": "MB16",
+      "talentPrerequisites": [
+        "MB16"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "movement_action_economy",
+      "priority": false
+    },
+    {
+      "id": "MB18",
+      "name": "Impulso",
+      "sourceLine": 47970,
+      "effect": "Após percorrer pelo menos metade da movimentação máxima em direção ao alvo, o primeiro ataque corpo a corpo recebe um dado adicional de dano.",
+      "requirements": "MB16",
+      "talentPrerequisites": [
+        "MB16"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "movement_action_economy",
+      "priority": false
+    },
+    {
+      "id": "MB19",
+      "name": "Ataque de Passagem",
+      "sourceLine": 47971,
+      "effect": "Após acertar um ataque beneficiado por Impulso, pode continuar se movimentando sem provocar oportunidade daquele alvo.",
+      "requirements": "MB18",
+      "talentPrerequisites": [
+        "MB18"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "movement_action_economy",
+      "priority": false
+    },
+    {
+      "id": "MB20",
+      "name": "Domínio Territorial",
+      "sourceLine": 47972,
+      "effect": "Após derrubar ou derrotar um adversário, recupera 50% da movimentação máxima, uma vez por turno.",
+      "requirements": "MB17, MB19",
+      "talentPrerequisites": [
+        "MB17",
+        "MB19"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "movement_action_economy",
+      "priority": false
+    },
+    {
+      "id": "EN01",
+      "name": "Sensibilidade",
+      "sourceLine": 47997,
+      "effect": "+2 nos testes de Manipulação relacionados à análise energética.",
+      "requirements": "—",
+      "talentPrerequisites": [],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "reviewed_baseline",
+      "workstream": "existing_reviewed",
+      "priority": false
+    },
+    {
+      "id": "EN02",
+      "name": "Assinaturas",
+      "sourceLine": 47998,
+      "effect": "Consegue memorizar e reconhecer assinaturas energéticas previamente identificadas.",
+      "requirements": "EN01",
+      "talentPrerequisites": [
+        "EN01"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "energy_detection_history",
+      "priority": false
+    },
+    {
+      "id": "EN03",
+      "name": "Leitura Refinada",
+      "sourceLine": 47999,
+      "effect": "+3 nos testes de Percepção para localizar presenças energéticas detectáveis.",
+      "requirements": "EN01",
+      "talentPrerequisites": [
+        "EN01"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "reviewed_baseline",
+      "workstream": "existing_reviewed",
+      "priority": false
+    },
+    {
+      "id": "EN04",
+      "name": "Análise Instantânea",
+      "sourceLine": 48000,
+      "effect": "Uma vez por descanso curto, pode realizar uma análise energética como ação livre.",
+      "requirements": "EN02",
+      "talentPrerequisites": [
+        "EN02"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "energy_detection_history",
+      "priority": false
+    },
+    {
+      "id": "EN05",
+      "name": "Especialista Sensorial",
+      "sourceLine": 48001,
+      "effect": "Amplia em um nível, para cima e para baixo, sua faixa convencional de detecção energética.",
+      "requirements": "EN03, EN04",
+      "talentPrerequisites": [
+        "EN03",
+        "EN04"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "energy_detection_history",
+      "priority": false
+    },
+    {
+      "id": "EN06",
+      "name": "Canalização",
+      "sourceLine": 48002,
+      "effect": "Aumenta a vazão energética em 10% sobre seu valor calculado.",
+      "requirements": "—",
+      "talentPrerequisites": [],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "energy_flow_and_resistance",
+      "priority": true
+    },
+    {
+      "id": "EN07",
+      "name": "Circulação",
+      "sourceLine": 48003,
+      "effect": "Aumenta a vazão em mais 10% do valor original.",
+      "requirements": "EN06",
+      "talentPrerequisites": [
+        "EN06"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "energy_flow_and_resistance",
+      "priority": true
+    },
+    {
+      "id": "EN08",
+      "name": "Manipulação Precisa",
+      "sourceLine": 48004,
+      "effect": "+3 em testes de resistência contra interferências externas na própria energia.",
+      "requirements": "EN06",
+      "talentPrerequisites": [
+        "EN06"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "energy_flow_and_resistance",
+      "priority": true
+    },
+    {
+      "id": "EN09",
+      "name": "Condutores",
+      "sourceLine": 48005,
+      "effect": "Aumenta a vazão em mais 15% do valor original.",
+      "requirements": "EN07",
+      "talentPrerequisites": [
+        "EN07"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "energy_flow_and_resistance",
+      "priority": true
+    },
+    {
+      "id": "EN10",
+      "name": "Vazão Máxima",
+      "sourceLine": 48006,
+      "effect": "Uma vez por descanso curto, pode utilizar até o dobro da vazão convencional em uma única manifestação, sem ultrapassar a energia restante.",
+      "requirements": "EN08, EN09, Sobrenatural",
+      "talentPrerequisites": [
+        "EN08",
+        "EN09"
+      ],
+      "otherPrerequisites": [
+        "Sobrenatural"
+      ],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "energy_flow_and_resistance",
+      "priority": false
+    },
+    {
+      "id": "EN11",
+      "name": "Economia",
+      "sourceLine": 48007,
+      "effect": "Reduz em 10% o custo de referência das manifestações de técnicas inatas e Relíquias.",
+      "requirements": "Sobrenatural",
+      "talentPrerequisites": [],
+      "otherPrerequisites": [
+        "Sobrenatural"
+      ],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "manifestation_cost_and_history",
+      "priority": false
+    },
+    {
+      "id": "EN12",
+      "name": "Ritmo Energético",
+      "sourceLine": 48008,
+      "effect": "A sobretaxa por usos consecutivos de uma manifestação passa de 25% para 20%.",
+      "requirements": "EN11",
+      "talentPrerequisites": [
+        "EN11"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "manifestation_cost_and_history",
+      "priority": false
+    },
+    {
+      "id": "EN13",
+      "name": "Sustentação Eficiente",
+      "sourceLine": 48009,
+      "effect": "Reduz em 15% o custo de manutenção das manifestações.",
+      "requirements": "EN11",
+      "talentPrerequisites": [
+        "EN11"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "manifestation_cost_and_history",
+      "priority": false
+    },
+    {
+      "id": "EN14",
+      "name": "Alternância",
+      "sourceLine": 48010,
+      "effect": "Quando utiliza uma manifestação diferente da anterior, reduz em uma etapa adicional a sobretaxa acumulada da anterior. Uma vez por turno.",
+      "requirements": "EN12",
+      "talentPrerequisites": [
+        "EN12"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "manifestation_cost_and_history",
+      "priority": false
+    },
+    {
+      "id": "EN15",
+      "name": "Execução Impecável",
+      "sourceLine": 48011,
+      "effect": "Uma vez por descanso curto, executa uma manifestação ignorando sua sobretaxa consecutiva naquele uso.",
+      "requirements": "EN13, EN14",
+      "talentPrerequisites": [
+        "EN13",
+        "EN14"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "manifestation_cost_and_history",
+      "priority": false
+    },
+    {
+      "id": "EN16",
+      "name": "Respiração Controlada",
+      "sourceLine": 48012,
+      "effect": "Aumenta em 20% a recuperação energética durante descanso.",
+      "requirements": "—",
+      "talentPrerequisites": [],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "energy_recovery_timing",
+      "priority": false
+    },
+    {
+      "id": "EN17",
+      "name": "Meditador",
+      "sourceLine": 48013,
+      "effect": "Aumenta em 25% a recuperação energética durante meditação.",
+      "requirements": "EN16",
+      "talentPrerequisites": [
+        "EN16"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "energy_recovery_timing",
+      "priority": false
+    },
+    {
+      "id": "EN18",
+      "name": "Sono Restaurador",
+      "sourceLine": 48014,
+      "effect": "Aumenta em 20% a recuperação energética durante o sono.",
+      "requirements": "EN16",
+      "talentPrerequisites": [
+        "EN16"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "energy_recovery_timing",
+      "priority": false
+    },
+    {
+      "id": "EN19",
+      "name": "Recolhimento",
+      "sourceLine": 48015,
+      "effect": "Reduz pela metade o tempo necessário para estabelecer uma meditação efetiva.",
+      "requirements": "EN17",
+      "talentPrerequisites": [
+        "EN17"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "energy_recovery_timing",
+      "priority": false
+    },
+    {
+      "id": "EN20",
+      "name": "Renovação",
+      "sourceLine": 48016,
+      "effect": "Uma vez por descanso longo, pode dobrar a taxa de recuperação durante 30 minutos de meditação.",
+      "requirements": "EN18, EN19",
+      "talentPrerequisites": [
+        "EN18",
+        "EN19"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "energy_recovery_timing",
+      "priority": false
+    },
+    {
+      "id": "CJ01",
+      "name": "Estudioso Celestial",
+      "sourceLine": 48045,
+      "effect": "+2 espaços de aprendizado de Vox.",
+      "requirements": "—",
+      "talentPrerequisites": [],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "vox_learning_capacity",
+      "priority": false
+    },
+    {
+      "id": "CJ02",
+      "name": "Memória Arcana",
+      "sourceLine": 48046,
+      "effect": "+3 espaços adicionais de aprendizado.",
+      "requirements": "CJ01",
+      "talentPrerequisites": [
+        "CJ01"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "vox_learning_capacity",
+      "priority": false
+    },
+    {
+      "id": "CJ03",
+      "name": "Pesquisa Avançada",
+      "sourceLine": 48047,
+      "effect": "+3 em testes de Conhecimento relacionados aos Vox.",
+      "requirements": "CJ01",
+      "talentPrerequisites": [
+        "CJ01"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "vox_learning_capacity",
+      "priority": false
+    },
+    {
+      "id": "CJ04",
+      "name": "Erudito",
+      "sourceLine": 48048,
+      "effect": "+5 espaços adicionais de aprendizado.",
+      "requirements": "CJ02, CJ03",
+      "talentPrerequisites": [
+        "CJ02",
+        "CJ03"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "vox_learning_capacity",
+      "priority": false
+    },
+    {
+      "id": "CJ05",
+      "name": "Conjurador Itinerante",
+      "sourceLine": 48049,
+      "effect": "Permite recitar encantamentos utilizando a ação de movimento em vez da principal.",
+      "requirements": "—",
+      "talentPrerequisites": [],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "vox_action_and_resolution",
+      "priority": false
+    },
+    {
+      "id": "CJ06",
+      "name": "Dicção Impecável",
+      "sourceLine": 48050,
+      "effect": "+3 em testes para preservar a execução de um encantamento diante de interrupções.",
+      "requirements": "CJ05",
+      "talentPrerequisites": [
+        "CJ05"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "vox_action_and_resolution",
+      "priority": false
+    },
+    {
+      "id": "CJ07",
+      "name": "Entonação Precisa",
+      "sourceLine": 48051,
+      "effect": "Vox conhecidos executados com encantamento recebem +2 no acerto ou CD, quando aplicável.",
+      "requirements": "CJ06",
+      "talentPrerequisites": [
+        "CJ06"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "vox_action_and_resolution",
+      "priority": false
+    },
+    {
+      "id": "CJ08",
+      "name": "Voz Inabalável",
+      "sourceLine": 48052,
+      "effect": "Uma vez por descanso curto, pode repetir um teste malsucedido contra interrupção durante um encantamento.",
+      "requirements": "CJ06",
+      "talentPrerequisites": [
+        "CJ06"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "vox_action_and_resolution",
+      "priority": false
+    },
+    {
+      "id": "CJ09",
+      "name": "Conjuração Econômica",
+      "sourceLine": 48053,
+      "effect": "Reduz em 10% o custo de referência dos Vox.",
+      "requirements": "—",
+      "talentPrerequisites": [],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "vox_cost_and_history",
+      "priority": false
+    },
+    {
+      "id": "CJ10",
+      "name": "Continuidade",
+      "sourceLine": 48054,
+      "effect": "A sobretaxa consecutiva de Vox passa de 25% para 20%.",
+      "requirements": "CJ09",
+      "talentPrerequisites": [
+        "CJ09"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "vox_cost_and_history",
+      "priority": false
+    },
+    {
+      "id": "CJ11",
+      "name": "Sustentação Celestial",
+      "sourceLine": 48055,
+      "effect": "Reduz em 15% o custo de manutenção dos Vox.",
+      "requirements": "CJ09",
+      "talentPrerequisites": [
+        "CJ09"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "vox_cost_and_history",
+      "priority": false
+    },
+    {
+      "id": "CJ12",
+      "name": "Conjuração Acelerada",
+      "sourceLine": 48056,
+      "effect": "Permite utilizar um Vox conhecido de até nível 5 como ação bônus, uma vez por descanso curto.",
+      "requirements": "CJ10, CJ11",
+      "talentPrerequisites": [
+        "CJ10",
+        "CJ11"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "vox_action_and_resolution",
+      "priority": false
+    },
+    {
+      "id": "CJ13",
+      "name": "Conjuração Cirúrgica",
+      "sourceLine": 48057,
+      "effect": "Vox de alvo único que exigem acerto recebem +2 na rolagem.",
+      "requirements": "CJ07, CJ09",
+      "talentPrerequisites": [
+        "CJ07",
+        "CJ09"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "vox_action_and_resolution",
+      "priority": false
+    },
+    {
+      "id": "CJ14",
+      "name": "Arcanista Supremo",
+      "sourceLine": 48058,
+      "effect": "Uma vez por descanso curto, pode conjurar um Vox conhecido ignorando sua sobretaxa consecutiva naquele uso.",
+      "requirements": "CJ04, CJ12",
+      "talentPrerequisites": [
+        "CJ04",
+        "CJ12"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "vox_cost_and_history",
+      "priority": false
+    },
+    {
+      "id": "CJ15",
+      "name": "Ocultista",
+      "sourceLine": 48068,
+      "effect": "+3 nos testes de Conhecimento sobre rituais demoníacos.",
+      "requirements": "—",
+      "talentPrerequisites": [],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "reviewed_baseline",
+      "workstream": "existing_reviewed",
+      "priority": false
+    },
+    {
+      "id": "CJ16",
+      "name": "Decifrador",
+      "sourceLine": 48069,
+      "effect": "+3 nos testes de Investigação para interpretar símbolos e registros ritualísticos.",
+      "requirements": "CJ15",
+      "talentPrerequisites": [
+        "CJ15"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "reviewed_baseline",
+      "workstream": "existing_reviewed",
+      "priority": false
+    },
+    {
+      "id": "CJ17",
+      "name": "Preparação Ritualística",
+      "sourceLine": 48070,
+      "effect": "Reduz em 25% o tempo de preparação material de um ritual conhecido, sem acelerar etapas obrigatórias.",
+      "requirements": "CJ15",
+      "talentPrerequisites": [
+        "CJ15"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "ritual_known_and_gm",
+      "priority": false
+    },
+    {
+      "id": "CJ18",
+      "name": "Catalisador",
+      "sourceLine": 48071,
+      "effect": "Reduz em 15% o custo energético dos rituais compatíveis.",
+      "requirements": "CJ17",
+      "talentPrerequisites": [
+        "CJ17"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "ritual_known_and_gm",
+      "priority": false
+    },
+    {
+      "id": "CJ19",
+      "name": "Ritualista Experiente",
+      "sourceLine": 48072,
+      "effect": "Consegue identificar erros na preparação de um ritual conhecido antes de iniciá-lo, mediante avaliação do mestre.",
+      "requirements": "CJ16, CJ17",
+      "talentPrerequisites": [
+        "CJ16",
+        "CJ17"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "ritual_known_and_gm",
+      "priority": false
+    },
+    {
+      "id": "CJ20",
+      "name": "Mestre do Oculto",
+      "sourceLine": 48073,
+      "effect": "Pode propor substituições para componentes não essenciais de rituais, mediante autorização do mestre.",
+      "requirements": "CJ18, CJ19",
+      "talentPrerequisites": [
+        "CJ18",
+        "CJ19"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "ritual_known_and_gm",
+      "priority": false
+    },
+    {
+      "id": "MT01",
+      "name": "Aprendiz Dedicado",
+      "sourceLine": 48098,
+      "effect": "+15% de experiência natural de maestria.",
+      "requirements": "—",
+      "talentPrerequisites": [],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "mastery_experience",
+      "priority": true
+    },
+    {
+      "id": "MT02",
+      "name": "Assimilação Rápida",
+      "sourceLine": 48099,
+      "effect": "+15% adicionais de experiência natural de maestria.",
+      "requirements": "MT01",
+      "talentPrerequisites": [
+        "MT01"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "mastery_experience",
+      "priority": true
+    },
+    {
+      "id": "MT03",
+      "name": "Conhecimento Transferível",
+      "sourceLine": 48100,
+      "effect": "O bônus de aprendizado por patamar de maestrias relacionadas passa de 5% para 7%.",
+      "requirements": "MT01",
+      "talentPrerequisites": [
+        "MT01"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "mastery_experience",
+      "priority": true
+    },
+    {
+      "id": "MT04",
+      "name": "Estudo Metódico",
+      "sourceLine": 48101,
+      "effect": "+25% de experiência de maestria proveniente de treinamento formal.",
+      "requirements": "MT02",
+      "talentPrerequisites": [
+        "MT02"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "mastery_experience",
+      "priority": true
+    },
+    {
+      "id": "MT05",
+      "name": "Polímata",
+      "sourceLine": 48102,
+      "effect": "+25% de experiência de maestria enquanto o personagem estiver nos patamares Leigo ou Iniciante.",
+      "requirements": "MT03, MT04",
+      "talentPrerequisites": [
+        "MT03",
+        "MT04"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "mastery_experience",
+      "priority": true
+    },
+    {
+      "id": "MT06",
+      "name": "Disciplina Mental",
+      "sourceLine": 48103,
+      "effect": "+2 em testes contra condições mentais.",
+      "requirements": "—",
+      "talentPrerequisites": [],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "reviewed_baseline",
+      "workstream": "existing_reviewed",
+      "priority": false
+    },
+    {
+      "id": "MT07",
+      "name": "Mente Fria",
+      "sourceLine": 48104,
+      "effect": "+3 adicionais em testes contra medo e intimidação sobrenatural.",
+      "requirements": "MT06",
+      "talentPrerequisites": [
+        "MT06"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "reviewed_baseline",
+      "workstream": "existing_reviewed",
+      "priority": false
+    },
+    {
+      "id": "MT08",
+      "name": "Identidade Sólida",
+      "sourceLine": 48105,
+      "effect": "+3 em testes contra tentativas de manipulação mental.",
+      "requirements": "MT06",
+      "talentPrerequisites": [
+        "MT06"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "reviewed_baseline",
+      "workstream": "existing_reviewed",
+      "priority": false
+    },
+    {
+      "id": "MT09",
+      "name": "Recuperação Psicológica",
+      "sourceLine": 48106,
+      "effect": "Quando uma condição mental permite novos testes para encerrá-la, recebe +3 nesses testes.",
+      "requirements": "MT08",
+      "talentPrerequisites": [
+        "MT08"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "reviewed_baseline",
+      "workstream": "existing_reviewed",
+      "priority": false
+    },
+    {
+      "id": "MT10",
+      "name": "Mente Inquebrável",
+      "sourceLine": 48107,
+      "effect": "Uma vez por descanso curto, pode repetir um teste malsucedido contra condição mental.",
+      "requirements": "MT07, MT09",
+      "talentPrerequisites": [
+        "MT07",
+        "MT09"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "survival_and_reroll",
+      "priority": false
+    },
+    {
+      "id": "MT11",
+      "name": "Observador",
+      "sourceLine": 48108,
+      "effect": "+2 em Percepção e Investigação.",
+      "requirements": "—",
+      "talentPrerequisites": [],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "reviewed_baseline",
+      "workstream": "existing_reviewed",
+      "priority": false
+    },
+    {
+      "id": "MT12",
+      "name": "Dedução",
+      "sourceLine": 48109,
+      "effect": "+3 em testes para estabelecer relações entre evidências já descobertas.",
+      "requirements": "MT11",
+      "talentPrerequisites": [
+        "MT11"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "reviewed_baseline",
+      "workstream": "existing_reviewed",
+      "priority": false
+    },
+    {
+      "id": "MT13",
+      "name": "Leitura Comportamental",
+      "sourceLine": 48110,
+      "effect": "+2 em Intuição contra Enganação.",
+      "requirements": "MT11",
+      "talentPrerequisites": [
+        "MT11"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "reviewed_baseline",
+      "workstream": "existing_reviewed",
+      "priority": false
+    },
+    {
+      "id": "MT14",
+      "name": "Diagnóstico",
+      "sourceLine": 48111,
+      "effect": "+3 em testes de Medicina para identificar condições e ferimentos.",
+      "requirements": "MT12",
+      "talentPrerequisites": [
+        "MT12"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "reviewed_baseline",
+      "workstream": "existing_reviewed",
+      "priority": false
+    },
+    {
+      "id": "MT15",
+      "name": "Investigador Excepcional",
+      "sourceLine": 48112,
+      "effect": "Uma vez por cena, pode repetir um teste malsucedido de Investigação, Percepção ou Intuição.",
+      "requirements": "MT13, MT14",
+      "talentPrerequisites": [
+        "MT13",
+        "MT14"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "survival_and_reroll",
+      "priority": false
+    },
+    {
+      "id": "MT16",
+      "name": "Eloquência",
+      "sourceLine": 48113,
+      "effect": "+2 em Persuasão e Atuação.",
+      "requirements": "—",
+      "talentPrerequisites": [],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "reviewed_baseline",
+      "workstream": "existing_reviewed",
+      "priority": false
+    },
+    {
+      "id": "MT17",
+      "name": "Impostor",
+      "sourceLine": 48114,
+      "effect": "+3 em testes de Enganação para sustentar identidades falsas.",
+      "requirements": "MT16",
+      "talentPrerequisites": [
+        "MT16"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "reviewed_baseline",
+      "workstream": "existing_reviewed",
+      "priority": false
+    },
+    {
+      "id": "MT18",
+      "name": "Presença Dominante",
+      "sourceLine": 48115,
+      "effect": "+3 em Intimidação durante interações diretas.",
+      "requirements": "MT16",
+      "talentPrerequisites": [
+        "MT16"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "reviewed_baseline",
+      "workstream": "existing_reviewed",
+      "priority": false
+    },
+    {
+      "id": "MT19",
+      "name": "Negociador",
+      "sourceLine": 48116,
+      "effect": "Após uma interação social relevante, pode solicitar ao mestre uma indicação das principais motivações percebidas no interlocutor.",
+      "requirements": "MT17, MT18",
+      "talentPrerequisites": [
+        "MT17",
+        "MT18"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "social_gm",
+      "priority": false
+    },
+    {
+      "id": "MT20",
+      "name": "Manipulador Social",
+      "sourceLine": 48117,
+      "effect": "Uma vez por cena, pode repetir um teste malsucedido de Persuasão, Enganação ou Intimidação.",
+      "requirements": "MT19",
+      "talentPrerequisites": [
+        "MT19"
+      ],
+      "otherPrerequisites": [],
+      "cost": 1,
+      "status": "documentary_only",
+      "workstream": "survival_and_reroll",
+      "priority": false
+    }
+  ]
+}

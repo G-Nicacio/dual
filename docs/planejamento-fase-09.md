@@ -1,5 +1,27 @@
 # Fase 09 — planejamento do Gerador Automático de Fichas
 
+HF, G09-06a, G09-06b e G09-07 concluídos como candidato para revisão. O IP é experimental e parametrizável. G09-08 e lotes seguintes aguardam GO. [Índice técnico e operação vigente](fase09/README.md). Os registros abaixo preservam o histórico.
+
+PEN-04 foi resolvida por adendo autoral. G09-05a e G09-05b e a integração pura estão disponíveis como candidato. G09-06a e fases seguintes aguardam GO. [Índice e limites de cobertura](fase09/README.md). Os registros abaixo preservam o histórico.
+
+HF, G09-03b, G09-04a e G09-04b estão disponíveis como candidato com 175 testes focados aprovados. G09-05a e lotes seguintes aguardam GO. [Índice técnico e operação vigente](fase09/README.md). Os registros abaixo constituem histórico.
+
+Gustavo liberou G09-02a operacionalmente e autorizou a execução de G09-02b, G09-03a e G09-02c. O candidato passou 126 testes focados e aguarda revisão independente. G09-03b e lotes posteriores seguem bloqueados. [Índice técnico e operação vigente](fase09/README.md). Os registros abaixo preservam o histórico.
+
+Gustavo confirmou o aceite operacional de G09-01c e autorizou G09-02a. O núcleo puro de identidade e sua adaptação ao condicionamento passaram 95 testes focados e aguardam revisão. G09-02b e os lotes seguintes seguem bloqueados. [Handoff e evidências](fase09/execucao/G09-02a-handoff.md). Os aceites abaixo constituem histórico.
+
+Gustavo confirmou o aceite operacional do G09-01b-HF1 e autorizou G09-01c. O candidato de condicionamento conjunto e composição exata passou 71 testes focados e aguarda revisão independente. G09-02a e lotes seguintes seguem bloqueados. Os aceites anteriores abaixo constituem histórico. [Handoff e evidências](fase09/execucao/G09-01c-handoff.md).
+
+G09-01a foi aceito para integração após revisão de Leo e QA de Dot. O candidato G09-01b-HF1 está integrado na árvore de trabalho com 48 testes focados aprovados e aguarda aceite independente. O GO abrangeu a fronteira lognormal e a integração controlada. G09-01c e os lotes seguintes seguem bloqueados. A autorização inicial abaixo fica preservada como histórico. [Handoff e evidências](fase09/execucao/G09-01b-handoff.md).
+
+Gustavo e Leo aprovaram o planejamento consolidado em 18 blocos e 233 decisões. O GO de Gustavo abrange a integração documental G09-00 e, na parte funcional, somente G09-01a. Os demais lotes continuam bloqueados e as pendências autorais e de homologação seguem abertas.
+
+- [Decisões autorais](fase09/01-decisoes.md) e [matriz de rastreabilidade](fase09/06-matriz-decisoes.md)
+- [Contratos](fase09/02-contratos.md) e [entregas e QA vigentes](fase09/03-entregas-e-qa.md)
+- [Operação e retomada](fase09/04-operacao-e-retomada.md), [recorte G09-01a](fase09/05-prompt-codex-G09-01a.md) e [handoff](fase09/execucao/G09-01a-handoff.md)
+
+O registro original a seguir preserva o contexto da preparação da fase. A matriz consolidada rege os lotes e o GO acima rege a execução.
+
 **Somente planejamento. Implementação aguardando GO do diretor.** Este documento foi preparado após consolidar e publicar a Fase08 na main e gerar o checkpoint principal3d061fb. Não implementa gerador, bot, template executável ou fichas particulares; não habilita talentos/Vox reais. [Encerramento da08](fase-08-encerramento.md).
 
 ## Fontes e precedência
@@ -54,7 +76,7 @@ Distribuição inteira determinística de restos, seleção com backtracking/rep
 
 Reprodução exige seed+entradas canônicas+versões de algoritmo/regras/catálogos/template e decisões/contexto de elegibilidade relevantes. A validação compara conteúdo, sem exigir os mesmos UUIDs. Registrar escolhas e avisos para auditoria/laboratório futuro; não tocar RNG ou relógio de combate durante prévia. Regenerar apenas parte mantém origem e isolamento das demais instâncias.
 
-## Lotes incrementais propostos — nenhum autorizado a implementar
+## Lotes incrementais da proposta original (registro histórico)
 
 | Lote proposto | Recorte e evidência de aceite |
 |---|---|

@@ -114,7 +114,7 @@ public static class RacialArsenalStructures
             || CombatMath.Mastery(sheet, d.Access.MasteryId) < 4 || p.ReactionsUsed >= p.Profile.ReactionCapacity || !CombatValidation.Living(sheet)
             || CombatValidation.Restricted(TrwanieRules.Effective(sheet, p), ActionRestriction.Body | ActionRestriction.Reaction)) return Fail("racial_reaction_unavailable");
         var payment = RacialArsenalCommands.Payment(state, actor, d, c.Racial); if (!payment.IsSuccess) return Fail(payment.Error!);
-        var paid = EnergyRules.Pay(sheet, payment.Value!.Select(policy => RacialCapabilityRules.ContextPolicy(sheet, p, policy)).ToArray(), true, state.Timeline?.Seconds ?? 0);
+        var paid = EnergyRules.Pay(state, sheet, payment.Value!.Select(policy => RacialCapabilityRules.ContextPolicy(sheet, p, policy)).ToArray(), true, state.Timeline?.Seconds ?? 0);
         if (!paid.IsSuccess) return Fail(paid.Error!);
         var touch = PrepareRozbicie(state, e, c, d, paid.Value!.OwnCost); if (!touch.IsSuccess) return touch;
         var candidate = state with

@@ -22,11 +22,15 @@ public static class CombatValidation
                 Life = StrahlRules.LifeAfter(sheet, strahl.Value.VitalCost)
             });
         }
-        var paid = Payment(sheet, attack.EnergyPolicyIds, crimson); if (!paid.IsSuccess) return "unavailable";
-        var derived = EnergyRules.Derive(sheet).Value!;
-        var ambient = (attack.EnergyPolicyIds ?? []).Select(id => sheet.Resources!.Policies!.Single(p => p.Id == id)).Where(p => p.Origin == EnergyOrigin.Ambient)
+        return PolicyPaymentFingerprint(sheet, attack.EnergyPolicyIds, crimson, attack.Cost, state);
+    }
+    public static string PolicyPaymentFingerprint(SheetState sheet, string[]? ids, bool crimson, CombatCost cost, CampaignState? state = null)
+    {
+        var paid = Payment(sheet, ids, crimson, state); if (!paid.IsSuccess) return "unavailable";
+        var derived = EnergyRules.Derive(state, sheet).Value!;
+        var ambient = (ids ?? []).Select(id => sheet.Resources!.Policies!.Single(p => p.Id == id)).Where(p => p.Origin == EnergyOrigin.Ambient)
             .Sum(p => EnergyRules.Cost(p, derived, EnergyRules.OverloadFor(sheet.Resources!, p)));
-        return System.Text.Json.JsonSerializer.Serialize(new { attack.Cost, Own = sheet.CurrentEnergy - paid.Value!.CurrentEnergy, Ambient = ambient });
+        return System.Text.Json.JsonSerializer.Serialize(new { Cost = cost, Own = sheet.CurrentEnergy - paid.Value!.CurrentEnergy, Ambient = ambient });
     }
     public static SheetState Sheet(CampaignState state, Guid character) => state.Characters.Single(c => c.Id == character).Sheet!;
     public static Participant Participant(Encounter encounter, Guid character) => encounter.Participants.Single(p => p.Profile.CharacterId == character);
@@ -132,14 +136,14 @@ public static class CombatValidation
                 && !c.Independent && !c.TickOnExtraTurn && c.Remaining < int.MaxValue
                 && c.PeriodicType is DamageType.Physical or DamageType.Radiant or DamageType.Other
             : c.VoxPeriodicMagnitude is null);
-    public static Result<SheetState> Payment(SheetState sheet, string[]? ids, bool crimson = false)
+    public static Result<SheetState> Payment(SheetState sheet, string[]? ids, bool crimson = false, CampaignState? state = null)
     {
         if ((ids?.Length ?? 0) == 0) return Result<SheetState>.Success(sheet);
         var policies = ids!.Select(id => (sheet.Resources?.Policies ?? []).FirstOrDefault(p => p.Id == id)).ToArray();
         if (ids!.Distinct().Count() != ids!.Length || policies.Any(p => p is null || p.Maintenance || p.Category is EnergyCategory.Strahl)) return Result<SheetState>.Fail("combat_energy_policy_unavailable");
         if (policies.Any(p => p!.Origin == EnergyOrigin.Own && p.ReferenceCost > 0 && (p.ControlOverride is { } legacy ? EnergyRules.LegacyControl(legacy) is null or 0 : EnergyRules.ControlLevel(sheet) is null or 0)))
             return Result<SheetState>.Fail("control_resolution_required");
-        var paid = EnergyRules.Pay(sheet, policies.Select(p => crimson && p!.Origin == EnergyOrigin.Own ? p! with { ControlOverride = Math.Max(p!.ControlOverride ?? EnergyRules.Derive(sheet).Value!.Control, RacialCapabilityRules.Doskonalosc(sheet) ? 1 : .95m) } : p!).ToArray(), true, 0);
+        var paid = EnergyRules.Pay(state, sheet, policies.Select(p => crimson && p!.Origin == EnergyOrigin.Own ? p! with { ControlOverride = Math.Max(p!.ControlOverride ?? EnergyRules.Derive(sheet).Value!.Control, RacialCapabilityRules.Doskonalosc(sheet) ? 1 : .95m) } : p!).ToArray(), true, 0);
         return paid.IsSuccess ? Result<SheetState>.Success(paid.Value!.Sheet) : Result<SheetState>.Fail(paid.Error!);
     }
     public static Result<bool> Cost(TurnState turn, Participant participant, CombatCost cost, bool requiresBody = true)
@@ -196,7 +200,7 @@ public static class CombatValidation
         }
         else
         {
-            var payment = Payment(sheet, attack.EnergyPolicyIds, actor.CrimsonRounds > 0);
+            var payment = Payment(sheet, attack.EnergyPolicyIds, actor.CrimsonRounds > 0, state);
             if (!payment.IsSuccess) return Result<bool>.Fail(payment.Error!);
         }
         if (plan.StrahlAmplified && attack.Strahl is null) return Result<bool>.Fail("invalid_strahl_choice");

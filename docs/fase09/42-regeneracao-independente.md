@@ -1,0 +1,5 @@
+# G09-INT.15 — Categorias independentes e edição de receita rígida
+
+A regeneração permite desligar maestrias (ligadas por padrão para conservar o fluxo anterior), mantendo integralmente a distribuição e as seeds/pins anteriores dessa categoria, inclusive quando não havia override. Pode regenerar somente perícias ou somente atributos, ou qualquer combinação disponível; nenhuma categoria ativa é rejeitada. O modo assistido oferece apenas travas das categorias ativas. A resposta é comparada também quanto à maestria preservada.
+
+Variabilidade zero continua bloqueando sorteio de atributos, mas não a transferência manual explícita: o servidor aceita somente os seis investimentos fixados e distintos, com orçamento exato e genética preservada. Pins parciais continuam bloqueados. Receitas válidas antigas conservam comportamento e formato. Não habilita novos talentos, IP, confirmação nem alterações de ficha canônica. Um teste .NET, três Node e ampliação do cenário real existente. A restrição de política de maestria convencional para regeneração permanece.

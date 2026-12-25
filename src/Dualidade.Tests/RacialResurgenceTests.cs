@@ -108,10 +108,10 @@ public sealed class RacialResurgenceTests
         Assert.Equal(RacialEligibility.Eligible, RacialResurgenceRules.AssessTrigger(Dead(), ResurgenceTrigger.Instinctive, false).Eligibility);
     }
     [Fact]
-    public void DivineVoluntaryPolicyRemainsPendingAndPeakControlContractsAreUnchanged()
+    public void DivineVoluntaryPolicyMatchesDemonicAndPeakControlContractsAreUnchanged()
     {
         var result = RacialResurgenceRules.AssessTrigger(Dead(nature: RacialEnergyNature.Divine), ResurgenceTrigger.Voluntary, false, true, true);
-        Assert.Equal(RacialEligibility.Unknown, result.Eligibility); Assert.Equal("resurgence_voluntary_divine_policy_pending", result.Reason);
+        Assert.Equal(RacialEligibility.Eligible, result.Eligibility); Assert.Equal("resurgence_peak_and_bot_required", result.Reason);
         Assert.False(result.ActivationAvailable); Assert.Equal(30, RacialResurgenceRules.AwakeningDifficulty);
     }
 }

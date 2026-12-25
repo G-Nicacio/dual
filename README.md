@@ -1,3 +1,48 @@
+# Dualidade — continuidade vigente (24/12/2026)
+
+**COMECE AQUI em todo chat novo.** Fase 09 continua em execução; não está concluída. A etapa A — ContinuityCorrections — está homologada (**2.490/2.490; 381 caminhos**); P1-A (catálogo imutável) está homologada (HF4 REV2, **2.525/2.525; 394/394 overlays**); e **C1 — orçamento N+1 — está FORMALMENTE HOMOLOGADA** (HF4 TESTS ONLY, **2.521/2.521; 386/386 overlays**). P1-B (empate nas manobras) e P1-C (Chromium integral) tiveram execução verde na HF1 Kotwica: **2.609/2.609 testes únicos**, zero falhas/skips/flakes, BASE **396/396** e pins/guards **14/14**; o aceite documental formal de P1-B/P1-C continua pendente. HEAD permanece `9f12a43e8a805dfb5c1e74c8d81d88bb532af1d795089b2c8219b3249c0abc06`; working tree sem commit. C2 permanece pendente e B segue bloqueada pela proveniência incompleta do grafo.
+
+**Sincronização documental REV2:** preserva a BASE396 (396/396) e acrescenta `Dualidade_Codex/01_REGRAS_NORMATIVAS.md`, arquivo tracked e limpo no preimage stage 0, como o 397º caminho do overlay. Após a aplicação, o overlay e o status esperado são **397/397 = 396 caminhos BASE + 1 Codex**. O índice Git permanece limpo; não há staging, commit, push ou deploy.
+
+**Evidência A:** pacote `Dualidade_G09-MEGA2_ContinuityCorrections_Leo.zip`, SHA-256 `df5504b2d1a2548823ace3bf58ce6911ccc690fbf05416e61a19da96d9001d0f`; evidência `evidencias-20261223-211854831.zip`, SHA-256 `33e58b2cc8b301c981efc7ce6e3893af805118bd7f6fe86f9192b28460a4c5a2`. 2.351 .NET/PG, 28 documentais, 76 web e 35 Chromium headless aprovados; build 13,52 s, zero avisos/erros. Não recontar testes focados isolados fora da suíte.
+
+**Evidência C1 — HF4 TESTS ONLY:** pacote `Dualidade_G09-MEGA2_MasteryBudgetC1_HF4_TESTS_ONLY.zip`, 54.032 bytes, SHA-256 `bfc3f06a2b22366aafe45b3e6266fa8576f5041c0f28d587405299e2f77c1d26`; evidência `evidencias-20261223-232652608.zip`, 1.572.357 bytes, SHA-256 `e4325f2ea1ff2ce1d94120b2a54441ce0ba2c23570f261c3a71b50cf643c8d25`. .NET/PG 2.363/2.363 + Node documental 28/28 + Node web 76/76 + Chromium 54/54 = **2.521/2.521**, zero falhas/skips; overlay 386/386. C1 está homologada; não reaplicar nem reabrir sua homologação.
+
+**Evidência P1-A:** HF4 REV2, pacote SHA-256 `5c589da12440cdb6a12e96dbbee3fcd8e3796f53600f208e5e53b2d59152bb09`; evidência SHA-256 `6054b9737d4e414171b86dacd791dec29e4651c2b1383fbbeec55839364dedd5`; 2.367 .NET/PG + 28 Node documental + 76 Node web + 54 Chromium = **2.525/2.525**; BASE/overlay 394/394. Barreira L08 preservada; `archiveOnly` permanece fixture sintética, não fluxo de remoção de fontes.
+
+**Evidência P1-B/P1-C — HF1 Kotwica:** pacote `Dualidade_G09_P1B_KotwicaTieFixture_HF1_TESTS_ONLY.zip`, 42,111 bytes, SHA-256 `17b4e88581267c000167231774f0185ed1198a6631a4ad45224968591b749192`; evidência `evidencias-P1B-KOTWICA-HF1-20261224-062825264.zip`, 1,565,194 bytes, SHA-256 `6f7e08967098a0871acb56091b20e8198c08614412cf3d6a4f210cb3853fe318`. .NET/PG 2.381/2.381 + Node documental 28/28 + Node web 76/76 + Chromium 124/124 em 16 specs = **2.609/2.609 únicos**. O teste direcionado Kotwica 1/1 é adicional e não foi contado novamente. Build 5,41 s sem warnings/errors; formatter, web build/lint e `git diff --check` PASS; índice vazio; HEAD preservado; banco `dualidade_test_g09qa_utf8` (UTF8), PostgreSQL original PID 1724/porta 54329 preservado; benchmark 1.000 = 441,338 ms. BASE/overlay 396/396 e pins/guards 14/14 conferidos independentemente. Sem stage/commit/push/deploy.
+
+## Estado de execução e gates
+
+- **A — ContinuityCorrections: HOMOLOGADA.** Mental/v2 sintético, v1 reservada, correção do midpoint decimal e regressões aprovadas. Nenhuma promoção de MT, XP legado ou integração operacional.
+- **P1-A — HOMOLOGADA.** Catálogo imutável/proveniência, HF4 REV2: 2.525/2.525, 394/394; barreira L08 preservada.
+- **P1-B — EXECUÇÃO VERDE; AGUARDANDO HOMOLOGAÇÃO FORMAL.** Disputas reais dado×dado rerrolam ambos até haver vencedor; o fix de produção está em `src/Dualidade.Rules/CombatManeuvers.cs` (SHA `8142a057ce40704c8e9dd2d78eae1e375b89b022dbd8685bd90267e6022408f1`, 9.489 bytes). HF1 é somente teste: `RacialArsenalHf1AdditionalTests.cs` SHA `09248677b6226a4642f0991d1a489432f490eae504620c0ab866d2410eb8711a`; o teste de nove manobras `CombatManeuverTieTests.cs` permanece SHA `25c27b8ba68184b3ff274920ecd6494ad7ea10f27a2e22fb324e8686e23bda12`. Kotwica: empate 10/10 seguido de vitória do defensor 10/11, quatro dados registrados, escolha Strength preservada, sem deslocamento e sem cobrança/ação duplicada.
+- **P1-C — EXECUÇÃO VERDE; AGUARDANDO HOMOLOGAÇÃO FORMAL.** Chromium headless 124/124 em todos os 16 specs; zero falhas, skips ou flakes.
+- **P2-B — PRÓXIMO TESTE TÉCNICO, NÃO EXECUTADO.** Reproduzir a colisão potencial de ID de parcela vital em dois pagamentos avulsos não letais de Strahl no mesmo instante, após reposição legítima de Energy. Somente teste RED/TESTS ONLY independente depois da homologação formal P1-B/P1-C e aplicação documental; nenhuma regra ou produção alterada.
+- **P2-A — FONTE NORMATIVA RECUPERADA; REPRODUÇÃO TÉCNICA PENDENTE.** ADR 0004, linha 15, define revisão `EnergyPolicy` de mesmo ID/versão como imutável, bloqueia edição durante encontro travado e permite corrigir visibilidade sem alterar a regra. Plano TESTS ONLY preparado; não há decisão autoral pendente.
+- **B — grafo de maestrias: BLOQUEADA.** Famílias e benefícios aprovados; relações aceitas por referência (`08e10a89`), mas a lista exata de seis pares não foi recuperada. Proposta de grafo bloqueada até fonte original ou ratificação expressa. Não há implementação; não listar pares como cânone.
+- **C1 — orçamento N+1: HOMOLOGADA.** HF4 TESTS ONLY: 2.521/2.521, zero falhas/skips, 386/386 overlays; evidência e SHA acima. Dois pontos no nível 1 e +1 por nível; somente `PurchasedPoints` consome. Legado acima de N+1 só é aceito até o teto histórico comprovável `3+2(N−1)`; acima dele a ficha é inválida. Custos não unitários de campanha permanecem armazenados, mas bloqueiam toda compra nova até adoção explícita de `[0,1,1,1,1,1]`; nada é reescrito automaticamente. Geração nova permanece estrita. Não reaplicar C1.
+- **C2 — XP legado: DECISÃO APROVADA, IMPLEMENTAÇÃO PENDENTE.** Preservar o XP inteiro como arquivo histórico independente; novo progresso começa em 0,00%; compra/concessão não pode apagar o arquivo. Sem conversão ou integração com combate nesta etapa.
+- **D/E/F — Analytics, participação e integração de recompensa:** planejamento posterior; não integrar no C1/C2. Configuração de recompensa ocorre antes do combate; liquidação/recompensa após as resoluções e Trwanie.
+- **G/H — MT manual e MasteryGenerationPilot:** gates próprios, sem publicação automática. N7–10 de geração ordinária continuam fechados.
+
+## Planejamento completo e retomada
+
+- [Registro vigente: decisões reconciliadas, correções, backlog, critérios de aceite e handoff](docs/fase09/CONTINUIDADE.md) — ler antes de qualquer alteração; prevalece sobre propostas e históricos incompatíveis.
+- [Índice técnico da Fase 09](docs/fase09/README.md), [contrato C1](docs/fase09/mega2-mastery-budget-c1.md), [planejamento original](docs/planejamento-fase-09.md), [matriz de decisões](docs/fase09/06-matriz-decisoes.md), [contratos](docs/fase09/02-contratos.md), [QA](docs/fase09/03-entregas-e-qa.md) e [operação](docs/fase09/04-operacao-e-retomada.md). Ler fonte autoral, decisões posteriores, documento do recorte e código real; um índice histórico não concede autorização.
+- MEGA1: geração/confirmação restrita e catálogo inicial revisado. MEGA2: origens, genética, equipamentos, Vox, Relíquias, exceções, talentos e laboratório de aprendizado; C1 trata apenas do orçamento de compra e versionamento de geração. C2 trata apenas do arquivamento de XP legado e compatibilidade. Nenhum dos dois ativa XP de combate.
+- MEGA3 (planejado): arsenal, capacidades, especialização contextual, templates, inteligência de escolha, IP com cobertura explícita, edição administrativa e QA. MEGA4 (planejado): auditoria global, QA visual/PG, documentação e handoff. F10 bots e F11 laboratório continuam fora desta autorização.
+
+## Protocolo Leo + Dot
+
+Gustavo decide regras e cânone; Leo responde por arquitetura, código, pacotes e homologação; Dot executa no Windows, revisa independentemente e recupera fontes. Diferenciar aprovação autoral, hipótese de balanceamento, escolha técnica e implementação homologada. Não usar testes verdes como prova de fidelidade à lore. Documentar fonte → regra → executor → teste e qualquer revisão posterior. A Dot não altera o repositório manualmente; recebe ZIP, audita diffs/manifesto/SHA, aplica somente após aceite e executa o comando exato.
+
+Execução noninteractive/headless em segundo plano, sem mouse/teclado, PostgreSQL preservado, banco QA UTF8 separado, nenhuma campanha real, sem stage/commit/push/deploy. Não avançar sobre falha, divergência, lacuna de proveniência ou decisão autoral não resolvida. GO para uma etapa não promove catálogo nem autoriza etapas futuras.
+
+---
+
+# Histórico anterior (preservado; status abaixo pode estar superado)
+
 ## Fase09 — planejamento documental preparado
 
 Consolidação da08 publicada na main por fast-forward, commit3d061fb; checkpoint principal com547 arquivos conferidos contra Git e extração. [Planejamento da09](docs/planejamento-fase-09.md) preparado em atualização exclusivamente documental, sem implementação, conteúdo real ou bot. Fase09 aguardando GO de implementação do diretor. Os HEADs finais e checkpoints correspondentes ficam no relatório externo de encerramento.
@@ -184,7 +229,7 @@ $env:POSTGRES_PASSWORD='dualidade_local_only'
 node scripts/local-postgres.mjs
 ```
 
-Esse utilitário opcional cria `dualidade_dev` e `dualidade_test` apenas se ausentes, em `.tools/pg-data`, escutando em `127.0.0.1:54329`. Ctrl+C encerra; os dados são preservados. O sufixo beta pertence ao empacotador; o servidor é PostgreSQL 18.7. Não inicie Docker e o portátil na mesma porta. Se npm bloquear o postinstall, o utilitário reconstitui os links dos binários com a opção documentada do pacote. Não é dependência da aplicação.
+Esse utilitário opcional cria `dualidade_dev` e `dualidade_test` apenas se ausentes, explicitamente em UTF8 via template0, em `.tools/pg-data`, escutando em `127.0.0.1:54329`. Se o banco de teste existente não for UTF8, cria/reutiliza `dualidade_test_g09qa_utf8` e informa o nome a usar. Não altera bancos legados nem redireciona o desenvolvimento. Um banco de desenvolvimento não UTF8 precisa de migração planejada e backup antes de usar a API, que agora exige UTF8 na inicialização e na migração. Ctrl+C encerra; os dados são preservados. O sufixo beta pertence ao empacotador; o servidor é PostgreSQL 18.7. Não inicie Docker e o portátil na mesma porta. Se npm bloquear o postinstall, o utilitário reconstitui os links dos binários com a opção documentada do pacote. Não é dependência da aplicação.
 
 ## Verificar
 
@@ -203,12 +248,12 @@ Para o aceite completo, mantenha PostgreSQL local ativo, crie um **banco descart
 
 ```powershell
 $env:DUALIDADE_TEST_DB='Host=127.0.0.1;Port=54329;Database=dualidade_test;Username=dualidade;Password=dualidade_local_only'
-$env:ConnectionStrings__Dualidade='Host=127.0.0.1;Port=54329;Database=dualidade_dev;Username=dualidade;Password=dualidade_local_only'
+$env:ConnectionStrings__Dualidade=$env:DUALIDADE_TEST_DB
 $env:Development__SeedPassword='local_fixture_only_42!'
 ./scripts/verify.ps1 -RequireDatabase -EndToEnd
 ```
 
-Com Docker, crie o banco de teste com `docker compose exec db createdb -U dualidade dualidade_test`. Para isolar totalmente o aceite, use o mesmo banco descartável também em `ConnectionStrings__Dualidade`: o E2E cria campanhas e fichas fictícias, faz seed e testa revogações. O verificador inicia e encerra API/Vite: deixe as portas 5080/5173 livres. O teste PostgreSQL instala temporariamente constraints para provocar rollback; **nunca aponte essas variáveis de teste para campanha ou banco real**.
+Se o utilitário informou `dualidade_test_g09qa_utf8`, substitua o nome `dualidade_test` na variável acima antes de atribuir a conexão da API. Com Docker, crie o banco de teste com `docker compose exec db createdb -U dualidade dualidade_test`. Para isolar totalmente o aceite, use o mesmo banco descartável também em `ConnectionStrings__Dualidade`: o E2E cria campanhas e fichas fictícias, faz seed e testa revogações. O verificador inicia e encerra API/Vite: deixe as portas 5080/5173 livres. O teste PostgreSQL instala temporariamente constraints para provocar rollback; **nunca aponte essas variáveis de teste para campanha ou banco real**.
 
 O workflow [verify.yml](.github/workflows/verify.yml) executa esse aceite com PostgreSQL vazio no GitHub Actions. Ele foi escrito, mas ainda não executado remotamente neste repositório. O mesmo comando passou localmente; resultados em [docs/progress.md](docs/progress.md).
 

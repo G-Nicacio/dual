@@ -46,7 +46,7 @@ public static class CorrosionRules
         };
     }
 
-    public static Result<SheetState> Tick(SheetState sheet, decimal at)
+    public static Result<SheetState> Tick(SheetState sheet, decimal at, CampaignState? campaign = null)
     {
         var state = sheet.Resources?.RacialEffects;
         if (state is null) return Result<SheetState>.Success(sheet);
@@ -67,7 +67,7 @@ public static class CorrosionRules
                 // Um tick por instância; conservar o grupo e as origens sem inventar rateio de analytics.
                 var component = new DamageComponent(DamageType.Cursed, i.TickDamage, false, false);
                 var applied = CombatImpactRules.ApplyResolved(sheet, new(i.TickDamage, i.TickDamage, i.TickDamage, i.TickDamage, 0, i.TickDamage, [component]),
-                    i.Id + ":" + i.Remaining, at, sources: [new(InstanceId: i.Id)]);
+                    i.Id + ":" + i.Remaining, at, sources: [new(InstanceId: i.Id)], campaign: campaign);
                 if (!applied.IsSuccess) return Result<SheetState>.Fail(applied.Error!); sheet = applied.Value!.Sheet;
             }
             instances[n] = i with { Remaining = i.Remaining - 1, NextTickAt = i.NextTickAt + 10 };

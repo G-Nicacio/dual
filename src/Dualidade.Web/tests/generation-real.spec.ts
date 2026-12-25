@@ -1,0 +1,1679 @@
+import { test, expect } from '@playwright/test';
+import process from 'node:process';
+import { readFile } from 'node:fs/promises';
+import { login, post } from './helpers';
+import type { QuickPreview } from '../src/generationReview';
+
+test.skip(process.env.DUALIDADE_E2E !== '1', 'Exige API e PostgreSQL descartável.');
+
+test('gerador real: mestre, replay, leitura sem gravação e sigilo', async ({ browser }) => {
+  const gm = await browser.newContext();
+  const player = await browser.newContext();
+  const outsider = await browser.newContext();
+  try {
+    await login(gm.request);
+    const actor = await login(player.request, 'a@dualidade.test');
+    await login(outsider.request, 'b@dualidade.test');
+    const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA gerador ${crypto.randomUUID()}` });
+    expect(create.status()).toBe(200);
+    const id = (await create.json() as { id: string }).id;
+    const path = `/api/campaigns/${id}`;
+    const view = async () => {
+      const response = await gm.request.get(path);
+      expect(response.status()).toBe(200);
+      return response.json() as Promise<{ revision: number; characters: unknown[] }>;
+    };
+    const invite = await post(gm.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: (await view()).revision, action: 9, email: actor.email });
+    expect(invite.status()).toBe(200);
+    const inviteCode = (await invite.json() as { inviteCode: string }).inviteCode;
+    expect((await post(player.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: 0, action: 10, inviteCode })).status()).toBe(200);
+    const before = await view();
+    const endpoint = `${path}/generation/quick-preview`;
+    const recipe = { expectedRevision: before.revision, seed: '18446744073709551615', quantity: 3, level: 4, potential: 1, energyStock: 10000, variability: .25 };
+    const response = await post(gm.request, endpoint, recipe);
+    expect(response.status()).toBe(200);
+    const first = await response.json() as QuickPreview;
+    expect(first.seed).toBe(recipe.seed);
+    expect(first.candidates).toHaveLength(3);
+    expect(first.pending).toContain('confirmation');
+    for (const row of first.candidates) {
+      expect(row.attributes.reduce((sum, a) => sum + a.cost + a.invested, 0)).toBe(first.budget.attributes);
+      expect(row.skills.reduce((sum, s) => sum + s.points, 0)).toBe(first.budget.skills);
+      expect(row.provisionalResources.hpMaximum).toBe(row.provisionalResources.currentHp);
+    }
+    const replay = await post(gm.request, endpoint, { ...recipe, quantity: 5 });
+    expect(replay.status()).toBe(200);
+    expect((await replay.json() as QuickPreview).candidates.slice(0, 3)).toEqual(first.candidates);
+    const stale = await post(gm.request, endpoint, { ...recipe, expectedRevision: -1 });
+    expect(stale.status()).toBe(409);
+    for (const context of [player, outsider]) {
+      const denied = await post(context.request, endpoint, { ...recipe, expectedRevision: -1, seed: 'invalid' });
+      expect(denied.status()).toBe(404);
+      expect(await denied.json()).toEqual({ error: 'not_found' });
+    }
+    const page = await gm.newPage();
+    await page.goto(`/#campaign/${id}`);
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
+    await panel.getByLabel('Nível', { exact: true }).fill('4');
+    await panel.getByLabel('Seed decimal').fill(recipe.seed);
+    await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
+    await expect(panel.getByText(`3 candidatos parciais gerados. Seed ${recipe.seed}.`)).toBeVisible();
+    await expect(panel.getByRole('article', { name: 'Candidato 1', exact: true })).toBeVisible();
+    await panel.getByRole('button', { name: 'Favoritar candidato 1', exact: true }).click();
+    await panel.getByLabel('Selecionar candidato 1 para revisão').check();
+    await panel.getByText('Identidade descritiva manual', { exact: true }).first().click();
+    await panel.getByLabel('Nome provisório do candidato 1').fill('NPC privado');
+    await panel.getByRole('button', { name: 'Salvar rascunho privado' }).click();
+    await expect(panel.getByText(/Rascunho salvo · revisão 1/)).toBeVisible();
+    const draftId = await panel.getByLabel('ID para reabrir').inputValue();
+    const readiness = `${path}/generation/quick-drafts/${draftId}/confirmation-readiness`;
+    await panel.getByRole('button', { name: 'Verificar pendências de confirmação' }).click();
+    await expect(panel.getByText('Confirmação bloqueada.', { exact: true })).toBeVisible();
+    await expect(panel.getByText('Candidato 1 · 16 pontos de talento pendentes')).toBeVisible();
+    await panel.getByLabel('Nome provisório do candidato 1').fill('Alteração local');
+    await expect(panel.getByText('Confirmação bloqueada.', { exact: true })).toHaveCount(0);
+    await panel.getByRole('button', { name: 'Verificar pendências de confirmação' }).click();
+    await expect(panel.getByText('A revisão local difere da salva.', { exact: false })).toBeVisible();
+    await panel.getByRole('button', { name: 'Desfazer alteração local' }).click();
+    await expect(panel.getByLabel('Nome provisório do candidato 1')).toHaveValue('NPC privado');
+    for (const context of [player, outsider]) {
+      const denied = await post(context.request, readiness, { expectedDraftRevision: -1, expectedCampaignRevision: -1, review: [] });
+      expect(denied.status()).toBe(404);
+      expect(await denied.json()).toEqual({ error: 'not_found' });
+    }
+    expect(await view()).toEqual(before);
+    for (const context of [player, outsider]) {
+      const deniedCopy = await context.request.get(`${path}/generation/quick-drafts/${draftId}/revisions/1/copy-preview?expectedCampaignRevision=${before.revision}`);
+      expect(deniedCopy.status()).toBe(404);
+      expect(await deniedCopy.json()).toEqual({ error: 'not_found' });
+      const deniedList = await context.request.get(`${path}/generation/quick-drafts`);
+      expect(deniedList.status()).toBe(404);
+      expect(await deniedList.json()).toEqual({ error: 'not_found' });
+      const denied = await context.request.get(`${path}/generation/quick-drafts/${draftId}`);
+      expect(denied.status()).toBe(404);
+      expect(await denied.json()).toEqual({ error: 'not_found' });
+      const deniedSave = await post(context.request, `${path}/generation/quick-drafts`, {
+        draftId, expectedDraftRevision: 1, recipeVersion: first.recipeVersion, algorithmVersion: first.algorithmVersion,
+        recipe, review: first.candidates.map(row => ({ slot: row.slot, favorite: false, selected: false, discarded: false })),
+      });
+      expect(deniedSave.status()).toBe(404);
+    }
+    await page.reload();
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    await panel.getByRole('button', { name: 'Listar rascunhos salvos', exact: true }).click();
+    const listed = panel.getByRole('article', { name: `Rascunho ${draftId}`, exact: true });
+    await expect(listed.getByText('Nível 4 · 3 candidatos · revisão 1', { exact: true })).toBeVisible();
+    await expect(listed.getByText(`Seed ${recipe.seed} · 1 selecionados · 1 favoritos · 0 descartados`, { exact: true })).toBeVisible();
+    await listed.getByRole('button', { name: 'Abrir rascunho listado', exact: true }).click();
+    await expect(panel.getByRole('article', { name: 'Candidato 1', exact: true }).getByRole('heading')).toHaveText('Candidato 1 — NPC privado');
+    await expect(panel.getByLabel('Selecionar candidato 1 para revisão')).toBeChecked();
+    await expect(panel.getByRole('button', { name: 'Remover favorito candidato 1', exact: true })).toBeVisible();
+    const playerPage = await player.newPage();
+    await playerPage.goto(`/#campaign/${id}`);
+    await expect(playerPage.getByRole('button', { name: 'Mesa', exact: true })).toBeVisible();
+    await expect(playerPage.getByRole('button', { name: 'Gerador de NPCs', exact: true })).toHaveCount(0);
+    const after = await view();
+    expect(after.revision).toBe(before.revision);
+    expect(after.characters).toEqual(before.characters);
+    const renamed = await post(gm.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: after.revision, action: 11, name: 'QA revalidação' });
+    expect(renamed.status()).toBe(200);
+    const renamedView = await view();
+    for (const context of [player, outsider]) {
+      const denied = await post(context.request, `${path}/generation/quick-drafts/${draftId}/revalidate`, {
+        expectedDraftRevision: 1, expectedCampaignRevision: renamedView.revision,
+      });
+      expect(denied.status()).toBe(404);
+    }
+    await page.reload();
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    await panel.getByRole('button', { name: 'Listar rascunhos salvos', exact: true }).click();
+    await expect(listed.getByText('Histórico: requer revalidação explícita antes de editar.', { exact: true })).toBeVisible();
+    const openHistorical = listed.getByRole('button', { name: 'Abrir rascunho listado', exact: true });
+    await expect(openHistorical).toBeEnabled();
+    const campaignBeforeReadOnly = await view();
+    const draftBeforeReadOnlyResponse = await gm.request.get(`${path}/generation/quick-drafts/${draftId}`);
+    expect(draftBeforeReadOnlyResponse.status()).toBe(200);
+    const draftBeforeReadOnly = await draftBeforeReadOnlyResponse.json();
+    expect(draftBeforeReadOnly.requiresRevalidation).toBe(true);
+    await openHistorical.click();
+    await expect(panel.getByText('Rascunho histórico em modo somente leitura até revalidação explícita.', { exact: true })).toBeVisible();
+    await expect(panel.getByLabel('Nome provisório do candidato 1')).toBeDisabled();
+    await expect(panel.getByLabel('Selecionar candidato 1 para revisão')).toBeDisabled();
+    const historicalCandidate = panel.getByRole('article', { name: 'Candidato 1', exact: true });
+    await expect(historicalCandidate.getByRole('button', { name: 'Remover favorito candidato 1', exact: true })).toBeDisabled();
+    await expect(historicalCandidate.getByRole('button', { name: 'Descartar', exact: true })).toBeDisabled();
+    await expect(panel.getByRole('button', { name: 'Salvar rascunho privado', exact: true })).toBeDisabled();
+    await expect(panel.getByRole('button', { name: 'Verificar pendências de confirmação', exact: true })).toBeDisabled();
+    await expect(panel.getByRole('button', { name: 'Preparar fichas integrais N4', exact: true })).toBeDisabled();
+    await expect(panel.getByRole('button', { name: 'Regenerar selecionados em nova prévia', exact: true })).toBeDisabled();
+    await expect(panel.getByRole('button', { name: 'Duplicar como novo rascunho', exact: true })).toBeDisabled();
+    await expect(panel.getByRole('button', { name: 'Confirmar NPCs privados na campanha', exact: true })).toHaveCount(0);
+    expect(await view()).toEqual(campaignBeforeReadOnly);
+    const draftAfterReadOnlyResponse = await gm.request.get(`${path}/generation/quick-drafts/${draftId}`);
+    expect(draftAfterReadOnlyResponse.status()).toBe(200);
+    expect(await draftAfterReadOnlyResponse.json()).toEqual(draftBeforeReadOnly);
+    await listed.getByRole('button', { name: 'Revalidar e abrir rascunho' }).click();
+    await expect(panel.getByRole('article', { name: 'Candidato 1', exact: true }).getByRole('heading')).toHaveText('Candidato 1 — NPC privado');
+    await expect(panel.getByLabel('Selecionar candidato 1 para revisão')).toBeChecked();
+    await panel.getByRole('button', { name: 'Listar rascunhos salvos', exact: true }).click();
+    await expect(listed.getByText('Nível 4 · 3 candidatos · revisão 2', { exact: true })).toBeVisible();
+    expect(await view()).toEqual(renamedView);
+    await listed.getByText('Recuperar revisão como cópia', { exact: true }).click();
+    await listed.getByLabel('Revisão de origem').fill('1');
+    await listed.getByRole('button', { name: 'Abrir revisão como cópia' }).click();
+    await expect(panel.getByLabel('ID para reabrir')).toHaveCount(0);
+    await expect(panel.getByRole('article', { name: 'Candidato 1', exact: true }).getByRole('heading')).toHaveText('Candidato 1 — NPC privado');
+    await expect(panel.getByLabel('Selecionar candidato 1 para revisão')).toBeChecked();
+    const untouched = await gm.request.get(`${path}/generation/quick-drafts/${draftId}`);
+    expect(untouched.status()).toBe(200);
+    expect((await untouched.json()).draftRevision).toBe(2);
+    await listed.getByRole('button', { name: 'Abrir rascunho listado', exact: true }).click();
+    await expect(panel.getByLabel('ID para reabrir')).toHaveValue(draftId);
+    await panel.getByLabel('Seed de regeneração').fill('27');
+    await panel.getByRole('button', { name: 'Regenerar selecionados em nova prévia' }).click();
+    await expect(panel.getByText('Regeneração concluída em nova prévia local.', { exact: false })).toBeVisible();
+    await expect(panel.getByText(`Candidato 1 · seed de perícias ${recipe.seed} · seed de maestrias 27`)).toBeVisible();
+    await expect(panel.getByRole('article', { name: 'Candidato 1', exact: true }).getByRole('heading')).toHaveText('Candidato 1 — NPC privado');
+    await panel.getByRole('button', { name: 'Desfazer alteração local' }).click();
+    await expect(panel.getByLabel('ID para reabrir')).toHaveValue(draftId);
+    await expect(panel.getByText('Revisão salva: 2.', { exact: false })).toBeVisible();
+    await expect(panel.getByText(`Candidato 1 · seed de perícias ${recipe.seed} · seed de maestrias 27`)).toHaveCount(0);
+    await panel.getByRole('button', { name: 'Refazer alteração local' }).click();
+    await expect(panel.getByLabel('ID para reabrir')).toHaveCount(0);
+    await expect(panel.getByText(`Candidato 1 · seed de perícias ${recipe.seed} · seed de maestrias 27`)).toBeVisible();
+    await panel.getByRole('button', { name: 'Salvar rascunho privado' }).click();
+    await expect(panel.getByText('Rascunho salvo · revisão 1.', { exact: false })).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Desfazer alteração local' })).toBeDisabled();
+    await expect(panel.getByRole('button', { name: 'Refazer alteração local' })).toBeDisabled();
+    const branchId = await panel.getByLabel('ID para reabrir').inputValue();
+    expect(branchId).not.toBe(draftId);
+    const branch = await gm.request.get(`${path}/generation/quick-drafts/${branchId}`);
+    expect(branch.status()).toBe(200);
+    const branchPreview = (await branch.json()).preview as QuickPreview;
+    expect(branchPreview.seedOverrides).toEqual([{ slot: 0, skillsSeed: null, masteriesSeed: '27' }]);
+    expect(branchPreview.candidates.slice(1)).toEqual(first.candidates.slice(1));
+    expect(branchPreview.candidates[0].attributes).toEqual(first.candidates[0].attributes);
+    expect(branchPreview.candidates[0].skills).toEqual(first.candidates[0].skills);
+    await panel.getByLabel('Regenerar também atributos investidos (destravar atributos)').check();
+    await panel.getByLabel('Preservar investimento de FOR', { exact: true }).check();
+    await panel.getByLabel('Seed de regeneração').fill('28');
+    await panel.getByRole('button', { name: 'Regenerar selecionados em nova prévia' }).click();
+    await expect(panel.getByText('Regeneração concluída em nova prévia local.', { exact: false })).toBeVisible();
+    await expect(panel.getByText(`Candidato 1 · seed de perícias ${recipe.seed} · seed de maestrias 28 · seed de atributos 28`)).toBeVisible();
+    await panel.getByRole('button', { name: 'Salvar rascunho privado' }).click();
+    await expect(panel.getByText('Rascunho salvo · revisão 1.', { exact: false })).toBeVisible();
+    const attributeBranchId = await panel.getByLabel('ID para reabrir').inputValue();
+    expect(attributeBranchId).not.toBe(branchId);
+    const attributeBranch = await gm.request.get(`${path}/generation/quick-drafts/${attributeBranchId}`);
+    expect(attributeBranch.status()).toBe(200);
+    const attributePreview = (await attributeBranch.json()).preview as QuickPreview;
+    const strength = branchPreview.candidates[0].attributes.find(a => a.kind === 0)!;
+    expect(attributePreview.seedOverrides).toEqual([{ slot: 0, skillsSeed: null, masteriesSeed: '28', attributesSeed: '28', attributePins: [{ kind: 0, invested: strength.invested }] }]);
+    expect(attributePreview.candidates[0].attributes.find(a => a.kind === 0)).toEqual(strength);
+    expect(attributePreview.candidates.slice(1)).toEqual(first.candidates.slice(1));
+    expect(attributePreview.candidates[0].skills).toEqual(first.candidates[0].skills);
+    expect(attributePreview.candidates[0].attributes.map(a => [a.kind, a.natural, a.cost])).toEqual(first.candidates[0].attributes.map(a => [a.kind, a.natural, a.cost]));
+    expect(attributePreview.candidates[0].attributes.reduce((total, a) => total + a.cost + a.invested, 0)).toBe(attributePreview.budget.attributes);
+    await panel.getByLabel('Regenerar também atributos investidos (destravar atributos)').uncheck();
+    await panel.getByLabel('Regenerar também perícias (destravar perícias)').check();
+    await panel.getByText('Travas individuais de perícias', { exact: true }).click();
+    await panel.getByLabel('Preservar perícia Atletismo', { exact: true }).check();
+    await panel.getByText('Travas individuais de maestrias', { exact: true }).click();
+    await panel.getByLabel('Preservar maestria Escudos', { exact: true }).check();
+    await panel.getByLabel('Seed de regeneração').fill('29');
+    await panel.getByRole('button', { name: 'Regenerar selecionados em nova prévia' }).click();
+    await expect(panel.getByText('Regeneração concluída em nova prévia local.', { exact: false })).toBeVisible();
+    await panel.getByRole('button', { name: 'Salvar rascunho privado' }).click();
+    await expect(panel.getByText('Rascunho salvo · revisão 1.', { exact: false })).toBeVisible();
+    const pinnedId = await panel.getByLabel('ID para reabrir').inputValue();
+    expect(pinnedId).not.toBe(attributeBranchId);
+    const pinnedResponse = await gm.request.get(`${path}/generation/quick-drafts/${pinnedId}`);
+    expect(pinnedResponse.status()).toBe(200);
+    const pinned = (await pinnedResponse.json()).preview as QuickPreview;
+    const skill = attributePreview.candidates[0].skills.find(s => s.id === 'athletics')!;
+    const shield = attributePreview.candidates[0].masteries?.find(m => m.id === 'shields');
+    expect(pinned.seedOverrides).toEqual([{ slot: 0, skillsSeed: '29', masteriesSeed: '29', attributesSeed: '28', attributePins: [{ kind: 0, invested: strength.invested }], skillPins: [{ id: 'athletics', points: skill.points }], masteryPins: [{ id: 'shields', rank: shield?.rank ?? 0 }] }]);
+    expect(pinned.candidates[0].skills.find(s => s.id === 'athletics')).toEqual(skill);
+    expect(pinned.candidates[0].masteries?.find(m => m.id === 'shields')).toEqual(shield);
+    expect(pinned.candidates[0].attributes).toEqual(attributePreview.candidates[0].attributes);
+    expect(pinned.candidates.slice(1)).toEqual(first.candidates.slice(1));
+    expect(pinned.candidates[0].skills.reduce((sum, s) => sum + s.points, 0)).toBe(pinned.budget.skills);
+    expect(pinned.candidates[0].masteries!.reduce((sum, m) => sum + m.purchasedPoints, 0)).toBe(pinned.budget.masteries);
+    expect(await view()).toEqual(renamedView);
+    await panel.getByText('Alternativa assistida de desbloqueio', { exact: true }).click();
+    await panel.getByLabel('Trava a testar').selectOption('mastery:shields');
+    await panel.getByRole('button', { name: 'Avaliar alternativa sem aplicar' }).click();
+    await expect(panel.getByText('Alternativa avaliada. A revisão original ainda não mudou.', { exact: true })).toBeVisible();
+    await expect(panel.getByLabel('ID para reabrir')).toHaveValue(pinnedId);
+    await panel.getByRole('button', { name: 'Descartar alternativa' }).click();
+    await expect(panel.getByRole('button', { name: 'Aceitar desbloqueio e alternativa' })).toHaveCount(0);
+    await panel.getByRole('button', { name: 'Avaliar alternativa sem aplicar' }).click();
+    await expect(panel.getByRole('button', { name: 'Aceitar desbloqueio e alternativa' })).toBeVisible();
+    await panel.getByRole('button', { name: 'Aceitar desbloqueio e alternativa' }).click();
+    await expect(panel.getByText('Alternativa assistida aceita em nova prévia local.', { exact: false })).toBeVisible();
+    await expect(panel.getByLabel('ID para reabrir')).toHaveCount(0);
+    const originalAfterAssisted = await gm.request.get(`${path}/generation/quick-drafts/${pinnedId}`);
+    expect(originalAfterAssisted.status()).toBe(200);
+    expect((await originalAfterAssisted.json()).preview).toEqual(pinned);
+    expect(await view()).toEqual(renamedView);
+    await panel.getByText('Transferência manual de pontos', { exact: true }).click();
+    await panel.getByLabel('Candidato para edição manual').selectOption('0');
+    const sourceSkill = pinned.candidates[0].skills.find(s => s.points > 0)!;
+    const targetSkill = pinned.candidates[0].skills.find(s => s.id !== sourceSkill.id && s.points < 10)!;
+    await panel.getByLabel('Retirar pontos de').selectOption(sourceSkill.id);
+    await panel.getByLabel('Transferir pontos para').selectOption(targetSkill.id);
+    await panel.getByRole('button', { name: 'Aplicar transferência em nova prévia' }).click();
+    await expect(panel.getByText('Transferência manual aplicada em nova prévia local.', { exact: false })).toBeVisible();
+    await panel.getByRole('button', { name: 'Salvar rascunho privado' }).click();
+    await expect(panel.getByText('Rascunho salvo · revisão 1.', { exact: false })).toBeVisible();
+    const manualId = await panel.getByLabel('ID para reabrir').inputValue();
+    expect(manualId).not.toBe(pinnedId);
+    const manualResponse = await gm.request.get(`${path}/generation/quick-drafts/${manualId}`);
+    expect(manualResponse.status()).toBe(200);
+    const manual = (await manualResponse.json()).preview as QuickPreview;
+    // Assisted preview used the same skill seed and pins as the preceding strict preview.
+    expect(manual.candidates[0].skills.find(s => s.id === sourceSkill.id)?.points).toBe(sourceSkill.points - 1);
+    expect(manual.candidates[0].skills.find(s => s.id === targetSkill.id)?.points).toBe(targetSkill.points + 1);
+    expect(manual.candidates[0].skills.reduce((sum,s) => sum+s.points,0)).toBe(manual.budget.skills);
+    expect(manual.candidates.slice(1)).toEqual(first.candidates.slice(1));
+    expect(await view()).toEqual(renamedView);
+    const templateDownload = page.waitForEvent('download');
+    await panel.getByRole('button', { name: 'Exportar template da receita' }).click();
+    const templateFile = await templateDownload;
+    expect(templateFile.suggestedFilename()).toBe('dualidade-template-receita.json');
+    const templatePath = await templateFile.path();
+    expect(templatePath).not.toBeNull();
+    const templateText = await readFile(templatePath!, 'utf8');
+    const template = JSON.parse(templateText);
+    expect(template).toMatchObject({ format: 'dualidade.quick-template.v1', recipeVersion: first.recipeVersion, level: first.level });
+    expect(template).not.toHaveProperty('seedOverrides');
+    expect(template).not.toHaveProperty('candidates');
+    await panel.getByText('Templates portáteis de receita', { exact: true }).click();
+    await panel.getByLabel('JSON do template').fill('{}');
+    await expect(panel.getByRole('button', { name: 'Gerar nova prévia pelo template' })).toBeDisabled();
+    await panel.getByLabel('JSON do template').fill(templateText);
+    await panel.getByLabel('Seed do template').fill('30');
+    await panel.getByLabel('Quantidade do template').fill('2');
+    await panel.getByRole('button', { name: 'Gerar nova prévia pelo template' }).click();
+    await expect(panel.getByText('2 candidatos parciais gerados. Seed 30.', { exact: true })).toBeVisible();
+    await expect(panel.getByLabel('ID para reabrir')).toHaveCount(0);
+    expect(await view()).toEqual(renamedView);
+    const zeroRecipe = { ...recipe, expectedRevision: renamedView.revision, variability: 0, quantity: 2 };
+    const zeroResponse = await post(gm.request, endpoint, zeroRecipe);
+    expect(zeroResponse.status()).toBe(200);
+    const zero = await zeroResponse.json() as QuickPreview;
+    const sourceAttribute = zero.candidates[0].attributes.find(a => a.invested > 0)!;
+    const targetAttribute = zero.candidates[0].attributes.find(a => a.kind !== sourceAttribute.kind)!;
+    const pins = zero.candidates[0].attributes.map(a => ({ kind: a.kind,
+      invested: a.invested + (a.kind === sourceAttribute.kind ? -1 : a.kind === targetAttribute.kind ? 1 : 0) }));
+    const exactResponse = await post(gm.request, endpoint, { ...zeroRecipe, seedOverrides: [{ slot: 0, attributesSeed: zero.seed, attributePins: pins }] });
+    expect(exactResponse.status()).toBe(200);
+    const exact = await exactResponse.json() as QuickPreview;
+    expect(exact.candidates[0].attributes.map(a => ({ kind: a.kind, invested: a.invested }))).toEqual(pins);
+    expect(exact.candidates[0].masteries).toEqual(zero.candidates[0].masteries);
+    expect(exact.candidates[1]).toEqual(zero.candidates[1]);
+    await panel.getByText('Prioridades de perícias e maestrias', { exact: true }).click();
+    await panel.getByLabel('Priorizar perícia Furtividade', { exact: true }).check();
+    await panel.getByLabel('Priorizar maestria Artes Marciais', { exact: true }).check();
+    await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
+    await expect(panel.getByText('Perícias prioritárias: Furtividade', { exact: true })).toBeVisible();
+    await expect(panel.getByText('Maestrias prioritárias: Artes Marciais', { exact: true })).toBeVisible();
+    await panel.getByRole('button', { name: 'Salvar rascunho privado' }).click();
+    await expect(panel.getByText(/Rascunho salvo · revisão 1/)).toBeVisible();
+    const weightedId = await panel.getByLabel('ID para reabrir').inputValue();
+    const weighted = await gm.request.get(`${path}/generation/quick-drafts/${weightedId}`);
+    expect(weighted.status()).toBe(200);
+    expect((await weighted.json()).preview).toMatchObject({ skillPriorities: ['stealth'], masteryPriorities: ['martial-arts'] });
+    expect(await view()).toEqual(renamedView);
+  } finally {
+    await Promise.all([gm.close(), player.close(), outsider.close()]);
+  }
+});
+
+
+for (const { level, origin, relic } of [{ level: 1 }, { level: 2 }, { level: 3 }, { level: 3, relic: true }, { level: 3, origin: 'hybrid-demonic-acceptance-empty', relic: true }, { level: 4 }, { level: 2, origin: 'hybrid-demonic-unawareness' }, { level: 4, origin: 'hybrid-divine-unawareness' }, { level: 2, origin: 'hybrid-demonic-unawareness', relic: true }, { level: 4, origin: 'hybrid-divine-unawareness', relic: true }, { level: 2, origin: 'hybrid-divine-coexistence' }, { level: 2, origin: 'hybrid-demonic-acceptance-empty' }, { level: 2, origin: 'hybrid-divine-assimilation-empty' }, { level: 2, origin: 'pure-demon' }, { level: 2, origin: 'pure-goddess' }, { level: 5, origin: 'pure-goddess' }, { level: 6, origin: 'pure-demon' }, { level: 5, relic: true }, { level: 6, origin: 'hybrid-divine-unawareness', relic: true }]) {
+  test(`gerador real: catálogo N${level} e confirmação canônica pela interface${origin ? ` (${origin})` : ''}${relic ? ' (Relíquia inicial)' : ''}`, async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    await login(gm.request);
+    const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA starter ${crypto.randomUUID()}` });
+    expect(create.status()).toBe(200);
+    const id = (await create.json() as { id: string }).id;
+    const path = `/api/campaigns/${id}`;
+    const view = async () => (await (await gm.request.get(path)).json()) as { revision: number; characters: { name: string; campaignVisible: boolean; sheet: { spent: { talents: number } } }[] };
+    const page = await gm.newPage();
+    await page.goto(`/#campaign/${id}`);
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
+    const before = await view();
+    page.once('dialog', dialog => dialog.accept());
+    await panel.getByRole('button', { name: 'Instalar catálogo experimental N1–N6' }).click();
+    await expect.poll(async () => (await view()).revision).toBe(before.revision + 1);
+    const assisted = level === 2 && !origin;
+    if (level === 1 || assisted) {
+      const imported = await post(gm.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: (await view()).revision, action: 19,
+        assetChange: { action: 0, reason: 'Fixture de equipamento', catalog: { items: [{ id: 'qa-pack', version: '1', name: 'Ferramenta QA', kind: 5,
+          source: 'Fixture', verified: true, visibility: 0, weightKg: 1, maximumIntegrity: 20, rarity: 0, interaction: '', description: '' },
+          { id: 'qa-sword', version: '1', name: 'Espada QA', kind: 0, source: 'Fixture', verified: true, visibility: 0, weightKg: 1,
+            maximumIntegrity: 20, rarity: 0, interaction: '', description: '', weapon: { family: 'swords', dice: [{ count: 1, sides: 6 }],
+              allowedAttributes: [0], reachMetres: 1, hands: 1, requirements: '', effects: '' } }] } } });
+      expect(imported.status(), await imported.text()).toBe(200);
+    }
+    if (level === 1) {
+      const imported = await post(gm.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: (await view()).revision, action: 19,
+        assetChange: { action: 0, reason: 'Fixture de aprendizado', catalog: { manifestations: [{ id: 'qa-initial-vox', version: '1', name: 'Vox inicial QA',
+          publicDescription: 'Fixture', mechanics: 'Fixture', source: 'Fixture', category: 0, verified: true, manualOnly: true, visibility: 2, voxGrade: 0,
+          origin: { entityKind: 0 }, access: { requirements: [], masteryId: 'vox', eligible: true }, activation: { kind: 0, actionCost: 'main', recitation: 'Fixture' }, targeting: {}, duration: {}, effects: [] }] } } });
+      expect(imported.status(), await imported.text()).toBe(200);
+    }
+    if (relic) {
+      for (const assetChange of [
+        { action: 1, soul: { id: 'qa-relic-soul', name: 'Alma QA' } },
+        { action: 2, technique: { id: 'qa-relic-tech', name: 'Técnica QA', concept: 'Fixture', description: '', limitations: '' } },
+        { action: 3, techniqueId: 'qa-relic-tech', soulId: 'qa-relic-soul' },
+        { action: 4, relic: { id: 'qa-relic', name: 'Relíquia QA', originalSoulId: 'qa-relic-soul', personality: '', history: '', innerWorld: '', form: 'Original', integrity: 30, maximumIntegrity: 100 } },
+      ]) {
+        const added = await post(gm.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: (await view()).revision, action: 19,
+          assetChange: { ...assetChange, reason: 'Fixture de Relíquia' } });
+        expect(added.status(), await added.text()).toBe(200);
+      }
+    }
+    // Explicit refresh avoids depending on SSE timing for this fixture.
+    await page.reload();
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    if (origin) await panel.getByLabel('Origem e estágio').selectOption(origin);
+    const highRelic = !!relic && level > 4;
+    await panel.getByLabel('Nível', { exact: true }).fill(String(level));
+    if (highRelic) {
+      await panel.getByLabel('Quantidade', { exact: true }).fill('1');
+      await panel.getByLabel('Seed decimal', { exact: true }).fill('42');
+      await panel.getByRole('combobox', { name: 'Relíquia existente do candidato 1', exact: true }).selectOption('qa-relic');
+      await panel.getByLabel('Forma personalizada do candidato 1').fill('Forma QA');
+      await panel.getByLabel('Fonte do consentimento do candidato 1').fill('Consentimento narrativo QA');
+      await panel.getByLabel('Atesto o consentimento da Relíquia do candidato 1').check();
+    }
+    if (level === 4) {
+      await panel.getByText('Genética probabilística (opcional)', { exact: true }).click();
+      await panel.getByLabel('Potenciais e pesos (potencial;peso por linha)').fill('2;1\n0,5;1');
+      await panel.getByLabel('Estoque mínimo do sorteio').fill('500');
+      await panel.getByLabel('Estoque máximo do sorteio').fill('1500');
+    }
+    await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
+    await expect(panel.getByRole('article', { name: 'Candidato 1', exact: true })).toBeVisible();
+    if (level === 4) await expect(panel.getByRole('article', { name: 'Candidato 1', exact: true }).getByText(/Potencial .*Estoque verdadeiro.*Orçamento de atributos/)).toBeVisible();
+    await panel.getByLabel('Selecionar candidato 1 para revisão').check();
+    await panel.getByText('Identidade descritiva manual', { exact: true }).first().click();
+    await panel.getByLabel('Nome provisório do candidato 1').fill('NPC starter QA');
+    await panel.getByRole('button', { name: 'Salvar rascunho privado' }).click();
+    await expect(panel.getByText(/Rascunho salvo · revisão 1/)).toBeVisible();
+    if (origin || highRelic) {
+      const draftId = await panel.getByLabel('ID para reabrir').inputValue();
+      const saved = await gm.request.get(`${path}/generation/quick-drafts/${draftId}`);
+      expect(saved.status()).toBe(200);
+      const savedPreview = (await saved.json()).preview;
+      expect(savedPreview.originPreset).toBe(origin);
+      if (highRelic) {
+        expect(savedPreview.relicPlans).toEqual([expect.objectContaining({ choice: { slot: 0, relicId: 'qa-relic', personalizedForm: 'Forma QA', consent: true, source: 'Consentimento narrativo QA' }, cap: 6 })]);
+        expect((await (await gm.request.get(path)).json()).assets.relics[0].bondId).toBeNull();
+        await panel.getByLabel('ID do rascunho salvo').fill(draftId);
+        await Promise.all([
+          page.waitForResponse(response => response.url().endsWith(`/generation/quick-drafts/${draftId}`) && response.request().method() === 'GET'),
+          panel.getByRole('button', { name: 'Reabrir rascunho', exact: true }).click(),
+        ]);
+        await expect(panel.getByText('Relíquia planejada: Relíquia QA · Sobrenatural · Cap 6')).toBeVisible();
+        await expect(panel.getByRole('button', { name: 'Exportar template da receita' })).toBeDisabled();
+        await expect(panel.getByRole('button', { name: 'Duplicar como novo rascunho' })).toBeDisabled();
+      }
+    }
+    if (level === 1 || assisted) {
+      await panel.getByText('Equipamento inicial (opcional)', { exact: true }).click();
+      if (assisted) await panel.getByRole('checkbox', { name: 'Propor equipamento individual (alternativas indicadas pelo mestre)' }).check();
+      // A nested select contributes option text to the implicit label locator;
+      // the accessible combobox name is stable and identifies the intended control.
+      const model = panel.getByRole('combobox', { name: 'Modelo inicial', exact: true });
+      const value = JSON.stringify(['qa-pack', '1']);
+      await expect(model).toBeVisible();
+      await model.selectOption({ value }, { timeout: 5000 });
+      await expect(model).toHaveValue(value);
+      const add = panel.getByRole('button', { name: 'Adicionar equipamento inicial' });
+      await expect(add).toBeEnabled();
+      await add.click();
+      await expect(panel.getByRole('button', { name: 'Remover equipamento 1', exact: true })).toBeVisible();
+      if (assisted) {
+        await model.selectOption({ value: JSON.stringify(['qa-sword', '1']) });
+        await panel.getByRole('combobox', { name: 'Posição inicial', exact: true }).selectOption('1');
+        await add.click();
+        await expect(panel.getByRole('button', { name: 'Remover equipamento 2', exact: true })).toBeVisible();
+      }
+    }
+    if (level === 1) {
+      await panel.getByText('Conhecimento inicial de Vox (opcional)', { exact: true }).click();
+      await panel.getByRole('checkbox', { name: 'Propor Vox individuais', exact: true }).check();
+      await panel.getByRole('combobox', { name: 'Máximo de novos Vox por NPC', exact: true }).selectOption('1');
+      await panel.getByRole('combobox', { name: 'Política de seleção de Vox', exact: true }).selectOption('only-payable');
+      const vox = panel.getByRole('combobox', { name: 'Vox inicial', exact: true });
+      await vox.selectOption({ value: JSON.stringify(['qa-initial-vox', '1']) });
+      await panel.getByRole('button', { name: 'Adicionar conhecimento inicial', exact: true }).click();
+      await expect(panel.getByRole('button', { name: 'Remover Vox qa-initial-vox', exact: true })).toBeVisible();
+    }
+    if (origin?.endsWith('-unawareness')) await expect(panel.getByText('Conhecimento inicial de Vox (opcional)', { exact: true })).toHaveCount(0);
+    const acceptance = origin?.endsWith('-acceptance-empty') || origin?.endsWith('-assimilation-empty');
+    if (acceptance) {
+      await panel.getByText('Capacidades de Aceitação (opcional)', { exact: true }).click();
+      await panel.getByLabel('Nome da capacidade').fill('Capacidade QA');
+      await panel.getByLabel('Fonte da capacidade').fill('Fixture narrativa');
+      await panel.getByLabel('Custo fixo de referência').fill('500');
+      await panel.getByRole('button', { name: 'Adicionar capacidade narrativa' }).click();
+      await expect(panel.getByRole('button', { name: 'Remover capacidade 1' })).toBeVisible();
+    }
+    const pure = origin === 'pure-demon' || origin === 'pure-goddess';
+    if (pure) {
+      const prepare = panel.getByRole('button', { name: `Preparar fichas integrais N${level}` });
+      await expect(prepare).toBeDisabled();
+      await panel.getByLabel('Nome da Inata', { exact: true }).fill('Inata narrativa QA');
+      await panel.getByLabel('Conceito da Inata', { exact: true }).fill('Conceito privado QA');
+      await expect(prepare).toBeEnabled();
+      if (origin === 'pure-demon') await expect(panel.getByText('Conhecimento inicial de Vox (opcional)', { exact: true })).toHaveCount(0);
+    }
+    if (highRelic) {
+      const prepare = panel.getByRole('button', { name: `Preparar fichas integrais N${level}` });
+      await expect(prepare).toBeDisabled();
+      await panel.getByLabel('Reafirmo o plano de Relíquia do candidato 1').check();
+      await expect(prepare).toBeEnabled();
+    } else if (relic) {
+      await panel.getByText('Vínculo inicial de Relíquia (opcional)', { exact: true }).click();
+      await panel.getByRole('combobox', { name: 'Relíquia existente' }).selectOption('qa-relic');
+      const prepare = panel.getByRole('button', { name: `Preparar fichas integrais N${level}` });
+      await expect(prepare).toBeDisabled();
+      await panel.getByLabel('Forma personalizada').fill('Forma QA');
+      await panel.getByLabel('Fonte do consentimento').fill('Consentimento narrativo QA');
+      await panel.getByLabel('Atesto o consentimento da Relíquia para este portador').check();
+      await expect(prepare).toBeEnabled();
+    }
+    const [prepared] = await Promise.all([
+      page.waitForResponse(response => response.url().includes(`${path}/generation/quick-drafts/`)
+        && response.url().endsWith('/starter-preview') && response.request().method() === 'POST', { timeout: 10000 }),
+      panel.getByRole('button', { name: `Preparar fichas integrais N${level}` }).click(),
+    ]);
+    expect(prepared.status(), await prepared.text()).toBe(200);
+    const full = panel.getByRole('article', { name: 'Ficha integral 1', exact: true });
+    await expect(full.getByRole('listitem')).toHaveCount(4 * level + (level === 1 ? 1 : 0));
+    if (relic) {
+      expect((await prepared.json()).candidates[0].initialRelic).toMatchObject({ name: 'Relíquia QA', cap: 6, choice: { relicId: 'qa-relic', consent: true } });
+      await expect(full.getByText('Relíquia QA · Sobrenatural · Cap 6')).toBeVisible();
+      const unchanged = await (await gm.request.get(path)).json();
+      expect(unchanged.assets.relics[0].bondId).toBeNull();
+    }
+    if (pure) {
+      expect((await prepared.json()).candidates[0].initialInnate).toMatchObject({ slot: 0, name: 'Inata narrativa QA', concept: 'Conceito privado QA' });
+      await expect(full.getByText('Inata narrativa privada', { exact: true })).toBeVisible();
+    }
+    if (acceptance) {
+      expect((await prepared.json()).candidates[0].initialAcceptanceCapacities).toEqual([
+        { name: 'Capacidade QA', source: 'Fixture narrativa', fixedReferenceCost: 500, variableReference: false }
+      ]);
+      await expect(full.getByText(/Capacidade QA · Custo de referência 500/)).toBeVisible();
+    }
+    if (level === 1) {
+      expect((await prepared.json()).candidates[0].equipment).toMatchObject({ weightKg: 1, handsUsed: 0,
+        items: [{ modelId: 'qa-pack', version: '1', quantity: 1, integrity: 20 }] });
+      await expect(full.getByText(/Ferramenta QA/)).toBeVisible();
+      expect((await prepared.json()).candidates[0].vox).toMatchObject({ learningSlots: 5,
+        learned: [{ pin: { id: 'qa-initial-vox', version: '1' }, grade: 0, payment: { status: 'payable', cost: 0 } }],
+        assisted: { maximumNew: 1, eligible: 1, intelligenceExcluded: [], policy: 'only-payable', initiallyPayable: 1, paymentBlocked: 0, paymentUnknown: 0 } });
+      await expect(full.getByText(/Vox inicial QA/)).toBeVisible();
+      await expect(full.getByText(/Pagamento inicial comprovado · Custo 0/)).toBeVisible();
+    }
+    if (assisted) {
+      const plan = (await prepared.json()).candidates[0].equipment;
+      expect(plan.items).toEqual(expect.arrayContaining([expect.objectContaining({ modelId: 'qa-pack' })]));
+      expect(plan.weightKg).toBeLessThanOrEqual(plan.comfortableKg);
+      expect(plan.handsUsed).toBeLessThanOrEqual(1);
+    }
+    if (level === 4) {
+      const actual = (await prepared.json()).candidates[0];
+      expect([.5, 2]).toContain(actual.genetics.potential);
+      expect(actual.genetics.energyStock).toBeGreaterThanOrEqual(500);
+      expect(actual.genetics.energyStock).toBeLessThanOrEqual(1500);
+      expect(actual.spent.attributes).toBe(actual.genetics.attributeBudget);
+      await expect(full.getByText(/Potencial .*Estoque verdadeiro.*Orçamento de atributos/)).toBeVisible();
+      expect(actual.talents).toHaveLength(16);
+    }
+    if (level === 6 && pure) {
+      await expect(full.getByText(/Reflexo Defensivo/)).toBeVisible();
+      await expect(full.getByText(/Corredor/)).toBeVisible();
+      await expect(full.getByText(/Recuperação Psicológica/)).toBeVisible();
+      await expect(full.getByText(/Decifrador/)).toBeVisible();
+    }
+    expect((await view()).characters).toHaveLength(0);
+    page.once('dialog', dialog => dialog.accept());
+    await panel.getByRole('button', { name: 'Confirmar NPCs privados na campanha' }).click();
+    await expect.poll(async () => (await view()).characters.length).toBe(1);
+    expect((await view()).characters[0]).toMatchObject({ name: 'NPC starter QA', campaignVisible: false, sheet: { spent: { talents: 4 * level } } });
+    if (relic) {
+      const after = await (await gm.request.get(path)).json();
+      expect(after.assets.relics[0]).toMatchObject({ id: 'qa-relic', bearerId: after.characters[0].id, consent: true, release: false });
+      expect(after.assets.private.ownership).toEqual([{ techniqueId: 'qa-relic-tech', soulId: 'qa-relic-soul' }]);
+      expect(after.assets.definitions).toHaveLength(0);
+      expect(after.assets.instances).toHaveLength(0);
+    }
+    if (pure) {
+      const after = await (await gm.request.get(path)).json();
+      expect(after.assets.techniques).toHaveLength(1);
+      expect(after.assets.techniques[0]).toMatchObject({ name: 'Inata narrativa QA', concept: 'Conceito privado QA' });
+      expect(after.assets.definitions).toHaveLength(0);
+    }
+    if (level === 1) {
+      expect((await view()).characters[0].sheet).toMatchObject({ vox: { slots: 5, learned: [{ id: 'qa-initial-vox', version: '1' }] } });
+    }
+    if (level === 1 || assisted) {
+      const after = await (await gm.request.get(path)).json();
+      const plan = (await prepared.json()).candidates[0].equipment;
+      expect(after.assets.items).toHaveLength(plan.items.length);
+      expect(after.assets.items.map((item: { modelId: string }) => item.modelId).sort()).toEqual(plan.items.map((item: { modelId: string }) => item.modelId).sort());
+      expect(after.assets.items.find((item: { modelId: string }) => item.modelId === 'qa-pack')).toMatchObject({ modelId: 'qa-pack', modelVersion: '1', ownerCharacterId: after.characters[0].id,
+        position: 'mochila', exactIntegrity: 20, quantity: 1 });
+    }
+  } finally { await gm.close(); }
+});
+}
+
+test('gerador real: lote N5 de Relíquias preserva confirmação parcial e isola plano alterado', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    await login(gm.request);
+    const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA lote Relíquias ${crypto.randomUUID()}` });
+    expect(create.status()).toBe(200);
+    const path = `/api/campaigns/${(await create.json()).id}`;
+    const view = async () => {
+      const response = await gm.request.get(path);
+      expect(response.status()).toBe(200);
+      return response.json();
+    };
+    const changeAsset = async (assetChange: object) => {
+      const response = await post(gm.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: (await view()).revision, action: 19,
+        assetChange: { ...assetChange, reason: 'Fixture de lote de Relíquias' } });
+      expect(response.status(), await response.text()).toBe(200);
+    };
+    const relic = (suffix: string) => ({ id: `relic-${suffix}`, name: `Relíquia ${suffix}`, originalSoulId: `soul-${suffix}`, personality: '', history: '', innerWorld: '', form: 'Original', integrity: 30, maximumIntegrity: 100 });
+    for (const suffix of ['a', 'b', 'c']) {
+      await changeAsset({ action: 1, soul: { id: `soul-${suffix}`, name: `Alma ${suffix}` } });
+      await changeAsset({ action: 2, technique: { id: `tech-${suffix}`, name: `Técnica ${suffix}`, concept: 'Fixture', description: '', limitations: '' } });
+      await changeAsset({ action: 3, techniqueId: `tech-${suffix}`, soulId: `soul-${suffix}` });
+      await changeAsset({ action: 4, relic: relic(suffix) });
+    }
+    const page = await gm.newPage();
+    await page.goto(`/#campaign/${path.split('/').at(-1)}`);
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
+    const revision = (await view()).revision;
+    page.once('dialog', dialog => dialog.accept());
+    await panel.getByRole('button', { name: 'Instalar catálogo experimental N1–N6' }).click();
+    await expect.poll(async () => (await view()).revision).toBe(revision + 1);
+    await page.reload();
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    await panel.getByLabel('Nível', { exact: true }).fill('5');
+    await panel.getByLabel('Quantidade', { exact: true }).fill('3');
+    await panel.getByLabel('Seed decimal', { exact: true }).fill('42');
+    const suffixes = ['a', 'b', 'c'];
+    for (const [slot, suffix] of suffixes.entries()) {
+      const number = slot + 1;
+      await panel.getByRole('combobox', { name: `Relíquia existente do candidato ${number}`, exact: true }).selectOption(`relic-${suffix}`);
+      await panel.getByLabel(`Forma personalizada do candidato ${number}`).fill(`Forma ${suffix}`);
+      await panel.getByLabel(`Fonte do consentimento do candidato ${number}`).fill('Consentimento QA');
+      await panel.getByLabel(`Atesto o consentimento da Relíquia do candidato ${number}`).check();
+    }
+    const before = await view();
+    await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
+    const candidate = (number: number) => panel.getByRole('article', { name: `Candidato ${number}`, exact: true });
+    const select = (number: number) => panel.getByLabel(`Selecionar candidato ${number} para revisão`);
+    const reaffirm = (number: number) => panel.getByLabel(`Reafirmo o plano de Relíquia do candidato ${number}`);
+    const prepare = panel.getByRole('button', { name: 'Preparar fichas integrais N5' });
+    for (const [slot, suffix] of suffixes.entries()) {
+      await expect(candidate(slot + 1)).toBeVisible();
+      await candidate(slot + 1).getByText('Identidade descritiva manual', { exact: true }).click();
+      await panel.getByLabel(`Nome provisório do candidato ${slot + 1}`).fill(`NPC ${suffix.toUpperCase()}`);
+    }
+    const save = async (revision: number) => {
+      await panel.getByRole('button', { name: 'Salvar rascunho privado' }).click();
+      await expect(panel.getByText(`Rascunho salvo · revisão ${revision}.`, { exact: false })).toBeVisible();
+    };
+    await select(1).check();
+    await save(1);
+    const draftId = await panel.getByLabel('ID para reabrir').inputValue();
+    const draftPath = `${path}/generation/quick-drafts/${draftId}`;
+    const readDraft = async () => {
+      const response = await gm.request.get(draftPath);
+      expect(response.status()).toBe(200);
+      return response.json();
+    };
+    const historical = await readDraft();
+    expect(historical.preview.relicPlans).toHaveLength(3);
+    expect((await view()).revision).toBe(before.revision);
+    const prepareOnly = async (number: number, suffix: string) => {
+      await reaffirm(number).check();
+      await expect(prepare).toBeEnabled();
+      const [response] = await Promise.all([
+        page.waitForResponse(response => response.url().endsWith(`${draftPath}/starter-preview`) && response.request().method() === 'POST'),
+        prepare.click(),
+      ]);
+      expect(response.status(), await response.text()).toBe(200);
+      const report = await response.json();
+      expect(report.candidates).toHaveLength(1);
+      expect(report.candidates[0]).toMatchObject({ slot: number - 1, initialRelic: { choice: { relicId: `relic-${suffix}` } } });
+      await expect(panel.getByRole('article', { name: `Ficha integral ${number}`, exact: true })).toBeVisible();
+    };
+    const confirm = async () => {
+      page.once('dialog', dialog => dialog.accept());
+      const [response] = await Promise.all([
+        page.waitForResponse(response => response.url().endsWith(`${draftPath}/starter-confirm`) && response.request().method() === 'POST'),
+        panel.getByRole('button', { name: 'Confirmar NPCs privados na campanha' }).click(),
+      ]);
+      expect(response.status(), await response.text()).toBe(200);
+      expect((await response.json()).characters).toHaveLength(1);
+    };
+    await prepareOnly(1, 'a');
+    const beforeA = await view();
+    expect(beforeA.characters).toHaveLength(0);
+    expect(beforeA.assets.relics.every((r: { bondId: string | null }) => r.bondId === null)).toBe(true);
+    await confirm();
+    const afterA = await view();
+    expect(afterA.characters).toHaveLength(1);
+    expect(afterA.characters[0].name).toBe('NPC A');
+    expect(afterA.assets.relics.find((r: { id: string }) => r.id === 'relic-a')).toMatchObject({ bearerId: afterA.characters[0].id, consent: true });
+    await changeAsset({ action: 4, relic: { ...relic('b'), name: 'Relíquia b alterada' } });
+    const changed = await view();
+    await page.reload();
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    await panel.getByRole('button', { name: 'Listar rascunhos salvos', exact: true }).click();
+    const listed = panel.getByRole('article', { name: `Rascunho ${draftId}`, exact: true });
+    await expect(listed.getByText('Histórico: requer revalidação explícita antes de editar.')).toBeVisible();
+    await listed.getByRole('button', { name: 'Revalidar e abrir rascunho' }).click();
+    await expect(panel.getByLabel('ID para reabrir')).toHaveValue(draftId);
+    await expect(candidate(2).getByText('Histórico inválido para confirmação: A Relíquia diverge do plano salvo.')).toBeVisible();
+    await expect(candidate(1).getByText(/Histórico inválido para confirmação/)).toHaveCount(0);
+    await expect(candidate(3).getByText(/Histórico inválido para confirmação/)).toHaveCount(0);
+    const refreshed = await readDraft();
+    expect(refreshed.draftRevision).toBe(2);
+    expect(refreshed.preview.candidates).toEqual(historical.preview.candidates);
+    expect(refreshed.preview.relicPlans).toEqual(historical.preview.relicPlans);
+    expect(refreshed.preview.relicFailures).toEqual([{ slot: 1, error: 'generation_quick_draft_content_changed' }]);
+    await expect(select(1)).toBeChecked();
+    await panel.getByRole('button', { name: 'Verificar pendências de confirmação' }).click();
+    await expect(panel.getByText('Candidato já confirmado neste rascunho; desmarque-o para continuar.', { exact: true })).toBeVisible();
+    await select(1).uncheck();
+    await select(2).check();
+    await select(3).check();
+    await save(3);
+    await expect(reaffirm(2)).toBeDisabled();
+    await reaffirm(3).check();
+    await expect(prepare).toBeDisabled();
+    await panel.getByRole('button', { name: 'Verificar pendências de confirmação' }).click();
+    await expect(panel.getByText('Candidato 2 · 20 pontos de talento pendentes', { exact: true })).toBeVisible();
+    expect((await view()).revision).toBe(changed.revision);
+    expect((await view()).characters).toEqual(changed.characters);
+    await select(2).uncheck();
+    await save(4);
+    await prepareOnly(3, 'c');
+    expect((await view()).revision).toBe(changed.revision);
+    expect((await view()).assets.relics).toEqual(changed.assets.relics);
+    await confirm();
+    const final = await view();
+    expect(final.characters.map((ch: { name: string }) => ch.name).sort()).toEqual(['NPC A', 'NPC C']);
+    expect(final.characters.find((ch: { name: string }) => ch.name === 'NPC A')).toMatchObject({ id: afterA.characters[0].id, sheet: afterA.characters[0].sheet });
+    const bound = (id: string) => final.assets.relics.find((r: { id: string }) => r.id === id);
+    expect(bound('relic-a')).toMatchObject({ bearerId: afterA.characters[0].id, consent: true });
+    expect(bound('relic-b')).toMatchObject({ name: 'Relíquia b alterada', bondId: null });
+    expect(bound('relic-c')).toMatchObject({ bearerId: final.characters.find((ch: { name: string }) => ch.name === 'NPC C').id, consent: true });
+    expect(final.assets.private.ownership).toEqual(before.assets.private.ownership);
+    expect((await readDraft()).draftId).toBe(draftId);
+  } finally { await gm.close(); }
+});
+
+
+for (const level of [1, 6]) {
+test(`gerador real: lote N${level} de Profanos preserva confirmação parcial e isola plano alterado`, async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    await login(gm.request);
+    const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA lote Profanos ${crypto.randomUUID()}` });
+    expect(create.status()).toBe(200);
+    const path = `/api/campaigns/${(await create.json()).id}`;
+    const view = async () => {
+      const response = await gm.request.get(path);
+      expect(response.status()).toBe(200);
+      return response.json();
+    };
+    const changeAsset = async (assetChange: object) => {
+      const response = await post(gm.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: (await view()).revision, action: 19,
+        assetChange: { ...assetChange, reason: 'Fixture de lote de Profanos' } });
+      expect(response.status(), await response.text()).toBe(200);
+    };
+    const relic = (suffix: string) => ({ id: `relic-${suffix}`, name: `Relíquia ${suffix}`, originalSoulId: `soul-${suffix}`, personality: '', history: '', innerWorld: '', form: 'Original', integrity: 30, maximumIntegrity: 100 });
+    for (const suffix of ['a', 'b', 'c']) {
+      await changeAsset({ action: 1, soul: { id: `soul-${suffix}`, name: `Alma ${suffix}` } });
+      await changeAsset({ action: 2, technique: { id: `tech-${suffix}`, name: `Técnica ${suffix}`, concept: 'Fixture', description: '', limitations: '' } });
+      await changeAsset({ action: 3, techniqueId: `tech-${suffix}`, soulId: `soul-${suffix}` });
+      await changeAsset({ action: 4, relic: relic(suffix) });
+    }
+    const page = await gm.newPage();
+    await page.goto(`/#campaign/${path.split('/').at(-1)}`);
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
+    const revision = (await view()).revision;
+    page.once('dialog', dialog => dialog.accept());
+    await panel.getByRole('button', { name: 'Instalar catálogo experimental N1–N6' }).click();
+    await expect.poll(async () => (await view()).revision).toBe(revision + 1);
+    await page.reload();
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const origin = panel.getByRole('combobox', { name: 'Origem e estágio', exact: true });
+    await test.step('Selecionar origem autoral de Profano', async () => {
+      await origin.selectOption('profane-authored', { timeout: 5000 });
+      await expect(origin).toHaveValue('profane-authored');
+      await expect(panel.getByRole('group', { name: 'Planos autorais de Profanos N1–N6', exact: true })).toBeVisible();
+    });
+    await panel.getByLabel('Nível', { exact: true }).fill(String(level));
+    await panel.getByLabel('Quantidade', { exact: true }).fill('3');
+    await panel.getByLabel('Seed decimal', { exact: true }).fill('42');
+    const suffixes = ['a', 'b', 'c'];
+    for (const [slot, suffix] of suffixes.entries()) {
+      const number = slot + 1;
+      await panel.getByLabel(`Fonte da transformação do candidato ${number}`).fill(`Transformação ${suffix}`);
+      await panel.getByLabel(`Nome da Inata do candidato ${number}`).fill(`Inata ${suffix}`);
+      await panel.getByLabel(`Conceito da Inata do candidato ${number}`).fill(`Conceito ${suffix}`);
+      await panel.getByLabel(`Descrição da Inata do candidato ${number}`).fill(`Descrição ${suffix}`);
+      await panel.getByLabel(`Limitações da Inata do candidato ${number}`).fill(`Limitação ${suffix}`);
+      await panel.getByRole('combobox', { name: `Relíquia existente do candidato ${number}`, exact: true }).selectOption(`relic-${suffix}`);
+      await panel.getByLabel(`Forma personalizada do candidato ${number}`).fill(`Forma ${suffix}`);
+      await panel.getByLabel(`Fonte do consentimento do candidato ${number}`).fill('Consentimento QA');
+      await panel.getByLabel(`Atesto o consentimento da Relíquia do candidato ${number}`).check();
+    }
+    const before = await view();
+    await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
+    const candidate = (number: number) => panel.getByRole('article', { name: `Candidato ${number}`, exact: true });
+    const select = (number: number) => panel.getByLabel(`Selecionar candidato ${number} para revisão`);
+    const reaffirm = (number: number) => panel.getByLabel(`Reafirmo o plano de Profano do candidato ${number}`);
+    const prepare = panel.getByRole('button', { name: `Preparar fichas integrais N${level}` });
+    for (const [slot, suffix] of suffixes.entries()) {
+      await expect(candidate(slot + 1)).toBeVisible();
+      await candidate(slot + 1).getByText('Identidade descritiva manual', { exact: true }).click();
+      await panel.getByLabel(`Nome provisório do candidato ${slot + 1}`).fill(`NPC ${suffix.toUpperCase()}`);
+    }
+    const save = async (revision: number) => {
+      await panel.getByRole('button', { name: 'Salvar rascunho privado' }).click();
+      await expect(panel.getByText(`Rascunho salvo · revisão ${revision}.`, { exact: false })).toBeVisible();
+    };
+    await select(1).check();
+    await save(1);
+    const draftId = await panel.getByLabel('ID para reabrir').inputValue();
+    const draftPath = `${path}/generation/quick-drafts/${draftId}`;
+    const readDraft = async () => {
+      const response = await gm.request.get(draftPath);
+      expect(response.status()).toBe(200);
+      return response.json();
+    };
+    const historical = await readDraft();
+    expect(historical.preview.profanePlans).toHaveLength(3);
+    expect((await view()).revision).toBe(before.revision);
+    const prepareOnly = async (number: number, suffix: string) => {
+      await expect(prepare).toBeDisabled();
+      await reaffirm(number).check();
+      await expect(prepare).toBeEnabled();
+      const [response] = await Promise.all([
+        page.waitForResponse(response => response.url().endsWith(`${draftPath}/starter-preview`) && response.request().method() === 'POST'),
+        prepare.click(),
+      ]);
+      expect(response.status(), await response.text()).toBe(200);
+      const report = await response.json();
+      expect(report.candidates).toHaveLength(1);
+      expect(report.candidates[0]).toMatchObject({ slot: number - 1, initialProfane: { choice: { transformationSource: `Transformação ${suffix}`, innate: { name: `Inata ${suffix}`, concept: `Conceito ${suffix}`, description: `Descrição ${suffix}`, limitations: `Limitação ${suffix}` }, relic: { relicId: `relic-${suffix}` } } } });
+      await expect(panel.getByRole('article', { name: `Ficha integral ${number}`, exact: true })).toBeVisible();
+    };
+    const confirm = async () => {
+      page.once('dialog', dialog => dialog.accept());
+      const [response] = await Promise.all([
+        page.waitForResponse(response => response.url().endsWith(`${draftPath}/starter-confirm`) && response.request().method() === 'POST'),
+        panel.getByRole('button', { name: 'Confirmar NPCs privados na campanha' }).click(),
+      ]);
+      expect(response.status(), await response.text()).toBe(200);
+      expect((await response.json()).characters).toHaveLength(1);
+    };
+    await prepareOnly(1, 'a');
+    const beforeA = await view();
+    expect(beforeA.characters).toHaveLength(0);
+    expect(beforeA.assets.relics.every((r: { bondId: string | null }) => r.bondId === null)).toBe(true);
+    expect(beforeA.assets.private.ownership).toEqual(before.assets.private.ownership);
+    await confirm();
+    const afterA = await view();
+    expect(afterA.characters).toHaveLength(1);
+    expect(afterA.characters[0].name).toBe('NPC A');
+    expect(afterA.assets.relics.find((r: { id: string }) => r.id === 'relic-a')).toMatchObject({ bearerId: afterA.characters[0].id, consent: true });
+    await changeAsset({ action: 4, relic: { ...relic('b'), name: 'Relíquia b alterada' } });
+    const changed = await view();
+    await page.reload();
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    await panel.getByRole('button', { name: 'Listar rascunhos salvos', exact: true }).click();
+    const listed = panel.getByRole('article', { name: `Rascunho ${draftId}`, exact: true });
+    await expect(listed.getByText('Histórico: requer revalidação explícita antes de editar.')).toBeVisible();
+    await listed.getByRole('button', { name: 'Revalidar e abrir rascunho' }).click();
+    await expect(panel.getByLabel('ID para reabrir')).toHaveValue(draftId);
+    await expect(candidate(2).getByText('Histórico inválido para confirmação: A Relíquia diverge do plano salvo.')).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Exportar template da receita' })).toBeDisabled();
+    await expect(candidate(1).getByText(/Histórico inválido para confirmação/)).toHaveCount(0);
+    await expect(candidate(3).getByText(/Histórico inválido para confirmação/)).toHaveCount(0);
+    const refreshed = await readDraft();
+    expect(refreshed.draftRevision).toBe(2);
+    expect(refreshed.preview.candidates).toEqual(historical.preview.candidates);
+    expect(refreshed.preview.profanePlans).toEqual(historical.preview.profanePlans);
+    expect(refreshed.preview.relicFailures).toEqual([{ slot: 1, error: 'generation_quick_draft_content_changed' }]);
+    await expect(select(1)).toBeChecked();
+    await panel.getByRole('button', { name: 'Verificar pendências de confirmação' }).click();
+    await expect(panel.getByText('Candidato já confirmado neste rascunho; desmarque-o para continuar.', { exact: true })).toBeVisible();
+    await select(1).uncheck();
+    await select(2).check();
+    await select(3).check();
+    await save(3);
+    await expect(reaffirm(2)).toBeDisabled();
+    await reaffirm(3).check();
+    await expect(prepare).toBeDisabled();
+    await panel.getByRole('button', { name: 'Verificar pendências de confirmação' }).click();
+    await expect(panel.getByText(`Candidato 2 · ${4 * level} pontos de talento pendentes`, { exact: true })).toBeVisible();
+    expect((await view()).revision).toBe(changed.revision);
+    expect((await view()).characters).toEqual(changed.characters);
+    await select(2).uncheck();
+    await save(4);
+    await prepareOnly(3, 'c');
+    expect((await view()).revision).toBe(changed.revision);
+    expect((await view()).assets.relics).toEqual(changed.assets.relics);
+    expect((await view()).assets.private.ownership).toEqual(changed.assets.private.ownership);
+    await confirm();
+    const final = await view();
+    expect(final.characters.map((ch: { name: string }) => ch.name).sort()).toEqual(['NPC A', 'NPC C']);
+    expect(final.characters.find((ch: { name: string }) => ch.name === 'NPC A')).toMatchObject({ id: afterA.characters[0].id, sheet: afterA.characters[0].sheet });
+    const bound = (id: string) => final.assets.relics.find((r: { id: string }) => r.id === id);
+    expect(bound('relic-a')).toMatchObject({ bearerId: afterA.characters[0].id, consent: true });
+    expect(bound('relic-b')).toMatchObject({ name: 'Relíquia b alterada', bondId: null });
+    expect(bound('relic-c')).toMatchObject({ bearerId: final.characters.find((ch: { name: string }) => ch.name === 'NPC C').id, consent: true });
+    expect(final.assets.private.ownership).toEqual(expect.arrayContaining(before.assets.private.ownership));
+    expect(final.assets.private.ownership).toHaveLength(5);
+    expect(final.assets.techniques.map((t: { name: string }) => t.name).sort()).toEqual(['Inata a', 'Inata c', 'Técnica a', 'Técnica b', 'Técnica c']);
+    expect(final.assets.definitions).toHaveLength(0);
+    expect(final.assets.instances).toHaveLength(0);
+    for (const suffix of ['a', 'c']) {
+      const character = final.characters.find((ch: { name: string }) => ch.name === `NPC ${suffix.toUpperCase()}`);
+      const id = character.id.replaceAll('-', '');
+      expect(final.assets.private.ownership).toContainEqual({ techniqueId: `g09-innate-${id}`, soulId: `g09-soul-${id}` });
+      expect(character.sheet.spent.talents).toBe(4 * level);
+    }
+    expect((await readDraft()).draftId).toBe(draftId);
+  } finally { await gm.close(); }
+});
+
+}
+
+
+const avatarLevel = 6;
+test(`gerador real: lote N${avatarLevel} de Avatares híbridos preserva confirmação parcial e isola plano alterado`, async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    await login(gm.request);
+    const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA lote Avatares ${crypto.randomUUID()}` });
+    expect(create.status()).toBe(200);
+    const path = `/api/campaigns/${(await create.json()).id}`;
+    const view = async () => {
+      const response = await gm.request.get(path);
+      expect(response.status()).toBe(200);
+      return response.json();
+    };
+    const changeAsset = async (assetChange: object) => {
+      const response = await post(gm.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: (await view()).revision, action: 19,
+        assetChange: { ...assetChange, reason: 'Fixture de lote de Avatares' } });
+      expect(response.status(), await response.text()).toBe(200);
+    };
+    const relic = (suffix: string) => ({ id: `relic-${suffix}`, name: `Relíquia ${suffix}`, originalSoulId: `soul-${suffix}`, personality: '', history: '', innerWorld: '', form: 'Original', integrity: 30, maximumIntegrity: 100 });
+    for (const suffix of ['a', 'b', 'c']) {
+      await changeAsset({ action: 1, soul: { id: `soul-${suffix}`, name: `Alma ${suffix}` } });
+      await changeAsset({ action: 2, technique: { id: `tech-${suffix}`, name: `Técnica ${suffix}`, concept: 'Fixture', description: '', limitations: '' } });
+      await changeAsset({ action: 3, techniqueId: `tech-${suffix}`, soulId: `soul-${suffix}` });
+      await changeAsset({ action: 4, relic: relic(suffix) });
+    }
+    const page = await gm.newPage();
+    await page.goto(`/#campaign/${path.split('/').at(-1)}`);
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
+    const revision = (await view()).revision;
+    page.once('dialog', dialog => dialog.accept());
+    await panel.getByRole('button', { name: 'Instalar catálogo experimental N1–N6' }).click();
+    await expect.poll(async () => (await view()).revision).toBe(revision + 1);
+    await page.reload();
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const origin = panel.getByRole('combobox', { name: 'Origem e estágio', exact: true });
+    await origin.selectOption('hybrid-divine-unawareness', { timeout: 5000 });
+    const mode = panel.getByRole('combobox', { name: 'Condição excepcional', exact: true });
+    await mode.selectOption('supernatural', { timeout: 5000 });
+    await expect(mode).toHaveValue('supernatural');
+    await expect(panel.getByRole('group', { name: 'Aquisição autoral de Avatar N1–N6', exact: true })).toBeVisible();
+    await panel.getByLabel('Nível', { exact: true }).fill(String(avatarLevel));
+    await panel.getByLabel('Quantidade', { exact: true }).fill('3');
+    await panel.getByLabel('Seed decimal', { exact: true }).fill('42');
+    const suffixes = ['a', 'b', 'c'];
+    for (const [slot, suffix] of suffixes.entries()) {
+      const number = slot + 1;
+      await panel.getByLabel(`Momento da aquisição do candidato ${number}`).fill(`Momento ${suffix}`);
+      await panel.getByLabel(`Fonte da aquisição do candidato ${number}`).fill(`Fonte ${suffix}`);
+      await panel.getByRole('combobox', { name: `Relíquia existente do candidato ${number}`, exact: true }).selectOption(`relic-${suffix}`);
+      await panel.getByLabel(`Forma personalizada do candidato ${number}`).fill(`Forma ${suffix}`);
+      await panel.getByLabel(`Fonte do consentimento do candidato ${number}`).fill('Consentimento QA');
+      await panel.getByLabel(`Atesto o consentimento da Relíquia do candidato ${number}`).check();
+    }
+    const before = await view();
+    await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
+    const candidate = (number: number) => panel.getByRole('article', { name: `Candidato ${number}`, exact: true });
+    const select = (number: number) => panel.getByLabel(`Selecionar candidato ${number} para revisão`);
+    const reaffirm = (number: number) => panel.getByLabel(`Reafirmo o plano de Avatar do candidato ${number}`);
+    const prepare = panel.getByRole('button', { name: `Preparar fichas integrais N${avatarLevel}` });
+    for (const [slot, suffix] of suffixes.entries()) {
+      await expect(candidate(slot + 1)).toBeVisible();
+      await candidate(slot + 1).getByText('Identidade descritiva manual', { exact: true }).click();
+      await panel.getByLabel(`Nome provisório do candidato ${slot + 1}`).fill(`NPC ${suffix.toUpperCase()}`);
+    }
+    const save = async (revision: number) => {
+      await panel.getByRole('button', { name: 'Salvar rascunho privado' }).click();
+      await expect(panel.getByText(`Rascunho salvo · revisão ${revision}.`, { exact: false })).toBeVisible();
+    };
+    await select(1).check();
+    await save(1);
+    const draftId = await panel.getByLabel('ID para reabrir').inputValue();
+    const draftPath = `${path}/generation/quick-drafts/${draftId}`;
+    const readDraft = async () => {
+      const response = await gm.request.get(draftPath);
+      expect(response.status()).toBe(200);
+      return response.json();
+    };
+    const historical = await readDraft();
+    expect(historical.preview.avatarPlans).toHaveLength(3);
+    expect((await view()).revision).toBe(before.revision);
+    let returnCommand = '';
+    const prepareOnly = async (number: number, suffix: string) => {
+      await expect(prepare).toBeDisabled();
+      await reaffirm(number).check();
+      await expect(prepare).toBeEnabled();
+      const [response] = await Promise.all([
+        page.waitForResponse(response => response.url().endsWith(`${draftPath}/starter-preview`) && response.request().method() === 'POST'),
+        prepare.click(),
+      ]);
+      expect(response.status(), await response.text()).toBe(200);
+      const report = await response.json();
+      expect(report.candidates).toHaveLength(1);
+      const request = response.request().postDataJSON();
+      expect(request.initialAvatars).toEqual([historical.preview.avatarPlans[number - 1].choice]);
+      expect(request.avatarCommand).toMatch(/^[0-9a-f-]{36}$/);
+      expect(report.candidates[0]).toMatchObject({ slot: number - 1, avatarAcquisition: { commandId: request.avatarCommand, moment: `Momento ${suffix}`, source: `Fonte ${suffix}` }, initialRelic: { choice: { relicId: `relic-${suffix}` } } });
+      returnCommand = request.avatarCommand;
+      await expect(panel.getByRole('article', { name: `Ficha integral ${number}`, exact: true })).toBeVisible();
+    };
+    const confirm = async () => {
+      page.once('dialog', dialog => dialog.accept());
+      const [response] = await Promise.all([
+        page.waitForResponse(response => response.url().endsWith(`${draftPath}/starter-confirm`) && response.request().method() === 'POST'),
+        panel.getByRole('button', { name: 'Confirmar NPCs privados na campanha' }).click(),
+      ]);
+      expect(response.status(), await response.text()).toBe(200);
+      const payload = response.request().postDataJSON();
+      expect(payload.commandId).toBe(returnCommand);
+      expect(payload.selection.avatarCommand).toBe(returnCommand);
+      expect((await response.json()).characters).toHaveLength(1);
+    };
+    await prepareOnly(1, 'a');
+    const beforeA = await view();
+    expect(beforeA.characters).toHaveLength(0);
+    expect(beforeA.assets.relics.every((r: { bondId: string | null }) => r.bondId === null)).toBe(true);
+    expect(beforeA.assets.private.ownership).toEqual(before.assets.private.ownership);
+    await confirm();
+    const afterA = await view();
+    expect(afterA.characters).toHaveLength(1);
+    expect(afterA.characters[0].name).toBe('NPC A');
+    expect(afterA.characters[0].sheet.private.avatarAcquisition.commandId).toBe(returnCommand);
+    const firstCommand = returnCommand;
+    expect(afterA.assets.relics.find((r: { id: string }) => r.id === 'relic-a')).toMatchObject({ bearerId: afterA.characters[0].id, consent: true });
+    await changeAsset({ action: 4, relic: { ...relic('b'), name: 'Relíquia b alterada' } });
+    const changed = await view();
+    await page.reload();
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    await panel.getByRole('button', { name: 'Listar rascunhos salvos', exact: true }).click();
+    const listed = panel.getByRole('article', { name: `Rascunho ${draftId}`, exact: true });
+    await expect(listed.getByText('Histórico: requer revalidação explícita antes de editar.')).toBeVisible();
+    await listed.getByRole('button', { name: 'Revalidar e abrir rascunho' }).click();
+    await expect(panel.getByLabel('ID para reabrir')).toHaveValue(draftId);
+    await expect(candidate(2).getByText('Histórico inválido para confirmação: A Relíquia diverge do plano salvo.')).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Exportar template da receita' })).toBeDisabled();
+    await expect(candidate(1).getByText(/Histórico inválido para confirmação/)).toHaveCount(0);
+    await expect(candidate(3).getByText(/Histórico inválido para confirmação/)).toHaveCount(0);
+    const refreshed = await readDraft();
+    expect(refreshed.draftRevision).toBe(2);
+    expect(refreshed.preview.candidates).toEqual(historical.preview.candidates);
+    expect(refreshed.preview.avatarPlans).toEqual(historical.preview.avatarPlans);
+    expect(refreshed.preview.relicFailures).toEqual([{ slot: 1, error: 'generation_quick_draft_content_changed' }]);
+    await expect(select(1)).toBeChecked();
+    await panel.getByRole('button', { name: 'Verificar pendências de confirmação' }).click();
+    await expect(panel.getByText('Candidato já confirmado neste rascunho; desmarque-o para continuar.', { exact: true })).toBeVisible();
+    await select(1).uncheck();
+    await select(2).check();
+    await select(3).check();
+    await save(3);
+    await expect(reaffirm(2)).toBeDisabled();
+    await reaffirm(3).check();
+    await expect(prepare).toBeDisabled();
+    await panel.getByRole('button', { name: 'Verificar pendências de confirmação' }).click();
+    await expect(panel.getByText(`Candidato 2 · ${4 * avatarLevel} pontos de talento pendentes`, { exact: true })).toBeVisible();
+    expect((await view()).revision).toBe(changed.revision);
+    expect((await view()).characters).toEqual(changed.characters);
+    await select(2).uncheck();
+    await save(4);
+    await prepareOnly(3, 'c');
+    expect((await view()).revision).toBe(changed.revision);
+    expect((await view()).assets.relics).toEqual(changed.assets.relics);
+    expect((await view()).assets.private.ownership).toEqual(changed.assets.private.ownership);
+    await confirm();
+    const final = await view();
+    expect(final.characters.map((ch: { name: string }) => ch.name).sort()).toEqual(['NPC A', 'NPC C']);
+    expect(final.characters.find((ch: { name: string }) => ch.name === 'NPC A')).toMatchObject({ id: afterA.characters[0].id, sheet: afterA.characters[0].sheet });
+    const bound = (id: string) => final.assets.relics.find((r: { id: string }) => r.id === id);
+    expect(bound('relic-a')).toMatchObject({ bearerId: afterA.characters[0].id, consent: true });
+    expect(bound('relic-b')).toMatchObject({ name: 'Relíquia b alterada', bondId: null });
+    expect(bound('relic-c')).toMatchObject({ bearerId: final.characters.find((ch: { name: string }) => ch.name === 'NPC C').id, consent: true });
+    expect(final.assets.private.ownership).toEqual(before.assets.private.ownership);
+    expect(final.assets.private.techniques).toEqual(before.assets.private.techniques);
+    expect(final.assets.definitions).toHaveLength(0);
+    expect(final.assets.instances).toHaveLength(0);
+    expect(returnCommand).not.toBe(firstCommand);
+    for (const suffix of ['a', 'c']) {
+      const character = final.characters.find((ch: { name: string }) => ch.name === `NPC ${suffix.toUpperCase()}`);
+      expect(character.campaignVisible).toBe(false);
+      expect(character.sheet.profile.apparentRace).toBe('Humano');
+      expect(character.sheet.private.racialIdentity).toMatchObject({ origin: 1, nature: 2, stage: 0 });
+      expect(character.sheet.private.levelCap).toBe(10);
+      expect(character.sheet.private.avatarAcquisition).toMatchObject({ commandId: suffix === 'a' ? firstCommand : returnCommand, moment: `Momento ${suffix}`, source: `Fonte ${suffix}` });
+      expect(character.sheet.spent.talents).toBe(4 * avatarLevel);
+    }
+    expect((await readDraft()).draftId).toBe(draftId);
+  } finally { await gm.close(); }
+});
+
+
+test('gerador real: Avatar Marcial N6 confirma aquisição sem Relíquia', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    await login(gm.request);
+    const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA Avatar Marcial ${crypto.randomUUID()}` });
+    expect(create.status()).toBe(200);
+    const id = (await create.json()).id;
+    const path = `/api/campaigns/${id}`;
+    const view = async () => (await (await gm.request.get(path)).json());
+    const page = await gm.newPage();
+    await page.goto(`/#campaign/${id}`);
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
+    const revision = (await view()).revision;
+    page.once('dialog', dialog => dialog.accept());
+    await panel.getByRole('button', { name: 'Instalar catálogo experimental N1–N6' }).click();
+    await expect.poll(async () => (await view()).revision).toBe(revision + 1);
+    await page.reload();
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const mode = panel.getByRole('combobox', { name: 'Condição excepcional', exact: true });
+    await mode.selectOption('martial', { timeout: 5000 });
+    await expect(mode).toHaveValue('martial');
+    await panel.getByLabel('Quantidade', { exact: true }).fill('1');
+    const level = panel.getByLabel('Nível', { exact: true });
+    await expect(level).toHaveAttribute('max', '6');
+    await level.fill('6');
+    await panel.getByLabel('Momento da aquisição do candidato 1').fill('Momento Marcial');
+    await panel.getByLabel('Fonte da aquisição do candidato 1').fill('Fonte Marcial');
+    await expect(panel.getByRole('combobox', { name: 'Relíquia existente do candidato 1', exact: true })).toHaveCount(0);
+    const before = await view();
+    await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
+    const candidate = panel.getByRole('article', { name: 'Candidato 1', exact: true });
+    await expect(candidate.getByText(/Avatar: Marcial · Cap 6/)).toBeVisible();
+    await candidate.getByText('Identidade descritiva manual', { exact: true }).click();
+    await panel.getByLabel('Nome provisório do candidato 1').fill('Avatar Marcial');
+    await panel.getByLabel('Selecionar candidato 1 para revisão').check();
+    await panel.getByRole('button', { name: 'Salvar rascunho privado' }).click();
+    await expect(panel.getByText('Rascunho salvo · revisão 1.', { exact: false })).toBeVisible();
+    const draftId = await panel.getByLabel('ID para reabrir').inputValue();
+    const draftPath = `${path}/generation/quick-drafts/${draftId}`;
+    const prepare = panel.getByRole('button', { name: 'Preparar fichas integrais N6' });
+    await expect(prepare).toBeDisabled();
+    await panel.getByLabel('Reafirmo o plano de Avatar do candidato 1').check();
+    const [prepared] = await Promise.all([page.waitForResponse(response => response.url().endsWith(`${draftPath}/starter-preview`) && response.request().method() === 'POST'), prepare.click()]);
+    expect(prepared.status(), await prepared.text()).toBe(200);
+    const request = prepared.request().postDataJSON();
+    const report = await prepared.json();
+    expect(report.candidates[0].avatarAcquisition).toEqual({ commandId: request.avatarCommand, moment: 'Momento Marcial', source: 'Fonte Marcial' });
+    expect(report.candidates[0].initialRelic).toBeUndefined();
+    await expect(panel.getByRole('article', { name: 'Ficha integral 1', exact: true })).toBeVisible();
+    expect(await view()).toEqual(before);
+    page.once('dialog', dialog => dialog.accept());
+    const [confirmed] = await Promise.all([page.waitForResponse(response => response.url().endsWith(`${draftPath}/starter-confirm`) && response.request().method() === 'POST'), panel.getByRole('button', { name: 'Confirmar NPCs privados na campanha' }).click()]);
+    expect(confirmed.status(), await confirmed.text()).toBe(200);
+    expect(confirmed.request().postDataJSON().commandId).toBe(request.avatarCommand);
+    const after = await view();
+    expect(after.characters).toHaveLength(1);
+    expect(after.characters[0]).toMatchObject({ name: 'Avatar Marcial', campaignVisible: false, sheet: { level: 6, profile: { apparentRace: 'Humano' }, private: { levelCap: 6, avatarAcquisition: report.candidates[0].avatarAcquisition }, spent: { talents: 24 } } });
+    expect(after.assets.private).toEqual(before.assets.private);
+  } finally { await gm.close(); }
+});
+
+
+const echoLevel = 6;
+test(`gerador real: lote N${echoLevel} de híbridos com Primeiro Eco preserva confirmação parcial e isola plano alterado`, async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    await login(gm.request);
+    const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA lote Primeiro Eco ${crypto.randomUUID()}` });
+    expect(create.status()).toBe(200);
+    const path = `/api/campaigns/${(await create.json()).id}`;
+    const view = async () => {
+      const response = await gm.request.get(path);
+      expect(response.status()).toBe(200);
+      return response.json();
+    };
+    const changeAsset = async (assetChange: object) => {
+      const response = await post(gm.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: (await view()).revision, action: 19,
+        assetChange: { ...assetChange, reason: 'Fixture de lote de Primeiro Eco' } });
+      expect(response.status(), await response.text()).toBe(200);
+    };
+    const relic = (suffix: string) => ({ id: `relic-${suffix}`, name: `Relíquia ${suffix}`, originalSoulId: `soul-${suffix}`, personality: '', history: '', innerWorld: '', form: 'Original', integrity: 30, maximumIntegrity: 100 });
+    for (const suffix of ['a', 'b', 'c']) {
+      await changeAsset({ action: 1, soul: { id: `soul-${suffix}`, name: `Alma ${suffix}` } });
+      await changeAsset({ action: 2, technique: { id: `tech-${suffix}`, name: `Técnica ${suffix}`, concept: 'Fixture', description: '', limitations: '' } });
+      await changeAsset({ action: 3, techniqueId: `tech-${suffix}`, soulId: `soul-${suffix}` });
+      await changeAsset({ action: 4, relic: relic(suffix) });
+    }
+    const page = await gm.newPage();
+    await page.goto(`/#campaign/${path.split('/').at(-1)}`);
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
+    const revision = (await view()).revision;
+    page.once('dialog', dialog => dialog.accept());
+    await panel.getByRole('button', { name: 'Instalar catálogo experimental N1–N6' }).click();
+    await expect.poll(async () => (await view()).revision).toBe(revision + 1);
+    await page.reload();
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const origin = panel.getByRole('combobox', { name: 'Origem e estágio', exact: true });
+    await origin.selectOption('hybrid-divine-unawareness', { timeout: 5000 });
+    const mode = panel.getByRole('combobox', { name: 'Condição excepcional', exact: true });
+    await mode.selectOption('echo-supernatural', { timeout: 5000 });
+    await expect(mode).toHaveValue('echo-supernatural');
+    await expect(panel.getByRole('group', { name: 'Primeiro Eco histórico N1–N6', exact: true })).toBeVisible();
+    await panel.getByLabel('Nível', { exact: true }).fill(String(echoLevel));
+    await panel.getByLabel('Quantidade', { exact: true }).fill('3');
+    await panel.getByLabel('Seed decimal', { exact: true }).fill('42');
+    const suffixes = ['a', 'b', 'c'];
+    for (const [slot, suffix] of suffixes.entries()) {
+      const number = slot + 1;
+      await panel.getByLabel(`Momento do Primeiro Eco do candidato ${number}`).fill(`Momento ${suffix}`);
+      await panel.getByLabel(`Fonte do Primeiro Eco do candidato ${number}`).fill(`Fonte ${suffix}`);
+      await panel.getByRole('combobox', { name: `Relíquia existente do candidato ${number}`, exact: true }).selectOption(`relic-${suffix}`);
+      await panel.getByLabel(`Forma personalizada do candidato ${number}`).fill(`Forma ${suffix}`);
+      await panel.getByLabel(`Fonte do consentimento do candidato ${number}`).fill('Consentimento QA');
+      await panel.getByLabel(`Atesto o consentimento da Relíquia do candidato ${number}`).check();
+    }
+    const before = await view();
+    await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
+    const candidate = (number: number) => panel.getByRole('article', { name: `Candidato ${number}`, exact: true });
+    const select = (number: number) => panel.getByLabel(`Selecionar candidato ${number} para revisão`);
+    const reaffirm = (number: number) => panel.getByLabel(`Reafirmo o plano de Primeiro Eco do candidato ${number}`);
+    const prepare = panel.getByRole('button', { name: `Preparar fichas integrais N${echoLevel}` });
+    for (const [slot, suffix] of suffixes.entries()) {
+      await expect(candidate(slot + 1)).toBeVisible();
+      await candidate(slot + 1).getByText('Identidade descritiva manual', { exact: true }).click();
+      await panel.getByLabel(`Nome provisório do candidato ${slot + 1}`).fill(`NPC ${suffix.toUpperCase()}`);
+    }
+    const save = async (revision: number) => {
+      await panel.getByRole('button', { name: 'Salvar rascunho privado' }).click();
+      await expect(panel.getByText(`Rascunho salvo · revisão ${revision}.`, { exact: false })).toBeVisible();
+    };
+    await select(1).check();
+    await save(1);
+    const draftId = await panel.getByLabel('ID para reabrir').inputValue();
+    const draftPath = `${path}/generation/quick-drafts/${draftId}`;
+    const readDraft = async () => {
+      const response = await gm.request.get(draftPath);
+      expect(response.status()).toBe(200);
+      return response.json();
+    };
+    const historical = await readDraft();
+    expect(historical.preview.firstEchoPlans).toHaveLength(3);
+    expect((await view()).revision).toBe(before.revision);
+    let returnCommand = '';
+    const prepareOnly = async (number: number, suffix: string) => {
+      await expect(prepare).toBeDisabled();
+      await reaffirm(number).check();
+      await expect(prepare).toBeEnabled();
+      const [response] = await Promise.all([
+        page.waitForResponse(response => response.url().endsWith(`${draftPath}/starter-preview`) && response.request().method() === 'POST'),
+        prepare.click(),
+      ]);
+      expect(response.status(), await response.text()).toBe(200);
+      const report = await response.json();
+      expect(report.candidates).toHaveLength(1);
+      const request = response.request().postDataJSON();
+      expect(request.initialFirstEchoes).toEqual([historical.preview.firstEchoPlans[number - 1].choice]);
+      expect(report.candidates[0]).toMatchObject({ slot: number - 1, initialFirstEcho: { choice: { slot: number - 1, moment: `Momento ${suffix}`, source: `Fonte ${suffix}` } }, initialRelic: { choice: { relicId: `relic-${suffix}` } } });
+      await expect(panel.getByRole('article', { name: `Ficha integral ${number}`, exact: true })).toBeVisible();
+    };
+    const confirm = async () => {
+      page.once('dialog', dialog => dialog.accept());
+      const [response] = await Promise.all([
+        page.waitForResponse(response => response.url().endsWith(`${draftPath}/starter-confirm`) && response.request().method() === 'POST'),
+        panel.getByRole('button', { name: 'Confirmar NPCs privados na campanha' }).click(),
+      ]);
+      expect(response.status(), await response.text()).toBe(200);
+      const payload = response.request().postDataJSON();
+      returnCommand = payload.commandId;
+      expect(payload.selection.initialFirstEchoes).toEqual([historical.preview.firstEchoPlans.find((plan: { choice: { acquisition: { slot: number } } }) => plan.choice.acquisition.slot === payload.selection.initialFirstEchoes[0].acquisition.slot).choice]);
+      expect((await response.json()).characters).toHaveLength(1);
+    };
+    await prepareOnly(1, 'a');
+    const beforeA = await view();
+    expect(beforeA.characters).toHaveLength(0);
+    expect(beforeA.assets.relics.every((r: { bondId: string | null }) => r.bondId === null)).toBe(true);
+    expect(beforeA.assets.private.ownership).toEqual(before.assets.private.ownership);
+    await confirm();
+    const afterA = await view();
+    expect(afterA.characters).toHaveLength(1);
+    expect(afterA.characters[0].name).toBe('NPC A');
+    expect(afterA.characters[0].sheet.private.secrets.access.firstEcho).toBe(true);
+    const firstCommand = returnCommand;
+    expect(afterA.assets.relics.find((r: { id: string }) => r.id === 'relic-a')).toMatchObject({ bearerId: afterA.characters[0].id, consent: true });
+    await changeAsset({ action: 4, relic: { ...relic('b'), name: 'Relíquia b alterada' } });
+    const changed = await view();
+    await page.reload();
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    await panel.getByRole('button', { name: 'Listar rascunhos salvos', exact: true }).click();
+    const listed = panel.getByRole('article', { name: `Rascunho ${draftId}`, exact: true });
+    await expect(listed.getByText('Histórico: requer revalidação explícita antes de editar.')).toBeVisible();
+    await listed.getByRole('button', { name: 'Revalidar e abrir rascunho' }).click();
+    await expect(panel.getByLabel('ID para reabrir')).toHaveValue(draftId);
+    await expect(candidate(2).getByText('Histórico inválido para confirmação: A Relíquia diverge do plano salvo.')).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Exportar template da receita' })).toBeDisabled();
+    await expect(candidate(1).getByText(/Histórico inválido para confirmação/)).toHaveCount(0);
+    await expect(candidate(3).getByText(/Histórico inválido para confirmação/)).toHaveCount(0);
+    const refreshed = await readDraft();
+    expect(refreshed.draftRevision).toBe(2);
+    expect(refreshed.preview.candidates).toEqual(historical.preview.candidates);
+    expect(refreshed.preview.firstEchoPlans).toEqual(historical.preview.firstEchoPlans);
+    expect(refreshed.preview.relicFailures).toEqual([{ slot: 1, error: 'generation_quick_draft_content_changed' }]);
+    await expect(select(1)).toBeChecked();
+    await panel.getByRole('button', { name: 'Verificar pendências de confirmação' }).click();
+    await expect(panel.getByText('Candidato já confirmado neste rascunho; desmarque-o para continuar.', { exact: true })).toBeVisible();
+    await select(1).uncheck();
+    await select(2).check();
+    await select(3).check();
+    await save(3);
+    await expect(reaffirm(2)).toBeDisabled();
+    await reaffirm(3).check();
+    await expect(prepare).toBeDisabled();
+    await panel.getByRole('button', { name: 'Verificar pendências de confirmação' }).click();
+    await expect(panel.getByText(`Candidato 2 · ${4 * echoLevel} pontos de talento pendentes`, { exact: true })).toBeVisible();
+    expect((await view()).revision).toBe(changed.revision);
+    expect((await view()).characters).toEqual(changed.characters);
+    await select(2).uncheck();
+    await save(4);
+    await prepareOnly(3, 'c');
+    expect((await view()).revision).toBe(changed.revision);
+    expect((await view()).assets.relics).toEqual(changed.assets.relics);
+    expect((await view()).assets.private.ownership).toEqual(changed.assets.private.ownership);
+    await confirm();
+    const final = await view();
+    expect(final.characters.map((ch: { name: string }) => ch.name).sort()).toEqual(['NPC A', 'NPC C']);
+    expect(final.characters.find((ch: { name: string }) => ch.name === 'NPC A')).toMatchObject({ id: afterA.characters[0].id, sheet: afterA.characters[0].sheet });
+    const bound = (id: string) => final.assets.relics.find((r: { id: string }) => r.id === id);
+    expect(bound('relic-a')).toMatchObject({ bearerId: afterA.characters[0].id, consent: true });
+    expect(bound('relic-b')).toMatchObject({ name: 'Relíquia b alterada', bondId: null });
+    expect(bound('relic-c')).toMatchObject({ bearerId: final.characters.find((ch: { name: string }) => ch.name === 'NPC C').id, consent: true });
+    expect(final.assets.private.ownership).toEqual(before.assets.private.ownership);
+    expect(final.assets.private.techniques).toEqual(before.assets.private.techniques);
+    expect(final.assets.definitions).toHaveLength(0);
+    expect(final.assets.instances).toHaveLength(0);
+    expect(returnCommand).not.toBe(firstCommand);
+    for (const suffix of ['a', 'c']) {
+      const character = final.characters.find((ch: { name: string }) => ch.name === `NPC ${suffix.toUpperCase()}`);
+      expect(character.campaignVisible).toBe(false);
+      expect(character.sheet.profile.apparentRace).toBe('Humano');
+      expect(character.sheet.private.racialIdentity).toMatchObject({ origin: 1, nature: 2, stage: 0 });
+      expect(character.sheet.private.levelCap).toBe(10);
+      expect(character.sheet.private.avatarAcquisition ?? null).toBeNull();
+      expect(character.sheet.private.secrets.access.firstEcho).toBe(true);
+      expect(character.sheet.resources).toMatchObject({ control: 0.8, controlLevel: 2, overload: 0 });
+      const auditResponse = await gm.request.get(`${path}/audit`);
+      expect(auditResponse.status()).toBe(200);
+      const audit = (await auditResponse.json()).find((item: { commandId: string; action: string }) => item.commandId === (suffix === 'a' ? firstCommand : returnCommand) && item.action === 'ConfirmGeneration');
+      expect(JSON.parse(audit.detail)).toEqual([{ CharacterId: character.id, CandidateId: suffix === 'a' ? 'quick-0' : 'quick-2', HistoricalFirstEcho: { Slot: suffix === 'a' ? 0 : 2, Moment: `Momento ${suffix}`, Source: `Fonte ${suffix}` } }]);
+      expect(character.sheet.spent.talents).toBe(4 * echoLevel);
+    }
+    expect((await readDraft()).draftId).toBe(draftId);
+  } finally { await gm.close(); }
+});
+
+
+
+
+test('gerador real: Primeiro Eco Marcial N6 confirma histórico sem Relíquia', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    await login(gm.request);
+    const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA Primeiro Eco Marcial ${crypto.randomUUID()}` });
+    expect(create.status()).toBe(200);
+    const id = (await create.json()).id;
+    const path = `/api/campaigns/${id}`;
+    const view = async () => (await (await gm.request.get(path)).json());
+    const page = await gm.newPage();
+    await page.goto(`/#campaign/${id}`);
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
+    const revision = (await view()).revision;
+    page.once('dialog', dialog => dialog.accept());
+    await panel.getByRole('button', { name: 'Instalar catálogo experimental N1–N6' }).click();
+    await expect.poll(async () => (await view()).revision).toBe(revision + 1);
+    await page.reload();
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const mode = panel.getByRole('combobox', { name: 'Condição excepcional', exact: true });
+    await mode.selectOption('echo-martial', { timeout: 5000 });
+    await expect(mode).toHaveValue('echo-martial');
+    await panel.getByLabel('Quantidade', { exact: true }).fill('1');
+    const level = panel.getByLabel('Nível', { exact: true });
+    await expect(level).toHaveAttribute('max', '6');
+    await level.fill('6');
+    await panel.getByLabel('Momento do Primeiro Eco do candidato 1').fill('Momento Marcial');
+    await panel.getByLabel('Fonte do Primeiro Eco do candidato 1').fill('Fonte Marcial');
+    await expect(panel.getByRole('combobox', { name: 'Relíquia existente do candidato 1', exact: true })).toHaveCount(0);
+    const before = await view();
+    await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
+    const candidate = panel.getByRole('article', { name: 'Candidato 1', exact: true });
+    await expect(candidate.getByText(/Primeiro Eco: Marcial · Cap 6/)).toBeVisible();
+    await candidate.getByText('Identidade descritiva manual', { exact: true }).click();
+    await panel.getByLabel('Nome provisório do candidato 1').fill('Primeiro Eco Marcial');
+    await panel.getByLabel('Selecionar candidato 1 para revisão').check();
+    await panel.getByRole('button', { name: 'Salvar rascunho privado' }).click();
+    await expect(panel.getByText('Rascunho salvo · revisão 1.', { exact: false })).toBeVisible();
+    const draftId = await panel.getByLabel('ID para reabrir').inputValue();
+    const draftPath = `${path}/generation/quick-drafts/${draftId}`;
+    const prepare = panel.getByRole('button', { name: 'Preparar fichas integrais N6' });
+    await expect(prepare).toBeDisabled();
+    await panel.getByLabel('Reafirmo o plano de Primeiro Eco do candidato 1').check();
+    const [prepared] = await Promise.all([page.waitForResponse(response => response.url().endsWith(`${draftPath}/starter-preview`) && response.request().method() === 'POST'), prepare.click()]);
+    expect(prepared.status(), await prepared.text()).toBe(200);
+    const request = prepared.request().postDataJSON();
+    const report = await prepared.json();
+    expect(report.candidates[0].initialFirstEcho.choice).toEqual({ slot: 0, moment: 'Momento Marcial', source: 'Fonte Marcial' });
+    expect(request.initialFirstEchoes).toEqual([{ acquisition: report.candidates[0].initialFirstEcho.choice, relic: null }]);
+    expect(report.candidates[0].initialRelic).toBeUndefined();
+    await expect(panel.getByRole('article', { name: 'Ficha integral 1', exact: true })).toBeVisible();
+    expect(await view()).toEqual(before);
+    page.once('dialog', dialog => dialog.accept());
+    const [confirmed] = await Promise.all([page.waitForResponse(response => response.url().endsWith(`${draftPath}/starter-confirm`) && response.request().method() === 'POST'), panel.getByRole('button', { name: 'Confirmar NPCs privados na campanha' }).click()]);
+    expect(confirmed.status(), await confirmed.text()).toBe(200);
+    expect(confirmed.request().postDataJSON().selection.initialFirstEchoes).toEqual(request.initialFirstEchoes);
+    const after = await view();
+    expect(after.characters).toHaveLength(1);
+    expect(after.characters[0]).toMatchObject({ name: 'Primeiro Eco Marcial', campaignVisible: false, sheet: { level: 6, profile: { apparentRace: 'Humano' }, private: { levelCap: 6, secrets: { access: { firstEcho: true, avatar: false } } }, spent: { talents: 24 } } });
+    expect(after.assets.private).toEqual(before.assets.private);
+  } finally { await gm.close(); }
+});
+
+
+test('gerador real: dois Primeiros Ecos históricos puros vinculam Inatas e auditoria por slot', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    await login(gm.request);
+    const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA Eco puro ${crypto.randomUUID()}` });
+    expect(create.status()).toBe(200);
+    const id = (await create.json()).id;
+    const path = `/api/campaigns/${id}`;
+    const view = async () => (await (await gm.request.get(path)).json());
+    const page = await gm.newPage();
+    await page.goto(`/#campaign/${id}`);
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
+    const revision = (await view()).revision;
+    page.once('dialog', dialog => dialog.accept());
+    await panel.getByRole('button', { name: 'Instalar catálogo experimental N1–N6' }).click();
+    await expect.poll(async () => (await view()).revision).toBe(revision + 1);
+    await page.reload();
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    await panel.getByRole('combobox', { name: 'Origem e estágio', exact: true }).selectOption('pure-goddess', { timeout: 5000 });
+    const mode = panel.getByRole('combobox', { name: 'Condição excepcional', exact: true });
+    await mode.selectOption('echo-supernatural', { timeout: 5000 });
+    await expect(mode).toHaveValue('echo-supernatural');
+    await panel.getByLabel('Quantidade', { exact: true }).fill('2');
+    await panel.getByLabel('Nível', { exact: true }).fill('6');
+    for (const number of [1, 2]) {
+      await panel.getByLabel(`Momento do Primeiro Eco do candidato ${number}`).fill(`Momento ${number}`);
+      await panel.getByLabel(`Fonte do Primeiro Eco do candidato ${number}`).fill(`Fonte ${number}`);
+      await expect(panel.getByRole('combobox', { name: `Relíquia existente do candidato ${number}`, exact: true })).toHaveCount(0);
+    }
+    const before = await view();
+    await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
+    for (const number of [2, 1]) {
+      const candidate = panel.getByRole('article', { name: `Candidato ${number}`, exact: true });
+      await expect(candidate.getByText(/Primeiro Eco: Sobrenatural · Cap 10/)).toBeVisible();
+      await candidate.getByText('Identidade descritiva manual', { exact: true }).click();
+      await panel.getByLabel(`Nome provisório do candidato ${number}`).fill(`Eco puro ${number}`);
+      await panel.getByLabel(`Selecionar candidato ${number} para revisão`).check();
+    }
+    await panel.getByRole('button', { name: 'Salvar rascunho privado' }).click();
+    await expect(panel.getByText('Rascunho salvo · revisão 1.', { exact: false })).toBeVisible();
+    const draftId = await panel.getByLabel('ID para reabrir').inputValue();
+    const draftPath = `${path}/generation/quick-drafts/${draftId}`;
+    const prepare = panel.getByRole('button', { name: 'Preparar fichas integrais N6' });
+    for (const number of [1, 2]) await panel.getByLabel(`Reafirmo o plano de Primeiro Eco do candidato ${number}`).check();
+    await expect(prepare).toBeDisabled();
+    for (const number of [1, 2]) {
+      const innate = panel.locator(`[aria-label="Inata do candidato ${number}"]`);
+      await innate.getByLabel('Nome da Inata', { exact: true }).fill(`Inata ${number}`);
+      await innate.getByLabel('Conceito da Inata', { exact: true }).fill(`Conceito ${number}`);
+    }
+    const [prepared] = await Promise.all([page.waitForResponse(response => response.url().endsWith(`${draftPath}/starter-preview`) && response.request().method() === 'POST'), prepare.click()]);
+    expect(prepared.status(), await prepared.text()).toBe(200);
+    const report = await prepared.json();
+    expect(report.candidates.map((row: { slot: number }) => row.slot)).toEqual([0, 1]);
+    for (const number of [1, 2]) {
+      expect(report.candidates[number - 1]).toMatchObject({ initialFirstEcho: { choice: { slot: number - 1, moment: `Momento ${number}`, source: `Fonte ${number}` } }, initialInnate: { slot: number - 1, name: `Inata ${number}`, concept: `Conceito ${number}` } });
+      await expect(panel.getByRole('article', { name: `Ficha integral ${number}`, exact: true })).toBeVisible();
+    }
+    expect(await view()).toEqual(before);
+    page.once('dialog', dialog => dialog.accept());
+    const [confirmed] = await Promise.all([page.waitForResponse(response => response.url().endsWith(`${draftPath}/starter-confirm`) && response.request().method() === 'POST'), panel.getByRole('button', { name: 'Confirmar NPCs privados na campanha' }).click()]);
+    expect(confirmed.status(), await confirmed.text()).toBe(200);
+    const command = confirmed.request().postDataJSON().commandId;
+    const after = await view();
+    expect(after.characters).toHaveLength(2);
+    expect(after.assets.relics).toHaveLength(0);
+    expect(after.assets.definitions).toHaveLength(0);
+    expect(after.assets.instances).toHaveLength(0);
+    expect(after.assets.private.ownership).toHaveLength(2);
+    expect(after.assets.private.souls).toHaveLength(2);
+    expect(after.assets.private.techniques).toHaveLength(2);
+    expect(after.assets.techniques).toHaveLength(2);
+    const auditResponse = await gm.request.get(`${path}/audit`);
+    expect(auditResponse.status()).toBe(200);
+    const audit = (await auditResponse.json()).find((item: { commandId: string; action: string }) => item.commandId === command && item.action === 'ConfirmGeneration');
+    const history = JSON.parse(audit.detail);
+    expect(history).toHaveLength(2);
+    for (const number of [1, 2]) {
+      const character = after.characters.find((ch: { name: string }) => ch.name === `Eco puro ${number}`);
+      // Secrets.Access is the legacy flag; managed access is derived from the asset records.
+      expect(character).toMatchObject({ campaignVisible: false, sheet: { level: 6, private: { levelCap: 10, secrets: { access: { firstEcho: true, innate: false, avatar: false } } }, spent: { talents: 24 } } });
+      const characterKey = character.id.replaceAll('-', '');
+      const soul = after.assets.private.souls.find((item: { characterId: string }) => item.characterId === character.id);
+      expect(soul).toMatchObject({ id: `g09-soul-${characterKey}`, characterId: character.id });
+      const ownership = after.assets.private.ownership.find((item: { soulId: string }) => item.soulId === soul.id);
+      expect(ownership).toEqual({ soulId: soul.id, techniqueId: `g09-innate-${characterKey}` });
+      expect(after.assets.private.techniques.find((item: { id: string }) => item.id === ownership.techniqueId)).toMatchObject({ name: `Inata ${number}`, concept: `Conceito ${number}`, sealed: false });
+      // TechniqueAccess is projected in accessibleBy: the other candidate must not have access.
+      expect(after.assets.techniques.find((item: { id: string }) => item.id === ownership.techniqueId)).toMatchObject({ name: `Inata ${number}`, concept: `Conceito ${number}`, accessibleBy: [character.id] });
+      expect(character.sheet.resources).toMatchObject({ control: 0.8, controlLevel: 2, overload: 0 });
+      expect(history[number - 1]).toEqual({ CharacterId: character.id, CandidateId: `quick-${number - 1}`, HistoricalFirstEcho: { Slot: number - 1, Moment: `Momento ${number}`, Source: `Fonte ${number}` } });
+    }
+  } finally { await gm.close(); }
+});
+
+for (const variant of [{ origin: '', level: 1, quantity: 1 }, { origin: 'hybrid-divine-unawareness', level: 6, quantity: 3 }]) {
+  test(`gerador real: Imortalidade histórica ${variant.origin || 'humana'} N${variant.level} preserva aquisição e Inata por slot`, async ({ browser }) => {
+    const gm = await browser.newContext();
+    const player = await browser.newContext();
+    try {
+      await login(gm.request);
+      const actor = await login(player.request, 'a@dualidade.test');
+      const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA Imortal ${crypto.randomUUID()}` });
+      expect(create.status()).toBe(200);
+      const id = (await create.json()).id;
+      const path = `/api/campaigns/${id}`;
+      const view = async () => (await (await gm.request.get(path)).json());
+      const invite = await post(gm.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: (await view()).revision, action: 9, email: actor.email });
+      expect(invite.status()).toBe(200);
+      expect((await post(player.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: 0, action: 10, inviteCode: (await invite.json()).inviteCode })).status()).toBe(200);
+      const page = await gm.newPage();
+      await page.goto(`/#campaign/${id}`);
+      await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+      const panel = page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
+      const revision = (await view()).revision;
+      page.once('dialog', dialog => dialog.accept());
+      await panel.getByRole('button', { name: 'Instalar catálogo experimental N1–N6' }).click();
+      await expect.poll(async () => (await view()).revision).toBe(revision + 1);
+      await page.reload();
+      await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+      if (variant.origin) await panel.getByRole('combobox', { name: 'Origem e estágio', exact: true }).selectOption(variant.origin, { timeout: 5000 });
+      const mode = panel.getByRole('combobox', { name: 'Condição excepcional', exact: true });
+      await mode.selectOption('immortal', { timeout: 5000 });
+      await expect(mode).toHaveValue('immortal');
+      await panel.getByLabel('Quantidade', { exact: true }).fill(String(variant.quantity));
+      await panel.getByLabel('Nível', { exact: true }).fill(String(variant.level));
+      const ages = [5, 15, 40];
+      const choice = (number: number) => ({ slot: number - 1, moment: `Momento ${number}`, source: `Fonte ${number}`, ageAtAcquisition: ages[number - 1], memoriesSacrificed: true });
+      for (let number = 1; number <= variant.quantity; number++) {
+        await panel.getByLabel(`Momento da Imortalidade do candidato ${number}`).fill(choice(number).moment);
+        await panel.getByLabel(`Fonte da Imortalidade do candidato ${number}`).fill(choice(number).source);
+        await panel.getByLabel(`Idade de aquisição do candidato ${number}`).fill(String(choice(number).ageAtAcquisition));
+        await panel.getByLabel(`Atesto o sacrifício memorial do candidato ${number}`).check();
+        await expect(panel.getByRole('combobox', { name: `Relíquia existente do candidato ${number}`, exact: true })).toHaveCount(0);
+      }
+      const before = await view();
+      await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
+      const select = (number: number) => panel.getByLabel(`Selecionar candidato ${number} para revisão`);
+      for (let number = variant.quantity; number >= 1; number--) {
+        const candidate = panel.getByRole('article', { name: `Candidato ${number}`, exact: true });
+        await expect(candidate.getByText(`Imortal: Sobrenatural · Cap 6 · Idade congelada: ${ages[number - 1]}`, { exact: true })).toBeVisible();
+        await candidate.getByText('Identidade descritiva manual', { exact: true }).click();
+        await panel.getByLabel(`Nome provisório do candidato ${number}`).fill(`Imortal ${number}`);
+        if (number !== 2) await select(number).check();
+      }
+      const save = async (rev: number) => {
+        await panel.getByRole('button', { name: 'Salvar rascunho privado' }).click();
+        await expect(panel.getByText(`Rascunho salvo · revisão ${rev}.`, { exact: false })).toBeVisible();
+      };
+      await save(1);
+      expect(await view()).toEqual(before);
+      const draftId = await panel.getByLabel('ID para reabrir').inputValue();
+      const draftPath = `${path}/generation/quick-drafts/${draftId}`;
+      const readDraft = async () => {
+        const response = await gm.request.get(draftPath);
+        expect(response.status()).toBe(200);
+        return response.json();
+      };
+      const historical = await readDraft();
+      expect(historical.preview.immortalPlans.map((plan: { choice: unknown }) => plan.choice)).toEqual(Array.from({ length: variant.quantity }, (_, i) => choice(i + 1)));
+      expect((await player.request.get(draftPath)).status()).toBe(404);
+      await expect(panel.getByRole('button', { name: 'Exportar template da receita' })).toBeDisabled();
+      await expect(panel.getByText('Conhecimento inicial de Vox (opcional)', { exact: true })).toHaveCount(0);
+      const prepare = panel.getByRole('button', { name: `Preparar fichas integrais N${variant.level}` });
+      const prepareConfirm = async (numbers: number[]) => {
+        const current = await view();
+        await expect(prepare).toBeDisabled();
+        for (const number of numbers) await panel.getByLabel(`Reafirmo o plano de Imortalidade do candidato ${number}`).check();
+        await expect(prepare).toBeDisabled();
+        for (const number of numbers) {
+          const innate = panel.locator(`[aria-label="Inata do candidato ${number}"]`);
+          await innate.getByLabel('Nome da Inata', { exact: true }).fill(`Inata ${number}`);
+          await innate.getByLabel('Conceito da Inata', { exact: true }).fill(`Conceito ${number}`);
+        }
+        const [prepared] = await Promise.all([page.waitForResponse(response => response.url().endsWith(`${draftPath}/starter-preview`) && response.request().method() === 'POST'), prepare.click()]);
+        expect(prepared.status(), await prepared.text()).toBe(200);
+        const request = prepared.request().postDataJSON();
+        const command = request.immortalCommand;
+        expect(command).toMatch(/^[0-9a-f-]{36}$/);
+        expect(request.initialImmortals).toEqual(numbers.map(choice));
+        const report = await prepared.json();
+        expect(report.candidates.map((row: { slot: number }) => row.slot)).toEqual(numbers.map(number => number - 1));
+        for (const [index, number] of numbers.entries()) {
+          expect(report.candidates[index]).toMatchObject({ immortality: { acquisition: { commandId: command, moment: choice(number).moment, source: choice(number).source, ageAtAcquisition: ages[number - 1], memoriesSacrificed: true }, heart: 0, survival: 1, regeneration: 1, ageFrozen: true }, initialInnate: { slot: number - 1, name: `Inata ${number}`, concept: `Conceito ${number}` } });
+          await expect(panel.getByRole('article', { name: `Ficha integral ${number}`, exact: true })).toBeVisible();
+        }
+        expect(await view()).toEqual(current);
+        page.once('dialog', dialog => dialog.accept());
+        const [confirmed] = await Promise.all([page.waitForResponse(response => response.url().endsWith(`${draftPath}/starter-confirm`) && response.request().method() === 'POST'), panel.getByRole('button', { name: 'Confirmar NPCs privados na campanha' }).click()]);
+        expect(confirmed.status(), await confirmed.text()).toBe(200);
+        const payload = confirmed.request().postDataJSON();
+        expect(payload.commandId).toBe(command);
+        expect(payload.selection).toEqual(request);
+        return command as string;
+      };
+      const firstCommand = await prepareConfirm(variant.quantity === 1 ? [1] : [1, 3]);
+      const first = await view();
+      const commands = new Map([[1, firstCommand], [3, firstCommand]]);
+      if (variant.quantity === 3) {
+        expect(first.characters.map((ch: { name: string }) => ch.name).sort()).toEqual(['Imortal 1', 'Imortal 3']);
+        await page.reload();
+        await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+        await panel.getByRole('button', { name: 'Listar rascunhos salvos', exact: true }).click();
+        const listed = panel.getByRole('article', { name: `Rascunho ${draftId}`, exact: true });
+        await expect(listed.getByText('Histórico: requer revalidação explícita antes de editar.')).toBeVisible();
+        await listed.getByRole('button', { name: 'Revalidar e abrir rascunho' }).click();
+        await expect(panel.getByLabel('ID para reabrir')).toHaveValue(draftId);
+        const refreshed = await readDraft();
+        expect(refreshed.draftRevision).toBe(2);
+        expect(refreshed.preview.immortalPlans).toEqual(historical.preview.immortalPlans);
+        expect(refreshed.preview.candidates).toEqual(historical.preview.candidates);
+        await select(1).uncheck();
+        await select(3).uncheck();
+        await select(2).check();
+        await save(3);
+        const commandB = await prepareConfirm([2]);
+        expect(commandB).not.toBe(firstCommand);
+        commands.set(2, commandB);
+      }
+      const after = await view();
+      expect(after.characters).toHaveLength(variant.quantity);
+      for (const ch of first.characters) expect(after.characters.find((item: { id: string }) => item.id === ch.id)).toEqual(ch);
+      expect(after.assets.private.souls).toHaveLength(variant.quantity);
+      expect(after.assets.private.ownership).toHaveLength(variant.quantity);
+      expect(after.assets.private.techniques).toHaveLength(variant.quantity);
+      expect(after.assets.techniques).toHaveLength(variant.quantity);
+      expect(after.assets.relics).toHaveLength(0);
+      expect(after.assets.definitions).toHaveLength(0);
+      expect(after.assets.instances).toHaveLength(0);
+      const auditResponse = await gm.request.get(`${path}/audit`);
+      expect(auditResponse.status()).toBe(200);
+      const audits = await auditResponse.json();
+      for (let number = 1; number <= variant.quantity; number++) {
+        const character = after.characters.find((ch: { name: string }) => ch.name === `Imortal ${number}`);
+        const command = commands.get(number);
+        expect(character).toMatchObject({ campaignVisible: false, sheet: { level: variant.level, profile: { apparentRace: 'Humano' }, private: { historicalClass: 1, levelCap: 6, immortality: { acquisition: { commandId: command, moment: choice(number).moment, source: choice(number).source, ageAtAcquisition: ages[number - 1], memoriesSacrificed: true }, heart: 0, survival: 1, regeneration: 1, ageFrozen: true } }, spent: { talents: 4 * variant.level } } });
+        if (variant.origin) expect(character.sheet.private.racialIdentity).toMatchObject({ origin: 1, nature: 2, stage: 0 });
+        const soul = after.assets.private.souls.find((item: { characterId: string }) => item.characterId === character.id);
+        const ownership = after.assets.private.ownership.find((item: { soulId: string }) => item.soulId === soul.id);
+        expect(ownership).toEqual({ soulId: soul.id, techniqueId: `g09-innate-${character.id.replaceAll('-', '')}` });
+        expect(after.assets.private.techniques.find((item: { id: string }) => item.id === ownership.techniqueId)).toMatchObject({ name: `Inata ${number}`, concept: `Conceito ${number}`, sealed: false });
+        expect(after.assets.techniques.find((item: { id: string }) => item.id === ownership.techniqueId)).toMatchObject({ accessibleBy: [character.id] });
+        expect(character.sheet.resources).toMatchObject({ control: 0.5, controlLevel: 1, overload: 0 });
+        const audit = audits.find((item: { commandId: string; action: string }) => item.commandId === command && item.action === 'ConfirmGeneration');
+        expect(JSON.parse(audit.detail)).toContainEqual({ CharacterId: character.id, CandidateId: `quick-${number - 1}`, HistoricalImmortality: { CommandId: command, Moment: choice(number).moment, Source: choice(number).source, AgeAtAcquisition: ages[number - 1], MemoriesSacrificed: true } });
+      }
+      const playerView = await player.request.get(path);
+      expect(playerView.status()).toBe(200);
+      expect((await playerView.json()).characters).toHaveLength(0);
+    } finally { await gm.close(); await player.close(); }
+  });
+}

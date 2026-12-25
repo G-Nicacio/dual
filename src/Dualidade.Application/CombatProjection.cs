@@ -12,13 +12,13 @@ public static class CombatProjection
         var profiles = Project(state, actor).FirstOrDefault(v => v.Id == e.Id)?.Profiles ?? [];
         var owned = state.Characters.Where(c => c.Sheet is not null && e.Participants.Any(p => p.Profile.CharacterId == c.Id) && AccessPolicy.CanControl(state, actor, c.Id)).OrderBy(c => c.Id).Select(c =>
         {
-            var sheet = c.Sheet!; var derived = sheet.Resources is null ? null : EnergyRules.Derive(sheet).Value;
+            var sheet = c.Sheet!; var derived = sheet.Resources is null ? null : EnergyRules.Derive(state, sheet).Value;
             var costs = (sheet.Resources?.Policies ?? []).Where(p => p.KnownToController).Select(p =>
             {
-                decimal? cost = derived is null ? null : EnergyRules.KnownCost(sheet, p);
+                decimal? cost = derived is null ? null : EnergyRules.KnownCost(state, sheet, p);
                 return new { p.Id, Cost = cost };
             }).ToArray();
-            return new { c.Id, Sheet = SheetRules.Project(sheet, false, state.Timeline?.Seconds ?? 0), Costs = costs, Inventory = AssetProjection.CharacterFingerprint(state, c.Id), Profile = profiles.FirstOrDefault(p => p.CharacterId == c.Id) };
+            return new { c.Id, Sheet = SheetRules.Project(sheet, false, state.Timeline?.Seconds ?? 0, state), Costs = costs, Inventory = AssetProjection.CharacterFingerprint(state, c.Id), Profile = profiles.FirstOrDefault(p => p.CharacterId == c.Id) };
         }).ToArray();
         return JsonSerializer.Serialize(owned);
     }

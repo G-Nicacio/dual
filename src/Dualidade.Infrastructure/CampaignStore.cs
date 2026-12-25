@@ -4,7 +4,7 @@ using Npgsql;
 
 namespace Dualidade.Infrastructure;
 
-public sealed class CampaignStore(NpgsqlDataSource source) : ICampaignStore
+public sealed class CampaignStore(NpgsqlDataSource source) : ICampaignStore, IGenerationDraftStore, IGenerationConfirmationStore
 {
     public async Task<Guid> Create(Guid actor, Guid commandId, string name, CancellationToken ct)
     {
@@ -51,6 +51,12 @@ public sealed class CampaignStore(NpgsqlDataSource source) : ICampaignStore
         }
         catch { await tx.DisposeAsync(); await connection.DisposeAsync(); throw; }
     }
+    public async Task<IGenerationDraftTransaction> BeginDraft(Guid campaign, CancellationToken ct) =>
+        (IGenerationDraftTransaction)await Begin(campaign, ct);
+
+    public async Task<IGenerationConfirmationTransaction> BeginConfirmation(Guid campaign, CancellationToken ct) =>
+        (IGenerationConfirmationTransaction)await Begin(campaign, ct);
+
     public async Task<T> WithProjection<T>(Guid campaign, Guid actor, Func<CampaignView?, Task<T>> consume, CancellationToken ct)
     {
         try
@@ -71,9 +77,125 @@ public sealed class CampaignStore(NpgsqlDataSource source) : ICampaignStore
         await using var command = source.CreateCommand("UPDATE campaign_outbox o SET delivered_at=now() FROM campaign_events e WHERE o.event_id=e.event_id AND o.campaign_id=$1 AND e.sequence<=$2 AND o.delivered_at IS NULL");
         command.Parameters.AddWithValue(campaign); command.Parameters.AddWithValue(revision); await command.ExecuteNonQueryAsync(ct);
     }
-    private sealed class Transaction(NpgsqlConnection connection, NpgsqlTransaction tx, CampaignState state) : ICampaignTransaction
+    private sealed class Transaction(NpgsqlConnection connection, NpgsqlTransaction tx, CampaignState state) : ICampaignTransaction, IGenerationDraftTransaction, IGenerationConfirmationTransaction
     {
         public CampaignState State => state;
+        public async Task<GenerationDraftDocument?> ReadLatest(Guid draft, CancellationToken ct)
+        {
+            await using var query = new NpgsqlCommand("""
+                SELECT revision,campaign_revision,updated_by,schema_version,snapshot_json,snapshot_hash
+                FROM generation_draft_revisions WHERE campaign_id=$1 AND draft_id=$2
+                ORDER BY revision DESC LIMIT 1
+                """, connection, tx);
+            query.Parameters.AddWithValue(state.Id);
+            query.Parameters.AddWithValue(draft);
+            await using var reader = await query.ExecuteReaderAsync(ct);
+            return await reader.ReadAsync(ct) ? new GenerationDraftDocument(state.Id, draft, reader.GetInt64(0),
+                reader.GetInt64(1), reader.GetGuid(2), reader.GetInt32(3), reader.GetString(4), reader.GetString(5)) : null;
+        }
+        public async Task<GenerationDraftDocument?> ReadRevision(Guid draft, long revision, CancellationToken ct)
+        {
+            await using var query = new NpgsqlCommand("""
+                SELECT revision,campaign_revision,updated_by,schema_version,snapshot_json,snapshot_hash
+                FROM generation_draft_revisions WHERE campaign_id=$1 AND draft_id=$2 AND revision=$3
+                """, connection, tx);
+            query.Parameters.AddWithValue(state.Id);
+            query.Parameters.AddWithValue(draft);
+            query.Parameters.AddWithValue(revision);
+            await using var reader = await query.ExecuteReaderAsync(ct);
+            return await reader.ReadAsync(ct) ? new GenerationDraftDocument(state.Id, draft, reader.GetInt64(0),
+                reader.GetInt64(1), reader.GetGuid(2), reader.GetInt32(3), reader.GetString(4), reader.GetString(5)) : null;
+        }
+
+        public async Task<GenerationDraftDocument[]> ReadLatestPage(Guid? after, int limit, CancellationToken ct)
+        {
+            await using var query = new NpgsqlCommand("""
+                SELECT DISTINCT ON (draft_id) draft_id,revision,campaign_revision,updated_by,schema_version,snapshot_json,snapshot_hash
+                FROM generation_draft_revisions WHERE campaign_id=$1 AND ($2::uuid IS NULL OR draft_id>$2::uuid)
+                ORDER BY draft_id,revision DESC LIMIT $3
+                """, connection, tx);
+            query.Parameters.AddWithValue(state.Id);
+            query.Parameters.AddWithValue(NpgsqlTypes.NpgsqlDbType.Uuid, (object?)after ?? DBNull.Value);
+            query.Parameters.AddWithValue(limit);
+            var documents = new List<GenerationDraftDocument>();
+            await using var reader = await query.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+                documents.Add(new(state.Id, reader.GetGuid(0), reader.GetInt64(1), reader.GetInt64(2),
+                    reader.GetGuid(3), reader.GetInt32(4), reader.GetString(5), reader.GetString(6)));
+            return documents.ToArray();
+        }
+
+        public async Task Append(GenerationDraftDocument document, CancellationToken ct)
+        {
+            if (document.CampaignId != state.Id || document.CampaignRevision != state.Revision)
+                throw new InvalidOperationException("Draft transaction scope mismatch.");
+            await using var query = new NpgsqlCommand("""
+                INSERT INTO generation_draft_revisions
+                (campaign_id,draft_id,revision,campaign_revision,updated_by,schema_version,snapshot_json,snapshot_hash)
+                VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+                """, connection, tx);
+            query.Parameters.AddWithValue(document.CampaignId);
+            query.Parameters.AddWithValue(document.DraftId);
+            query.Parameters.AddWithValue(document.Revision);
+            query.Parameters.AddWithValue(document.CampaignRevision);
+            query.Parameters.AddWithValue(document.UpdatedBy);
+            query.Parameters.AddWithValue(document.SchemaVersion);
+            query.Parameters.AddWithValue(document.SnapshotJson);
+            query.Parameters.AddWithValue(document.SnapshotHash);
+            await query.ExecuteNonQueryAsync(ct);
+            await tx.CommitAsync(ct);
+        }
+
+        public async Task<GenerationConfirmationReceipt?> FindConfirmation(Guid actor, Guid commandId, CancellationToken ct)
+        {
+            await using var query = new NpgsqlCommand("SELECT receipt::text FROM generation_confirmation_receipts WHERE campaign_id=$1 AND actor_id=$2 AND command_id=$3", connection, tx);
+            query.Parameters.AddWithValue(state.Id);
+            query.Parameters.AddWithValue(actor);
+            query.Parameters.AddWithValue(commandId);
+            var value = await query.ExecuteScalarAsync(ct);
+            return value is null ? null : PostgresStore.Parse<GenerationConfirmationReceipt>(value);
+        }
+        public async Task<bool> CommandAlreadyUsed(Guid actor, Guid commandId, CancellationToken ct) =>
+            await FindReceipt(actor, commandId, ct) is not null;
+
+        public async Task<string[]> ConfirmedCandidates(Guid draft, CancellationToken ct)
+        {
+            await using var query = new NpgsqlCommand("SELECT candidate_id FROM generation_confirmed_candidates WHERE campaign_id=$1 AND draft_id=$2", connection, tx);
+            query.Parameters.AddWithValue(state.Id);
+            query.Parameters.AddWithValue(draft);
+            var ids = new List<string>();
+            await using var rows = await query.ExecuteReaderAsync(ct);
+            while (await rows.ReadAsync(ct)) ids.Add(rows.GetString(0));
+            return ids.ToArray();
+        }
+        public async Task CommitConfirmation(CampaignState next, Guid actor, GenerationConfirmationReceipt receipt, CancellationToken ct)
+        {
+            var ack = receipt.Ack;
+            if (next.Id != state.Id || next.Revision != checked(state.Revision + 1) || ack.CampaignRevision != next.Revision)
+                throw new InvalidOperationException("Confirmation transaction scope mismatch.");
+            await using (var query = new NpgsqlCommand("INSERT INTO generation_confirmation_receipts VALUES ($1,$2,$3,$4::jsonb)", connection, tx))
+            {
+                query.Parameters.AddWithValue(state.Id);
+                query.Parameters.AddWithValue(actor);
+                query.Parameters.AddWithValue(ack.CommandId);
+                query.Parameters.AddWithValue(PostgresStore.Json(receipt));
+                await query.ExecuteNonQueryAsync(ct);
+            }
+            foreach (var character in ack.Characters)
+            {
+                await using var query = new NpgsqlCommand("INSERT INTO generation_confirmed_candidates VALUES ($1,$2,$3,$4,$5)", connection, tx);
+                query.Parameters.AddWithValue(state.Id);
+                query.Parameters.AddWithValue(ack.DraftId);
+                query.Parameters.AddWithValue(ack.DraftRevision);
+                query.Parameters.AddWithValue(character.CandidateId);
+                query.Parameters.AddWithValue(character.CharacterId);
+                await query.ExecuteNonQueryAsync(ct);
+            }
+            // Reserve the ordinary campaign command ID too. The private batch ack is not a public CampaignAck.
+            var command = new CampaignCommand(ack.CommandId, state.Revision, CampaignAction.CreateCharacter);
+            await Commit(next, actor, command, new("generation-confirmation:" + receipt.Fingerprint, new(ack.CommandId)), ct);
+        }
+
         public async Task SaveCheckpoint(CampaignState saved, TableCheckpoint metadata, CancellationToken ct)
         {
             await using var query = new NpgsqlCommand("INSERT INTO campaign_checkpoints VALUES ($1,$2,$3::jsonb,$4::jsonb) ON CONFLICT DO NOTHING", connection, tx);

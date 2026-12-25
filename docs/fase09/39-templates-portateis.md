@@ -1,0 +1,5 @@
+# G09-INT.12 — Templates portáteis da receita rápida
+
+Primeiro recorte de reutilização pela interface: exportação JSON versionada dos parâmetros-base de uma prévia humana Marcial e importação explícita por colagem. A lista permitida de campos contém somente nível, potencial, estoque, variabilidade, especialização, prioridades e versões. Não contém seed do lote, quantidade, campanha, slots, travas, identidade, evidências ou permissões. Seed e quantidade são escolhidas novamente. O servidor reconstrói a prévia pela rota existente, com a revisão atual e autorização do mestre; o cliente rejeita divergências de receita, versão, seed, quantidade, revisão, slots e overrides. Falha conserva a revisão local; sucesso inicia uma nova revisão sem vínculo com o rascunho anterior. Nada é salvo automaticamente.
+
+Não equivale à biblioteca de templates canônicos versionados com herança, arquétipos/loadouts, persistência, ou conversão de fichas existentes; estes permanecem pendentes. Nenhum catálogo real é habilitado. Quatro testes Node e ampliação do cenário Chromium real.

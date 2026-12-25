@@ -8,6 +8,7 @@ import { ArenaPanel } from './ArenaPanel';
 import { TablePanel, PersistentReaction } from './TablePanel';
 const SheetEditor = lazy(() => import('./SheetEditor').then(module => ({ default: module.SheetEditor })));
 const SheetCatalogEditor = lazy(() => import('./SheetCatalogEditor').then(module => ({ default: module.SheetCatalogEditor })));
+const GenerationPanel = lazy(() => import('./GenerationPanel').then(module => ({ default: module.GenerationPanel })));
 const AssetPanel = lazy(() => import('./AssetPanel').then(module => ({ default: module.AssetPanel })));
 function form(event: FormEvent<HTMLFormElement>) { event.preventDefault(); return new FormData(event.currentTarget); }
 function val(data: FormData, name: string) { return String(data.get(name) ?? ''); }
@@ -18,9 +19,13 @@ export function CampaignPanel({ mesa, busy, command, inviteLink, initialCharacte
   const [tab, setTab] = useState('Fichas'); const [selected, setSelected] = useState(initialCharacter ?? ''); const [query, setQuery] = useState('');
   const [revoke, setRevoke] = useState<string | null>(null); const focus = useRef<HTMLButtonElement | null>(null);
   const character = mesa.characters.find(c => c.id === selected);
+  const definitions = mesa.assets?.definitions ?? [];
+  const activeScope = mesa.assets?.private?.scopes?.find(scope => scope.end == null);
+  const currentDefinitions = activeScope ? definitions.filter(d => activeScope.pins.some(p => p.id === d.id && p.version === d.version))
+    : [...new Map(definitions.map(d => [d.id, d])).values()];
   return <>
     <div className="intro"><p className="eyebrow">{mesa.isGameMaster ? 'VISÃO DO MESTRE' : 'VISÃO DO JOGADOR'}</p><h1>{mesa.name}</h1></div>
-    <nav className="tabs" aria-label="Seções da campanha">{['Mesa', 'Fichas', 'Arena', 'Combate', 'Inventário e catálogos', 'Registros', 'Ajuda', ...(mesa.isGameMaster ? ['Tempo e descanso', 'Administração'] : [])].map(item => <button aria-current={tab === item ? 'page' : undefined} key={item} onClick={() => { setTab(item); setSelected(''); }}>{item}</button>)}<a href={`/api/campaigns/${mesa.id}/export`} download>Exportar minha visão</a></nav>
+    <nav className="tabs" aria-label="Seções da campanha">{['Mesa', 'Fichas', 'Arena', 'Combate', 'Inventário e catálogos', 'Registros', 'Ajuda', ...(mesa.isGameMaster ? ['Tempo e descanso', 'Gerador de NPCs', 'Administração'] : [])].map(item => <button aria-current={tab === item ? 'page' : undefined} key={item} onClick={() => { setTab(item); setSelected(''); }}>{item}</button>)}<a href={`/api/campaigns/${mesa.id}/export`} download>Exportar minha visão</a></nav>
     {mesa.table?.paused && <p className="table-status">Mesa pausada · reações e planos conservados.</p>}
     <PersistentReaction mesa={mesa} busy={busy} command={command} inline={['Mesa', 'Arena', 'Combate'].includes(tab)} />
     <label>Buscar no conteúdo disponível<input type="search" value={query} onChange={e => setQuery(e.target.value)} /></label>
@@ -53,6 +58,7 @@ export function CampaignPanel({ mesa, busy, command, inviteLink, initialCharacte
     {tab === 'Arena' && <ArenaPanel mesa={mesa} busy={busy} command={command} />}
     {tab === 'Mesa' && <TablePanel mesa={mesa} busy={busy} command={command} navigate={(section, character) => { setTab(section); setSelected(character ?? ''); }} />}
     {tab === 'Combate' && <CombatPanel mesa={mesa} busy={busy} command={command} />}
+    {tab === 'Gerador de NPCs' && mesa.isGameMaster && mesa.revision !== null && <DeferredPanel label="gerador de NPCs"><GenerationPanel key={`${mesa.id}:${mesa.revision}`} campaign={mesa.id} revision={mesa.revision} models={mesa.assets?.models} definitions={currentDefinitions} relics={mesa.assets?.relics} /></DeferredPanel>}
     {tab === 'Administração' && mesa.isGameMaster && <>
       <DeferredPanel label="catálogo de fichas"><SheetCatalogEditor mesa={mesa} busy={busy} command={command} /></DeferredPanel>
       <section className="panel"><h2>Campanha</h2><form onSubmit={e => { const data = form(e); void command({ action: 11, name: val(data, 'name') }); }}><label>Nome da campanha<input name="name" defaultValue={mesa.name} required maxLength={100} /></label><button disabled={busy}>Renomear campanha</button></form></section>

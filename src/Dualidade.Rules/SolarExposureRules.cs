@@ -5,7 +5,7 @@ namespace Dualidade.Rules;
 public static class SolarExposureRules
 {
     public static bool Enabled(SheetState s) => s.Resources?.RacialEffects?.Exposure is { Incidence: not SolarIncidence.None };
-    public static Result<SheetState> Tick(SheetState sheet, decimal at)
+    public static Result<SheetState> Tick(SheetState sheet, decimal at, CampaignState? campaign = null)
     {
         var effects = sheet.Resources?.RacialEffects;
         if (effects?.Exposure is not { } exposure || effects.LastSolarTick?.At >= at) return Result<SheetState>.Success(sheet);
@@ -29,7 +29,7 @@ public static class SolarExposureRules
             {
                 var component = new DamageComponent(DamageType.Solar, damage, false, false, HealingRestriction.NoRegeneration);
                 var applied = CombatImpactRules.ApplyResolved(sheet, new(damage, damage, damage, damage, 0, damage, [component]), "solar:" + at, at,
-                    sources: [new(InstanceId: "environment-solar")]);
+                    sources: [new(InstanceId: "environment-solar")], campaign: campaign);
                 if (!applied.IsSuccess) return Result<SheetState>.Fail(applied.Error!); sheet = applied.Value!.Sheet;
             }
         }

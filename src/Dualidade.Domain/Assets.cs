@@ -169,6 +169,12 @@ public sealed record ArbitrationEvidence(string Source, string Revision, string 
 public sealed record AssetHistory(Guid CommandId, string Action, string EntityId, decimal At, string Reason, OwnershipTransfer? Transfer = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ArbitrationEvidence? Arbitration = null);
 public sealed record AssetCatalog(ItemModel[]? Items = null, ManifestationDefinition[]? Manifestations = null, PropertyDefinition[]? Properties = null);
+// Referências históricas de origem não são fontes ativas, ownership ou permissões.
+public sealed record CatalogTechniqueOrigin(string Id);
+public sealed record CatalogSoulOrigin(string Id, bool? FrederickException);
+public sealed record CatalogRelicOrigin(string Id, string? OriginalSoulId, decimal? MaximumIntegrity);
+public sealed record AssetCatalogOrigins(CatalogTechniqueOrigin[]? Techniques = null, CatalogSoulOrigin[]? Souls = null,
+    CatalogRelicOrigin[]? Relics = null);
 public sealed record AssetState(AssetCatalog? Catalog = null, SoulRecord[]? Souls = null, Technique[]? Techniques = null,
     TechniqueOwnership[]? Ownership = null, Relic[]? Relics = null, RelicBond[]? Bonds = null, ItemInstance[]? Items = null,
     GenericEntity[]? Entities = null, EntityProperty[]? Properties = null, ManifestationInstance[]? Instances = null,
@@ -176,7 +182,11 @@ public sealed record AssetState(AssetCatalog? Catalog = null, SoulRecord[]? Soul
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     VoxRecitation[]? Recitations = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    CapabilitySeal[]? CapabilitySeals = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] BloodSampleEvidence[]? BloodSamples = null);
+    CapabilitySeal[]? CapabilitySeals = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    BloodSampleEvidence[]? BloodSamples = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    AssetCatalogOrigins? CatalogOrigins = null);
 public sealed record ImmediateEffectTarget(int Order, Guid CharacterId);
 // Entrada de arbitragem explícita; custo, expiração e vínculo são resolvidos pelo servidor.
 public sealed record ManifestationScheduleRequest(decimal? FirstMaintenanceAt = null, decimal? IntervalSeconds = null);

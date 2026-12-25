@@ -16,10 +16,10 @@ public static class RegenerationCombatRules
         var mode = c.Action == CombatAction.Regenerate ? RegenerationMode.Deliberate : e.RegenerationWindow!.Mode;
         if (mode == RegenerationMode.Expert)
         {
-            var candidate = ExpertSheet(sheet, e.RegenerationWindow!, state.Timeline?.Seconds ?? 0);
+            var candidate = ExpertSheet(sheet, e.RegenerationWindow!, state.Timeline?.Seconds ?? 0, state);
             if (!candidate.IsSuccess) return Result<RegenerationQuote>.Fail(candidate.Error!); sheet = candidate.Value!;
         }
-        var quote = RegenerationRules.Quote(sheet, rank.Value, p.Profile.Regeneration!.Id, mode, request, Control(sheet, p), state.Timeline?.Seconds ?? 0);
+        var quote = RegenerationRules.Quote(sheet, rank.Value, p.Profile.Regeneration!.Id, mode, request, Control(sheet, p), state.Timeline?.Seconds ?? 0, state);
         if (quote.IsSuccess && mode == RegenerationMode.Expert && quote.Value!.HealedHp <= Math.Max(0, e.RegenerationWindow!.Damage!.Final - CombatValidation.Sheet(state, actor).CurrentHp!.Value))
             return Result<RegenerationQuote>.Fail("regeneration_expert_insufficient");
         return quote;
@@ -55,7 +55,7 @@ public static class RegenerationCombatRules
     {
         if (c.PhysicalRolls is null) return Result<bool>.Success(true);
         var sheet = CombatValidation.Sheet(state, actor); var health = sheet.Resources!.Health!;
-        return survival && health.Life == LifeState.Dying && health.DeathFailures < CombatTurns.DeathFailureLimit(sheet)
+        return survival && health.Life == LifeState.Dying && health.DeathFailures < CombatTurns.DeathFailureLimit(sheet, state)
             && c.PhysicalRolls is [{ Sides: 20, Value: >= 1 and <= 20 }]
             ? Result<bool>.Success(true) : Result<bool>.Fail("invalid_physical_rolls");
     }
@@ -64,7 +64,7 @@ public static class RegenerationCombatRules
     {
         s.Require(Validate(s.State, s.Encounter, c)); var actor = c.ActorId!.Value;
         var p = s.Participant(actor); var sheet = s.Sheet(actor); var rank = RegenerationRules.Bind(s.State, s.Encounter, actor).Value;
-        var result = RegenerationRules.Apply(sheet, rank, p.Profile.Regeneration!.Id, RegenerationMode.Deliberate, c.Regeneration!, s.CommandId.ToString("N"), s.Time, Control(sheet, p));
+        var result = RegenerationRules.Apply(sheet, rank, p.Profile.Regeneration!.Id, RegenerationMode.Deliberate, c.Regeneration!, s.CommandId.ToString("N"), s.Time, Control(sheet, p), s.State);
         if (!result.IsSuccess) throw new InvalidOperationException(result.Error);
         s.SetSheet(actor, result.Value!); s.Spend(CombatCost.Bonus); RestoreAnatomy(s, actor); s.Event("regeneration_deliberate", actor);
     }
@@ -84,7 +84,7 @@ public static class RegenerationCombatRules
         var t = s.Encounter.Turn!; var actor = t.CharacterId; if (t.Extra) return false;
         var bound = RegenerationRules.Bind(s.State, s.Encounter, actor); if (!bound.IsSuccess) return false;
         var sheet = s.Sheet(actor); var health = sheet.Resources!.Health!;
-        if (health.Life == LifeState.Dead || health.Life == LifeState.Dying && health.DeathFailures >= CombatTurns.DeathFailureLimit(sheet)) return false;
+        if (health.Life == LifeState.Dead || health.Life == LifeState.Dying && health.DeathFailures >= CombatTurns.DeathFailureLimit(sheet, s.State)) return false;
         if (health.Life == LifeState.Dying)
         {
             s.Encounter = s.Encounter with { RegenerationWindow = new(s.CommandId.ToString("N") + ":vital", actor, RegenerationMode.Vital, wasLiving, wasResurgenceAwakening) };
@@ -93,7 +93,7 @@ public static class RegenerationCombatRules
         if (sheet.RacialIdentity?.Origin != RacialOrigin.PureDemon || sheet.CurrentHp >= SheetRules.HpMaximum(sheet)) return false;
         var req = MaximumRequest(sheet, SheetRules.HpMaximum(sheet));
         var result = RegenerationRules.Apply(sheet, bound.Value, s.Participant(actor).Profile.Regeneration!.Id, RegenerationMode.Automatic, req,
-            $"normal:{s.Encounter.Id}:{s.Encounter.Round}:{actor}", s.Time, Control(sheet, s.Participant(actor)));
+            $"normal:{s.Encounter.Id}:{s.Encounter.Round}:{actor}", s.Time, Control(sheet, s.Participant(actor)), s.State);
         if (!result.IsSuccess)
         {
             if (Unaffordable(result.Error) || result.Error == "regeneration_already_resolved") return false;
@@ -109,9 +109,9 @@ public static class RegenerationCombatRules
             && (s.Participant(turn.CharacterId).Conditions ?? []).Any(c => c.Unit == TickUnit.TargetTurn && (c.PeriodicHpFraction > 0 || c.VoxPeriodicMagnitude > 0)))
             throw new InvalidOperationException("regeneration_boundary_requires_arbitration");
     }
-    private static Result<SheetState> ExpertSheet(SheetState before, RegenerationWindow w, decimal at)
+    private static Result<SheetState> ExpertSheet(SheetState before, RegenerationWindow w, decimal at, CampaignState state)
     {
-        var impact = CombatImpactRules.ApplyResolved(before, w.Damage!, w.ImpactId!, at, w.Critical, w.Sources);
+        var impact = CombatImpactRules.ApplyResolved(before, w.Damage!, w.ImpactId!, at, w.Critical, w.Sources, campaign: state);
         if (!impact.IsSuccess) return Result<SheetState>.Fail(impact.Error!);
         var sheet = impact.Value!.Sheet; var health = sheet.Resources!.Health!;
         // Candidato conjunto: só pode ser confirmado se cura - excedente >0.
@@ -136,9 +136,9 @@ public static class RegenerationCombatRules
         var rank = RegenerationRules.Bind(s.State, s.Encounter, actor);
         if (!rank.IsSuccess || rank.Value < 4 || (sheet.Resources.Counters ?? []).Any(c => c.Id == CounterId(p) && c.Value >= 1)) return false;
         var w = new RegenerationWindow(s.CommandId.ToString("N") + ":expert", actor, RegenerationMode.Expert, Damage: damage, ImpactId: impactId, Critical: critical, Sources: sources, ResolutionCommandId: s.CommandId);
-        var candidate = ExpertSheet(sheet, w, s.Time); if (!candidate.IsSuccess) return false;
+        var candidate = ExpertSheet(sheet, w, s.Time, s.State); if (!candidate.IsSuccess) return false;
         var req = MaximumRequest(candidate.Value!, SheetRules.HpMaximum(sheet));
-        var quote = RegenerationRules.Quote(candidate.Value!, rank.Value, p.Profile.Regeneration!.Id, RegenerationMode.Expert, req, Control(sheet, p));
+        var quote = RegenerationRules.Quote(candidate.Value!, rank.Value, p.Profile.Regeneration!.Id, RegenerationMode.Expert, req, Control(sheet, p), campaign: s.State);
         if (!quote.IsSuccess || quote.Value!.HealedHp <= Math.Max(0, damage.Final - sheet.CurrentHp!.Value)) return false;
         if (s.State.Arena?.Instance?.Trajectory is not null || s.Encounter.Pending?.Kind is "movement" or "arena-movement" or StrahlSalvoWindowRules.Kind or StrahlVariantWindowRules.Kind)
             throw new InvalidOperationException("regeneration_joint_impact_requires_arbitration");
@@ -153,17 +153,17 @@ public static class RegenerationCombatRules
         var before = s.Sheet(actor); var sheet = before; var p = s.Participant(actor);
         if (w.Mode == RegenerationMode.Expert)
         {
-            if (accepted) sheet = ExpertSheet(before, w, s.Time).Value!;
+            if (accepted) sheet = ExpertSheet(before, w, s.Time, s.State).Value!;
             else
             {
-                var applied = CombatImpactRules.ApplyResolved(before, w.Damage!, w.ImpactId!, s.Time, w.Critical, w.Sources);
+                var applied = CombatImpactRules.ApplyResolved(before, w.Damage!, w.ImpactId!, s.Time, w.Critical, w.Sources, campaign: s.State);
                 if (!applied.IsSuccess) throw new InvalidOperationException(applied.Error); sheet = applied.Value!.Sheet;
             }
         }
         if (accepted)
         {
             var rank = RegenerationRules.Bind(s.State, s.Encounter, actor).Value;
-            var paid = RegenerationRules.Apply(sheet, rank, p.Profile.Regeneration!.Id, w.Mode, c.Regeneration!, w.Id, s.Time, Control(sheet, p));
+            var paid = RegenerationRules.Apply(sheet, rank, p.Profile.Regeneration!.Id, w.Mode, c.Regeneration!, w.Id, s.Time, Control(sheet, p), s.State);
             if (!paid.IsSuccess) throw new InvalidOperationException(paid.Error); sheet = paid.Value!;
             if (w.Mode == RegenerationMode.Expert)
             {

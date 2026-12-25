@@ -2,29 +2,54 @@ using Dualidade.Domain;
 
 namespace Dualidade.Rules;
 
+// Explicit arithmetic inputs, not a grant or a talent lookup. Default is the existing behavior.
+public readonly record struct PassiveCombatBonuses(decimal Dodge = 0, decimal Block = 0, decimal Parry = 0,
+    decimal MovementBeforeConditionMultiplier = 0);
+
 public static class CombatMath
 {
     public static decimal Mod(SheetState sheet, AttributeKind kind) => SheetRules.Derive(sheet).Value!.Single(a => a.Kind == kind).Modifier;
     public static decimal Attribute(SheetState sheet, AttributeKind kind) => SheetRules.Derive(sheet).Value!.Single(a => a.Kind == kind).Effective;
     public static bool Available(SheetState sheet, AttributeKind kind) => SheetRules.Derive(sheet).Value!.Single(a => a.Kind == kind).Available;
-    public static decimal Skill(SheetState sheet, string id) => sheet.Skills.Where(s => s.Id == id).Sum(s => s.Points + s.ExternalBonus) + (id == "instinct" ? RacialCapabilityRules.InstinctBonus(sheet) : 0);
+    public static decimal Skill(SheetState sheet, string id, CampaignState? campaign = null, ReviewedCheckContext? context = null) =>
+        sheet.Skills.Where(s => s.Id == id).Sum(s => s.Points + s.ExternalBonus) + (id == "instinct" ? RacialCapabilityRules.InstinctBonus(sheet) : 0)
+        + (campaign is null ? 0 : ReviewedStarterTalents.SkillBonuses(campaign, sheet)?.GetValueOrDefault(id) ?? 0)
+        + (campaign is not null && context is { } scope ? ReviewedStarterTalents.ContextBonus(campaign, sheet, scope, id) : 0);
     public static int Mastery(SheetState sheet, string? id) => sheet.Masteries.FirstOrDefault(m => m.GroupId == id)?.Rank ?? 0;
     public static decimal Distance(Position3 a, Position3 b) => checked((decimal)Math.Sqrt((double)checked((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y) + (a.Z - b.Z) * (a.Z - b.Z))));
-    public static DefenseValues Defense(SheetState sheet, ArmorKind armor, decimal bonus = 0, decimal blockBonus = 0, decimal parryBonus = 0, bool unavailable = false)
+    public static DefenseValues Defense(SheetState sheet, ArmorKind armor, decimal bonus = 0, decimal blockBonus = 0, decimal parryBonus = 0, bool unavailable = false, PassiveCombatBonuses passiveBonuses = default)
     {
         if (unavailable) return new(0, 0, 0, 0);
         var speed = Mod(sheet, AttributeKind.Speed); var con = Mod(sheet, AttributeKind.Constitution);
         var passive = armor switch { ArmorKind.None => 11 + speed, ArmorKind.Light => 13 + Numbers.Floor(.75m * speed), ArmorKind.Medium => 15 + Numbers.Floor(.5m * speed), _ => 18 + Numbers.Floor(.5m * con) };
-        passive += bonus + Skill(sheet, "instinct"); return new(passive, passive + Skill(sheet, "reflexes"), passive + con + blockBonus, passive + Mod(sheet, AttributeKind.Precision) + parryBonus);
+        passive += bonus + Skill(sheet, "instinct");
+        return new(passive, passive + Skill(sheet, "reflexes") + passiveBonuses.Dodge,
+            passive + con + blockBonus + passiveBonuses.Block,
+            passive + Mod(sheet, AttributeKind.Precision) + parryBonus + passiveBonuses.Parry);
     }
-    public static decimal Movement(SheetState sheet, Participant participant)
+    public static decimal Movement(SheetState sheet, Participant participant, PassiveCombatBonuses passiveBonuses = default)
     {
         var conditions = TrwanieRules.Effective(sheet, participant).Conditions ?? [];
         if (!Available(sheet, AttributeKind.Speed) || conditions.Any(c => (c.Restrictions & (ActionRestriction.Movement | ActionRestriction.Body)) != 0) || conditions.Any(c => c.DefinitionId == "grappled")) return 0;
-        var amount = Math.Max(1, 9 + Mod(sheet, AttributeKind.Speed));
+        var amount = Math.Max(0, checked(Math.Max(1, 9 + Mod(sheet, AttributeKind.Speed)) + passiveBonuses.MovementBeforeConditionMultiplier));
         foreach (var condition in conditions) amount = checked(amount * condition.MovementMultiplier);
         return amount;
     }
+    public static decimal AttackTotal(int natural, decimal modifier, int rank, decimal accuracy, decimal specialAccuracy,
+        decimal physicalPenalty, decimal aimedPenalty, decimal assistance, decimal prone) =>
+        natural + modifier + rank + accuracy + specialAccuracy + physicalPenalty + aimedPenalty + assistance + prone;
+
+    public static (bool Hit, bool Critical) AttackOutcome(int natural, decimal total, DefenseValues defenses,
+        DefenseChoice defense, bool crimson)
+    {
+        var target = defense switch { DefenseChoice.Dodge => defenses.Dodge, DefenseChoice.Parry => defenses.Parry, _ => defenses.Passive };
+        var hit = defense is DefenseChoice.Block or DefenseChoice.HalfBlock ? natural != 1 : Hit(natural, total, target);
+        return (hit, hit && (natural == 20 || natural >= 19 && crimson));
+    }
+
+    public static DamageComponent AttackDiceDamage(CombatAttack attack, decimal diceTotal, decimal attribute) =>
+        new(attack.Type, checked(diceTotal * attribute / 100), attack.Blockable);
+
     public static bool Hit(int natural, decimal total, decimal defense) => natural != 1 && (natural == 20 || total >= defense);
     public static decimal CriticalMultiplier(int level, bool echo, decimal extraResistance = 0) => echo ? 1 + 2m / (decimal)Math.Sqrt(level) : 1 + .5m * (1 - extraResistance);
     public static DamageComponent[] Allocate(DamageComponent[] components, decimal total)

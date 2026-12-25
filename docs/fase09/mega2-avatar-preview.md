@@ -1,0 +1,9 @@
+# MEGA2 — Avatar: receita autoral e prévia privada
+
+Recorte aditivo da receita quick v2. `InitialAvatars` contém uma aquisição narrativa por slot (momento e fonte), acompanhada opcionalmente por uma Relíquia existente. Sem o campo, o fluxo convencional é preservado. Humanos e híbridos nos cinco estágios previamente suportados; todos os slots do lote têm a mesma classe: Marcial (nenhuma Relíquia, N1–6) ou Sobrenatural (uma Relíquia distinta e legítima por slot, N1–10). O limite combinado vem de InitialAvatarRules, não do cap isolado do plano de Relíquia. Não combina com InitialRelics/InitialProfanes, puros, Eco ou Imortalidade.
+
+A prévia exige mestre real e revisão atual, emite AuthorAssigned internamente e usa uma correlação determinística derivada de campanha, seed e slot, nunca um comando persistido. `AvatarPlans` preserva escolhas e fingerprints autoritativos, separados dos adaptadores ordinários. O cálculo cobre atributos, perícias, maestrias e recursos provisórios, sem autoridade de talentos, aspecto, poderes, reservas ou gravações na campanha.
+
+Save/Read/Revalidate/PrepareRevisionCopy usam a receita completa, com SamePreview estrito; alteração da declaração ou fingerprint não é aceita como revalidação silenciosa. Readiness informa `generation_avatar_materialization_pending`; Prepare/Confirm recusam explicitamente qualquer rascunho Avatar, mesmo nos níveis ordinários. Interface ainda pendente. Continuidade e isolamento serão tratados com a confirmação real. Não altera o cânone nem representa restrições de classe mista como regras universais.
+
+QA: seis casos parametrizados de prévia, um de recusas, um PostgreSQL de persistência privada/replay/cópia/alteração de Relíquia e bloqueio de confirmação. A próxima etapa deve construir autoridade de talentos específica, selar a declaração completa e, posteriormente, substituir a correlação pelo commandId real sob lock.

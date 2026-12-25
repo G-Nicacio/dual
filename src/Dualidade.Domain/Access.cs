@@ -6,6 +6,8 @@ public sealed record UserIdentity(Guid Id, string Email, string DisplayName);
 public sealed record Membership(Guid UserId, CampaignRole Role, string DisplayName = "");
 public sealed record CharacterAccess(Guid CharacterId, Guid UserId, bool Control);
 public sealed record VisibilityGrant(Guid CharacterId, Guid UserId);
+// Private opt-in for an exact versioned IP profile; never part of CampaignView.
+public sealed record PowerIndexDisclosureGrant(Guid CharacterId, Guid UserId, string ProfileFingerprint);
 public sealed record Knowledge(Guid EntryId, Guid UserId);
 public sealed record CharacterRecord(Guid Id, string Name, string PublicNotes, string PlayerNotes,
     string GmNotes, bool CampaignVisible, Guid? ShortcutId, long Revision = 0, SheetState? Sheet = null);
@@ -21,7 +23,11 @@ public sealed record CampaignState(Guid Id, string Name, long Revision, List<Mem
     List<AuditEntry> Audit, List<CampaignInvite> Invites, TalentDefinition[]? TalentCatalog = null, int[]? MasteryRankCosts = null, MasteryDefinition[]? MasteryCatalog = null, CampaignTimeline? Timeline = null, AssetState? Assets = null, Encounter[]? Encounters = null, ArenaState? Arena = null, TableState? Table = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] TalentDefinition[]? TalentRevisionHistory = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] TalentExecutorAuthorization[]? TalentExecutorAuthorizations = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] bool? TalentRevisionHistoryIncomplete = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] bool? TalentRevisionHistoryIncomplete = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] PowerIndexDisclosureGrant[]? PowerIndexDisclosures = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] MasteryAptitudeAssignment[]? MasteryAptitudes = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] EnergyPolicyRevision[]? EnergyPolicyRevisionHistory = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] EnergyPolicyIdentityBinding[]? EnergyPolicyIdentityBindings = null);
 
 // DTOs são allowlists. Nunca serializar CampaignState diretamente para clientes.
 public sealed record CharacterView(Guid Id, string Name, string PublicNotes, string? PlayerNotes,
@@ -35,4 +41,5 @@ public sealed record CampaignView(Guid Id, string Name, bool IsGameMaster, long?
     TalentDefinition[]? TalentCatalog = null, int[]? MasteryRankCosts = null, MasteryDefinition[]? MasteryCatalog = null, TimelineView? Timeline = null, AssetView? Assets = null, CombatView[]? Encounters = null, ArenaView? Arena = null, TableView? Table = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] TalentDefinition[]? TalentRevisionHistory = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] TalentExecutorAuthorization[]? TalentExecutorAuthorizations = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DefinitionPin[]? TalentExecutablePins = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DefinitionPin[]? TalentExecutablePins = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] MasteryAptitudeAssignment[]? MasteryAptitudes = null);

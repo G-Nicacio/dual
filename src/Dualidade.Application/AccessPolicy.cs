@@ -27,7 +27,7 @@ public static class AccessPolicy
             HasAssignedControl(state, actor, c.Id) ? c.PlayerNotes : null, gm ? c.GmNotes : null,
             c.ShortcutId is { } shortcut && visible.Any(v => v.Id == shortcut) ? shortcut : null,
             HasAssignedControl(state, actor, c.Id) ? c.Revision : 0, CanControl(state, actor, c.Id), gm ? c.CampaignVisible : null,
-            HasAssignedControl(state, actor, c.Id) && c.Sheet is not null ? SheetRules.Project(c.Sheet, gm, state.Timeline?.Seconds ?? 0) : null)).ToArray();
+            HasAssignedControl(state, actor, c.Id) && c.Sheet is not null ? SheetRules.Project(c.Sheet, gm, state.Timeline?.Seconds ?? 0, state) : null)).ToArray();
         var knownTalents = (state.TalentCatalog ?? []).Where(t => gm || SheetCatalog.IsPublishedTalent(t)).ToArray();
         var executablePins = knownTalents.Length == 0 ? null : knownTalents.Where(t => TalentExecutorRules.Authorized(state, t))
             .Select(t => new DefinitionPin(t.Id, t.Version)).ToArray();
@@ -39,6 +39,6 @@ public static class AccessPolicy
             (state.TalentCatalog ?? []).Where(t => gm || SheetCatalog.IsPublishedTalent(t)).ToArray(), state.MasteryRankCosts,
             [.. SheetCatalog.Masteries, .. (state.MasteryCatalog ?? []).Where(m => m.Public)], ResourceTime.Project(state, actor, gm), AssetProjection.Project(state, actor, gm), CombatProjection.Project(state, actor), ArenaProjection.Project(state, actor),
             new(state.Table?.Paused ?? false, gm ? TableRules.SafeBoundary(state) : null, gm ? state.Table?.Corrections ?? [] : null), gm ? state.TalentRevisionHistory : null, gm ? state.TalentExecutorAuthorizations : null,
-            executablePins);
+            executablePins, gm ? state.MasteryAptitudes : null);
     }
 }

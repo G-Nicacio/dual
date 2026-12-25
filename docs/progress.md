@@ -1,3 +1,37 @@
+## Fase 09 — HF, G09-06a, G09-06b e G09-07 candidatos
+
+A prévia conserva atributo ofensivo e distingue diagnósticos bloqueantes e informativos. O candidato oferece avaliação analítica, comparação contrafactual e busca limitada, e um mecanismo de IP experimental separado da utilidade e do NA. [Índice e limites de cobertura](fase09/README.md).
+
+## Fase 09 — PEN-04, G09-05a e G09-05b candidatos
+
+O adendo resolve PEN-04 com redução convencional de naturais. A operação entrega loadout, inventário candidato, conhecimento e viabilidade de capacidades, e integração pura das parcelas da ficha. [Índice e limites de cobertura](fase09/README.md).
+
+## Fase 09 — HF, G09-03b, G09-04a e G09-04b candidatos
+
+A operação corrige estoque fixo e variabilidade, registra o limite da construção natural convencional e entrega maestrias e talentos com gates e pacotes transitivos. Passaram build, formato e 175 testes focados. [Índice técnico](fase09/README.md).
+
+## Fase 09 — G09-02b, G09-03a e G09-02c candidatos
+
+G09-02a liberado operacionalmente por Gustavo. A operação conjunta entrega genética e atributos, perícias e inicialização parcial de recursos. Build, formato e 126 testes focados passaram. Revisão, QA e aceite da operação conjunta seguem pendentes. [Índice técnico](fase09/README.md).
+
+## Fase 09 — G09-02a candidato
+
+G09-01c aceito operacionalmente por Gustavo. G09-02a resolve identidade real e aparente, classe, nível, teto, estágios e exceções em prévia pura. Build, formato e 95 testes focados passaram. Revisão de Leo, QA de Dot e aceite do candidato seguem pendentes. [Relatório e retomada](fase09/execucao/G09-02a-handoff.md).
+
+## Fase 09 — G09-01c candidato
+
+G09-01b-HF1 aceito operacionalmente por Gustavo. G09-01c calcula as probabilidades exatas após excluir combinações incompatíveis e verifica quotas simultâneas em domínios finitos. Build, formato e 71 testes focados passaram. Revisão de Leo, QA de Dot e aceite do candidato seguem pendentes. [Relatório e retomada](fase09/execucao/G09-01c-handoff.md).
+
+## Fase 09 — G09-01b-HF1 integrado como candidato
+
+G09-01a aceito para integração após revisão de Leo e QA de Dot. O HF1 corrige a transformação inversa nos limites explícitos da lognormal. Build, formato e 48 testes focados passaram tanto na cópia isolada quanto na árvore ativa. O relatório inclui a reprodução RED, a referência Python atualizada e o checkpoint candidato. A revisão do HF1 e o aceite do diretor seguem pendentes. [Handoff](fase09/execucao/G09-01b-handoff.md).
+
+## Fase 09 — G09-00 integrado e G09-01a candidato
+
+Planejamento consolidado aprovado. G09-01a entrega RNG versionado de geração, sub-seeds e distribuições fixa e categórica ponderada. Build da solução e 22 testes focados aprovados. A revisão técnica de Leo, o QA independente de Dot e o aceite de Gustavo seguem pendentes. Demais lotes bloqueados.
+
+[Planejamento](planejamento-fase-09.md) · [Handoff e evidências](fase09/execucao/G09-01a-handoff.md)
+
 ## CI — correção de checkout
 
 [Relatório](ci-checkout-relatorio.md):checkout inicializa no formato Git SHA-256 do projeto e exige o HEAD exato do evento. Fonte homologada preservada; resultado GitHub e checkpoint constam do relatório externo atualizado. Fase09 continua aguardando GO de implementação.

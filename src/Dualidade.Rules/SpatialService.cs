@@ -70,7 +70,7 @@ public static class SpatialService
         for (var i = 1; i < cuts.Length; i++)
         {
             var mid = (cuts[i] + cuts[i - 1]) / 2;
-            var multiplier = intervals.Where(x => x.Span!.Value.Enter <= mid && x.Span.Value.Exit >= mid).Select(x => x.Entity.TerrainMultiplier).DefaultIfEmpty(1).Max();
+            var multiplier = intervals.Where(x => x.Span!.Value.Enter <= mid && x.Span.Value.Exit >= mid).Select(x => ReviewedMobility.TerrainMultiplier(x.Entity, profile, mode)).DefaultIfEmpty(1).Max();
             fraction += (cuts[i] - cuts[i - 1]) * multiplier;
         }
         return checked(CombatMath.Distance(from, to) * fraction * actorFactor * (mode is NavigationMode.Climb or NavigationMode.Swim ? 2 : 1)

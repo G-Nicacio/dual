@@ -237,4 +237,44 @@ public sealed class AssetTests
         Assert.Equal(new[] { 1 }, state.Assets!.Instances!.Single().AppliedEffectOrders);
         Assert.True(TableRules.SafeBoundary(state));
     }
+
+    [Fact]
+    public void P1A_MergePublishedPreservesHistoricalPayloadWithoutReNormalization()
+    {
+        Assert.False(JsonSerializer.Serialize(new AssetState()).Contains("CatalogOrigins", StringComparison.Ordinal));
+        Assert.Null(JsonSerializer.Deserialize<AssetState>("{}")!.CatalogOrigins);
+        var saved = new AssetCatalog(Items: [Model()]);
+        var current = new AssetCatalog(Items: [Model("second")]);
+        var merged = AssetCatalogRules.MergePublished(saved, current);
+        Assert.True(merged.IsSuccess, merged.Error);
+        var mergedItems = Assert.IsAssignableFrom<System.Collections.Generic.IEnumerable<ItemModel>>(merged.Value!.Items);
+        Assert.Equal(0, mergedItems.Single(item => item.Id == "weapon").MaximumIntegrity);
+        Assert.Contains(mergedItems, item => item.Id == "second");
+
+        var conflict = AssetCatalogRules.MergePublished(saved,
+            new AssetCatalog(Items: [Model() with { MaximumIntegrity = 100 }]));
+        Assert.False(conflict.IsSuccess);
+        Assert.Equal("catalog_revision_conflict", conflict.Error);
+    }
+
+
+    [Fact]
+    public void P1A_IncompleteLegacyOriginCannotBeReactivatedByGuessingIdentity()
+    {
+        var incompleteRelic = new AssetCatalogOrigins(
+            Souls: [new CatalogSoulOrigin("p1a-legacy-soul", null)],
+            Relics: [new CatalogRelicOrigin("p1a-legacy-relic", null, null)]);
+        var relic = new Relic("p1a-legacy-relic", "Relíquia", "p1a-legacy-soul",
+            "Personalidade", "História", "Mundo interno", "Forma", 100, 100);
+        Assert.False(AssetCatalogOriginRules.RelicIdentityMatches(incompleteRelic, relic, existingSource: false));
+        Assert.True(AssetCatalogOriginRules.RelicIdentityMatches(incompleteRelic, relic, existingSource: true));
+
+        var incompleteSoul = new AssetCatalogOrigins(
+            Souls: [new CatalogSoulOrigin("p1a-legacy-soul", null)],
+            Relics: [new CatalogRelicOrigin("p1a-legacy-relic", "p1a-legacy-soul", 100)]);
+        var soul = new SoulRecord("p1a-legacy-soul", "Alma", FrederickException: false);
+        Assert.False(AssetCatalogOriginRules.SoulIdentityMatches(incompleteSoul, soul, existingSource: false));
+        Assert.True(AssetCatalogOriginRules.SoulIdentityMatches(incompleteSoul, soul, existingSource: true));
+    }
+
 }

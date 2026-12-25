@@ -27,7 +27,7 @@ public static class VoxRules
 
     public static bool ValidKnowledge(VoxKnowledge? knowledge)
     {
-        if (knowledge is null || knowledge.Learned is not { Length: <= 28 } learned || !learned.All(ValidPin)
+        if (knowledge is null || knowledge.Learned is not { Length: <= ReviewedVoxStudy.MaximumStoredSlots } learned || !learned.All(ValidPin)
             || learned.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != learned.Length) return false;
         return knowledge.Original is not { } original || ValidOriginal(original)
             && learned.All(p => p.Id != original.Definition.Id);
@@ -41,11 +41,12 @@ public static class VoxRules
 
     internal static bool IsMaster(SheetState sheet) => MasteryRank(sheet) == 5;
 
-    public static Result<int> LearningSlots(SheetState sheet)
+    public static Result<int> LearningSlots(SheetState sheet, CampaignState? campaign = null)
     {
         var rank = MasteryRank(sheet);
         return sheet.Level is >= 1 and <= 10 && rank is not null
-            ? Result<int>.Success(5 + 2 * (sheet.Level - 1) + (rank >= 4 ? 5 : 0))
+            ? Result<int>.Success(5 + 2 * (sheet.Level - 1) + (rank >= 4 ? 5 : 0)
+                + (campaign is null ? 0 : ReviewedVoxStudy.AdditionalSlots(campaign, sheet)))
             : Result<int>.Fail("invalid_vox_progression");
     }
 
@@ -59,14 +60,14 @@ public static class VoxRules
             is { Available: true } intelligence && intelligence.Base >= minimum;
     }
 
-    public static Result<VoxKnowledge> PrepareLearning(SheetState sheet, VoxKnowledge? knowledge, ManifestationDefinition definition)
+    public static Result<VoxKnowledge> PrepareLearning(SheetState sheet, VoxKnowledge? knowledge, ManifestationDefinition definition, CampaignState? campaign = null)
     {
         if (!ValidKnowledge(knowledge)) return Result<VoxKnowledge>.Fail("vox_knowledge_unconfirmed");
         if (!Conventional(definition)) return Result<VoxKnowledge>.Fail("vox_definition_unavailable");
         var current = knowledge!;
         if (current.Learned.Any(p => p.Id == definition.Id) || current.Original?.Definition.Id == definition.Id)
             return Result<VoxKnowledge>.Fail("vox_already_registered");
-        var slots = LearningSlots(sheet);
+        var slots = LearningSlots(sheet, campaign);
         if (!slots.IsSuccess) return Result<VoxKnowledge>.Fail(slots.Error!);
         if (current.Learned.Length >= slots.Value) return Result<VoxKnowledge>.Fail("vox_slots_full");
         if (!MeetsLearningIntelligence(sheet, LearningIntelligence[definition.VoxGrade!.Value]))

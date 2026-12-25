@@ -6,7 +6,7 @@ namespace Dualidade.Rules;
 
 public static class AssetEngine
 {
-    public const string Version = "assets-3";
+    public const string Version = "assets-4";
     private static T[] Upsert<T>(T[]? items, T item, Func<T, string> id) => [.. (items ?? []).Where(i => id(i) != id(item)), item];
     public static string IntegrityBand(decimal? integrity, decimal maximum) => integrity is null ? "indisponível" : integrity <= 0 ? "destruído"
         : integrity / maximum >= .9m ? "intacto" : integrity / maximum > .6m ? "desgastado" : integrity / maximum > .3m ? "danificado"
@@ -224,24 +224,40 @@ public static class AssetEngine
                     a = a with { BloodSamples = [.. a.BloodSamples ?? [], blood with { CommandId = commandId }] }; id = blood.Id; break;
                 case AssetAction.ImportCatalog:
                     if (change.Catalog is null) return Result<CampaignState>.Fail("invalid_asset_catalog");
-                    var imported = AssetCatalogRules.Import(a.Catalog ?? new(), change.Catalog); if (!imported.IsSuccess) return Result<CampaignState>.Fail(imported.Error!);
-                    if ((imported.Value!.Manifestations ?? []).Any(d => d.Origin.TechniqueId is { } t && !(a.Techniques ?? []).Any(tech => tech.Id == t)
-                        || d.Origin.RelicId is { } r && !(a.Relics ?? []).Any(relic => relic.Id == r)
-                        || d.Category is ManifestationCategory.Innate or ManifestationCategory.Expansion && d.Origin.TechniqueId is null
-                        || d.Category is ManifestationCategory.Relic or ManifestationCategory.Release && d.Origin.RelicId is null)) return Result<CampaignState>.Fail("catalog_reference_missing");
-                    // Revisões recebidas já tiveram herança resolvida pelo catálogo. Não
-                    // corrigir nem reclassificar definições históricas silenciosamente.
-                    if ((imported.Value!.Manifestations ?? []).Any(d => (change.Catalog.Manifestations ?? []).Any(incoming => incoming.Id == d.Id && incoming.Version == d.Version)
-                        && !TechniqueOriginRules.MatchesOwnership(a, d))) return Result<CampaignState>.Fail("manifestation_origin_mismatch");
+                    var previousCatalog = a.Catalog ?? new();
+                    var imported = AssetCatalogRules.Import(previousCatalog, change.Catalog);
+                    if (!imported.IsSuccess) return Result<CampaignState>.Fail(imported.Error!);
+                    var previouslyPublished = (previousCatalog.Manifestations ?? [])
+                        .Select(d => (d.Id, d.Version)).ToHashSet();
+                    var incomingDefinitions = (change.Catalog.Manifestations ?? [])
+                        .Select(incoming => (imported.Value!.Manifestations ?? []).Single(d => d.Id == incoming.Id && d.Version == incoming.Version));
+                    foreach (var incomingDefinition in incomingDefinitions)
+                    {
+                        // Uma revisão já publicada pode ser reimportada idempotentemente mesmo
+                        // quando sua fonte ativa foi removida por uma correção de snapshot.
+                        // Revisões novas continuam exigindo fonte e ownership ativos.
+                        if (previouslyPublished.Contains((incomingDefinition.Id, incomingDefinition.Version))) continue;
+                        if ((incomingDefinition.Origin.TechniqueId is { } techniqueId && !(a.Techniques ?? []).Any(t => t.Id == techniqueId))
+                            || (incomingDefinition.Origin.RelicId is { } relicId && !(a.Relics ?? []).Any(r => r.Id == relicId))
+                            || (incomingDefinition.Category is ManifestationCategory.Innate or ManifestationCategory.Expansion && incomingDefinition.Origin.TechniqueId is null)
+                            || (incomingDefinition.Category is ManifestationCategory.Relic or ManifestationCategory.Release && incomingDefinition.Origin.RelicId is null))
+                            return Result<CampaignState>.Fail("catalog_reference_missing");
+                        if (!TechniqueOriginRules.MatchesOwnership(a, incomingDefinition))
+                            return Result<CampaignState>.Fail("manifestation_origin_mismatch");
+                    }
                     if ((imported.Value!.Manifestations ?? []).Any(d => d.VoxOriginalCreatorId is not null
                         && (!state.Characters.Any(c => c.Id == d.VoxOriginalCreatorId)
                             || (state.MasteryCatalog ?? []).Any(m => m.Id == d.Access.MasteryId))))
                         return Result<CampaignState>.Fail("invalid_vox_original_catalog");
-                    a = a with { Catalog = imported.Value }; break;
+                    var catalogOrigins = AssetCatalogOriginRules.Capture(a, imported.Value!);
+                    if (!catalogOrigins.IsSuccess) return Result<CampaignState>.Fail(catalogOrigins.Error!);
+                    a = a with { Catalog = imported.Value, CatalogOrigins = catalogOrigins.Value }; break;
                 case AssetAction.SaveSoul:
                     if (change.Soul is not { } soul) return Result<CampaignState>.Fail("invalid_soul");
                     var previousSoul = (a.Souls ?? []).FirstOrDefault(s => s.Id == soul.Id);
-                    if (previousSoul is not null && (previousSoul.CharacterId != soul.CharacterId || previousSoul.FrederickException != soul.FrederickException)) return Result<CampaignState>.Fail("soul_identity_pinned");
+                    if ((previousSoul is not null && (previousSoul.CharacterId != soul.CharacterId || previousSoul.FrederickException != soul.FrederickException))
+                        || !AssetCatalogOriginRules.SoulIdentityMatches(a.CatalogOrigins, soul, previousSoul is not null))
+                        return Result<CampaignState>.Fail("soul_identity_pinned");
                     a = a with { Souls = Upsert(a.Souls, soul, s => s.Id) }; id = soul.Id; break;
                 case AssetAction.SaveTechnique:
                     if (change.Technique is not { } technique || !AssetCatalogRules.Text(technique.Id, 100) || !AssetCatalogRules.Text(technique.Name, 100)
@@ -255,15 +271,15 @@ public static class AssetEngine
                     if (change.Relic is not { } relic || !AssetCatalogRules.Text(relic.Id, 100) || !AssetCatalogRules.Text(relic.Name, 100) || !Enum.IsDefined(relic.Visibility)
                         || relic.Overlays is not null) return Result<CampaignState>.Fail("invalid_relic");
                     var existingRelic = (a.Relics ?? []).FirstOrDefault(r => r.Id == relic.Id);
-                    if (existingRelic is not null && (existingRelic.OriginalSoulId != relic.OriginalSoulId || existingRelic.MaximumIntegrity != relic.MaximumIntegrity)) return Result<CampaignState>.Fail("relic_identity_pinned");
+                    if ((existingRelic is not null && (existingRelic.OriginalSoulId != relic.OriginalSoulId || existingRelic.MaximumIntegrity != relic.MaximumIntegrity))
+                        || !AssetCatalogOriginRules.RelicIdentityMatches(a.CatalogOrigins, relic, existingRelic is not null))
+                        return Result<CampaignState>.Fail("relic_identity_pinned");
                     a = a with { Relics = Upsert(a.Relics, relic with { Overlays = existingRelic?.Overlays }, r => r.Id) }; id = relic.Id; break;
                 case AssetAction.BindRelic:
-                    if (!(a.Relics ?? []).Any(r => r.Id == change.RelicId && r.Integrity > 0) || !state.Characters.Any(c => c.Id == change.CharacterId)
-                        || (a.Bonds ?? []).Any(b => b.End is null && (b.RelicId == change.RelicId || b.BearerId == change.CharacterId))
-                        || (a.Bonds ?? []).Any(b => b.Id == id)) return Result<CampaignState>.Fail("relic_bond_conflict");
-                    var linked = change.ManifestationIds ?? [];
-                    if (linked.Any(m => !(a.Catalog?.Manifestations ?? []).Any(d => d.Id == m && d.Origin.RelicId == change.RelicId))) return Result<CampaignState>.Fail("catalog_reference_missing");
-                    a = a with { Bonds = [.. a.Bonds ?? [], new(id, change.RelicId!, change.CharacterId!.Value, now, null, change.Form ?? "", linked, change.Consent, Notes: change.Notes ?? "")] }; break;
+                    var binding = RelicBindingRules.Prepare(a, id, change.RelicId, change.CharacterId,
+                        state.Characters.Any(c => c.Id == change.CharacterId), now, change.Form, change.ManifestationIds, change.Consent, change.Notes);
+                    if (!binding.IsSuccess) return Result<CampaignState>.Fail(binding.Error!);
+                    a = a with { Bonds = [.. a.Bonds ?? [], binding.Value!] }; break;
                 case AssetAction.RevealRelicManifestation:
                     if (commandId == Guid.Empty || change.Id is null || change.DefinitionId is null || change.DefinitionVersion is null
                         || change != new AssetChange(AssetAction.RevealRelicManifestation, Id: change.Id, Reason: change.Reason,
@@ -514,9 +530,9 @@ public static class AssetEngine
                         if (!healingPreparation.IsSuccess) return Result<CampaignState>.Fail(healingPreparation.Error!);
                         healingCast = healingPreparation.Value!;
                     }
-                    var paymentPlan = vox ? VoxInstantRules.PreparePayment(caster.Sheet!, definition, now)
-                        : originalVox ? VoxOriginalExecutionRules.Payment(caster.Sheet!, definition, now)
-                        : ManifestationPaymentRules.Prepare(caster.Sheet!, definition, now);
+                    var paymentPlan = vox ? VoxInstantRules.PreparePayment(state, caster.Sheet!, definition, now)
+                        : originalVox ? VoxOriginalExecutionRules.Payment(state, caster.Sheet!, definition, now)
+                        : ManifestationPaymentRules.Prepare(state, caster.Sheet!, definition, now);
                     if (!paymentPlan.IsSuccess)
                         return reactiveVox && recitation is not null
                             ? VoxReactionRules.RecordFailure(state, commandId, change, paymentPlan.Error!)

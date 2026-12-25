@@ -1,0 +1,7 @@
+# MEGA2 — Primeiro Eco histórico: interface e QA N1–N6
+
+Baseline FirstEchoConfirm HF1: 2098 testes homologados, 287 caminhos. A condição histórica é escolhida separadamente da origem. Humanos/híbridos podem escolher Marcial (sem Relíquia) ou Sobrenatural (uma Relíquia legítima distinta por slot); puros somente Sobrenatural, sem Relíquia e com Inata narrativa individual explicitada no Prepare. Profano e combinações continuam fora deste adaptador. N7–N10 e Vox inicial permanecem bloqueados.
+
+A receita conserva `initialFirstEchoes` na geração, save e replay. A confirmação exige reafirmação integral dos planos selecionados. A UI verifica os slots e a correspondência dos planos históricos, Relíquias e Inatas da resposta Prepare. Rascunho salvo bloqueia edição estrutural e duplicação local. Template e exportação numérica não carregam as declarações privadas. Não há simulação de combate, Carmim, reembolso ou dano primordial. Nenhuma alteração de backend de produção nem promoção experimental.
+
+QA: cinco testes Node; três cenários Chromium (marcial N6, híbrido N6 A→B alterado→C, duas deusas puras N6 com Inatas distintas e auditoria por slot); um PG para multisseleção não contígua A+C com planos reafirmados em ordem inversa, B não selecionado, associação de cada entrada de auditoria a candidato/personagem/momento/fonte e recibo idempotente. A ocupação por outro rascunho continua coberta pelos testes PG anteriores. A execução C#, formatação, build web, lint e Chromium depende de DEV.

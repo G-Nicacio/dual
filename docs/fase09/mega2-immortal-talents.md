@@ -1,0 +1,7 @@
+# G09-MEGA2 — ImmortalTalents
+
+Baseline ImmortalPreview HF1 homologada: 2153 testes, 296 caminhos. Autoridade prospectiva isolada dos 24 talentos gerais já homologados para Imortal convencional N1–N6, humano ou híbrido. Nenhuma promoção de experimental ou mudança de executor, custo, catálogo de definições ou regra de combate.
+
+O opt-in `AllowProspectiveImmortal` é independente dos demais adaptadores. `MatchesPlan` exige selo íntegro de slot, momento, fonte, idade e custo memorial, identidade Sobrenatural com cap6 e Inata apenas narrativa, sem Relíquia ou outro adaptador. A avaliação dos gates de talentos usa uma cópia ordinária da identidade, preservando estágios e capacidades raciais; o nível real e a identidade final continuam inalterados. O fingerprint inclui a identidade quando há evidência Immortal, mantendo o formato legado sem evidências excepcionais. Revogação, autorização de executor e revisão exata continuam obrigatórias. Nenhuma chamada de produção ao novo opt-in de Resolve nesta rodada: preview segue com três orçamentos, confirmação bloqueada.
+
+18 novos casos C#: seis níveis humanos, dez combinações híbridas, integridade da declaração/fingerprint e opt-in/revogação. Não registra Inata ou aquisição, não altera memória, HP, controle, idade pública ou combate. Materialização e confirmação futuras devem preservar o registro privado, titularidade e auditoria. N7–N10, absoluto e combinações continuam fora do recorte.

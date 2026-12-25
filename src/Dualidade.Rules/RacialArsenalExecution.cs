@@ -62,7 +62,7 @@ public static class RacialArsenalExecution
         if (active.Kind != RacialCapabilityKind.Klatka || effect.PinnedPolicy is not { Maintenance: true } policy
             || policy.Origin != EnergyOrigin.Own || EnergyRules.Manifestation(policy) != active.Definition.Id
             || effect.IntervalSeconds != 10 || effect.Id != "racial:" + active.Id) return Result<CampaignState>.Fail("invalid_racial_schedule");
-        var paid = EnergyRules.Pay(sheet!, [policy], false, now);
+        var paid = EnergyRules.Pay(state, sheet!, [policy], false, now);
         if (!paid.IsSuccess) return paid.Error is "insufficient_energy" or "energy_limit_exceeded"
             ? Result<CampaignState>.Success(RacialArsenalCommands.End(state, effect.CharacterId, active.Id)) : Result<CampaignState>.Fail(paid.Error!);
         return Result<CampaignState>.Success(state with

@@ -19,7 +19,7 @@ public static class DivineMaintenanceRules
 
     private static bool Unaffordable(string? error) => error is "insufficient_energy" or "energy_limit_exceeded";
 
-    private static Result<Candidates> Evaluate(SheetState sheet, EnergyPolicy hartowanie, EnergyPolicy trwanie, decimal time)
+    private static Result<Candidates> Evaluate(CampaignState? campaign, SheetState sheet, EnergyPolicy hartowanie, EnergyPolicy trwanie, decimal time)
     {
         if (!Valid(hartowanie) || !Valid(trwanie) || hartowanie.Id == trwanie.Id
             || EnergyRules.Manifestation(hartowanie) == EnergyRules.Manifestation(trwanie))
@@ -31,30 +31,36 @@ public static class DivineMaintenanceRules
 
         // Os candidatos individuais usam a MESMA ficha original. Não debitar um
         // para descobrir se sobra saldo para o outro, nem confundir erro técnico com falta de Energy.
-        var h = EnergyRules.Pay(sheet, [hartowanie], false, time);
-        var t = EnergyRules.Pay(sheet, [trwanie], false, time);
+        var h = EnergyRules.Pay(campaign, sheet, [hartowanie], false, time);
+        var t = EnergyRules.Pay(campaign, sheet, [trwanie], false, time);
         if (!h.IsSuccess && !Unaffordable(h.Error)) return Result<Candidates>.Fail(h.Error!);
         if (!t.IsSuccess && !Unaffordable(t.Error)) return Result<Candidates>.Fail(t.Error!);
-        var hc = EnergyRules.KnownCost(sheet, hartowanie);
-        var tc = EnergyRules.KnownCost(sheet, trwanie);
+        var hc = EnergyRules.KnownCost(campaign, sheet, hartowanie);
+        var tc = EnergyRules.KnownCost(campaign, sheet, trwanie);
         if (hc is null || tc is null) return Result<Candidates>.Fail("divine_maintenance_cost_unavailable");
 
         // A regra geral da Energy soma a demanda simultânea contra o Limite.
         // A manutenção não cria sobrecarga; políticas contextuais já foram resolvidas pelo chamador.
-        var both = EnergyRules.Pay(sheet, [hartowanie, trwanie], true, time);
+        var both = EnergyRules.Pay(campaign, sheet, [hartowanie, trwanie], true, time);
         if (!both.IsSuccess && !Unaffordable(both.Error)) return Result<Candidates>.Fail(both.Error!);
         return Result<Candidates>.Success(new(new(hc.Value, tc.Value, h.IsSuccess, t.IsSuccess, both.IsSuccess), h.Value, t.Value, both.Value));
     }
 
-    public static Result<DivineMaintenanceOffer> Preview(SheetState sheet, EnergyPolicy hartowanie, EnergyPolicy trwanie, decimal time)
+    public static Result<DivineMaintenanceOffer> Preview(SheetState sheet, EnergyPolicy hartowanie, EnergyPolicy trwanie, decimal time) =>
+        Preview(null, sheet, hartowanie, trwanie, time);
+
+    public static Result<DivineMaintenanceOffer> Preview(CampaignState? campaign, SheetState sheet, EnergyPolicy hartowanie, EnergyPolicy trwanie, decimal time)
     {
-        var evaluated = Evaluate(sheet, hartowanie, trwanie, time);
+        var evaluated = Evaluate(campaign, sheet, hartowanie, trwanie, time);
         return evaluated.IsSuccess ? Result<DivineMaintenanceOffer>.Success(evaluated.Value!.Offer) : Result<DivineMaintenanceOffer>.Fail(evaluated.Error!);
     }
 
-    public static Result<DivineMaintenanceOutcome> Prepare(SheetState sheet, EnergyPolicy hartowanie, EnergyPolicy trwanie, decimal time, DivineMaintenancePriority? priority = null)
+    public static Result<DivineMaintenanceOutcome> Prepare(SheetState sheet, EnergyPolicy hartowanie, EnergyPolicy trwanie, decimal time, DivineMaintenancePriority? priority = null) =>
+        Prepare(null, sheet, hartowanie, trwanie, time, priority);
+
+    public static Result<DivineMaintenanceOutcome> Prepare(CampaignState? campaign, SheetState sheet, EnergyPolicy hartowanie, EnergyPolicy trwanie, decimal time, DivineMaintenancePriority? priority = null)
     {
-        var evaluated = Evaluate(sheet, hartowanie, trwanie, time);
+        var evaluated = Evaluate(campaign, sheet, hartowanie, trwanie, time);
         if (!evaluated.IsSuccess) return Result<DivineMaintenanceOutcome>.Fail(evaluated.Error!);
         var c = evaluated.Value!;
         if (c.Both is { } both)

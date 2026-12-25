@@ -27,7 +27,7 @@ public static class ManifestationEffects
         var source = new DamageComponentSource(instance.CasterId, instance.Id, instance.DefinitionId, instance.DefinitionVersion, nature);
         var sources = damage.Components.Select(_ => (DamageComponentSource?)source).ToArray();
         var result = CombatImpactRules.ApplyResolved(sheet, damage, instance.Id + ":effect:" + effect.Order,
-            state.Timeline?.Seconds ?? 0, sources: sources);
+            state.Timeline?.Seconds ?? 0, sources: sources, campaign: state);
         if (!result.IsSuccess) return Result<CampaignState>.Fail(result.Error!);
         var next = result.Value!.Sheet;
         var valid = EnergyRules.Validate(next);

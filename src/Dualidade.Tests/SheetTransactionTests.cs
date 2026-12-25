@@ -2,6 +2,7 @@ using System.Text.Json;
 using Dualidade.Application;
 using Dualidade.Domain;
 using Dualidade.Infrastructure;
+using Dualidade.Rules;
 using Microsoft.AspNetCore.Identity;
 using Npgsql;
 
@@ -52,6 +53,160 @@ public sealed class SheetTransactionTests
         await using var version = db.CreateCommand("SELECT rule_version FROM campaign_events WHERE campaign_id=$1 AND command_id=$2");
         version.Parameters.AddWithValue(campaign); version.Parameters.AddWithValue(xp.CommandId);
         Assert.Equal(Dualidade.Rules.SheetRules.Version, await version.ExecuteScalarAsync());
+    }
+
+    private static SheetState LegacyOverBudgetSheet(int level, int purchasedPoints)
+    {
+        var budget = SheetRules.Budget(level);
+        var initial = SheetRules.Create();
+        var natural = initial.Attributes.Sum(attribute => attribute.NaturalBudgetCost);
+        var attributes = initial.Attributes.Select(attribute => attribute.Kind == AttributeKind.Strength
+            ? attribute with { InvestedPoints = budget.Attributes - natural }
+            : attribute).ToArray();
+        var remaining = budget.Skills;
+        var skills = initial.Skills.Select(skill =>
+        {
+            var points = Math.Min(10, remaining);
+            remaining -= points;
+            return skill with { Points = points };
+        }).ToArray();
+        Assert.Equal(0, remaining);
+        var talents = Enumerable.Range(0, budget.Talents)
+            .Select(index => new TalentAcquisition($"legacy-talent-{index}", "legacy-fixture-v1", 1)).ToArray();
+        return initial with
+        {
+            Level = level,
+            Experience = SheetRules.ExperienceToReach(level),
+            Attributes = attributes,
+            Skills = skills,
+            Masteries = [new("bows", 4, 77, purchasedPoints)],
+            Talents = talents,
+            AllocationPending = true
+        };
+    }
+
+    [PostgresFact]
+    public async Task LegacyMasteryOverspendSurvivesPostgresReopenFinishAllocationLevelUpAndGrant()
+    {
+        await using var db = NpgsqlDataSource.Create(Environment.GetEnvironmentVariable("DUALIDADE_TEST_DB")!);
+        await new PostgresStore(db).Migrate();
+        var user = await new AccountStore(db, new PasswordHasher<UserIdentity>(), TimeProvider.System)
+            .Provision($"mastery-budget-{Guid.NewGuid():N}@dualidade.test", "Fixture orçamento", "fixture_password_only_42!");
+        var store = new CampaignStore(db); var service = new CampaignService(store, new Codec(), TimeProvider.System);
+        var campaign = await store.Create(user.Id, Guid.NewGuid(), "Fixture orçamento N+1", default);
+        var created = await service.Execute(campaign, user, new(Guid.NewGuid(), 0, CampaignAction.CreateCharacter, Name: "Legado"));
+        Assert.True(created.IsSuccess, created.Error);
+        var character = created.Value!.CreatedId!.Value;
+        async Task<CampaignState> Read(CampaignStore? source = null)
+        {
+            await using var tx = await (source ?? store).Begin(campaign, default);
+            return tx.State;
+        }
+        async Task<Result<CampaignAck>> Change(SheetChange change)
+        {
+            var state = await Read();
+            return await service.Execute(campaign, user, new(Guid.NewGuid(), state.Revision,
+                CampaignAction.ChangeSheet, TargetId: character, SheetChange: change));
+        }
+        Assert.True((await Change(new(SheetAction.Initialize))).IsSuccess);
+        var historicalPolicy = new[] { 0, 1, 2, 2, 2, 2 };
+        var configuredHistoricalPolicy = await service.Execute(campaign, user, new(Guid.NewGuid(), (await Read()).Revision,
+            CampaignAction.SetMasteryCosts, MasteryRankCosts: historicalPolicy, Reason: "Política histórica não unitária da fixture"));
+        Assert.True(configuredHistoricalPolicy.IsSuccess, configuredHistoricalPolicy.Error);
+        var beforeBlockedPurchase = await Read();
+        var blockedPurchase = new CampaignCommand(Guid.NewGuid(), beforeBlockedPurchase.Revision,
+            CampaignAction.ChangeSheet, TargetId: character,
+            SheetChange: new(SheetAction.BuyMastery, MasteryId: "bows", Rank: 1));
+        Assert.Equal("mastery_cost_policy_incompatible", (await service.Execute(campaign, user, blockedPurchase)).Error);
+        var afterBlockedPurchase = await Read();
+        Assert.Equal(JsonSerializer.Serialize(beforeBlockedPurchase), JsonSerializer.Serialize(afterBlockedPurchase));
+        Assert.Equal(historicalPolicy, afterBlockedPurchase.MasteryRankCosts);
+        await using (var eventCount = db.CreateCommand("SELECT COUNT(*) FROM campaign_events WHERE campaign_id=$1 AND command_id=$2"))
+        {
+            eventCount.Parameters.AddWithValue(campaign); eventCount.Parameters.AddWithValue(blockedPurchase.CommandId);
+            Assert.Equal(0L, (long)(await eventCount.ExecuteScalarAsync())!);
+        }
+        await using (var receiptCount = db.CreateCommand("SELECT COUNT(*) FROM campaign_receipts WHERE campaign_id=$1 AND actor_id=$2 AND command_id=$3"))
+        {
+            receiptCount.Parameters.AddWithValue(campaign); receiptCount.Parameters.AddWithValue(user.Id);
+            receiptCount.Parameters.AddWithValue(blockedPurchase.CommandId);
+            Assert.Equal(0L, (long)(await receiptCount.ExecuteScalarAsync())!);
+        }
+        var legacy = LegacyOverBudgetSheet(2, 5);
+        Assert.True(SheetRules.Validate(legacy).IsSuccess);
+        Assert.Equal(3, SheetRules.Budget(2).Masteries);
+        Assert.Equal(5, SheetRules.Spent(legacy).Masteries);
+        await using (var connection = await db.OpenConnectionAsync())
+        await using (var transaction = await connection.BeginTransactionAsync())
+        {
+            await using var read = new NpgsqlCommand("SELECT state::text FROM app_campaigns WHERE id=$1 FOR UPDATE", connection, transaction);
+            read.Parameters.AddWithValue(campaign);
+            var raw = (string)(await read.ExecuteScalarAsync() ?? throw new InvalidOperationException("fixture campaign missing"));
+            var state = JsonSerializer.Deserialize<CampaignState>(raw)
+                ?? throw new InvalidOperationException("fixture campaign state is null");
+            var next = state with
+            {
+                Characters = state.Characters.Select(record => record.Id == character
+                ? record with { Sheet = legacy } : record).ToList()
+            };
+            await using var update = new NpgsqlCommand("UPDATE app_campaigns SET state=$1::jsonb WHERE id=$2", connection, transaction);
+            update.Parameters.AddWithValue(JsonSerializer.Serialize(next)); update.Parameters.AddWithValue(campaign);
+            Assert.Equal(1, await update.ExecuteNonQueryAsync());
+            await transaction.CommitAsync();
+        }
+
+        var reopened = await Read(new CampaignStore(db));
+        var reopenedSheet = reopened.Characters.Single(record => record.Id == character).Sheet!;
+        Assert.Equal(historicalPolicy, reopened.MasteryRankCosts);
+        Assert.Equal(5, SheetRules.Spent(reopenedSheet).Masteries);
+        Assert.True(SheetRules.Validate(reopenedSheet).IsSuccess);
+        var finish = new CampaignCommand(Guid.NewGuid(), reopened.Revision, CampaignAction.ChangeSheet,
+            TargetId: character, SheetChange: new(SheetAction.FinishAllocation));
+        var finished = await service.Execute(campaign, user, finish);
+        Assert.True(finished.IsSuccess, finished.Error);
+        Assert.True((await service.Execute(campaign, user, finish)).IsSuccess); // exact replay, one committed transition
+
+        var afterFinish = await Read(new CampaignStore(db));
+        var persisted = afterFinish.Characters.Single(record => record.Id == character).Sheet!;
+        Assert.False(persisted.AllocationPending);
+        Assert.Equal(new MasteryProgress("bows", 4, 77, 5), persisted.Masteries.Single());
+        // Adoption is a separate, explicit GM campaign command. It must not rewrite a legacy ledger.
+        var adopted = await service.Execute(campaign, user, new(Guid.NewGuid(), afterFinish.Revision,
+            CampaignAction.SetMasteryCosts, MasteryRankCosts: [0, 1, 1, 1, 1, 1], Reason: "Adoção explícita da regra de um ponto por rank"));
+        Assert.True(adopted.IsSuccess, adopted.Error);
+        var afterAdoption = await Read(new CampaignStore(db));
+        Assert.Equal(new[] { 0, 1, 1, 1, 1, 1 }, afterAdoption.MasteryRankCosts);
+        var preservedAfterAdoption = afterAdoption.Characters.Single(record => record.Id == character).Sheet!;
+        Assert.Equal(new MasteryProgress("bows", 4, 77, 5), preservedAfterAdoption.Masteries.Single());
+        var denied = await service.Execute(campaign, user, new(Guid.NewGuid(), afterAdoption.Revision,
+            CampaignAction.ChangeSheet, TargetId: character,
+            SheetChange: new(SheetAction.BuyMastery, MasteryId: "long-blades", Rank: 1)));
+        Assert.Equal("budget_exceeded", denied.Error);
+
+        var granted = await Change(new(SheetAction.GrantMastery, MasteryId: "long-blades", Rank: 1, Reason: "Concessão GM fixture"));
+        Assert.True(granted.IsSuccess, granted.Error);
+        var afterGrant = await Read(new CampaignStore(db));
+        var grantedSheet = afterGrant.Characters.Single(record => record.Id == character).Sheet!;
+        Assert.Equal(5, SheetRules.Spent(grantedSheet).Masteries);
+        Assert.Equal(0, grantedSheet.Masteries.Single(mastery => mastery.GroupId == "long-blades").PurchasedPoints);
+
+        var advanced = await Change(new(SheetAction.AdvanceLevel, Reason: "Marco de nível fixture"));
+        Assert.True(advanced.IsSuccess, advanced.Error);
+        var afterLevel = await Read(new CampaignStore(db));
+        var levelSheet = afterLevel.Characters.Single(record => record.Id == character).Sheet!;
+        Assert.Equal(3, levelSheet.Level);
+        Assert.True(levelSheet.AllocationPending);
+        Assert.Equal(4, SheetRules.Budget(3).Masteries);
+        Assert.Equal(5, SheetRules.Spent(levelSheet).Masteries);
+        Assert.True(SheetRules.Validate(levelSheet).IsSuccess);
+
+        var edited = await Change(new(SheetAction.EditProfile,
+            Profile: levelSheet.Profile with { Biography = "Edição não relacionada fixture" }));
+        Assert.True(edited.IsSuccess, edited.Error);
+        var final = await Read(new CampaignStore(db));
+        var finalSheet = final.Characters.Single(record => record.Id == character).Sheet!;
+        Assert.Equal("Edição não relacionada fixture", finalSheet.Profile.Biography);
+        Assert.Equal(5, SheetRules.Spent(finalSheet).Masteries);
     }
 
     [PostgresFact]

@@ -121,9 +121,19 @@ public static class VoxInstantRules
         });
     }
 
-    internal static Result<ManifestationPaymentPlan> PreparePayment(SheetState sheet, ManifestationDefinition definition, decimal time)
+    internal static Result<ManifestationPaymentPlan> PreparePayment(CampaignState state, SheetState sheet, ManifestationDefinition definition, decimal time)
     {
         if (!Supported(definition) && !SupportedReaction(definition)) return Result<ManifestationPaymentPlan>.Fail("vox_cast_requires_adapter");
+        var policy = ResolvePaymentPolicy(sheet, definition);
+        if (!policy.IsSuccess) return Result<ManifestationPaymentPlan>.Fail(policy.Error!);
+        var result = EnergyRules.Pay(state, sheet, [policy.Value!], true, time);
+        return result.IsSuccess ? Result<ManifestationPaymentPlan>.Success(new(result.Value!, [policy.Value!]))
+            : Result<ManifestationPaymentPlan>.Fail(result.Error!);
+    }
+
+    // Policy inspection alone does not establish that a definition has a supported execution route.
+    internal static Result<EnergyPolicy> ResolvePaymentPolicy(SheetState sheet, ManifestationDefinition definition)
+    {
         var baseline = VoxRules.Baseline(definition.VoxGrade!.Value).Value!;
         var ids = definition.EnergyPolicyIds ?? [];
         EnergyPolicy policy;
@@ -137,15 +147,13 @@ public static class VoxInstantRules
         else
         {
             var matches = (sheet.Resources?.Policies ?? []).Where(p => ids.Contains(p.Id)).ToArray();
-            if (ids.Length != 1 || matches.Length != 1) return Result<ManifestationPaymentPlan>.Fail("energy_policy_unavailable");
+            if (ids.Length != 1 || matches.Length != 1) return Result<EnergyPolicy>.Fail("energy_policy_unavailable");
             policy = matches[0];
         }
         if (policy.Category != EnergyCategory.Vox || policy.Origin != EnergyOrigin.Own || policy.ControlOverride is not null
             || !policy.SurchargeApplies || policy.Maintenance || policy.IgnoreLimit || policy.VitalPayment || policy.EcoEligible
             || EnergyRules.Manifestation(policy) != definition.Id || (baseline.Grade == 0 ? policy.ReferenceCost != 0 : policy.ReferenceCost <= 0))
-            return Result<ManifestationPaymentPlan>.Fail("invalid_vox_energy_policy");
-        var result = EnergyRules.Pay(sheet, [policy], true, time);
-        return result.IsSuccess ? Result<ManifestationPaymentPlan>.Success(new(result.Value!, [policy]))
-            : Result<ManifestationPaymentPlan>.Fail(result.Error!);
+            return Result<EnergyPolicy>.Fail("invalid_vox_energy_policy");
+        return Result<EnergyPolicy>.Success(policy);
     }
 }

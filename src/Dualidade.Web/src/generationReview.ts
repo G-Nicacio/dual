@@ -1,0 +1,564 @@
+type QuickAttribute = { kind: number; natural: number; cost: number; invested: number; base: number; modifier: number };
+type QuickSkill = { id: string; points: number };
+type QuickMastery = { id: string; name: string; rank: number; purchasedPoints: number; experience: number };
+type QuickResources = { hpMaximum: number; currentHp: number; reserve: number; currentEnergy: number;
+  protected: number; limit: number; control: number; passivePool: number };
+export type AttributePin = { kind: number; invested: number };
+export type SkillPin = { id: string; points: number };
+export type MasteryPin = { id: string; rank: number };
+// Only the conventional families in SheetCatalog. A missing mastery row represents rank zero in this quick recipe.
+export const conventionalMasteries: Record<string, string> = { 'short-blades': 'Lâminas curtas', 'long-blades': 'Lâminas longas', polearms: 'Haste',
+  blunt: 'Contundentes', flexible: 'Flexíveis', bows: 'Arcos', crossbows: 'Bestas', firearms: 'Armas de fogo', shields: 'Escudos', 'martial-arts': 'Artes Marciais' };
+export type StageSeed = { slot: number; skillsSeed?: string | null; masteriesSeed?: string | null; attributesSeed?: string | null; attributePins?: AttributePin[];
+  skillPins?: SkillPin[]; masteryPins?: MasteryPin[] };
+export type QuickGenetics = { potentialChoices?: { potential: number; weight: number }[]; stockRange?: { minimum: number; maximum: number } };
+export const originPresets = {
+  'hybrid-demonic-unawareness': 'Híbrido demoníaco · Desconhecimento',
+  'hybrid-divine-unawareness': 'Híbrido divino · Desconhecimento',
+  'hybrid-demonic-conflict': 'Híbrido demoníaco · Conflito',
+  'hybrid-divine-conflict': 'Híbrido divino · Conflito',
+  'hybrid-demonic-coexistence': 'Híbrido demoníaco · Coexistência',
+  'hybrid-divine-coexistence': 'Híbrido divino · Coexistência',
+  'hybrid-demonic-acceptance-empty': 'Híbrido demoníaco · Aceitação (sem escolhas)',
+  'hybrid-divine-acceptance-empty': 'Híbrido divino · Aceitação (sem escolhas)',
+  'hybrid-demonic-assimilation-empty': 'Híbrido demoníaco · Assimilação (sem escolhas)',
+  'hybrid-divine-assimilation-empty': 'Híbrido divino · Assimilação (sem escolhas)',
+  'pure-demon': 'Demônio puro racional · Sobrenatural',
+  'pure-goddess': 'Deusa pura · Sobrenatural',
+  'profane-authored': 'Profano · Sobrenatural (autoral)',
+} as const;
+export type OriginPreset = keyof typeof originPresets;
+export function canConfirmOrigin(origin?: OriginPreset): boolean {
+  return origin === undefined || origin === 'profane-authored' || origin === 'pure-demon' || origin === 'pure-goddess' || (Object.hasOwn(originPresets, origin) && (origin.endsWith('-unawareness') || origin.endsWith('-conflict') || origin.endsWith('-coexistence') || origin.endsWith('-acceptance-empty') || origin.endsWith('-assimilation-empty')));
+}
+export function supportsInitialRelic(origin?: OriginPreset): boolean {
+  return origin === undefined || (Object.hasOwn(originPresets, origin) && origin.startsWith('hybrid-'));
+}
+export function supportsInitialVox(origin?: OriginPreset): boolean { return origin !== 'profane-authored' && origin !== 'pure-demon' && !origin?.endsWith('-unawareness'); }
+export function originLevelCap(origin?: OriginPreset): number { return origin === 'profane-authored' || origin === 'pure-demon' || origin === 'pure-goddess' ? 6 : 4; }
+export type InitialRelic = { slot: number; relicId: string; personalizedForm: string; consent: boolean; source: string };
+export type InitialRelicPlan = { choice: InitialRelic; name: string; fingerprint: string; class: number; cap: number };
+export function validHighRelicChoices(choices: InitialRelic[], quantity: number): boolean {
+  const text = (value: string, maximum: number) => value.trim().length > 0 && value.length <= maximum;
+  return Number.isInteger(quantity) && quantity >= 1 && quantity <= 20 && choices.length === quantity
+    && choices.every((choice, slot) => choice.slot === slot && choice.consent && text(choice.relicId, 100)
+      && text(choice.personalizedForm, 1000) && text(choice.source, 1000))
+    && new Set(choices.map(choice => choice.relicId)).size === quantity;
+}
+export function highRelicSelection(preview: QuickPreview, rows: ReviewRow[], reaffirmed: number[]): InitialRelic[] | null {
+  const selected = rows.filter(row => row.selected && !row.discarded).map(row => row.slot).sort((a,b) => a-b);
+  if (!preview.relicPlans || !selected.length || new Set(selected).size !== selected.length
+    || !validHighRelicChoices(preview.relicPlans.map(plan => plan.choice), preview.candidates.length)
+    || selected.some(slot => !reaffirmed.includes(slot) || preview.relicFailures?.some(failure => failure.slot === slot))) return null;
+  const choices = preview.relicPlans.filter(plan => selected.includes(plan.choice.slot)).map(plan => plan.choice);
+  return choices.length === selected.length ? choices : null;
+}
+export type InitialInnate = { slot: number; name: string; concept: string; description: string; limitations: string };
+export type InitialProfane = { slot: number; transformationSource: string; innate: InitialInnate; relic: InitialRelic };
+export type InitialProfanePlan = { choice: InitialProfane; relicPlan: InitialRelicPlan };
+export function validProfaneChoices(choices: InitialProfane[], quantity: number): boolean {
+  const required = (value: string, maximum: number) => value.trim().length > 0 && value.length <= maximum;
+  return validHighRelicChoices(choices.map(choice => choice.relic), quantity)
+    && choices.every((choice, slot) => choice.slot === slot && choice.innate.slot === slot
+      && required(choice.transformationSource, 1000) && required(choice.innate.name, 100)
+      && choice.innate.name === choice.innate.name.trim() && !/\p{Cc}/u.test(choice.innate.name)
+      && required(choice.innate.concept, 10000) && choice.innate.description.length <= 20000 && choice.innate.limitations.length <= 10000);
+}
+export function profaneSelection(preview: QuickPreview, rows: ReviewRow[], reaffirmed: number[]): InitialProfane[] | null {
+  const selected = rows.filter(row => row.selected && !row.discarded).map(row => row.slot).sort((a,b) => a-b);
+  if (preview.originPreset !== 'profane-authored' || !preview.profanePlans || !selected.length || new Set(selected).size !== selected.length
+    || !validProfaneChoices(preview.profanePlans.map(plan => plan.choice), preview.candidates.length)
+    || selected.some(slot => !reaffirmed.includes(slot) || preview.relicFailures?.some(failure => failure.slot === slot))) return null;
+  const choices = preview.profanePlans.filter(plan => selected.includes(plan.choice.slot)).map(plan => plan.choice);
+  return choices.length === selected.length ? choices : null;
+}
+export type InitialAvatar = { acquisition: { slot: number; moment: string; source: string }; relic: InitialRelic | null };
+export type AvatarAcquisition = { commandId: string; moment: string; source: string };
+export type InitialAvatarPlan = { choice: InitialAvatar; relicPlan: InitialRelicPlan | null };
+export function validAvatarChoices(choices: InitialAvatar[], quantity: number): boolean {
+  const text = (value: string) => value.trim().length > 0 && value.length <= 1000;
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 20 || choices.length !== quantity
+    || !choices.every((choice, slot) => choice.acquisition.slot === slot && text(choice.acquisition.moment) && text(choice.acquisition.source))) return false;
+  const relics = choices.flatMap(choice => choice.relic ? [choice.relic] : []);
+  return relics.length === 0 || validHighRelicChoices(relics, quantity);
+}
+export function avatarSelection(preview: QuickPreview, rows: ReviewRow[], reaffirmed: number[]): InitialAvatar[] | null {
+  const selected = rows.filter(row => row.selected && !row.discarded).map(row => row.slot).sort((a,b) => a-b);
+  if (!supportsInitialRelic(preview.originPreset) || preview.level > 6 || !preview.avatarPlans || !selected.length || new Set(selected).size !== selected.length
+    || !validAvatarChoices(preview.avatarPlans.map(plan => plan.choice), preview.candidates.length)
+    || selected.some(slot => !reaffirmed.includes(slot) || preview.relicFailures?.some(failure => failure.slot === slot))) return null;
+  const choices = preview.avatarPlans.filter(plan => selected.includes(plan.choice.acquisition.slot)).map(plan => plan.choice);
+  return choices.length === selected.length ? choices : null;
+}
+export function matchesAvatarPreparation(plans: InitialAvatarPlan[], choices: InitialAvatar[], command: string,
+  candidates: { slot: number; avatarAcquisition?: AvatarAcquisition; initialRelic?: InitialRelicPlan }[]): boolean {
+  return candidates.length === choices.length && candidates.every((row, index) => {
+    const choice = choices[index];
+    const plan = plans.find(p => p.choice.acquisition.slot === row.slot);
+    return !!plan && row.slot === choice.acquisition.slot && row.avatarAcquisition?.commandId === command
+      && row.avatarAcquisition.moment === choice.acquisition.moment && row.avatarAcquisition.source === choice.acquisition.source
+      && JSON.stringify(row.initialRelic ?? null) === JSON.stringify(plan.relicPlan ?? null);
+  });
+}
+export type InitialFirstEcho = { slot: number; moment: string; source: string };
+export type InitialFirstEchoChoice = { acquisition: InitialFirstEcho; relic: InitialRelic | null };
+export type FirstEchoPlan = { choice: InitialFirstEchoChoice; relicPlan: InitialRelicPlan | null };
+export type PreparedFirstEcho = { choice: InitialFirstEcho; relicPlan: InitialRelicPlan | null };
+export function supportsFirstEcho(origin?: OriginPreset): boolean {
+  return supportsInitialRelic(origin) || origin === 'pure-demon' || origin === 'pure-goddess';
+}
+export function validFirstEchoChoices(choices: InitialFirstEchoChoice[], quantity: number, origin?: OriginPreset): boolean {
+  return supportsFirstEcho(origin) && validAvatarChoices(choices, quantity)
+    && (supportsInitialRelic(origin) || choices.every(choice => choice.relic === null));
+}
+export function firstEchoSelection(preview: QuickPreview, rows: ReviewRow[], reaffirmed: number[]): InitialFirstEchoChoice[] | null {
+  const selected = rows.filter(row => row.selected && !row.discarded).map(row => row.slot).sort((a,b) => a-b);
+  if (preview.level < 1 || preview.level > 6 || !preview.firstEchoPlans || !selected.length || new Set(selected).size !== selected.length
+    || !validFirstEchoChoices(preview.firstEchoPlans.map(plan => plan.choice), preview.candidates.length, preview.originPreset)
+    || selected.some(slot => !reaffirmed.includes(slot) || preview.relicFailures?.some(failure => failure.slot === slot))) return null;
+  const choices = preview.firstEchoPlans.filter(plan => selected.includes(plan.choice.acquisition.slot)).map(plan => plan.choice);
+  return choices.length === selected.length ? choices : null;
+}
+export function matchesFirstEchoPreparation(plans: FirstEchoPlan[], choices: InitialFirstEchoChoice[],
+  candidates: { slot: number; initialFirstEcho?: PreparedFirstEcho; initialRelic?: InitialRelicPlan; initialInnate?: InitialInnate }[], innates?: InitialInnate[]): boolean {
+  return candidates.length === choices.length && candidates.every((row, index) => {
+    const choice = choices[index];
+    const plan = plans.find(p => p.choice.acquisition.slot === row.slot);
+    const history = row.initialFirstEcho?.choice;
+    return !!plan && JSON.stringify(plan.choice) === JSON.stringify(choice) && row.slot === choice.acquisition.slot && history?.slot === row.slot
+      && history.moment === choice.acquisition.moment && history.source === choice.acquisition.source
+      && JSON.stringify(row.initialFirstEcho?.relicPlan ?? null) === JSON.stringify(plan.relicPlan ?? null)
+      && JSON.stringify(row.initialRelic ?? null) === JSON.stringify(plan.relicPlan ?? null)
+      && JSON.stringify(row.initialInnate ?? null) === JSON.stringify(innates?.find(innate => innate.slot === row.slot) ?? null);
+  });
+}
+export type InitialImmortal = { slot: number; moment: string; source: string; ageAtAcquisition: number; memoriesSacrificed: boolean };
+export type InitialImmortalPlan = { choice: InitialImmortal; evidence: string };
+export type PreparedImmortality = { acquisition: Omit<InitialImmortal, 'slot'> & { commandId: string }; heart: number; survival: number; regeneration: number; ageFrozen: boolean };
+export function validImmortalChoices(choices: InitialImmortal[], quantity: number, origin?: OriginPreset): boolean {
+  return supportsInitialRelic(origin) && Number.isInteger(quantity) && quantity >= 1 && quantity <= 20 && choices.length === quantity
+    && choices.every((choice, slot) => choice.slot === slot && choice.moment.trim().length > 0 && choice.moment.length <= 1000
+      && choice.source.trim().length > 0 && choice.source.length <= 1000 && Number.isFinite(choice.ageAtAcquisition)
+      && choice.ageAtAcquisition >= 0 && choice.memoriesSacrificed === true);
+}
+export function immortalSelection(preview: QuickPreview, rows: ReviewRow[], reaffirmed: number[]): InitialImmortal[] | null {
+  const selected = rows.filter(row => row.selected && !row.discarded).map(row => row.slot).sort((a,b) => a-b);
+  if (preview.level < 1 || preview.level > 6 || !preview.immortalPlans || !selected.length || new Set(selected).size !== selected.length
+    || !validImmortalChoices(preview.immortalPlans.map(plan => plan.choice), preview.candidates.length, preview.originPreset)
+    || selected.some(slot => !reaffirmed.includes(slot))) return null;
+  const choices = preview.immortalPlans.filter(plan => selected.includes(plan.choice.slot)).map(plan => plan.choice);
+  return choices.length === selected.length ? choices : null;
+}
+export function matchesImmortalPreparation(choices: InitialImmortal[], commandId: string,
+  candidates: { slot: number; immortality?: PreparedImmortality; initialInnate?: InitialInnate }[], innates?: InitialInnate[]): boolean {
+  return !!commandId && candidates.length === choices.length && innates?.length === choices.length && candidates.every((row, index) => {
+    const choice = choices[index];
+    const state = row.immortality;
+    const acquisition = state?.acquisition;
+    const innate = innates?.find(item => item.slot === row.slot);
+    return row.slot === choice.slot && acquisition?.commandId === commandId && acquisition.moment === choice.moment
+      && acquisition.source === choice.source && acquisition.ageAtAcquisition === choice.ageAtAcquisition
+      && acquisition.memoriesSacrificed === true && state?.heart === 0 && state.survival === 1 && state.regeneration === 1
+      && state.ageFrozen === true && !!innate && JSON.stringify(row.initialInnate) === JSON.stringify(innate);
+  });
+}
+export type IndividualGenetics = { potential: number; energyStock: number; attributeBudget: number };
+export type QuickPreview = { campaignRevision: number; seed: string; recipeVersion: string; algorithmVersion: number; masteryBudgetVersion?: string | null; level: number;
+  potential: number; energyStock: number; variability: number; budget: { attributes: number; skills: number; masteries: number; talents: number };
+  candidates: { slot: number; attributes: QuickAttribute[]; skills: QuickSkill[]; masteries: QuickMastery[] | null; provisionalResources: QuickResources; genetics?: IndividualGenetics }[]; pending: string[];
+  specialization: number; primary: number[]; secondary: number[]; masteryStatus: string; seedOverrides?: StageSeed[] | null; skillPriorities?: string[]; masteryPriorities?: string[]; genetics?: QuickGenetics; originPreset?: OriginPreset; relicPlans?: InitialRelicPlan[]; profanePlans?: InitialProfanePlan[]; avatarPlans?: InitialAvatarPlan[]; firstEchoPlans?: FirstEchoPlan[]; immortalPlans?: InitialImmortalPlan[]; relicFailures?: { slot: number; error: string }[] };
+export type ReviewIdentity = { name: string; description: string };
+export type ReviewRow = { identity?: ReviewIdentity; slot: number; favorite: boolean; selected: boolean; discarded: boolean };
+export type ReviewAction = 'favorite' | 'unfavorite' | 'select' | 'unselect' | 'discard' | 'restore';
+export type ReviewFilter = 'active' | 'favorites' | 'selected' | 'discarded' | 'all';
+export type QuickMetric = 'hp' | 'energy' | 'limit' | 'passive' | 'for' | 'vel' | 'con' | 'pre' | 'int' | 'von' | 'potential' | 'stock';
+export const metrics: { id: QuickMetric; label: string }[] = [
+  { id: 'hp', label: 'HP máximo preliminar' }, { id: 'energy', label: 'Energy acessível preliminar' },
+  { id: 'limit', label: 'Vazão preliminar' }, { id: 'passive', label: 'Pool passivo preliminar' },
+  { id: 'for', label: 'FOR base' }, { id: 'vel', label: 'VEL base' }, { id: 'con', label: 'CON base' },
+  { id: 'pre', label: 'PRE base' }, { id: 'int', label: 'INT base' }, { id: 'von', label: 'VON base' },
+  { id: 'potential', label: 'Potencial' }, { id: 'stock', label: 'Estoque verdadeiro de Energy' },
+];
+// Only an explicit selection is regenerated. Existing overrides for other slots are retained.
+export function stageSeeds(preview: QuickPreview, rows: ReviewRow[], seed: string, includeSkills: boolean, includeAttributes = false, lockedKinds: number[] = [], lockedSkills: string[] = [], lockedMasteries: string[] = [], includeMasteries = true): StageSeed[] | null {
+  if ((!includeSkills && !includeAttributes && !includeMasteries) || (includeAttributes && preview.variability === 0) || preview.masteryStatus !== 'conventional_only' || !/^\d{1,20}$/.test(seed) || BigInt(seed) > 18446744073709551615n) return null;
+  const selected = filterReview(rows, 'selected');
+  const ids = selected.map(row => row.slot);
+  if (!ids.length || new Set(ids).size !== ids.length || ids.some(id => !preview.candidates.some(row => row.slot === id))) return null;
+  if (new Set(lockedKinds).size !== lockedKinds.length || lockedKinds.some(kind => !Number.isInteger(kind) || kind < 0 || kind > 5)) return null;
+  const canonical = BigInt(seed).toString();
+  const result = new Map((preview.seedOverrides ?? []).map(item => [item.slot, { ...item }]));
+  for (const slot of ids) {
+    const old = result.get(slot);
+    const attributesSeed = includeAttributes ? canonical : old?.attributesSeed;
+    const pins = includeAttributes ? [...lockedKinds].sort((a, b) => a - b).map(kind => {
+      const invested = preview.candidates.find(row => row.slot === slot)?.attributes.find(a => a.kind === kind)?.invested;
+      return { kind, invested: invested ?? -1 };
+    }) : old?.attributePins ?? [];
+    if (pins.some(pin => !Number.isSafeInteger(pin.invested) || pin.invested < 0)) return null;
+    const row = preview.candidates.find(candidate => candidate.slot === slot)!;
+    if (new Set(lockedSkills).size !== lockedSkills.length || new Set(lockedMasteries).size !== lockedMasteries.length
+      || lockedMasteries.some(id => !Object.hasOwn(conventionalMasteries, id)) || (lockedMasteries.length > 0 && row.masteries == null)) return null;
+    const skillPins = includeSkills ? [...lockedSkills].sort().map(id => ({ id, points: row.skills.find(skill => skill.id === id)?.points ?? -1 })) : old?.skillPins ?? [];
+    const masteryPins = includeMasteries ? [...lockedMasteries].sort().map(id => ({ id, rank: row.masteries?.find(mastery => mastery.id === id)?.rank ?? 0 })) : old?.masteryPins ?? [];
+    if (skillPins.some(pin => !Number.isSafeInteger(pin.points) || pin.points < 0 || pin.points > 10)
+      || masteryPins.some(pin => !Number.isSafeInteger(pin.rank) || pin.rank < 0 || pin.rank > 5)) return null;
+    result.set(slot, { slot, skillsSeed: includeSkills ? canonical : old?.skillsSeed ?? null, masteriesSeed: includeMasteries ? canonical : old?.masteriesSeed ?? null,
+      ...(attributesSeed != null ? { attributesSeed } : {}), ...(pins.length ? { attributePins: pins } : {}),
+      ...(skillPins.length ? { skillPins } : {}), ...(masteryPins.length ? { masteryPins } : {}) });
+  }
+  return [...result.values()].sort((a, b) => a.slot - b.slot);
+}
+
+// Refuse a response that changes anything outside the explicit stage/slot boundary.
+export function respectsStageLocks(before: QuickPreview, after: QuickPreview, slots: number[], includeSkills: boolean, seeds: StageSeed[], includeAttributes = false, includeMasteries = true): boolean {
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const { candidates: oldRows, seedOverrides: oldSeeds, ...oldRecipe } = before;
+  const { candidates: newRows, seedOverrides: newSeeds, ...newRecipe } = after;
+  if (!same(oldRecipe, newRecipe) || !same(seeds, newSeeds) || oldRows.length !== newRows.length) return false;
+  // Previous seeds may be absent on a legacy preview; they are deliberately not part of oldRecipe.
+  if (oldSeeds && oldSeeds.some(item => !slots.includes(item.slot) && !seeds.some(seed => same(seed, item)))) return false;
+  return oldRows.every((row, i) => {
+    const next = newRows[i];
+    if (!next || next.slot !== row.slot || !same(row.genetics, next.genetics)) return false;
+    if (!slots.includes(row.slot)) return same(row, next);
+    const naturals = (attributes: QuickAttribute[]) => attributes.map(a => [a.kind, a.natural, a.cost]);
+    const pins = seeds.find(seed => seed.slot === row.slot)?.attributePins ?? [];
+    const preserved = pins.every(pin => {
+      const old = row.attributes.find(a => a.kind === pin.kind);
+      const updated = next.attributes.find(a => a.kind === pin.kind);
+      return old != null && updated != null && old.invested === pin.invested && same(old, updated);
+    });
+    const seed = seeds.find(item => item.slot === row.slot);
+    const skillsPreserved = (seed?.skillPins ?? []).every(pin => {
+      const old = row.skills.find(skill => skill.id === pin.id);
+      const updated = next.skills.find(skill => skill.id === pin.id);
+      return old != null && updated != null && old.points === pin.points && same(old, updated);
+    });
+    const masteriesPreserved = (seed?.masteryPins ?? []).every(pin => {
+      if (row.masteries == null || next.masteries == null) return false;
+      const old = row.masteries.find(mastery => mastery.id === pin.id);
+      const updated = next.masteries.find(mastery => mastery.id === pin.id);
+      return (old?.rank ?? 0) === pin.rank && same(old, updated);
+    });
+    return preserved && skillsPreserved && masteriesPreserved && (includeAttributes ? same(naturals(row.attributes), naturals(next.attributes)) : same(row.attributes, next.attributes))
+      && (includeSkills || same(row.skills, next.skills))
+      && (includeMasteries || same(row.masteries, next.masteries))
+      && (includeSkills || includeAttributes || same(row.provisionalResources, next.provisionalResources));
+  });
+}
+
+export function initialReview(preview: QuickPreview): ReviewRow[] {
+  const slots = preview.candidates.map(row => row.slot);
+  if (new Set(slots).size !== slots.length || slots.some(slot => !Number.isSafeInteger(slot) || slot < 0))
+    throw new Error('Identidades de prévia inválidas.');
+  return slots.map(slot => ({ slot, favorite: false, selected: false, discarded: false }));
+}
+// Local review only: partial candidates are NEVER eligible for canonical confirmation.
+export function applyReview(rows: ReviewRow[], action: ReviewAction, slots: number[]): ReviewRow[] {
+  const ids = new Set(slots);
+  const targets = rows.filter(row => ids.has(row.slot));
+  if (!slots.length || ids.size !== slots.length || targets.length !== ids.size ||
+      ((action === 'select' || action === 'favorite') && targets.some(row => row.discarded))) return rows;
+  return rows.map(row => !ids.has(row.slot) ? row : action === 'discard' ? { ...row, discarded: true, favorite: false, selected: false }
+    : action === 'restore' ? { ...row, discarded: false } : action === 'select' ? { ...row, selected: true }
+    : action === 'unselect' ? { ...row, selected: false } : { ...row, favorite: action === 'favorite' });
+}
+// Human-authored labels are separate from generated attributes and never canonical.
+export function editIdentity(rows: ReviewRow[], slot: number, identity: ReviewIdentity): ReviewRow[] {
+  if (identity.name.length > 120 || identity.description.length > 1000 || !rows.some(row => row.slot === slot && !row.discarded)) return rows;
+  return rows.map(row => row.slot === slot ? { ...row, identity: { name: identity.name, description: identity.description } } : row);
+}
+export function filterReview(rows: ReviewRow[], filter: ReviewFilter): ReviewRow[] {
+  return rows.filter(row => filter === 'all' || (filter === 'discarded' ? row.discarded : !row.discarded &&
+    (filter === 'active' || (filter === 'favorites' ? row.favorite : row.selected))));
+}
+export function metricValue(row: QuickPreview['candidates'][number], metric: QuickMetric, preview?: QuickPreview): number | null {
+  const resource = row.provisionalResources;
+  const value = metric === 'potential' ? row.genetics?.potential ?? (preview?.genetics ? undefined : preview?.potential)
+    : metric === 'stock' ? row.genetics?.energyStock ?? (preview?.genetics ? undefined : preview?.energyStock)
+    : metric === 'hp' ? resource.hpMaximum : metric === 'energy' ? resource.reserve : metric === 'limit' ? resource.limit
+    : metric === 'passive' ? resource.passivePool : row.attributes.find(a => a.kind === ['for', 'vel', 'con', 'pre', 'int', 'von'].indexOf(metric))?.base;
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+export function compareMetric(preview: QuickPreview, rows: ReviewRow[], metric: QuickMetric) {
+  const values = rows.map(row => ({ slot: row.slot, value: (() => {
+    const candidate = preview.candidates.find(c => c.slot === row.slot);
+    return candidate ? metricValue(candidate, metric, preview) : null;
+  })() }));
+  const measured = values.filter((row): row is { slot: number; value: number } => row.value !== null)
+    .sort((a, b) => b.value - a.value || a.slot - b.slot);
+  const ordered = measured.map(row => row.value);
+  const n = ordered.length;
+  const summary = n === 0 ? null : { min: ordered[n - 1], max: ordered[0], mean: ordered.reduce((a, b) => a + b, 0) / n,
+    median: n % 2 ? ordered[Math.floor(n / 2)] : (ordered[n / 2 - 1] + ordered[n / 2]) / 2 };
+  return { measured, missing: values.filter(row => row.value === null).map(row => row.slot), total: rows.length, summary };
+}
+// Explicit local export, never a canonical sheet, authorization token or replay document.
+// CSV is an intentionally numeric summary; JSON includes only the selected partial projections.
+export function selectedExport(preview: QuickPreview, rows: ReviewRow[]) {
+  const selected = filterReview(rows, 'selected');
+  if (!selected.length || new Set(selected.map(row => row.slot)).size !== selected.length) return null;
+  const candidates = selected.map(row => preview.candidates.find(c => c.slot === row.slot));
+  const complete = candidates.filter((c): c is QuickPreview['candidates'][number] => c !== undefined);
+  if (complete.length !== candidates.length) return null;
+  const payload = { kind: 'partial-preview-review', canonical: false, campaignRevision: preview.campaignRevision,
+    recipeVersion: preview.recipeVersion, algorithmVersion: preview.algorithmVersion, seed: preview.seed,
+    level: preview.level, potential: preview.potential, energyStock: preview.energyStock, variability: preview.variability,
+    specialization: preview.specialization, primary: preview.primary, secondary: preview.secondary,
+    skillPriorities: preview.skillPriorities, masteryPriorities: preview.masteryPriorities, genetics: preview.genetics, originPreset: preview.originPreset,
+    budget: preview.budget, pending: preview.pending, masteryStatus: preview.masteryStatus, candidates: complete,
+    seedOverrides: (preview.seedOverrides ?? []).filter(item => selected.some(row => row.slot === item.slot)),
+    manualIdentity: selected.filter(row => row.identity && (row.identity.name.trim() || row.identity.description.trim()))
+      .map(row => ({ slot: row.slot, ...row.identity, provenance: 'manual' })) };
+  const numberCell = (value: number | null) => value !== null && Number.isFinite(value) ? String(value) : '';
+  const csv = ['candidate,partial,level,hpPreliminary,energyPreliminary,limitPreliminary,passivePreliminary,FOR,VEL,CON,PRE,INT,VON,potential,trueEnergyStock' + (preview.originPreset ? ',originPreset' : ''),
+    ...complete.map(candidate => [numberCell(candidate.slot + 1), 'true', numberCell(preview.level),
+      ...metrics.map(metric => numberCell(metricValue(candidate, metric.id, preview))), ...(preview.originPreset ? [Object.hasOwn(originPresets, preview.originPreset) ? preview.originPreset : ''] : [])].join(','))].join('\r\n') + '\r\n';
+  return { json: JSON.stringify(payload, null, 2), csv };
+}
+
+// Local immutable history, never a database rollback. A save attempt establishes a new
+// boundary because even a lost response may have committed the requested revision.
+export type ReviewSnapshot = { result: QuickPreview; rows: ReviewRow[]; draftId: string; draftRevision: number };
+export type ReviewHistory = { past: ReviewSnapshot[]; current: ReviewSnapshot; future: ReviewSnapshot[]; checkpoint: ReviewSnapshot };
+export const reviewHistoryLimit = 40;
+export function startReviewHistory(current: ReviewSnapshot): ReviewHistory {
+  return { past: [], current, future: [], checkpoint: current };
+}
+function sameSnapshot(a: ReviewSnapshot, b: ReviewSnapshot): boolean {
+  return a.draftId === b.draftId && a.draftRevision === b.draftRevision
+    && (a.result === b.result || JSON.stringify(a.result) === JSON.stringify(b.result))
+    && (a.rows === b.rows || JSON.stringify(a.rows) === JSON.stringify(b.rows));
+}
+export function recordReview(history: ReviewHistory, next: ReviewSnapshot): ReviewHistory {
+  if (sameSnapshot(history.current, next)) return history;
+  // No action may import an obsolete campaign context into an existing local session.
+  if (next.result.campaignRevision !== history.current.result.campaignRevision) return history;
+  return { ...history, past: [...history.past, history.current].slice(-reviewHistoryLimit), current: next, future: [] };
+}
+export function undoReview(history: ReviewHistory): ReviewHistory {
+  const previous = history.past.at(-1);
+  if (!previous) return history;
+  return { ...history, past: history.past.slice(0, -1), current: previous, future: [history.current, ...history.future] };
+}
+export function redoReview(history: ReviewHistory): ReviewHistory {
+  const next = history.future[0];
+  if (!next) return history;
+  return { ...history, past: [...history.past, history.current].slice(-reviewHistoryLimit), current: next, future: history.future.slice(1) };
+}
+export function restoreReviewCheckpoint(history: ReviewHistory): ReviewHistory {
+  return recordReview(history, history.checkpoint);
+}
+export function duplicateReview(history: ReviewHistory): ReviewHistory {
+  return recordReview(history, { ...history.current, draftId: '', draftRevision: 0 });
+}
+
+// Portable base recipe, not a canonical CandidateTemplateRevision or a saved draft.
+// Slot-specific seeds, pins, identity and review metadata are intentionally excluded.
+export type QuickTemplate = { format: 'dualidade.quick-template.v1'; recipeVersion: string; algorithmVersion: number;
+  level: number; potential: number; energyStock: number; variability: number; specialization: number; primary: number[]; secondary: number[]; skillPriorities?: string[]; masteryPriorities?: string[]; genetics?: QuickGenetics; originPreset?: OriginPreset };
+const quickTemplateRecipe = 'quick-human-martial-partial-v2';
+const quickTemplateKeys = ['format', 'recipeVersion', 'algorithmVersion', 'level', 'potential', 'energyStock', 'variability', 'specialization', 'primary', 'secondary'];
+const skillPriorityIds = ['athletics', 'acrobatics', 'stealth', 'sleight-of-hand', 'reflexes', 'instinct', 'perception', 'investigation', 'insight', 'medicine', 'knowledge', 'manipulation', 'persuasion', 'deception', 'intimidation', 'performance'];
+const optionalPriorityKeys = ['skillPriorities', 'masteryPriorities', 'genetics', 'originPreset'];
+function validPriorities(value: unknown, allowed: string[]): value is string[] | undefined {
+  return value === undefined || (Array.isArray(value) && value.every(id => typeof id === 'string' && allowed.includes(id))
+    && new Set(value).size === value.length);
+}
+const between = (value: unknown, min: number, max: number): value is number => typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
+// Strict validation: no extra metadata, authorization, per-slot values or ambiguous duplicate choices.
+export function normalizeQuickGenetics(input: unknown): QuickGenetics | null | undefined {
+  if (input === undefined) return undefined;
+  if (input === null || typeof input !== 'object' || Array.isArray(input)) return null;
+  const g = input as Record<string, unknown>;
+  if (Object.keys(g).some(k => !['potentialChoices', 'stockRange'].includes(k)) || Object.keys(g).length === 0) return null;
+  const result: QuickGenetics = {};
+  if (g.potentialChoices !== undefined) {
+    if (!Array.isArray(g.potentialChoices) || g.potentialChoices.length < 1 || g.potentialChoices.length > 16) return null;
+    const choices: { potential: number; weight: number }[] = [];
+    for (const c of g.potentialChoices) {
+      if (!c || typeof c !== 'object' || Array.isArray(c) || Object.keys(c).length !== 2
+        || !between(c.potential, .1, 10) || !between(c.weight, 1, 1000000) || !Number.isInteger(c.weight)) return null;
+      choices.push({ potential: c.potential, weight: c.weight });
+    }
+    if (new Set(choices.map(c => c.potential)).size !== choices.length) return null;
+    result.potentialChoices = choices.sort((a,b) => a.potential-b.potential);
+  }
+  if (g.stockRange !== undefined) {
+    if (!g.stockRange || typeof g.stockRange !== 'object' || Array.isArray(g.stockRange)) return null;
+    const v = g.stockRange as Record<string, unknown>;
+    if (Object.keys(v).length !== 2 || !between(v.minimum, 0, 1000000000) || !between(v.maximum, 0, 1000000000)
+      || !Number.isSafeInteger(v.minimum) || !Number.isSafeInteger(v.maximum) || v.minimum > v.maximum) return null;
+    result.stockRange = { minimum: v.minimum, maximum: v.maximum };
+  }
+  return result.potentialChoices || result.stockRange ? result : null;
+}
+
+// One line per potential/weight pair; decimal point or comma, semicolon separates the values.
+export function parseGeneticsForm(text: string, minimum: string, maximum: string): QuickGenetics | null | undefined {
+  const input: QuickGenetics = {};
+  if (text.trim()) {
+    const choices = text.trim().split(/\r?\n/).map(line => line.trim().split(';').map(v => v.trim()));
+    if (choices.some(v => v.length !== 2 || !/^\d+(?:[.,]\d+)?$/.test(v[0]) || !/^\d+$/.test(v[1]))) return null;
+    input.potentialChoices = choices.map(v => ({ potential: Number(v[0].replace(',', '.')), weight: Number(v[1]) }));
+  }
+  if (minimum.trim() || maximum.trim()) {
+    if (!/^\d+$/.test(minimum.trim()) || !/^\d+$/.test(maximum.trim())) return null;
+    input.stockRange = { minimum: Number(minimum), maximum: Number(maximum) };
+  }
+  return Object.keys(input).length ? normalizeQuickGenetics(input) : undefined;
+}
+export function parseQuickTemplate(text: string): QuickTemplate | null {
+  if (text.length > 4096) return null;
+  let raw: unknown;
+  try { raw = JSON.parse(text); } catch { return null; }
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const t = raw as Record<string, unknown>;
+  if (Object.keys(t).some(key => !quickTemplateKeys.includes(key) && !optionalPriorityKeys.includes(key)) || !quickTemplateKeys.every(key => Object.hasOwn(t, key))
+    || !validPriorities(t.skillPriorities, skillPriorityIds) || !validPriorities(t.masteryPriorities, Object.keys(conventionalMasteries))
+    || t.format !== 'dualidade.quick-template.v1' || t.recipeVersion !== quickTemplateRecipe || t.algorithmVersion !== 1
+    || (t.originPreset !== undefined && (typeof t.originPreset !== 'string' || !Object.hasOwn(originPresets, t.originPreset)))
+    || t.originPreset === 'profane-authored'
+    || !between(t.level, 1, originLevelCap(t.originPreset as OriginPreset | undefined)) || !Number.isInteger(t.level) || !between(t.potential, 0.1, 10)
+    || !between(t.energyStock, 0, 1000000000) || !between(t.variability, 0, 1)
+    || typeof t.specialization !== 'number' || ![0, 25, 50, 75, 100].includes(t.specialization)
+    || !Array.isArray(t.primary) || !Array.isArray(t.secondary)) return null;
+  const genetics = normalizeQuickGenetics(t.genetics);
+  if (genetics === null) return null;
+  const priorities: unknown[] = [...t.primary, ...t.secondary];
+  const count = t.specialization === 0 ? 0 : 2;
+  if (t.primary.length !== count || t.secondary.length !== count || new Set(priorities).size !== priorities.length
+    || priorities.some(value => !between(value, 0, 5) || !Number.isInteger(value))) return null;
+  return { format: 'dualidade.quick-template.v1', recipeVersion: quickTemplateRecipe, algorithmVersion: 1,
+    level: t.level, potential: t.potential, energyStock: t.energyStock, variability: t.variability,
+    specialization: t.specialization, primary: [...t.primary] as number[], secondary: [...t.secondary] as number[],
+    ...(t.skillPriorities?.length ? { skillPriorities: [...t.skillPriorities].sort() } : {}),
+    ...(t.masteryPriorities?.length ? { masteryPriorities: [...t.masteryPriorities].sort() } : {}), ...(genetics ? { genetics } : {}), ...(t.originPreset !== undefined ? { originPreset: t.originPreset as OriginPreset } : {}) };
+}
+export function exportQuickTemplate(preview: QuickPreview): string | null {
+  if (preview.relicPlans || preview.profanePlans || preview.avatarPlans || preview.firstEchoPlans || preview.immortalPlans || preview.originPreset === 'profane-authored') return null;
+  const text = JSON.stringify({ format: 'dualidade.quick-template.v1', recipeVersion: preview.recipeVersion,
+    algorithmVersion: preview.algorithmVersion, level: preview.level, potential: preview.potential, energyStock: preview.energyStock,
+    variability: preview.variability, specialization: preview.specialization, primary: preview.primary, secondary: preview.secondary,
+    skillPriorities: preview.skillPriorities, masteryPriorities: preview.masteryPriorities, genetics: preview.genetics, originPreset: preview.originPreset }, null, 2);
+  return parseQuickTemplate(text) ? text : null;
+}
+export function quickTemplateRequest(template: QuickTemplate, seed: string, quantity: number, revision: number) {
+  const valid = parseQuickTemplate(JSON.stringify(template));
+  if (!valid || !/^\d{1,20}$/.test(seed) || BigInt(seed) > 18446744073709551615n
+    || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 20 || !Number.isSafeInteger(revision) || revision < 0) return null;
+  return { expectedRevision: revision, seed: BigInt(seed).toString(), quantity, level: valid.level, potential: valid.potential,
+    energyStock: valid.energyStock, variability: valid.variability, specialization: valid.specialization, primary: valid.primary, secondary: valid.secondary,
+    ...(valid.skillPriorities ? { skillPriorities: valid.skillPriorities } : {}),
+    ...(valid.masteryPriorities ? { masteryPriorities: valid.masteryPriorities } : {}), ...(valid.genetics ? { genetics: valid.genetics } : {}), ...(valid.originPreset ? { originPreset: valid.originPreset } : {}) };
+}
+export function matchesQuickTemplate(preview: QuickPreview, template: QuickTemplate, seed: string, quantity: number, revision: number): boolean {
+  const request = quickTemplateRequest(template, seed, quantity, revision);
+  const actual = exportQuickTemplate(preview);
+  return request !== null && actual !== null && JSON.stringify(parseQuickTemplate(actual)) === JSON.stringify(parseQuickTemplate(JSON.stringify(template)))
+    && preview.seed === request.seed && preview.campaignRevision === revision && preview.candidates.length === quantity
+    && preview.candidates.every((row, index) => row.slot === index) && (preview.seedOverrides ?? []).length === 0;
+}
+
+// Assisted preview deliberately relaxes exactly one explicitly selected lock family.
+// It is not an infeasibility proof, a minimal repair solver, or a canonical mutation.
+export type AssistedPlan = { release: string; slots: number[]; seeds: StageSeed[]; includeSkills: boolean; includeAttributes: boolean; includeMasteries: boolean };
+export function assistedReleaseOptions(includeSkills: boolean, includeAttributes: boolean, kinds: number[], skills: string[], masteries: string[], includeMasteries = true): string[] {
+  return [...(includeAttributes ? kinds.map(kind => `attribute:${kind}`) : []),
+    ...(includeSkills ? skills.map(id => `skill:${id}`) : []), ...(includeMasteries ? masteries.map(id => `mastery:${id}`) : [])];
+}
+export function assistedStagePlan(preview: QuickPreview, rows: ReviewRow[], seed: string, includeSkills: boolean,
+  includeAttributes: boolean, kinds: number[], skills: string[], masteries: string[], release: string, includeMasteries = true): AssistedPlan | null {
+  const options = assistedReleaseOptions(includeSkills, includeAttributes, kinds, skills, masteries, includeMasteries);
+  if (!options.includes(release) || new Set(options).size !== options.length) return null;
+  // Validate the strict plan first; a malformed lock cannot be made valid by removing it.
+  if (!stageSeeds(preview, rows, seed, includeSkills, includeAttributes, kinds, skills, masteries, includeMasteries)) return null;
+  const seeds = stageSeeds(preview, rows, seed, includeSkills, includeAttributes,
+    kinds.filter(kind => `attribute:${kind}` !== release), skills.filter(id => `skill:${id}` !== release),
+    masteries.filter(id => `mastery:${id}` !== release), includeMasteries);
+  return seeds ? { release, slots: filterReview(rows, 'selected').map(row => row.slot), seeds, includeSkills, includeAttributes, includeMasteries } : null;
+}
+export type AssistedChange = { slot: number; property: string; before: number; after: number };
+export function assistedStageChanges(before: QuickPreview, after: QuickPreview, plan: AssistedPlan): AssistedChange[] | null {
+  if (!respectsStageLocks(before, after, plan.slots, plan.includeSkills, plan.seeds, plan.includeAttributes, plan.includeMasteries)) return null;
+  const changes: AssistedChange[] = [];
+  for (const slot of plan.slots) {
+    const old = before.candidates.find(row => row.slot === slot);
+    const next = after.candidates.find(row => row.slot === slot);
+    if (!old || !next || old.masteries == null || next.masteries == null) return null;
+    const values = (row: typeof old) => new Map<string, number>([
+      ...row.attributes.map(a => [`attribute:${a.kind}`, a.invested] as const),
+      ...row.skills.map(s => [`skill:${s.id}`, s.points] as const),
+      ...Object.keys(conventionalMasteries).map(id => [`mastery:${id}`, row.masteries?.find(m => m.id === id)?.rank ?? 0] as const),
+      ...Object.entries(row.provisionalResources).map(([id, value]) => [`resource:${id}`, value] as const),
+    ]);
+    const a = values(old), b = values(next);
+    if (a.size !== b.size || [...a.keys()].some(key => !b.has(key))) return null;
+    for (const [property, value] of a) {
+      const updated = b.get(property)!;
+      if (!Number.isFinite(value) || !Number.isFinite(updated)) return null;
+      if (value !== updated) changes.push({ slot, property, before: value, after: updated });
+    }
+  }
+  return changes;
+}
+
+// Manual transfer is explicit and exact, not a reroll. The whole changed category is pinned for replay.
+export type TransferCategory = 'attribute' | 'skill' | 'mastery';
+export type TransferPlan = { slot: number; category: TransferCategory; values: { id: string; points: number }[]; seeds: StageSeed[] };
+export function transferValues(preview: QuickPreview, slot: number, category: TransferCategory) {
+  const row = preview.candidates.find(candidate => candidate.slot === slot);
+  if (!row) return [];
+  if (category === 'attribute') return row.attributes.map(a => ({ id: String(a.kind), points: a.invested }));
+  if (category === 'skill') return row.skills.map(s => ({ id: s.id, points: s.points }));
+  return row.masteries == null ? [] : Object.keys(conventionalMasteries).sort().map(id => ({ id, points: row.masteries!.find(m => m.id === id)?.rank ?? 0 }));
+}
+export function manualTransferPlan(preview: QuickPreview, rows: ReviewRow[], slot: number, category: TransferCategory,
+  from: string, to: string, amount: string): TransferPlan | null {
+  if (!rows.some(row => row.slot === slot && !row.discarded) || from === to || !/^\d{1,10}$/.test(amount)) return null;
+  if (category === 'mastery' && preview.masteryStatus !== 'conventional_only') return null;
+  const values = transferValues(preview, slot, category);
+  const source = values.find(v => v.id === from), target = values.find(v => v.id === to);
+  const n = Number(amount), cap = category === 'skill' ? 10 : category === 'mastery' ? 5 : 2147483647;
+  if (!source || !target || n <= 0 || n > source.points || target.points + n > cap
+    || new Set(values.map(v => v.id)).size !== values.length || values.some(v => !Number.isSafeInteger(v.points) || v.points < 0 || v.points > cap)) return null;
+  const row = preview.candidates.find(candidate => candidate.slot === slot)!;
+  const expected = category === 'attribute' ? (row.genetics?.attributeBudget ?? preview.budget.attributes) - row.attributes.reduce((sum, a) => sum + a.cost, 0)
+    : category === 'skill' ? preview.budget.skills : preview.budget.masteries;
+  if (values.length !== (category === 'attribute' ? 6 : category === 'skill' ? 16 : 10)
+    || values.reduce((sum, v) => sum + v.points, 0) !== expected) return null;
+  const changed = values.map(v => ({ ...v, points: v.points + (v.id === from ? -n : v.id === to ? n : 0) }));
+  const previous = (preview.seedOverrides ?? []).find(item => item.slot === slot);
+  const skillsSeed = category === 'skill' ? previous?.skillsSeed ?? preview.seed : previous?.skillsSeed ?? null;
+  const masteriesSeed = category === 'mastery' ? previous?.masteriesSeed ?? preview.seed : previous?.masteriesSeed ?? null;
+  const attributesSeed = category === 'attribute' ? previous?.attributesSeed ?? preview.seed : previous?.attributesSeed;
+  const attributePins = category === 'attribute' ? changed.map(v => ({ kind: Number(v.id), invested: v.points })).sort((a,b) => a.kind-b.kind) : previous?.attributePins;
+  const skillPins = category === 'skill' ? changed.map(v => ({ id: v.id, points: v.points })).sort((a,b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : previous?.skillPins;
+  const masteryPins = category === 'mastery' ? changed.map(v => ({ id: v.id, rank: v.points })).sort((a,b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : previous?.masteryPins;
+  const override: StageSeed = { slot, skillsSeed, masteriesSeed, ...(attributesSeed != null ? { attributesSeed } : {}),
+    ...(attributePins?.length ? { attributePins } : {}), ...(skillPins?.length ? { skillPins } : {}), ...(masteryPins?.length ? { masteryPins } : {}) };
+  return { slot, category, values: changed, seeds: [...(preview.seedOverrides ?? []).filter(item => item.slot !== slot), override].sort((a,b) => a.slot-b.slot) };
+}
+export function matchesManualTransfer(before: QuickPreview, after: QuickPreview, plan: TransferPlan): boolean {
+  const same = (a: unknown,b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const { candidates: oldRows, seedOverrides: oldSeeds, ...oldRecipe } = before;
+  const { candidates: newRows, seedOverrides: newSeeds, ...newRecipe } = after;
+  if (!same(oldRecipe,newRecipe) || !same(plan.seeds,newSeeds) || oldRows.length !== newRows.length
+    || oldSeeds?.some(item => item.slot !== plan.slot && !plan.seeds.some(seed => same(item,seed)))) return false;
+  return oldRows.every((row,i) => {
+    const next = newRows[i];
+    if (!next || next.slot !== row.slot || !same(row.genetics, next.genetics)) return false;
+    if (row.slot !== plan.slot) return same(row,next);
+    if (!same(transferValues(after,row.slot,plan.category),plan.values)) return false;
+    if (plan.category === 'attribute') {
+      if (!same(row.attributes.map(a => [a.kind,a.natural,a.cost]),next.attributes.map(a => [a.kind,a.natural,a.cost]))
+        || next.attributes.some(a => a.base !== a.natural+a.invested)) return false;
+    } else if (!same(row.attributes,next.attributes)) return false;
+    if (plan.category !== 'skill' && !same(row.skills,next.skills)) return false;
+    if (plan.category !== 'mastery') return same(row.masteries,next.masteries);
+    return next.masteries != null && new Set(next.masteries.map(m => m.id)).size === next.masteries.length
+      && next.masteries.every(m => Object.hasOwn(conventionalMasteries,m.id) && m.purchasedPoints === m.rank && m.experience === 0)
+      && same(row.provisionalResources,next.provisionalResources);
+  });
+}

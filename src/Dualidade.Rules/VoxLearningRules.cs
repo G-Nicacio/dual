@@ -10,10 +10,10 @@ public static class VoxLearningRules
     public static bool IsAction(SheetAction action) => action is SheetAction.InitializeVoxKnowledge
         or SheetAction.LearnVox or SheetAction.ReviseVoxKnowledge or SheetAction.RegisterVoxOriginal or SheetAction.ReviseVoxOriginal;
 
-    public static VoxLearningView? Project(SheetState sheet, bool gm = false)
+    public static VoxLearningView? Project(SheetState sheet, bool gm = false, CampaignState? campaign = null)
     {
         if (sheet.VoxKnowledge is not { } knowledge || !VoxRules.ValidKnowledge(knowledge)) return null;
-        var slots = VoxRules.LearningSlots(sheet);
+        var slots = VoxRules.LearningSlots(sheet, campaign);
         return slots.IsSuccess ? new(slots.Value, knowledge.Learned.ToArray(), VoxRules.IsMaster(sheet) ? !sheet.VoxMasterBonusUsed : null, gm ? knowledge.Original : null) : null;
     }
 
@@ -59,7 +59,7 @@ public static class VoxLearningRules
             return Result<SheetState>.Fail("vox_definition_unavailable");
         if (change.Action == SheetAction.LearnVox)
         {
-            var learned = VoxRules.PrepareLearning(sheet, knowledge, current);
+            var learned = VoxRules.PrepareLearning(sheet, knowledge, current, state);
             return learned.IsSuccess ? Result<SheetState>.Success(sheet with { VoxKnowledge = learned.Value! })
                 : Result<SheetState>.Fail(learned.Error!);
         }

@@ -360,6 +360,56 @@ test('ficha: prévia pura, marco idempotente, dados secretos e comandos malicios
   } finally { await f.close(); }
 });
 
+test('orçamento N+1: compra de maestria para no limite sem bloquear atributos e perícias', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    expect((await f.change({ action: 0 })).status()).toBe(200);
+    await f.command(16, { masteryRankCosts: [0, 1, 1, 1, 1, 1], reason: 'Custos unitários sintéticos' });
+    expect((await f.change({ action: 7, masteryId: 'bows', rank: 2 })).status()).toBe(200);
+    const saved = (await f.sheet()).sheet!;
+    expect(saved.budget.masteries).toBe(2);
+    expect(saved.spent.masteries).toBe(2);
+    expect((await f.change({ action: 7, masteryId: 'long-blades', rank: 1 })).status()).toBe(400);
+    const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}/character/${f.character}`);
+    const panel = page.getByRole('region', { name: 'Ficha mecânica', exact: true });
+    const masteryRow = panel.locator('tbody tr').filter({ hasText: 'Maestrias' });
+    await expect(masteryRow.locator('td').nth(0)).toHaveText('2');
+    await expect(masteryRow.locator('td').nth(1)).toHaveText('2');
+    await expect(masteryRow.locator('td').nth(2)).toHaveText('0');
+    await expect(panel.getByRole('button', { name: 'Prévia da compra de maestria' })).toBeDisabled();
+    await expect(panel.getByLabel('Investimento FOR')).toBeEnabled();
+    await expect(panel.getByRole('button', { name: 'Prévia da distribuição' })).toBeEnabled();
+  } finally { await f.close(); }
+});
+
+test('política histórica não unitária é preservada e bloqueia novas compras até adoção explícita', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    expect((await f.change({ action: 0 })).status()).toBe(200);
+    const historicalPolicy = [0, 1, 2, 2, 2, 2];
+    await f.command(16, { masteryRankCosts: historicalPolicy, reason: 'Política histórica não unitária sintética' });
+    const beforeBlockedPurchase = JSON.stringify(await f.view());
+    expect((await f.change({ action: 7, masteryId: 'bows', rank: 1 })).status()).toBe(400);
+    expect(JSON.stringify(await f.view())).toBe(beforeBlockedPurchase);
+
+    const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}/character/${f.character}`);
+    const panel = page.getByRole('region', { name: 'Ficha mecânica', exact: true });
+    await expect(panel.getByRole('alert')).toContainText('política não unitária desta campanha foi preservada');
+    await expect(panel.getByRole('alert')).toContainText('[0,1,1,1,1,1]');
+    await expect(panel.getByRole('button', { name: 'Prévia da compra de maestria' })).toBeDisabled();
+    await expect(panel.getByLabel('Investimento FOR')).toBeEnabled();
+    await expect(panel.getByRole('button', { name: 'Prévia da distribuição' })).toBeEnabled();
+
+    // Only an explicit GM campaign command adopts the unit policy; no historical ledger is rewritten.
+    await f.command(16, { masteryRankCosts: [0, 1, 1, 1, 1, 1], reason: 'Adoção explícita de um ponto por rank' });
+    await page.reload();
+    await expect(panel.getByRole('alert')).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: 'Prévia da compra de maestria' })).toBeEnabled();
+    expect((await f.change({ action: 7, masteryId: 'bows', rank: 1 })).status()).toBe(200);
+    expect((await f.sheet()).sheet!.masteries.find(mastery => mastery.groupId === 'bows')?.purchasedPoints).toBe(1);
+  } finally { await f.close(); }
+});
+
 test('ficha: alocação com confirmação por teclado, hub e revogação sem vazamento', async ({ browser }) => {
   const f = await fixture(browser);
   try {

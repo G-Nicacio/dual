@@ -8,7 +8,7 @@ namespace Dualidade.Tests;
 
 public sealed partial class RacialArsenalTests
 {
-    private static CampaignState KlatkaDefinition(CampaignState state)
+    internal static CampaignState KlatkaDefinition(CampaignState state)
     {
         return state with
         {

@@ -37,7 +37,7 @@ public static class RacialFallRules
             }
             s.SetParticipant(id, p => p with { Profile = p.Profile with { Position = to } });
             if (map.Trajectory?.ActorId == id) s.State = s.State with { Arena = s.State.Arena with { Instance = map with { Trajectory = null } } };
-            var damage = CombatMath.Damage([new(DamageType.Physical, Damage(height, SheetRules.HpMaximum(s.Sheet(id))), Blockable: false)],
+            var damage = CombatMath.Damage([new(DamageType.Physical, ReviewedMobility.FallDamage(s.State, s.Sheet(id), height), Blockable: false)],
                 s.Participant(id).Profile.Traits ?? [], HartowanieCombatRules.RequireMitigations(s, id, true), SheetRules.HpMaximum(s.Sheet(id)));
             if (!damage.IsSuccess) throw new InvalidOperationException(damage.Error);
             var impact = CombatAttackResolution.ApplyDamage(s, id, damage.Value!, "fall:" + s.CommandId.ToString("N") + ":" + id.ToString("N"));

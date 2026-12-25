@@ -9,8 +9,114 @@ namespace Dualidade.Api;
 public static class CampaignEndpoints
 {
     private static IResult Missing() => Results.Json(new { error = "not_found" }, statusCode: 404);
+    private static IResult QuickDraftResponse(Result<GenerationQuickDraftResult> result) =>
+        result.IsSuccess ? Results.Ok(result.Value) : Results.Json(new { error = result.Error }, statusCode: result.Error switch
+        {
+            "not_found" => 404,
+            "stale_revision" or "stale_generation_draft_revision" or "generation_quick_draft_format_invalid"
+                or "generation_quick_draft_revalidation_required" or "generation_quick_draft_content_changed"
+                or "generation_quick_draft_already_current" => 409,
+            _ => 400
+        });
+
     public static void MapCampaigns(this WebApplication app)
     {
+        app.MapPost("/api/campaigns/{campaign:guid}/generation/starter-catalog", async (Guid campaign, GenerationStarterInstall request,
+            ClaimsPrincipal user, CampaignService service, HttpContext http, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            var result = await service.Execute(campaign, SessionIdentity.User(user), new(request.CommandId, request.ExpectedRevision,
+                CampaignAction.InstallReviewedStarterTalents, Reason: "Instalação explícita do catálogo experimental G09-MEGA1"), ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : Results.Json(new { error = result.Error }, statusCode: result.Error switch
+            {
+                "not_found" or "forbidden" => 404,
+                "stale_revision" or "idempotency_conflict" => 409,
+                _ => 400
+            });
+        });
+        app.MapPost("/api/campaigns/{campaign:guid}/generation/quick-drafts/{draft:guid}/starter-preview", async (Guid campaign, Guid draft,
+            GenerationStarterRequest request, ClaimsPrincipal user, CampaignStore store, TimeProvider clock, HttpContext http, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            var result = await new GenerationStarterConfirmation(store, clock).Prepare(campaign, SessionIdentity.User(user), draft, request, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : Results.Json(new { error = result.Error }, statusCode: result.Error == "not_found" ? 404 : 409);
+        });
+        app.MapPost("/api/campaigns/{campaign:guid}/generation/quick-drafts/{draft:guid}/starter-confirm", async (Guid campaign, Guid draft,
+            GenerationStarterCommit request, ClaimsPrincipal user, CampaignStore store, TimeProvider clock, HttpContext http, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            var result = await new GenerationStarterConfirmation(store, clock).Confirm(campaign, SessionIdentity.User(user), draft, request, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : Results.Json(new { error = result.Error }, statusCode: result.Error == "not_found" ? 404 : 409);
+        });
+        app.MapPost("/api/campaigns/{campaign:guid}/generation/quick-drafts", async (Guid campaign, GenerationQuickDraftRequest request,
+            ClaimsPrincipal user, CampaignStore store, HttpContext http, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            var service = new GenerationQuickDrafts(new GenerationDraftService(store));
+            return QuickDraftResponse(await service.Save(campaign, SessionIdentity.User(user), request, ct));
+        });
+        app.MapGet("/api/campaigns/{campaign:guid}/generation/quick-drafts", async (Guid campaign, Guid? after, int? limit,
+            ClaimsPrincipal user, CampaignStore store, HttpContext http, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            var service = new GenerationQuickDrafts(new GenerationDraftService(store));
+            var result = await service.List(campaign, SessionIdentity.User(user), after, limit ?? 20, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : Results.Json(new { error = result.Error },
+                statusCode: result.Error == "not_found" ? 404 : 400);
+        });
+        app.MapPost("/api/campaigns/{campaign:guid}/generation/quick-drafts/{draft:guid}/confirmation-readiness", async (Guid campaign, Guid draft,
+            GenerationQuickReadinessRequest request, ClaimsPrincipal user, CampaignStore store, HttpContext http, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            var result = await new GenerationQuickConfirmationReadiness(store).Inspect(campaign, SessionIdentity.User(user), draft, request, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : Results.Json(new { error = result.Error }, statusCode: result.Error switch
+            {
+                "not_found" => 404,
+                "stale_revision" or "stale_generation_draft_revision" or "generation_quick_readiness_unsaved_review"
+                    or "generation_quick_draft_content_changed" or "generation_quick_draft_version_invalid"
+                    or "generation_quick_draft_format_invalid" or "generation_draft_integrity_invalid" => 409,
+                _ => 400
+            });
+        });
+        app.MapPost("/api/campaigns/{campaign:guid}/generation/quick-drafts/{draft:guid}/revalidate", async (Guid campaign, Guid draft,
+            GenerationQuickRevalidationRequest request, ClaimsPrincipal user, CampaignStore store, HttpContext http, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            var service = new GenerationQuickDrafts(new GenerationDraftService(store));
+            return QuickDraftResponse(await service.Revalidate(campaign, SessionIdentity.User(user), draft, request, ct));
+        });
+        app.MapGet("/api/campaigns/{campaign:guid}/generation/quick-drafts/{draft:guid}/revisions/{sourceRevision:long}/copy-preview", async (Guid campaign, Guid draft,
+            long sourceRevision, long expectedCampaignRevision, ClaimsPrincipal user, CampaignStore store, HttpContext http, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            var service = new GenerationQuickDrafts(new GenerationDraftService(store));
+            return QuickDraftResponse(await service.PrepareRevisionCopy(campaign, SessionIdentity.User(user), draft,
+                sourceRevision, expectedCampaignRevision, ct));
+        });
+        app.MapGet("/api/campaigns/{campaign:guid}/generation/quick-drafts/{draft:guid}", async (Guid campaign, Guid draft,
+            ClaimsPrincipal user, CampaignStore store, HttpContext http, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            var service = new GenerationQuickDrafts(new GenerationDraftService(store));
+            return QuickDraftResponse(await service.Read(campaign, SessionIdentity.User(user), draft, ct));
+        });
+        app.MapPost("/api/campaigns/{campaign:guid}/generation/quick-preview", async (Guid campaign, GenerationQuickRequest request,
+            ClaimsPrincipal user, CampaignStore store, HttpContext http, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            try
+            {
+                await using var tx = await store.Begin(campaign, ct);
+                var result = GenerationQuickPreview.Build(tx.State, SessionIdentity.User(user).Id, request);
+                return result.IsSuccess ? Results.Ok(result.Value) : Results.Json(new { error = result.Error }, statusCode: result.Error switch
+                {
+                    "not_found" => 404,
+                    "stale_revision" => 409,
+                    _ => 400
+                });
+            }
+            catch (KeyNotFoundException) { return Missing(); }
+        });
         app.MapPost("/api/campaigns/{campaign:guid}/table-preview", async (Guid campaign, CampaignCommand command, ClaimsPrincipal user, CampaignService service, CancellationToken ct) =>
         {
             var result = await service.PreviewTable(campaign, SessionIdentity.User(user), command, ct);

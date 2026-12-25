@@ -15,7 +15,7 @@ public static class CombatImpactRules
     // não cobra vitalidade e não aplica novamente imunidade/bloqueio/mitigação.
     // Parcelas aplicadas conservam metadados reservados; não são parâmetros de rede.
     public static Result<CombatImpactCandidate> ApplyResolved(SheetState sheet, DamageResolution damage, string id,
-        decimal time, bool critical = false, DamageComponentSource?[]? sources = null, DeferredAnatomy[]? anatomy = null)
+        decimal time, bool critical = false, DamageComponentSource?[]? sources = null, DeferredAnatomy[]? anatomy = null, CampaignState? campaign = null)
     {
         try
         {
@@ -53,7 +53,7 @@ public static class CombatImpactRules
                 new(id, c.Type, c.Direct, sources?[i]))).Where(p => p.Applied > 0).ToArray();
             var next = result.Value!;
             next = next with { Resources = next.Resources! with { Health = next.Resources!.Health! with { Parcels = [.. originalParcels, .. parcels] } } };
-            if (next.Resources!.Health!.Life == LifeState.Dying && next.Resources.Health.DeathFailures >= 3 + Math.Max(0, Numbers.Floor(CombatMath.Mod(next, AttributeKind.Will) / 3)))
+            if (next.Resources!.Health!.Life == LifeState.Dying && next.Resources.Health.DeathFailures >= CombatTurns.DeathFailureLimit(next, campaign))
                 next = next with { Resources = next.Resources with { Health = next.Resources.Health with { Life = LifeState.Dead } } };
             var components = damage.Components.Select((c, i) => new AppliedImpactComponent(c, allocated[i].Amount, sources?[i])).ToArray();
             return Result<CombatImpactCandidate>.Success(new(next, id, time, applied, damage.Final - applied, components));

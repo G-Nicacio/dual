@@ -19,7 +19,16 @@ public sealed class SheetTests
     [InlineData(10, 4613)]
     public void A001_BudgetUsesRoundedBaseline(int level, int expected) => Assert.Equal(expected, SheetRules.Budget(level).Attributes);
     [Fact]
-    public void A002_A004_PotentialAndBudgets() { Assert.Equal(6920, SheetRules.Budget(10, 1.5m).Attributes); Assert.Equal(new SheetBudget(4613, 45, 21, 40), SheetRules.Budget(10)); }
+    public void A002_A004_PotentialAndBudgets() { Assert.Equal(6920, SheetRules.Budget(10, 1.5m).Attributes); Assert.Equal(new SheetBudget(4613, 45, 11, 40), SheetRules.Budget(10)); }
+    [Fact]
+    public void MasteryBudgetVersionIsSeparatedFromGenerationSeedVersion()
+    {
+        Assert.Equal("sheets-4-mastery-budget-n-plus-one", SheetRules.Version);
+        Assert.Equal("sheets-3-milestones", SheetRules.GenerationSeedVersion);
+        Assert.Equal("mastery-budget-n-plus-one-v1", SheetRules.MasteryBudgetVersion);
+        Assert.Equal(2, SheetRules.Budget(1).Masteries);
+        Assert.Equal(11, SheetRules.Budget(10).Masteries);
+    }
     [Fact]
     public void A003_NaturalExceptionalCostZero()
     {
@@ -127,11 +136,113 @@ public sealed class SheetTests
         var talents = Enumerable.Range(1, 4).Select(i => new TalentDefinition($"fixture-{i}", $"Fixture {i}", "Teste", 1, 1, [], "Não cânone", "fixture", "test-1", true, true)).ToArray();
         sheet = Apply(sheet, new(SheetAction.Allocate, Investments: sheet.Attributes.Select(a => new AttributeInvestment(a.Kind, a.Kind == AttributeKind.Strength ? 60 : 0)).ToArray(),
             SkillPoints: sheet.Skills.Select((s, i) => new SkillInvestment(s.Id, i == 0 ? 10 : i == 1 ? 8 : 0)).ToArray()));
-        sheet = Apply(sheet, new(SheetAction.BuyMastery, MasteryId: "bows", Rank: 3), false, costs: [0, 1, 1, 1, 1, 1]);
+        sheet = Apply(sheet, new(SheetAction.BuyMastery, MasteryId: "bows", Rank: 2), false, costs: [0, 1, 1, 1, 1, 1]);
         foreach (var talent in talents) sheet = Apply(sheet, new(SheetAction.AcquireTalent, TalentId: talent.Id), false, talents);
         sheet = Apply(sheet, new(SheetAction.FinishAllocation), false, talents);
         Assert.False(sheet.AllocationPending); Assert.True(SheetRules.CanEnterEncounter(sheet)); Assert.Null(sheet.CurrentHp); Assert.Null(sheet.CurrentEnergy);
     }
+    private static SheetState FullyAllocatedLegacySheet(int level, int purchasedMasteryPoints, bool allocationPending = true)
+    {
+        var budget = SheetRules.Budget(level);
+        var sheet = SheetRules.Create();
+        var attributes = sheet.Attributes.Select(a => a.Kind == AttributeKind.Strength
+            ? a with { InvestedPoints = budget.Attributes - sheet.Attributes.Sum(x => x.NaturalBudgetCost) }
+            : a).ToArray();
+        var remainingSkills = budget.Skills;
+        var skills = sheet.Skills.Select(s =>
+        {
+            var points = Math.Min(10, remainingSkills);
+            remainingSkills -= points;
+            return s with { Points = points };
+        }).ToArray();
+        Assert.Equal(0, remainingSkills);
+        var talents = Enumerable.Range(0, budget.Talents)
+            .Select(i => new TalentAcquisition($"legacy-talent-{i}", "legacy-fixture-v1", 1)).ToArray();
+        return sheet with
+        {
+            Level = level,
+            Experience = SheetRules.ExperienceToReach(level),
+            Attributes = attributes,
+            Skills = skills,
+            Masteries = [new("bows", 4, 77, purchasedMasteryPoints)],
+            Talents = talents,
+            AllocationPending = allocationPending
+        };
+    }
+
+    [Fact]
+    public void LegacyMasteryOverspendRemainsValidAndCanFinishAllocationWithoutBuyingMore()
+    {
+        var sheet = FullyAllocatedLegacySheet(2, 5);
+        Assert.True(SheetRules.Validate(sheet).IsSuccess);
+        Assert.Equal(3, SheetRules.Budget(2).Masteries);
+        Assert.Equal(5, SheetRules.Spent(sheet).Masteries);
+        Assert.Equal("allocation_incomplete", SheetRules.Change(sheet with
+        { Skills = sheet.Skills.Select((skill, index) => index == 0 ? skill with { Points = skill.Points - 1 } : skill).ToArray() },
+            new(SheetAction.FinishAllocation), false, [], null).Error);
+        var finished = Apply(sheet, new(SheetAction.FinishAllocation));
+        Assert.False(finished.AllocationPending);
+        Assert.Equal(new MasteryProgress("bows", 4, 77, 5), finished.Masteries.Single());
+        Assert.Equal("budget_exceeded", SheetRules.Change(finished,
+            new(SheetAction.BuyMastery, MasteryId: "long-blades", Rank: 1), true, [], [0, 1, 1, 1, 1, 1]).Error);
+        var granted = Apply(finished, new(SheetAction.GrantMastery, MasteryId: "long-blades", Rank: 1, Reason: "Concessão GM fixture"));
+        Assert.Equal(5, SheetRules.Spent(granted).Masteries);
+        Assert.Equal(0, granted.Masteries.Single(m => m.GroupId == "long-blades").PurchasedPoints);
+        Assert.True(SheetRules.Validate(granted).IsSuccess);
+    }
+
+    [Fact]
+    public void LegacyMasteryOverspendSurvivesLevelUpAndUnrelatedEdits()
+    {
+        var sheet = FullyAllocatedLegacySheet(2, 5, allocationPending: false);
+        var advanced = Apply(sheet, new(SheetAction.AdvanceLevel, Reason: "Marco de nível fixture"));
+        Assert.Equal(3, advanced.Level);
+        Assert.True(advanced.AllocationPending);
+        Assert.Equal(5, SheetRules.Spent(advanced).Masteries);
+        Assert.Equal(4, SheetRules.Budget(3).Masteries);
+        Assert.True(SheetRules.Validate(advanced).IsSuccess);
+        var edited = Apply(advanced, new(SheetAction.EditProfile, Profile: advanced.Profile with { Biography = "Edição não relacionada fixture" }));
+        Assert.Equal("Edição não relacionada fixture", edited.Profile.Biography);
+        Assert.Equal(5, SheetRules.Spent(edited).Masteries);
+    }
+
+    [Fact]
+    public void NewMasteryPurchaseRequiresUnitCostPolicyEvenWhenTheRequestedRankWouldFit()
+    {
+        var sheet = SheetRules.Create();
+        var purchase = new SheetChange(SheetAction.BuyMastery, MasteryId: "long-blades", Rank: 1);
+        // Even when the requested rank itself costs one point, a non-unit campaign vector is
+        // historical configuration and cannot price any new purchase under the approved rule.
+        var laterNonUnit = SheetRules.Change(sheet, purchase, false, [], [0, 1, 2, 2, 2, 2]);
+        Assert.Equal("mastery_cost_policy_incompatible", laterNonUnit.Error);
+        Assert.Equal(0, SheetRules.Spent(sheet).Masteries);
+        // A non-unit first rank is also blocked even when its configured cost would exactly fit N1.
+        var firstRankNonUnit = SheetRules.Change(sheet, purchase, false, [], [0, 2, 2, 2, 2, 2]);
+        Assert.Equal("mastery_cost_policy_incompatible", firstRankNonUnit.Error);
+        Assert.Equal(0, SheetRules.Spent(sheet).Masteries);
+
+        var explicitlyAdopted = SheetRules.Change(sheet, purchase, false, [], [0, 1, 1, 1, 1, 1]);
+        Assert.True(explicitlyAdopted.IsSuccess, explicitlyAdopted.Error);
+        Assert.Equal(new MasteryProgress("long-blades", 1, 0, 1), explicitlyAdopted.Value!.Masteries.Single());
+    }
+
+    [Theory]
+    [InlineData(1, 3)]
+    [InlineData(2, 5)]
+    [InlineData(10, 21)]
+    public void LegacyMasteryLedgerCannotExceedTheHistoricalCompatibilityCeiling(int level, int historicalMaximum)
+    {
+        var valid = FullyAllocatedLegacySheet(level, historicalMaximum);
+        Assert.True(SheetRules.Validate(valid).IsSuccess);
+        Assert.Equal(historicalMaximum, SheetRules.Spent(valid).Masteries);
+        Assert.True(SheetRules.Change(valid, new(SheetAction.FinishAllocation), false, [], null).IsSuccess);
+
+        var impossible = valid with { Masteries = [new("bows", 4, 77, historicalMaximum + 1)] };
+        Assert.Equal("budget_exceeded", SheetRules.Validate(impossible).Error);
+        Assert.Equal("budget_exceeded", SheetRules.Change(impossible,
+            new(SheetAction.FinishAllocation), false, [], null).Error);
+    }
+
     [Fact]
     public void A002_TypedPotentialEffectAndUseLimitsRemainStableOnReadAndLevelUp()
     {

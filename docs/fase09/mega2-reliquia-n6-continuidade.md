@@ -1,0 +1,9 @@
+# MEGA2 — Continuidade do lote de portadores N5–N6
+
+Baseline RelicHighLevelConfirm homologada sem alterações no retry: 1787 testes, 225 caminhos, evidencias-20261223-004221816.zip. D09-152/153/155: a seleção parcial não deve invalidar os demais candidatos por ocupar legitimamente uma Relíquia do lote.
+
+O replay de rascunho existente lê os IDs consumidos de generation_confirmed_candidates na transação do próprio rascunho, sob o lock de campanha já existente. Para esses slots N5–N6, preserva a linha e plano históricos do snapshot validado, sem reconstruir atributos, capturar maestrias nem conceder autoridade. Os demais planos passam pela avaliação atual normal; a comparação integral da prévia continua obrigatória. Prepare e Confirm recusam qualquer seleção que inclua um ID consumido; a repetição do comando original continua idempotente. Revalidate, Save e Readiness usam o mesmo replay histórico; a prévia pública e uma receita nova nunca recebem IDs consumidos. A cópia de revisão de um rascunho N5–N6 com slots consumidos é recusada explicitamente, pois uma cópia teria outro ID de rascunho; não impede continuar no original. A seleção de revisão é explícita: após revalidar, o mestre desmarca o slot confirmado e salva a seleção restante.
+
+Três regressões PostgreSQL: A depois B no mesmo rascunho (inclui seleção mista recusada, cópia recusada, readiness, recibo original idempotente); alteração de B e ocupação de B por outro rascunho (sem novas revisões/NPCs indevidos). Um plano não consumido inválido ainda invalida a revalidação integral; isolamento de falhas entre slots ainda não consumidos e apresentação visual dos consumidos não fazem parte desta correção. Nenhuma regra de RPG nova, migração, reserva, mudança de timeout ou interface.
+
+Projeção: 1790 testes (1692 .NET/PG, 24 Node documentais, 51 Node web, 23 Chromium). 75 Node aprovados no container, compilação C#, formato e homologação integrada aguardam DEV.

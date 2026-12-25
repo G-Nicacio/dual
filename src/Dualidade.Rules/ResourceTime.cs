@@ -218,7 +218,7 @@ public static class ResourceTime
         if (now >= effect.ExpiresAt) return Result<CampaignState>.Success(RemoveEffect(state, effect.Id));
         var policy = effect.PinnedPolicy ?? (sheet.Resources!.Policies ?? []).FirstOrDefault(p => p.Id == effect.PolicyId);
         if (policy is null) return Result<CampaignState>.Fail("energy_policy_unavailable");
-        var payment = EnergyRules.Pay(sheet, effect.MaintenanceGroup ?? [policy], effect.MaintenanceGroup is not null, now);
+        var payment = EnergyRules.Pay(state, sheet, effect.MaintenanceGroup ?? [policy], effect.MaintenanceGroup is not null, now);
         if (!payment.IsSuccess)
         {
             if ((payment.Error is "insufficient_energy" or "energy_limit_exceeded") && state.Assets is { } assets
@@ -278,7 +278,8 @@ public static class ResourceTime
                         var sheet = state.Characters.Single(c => c.Id == person.CharacterId).Sheet!;
                         var derived = EnergyRules.Derive(sheet); if (!derived.IsSuccess) return Result<CampaignState>.Fail(derived.Error!);
                         var balance = sheet.CurrentEnergy!.Value;
-                        var units = checked(sheet.Resources!.RecoveryRemainder + derived.Value!.Reserve * rate.Value * (next - now) * person.RecoveryMultiplier);
+                        var talentFactor = ReviewedReposeRecovery.Factor(state, sheet, interval);
+                        var units = checked(sheet.Resources!.RecoveryRemainder + derived.Value!.Reserve * rate.Value * (next - now) * person.RecoveryMultiplier * talentFactor);
                         var gain = Numbers.Floor(units / EnergyRules.RecoveryDenominator);
                         var reachesCap = units >= (derived.Value.Reserve - balance) * EnergyRules.RecoveryDenominator;
                         var after = reachesCap ? derived.Value.Reserve : Math.Min(derived.Value.Reserve, balance + gain);

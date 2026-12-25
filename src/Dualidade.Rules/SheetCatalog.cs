@@ -11,7 +11,8 @@ public static class SheetCatalog
         new("short-blades", "Lâminas curtas", true, Public: true), new("long-blades", "Lâminas longas", true, Public: true), new("polearms", "Haste", true, Public: true),
         new("blunt", "Contundentes", true, Public: true), new("flexible", "Flexíveis", true, Public: true), new("bows", "Arcos", true, Public: true), new("crossbows", "Bestas", true, Public: true),
         new("firearms", "Armas de fogo", true, Public: true), new("shields", "Escudos", true, Public: true), new("martial-arts", "Artes Marciais", true, Public: true), new("vox", "Vox", false, Public: true)];
-    public static bool IsPublishedTalent(TalentDefinition node) => node.Public && node.Verified && !TalentRequirementRules.HasTypedPrerequisites(node);
+    public static bool IsPublishedTalent(TalentDefinition node) => node.Public && node.Verified && !ReviewedMasteryLearning.ReservedRevision(node)
+        && !TalentRequirementRules.HasTypedPrerequisites(node);
 
     // TalentCatalog é a seleção vigente explícita (uma revisão por ID); histórico pertence ao mesmo catálogo.
     public static bool HistoryIncomplete(CampaignState state) => state.TalentRevisionHistoryIncomplete
@@ -23,7 +24,7 @@ public static class SheetCatalog
         Revisions(state).Where(t => t.Verified && !incoming.Any(n => n.Id == t.Id && n.Version == t.Version)).ToArray();
     public static bool ValidHistory(CampaignState state) => (state.TalentRevisionHistory ?? []).All(t => t is not null && t.Verified
         && t.Prerequisites is not null && t.Prerequisites.All(id => !string.IsNullOrWhiteSpace(id))
-        && ValidateTalents([t with { Prerequisites = [] }]).IsSuccess)
+        && ValidateStandaloneTalent(t).IsSuccess)
         && (state.TalentRevisionHistory ?? []).Select(t => (t.Id, t.Version)).Distinct().Count() == (state.TalentRevisionHistory ?? []).Length
         && !(state.TalentRevisionHistory ?? []).Any(t => (state.TalentCatalog ?? []).Any(c => c.Id == t.Id && c.Version == t.Version
             && JsonSerializer.Serialize(c) != JsonSerializer.Serialize(t)));
@@ -43,6 +44,23 @@ public static class SheetCatalog
         return Result<TalentDefinition[]>.Success(incoming);
     }
 
+    public static Result<bool> ValidateStandaloneTalent(TalentDefinition node)
+    {
+        if (!ReviewedStarterTalents.RequiresExactDefinition(node))
+            return ValidateTalents([node with { Prerequisites = [] }]);
+        if (!ReviewedStarterTalents.IsExact(node) && !ReviewedEnergyFlow.IsExact(node))
+            return Result<bool>.Fail("invalid_catalog");
+        var originals = ReviewedStarterTalents.Definitions().Append(ReviewedDefensiveWear.Definition()).Append(ReviewedRiposte.Definition()).Append(ReviewedObstinacy.Definition()).Concat(ReviewedVoxStudy.Definitions()).Append(ReviewedReposeRecovery.Definition()).Append(ReviewedItinerant.Definition()).Concat(ReviewedMobility.Definitions()).Concat(ReviewedEnergyFlow.Definitions()).ToArray();
+        var required = new HashSet<string>(StringComparer.Ordinal);
+        void Include(TalentDefinition item)
+        {
+            if (!required.Add(item.Id)) return;
+            foreach (var id in item.Prerequisites) Include(originals.Single(d => d.Id == id));
+        }
+        Include(node);
+        return ValidateTalents(originals.Where(d => required.Contains(d.Id)).ToArray());
+    }
+
     public static Result<bool> ValidateTalents(TalentDefinition[] nodes)
     {
         if (nodes.Length > 1000 || nodes.Any(n => n is null || string.IsNullOrWhiteSpace(n.Id) || n.Id.Length > 80 || string.IsNullOrWhiteSpace(n.Name)
@@ -51,7 +69,7 @@ public static class SheetCatalog
             || !TalentRequirementRules.ValidDraft(n) || n.MaxUses < 1 || !Enum.IsDefined(n.RestRecharge) || n.Effects?.Length > 20 || n.Effects?.Count(e => e is not null && e.Kind == TalentEffectKind.AttributeBudgetPotential) > 1
             || n.Effects?.Any(e => e is null || !Enum.IsDefined(e.Kind) || string.IsNullOrWhiteSpace(e.Description) || e.Description.Length > 10000
                 || e.Kind == TalentEffectKind.AttributeBudgetPotential && (e.Value is null || e.Value <= 0)) == true)) return Result<bool>.Fail("invalid_catalog");
-        if (nodes.Any(n => !StrahlTalentRules.ValidDefinition(n))) return Result<bool>.Fail("invalid_catalog");
+        if (nodes.Any(n => !StrahlTalentRules.ValidDefinition(n) || !ReviewedStarterTalents.ValidDefinition(n))) return Result<bool>.Fail("invalid_catalog");
         if (nodes.Select(n => n.Id).Distinct(StringComparer.Ordinal).Count() != nodes.Length) return Result<bool>.Fail("invalid_catalog");
         var byId = nodes.ToDictionary(n => n.Id, StringComparer.Ordinal);
         // Um nó publicado não pode revelar IDs de dependências ainda reservadas/não verificadas.

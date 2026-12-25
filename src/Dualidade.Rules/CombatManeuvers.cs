@@ -49,10 +49,34 @@ public static class CombatManeuvers
         var skill = maneuver == ManeuverKind.Feint ? "deception" : maneuver == ManeuverKind.Disarm ? "sleight-of-hand" : attr == AttributeKind.Speed ? "acrobatics" : "athletics";
         var defenseAttr = maneuver == ManeuverKind.Feint ? AttributeKind.Intelligence : defense == DefenseChoice.Speed ? AttributeKind.Speed : defense == DefenseChoice.Precision ? AttributeKind.Precision : AttributeKind.Strength;
         var defenseSkill = maneuver == ManeuverKind.Feint ? "insight" : defense == DefenseChoice.Speed ? "acrobatics" : defense == DefenseChoice.Precision ? "sleight-of-hand" : "athletics";
-        var attackNatural = s.Dice.Draw(20); var targetNatural = s.Dice.Draw(20);
-        var attack = attackNatural + CombatMath.Mod(actorSheet, attr) + CombatMath.Skill(actorSheet, skill) + (attr <= AttributeKind.Precision ? (s.Participant(plan.ActorId).Conditions ?? []).Sum(c => c.PhysicalPenalty) : 0);
-        var opposed = targetNatural + CombatMath.Mod(targetSheet, defenseAttr) + CombatMath.Skill(targetSheet, defenseSkill) + (defenseAttr <= AttributeKind.Precision ? (s.Participant(plan.TargetId.Value).Conditions ?? []).Sum(c => c.PhysicalPenalty) : 0);
-        if (s.Encounter.Pending?.RacialResponse is { Kind: RacialCapabilityKind.Kotwica } anchor && maneuver == ManeuverKind.Trip) opposed += anchor.StabilityBonus;
+        var attackAttributeModifier = CombatMath.Mod(actorSheet, attr);
+        var attackSkillModifier = CombatMath.Skill(actorSheet, skill, s.State);
+        var attackPenalty = attr <= AttributeKind.Precision
+            ? (s.Participant(plan.ActorId).Conditions ?? []).Sum(c => c.PhysicalPenalty)
+            : 0m;
+        var opposedAttributeModifier = CombatMath.Mod(targetSheet, defenseAttr);
+        var opposedSkillModifier = CombatMath.Skill(targetSheet, defenseSkill, s.State);
+        var opposedPenalty = defenseAttr <= AttributeKind.Precision
+            ? (s.Participant(plan.TargetId.Value).Conditions ?? []).Sum(c => c.PhysicalPenalty)
+            : 0m;
+        var kotwicaStability = 0m;
+        if (s.Encounter.Pending?.RacialResponse is { Kind: RacialCapabilityKind.Kotwica } anchor && maneuver == ManeuverKind.Trip)
+            kotwicaStability = anchor.StabilityBonus;
+
+        var rollStart = s.Dice.Rolls.Count;
+        int attackNatural;
+        int targetNatural;
+        decimal attack;
+        decimal opposed;
+        do
+        {
+            attackNatural = s.Dice.Draw(20);
+            targetNatural = s.Dice.Draw(20);
+            attack = attackNatural + attackAttributeModifier + attackSkillModifier + attackPenalty;
+            opposed = targetNatural + opposedAttributeModifier + opposedSkillModifier + opposedPenalty;
+            opposed += kotwicaStability;
+        } while (attack == opposed);
+
         s.Spend(CombatCost.Main); var success = attack > opposed;
         if (success)
         {
@@ -73,7 +97,7 @@ public static class CombatManeuvers
             }
             else s.SetParticipant(target, p => p with { Profile = p.Profile with { Position = s.Encounter.Pending?.RacialResponse is { Kind: RacialCapabilityKind.Kotwica } held ? SpatialService.Lerp(p.Profile.Position, plan.Destination!, held.ForcedFraction) : plan.Destination! } });
         }
-        s.Event("maneuver", plan.ActorId, plan.TargetId, success ? "Manobra bem sucedida." : "Defensor venceu a disputa, inclusive empate.",
-            new(0, s.CommandId, s.Time, "maneuver", Rolls: [new(20, attackNatural), new(20, targetNatural)], Natural: attackNatural, AttackTotal: attack, Hit: success));
+        s.Event("maneuver", plan.ActorId, plan.TargetId, success ? "Manobra bem sucedida." : "Defensor venceu a disputa.",
+            new(0, s.CommandId, s.Time, "maneuver", Rolls: s.Dice.Rolls.Skip(rollStart).ToArray(), Natural: attackNatural, AttackTotal: attack, Hit: success));
     }
 }

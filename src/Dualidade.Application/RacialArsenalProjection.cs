@@ -31,7 +31,7 @@ public static class RacialArsenalProjection
                     bound = Result<ManifestationDefinition>.Fail("racial_kotwica_already_committed");
                 var policy = RacialArsenalCommands.Payment(state, actor, d);
                 decimal? cost = policy.IsSuccess && (gm || policy.Value!.All(p => p.KnownToController))
-                    ? policy.Value!.Select(p => EnergyRules.KnownCost(sheet, p)).All(v => v is not null) ? policy.Value!.Sum(p => EnergyRules.KnownCost(sheet, p)!.Value) : null : null;
+                    ? policy.Value!.Select(p => EnergyRules.KnownCost(state, sheet, p)).All(v => v is not null) ? policy.Value!.Sum(p => EnergyRules.KnownCost(state, sheet, p)!.Value) : null : null;
                 entries.Add(new(actor, pin, spec.Kind, d.Name, CombatMath.Mastery(sheet, d.Access.MasteryId), bound.IsSuccess,
                     spec.Kind is RacialCapabilityKind.Flight or RacialCapabilityKind.Instinct ? "passive" : d.Activation.ActionCost,
                     cost, bound.IsSuccess ? "Conhecida; confirmação revalida ação, pagamento, alvo e modalidade." : "Indisponível no estado atual.",

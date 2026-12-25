@@ -1,0 +1,434 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Dualidade.Domain;
+using Dualidade.Rules;
+using Dualidade.Rules.Generation;
+
+namespace Dualidade.Application;
+
+public sealed record GenerationStarterRequest(long ExpectedDraftRevision, long ExpectedCampaignRevision, GenerationQuickReviewRow[] Review,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    ManualEquipmentChoice[]? Equipment = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    bool AssistedEquipment = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    DefinitionPin[]? InitialVox = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? AssistedVoxLimit = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? AssistedVoxPolicy = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    AcceptanceCapacity[]? InitialAcceptanceCapacities = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    InitialNarrativeInnate[]? InitialInnates = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    InitialCandidateRelic[]? InitialRelics = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    InitialProfane[]? InitialProfanes = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    GenerationQuickAvatarChoice[]? InitialAvatars = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    Guid? AvatarCommand = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    GenerationQuickFirstEchoChoice[]? InitialFirstEchoes = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    InitialImmortal[]? InitialImmortals = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    Guid? ImmortalCommand = null);
+public sealed record GenerationStarterTalent(string Id, string Name, string Effect, string Version);
+public sealed record GenerationStarterRow(int Slot, string Name, string PrivateDescription, GenerationStarterTalent[] Talents,
+    SheetSpent Spent, decimal? Hp, decimal? Energy, PassiveCombatBonuses Bonuses,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    GenerationQuickIndividualGenetics? Genetics = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    ManualEquipmentPlan? Equipment = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    ManualVoxPlan? Vox = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    AcceptanceCapacity[]? InitialAcceptanceCapacities = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    InitialNarrativeInnate? InitialInnate = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    InitialCandidateRelicPlan? InitialRelic = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    InitialProfanePlan? InitialProfane = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    AvatarAcquisition? AvatarAcquisition = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    InitialFirstEchoPlan? InitialFirstEcho = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    ImmortalityState? Immortality = null);
+public sealed record GenerationStarterPreview(Guid DraftId, long DraftRevision, long CampaignRevision, string Seal, GenerationStarterRow[] Candidates);
+public sealed record GenerationStarterCommit(Guid CommandId, string Seal, GenerationStarterRequest Selection);
+public sealed record GenerationStarterInstall(Guid CommandId, long ExpectedRevision);
+
+// Complete, narrow server-owned replay of a saved quick draft; never accepts a sheet or gate from the browser.
+public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore store, TimeProvider clock)
+{
+    private sealed record Prepared(GenerationStarterPreview Preview, SheetState[] Sheets, CandidateAttributes?[] ProfaneAttributes);
+    private static Result<T> Fail<T>(string error) => Result<T>.Fail(error);
+    private static string Digest<T>(T value) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
+    private static GenerationQuickReviewRow Normalize(GenerationQuickReviewRow row) => row with { Name = row.Name ?? "", Description = row.Description ?? "" };
+
+    private static async Task<Result<Prepared>> PrepareLocked(IGenerationConfirmationTransaction tx, Guid campaign, UserIdentity actor,
+        Guid draft, GenerationStarterRequest input, CancellationToken ct)
+    {
+        var state = tx.State;
+        if (!AccessPolicy.IsGameMaster(state, actor.Id)) return Fail<Prepared>("not_found");
+        if (input is null || state.Revision != input.ExpectedCampaignRevision || state.Revision == long.MaxValue)
+            return Fail<Prepared>("stale_revision");
+        if (!TableRules.SafeBoundary(state) || state.Table?.Paused == true || (state.Encounters ?? []).Any(e => e.Started && !e.Ended))
+            return Fail<Prepared>("generation_confirmation_unsafe_boundary");
+        var doc = await tx.ReadLatest(draft, ct);
+        if (doc is null) return Fail<Prepared>("not_found");
+        if (!GenerationDraftService.Valid(doc, campaign, draft)) return Fail<Prepared>("generation_draft_integrity_invalid");
+        if (doc.Revision != input.ExpectedDraftRevision) return Fail<Prepared>("stale_generation_draft_revision");
+        if (doc.CampaignRevision != state.Revision) return Fail<Prepared>("stale_revision");
+        if (GenerationQuickDrafts.Decode(doc) is not { } snapshot) return Fail<Prepared>("generation_quick_draft_format_invalid");
+        var old = snapshot.Preview;
+        if (old.MasteryBudgetVersion != SheetRules.MasteryBudgetVersion)
+            return Fail<Prepared>("generation_quick_draft_mastery_budget_version_invalid");
+        if (old.RecipeVersion != GenerationQuickPreview.Version || old.AlgorithmVersion != GenerationSeed.CurrentAlgorithmVersion)
+            return Fail<Prepared>("generation_quick_draft_version_invalid");
+        var immortal = old.ImmortalPlans is not null;
+        var echo = old.FirstEchoPlans is not null;
+        if (echo && old.Level > 6)
+            return Fail<Prepared>("generation_first_echo_materialization_pending");
+        var avatar = old.AvatarPlans is not null;
+        if (avatar && old.Level > 6)
+            return Fail<Prepared>("generation_avatar_materialization_pending");
+        var profane = old.ProfanePlans is not null;
+        var highRelic = old.RelicPlans is not null;
+        var pure = QuickOriginRules.NeedsNarrativeInnate(old.OriginPreset);
+        if (!QuickOriginRules.CanConfirm(old.OriginPreset) && !pure && !profane && !avatar && !echo && !immortal && !QuickOriginRules.NarrativeUnawareness(old.OriginPreset))
+            return Fail<Prepared>("starter_requires_supported_origin");
+        if ((profane || avatar || echo || immortal || QuickOriginRules.NarrativeUnawareness(old.OriginPreset)) && input.InitialVox is not null)
+            return Fail<Prepared>("generation_vox_access_unavailable");
+        if (old.Level < 1 || old.Level > (pure || highRelic || profane || avatar || echo || immortal ? 6 : 4)) return Fail<Prepared>("starter_requires_supported_level");
+        if (input.Review is null || input.Review.Length != snapshot.Review.Length || input.Review.Any(row => row is null)
+            || !input.Review.OrderBy(row => row.Slot).Select(Normalize).SequenceEqual(snapshot.Review.OrderBy(row => row.Slot).Select(Normalize)))
+            return Fail<Prepared>("generation_quick_readiness_unsaved_review");
+        var selected = snapshot.Review.Where(row => row.Selected && !row.Discarded).OrderBy(row => row.Slot).ToArray();
+        if (selected.Length == 0) return Fail<Prepared>("selection_empty");
+        if (immortal)
+        {
+            if (input.ImmortalCommand is not { } immortalCommand || immortalCommand == Guid.Empty
+                || input.InitialImmortals is not { } confirmedImmortals || confirmedImmortals.Any(choice => !InitialImmortalRules.Valid(choice))
+                || !confirmedImmortals.OrderBy(choice => choice.Slot).SequenceEqual(old.ImmortalPlans!
+                    .Where(plan => selected.Any(row => row.Slot == plan.Choice.Slot)).Select(plan => plan.Choice).OrderBy(choice => choice.Slot))
+                || input.InitialRelics is not null)
+                return Fail<Prepared>("generation_immortal_invalid_plan");
+        }
+        else if (input.InitialImmortals is not null || input.ImmortalCommand is not null)
+            return Fail<Prepared>("generation_immortal_invalid_plan");
+        if (echo)
+        {
+            if (input.InitialFirstEchoes is not { } confirmedEchoes
+                || confirmedEchoes.Any(choice => choice is null || !InitialFirstEchoRules.Valid(choice.Acquisition))
+                || !confirmedEchoes.OrderBy(choice => choice.Acquisition.Slot).SequenceEqual(old.FirstEchoPlans!
+                    .Where(plan => selected.Any(row => row.Slot == plan.Choice.Acquisition.Slot)).Select(plan => plan.Choice).OrderBy(choice => choice.Acquisition.Slot))
+                || input.InitialRelics is not null)
+                return Fail<Prepared>("generation_first_echo_invalid_plan");
+        }
+        else if (input.InitialFirstEchoes is not null)
+            return Fail<Prepared>("generation_first_echo_invalid_plan");
+        if (avatar)
+        {
+            if (input.AvatarCommand is not { } avatarCommand || avatarCommand == Guid.Empty
+                || input.InitialAvatars is not { } confirmedAvatars || confirmedAvatars.Any(choice => choice is null || !InitialAvatarRules.Valid(choice.Acquisition))
+                || !confirmedAvatars.OrderBy(choice => choice.Acquisition.Slot).SequenceEqual(old.AvatarPlans!
+                    .Where(plan => selected.Any(row => row.Slot == plan.Choice.Acquisition.Slot)).Select(plan => plan.Choice).OrderBy(choice => choice.Acquisition.Slot))
+                || input.InitialRelics is not null)
+                return Fail<Prepared>("generation_avatar_invalid_plan");
+        }
+        else if (input.InitialAvatars is not null || input.AvatarCommand is not null)
+            return Fail<Prepared>("generation_avatar_invalid_plan");
+        if (profane)
+        {
+            if (input.InitialProfanes is not { } confirmedProfanes || confirmedProfanes.Any(choice => !InitialProfaneRules.Valid(choice))
+                || !confirmedProfanes.OrderBy(choice => choice.Slot).SequenceEqual(old.ProfanePlans!
+                    .Where(plan => selected.Any(row => row.Slot == plan.Choice.Slot)).Select(plan => plan.Choice).OrderBy(choice => choice.Slot)))
+                return Fail<Prepared>("generation_profane_invalid_plan");
+        }
+        else if (input.InitialProfanes is not null) return Fail<Prepared>("generation_profane_invalid_plan");
+        if (pure || immortal)
+        {
+            if (input.InitialInnates is not { } innates || innates.Length != selected.Length
+                || innates.Any(choice => !InitialNarrativeInnateRules.Valid(choice))
+                || !innates.Select(choice => choice.Slot).Order().SequenceEqual(selected.Select(row => row.Slot)))
+                return Fail<Prepared>("generation_innate_invalid_plan");
+            // Only pure demons lack conventional Vox eligibility. Pure goddesses use the existing resolver.
+            if (old.OriginPreset == "pure-demon" && input.InitialVox is not null)
+                return Fail<Prepared>("generation_vox_access_unavailable");
+        }
+        else if (input.InitialInnates is not null) return Fail<Prepared>("generation_innate_invalid_plan");
+        if (input.InitialRelics is { } relicChoices
+            && (!QuickOriginRules.SupportsInitialRelic(old.OriginPreset) || relicChoices.Length == 0 || relicChoices.Length > selected.Length
+                || relicChoices.Any(choice => !InitialCandidateRelicRules.Valid(choice) || !selected.Any(row => row.Slot == choice.Slot))
+                || relicChoices.Select(choice => choice.Slot).Distinct().Count() != relicChoices.Length
+                || relicChoices.Select(choice => choice.RelicId).Distinct(StringComparer.Ordinal).Count() != relicChoices.Length))
+            return Fail<Prepared>("generation_relic_invalid_plan");
+        if (highRelic && (input.InitialRelics is not { } confirmedRelics
+            || !confirmedRelics.OrderBy(choice => choice.Slot).SequenceEqual(old.RelicPlans!
+                .Where(plan => selected.Any(row => row.Slot == plan.Choice.Slot)).Select(plan => plan.Choice).OrderBy(choice => choice.Slot))))
+            return Fail<Prepared>("generation_relic_invalid_plan");
+        if (selected.Any(row => row.Name is not { } name || string.IsNullOrWhiteSpace(name) || name.Length > 100 || name != name.Trim() || name.Any(char.IsControl)))
+            return Fail<Prepared>("generation_confirmation_name_required");
+        var consumed = (await tx.ConfirmedCandidates(draft, ct)).ToHashSet(StringComparer.Ordinal);
+        if (selected.Any(row => consumed.Contains($"quick-{row.Slot}"))) return Fail<Prepared>("generation_candidate_already_confirmed");
+        if (input.AssistedEquipment && input.Equipment is not { Length: > 0 }) return Fail<Prepared>("generation_equipment_invalid_plan");
+        if (input.AssistedVoxLimit is not null && (input.AssistedVoxLimit is < 1 or > 28 || input.InitialVox is not { Length: > 0 }))
+            return Fail<Prepared>("generation_vox_invalid_plan");
+        if (input.AssistedVoxPolicy is not null && (input.AssistedVoxLimit is null
+            || input.AssistedVoxPolicy is not ("uniform" or "prefer-payable" or "only-payable")))
+            return Fail<Prepared>("generation_vox_invalid_plan");
+        // These are explicit narrative choices, not executor grants or fabricated stage transitions.
+        if (input.InitialAcceptanceCapacities is { } choices
+            && (QuickOriginRules.Resolve(old.OriginPreset)?.Stage is not (HybridStage.Acceptance or HybridStage.Assimilation)
+                || immortal && choices.Length > 0 || !AcceptanceCapacityRules.ValidSelection(choices)))
+            return Fail<Prepared>("invalid_acceptance_capacities");
+        var policies = ReviewedStarterTalents.Policies(state);
+        if (policies.Length < old.Level * 4) return Fail<Prepared>("starter_catalog_not_ready");
+        var builds = new Dictionary<int, CandidateMasteries>();
+        var recipe = new GenerationQuickRequest(state.Revision, old.Seed, old.Candidates.Length, old.Level, old.Potential,
+            old.EnergyStock, old.Variability, old.Specialization, old.Primary, old.Secondary, old.SeedOverrides, old.SkillPriorities, old.MasteryPriorities, old.Genetics, old.OriginPreset,
+            old.RelicPlans?.Select(plan => plan.Choice).ToArray(), old.ProfanePlans?.Select(plan => plan.Choice).ToArray(),
+            old.AvatarPlans?.Select(plan => plan.Choice).ToArray(),
+            old.FirstEchoPlans?.Select(plan => plan.Choice).ToArray(),
+            old.ImmortalPlans?.Select(plan => plan.Choice).ToArray());
+        var quick = GenerationQuickPreview.BuildCore(state, actor.Id, recipe, (slot, build) => builds.Add(slot, build), old, consumed, isolateRelicFailures: true);
+        if (!quick.IsSuccess) return Fail<Prepared>(quick.Error!);
+        if (!GenerationQuickDrafts.SamePreview(old, quick.Value!)) return Fail<Prepared>("generation_quick_draft_content_changed");
+        if (quick.Value!.RelicFailures?.FirstOrDefault(failure => selected.Any(row => row.Slot == failure.Slot)) is { } failed)
+            return Fail<Prepared>(failed.Error);
+        var seed = new GenerationSeed(ulong.Parse(old.Seed, CultureInfo.InvariantCulture), old.AlgorithmVersion,
+            SheetRules.GenerationSeedVersion, policies.Any(p => p.Definition.Version == ReviewedStarterTalents.ExtendedContextVersion)
+                ? ReviewedStarterTalents.ExtendedContextVersion : policies.Any(p => p.Definition.Version == ReviewedStarterTalents.ContextVersion)
+                    ? ReviewedStarterTalents.ContextVersion : policies.Any(p => p.Definition.Version == ReviewedStarterTalents.ExpansionVersion)
+                        ? ReviewedStarterTalents.ExpansionVersion : ReviewedStarterTalents.Version, GenerationQuickPreview.Version);
+        var rows = new List<GenerationStarterRow>();
+        var sheets = new List<SheetState>();
+        var profaneAttributes = new List<CandidateAttributes?>();
+        var seals = new List<string>();
+        foreach (var row in selected)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!builds.TryGetValue(row.Slot, out var mastery)) return Fail<Prepared>("generation_stage_masteries_unavailable");
+            var id = $"quick-{row.Slot}";
+            var prospectiveRelic = old.RelicPlans?.Single(plan => plan.Choice.Slot == row.Slot);
+            var savedProfane = old.ProfanePlans?.Single(plan => plan.Choice.Slot == row.Slot);
+            var prospectiveProfane = savedProfane is null ? null : new InitialProfanePlan(savedProfane.Choice, savedProfane.RelicPlan);
+            var savedAvatar = old.AvatarPlans?.Single(plan => plan.Choice.Acquisition.Slot == row.Slot);
+            var prospectiveAvatar = savedAvatar is null ? null : new InitialAvatarPlan(savedAvatar.Choice.Acquisition,
+                mastery.Skills.Attributes.Identity.AvatarEvidence!, savedAvatar.RelicPlan);
+            var savedEcho = old.FirstEchoPlans?.Single(plan => plan.Choice.Acquisition.Slot == row.Slot);
+            var prospectiveEcho = savedEcho is null ? null : new InitialFirstEchoPlan(savedEcho.Choice.Acquisition, savedEcho.RelicPlan);
+            var prospectiveImmortal = old.ImmortalPlans?.Single(plan => plan.Choice.Slot == row.Slot);
+            var authority = CandidateTalentAuthority.Resolve(state, mastery, policies, prospectiveRelic, prospectiveProfane, prospectiveAvatar, prospectiveEcho, prospectiveImmortal);
+            if (!authority.IsSuccess) return Fail<Prepared>(authority.Error!);
+            var talentRecipe = ReviewedStarterTalents.ChooseRecipe(mastery, authority.Value!, seed, (ulong)row.Slot);
+            if (!talentRecipe.IsSuccess) return Fail<Prepared>(talentRecipe.Error!);
+            var talent = CandidateTalentGeneration.Build(mastery, talentRecipe.Value!, authority.Value!);
+            if (talent.Build is not { } talentBuild) return Fail<Prepared>("starter_talent_budget_unavailable");
+            var foundation = CandidateFoundation.Bind(mastery, talentBuild);
+            if (!foundation.IsSuccess) return Fail<Prepared>(foundation.Error!);
+            var equipment = CandidateEquipmentGeneration.Build(foundation.Value!, new([]),
+                new(state, id, "starter-no-equipment", [], [], 2), seed, "starter", (ulong)row.Slot);
+            if (!equipment.IsSuccess) return Fail<Prepared>(equipment.Error!);
+            var preview = CandidateBuildPreviewRules.Assemble(foundation.Value!, equipment.Value!, new(), new([]),
+                new(state, id, "starter-no-capabilities", [], []), seed, "starter", (ulong)row.Slot);
+            if (!preview.IsSuccess) return Fail<Prepared>(preview.Error!);
+            var seal = CandidateReplaySeal.Capture(preview.Value!, campaign, state.Revision, id, state);
+            if (!seal.IsSuccess) return Fail<Prepared>(seal.Error!);
+            var innate = input.InitialInnates?.Single(choice => choice.Slot == row.Slot);
+            var canonical = CandidateCanonicalSheet.Materialize(preview.Value!, state, id, echo ? null : innate, prospectiveRelic, prospectiveProfane, prospectiveAvatar, input.AvatarCommand, prospectiveEcho, prospectiveImmortal, input.ImmortalCommand);
+            if (!canonical.IsSuccess) return Fail<Prepared>(canonical.Error!);
+            var sheet = canonical.Value!;
+            if (input.InitialAcceptanceCapacities is { } capacities)
+            {
+                sheet = sheet with { AcceptanceCapacities = capacities.ToArray() };
+                var valid = SheetRules.Validate(sheet, SheetCatalog.Masteries.Concat(state.MasteryCatalog ?? []).ToArray());
+                if (!valid.IsSuccess) return Fail<Prepared>(valid.Error!);
+            }
+            InitialCandidateRelicPlan? initialRelic = prospectiveRelic ?? prospectiveAvatar?.RelicPlan ?? prospectiveEcho?.RelicPlan;
+            if (!highRelic && input.InitialRelics?.SingleOrDefault(choice => choice.Slot == row.Slot) is { } relicChoice)
+            {
+                var planned = InitialCandidateRelicRules.Prepare(state.Assets, sheet, relicChoice);
+                if (!planned.IsSuccess) return Fail<Prepared>(planned.Error!);
+                initialRelic = planned.Value!;
+                var beforeAccess = sheet;
+                sheet = InitialCandidateRelicRules.WithAccess(sheet);
+                var validated = SheetRules.Validate(sheet, SheetCatalog.Masteries.Concat(state.MasteryCatalog ?? []).ToArray());
+                if (!validated.IsSuccess) return Fail<Prepared>(validated.Error!);
+                if (SheetRules.Class(sheet) != initialRelic.Class || SheetRules.Cap(sheet) != initialRelic.Cap
+                    || sheet.RacialIdentity != beforeAccess.RacialIdentity
+                    || sheet.AscensionUsage != beforeAccess.AscensionUsage
+                    || sheet.ConventionalAscensionActive != beforeAccess.ConventionalAscensionActive
+                    || sheet.AcceptanceCapacities != beforeAccess.AcceptanceCapacities
+                    || SheetRules.Spent(sheet) != SheetRules.Spent(beforeAccess)
+                    || SheetRules.HpMaximum(sheet) != SheetRules.HpMaximum(beforeAccess)
+                    || EnergyRules.Derive(sheet).Value != EnergyRules.Derive(beforeAccess).Value)
+                    return Fail<Prepared>("generation_relic_projection_changed");
+            }
+            ManualEquipmentPlan? loadout = null;
+            if (input.Equipment is { Length: > 0 } requestedEquipment)
+            {
+                var equipped = input.AssistedEquipment
+                    ? AssistedCandidateEquipment.Prepare(state, sheet, requestedEquipment, seed, (ulong)row.Slot)
+                    : ManualCandidateEquipment.Prepare(state, sheet, requestedEquipment);
+                if (!equipped.IsSuccess) return Fail<Prepared>(equipped.Error!);
+                loadout = equipped.Value!;
+            }
+            ManualVoxPlan? vox = null;
+            if (input.InitialVox is { } requestedVox)
+            {
+                var learned = input.AssistedVoxLimit is { } maximumNew
+                    ? ManualCandidateVox.PrepareAssisted(state, sheet, requestedVox, maximumNew, seed, (ulong)row.Slot, input.AssistedVoxPolicy ?? "uniform")
+                    : ManualCandidateVox.Prepare(state, sheet, requestedVox);
+                if (!learned.IsSuccess) return Fail<Prepared>(learned.Error!);
+                vox = learned.Value!;
+                sheet = sheet with { VoxKnowledge = vox.Knowledge };
+                var validated = SheetRules.Validate(sheet, SheetCatalog.Masteries.Concat(state.MasteryCatalog ?? []).ToArray());
+                if (!validated.IsSuccess) return Fail<Prepared>(validated.Error!);
+            }
+            var talents = sheet.Talents.Select(t => (state.TalentCatalog ?? []).Single(d => d.Id == t.DefinitionId && d.Version == t.Version))
+                .Select(d => new GenerationStarterTalent(d.Id, d.Name, d.Description, d.Version)).ToArray();
+            rows.Add(new(row.Slot, row.Name!, row.Description ?? "", talents, SheetRules.Spent(sheet), sheet.CurrentHp, sheet.CurrentEnergy,
+                ReviewedStarterTalents.Bonuses(state, sheet), old.Candidates.Single(c => c.Slot == row.Slot).Genetics, loadout, vox, input.InitialAcceptanceCapacities?.ToArray(), innate, initialRelic, prospectiveProfane, sheet.AvatarAcquisition, prospectiveEcho, sheet.Immortality));
+            sheets.Add(sheet);
+            profaneAttributes.Add(prospectiveProfane is null ? null : mastery.Skills.Attributes);
+            seals.Add(seal.Value!);
+        }
+        var fingerprint = Digest(new
+        {
+            campaign,
+            draft,
+            DraftRevision = doc.Revision,
+            doc.SnapshotHash,
+            CampaignRevision = state.Revision,
+            Rows = rows,
+            Seals = seals,
+            input.AssistedEquipment,
+            AssistedPool = input.AssistedEquipment ? input.Equipment : null,
+            input.AssistedVoxLimit,
+            input.AssistedVoxPolicy,
+            AssistedVoxPool = input.AssistedVoxLimit is not null ? input.InitialVox : null
+        });
+        return Result<Prepared>.Success(new(new(draft, doc.Revision, state.Revision, fingerprint, rows.ToArray()), sheets.ToArray(), profaneAttributes.ToArray()));
+    }
+
+    public async Task<Result<GenerationStarterPreview>> Prepare(Guid campaign, UserIdentity actor, Guid draft, GenerationStarterRequest input, CancellationToken ct = default)
+    {
+        try
+        {
+            await using var tx = await store.BeginConfirmation(campaign, ct);
+            var prepared = await PrepareLocked(tx, campaign, actor, draft, input, ct);
+            return prepared.IsSuccess ? Result<GenerationStarterPreview>.Success(prepared.Value!.Preview) : Fail<GenerationStarterPreview>(prepared.Error!);
+        }
+        catch (KeyNotFoundException) { return Fail<GenerationStarterPreview>("not_found"); }
+    }
+
+    public async Task<Result<GenerationConfirmationAck>> Confirm(Guid campaign, UserIdentity actor, Guid draft, GenerationStarterCommit input, CancellationToken ct = default)
+    {
+        try
+        {
+            await using var tx = await store.BeginConfirmation(campaign, ct);
+            var state = tx.State;
+            if (!AccessPolicy.IsGameMaster(state, actor.Id)) return Fail<GenerationConfirmationAck>("not_found");
+            if (input is null || input.CommandId == Guid.Empty || input.Selection is null || !GenerationReplayCodec.Digest(input.Seal))
+                return Fail<GenerationConfirmationAck>("invalid_generation_replay_selection");
+            if (input.Selection.AvatarCommand is { } avatarCommand && avatarCommand != input.CommandId)
+                return Fail<GenerationConfirmationAck>("generation_avatar_invalid_plan");
+            if (input.Selection.ImmortalCommand is { } immortalCommand && immortalCommand != input.CommandId)
+                return Fail<GenerationConfirmationAck>("generation_immortal_invalid_plan");
+            var fingerprint = Digest(new { Kind = "starter-confirmation-v1", draft, input });
+            var prior = await tx.FindConfirmation(actor.Id, input.CommandId, ct);
+            if (prior is not null) return prior.Fingerprint == fingerprint ? Result<GenerationConfirmationAck>.Success(prior.Ack) : Fail<GenerationConfirmationAck>("idempotency_conflict");
+            if (await tx.CommandAlreadyUsed(actor.Id, input.CommandId, ct)) return Fail<GenerationConfirmationAck>("idempotency_conflict");
+            var prepared = await PrepareLocked(tx, campaign, actor, draft, input.Selection, ct);
+            if (!prepared.IsSuccess) return Fail<GenerationConfirmationAck>(prepared.Error!);
+            var value = prepared.Value!;
+            if (value.Preview.Seal != input.Seal) return Fail<GenerationConfirmationAck>("starter_confirmation_preview_changed");
+            var characters = new List<CharacterRecord>();
+            var mapping = new List<GenerationConfirmedCharacter>();
+            var items = new List<ItemInstance>();
+            var itemHistory = new List<AssetHistory>();
+            var assets = state.Assets;
+            for (var i = 0; i < value.Sheets.Length; i++)
+            {
+                var row = value.Preview.Candidates[i];
+                var id = Guid.NewGuid();
+                characters.Add(new(id, row.Name, "", "", row.PrivateDescription, false, null, Sheet: value.Sheets[i]));
+                if (row.InitialProfane is { } profane)
+                {
+                    if (assets is null || value.ProfaneAttributes[i] is not { } attributes)
+                        return Fail<GenerationConfirmationAck>("generation_profane_invalid_plan");
+                    var registered = InitialProfaneRules.Register(assets, attributes, value.Sheets[i], id, row.Name, profane,
+                        input.CommandId, state.Timeline?.Seconds ?? 0);
+                    if (!registered.IsSuccess) return Fail<GenerationConfirmationAck>(registered.Error!);
+                    assets = registered.Value!;
+                }
+                if (row.InitialInnate is { } innate)
+                {
+                    var registered = InitialNarrativeInnateRules.Register(assets ?? new(), id, row.Name, innate,
+                        input.CommandId, state.Timeline?.Seconds ?? 0);
+                    if (!registered.IsSuccess) return Fail<GenerationConfirmationAck>(registered.Error!);
+                    assets = registered.Value!;
+                }
+                if (row.InitialRelic is { } relic)
+                {
+                    if (assets is null) return Fail<GenerationConfirmationAck>("generation_relic_unavailable");
+                    var registered = InitialCandidateRelicRules.Register(assets, id, relic, input.CommandId, state.Timeline?.Seconds ?? 0);
+                    if (!registered.IsSuccess) return Fail<GenerationConfirmationAck>(registered.Error!);
+                    assets = registered.Value!;
+                }
+                foreach (var equipment in row.Equipment?.Items ?? [])
+                {
+                    var itemId = Guid.NewGuid().ToString("N");
+                    const string reason = "G09: equipamento convencional inicial aprovado explicitamente pelo mestre";
+                    items.Add(ManualCandidateEquipment.Instance(equipment, id, itemId, reason));
+                    itemHistory.Add(new(input.CommandId, AssetAction.CreateItem.ToString(), itemId, state.Timeline?.Seconds ?? 0, reason));
+                }
+                var candidateId = $"quick-{row.Slot}";
+                mapping.Add(new(candidateId, candidateId, id));
+            }
+            if (items.Count > 0)
+            {
+                if (assets is null) return Fail<GenerationConfirmationAck>("generation_equipment_model_unavailable");
+                var existing = (assets.Items ?? []).Select(i => i.Id).ToHashSet(StringComparer.Ordinal);
+                if (items.Any(i => !existing.Add(i.Id))) return Fail<GenerationConfirmationAck>("generation_equipment_id_conflict");
+                assets = assets with { Items = [.. assets.Items ?? [], .. items], History = [.. assets.History ?? [], .. itemHistory] };
+            }
+            var revision = checked(state.Revision + 1);
+            var echoDetail = input.Selection.InitialFirstEchoes is null ? null : JsonSerializer.Serialize(value.Preview.Candidates.Select((row, i) => new
+            {
+                CharacterId = characters[i].Id,
+                CandidateId = $"quick-{row.Slot}",
+                HistoricalFirstEcho = row.InitialFirstEcho!.Choice
+            }));
+            var immortalDetail = input.Selection.InitialImmortals is null ? null : JsonSerializer.Serialize(value.Preview.Candidates.Select((row, i) => new
+            {
+                CharacterId = characters[i].Id,
+                CandidateId = $"quick-{row.Slot}",
+                HistoricalImmortality = row.Immortality!.Acquisition
+            }));
+            var next = state with
+            {
+                Revision = revision,
+                Assets = assets,
+                Characters = [.. state.Characters, .. characters],
+                Audit = [.. state.Audit, new(Guid.NewGuid(), revision, actor.Id, "ConfirmGeneration", null, clock.GetUtcNow(),
+                    Reason: input.Selection.InitialImmortals is not null ? "G09: confirmação de Imortalidade histórica"
+                        : input.Selection.InitialFirstEchoes is not null ? "G09: confirmação de Primeiro Eco histórico"
+                        : input.Selection.AvatarCommand is null ? "G09: confirmação explícita de NPCs privados no cap racial convencional"
+                        : "G09: confirmação explícita de NPCs Avatares privados",
+                    Detail: immortalDetail ?? echoDetail, CommandId: input.CommandId)]
+            };
+            var ack = new GenerationConfirmationAck(input.CommandId, draft, value.Preview.DraftRevision, revision, mapping.ToArray());
+            await tx.CommitConfirmation(next, actor.Id, new(fingerprint, ack), ct);
+            return Result<GenerationConfirmationAck>.Success(ack);
+        }
+        catch (KeyNotFoundException) { return Fail<GenerationConfirmationAck>("not_found"); }
+    }
+}

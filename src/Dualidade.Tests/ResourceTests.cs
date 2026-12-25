@@ -24,6 +24,86 @@ public sealed class ResourceTests
     private static CampaignState Rest(CampaignState state, decimal seconds, ActivityInterval[]? activities = null, RestEligibility eligibility = RestEligibility.None) =>
         Apply(state, new(ResourceAction.Rest, Rest: new(seconds, [new(Character, activities ?? [new(0, seconds, ActivityKind.Sleep)], Eligibility: eligibility, ApprovalReason: eligibility is RestEligibility.Long or RestEligibility.Short ? "Aprovação fictícia do mestre" : "")]), Reason: "Fixture de descanso"));
 
+    private static CampaignState WithReposeRecovery(SheetState sheet, string condition = "valid")
+    {
+        var definition = ReviewedReposeRecovery.Definition();
+        var state = Campaign(sheet with
+        {
+            Talents = condition == "missing" ? [] : [new(definition.Id, condition == "wrong-version" ? "wrong" : definition.Version, definition.Cost)]
+        });
+        state = state with { TalentCatalog = [definition], TalentExecutorAuthorizations = [], TalentRevisionHistory = [] };
+        if (condition == "legacy") return state with { TalentExecutorAuthorizations = null };
+        if (condition == "unauthorized") return state;
+        var authorized = TalentExecutorRules.SetAuthorization(state, new(definition.Id, definition.Version), Character, "fixture", true);
+        Assert.True(authorized.IsSuccess, authorized.Error);
+        state = authorized.Value!;
+        if (condition == "revoked")
+        {
+            var revoked = TalentExecutorRules.SetAuthorization(state, new(definition.Id, definition.Version), Character, "fixture", false);
+            Assert.True(revoked.IsSuccess, revoked.Error);
+            state = revoked.Value!;
+        }
+        return state;
+    }
+
+    [Theory]
+    [InlineData(ActivityKind.Repose, null, 60)]
+    [InlineData(ActivityKind.Watch, ActivityKind.Repose, 60)]
+    [InlineData(ActivityKind.Watch, ActivityKind.Everyday, 20)]
+    [InlineData(ActivityKind.Watch, ActivityKind.Combat, 0)]
+    [InlineData(ActivityKind.Combat, null, 0)]
+    [InlineData(ActivityKind.Everyday, null, 20)]
+    [InlineData(ActivityKind.Meditation, null, 80)]
+    [InlineData(ActivityKind.Sleep, null, 125)]
+    public void ReviewedEn16AppliesOnlyToExplicitConventionalRepose(ActivityKind activity, ActivityKind? watchAs, int expected)
+    {
+        var state = Rest(WithReposeRecovery(Fixture()), 3600, [new(0, 3600, activity, watchAs)]);
+        Assert.Equal((decimal)expected, Sheet(state).CurrentEnergy);
+        Assert.Equal(23, Sheet(state).CurrentHp);
+        Assert.Equal(3600, state.Timeline!.Seconds);
+    }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("wrong-version")]
+    [InlineData("unauthorized")]
+    [InlineData("revoked")]
+    [InlineData("legacy")]
+    public void ReviewedEn16RequiresExactAcquisitionAndCurrentAuthority(string condition)
+    {
+        var state = Rest(WithReposeRecovery(Fixture(), condition), 3600, [new(0, 3600, ActivityKind.Repose)]);
+        Assert.Equal(50, Sheet(state).CurrentEnergy);
+    }
+
+    [Fact]
+    public void ReviewedEn16PreservesFractionalRecoveryCapAndArbitratedMultiplier()
+    {
+        var whole = Rest(WithReposeRecovery(Fixture(170)), 3600, [new(0, 3600, ActivityKind.Repose)]);
+        var split = WithReposeRecovery(Fixture(170));
+        for (var i = 0; i < 60; i++) split = Rest(split, 60, [new(0, 60, ActivityKind.Repose)]);
+        Assert.Equal(Sheet(whole).CurrentEnergy, Sheet(split).CurrentEnergy);
+        Assert.Equal(Sheet(whole).Resources!.RecoveryRemainder, Sheet(split).Resources!.RecoveryRemainder);
+        var mixed = Rest(WithReposeRecovery(Fixture()), 7200, [new(0, 3600, ActivityKind.Everyday), new(3600, 7200, ActivityKind.Repose)]);
+        Assert.Equal(80, Sheet(mixed).CurrentEnergy);
+        var adjusted = Apply(WithReposeRecovery(Fixture()), new(ResourceAction.Rest,
+            Rest: new(3600, [new(Character, [new(0, 3600, ActivityKind.Repose)], RecoveryMultiplier: .5m)]), Reason: "Fixture"));
+        Assert.Equal(30, Sheet(adjusted).CurrentEnergy);
+        var capped = Rest(WithReposeRecovery(Fixture(balance: 990)), 3600, [new(0, 3600, ActivityKind.Repose)]);
+        Assert.Equal(1000, Sheet(capped).CurrentEnergy);
+        Assert.Equal(0, Sheet(capped).Resources!.RecoveryRemainder);
+    }
+
+    [Fact]
+    public void ReviewedEn16DefinitionStaysOutsideAutomaticGeneration()
+    {
+        var state = WithReposeRecovery(Fixture());
+        var definition = ReviewedReposeRecovery.Definition();
+        Assert.True(SheetCatalog.ValidateStandaloneTalent(definition).IsSuccess);
+        Assert.False(SheetCatalog.ValidateStandaloneTalent(definition with { Description = "changed" }).IsSuccess);
+        Assert.DoesNotContain(ReviewedStarterTalents.Definitions(), d => d.Id == definition.Id);
+        Assert.DoesNotContain(ReviewedStarterTalents.Policies(state), p => p.Definition.Id == definition.Id);
+    }
+
     [Fact]
     public void E001_ProtectedReserveLimitAndPassiveBaseAreSegregated()
     {

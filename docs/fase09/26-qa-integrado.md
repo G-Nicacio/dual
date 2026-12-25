@@ -1,0 +1,15 @@
+# G09-QA.1 — regressão global, escala e primeira ponta a ponta real do gerador
+
+G09-12b.1 DEV aprovado: 322 cumulativos, 156 regressões, 7 PostgreSQL, 14 Node e 5 Chromium simulados = 504. A evidência anterior comprova o recorte, não a suíte global. Esta etapa executa a suíte .NET inteira com PostgreSQL descartável, os 20 testes documentais e os 14 Node do gerador, lint/build Web, formatação global C# e todos os cenários Chromium com API real disponível. O novo cenário `generation-real.spec.ts` usa uma campanha nova fictícia, mestre, jogador membro e terceiro externo; valida orçamento parcial, replay, stale, sigilo, UI e ausência de alteração de revisão/personagens. Os cinco cenários com rotas simuladas continuam simulados mesmo com a API disponível.
+
+## Benchmark sintético
+
+`GenerationIntegratedScaleTests.FullSyntheticBuildsAtFourVolumesPreserveBudgetsReplayAndCampaign` executa 1/50/100/1000 candidatos completos pela pipeline real de regras usando exclusivamente fixture autorizada de teste (humano Marcial N1, talento sintético, sem equipamento/poderes). Confere os quatro orçamentos, ausência de bloqueios, HP integral, IDs distintos, fingerprint dos candidatos em prefixos comuns e estado da campanha inalterado. Mede tempo de construção e bytes alocados pela thread corrente (não memória de pico), registra versões, ambiente, seed, solicitados, prontos e falhas. Sem limite arbitrário de latência; contagem de avaliações não instrumentada. A primeira medição pode incluir JIT. O teste é repetido isoladamente com log detalhado para recolher métricas; não somar essa repetição ao total global. Não representa capacidade de 1000 NPCs reais com catálogos complexos, otimização ou API.
+
+## Operação
+
+Somente `dualidade_test` no PostgreSQL local 127.0.0.1:54329; tanto testes .NET quanto API de E2E usam a mesma conexão explicitamente sobrescrita e seed de contas fictícias. Encerrar instâncias API/Vite em 5080/5173. Não usar banco real. Nenhuma alteração de produção ou deploy; E2E grava apenas dados de fixture no banco descartável. O script preserva as variáveis anteriores ao terminar. Mantém screenshots e logs em evidencias-*.zip, exceto capturas legadas em .tools feitas pelos próprios testes existentes. Não somar o benchmark repetido aos totais. Falha interrompe a sequência, zipa evidência parcial.
+
+## Gate de aceite
+
+Esta etapa NÃO homologa F09 integralmente. G09-10/11 permanecem com materialização restrita, replay/resolvedor autoritativo, rascunho e confirmação UI, integrações de IP e catálogo real pendentes; G09-09 ainda exige operadores de regeneração e conversão de ficha; G09-12 permanece puro, com integração F10 e dano estrutural pendentes. Também faltam benchmarks de alternativas, regeneração, ápice e perfis complexos, rastreabilidade individual D09, análise visual e auditoria de aceite. Sem habilitar catálogo ou Ressurgimento. Próxima etapa deve fechar lacunas ou obter decisão explícita sobre recorte; não declarar GO de F10 automaticamente. Os resultados globais são desconhecidos até execução DEV, não estimar contagem como aprovação.

@@ -158,7 +158,7 @@ public static class ImpositionRules
         }
         // Descartar instância, efeitos, histórico de ativação e demais mudanças do
         // candidato de sucesso. Conservar exclusivamente a cobrança validada.
-        var payment = ManifestationPaymentRules.Prepare(moved.Characters.Single(c => c.Id == actor).Sheet!, definition, now);
+        var payment = ManifestationPaymentRules.Prepare(moved, moved.Characters.Single(c => c.Id == actor).Sheet!, definition, now);
         if (!payment.IsSuccess) return Result<CampaignState>.Fail(payment.Error!);
         var paid = payment.Value!.Outcome.Sheet;
         var resources = paid.Resources!;
@@ -178,7 +178,7 @@ public static class ImpositionRules
         {
             RandomCursor = dice.Cursor,
             Turn = current.Turn! with
-            { MainAvailable = false, BonusAvailable = false, FreeInteractionAvailable = false, MovementSpent = checked(cost * (1 + current.Turn!.MovementGrants)), MovementRemaining = 0 }
+            { MainAvailable = false, BonusAvailable = false, FreeInteractionAvailable = false, MovementSpent = CombatMovement.TotalAllowance(original, encounter), MovementRemaining = 0 }
         }, commandId, null);
         failedSession.Event("imposition_injury", actor);
         CombatTurns.EndTurn(failedSession);

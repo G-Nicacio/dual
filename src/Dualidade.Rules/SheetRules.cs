@@ -4,7 +4,11 @@ namespace Dualidade.Rules;
 
 public static class SheetRules
 {
-    public const string Version = "sheets-3-milestones";
+    // Event/audit version. Generation keeps its historical seed version so a mastery-budget
+    // correction cannot perturb attributes, races, skills, perks or unrelated random streams.
+    public const string Version = "sheets-4-mastery-budget-n-plus-one";
+    public const string GenerationSeedVersion = "sheets-3-milestones";
+    public const string MasteryBudgetVersion = "mastery-budget-n-plus-one-v1";
     public static SheetState Create() => new(new(), new(), 1, 0,
         Enum.GetValues<AttributeKind>().Select(a => new AttributeAllocation(a, 10, 10, 0)).ToArray(),
         SheetCatalog.Skills.Select(id => new SkillAllocation(id, 0)).ToArray(), [], [], [], null, null, true, false,
@@ -13,8 +17,11 @@ public static class SheetRules
     {
         if (level is < 1 or > 10 || potential <= 0) throw new ArgumentOutOfRangeException(nameof(level));
         decimal growth = 1; for (var i = 1; i < level; i++) growth = checked(growth * 1.5m);
-        return new(checked((int)Numbers.RoundAway(Numbers.RoundAway(120 * growth) * potential)), 18 + 3 * (level - 1), 3 + 2 * (level - 1), 4 * level);
+        return new(checked((int)Numbers.RoundAway(Numbers.RoundAway(120 * growth) * potential)), 18 + 3 * (level - 1), level + 1, 4 * level);
     }
+    // Compatibility ceiling only: the previous approved implementation allowed 3 + 2*(N-1)
+    // paid points. This is not the current spendable budget; it rejects only impossible legacy ledgers.
+    private static int HistoricalMasteryBudget(int level) => checked(3 + 2 * (level - 1));
     public static long ExperienceToReach(int level) => level is >= 1 and <= 10 ? 1000L * ((1L << (level - 1)) - 1) : throw new ArgumentOutOfRangeException(nameof(level));
     public static decimal Potential(SheetState sheet)
     {
@@ -39,6 +46,9 @@ public static class SheetRules
     }
     public static SheetSpent Spent(SheetState sheet) => new(checked(sheet.Attributes.Sum(a => checked(a.NaturalBudgetCost + a.InvestedPoints))),
         sheet.Skills.Sum(s => s.Points), sheet.Masteries.Sum(m => m.PurchasedPoints), sheet.Talents.Sum(t => t.Cost));
+
+    // PurchasedPoints is the persisted evidence of paid mastery investment. Never infer it
+    // from Rank: GM grants, natural learning and historical non-unit cost policies break that relation.
     public static Result<AttributeDerived[]> Derive(SheetState sheet)
     {
         try
@@ -104,13 +114,18 @@ public static class SheetRules
                 || sheet.Profile.ApparentRace.Length > 200) return Result<bool>.Fail("invalid_profile");
             if (sheet.Profile.Portrait.Length > 0 && (!Uri.TryCreate(sheet.Profile.Portrait, UriKind.Absolute, out var uri) || uri.Scheme != "https")) return Result<bool>.Fail("invalid_portrait");
             var budget = Budget(sheet.Level, Potential(sheet)); var spent = Spent(sheet);
-            if (spent.Attributes > budget.Attributes || spent.Skills > budget.Skills || spent.Masteries > budget.Masteries || spent.Talents > budget.Talents)
+            // Only a historically possible PurchasedPoints ledger may exceed the new N+1 budget.
+            // The previous implementation capped paid mastery points at 3 + 2*(N-1); retain that
+            // ceiling solely as a compatibility sanity bound, not as a current spendable budget.
+            if (spent.Attributes > budget.Attributes || spent.Skills > budget.Skills || spent.Talents > budget.Talents
+                || spent.Masteries > HistoricalMasteryBudget(sheet.Level))
                 return Result<bool>.Fail("budget_exceeded");
             var derived = Derive(sheet); if (!derived.IsSuccess) return Result<bool>.Fail(derived.Error!);
             if (sheet.Resources?.Health?.Frozen != true && sheet.CurrentHp > HpMaximum(sheet)) return Result<bool>.Fail("resource_reconciliation_required");
             var identity = RacialIdentityRules.Validate(sheet.RacialIdentity); if (!identity.IsSuccess) return identity;
             var acceptance = AcceptanceCapacityRules.Validate(sheet); if (!acceptance.IsSuccess) return acceptance;
             var avatar = AvatarAcquisitionRules.Validate(sheet); if (!avatar.IsSuccess) return avatar;
+            var immortal = ImmortalityRules.Validate(sheet); if (!immortal.IsSuccess) return immortal;
             var ascension = AscensionBudgetRules.Validate(sheet); if (!ascension.IsSuccess) return ascension;
             var resurgence = RacialResurgenceRules.Validate(sheet); if (!resurgence.IsSuccess) return resurgence;
             var resources = EnergyRules.Validate(sheet); if (!resources.IsSuccess) return resources;
@@ -120,7 +135,7 @@ public static class SheetRules
         catch (InvalidOperationException error) { return Result<bool>.Fail(error.Message); }
     }
     public static bool CanEnterEncounter(SheetState sheet) => !sheet.AllocationPending || !string.IsNullOrWhiteSpace(sheet.PendingEncounterOverride);
-    public static SheetView Project(SheetState sheet, bool gm, decimal time = 0)
+    public static SheetView Project(SheetState sheet, bool gm, decimal time = 0, CampaignState? campaign = null)
     {
         var pending = new List<string> { "talent_catalog_import_pending", "mastery_experience_curve_P14" };
         if (gm && Class(sheet) is null) pending.Add("historical_class_resolution_required");
@@ -128,7 +143,8 @@ public static class SheetRules
             sheet.Skills, gm ? sheet.Masteries : sheet.Masteries.Where(m => !VoxOriginalRules.OwnMastery(sheet, m.GroupId)).ToArray(), sheet.Talents, HpMaximum(sheet), sheet.CurrentHp, sheet.CurrentEnergy,
             sheet.AllocationPending, sheet.AllocationLocked, CanEnterEncounter(sheet), pending.ToArray(), sheet.History ?? [],
             sheet.Attributes.Select(a => new AttributeInvestment(a.Kind, a.InvestedPoints)).ToArray(),
-            gm ? new(sheet.Secrets, sheet.Attributes, sheet.Modifiers, Class(sheet), Cap(sheet), Class(sheet) is null, sheet.Experience, sheet.RacialIdentity, sheet.AvatarAcquisition, sheet.AscensionUsage, sheet.ConventionalAscensionActive, sheet.AscensionRound, sheet.AcceptanceCapacities, sheet.AssimilationHistory, sheet.Resurgence, sheet.Disclosure) : null, sheet.Resources is not null ? EnergyRules.Project(sheet, gm, time) : null, SheetDisclosureRules.Project(sheet), VoxLearningRules.Project(sheet, gm));
+            gm ? new(sheet.Secrets, sheet.Attributes, sheet.Modifiers, Class(sheet), Cap(sheet), Class(sheet) is null, sheet.Experience, sheet.RacialIdentity, sheet.AvatarAcquisition, sheet.AscensionUsage, sheet.ConventionalAscensionActive, sheet.AscensionRound, sheet.AcceptanceCapacities, sheet.AssimilationHistory, sheet.Resurgence, sheet.Disclosure, sheet.Immortality) : null, sheet.Resources is not null ? EnergyRules.Project(campaign, sheet, gm, time) : null, SheetDisclosureRules.Project(sheet), VoxLearningRules.Project(sheet, gm, campaign), campaign is null ? null : ReviewedStarterTalents.SkillBonuses(campaign, sheet),
+            campaign is null ? null : ReviewedStarterTalents.ContextualBonuses(campaign, sheet));
     }
     public static Result<SheetState> Change(SheetState original, SheetChange change, bool gm, TalentDefinition[] talents, int[]? masteryCosts, MasteryDefinition[]? definitions = null)
     {
@@ -289,7 +305,18 @@ public static class SheetRules
                     if (!masteryDefinitions.Any(m => m.Id == change.MasteryId)) return Result<SheetState>.Fail("invalid_mastery");
                     var previous = sheet.Masteries.FirstOrDefault(m => m.GroupId == change.MasteryId) ?? new(change.MasteryId!, 0, 0);
                     if (change.Rank <= previous.Rank || change.Rank > 5) return Result<SheetState>.Fail("invalid_mastery");
+                    var masterySpent = Spent(sheet).Masteries;
+                    var masteryBudget = Budget(sheet.Level, Potential(sheet)).Masteries;
+                    if (masterySpent > masteryBudget)
+                        return Result<SheetState>.Fail("budget_exceeded");
+                    // The author-approved current rule is one point per purchased rank. Historical
+                    // campaign vectors remain stored unchanged, but cannot price new purchases.
+                    // The GM must explicitly adopt [0,1,1,1,1,1] before another purchase is allowed.
+                    if (masteryCosts.Skip(1).Any(c => c != 1))
+                        return Result<SheetState>.Fail("mastery_cost_policy_incompatible");
                     var cost = masteryCosts.Skip(previous.Rank + 1).Take(change.Rank - previous.Rank).Sum();
+                    if (cost > masteryBudget - masterySpent)
+                        return Result<SheetState>.Fail("budget_exceeded");
                     sheet = sheet with { Masteries = [.. sheet.Masteries.Where(m => m.GroupId != previous.GroupId), previous with { Rank = change.Rank, Experience = 0, PurchasedPoints = checked(previous.PurchasedPoints + cost) }] }; break;
                 case SheetAction.GrantMastery:
                     if (!masteryDefinitions.Any(m => m.Id == change.MasteryId) || change.Rank is < 0 or > 5 || string.IsNullOrWhiteSpace(change.Reason)) return Result<SheetState>.Fail("invalid_mastery");
@@ -308,7 +335,12 @@ public static class SheetRules
                 case SheetAction.FinishAllocation:
                     if (sheet.AllocationLocked) return Result<SheetState>.Fail("allocation_locked");
                     var budget = Budget(sheet.Level, Potential(sheet)); var spent = Spent(sheet);
-                    if (spent != new SheetSpent(budget.Attributes, budget.Skills, budget.Masteries, budget.Talents)) return Result<SheetState>.Fail("allocation_incomplete");
+                    // Spent.Masteries is the sum of persisted PurchasedPoints, never Rank.
+                    // Historical overspend satisfies allocation without refunding or rewriting it.
+                    var masteryComplete = spent.Masteries >= budget.Masteries;
+                    if (spent.Attributes != budget.Attributes || spent.Skills != budget.Skills
+                        || !masteryComplete || spent.Talents != budget.Talents)
+                        return Result<SheetState>.Fail("allocation_incomplete");
                     sheet = sheet with { AllocationPending = false, PendingEncounterOverride = null }; break;
                 case SheetAction.SetAllocationLock:
                     if (change.Locked && sheet.AllocationPending && string.IsNullOrWhiteSpace(change.Reason)) return Result<SheetState>.Fail("pending_allocation");

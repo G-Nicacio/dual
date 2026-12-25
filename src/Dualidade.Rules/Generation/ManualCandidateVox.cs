@@ -1,0 +1,137 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using Dualidade.Domain;
+
+namespace Dualidade.Rules.Generation;
+
+public sealed record ManualVoxRow(DefinitionPin Pin, string Name, int Grade, decimal LearningIntelligence,
+    bool HasActionAdapter, bool HasReactionAdapter, string DefinitionFingerprint, InitialVoxPayment Payment);
+public sealed record InitialVoxPayment(string Status, decimal? Cost, decimal? Limit, decimal? Balance, string? Diagnostic);
+public sealed record ManualVoxPlan(VoxKnowledge Knowledge, int LearningSlots, ManualVoxRow[] Learned,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    AssistedVoxSummary? Assisted = null);
+public sealed record AssistedVoxSummary(int MaximumNew, int Eligible, DefinitionPin[] IntelligenceExcluded,
+    string Policy, int InitiallyPayable, int PaymentBlocked, int PaymentUnknown);
+
+// Explicit initial learning only. Never grants automatic-generation gates, mastery, or an activation.
+public static class ManualCandidateVox
+{
+    public static Result<ManualVoxPlan> Prepare(CampaignState state, SheetState sheet, DefinitionPin[] choices)
+    {
+        if (choices is not { Length: > 0 and <= 28 } || choices.Any(p => p is null || !AssetCatalogRules.Text(p.Id, 100)
+            || !AssetCatalogRules.Text(p.Version, 100)) || choices.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != choices.Length)
+            return Fail("generation_vox_invalid_plan");
+        if (sheet.VoxKnowledge is not null || RacialAccessRules.Inspect(sheet).Vox != RacialEligibility.Eligible)
+            return Fail("generation_vox_access_unavailable");
+        var slots = VoxRules.LearningSlots(sheet);
+        if (!slots.IsSuccess)
+            return Fail(slots.Error!);
+        if (choices.Length > slots.Value)
+            return Fail("vox_slots_full");
+        var scopes = (state.Assets?.Scopes ?? []).Where(s => s.End is null).ToArray();
+        if (scopes.Length > 1)
+            return Fail("generation_vox_scope_ambiguous");
+        var definitions = state.Assets?.Catalog?.Manifestations ?? [];
+        var knowledge = new VoxKnowledge([]);
+        var rows = new List<ManualVoxRow>();
+        foreach (var pin in choices.OrderBy(p => p.Id, StringComparer.Ordinal))
+        {
+            var matching = definitions.Where(d => d.Id == pin.Id).ToArray();
+            var current = scopes.Length == 0 ? matching.TakeLast(1).ToArray()
+                : matching.Where(d => scopes[0].Pins.Contains(new DefinitionPin(d.Id, d.Version))).ToArray();
+            if (current.Length != 1 || current[0].Version != pin.Version || !VoxLearningRules.Published(current[0])
+                || matching.Count(d => d.Version == pin.Version) != 1)
+                return Fail("vox_definition_unavailable");
+            var definition = current[0];
+            var learned = VoxRules.PrepareLearning(sheet, knowledge, definition);
+            if (!learned.IsSuccess)
+                return Fail(learned.Error!);
+            knowledge = learned.Value!;
+            var grade = definition.VoxGrade!.Value;
+            var baseline = VoxRules.Baseline(grade).Value!;
+            rows.Add(new(pin, definition.Name, grade, baseline.LearningIntelligence, VoxInstantRules.Supported(definition),
+                VoxInstantRules.SupportedReaction(definition), Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(definition))),
+                AssessPayment(state, sheet, knowledge, definition)));
+        }
+        return Result<ManualVoxPlan>.Success(new(knowledge, slots.Value, rows.ToArray()));
+    }
+
+    // The GM nominates a bounded pool and explicitly confirms the resulting learning plans.
+    // Unknown/stale definitions are errors, not silently excluded alternatives.
+    public static Result<ManualVoxPlan> PrepareAssisted(CampaignState state, SheetState sheet, DefinitionPin[] choices,
+        int maximumNew, GenerationSeed seed, ulong slot, string policy = "uniform")
+    {
+        if (policy is not ("uniform" or "prefer-payable" or "only-payable")
+            || choices is not { Length: > 0 and <= 28 } || maximumNew is < 1 or > 28
+            || choices.Any(p => p is null || !AssetCatalogRules.Text(p.Id, 100) || !AssetCatalogRules.Text(p.Version, 100))
+            || choices.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != choices.Length)
+            return Fail("generation_vox_invalid_plan");
+        if (sheet.VoxKnowledge is not null || RacialAccessRules.Inspect(sheet).Vox != RacialEligibility.Eligible)
+            return Fail("generation_vox_access_unavailable");
+        var slots = VoxRules.LearningSlots(sheet);
+        if (!slots.IsSuccess)
+            return Fail(slots.Error!);
+        var eligible = new List<ManualVoxRow>();
+        var excluded = new List<DefinitionPin>();
+        foreach (var pin in choices.OrderBy(p => p.Id, StringComparer.Ordinal))
+        {
+            var individual = Prepare(state, sheet, [pin]);
+            if (individual.IsSuccess)
+                eligible.Add(individual.Value!.Learned.Single());
+            else if (individual.Error == "vox_learning_intelligence_insufficient")
+                excluded.Add(pin);
+            else
+                return Fail(individual.Error!);
+        }
+        var payable = eligible.Count(row => row.Payment.Status == "payable");
+        var blocked = eligible.Count(row => row.Payment.Status == "blocked");
+        var summary = new AssistedVoxSummary(maximumNew, eligible.Count, excluded.ToArray(), policy, payable, blocked,
+            eligible.Count - payable - blocked);
+        if (policy == "only-payable")
+            eligible.RemoveAll(row => row.Payment.Status != "payable");
+        var selected = new List<DefinitionPin>();
+        var count = Math.Min(Math.Min(maximumNew, slots.Value), eligible.Count);
+        var random = seed.CreateStream("starter", slot, "assisted-vox-v1");
+        for (var i = 0; i < count; i++)
+        {
+            var pool = policy == "prefer-payable" && eligible.Any(row => row.Payment.Status == "payable")
+                ? eligible.Where(row => row.Payment.Status == "payable").ToArray() : eligible.ToArray();
+            var distribution = new CategoricalDistribution(pool.Select(row => new WeightedCategory(row.Pin.Id, 1)));
+            var id = distribution.Sample(random);
+            var row = eligible.Single(item => item.Pin.Id == id);
+            selected.Add(row.Pin);
+            eligible.Remove(row);
+        }
+        if (selected.Count == 0)
+            return Result<ManualVoxPlan>.Success(new(new([]), slots.Value, [], summary));
+        var plan = Prepare(state, sheet, selected.ToArray());
+        return plan.IsSuccess ? Result<ManualVoxPlan>.Success(plan.Value! with { Assisted = summary }) : plan;
+    }
+
+    // Isolated initial payment only, not a cast, target validation or a promise of simultaneous use.
+    // Discard the proposed state, including overloads, action flags and debits.
+    private static InitialVoxPayment AssessPayment(CampaignState state, SheetState sheet, VoxKnowledge knowledge, ManifestationDefinition definition)
+    {
+        var balance = sheet.CurrentEnergy;
+        var derived = EnergyRules.Derive(state, sheet);
+        decimal? limit = derived.IsSuccess ? derived.Value!.Limit : null;
+        if (!VoxInstantRules.Supported(definition) && !VoxInstantRules.SupportedReaction(definition))
+            return new("unknown", null, limit, balance, "vox_cast_requires_adapter");
+        var cast = VoxRules.PrepareCast(sheet, knowledge, definition, false);
+        if (!cast.IsSuccess)
+            return new("unknown", null, limit, balance, cast.Error);
+        var policy = VoxInstantRules.ResolvePaymentPolicy(sheet, definition);
+        if (!policy.IsSuccess)
+            return new("unknown", null, limit, balance, policy.Error);
+        var cost = EnergyRules.KnownCost(state, sheet, policy.Value!);
+        if (limit is null || balance is null || cost is null || sheet.Resources?.Health is null)
+            return new("unknown", cost, limit, balance, "candidate_capability_cost_unknown");
+        var payment = EnergyRules.Pay(state, sheet, [policy.Value!], true, 0);
+        if (payment.IsSuccess)
+            return new("payable", cost, limit, balance, null);
+        return new(payment.Error is "insufficient_energy" or "energy_limit_exceeded" or "health_state_blocks_use" ? "blocked" : "unknown",
+            cost, limit, balance, payment.Error);
+    }
+
+    private static Result<ManualVoxPlan> Fail(string error) => Result<ManualVoxPlan>.Fail(error);
+}

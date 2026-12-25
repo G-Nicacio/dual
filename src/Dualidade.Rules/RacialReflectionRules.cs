@@ -28,7 +28,7 @@ public static class RacialReflectionRules
         var reference = Math.Max(400, adjustedReference * .6m);
         var payment = RacialArsenalCommands.Payment(state, actor, d); if (!payment.IsSuccess) return Fail(payment.Error!);
         if (payment.Value!.Length != 1) return Fail("racial_payment_requires_definition");
-        var paid = EnergyRules.Pay(sheet, [payment.Value[0] with { ReferenceCost = reference, ControlOverride = RacialCapabilityRules.ContextPolicy(sheet, p, payment.Value[0]).ControlOverride }], false, state.Timeline?.Seconds ?? 0);
+        var paid = EnergyRules.Pay(state, sheet, [payment.Value[0] with { ReferenceCost = reference, ControlOverride = RacialCapabilityRules.ContextPolicy(sheet, p, payment.Value[0]).ControlOverride }], false, state.Timeline?.Seconds ?? 0);
         if (!paid.IsSuccess) return Fail(paid.Error!);
         var next = state with
         {

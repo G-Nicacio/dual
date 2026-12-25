@@ -39,7 +39,7 @@ public static class RacialBoundaryRules
             var hpSolar = solar && s.CurrentEnergy == 0;
             if ((solar || corrosion > 0) && s.ConventionalAscensionActive == true && encounter is not null
                 && AscensionBudgetRules.Describe(s).RemainingRounds <= 1) return Result<bool>.Fail("racial_boundary_requires_arbitration");
-            if (p?.Trwanie is { } && (corrosion > 0 || hpSolar) && MayEndTrwanie(s, p, encounter!, next))
+            if (p?.Trwanie is { } && (corrosion > 0 || hpSolar) && MayEndTrwanie(state, s, p, encounter!, next))
                 return Result<bool>.Fail("racial_boundary_requires_arbitration");
             if ((corrosion > 0 || hpSolar) && s.Resources!.Health!.Frozen != true
                 && (p?.Conditions ?? []).Any(condition => condition.Unit == TickUnit.GlobalRound && (condition.PeriodicHpFraction > 0 || condition.VoxPeriodicMagnitude > 0)))
@@ -52,7 +52,7 @@ public static class RacialBoundaryRules
         return Result<bool>.Success(true);
     }
     private static bool RatePositive(ActivityInterval a) => ResourceTime.Rate(a) is { IsSuccess: true, Value: > 0 };
-    private static bool MayEndTrwanie(SheetState s, Participant p, Encounter e, decimal at)
+    private static bool MayEndTrwanie(CampaignState state, SheetState s, Participant p, Encounter e, decimal at)
     {
         var t = p.Trwanie!;
         if (t.ExpiryRound == e.Round) return true;
@@ -60,10 +60,10 @@ public static class RacialBoundaryRules
         var policy = TrwanieCombatRules.ContextPolicy(s, p, t.Binding.Maintenance);
         if (p.Hartowanie is { } h && h.NextDueRound == e.Round)
         {
-            var offer = DivineMaintenanceRules.Preview(s, h.Binding.Maintenance, policy, at);
+            var offer = DivineMaintenanceRules.Preview(state, s, h.Binding.Maintenance, policy, at);
             return !offer.IsSuccess || !offer.Value!.CanKeepBoth;
         }
-        return !EnergyRules.Pay(s, [policy], false, at).IsSuccess;
+        return !EnergyRules.Pay(state, s, [policy], false, at).IsSuccess;
     }
 
     public static Result<CampaignState> Tick(CampaignState state, decimal at)
@@ -72,8 +72,8 @@ public static class RacialBoundaryRules
         foreach (var c in state.Characters.ToArray())
         {
             if (c.Sheet?.Resources is null || !NeedsRounds(c.Sheet)) continue;
-            var sun = SolarExposureRules.Tick(c.Sheet, at); if (!sun.IsSuccess) return Result<CampaignState>.Fail(sun.Error!);
-            var corrosion = CorrosionRules.Tick(sun.Value!, at); if (!corrosion.IsSuccess) return Result<CampaignState>.Fail(corrosion.Error!);
+            var sun = SolarExposureRules.Tick(c.Sheet, at, state); if (!sun.IsSuccess) return Result<CampaignState>.Fail(sun.Error!);
+            var corrosion = CorrosionRules.Tick(sun.Value!, at, state); if (!corrosion.IsSuccess) return Result<CampaignState>.Fail(corrosion.Error!);
             var valid = EnergyRules.Validate(corrosion.Value!); if (!valid.IsSuccess) return Result<CampaignState>.Fail(valid.Error!);
             state.Characters[state.Characters.FindIndex(x => x.Id == c.Id)] = c with { Sheet = corrosion.Value! };
         }

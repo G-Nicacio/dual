@@ -49,7 +49,9 @@ public static class SpatialExecution
                 if (!SpatialService.Destination(scene, profile, plan.Path[^1]) || RacialArsenalEffects.TeleportBlocked(scene, profile, s.Participant(plan.ActorId).Profile.Position, plan.Path[^1])) Interrupt(s, plan.ActorId);
                 else
                 {
-                    s.SetSheet(plan.ActorId, CombatValidation.Payment(s.Sheet(plan.ActorId), profile.TeleportEnergyPolicyIds, s.Participant(plan.ActorId).CrimsonRounds > 0).Value!);
+                    var paid = CombatValidation.Payment(s.Sheet(plan.ActorId), profile.TeleportEnergyPolicyIds, s.Participant(plan.ActorId).CrimsonRounds > 0, s.State);
+                    if (!paid.IsSuccess) return Result<CampaignState>.Fail("spatial_teleport_unavailable");
+                    s.SetSheet(plan.ActorId, paid.Value!);
                     s.Spend(profile.TeleportActionCost!.Value); CommitStep(s, plan.ActorId, plan.Path[^1], plan.Cost); s.Event("spatial_teleport", plan.ActorId);
                     foreach (var hazard in scene.Entities.Where(en => SpatialService.Enabled(en) && en.Trigger is not null && (!en.Trigger.Once || !en.Triggered)
                         && SpatialService.Overlap(SpatialService.Box(plan.Path[^1], profile.Body), SpatialService.Box(en.Position, en.Body))).OrderBy(en => en.Id, StringComparer.Ordinal))
@@ -61,8 +63,11 @@ public static class SpatialExecution
             var attack = s.Participant(plan.ActorId).Profile.Attacks.FirstOrDefault(a => a.Id == plan.AttackId);
             var paymentApproval = !plan.Partial && attack?.Strahl is not null
                 ? CombatValidation.PaymentFingerprint(s.Sheet(plan.ActorId), attack, s.Participant(plan.ActorId).CrimsonRounds > 0, s.State, change.StrahlAmplified) : null;
+            var conventionalApproval = !plan.Partial && attack is { Strahl: null, EnergyPolicyIds.Length: > 0 }
+                ? CombatValidation.PaymentFingerprint(s.Sheet(plan.ActorId), attack, s.Participant(plan.ActorId).CrimsonRounds > 0, s.State) : null;
+            if (conventionalApproval == "unavailable") return Result<CampaignState>.Fail("spatial_action_unavailable");
             Trajectory(s, new(plan.ActorId, plan.Mode, plan.Path, 1, plan.Partial ? null : plan.TargetId, plan.Partial ? null : plan.AttackId, perceptionFingerprint, resolved,
-                LastLegalPosition: s.Participant(plan.ActorId).Profile.Position, LastLegalMovementSpent: s.Encounter.Turn!.MovementSpent, StrahlPaymentApproval: paymentApproval, StrahlAmplified: change.StrahlAmplified));
+                LastLegalPosition: s.Participant(plan.ActorId).Profile.Position, LastLegalMovementSpent: s.Encounter.Turn!.MovementSpent, StrahlPaymentApproval: paymentApproval, StrahlAmplified: change.StrahlAmplified, ConventionalPaymentApproval: conventionalApproval));
             Run(s); return Result<CampaignState>.Success(s.Finish());
         }
         catch (OverflowException) { return Result<CampaignState>.Fail("numeric_overflow"); }
@@ -99,7 +104,7 @@ public static class SpatialExecution
                 {
                     var declared = p.Profile.Attacks.Single(a => a.Id == attack);
                     var action = new ActionPlan(s.CommandId.ToString("N") + ":attack", actor, target, attack,
-                        PaymentApproval: trajectory.StrahlPaymentApproval ?? CombatValidation.PaymentFingerprint(s.Sheet(actor), declared, p.CrimsonRounds > 0, s.State, trajectory.StrahlAmplified), StrahlAmplified: trajectory.StrahlAmplified);
+                        PaymentApproval: trajectory.StrahlPaymentApproval ?? trajectory.ConventionalPaymentApproval ?? CombatValidation.PaymentFingerprint(s.Sheet(actor), declared, p.CrimsonRounds > 0, s.State, trajectory.StrahlAmplified), StrahlAmplified: trajectory.StrahlAmplified);
                     if (!CombatValidation.Attack(s.State, s.Encounter, action).IsSuccess) { Interrupt(s, actor); return; }
                     s.Event("attack_planned", actor, target);
                     if (CombatAttackResolution.CanReact(s, s.Participant(target)) || ReactionPriorityRules.HasThird(s.State, s.Encounter, new(action, target, "attack"))) s.Encounter = s.Encounter with { Pending = new(action, target, "attack") };
@@ -109,7 +114,7 @@ public static class SpatialExecution
                 return;
             }
             if (CombatValidation.Restricted(p, ActionRestriction.Body | ActionRestriction.Movement)) { Interrupt(s, actor); return; }
-            var scene = PerceptionService.Scene(s.State, s.Encounter); var profile = RacialCapabilityRules.FlightProfile(s.State, s.Encounter, Map(s).Profiles.Single(n => n.CharacterId == actor));
+            var scene = PerceptionService.Scene(s.State, s.Encounter); var profile = ReviewedMobility.Profile(s.State, s.Sheet(actor), RacialCapabilityRules.FlightProfile(s.State, s.Encounter, Map(s).Profiles.Single(n => n.CharacterId == actor)));
             var dragged = SpatialMovement.Dragged(s.State, s.Encounter, actor, scene, Map(s).Profiles.Select(p => p.CharacterId).ToArray()); var movementScene = SpatialMovement.ForActor(scene, profile, dragged);
             var from = p.Profile.Position; var to = trajectory.Path[trajectory.Index];
             if (from != to && RacialCapabilityRules.FlightLossNeedsArbitration(s.Encounter, profile, scene)) { Interrupt(s, actor); return; }

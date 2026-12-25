@@ -1,0 +1,1042 @@
+import { useRef, useState, type FormEvent } from 'react';
+import { api } from './api';
+import type { Model, Definition, Assets } from './assets';
+import { GenerationStatisticsPanel } from './GenerationStatisticsPanel';
+
+import { initialReview, applyReview, filterReview, compareMetric, metrics, selectedExport, editIdentity, stageSeeds, respectsStageLocks,
+  startReviewHistory, recordReview, undoReview, redoReview, restoreReviewCheckpoint, duplicateReview, conventionalMasteries,
+  parseQuickTemplate, exportQuickTemplate, quickTemplateRequest, matchesQuickTemplate, parseGeneticsForm, originPresets, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation, type InitialImmortal, type PreparedImmortality, type InitialFirstEchoChoice, type PreparedFirstEcho, type InitialAvatar, type AvatarAcquisition, type InitialProfane, type InitialProfanePlan, type InitialRelic, type InitialRelicPlan, type OriginPreset,
+  assistedReleaseOptions, assistedStagePlan, assistedStageChanges, type AssistedChange,
+  transferValues, manualTransferPlan, matchesManualTransfer, type TransferCategory,
+  type QuickPreview, type IndividualGenetics, type ReviewFilter, type ReviewAction, type QuickMetric, type ReviewRow } from './generationReview';
+
+const attributes = ['FOR', 'VEL', 'CON', 'PRE', 'INT', 'VON'];
+const skillNames: Record<string, string> = { athletics: 'Atletismo', acrobatics: 'Acrobacia', stealth: 'Furtividade', 'sleight-of-hand': 'Prestidigitação',
+  reflexes: 'Reflexos', instinct: 'Instinto', perception: 'Percepção', investigation: 'Investigação', insight: 'Intuição', medicine: 'Medicina',
+  knowledge: 'Conhecimento', manipulation: 'Manipulação', persuasion: 'Persuasão', deception: 'Enganação', intimidation: 'Intimidação', performance: 'Atuação' };
+const resourceLabels: Record<string, string> = { hpMaximum: 'HP máximo', currentHp: 'HP atual', reserve: 'Reserva', currentEnergy: 'Energy atual',
+  protected: 'Energy protegida', limit: 'Vazão', control: 'Controle (fração)', passivePool: 'Pool passivo' };
+function assistedPropertyLabel(property: string) {
+  const [category, id] = property.split(':');
+  return category === 'attribute' ? `Investimento ${attributes[Number(id)]}` : category === 'skill' ? `Perícia ${skillNames[id] ?? id}`
+    : category === 'mastery' ? `Maestria ${conventionalMasteries[id] ?? id}` : resourceLabels[id] ?? property;
+}
+const pendingLabels: Record<string, string> = { immortal_materialization: 'Imortalidade histórica ainda não confirmada', first_echo_materialization: 'Primeiro Eco histórico ainda não confirmado', avatar_materialization: 'Aquisição real de Avatar ainda não registrada', profane_materialization: 'Registro conjunto de Inata e Relíquia', relic_materialization: 'Vínculo de Relíquia ainda não registrado', racial_materialization: 'Materialização racial', masteries: 'Maestrias', talents: 'Talentos', equipment: 'Equipamentos', capabilities: 'Capacidades',
+  final_resources: 'Recursos definitivos', power_index: 'Índice de Poder', replay: 'Rascunho reproduzível', confirmation: 'Confirmação' };
+type DraftRow = { slot: number; favorite: boolean; selected: boolean; discarded: boolean; name?: string | null; description?: string | null };
+type QuickDraft = { draftId: string; draftRevision: number; currentCampaignRevision: number; requiresRevalidation: boolean;
+  staleReason?: string | null; preview: QuickPreview; review: DraftRow[] };
+type EquipmentChoice = { modelId: string; version: string; placement: number; quantity: number };
+type EquipmentPlan = { items: { modelId: string; version: string; name: string; placement: number; quantity: number; integrity: number; weightKg: number }[];
+  weightKg: number; comfortableKg: number; transportKg: number; totalPrice: number | null; handsUsed: number };
+const equipmentPositions = ['Mochila', 'Mão principal', 'Mão secundária', 'Escudo', 'Armadura'];
+type VoxPin = { id: string; version: string };
+type VoxPayment = { status: 'payable' | 'blocked' | 'unknown'; cost: number | null; limit: number | null; balance: number | null; diagnostic: string | null };
+type VoxPolicy = 'uniform' | 'prefer-payable' | 'only-payable';
+type VoxPlan = { learningSlots: number; learned: { pin: VoxPin; name: string; grade: number; learningIntelligence: number; hasActionAdapter: boolean; hasReactionAdapter: boolean; payment?: VoxPayment }[]; assisted?: { maximumNew: number; eligible: number; intelligenceExcluded: VoxPin[]; policy?: VoxPolicy; initiallyPayable?: number; paymentBlocked?: number; paymentUnknown?: number } };
+type InitialAcceptanceCapacity = { name: string; source: string; fixedReferenceCost: number | null; variableReference: boolean };
+type InitialInnate = { slot: number; name: string; concept: string; description: string; limitations: string };
+type StarterRequest = { expectedDraftRevision: number; expectedCampaignRevision: number; review: DraftRow[]; equipment?: EquipmentChoice[]; assistedEquipment?: boolean; initialVox?: VoxPin[]; assistedVoxLimit?: number; assistedVoxPolicy?: VoxPolicy; initialAcceptanceCapacities?: InitialAcceptanceCapacity[]; initialInnates?: InitialInnate[]; initialRelics?: InitialRelic[]; initialProfanes?: InitialProfane[]; initialAvatars?: InitialAvatar[]; avatarCommand?: string; initialFirstEchoes?: InitialFirstEchoChoice[]; initialImmortals?: InitialImmortal[]; immortalCommand?: string };
+type StarterPreview = { draftId: string; draftRevision: number; campaignRevision: number; seal: string;
+  candidates: { slot: number; name: string; privateDescription: string; talents: { id: string; name: string; effect: string; version: string }[];
+    spent: { attributes: number; skills: number; masteries: number; talents: number }; hp: number; energy: number; genetics?: IndividualGenetics; equipment?: EquipmentPlan; vox?: VoxPlan; initialAcceptanceCapacities?: InitialAcceptanceCapacity[]; initialInnate?: InitialInnate; initialRelic?: InitialRelicPlan; initialProfane?: InitialProfanePlan; avatarAcquisition?: AvatarAcquisition; initialFirstEcho?: PreparedFirstEcho; immortality?: PreparedImmortality }[] };
+type ConfirmationReadiness = { draftId: string; draftRevision: number; campaignRevision: number; canConfirm: boolean;
+  pending: string[]; selected: { slot: number; talentPointsRequired: number; blockers: string[] }[]; blockers: string[];
+  currentTalentDefinitions: number; talentDefinitionsWithGenerationEvidence: number };
+const readinessLabels: Record<string, string> = {
+  generation_candidate_already_confirmed: 'Candidato já confirmado neste rascunho; desmarque-o para continuar.',
+  generation_relic_unavailable: 'Relíquia indisponível.',
+  generation_relic_identity_unverified: 'Identidade da Relíquia não verificada.',
+  generation_quick_draft_content_changed: 'A Relíquia diverge do plano salvo.',
+  partial_preview: 'A prévia ainda é parcial.', authoritative_replay_unavailable: 'Reconstrução integral autorizada ainda indisponível.',
+  unsafe_boundary: 'A campanha não está em uma janela segura de confirmação.', catalog_invalid: 'Catálogo inválido; revisão necessária.',
+  talent_generation_evidence_unavailable: 'Sem evidência completa de geração automática de talentos nesta consulta.',
+  selection_empty: 'Nenhum candidato ativo selecionado.', name_required_or_invalid: 'Nome obrigatório, sem espaços nas extremidades, até 100 caracteres.',
+  description_mapping_unavailable: 'Descrição manual ainda sem conversão canônica garantida.', talent_budget_unallocated: 'Orçamento de talentos não alocado.',
+};
+type DraftSummary = { draftId: string; draftRevision: number; campaignRevision: number; requiresRevalidation: boolean;
+  level: number; seed: string; quantity: number; selected: number; favorites: number; discarded: number; staleReason?: string | null };
+type DraftPage = { currentCampaignRevision: number; items: DraftSummary[]; next: string | null };
+const fromDraft = (draft: QuickDraft): ReviewRow[] => draft.review.map(row => ({ slot: row.slot, favorite: row.favorite,
+  selected: row.selected, discarded: row.discarded, identity: { name: row.name ?? '', description: row.description ?? '' } }));
+export function GenerationPanel({ campaign, revision, models = [], definitions = [], relics = [] }: { campaign: string; revision: number; models?: Model[]; definitions?: Definition[]; relics?: Assets['relics'] }) {
+  const [result, setResult] = useState<QuickPreview | null>(null);
+  const [error, setError] = useState('');
+  const [pending, setPending] = useState(false);
+  const inFlight = useRef(false);
+  const [specialization, setSpecialization] = useState(0);
+  const [originPreset, setOriginPreset] = useState<OriginPreset | undefined>(undefined);
+  const [quantity, setQuantity] = useState('3');
+  const [level, setLevel] = useState('1');
+  const [avatarMode, setAvatarMode] = useState<'none' | 'martial' | 'supernatural' | 'echo-martial' | 'echo-supernatural' | 'immortal'>('none');
+  const authoredAvatar = (avatarMode === 'martial' || avatarMode === 'supernatural') && supportsInitialRelic(originPreset)
+  const authoredEcho = supportsFirstEcho(originPreset) && (avatarMode === 'echo-martial' && supportsInitialRelic(originPreset) || avatarMode === 'echo-supernatural');
+  const echoRelic = authoredEcho && avatarMode === 'echo-supernatural' && supportsInitialRelic(originPreset);
+  const authoredImmortal = avatarMode === 'immortal' && supportsInitialRelic(originPreset);
+  const authoredProfane = originPreset === 'profane-authored';
+  const highRelic = !authoredAvatar && !authoredEcho && !authoredImmortal && supportsInitialRelic(originPreset) && Number(level) > 4;
+  const relicOptions = relics.filter(r => !r.bondId && !r.bearerId && !['destruído', 'indisponível'].includes(r.integrityBand) && r.techniqueId);
+  const choiceCount = Math.min(20, Math.max(0, Math.floor(Number(quantity) || 0)));
+  const [loadedDraft, setLoadedDraft] = useState<QuickDraft | null>(null);
+  const [draftBusy, setDraftBusy] = useState(false);
+  const [loadingDraft, setLoadingDraft] = useState(false);
+  const [epoch, setEpoch] = useState(0);
+  const [loadId, setLoadId] = useState('');
+  const [draftPage, setDraftPage] = useState<DraftPage | null>(null);
+  const [templateText, setTemplateText] = useState('');
+  const [templateSeed, setTemplateSeed] = useState('1');
+  const [templateQuantity, setTemplateQuantity] = useState('3');
+  const importedTemplate = parseQuickTemplate(templateText);
+  async function generateFromTemplate() {
+    if (inFlight.current || draftBusy || !importedTemplate) return;
+    const quantity = Number(templateQuantity);
+    const request = quickTemplateRequest(importedTemplate, templateSeed, quantity, revision);
+    if (!request) { setError('Seed ou quantidade do template inválida.'); return; }
+    inFlight.current = true; setPending(true); setError('');
+    try {
+      const next = await api<QuickPreview>(`/api/campaigns/${campaign}/generation/quick-preview`, request);
+      if (!matchesQuickTemplate(next, importedTemplate, templateSeed, quantity, revision))
+        throw new Error('Resposta incompatível com o template. A prévia anterior foi preservada.');
+      setLoadedDraft(null); setResult(next); setEpoch(old => old + 1);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Não foi possível gerar pelo template.'); }
+    finally { inFlight.current = false; setPending(false); }
+  }
+  async function listDrafts(after?: string) {
+    if (inFlight.current || draftBusy) return;
+    inFlight.current = true; setLoadingDraft(true); setError('');
+    try {
+      const page = await api<DraftPage>(`/api/campaigns/${campaign}/generation/quick-drafts${after ? `?after=${encodeURIComponent(after)}` : ''}`);
+      if (page.currentCampaignRevision !== revision) throw new Error('A campanha mudou. Atualize a lista.');
+      setDraftPage(page);
+    } catch (e) { setDraftPage(null); setError(e instanceof Error ? e.message : 'Não foi possível listar rascunhos.'); }
+    finally { inFlight.current = false; setLoadingDraft(false); }
+  }
+  async function revalidateDraft(item: DraftSummary) {
+    if (inFlight.current || draftBusy) return;
+    inFlight.current = true; setLoadingDraft(true); setError('');
+    try {
+      const draft = await api<QuickDraft>(`/api/campaigns/${campaign}/generation/quick-drafts/${encodeURIComponent(item.draftId)}/revalidate`, {
+        expectedDraftRevision: item.draftRevision, expectedCampaignRevision: revision,
+      });
+      if (draft.draftId !== item.draftId || draft.requiresRevalidation || draft.currentCampaignRevision !== revision || draft.preview.campaignRevision !== revision)
+        throw new Error('Resposta incompatível. Atualize a lista e reabra o rascunho.');
+      setDraftPage(null); setLoadedDraft(draft); setResult(draft.preview); setEpoch(old => old + 1);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Não foi possível revalidar.'); }
+    finally { inFlight.current = false; setLoadingDraft(false); }
+  }
+  async function copyRevision(item: DraftSummary, sourceRevision: number) {
+    if (inFlight.current || draftBusy || !Number.isSafeInteger(sourceRevision) || sourceRevision < 1 || sourceRevision > item.draftRevision) return;
+    inFlight.current = true; setLoadingDraft(true); setError('');
+    try {
+      const draft = await api<QuickDraft>(`/api/campaigns/${campaign}/generation/quick-drafts/${encodeURIComponent(item.draftId)}/revisions/${sourceRevision}/copy-preview?expectedCampaignRevision=${revision}`);
+      if (draft.draftId !== item.draftId || draft.draftRevision !== sourceRevision || draft.requiresRevalidation
+        || draft.currentCampaignRevision !== revision || draft.preview.campaignRevision !== revision)
+        throw new Error('A resposta não corresponde à revisão solicitada.');
+      // Keep the review metadata, but deliberately detach the source identity before saving.
+      setLoadedDraft({ ...draft, draftId: '', draftRevision: 0 }); setResult(draft.preview); setEpoch(old => old + 1);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Não foi possível abrir a revisão como cópia.'); }
+    finally { inFlight.current = false; setLoadingDraft(false); }
+  }
+  async function reopenDraft(id: string) {
+    if (inFlight.current || draftBusy) return;
+    inFlight.current = true; setLoadingDraft(true); setError('');
+    try {
+      const draft = await api<QuickDraft>(`/api/campaigns/${campaign}/generation/quick-drafts/${encodeURIComponent(id.trim())}`);
+      // Historical snapshots remain readable. Stale snapshots are mounted read-only below;
+      // they cannot be copied, revalidated, saved, regenerated or confirmed.
+      setLoadedDraft(draft); setResult(draft.preview); setEpoch(old => old + 1);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Não foi possível abrir o rascunho.'); }
+    finally { inFlight.current = false; setLoadingDraft(false); }
+  }
+  async function preview(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (inFlight.current || draftBusy) return;
+    const data = new FormData(event.currentTarget);
+    const primary = specialization ? [Number(data.get('primary1')), Number(data.get('primary2'))] : [];
+    const secondary = specialization ? [Number(data.get('secondary1')), Number(data.get('secondary2'))] : [];
+    if (specialization && new Set([...primary, ...secondary]).size !== 4) {
+      setError('Escolha quatro atributos distintos para as prioridades. A revisão anterior, se existir, foi preservada.'); return;
+    }
+    const genetics = parseGeneticsForm(String(data.get('potentialChoices') ?? ''), String(data.get('stockMinimum') ?? ''), String(data.get('stockMaximum') ?? ''));
+    if (genetics === null) {
+      setError('Genética inválida: use potencial;peso por linha e/ou os dois limites inteiros do estoque. A prévia anterior foi preservada.'); return;
+    }
+    const choices: InitialRelic[] | undefined = highRelic || authoredProfane || authoredAvatar && avatarMode === 'supernatural' || echoRelic ? Array.from({ length: choiceCount }, (_, slot) => ({
+      slot, relicId: String(data.get(`relic-${slot}`) ?? ''), personalizedForm: String(data.get(`form-${slot}`) ?? ''),
+      consent: data.has(`consent-${slot}`), source: String(data.get(`source-${slot}`) ?? ''),
+    })) : undefined;
+    if (choices && (!validHighRelicChoices(choices, Number(quantity)) || choices.some(choice => !relicOptions.some(r => r.id === choice.relicId)))) {
+      setError('Escolha uma Relíquia disponível distinta por candidato, com forma e consentimento atestado com fonte.'); return;
+    }
+    const profanes: InitialProfane[] | undefined = authoredProfane ? choices!.map(relic => ({
+      slot: relic.slot, transformationSource: String(data.get(`transformation-${relic.slot}`) ?? ''),
+      innate: { slot: relic.slot, name: String(data.get(`innate-name-${relic.slot}`) ?? '').trim(),
+        concept: String(data.get(`innate-concept-${relic.slot}`) ?? ''), description: String(data.get(`innate-description-${relic.slot}`) ?? ''),
+        limitations: String(data.get(`innate-limitations-${relic.slot}`) ?? '') }, relic,
+    })) : undefined;
+    if (profanes && !validProfaneChoices(profanes, Number(quantity))) {
+      setError('Declare a transformação e a Inata própria de cada Profano, além da Relíquia consentida.'); return;
+    }
+    const avatars: InitialAvatar[] | undefined = authoredAvatar ? Array.from({ length: choiceCount }, (_, slot) => ({
+      acquisition: { slot, moment: String(data.get(`avatar-moment-${slot}`) ?? ''), source: String(data.get(`avatar-source-${slot}`) ?? '') },
+      relic: choices?.[slot] ?? null,
+    })) : undefined;
+    if (avatars && (!validAvatarChoices(avatars, Number(quantity)) || Number(level) > 6)) {
+      setError('Declare momento e fonte da aquisição de cada Avatar. Neste adaptador, N1–N6.'); return;
+    }
+    const echoes: InitialFirstEchoChoice[] | undefined = authoredEcho ? Array.from({ length: choiceCount }, (_, slot) => ({
+      acquisition: { slot, moment: String(data.get(`echo-moment-${slot}`) ?? ''), source: String(data.get(`echo-source-${slot}`) ?? '') },
+      relic: choices?.[slot] ?? null,
+    })) : undefined;
+    if (echoes && (!validFirstEchoChoices(echoes, Number(quantity), originPreset) || Number(level) < 1 || Number(level) > 6)) {
+      setError('Declare momento e fonte do Primeiro Eco histórico de cada candidato. Neste adaptador, N1–N6.'); return;
+    }
+    const immortals: InitialImmortal[] | undefined = authoredImmortal ? Array.from({ length: choiceCount }, (_, slot) => ({
+      slot, moment: String(data.get(`immortal-moment-${slot}`) ?? ''), source: String(data.get(`immortal-source-${slot}`) ?? ''),
+      ageAtAcquisition: String(data.get(`immortal-age-${slot}`) ?? '').trim() === '' ? NaN : Number(data.get(`immortal-age-${slot}`)),
+      memoriesSacrificed: data.has(`immortal-memories-${slot}`),
+    })) : undefined;
+    if (immortals && (!validImmortalChoices(immortals, Number(quantity), originPreset) || Number(level) < 1 || Number(level) > 6)) {
+      setError('Declare momento, fonte, idade de aquisição e sacrifício memorial de cada Imortal. Neste adaptador, N1–N6.'); return;
+    }
+    inFlight.current = true;
+    setPending(true); setError(''); setResult(null); setLoadedDraft(null);
+    try {
+      const next = await api<QuickPreview>(`/api/campaigns/${campaign}/generation/quick-preview`, {
+        expectedRevision: revision, seed: String(data.get('seed')), quantity: Number(data.get('quantity')),
+        level: Number(data.get('level')), potential: Number(data.get('potential')), energyStock: Number(data.get('energyStock')),
+        variability: Number(data.get('variability')), specialization, primary, secondary,
+        skillPriorities: data.getAll('skillPriority').map(String), masteryPriorities: data.getAll('masteryPriority').map(String), genetics, originPreset, initialRelics: highRelic ? choices : undefined, initialProfanes: profanes, initialAvatars: avatars, initialFirstEchoes: echoes, initialImmortals: immortals,
+      });
+      if (next.campaignRevision !== revision) throw new Error('A campanha mudou. Atualize a prévia.');
+      if (JSON.stringify(next.relicPlans?.map(plan => plan.choice)) !== JSON.stringify(highRelic ? choices : undefined)) throw new Error('Planos de Relíquia incompatíveis com a solicitação.');
+      if (JSON.stringify(next.profanePlans?.map(plan => plan.choice)) !== JSON.stringify(profanes)) throw new Error('Planos de Profano incompatíveis com a solicitação.');
+      if (JSON.stringify(next.immortalPlans?.map(plan => plan.choice)) !== JSON.stringify(immortals)) throw new Error('Planos de Imortalidade incompatíveis com a solicitação.');
+      if (JSON.stringify(next.firstEchoPlans?.map(plan => plan.choice)) !== JSON.stringify(echoes) || echoes && next.candidates.some(row => row.provisionalResources.control < 0.8)) throw new Error('Planos de Primeiro Eco incompatíveis com a solicitação.');
+      if (JSON.stringify(next.avatarPlans?.map(plan => plan.choice)) !== JSON.stringify(avatars)) throw new Error('Planos de Avatar incompatíveis com a solicitação.');
+      setLoadedDraft(null); setResult(next); setEpoch(old => old + 1);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Não foi possível gerar a prévia.'); }
+    finally { inFlight.current = false; setPending(false); }
+  }
+  async function installStarterCatalog() {
+    if (inFlight.current || pending || loadingDraft || draftBusy) return;
+    if (!window.confirm('Instalar os 24 talentos experimentais revisados nesta campanha? Nenhuma ficha será criada. A revisão da campanha mudará: salve qualquer trabalho antes de continuar.')) return;
+    inFlight.current = true; setPending(true); setError('');
+    try {
+      await api(`/api/campaigns/${campaign}/generation/starter-catalog`, { commandId: crypto.randomUUID(), expectedRevision: revision });
+      setError('Catálogo instalado. Aguarde a atualização da campanha ou recarregue a página.');
+    } catch (e) { setError(e instanceof Error ? e.message : 'Não foi possível instalar o catálogo.'); }
+    finally { inFlight.current = false; setPending(false); }
+  }
+  return <section className="panel generation-panel" aria-label="Gerador de NPCs">
+    <p className="eyebrow">EXCLUSIVO DO MESTRE · PRÉVIA PARCIAL</p>
+    <h2>Gerador de NPCs</h2>
+    <p>Humanos e híbridos Marciais, demônios puros racionais e deusas puras: prévias privadas. A confirmação integral está disponível para humanos e híbridos de estágios suportados até N4 Marcial ou N6 com Relíquia, e origens puras até N6 com Inata narrativa individual. Humanos e híbridos podem receber vínculo inicial explícito com Relíquia existente: opcional N1–N4 e obrigatório antes da prévia N5–N6. Vox seguem o contrato racial.</p>
+    <section aria-label="Catálogo experimental de talentos">
+      <h3>Catálogo experimental N1–N6</h3>
+      <p>24 talentos revisados, incluindo dezesseis bônus de testes contextuais. Instalação explícita, sem substituir definições existentes. Depois, gere ou revalide um rascunho no limite da origem (N4 Marcial, N6 com acesso Sobrenatural).</p>
+      <button type="button" disabled={pending || loadingDraft || draftBusy} onClick={() => void installStarterCatalog()}>Instalar catálogo experimental N1–N6</button>
+    </section>
+    <section aria-label="Rascunhos privados salvos">
+      <h3>Rascunhos privados salvos</h3>
+      <button type="button" disabled={pending || loadingDraft || draftBusy} onClick={() => void listDrafts()}>Listar rascunhos salvos</button>
+      {draftPage && <>
+        <p className="muted">Última revisão de cada rascunho. Atualize a lista após salvar. Abrir substitui a revisão local não salva.</p>
+        {draftPage.items.length === 0 && <p>Nenhum rascunho disponível nesta página.</p>}
+        {draftPage.items.map(item => <article key={item.draftId} aria-label={`Rascunho ${item.draftId}`}>
+          <h4>Nível {item.level} · {item.quantity} candidatos · revisão {item.draftRevision}</h4>
+          <p>Seed {item.seed} · {item.selected} selecionados · {item.favorites} favoritos · {item.discarded} descartados</p>
+          <p className="muted">{item.draftId}</p>
+          {item.staleReason === 'mastery_budget_version_changed'
+            ? <p role="alert">Versão histórica do orçamento de maestrias: leitura permitida, mas sem cópia, revalidação ou confirmação. Inicie uma nova prévia.</p>
+            : item.requiresRevalidation && <p>Histórico: requer revalidação explícita antes de editar.</p>}
+          <button type="button" disabled={pending || loadingDraft || draftBusy}
+            onClick={() => void reopenDraft(item.draftId)}>Abrir rascunho listado</button>
+          {item.staleReason !== 'mastery_budget_version_changed' && <details>
+            <summary>Recuperar revisão como cópia</summary>
+            <p className="muted">O servidor verifica a receita histórica no contexto atual. Se for idêntica, abre uma nova prévia local com os metadados daquela revisão. Salvar cria outro rascunho; não altera o original. Abrir substitui a revisão local não salva.</p>
+            <form aria-label={`Copiar revisão de ${item.draftId}`} onSubmit={e => {
+              e.preventDefault(); void copyRevision(item, Number(new FormData(e.currentTarget).get('sourceRevision')));
+            }}>
+              <label>Revisão de origem<input name="sourceRevision" type="number" min="1" max={item.draftRevision} defaultValue={Math.max(1, item.draftRevision - 1)} required disabled={pending || loadingDraft || draftBusy} /></label>
+              <button type="submit" disabled={pending || loadingDraft || draftBusy}>Abrir revisão como cópia</button>
+            </form>
+          </details>}
+          {item.requiresRevalidation && item.staleReason !== 'mastery_budget_version_changed' && <>
+            <p className="muted">Revalidar grava uma nova revisão somente se a prévia reconstruída for idêntica, ressalvado o diagnóstico de Relíquias inválidas em lotes com planos obrigatórios. Em caso de sucesso, substitui a revisão local não salva.</p>
+            <button type="button" disabled={pending || loadingDraft || draftBusy} onClick={() => void revalidateDraft(item)}>Revalidar e abrir rascunho</button>
+          </>}
+        </article>)}
+        {draftPage.next && <button type="button" disabled={pending || loadingDraft || draftBusy}
+          onClick={() => void listDrafts(draftPage.next!)}>Próxima página de rascunhos</button>}
+      </>}
+    </section>
+    <form onSubmit={e => { e.preventDefault(); void reopenDraft(loadId); }} aria-label="Reabrir rascunho privado" aria-busy={loadingDraft}>
+      <label>ID do rascunho salvo<input value={loadId} onChange={e => setLoadId(e.target.value)} required maxLength={36} disabled={pending || loadingDraft || draftBusy} /></label>
+      <button type="submit" disabled={pending || loadingDraft || draftBusy}>Reabrir rascunho</button>
+    </form>
+    <details>
+      <summary>Templates portáteis de receita</summary>
+      <p className="muted">Cole o JSON de um template exportado. A receita-base é reutilizada com seed e quantidade escolhidas agora; travas, identidades e candidatos não são copiados. Uma geração bem-sucedida substitui a revisão local anterior.</p>
+      <fieldset disabled={pending || loadingDraft || draftBusy}>
+        <legend>Gerar a partir de template</legend>
+        <label>JSON do template<textarea rows={5} maxLength={4096} value={templateText} onChange={e => setTemplateText(e.target.value)} /></label>
+        {templateText && !importedTemplate && <p role="status">Template inválido ou versão incompatível.</p>}
+        {importedTemplate && <p>{importedTemplate.originPreset ? originPresets[importedTemplate.originPreset] : 'Humano · Marcial'} · Nível {importedTemplate.level} · Potencial {importedTemplate.genetics?.potentialChoices ? 'sorteado' : importedTemplate.potential} · Estoque {importedTemplate.genetics?.stockRange ? 'sorteado' : importedTemplate.energyStock} · Especialização {importedTemplate.specialization}% · Variabilidade {importedTemplate.variability}</p>}
+        <label>Seed do template<input inputMode="numeric" maxLength={20} value={templateSeed} onChange={e => setTemplateSeed(e.target.value)} /></label>
+        <label>Quantidade do template<input type="number" min="1" max="20" value={templateQuantity} onChange={e => setTemplateQuantity(e.target.value)} /></label>
+        <button type="button" disabled={!importedTemplate || !quickTemplateRequest(importedTemplate, templateSeed, Number(templateQuantity), revision)} onClick={() => void generateFromTemplate()}>Gerar nova prévia pelo template</button>
+      </fieldset>
+    </details>
+    <form onSubmit={e => void preview(e)} aria-label="Gerar prévia de NPCs" aria-busy={pending}>
+      <fieldset disabled={pending || loadingDraft || draftBusy}>
+        <legend>Receita da prévia</legend>
+        <label>Quantidade<input name="quantity" type="number" min="1" max="20" value={quantity} onChange={e => setQuantity(e.target.value)} required /></label>
+        <label>Origem e estágio<select value={originPreset ?? ''} onChange={e => { setOriginPreset((e.target.value || undefined) as OriginPreset | undefined); setAvatarMode('none'); }}>
+          <option value="">Humano · Marcial</option>
+          {Object.entries(originPresets).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        </select></label>
+        <p className="muted">{authoredImmortal ? 'Imortalidade convencional histórica: Sobrenatural, teto 6, Inata narrativa obrigatória na confirmação.' : authoredEcho ? 'Primeiro Eco histórico: controle permanente, sem simular combate.' : authoredAvatar ? 'Avatar: aquisição explicitamente declarada pelo mestre, sem Aspecto automático.' : authoredProfane ? 'N1–N6: transformação autoral, Inata própria e Relíquia existente obrigatórias. Forma racial indeterminada.' : originPreset === 'pure-demon' || originPreset === 'pure-goddess' ? 'N1–N6: confirmação com Inata narrativa obrigatória.' : canConfirmOrigin(originPreset) ? 'Confirmação integral possível após catálogo autorizado.' : 'Somente prévia: materialização racial e arsenal ainda pendentes.'} A escolha vale para todo o lote. Híbridos aparentam humanos; nenhuma Ascensão temporária é ativada. Aceitação e Assimilação começam com seleção vazia. Assimilação é permanente, sem contador de Ascensão.</p>
+        {supportsFirstEcho(originPreset) && <label>Condição excepcional<select value={avatarMode} onChange={e => setAvatarMode(e.target.value as typeof avatarMode)}>
+          <option value="none">Nenhuma</option>{supportsInitialRelic(originPreset) && <><option value="martial">Avatar Marcial (autoral)</option><option value="supernatural">Avatar Sobrenatural (autoral)</option><option value="echo-martial">Primeiro Eco Marcial (histórico)</option><option value="immortal">Imortal convencional (histórico)</option></>}
+          <option value="echo-supernatural">Primeiro Eco Sobrenatural (histórico)</option>
+        </select></label>}
+        {authoredAvatar && <fieldset><legend>Aquisição autoral de Avatar N1–N6</legend>
+          <p>Momento e fonte explícitos por candidato. Teto {avatarMode === 'martial' ? '6' : '10'}; geração N7–N10 ainda indisponível. Não concede Aspecto ou poderes.</p>
+          {Array.from({ length: choiceCount }, (_, slot) => <fieldset key={slot}><legend>Aquisição do candidato {slot + 1}</legend>
+            <label>Momento da aquisição do candidato {slot + 1}<input name={`avatar-moment-${slot}`} maxLength={1000} required /></label>
+            <label>Fonte da aquisição do candidato {slot + 1}<input name={`avatar-source-${slot}`} maxLength={1000} required /></label>
+          </fieldset>)}
+        </fieldset>}
+        {authoredEcho && <fieldset><legend>Primeiro Eco histórico N1–N6</legend>
+          <p>Momento e fonte explícitos por candidato. Controle permanente de pelo menos 80%; sem Carmim, dano primordial ou reembolso. Geração N7–N10 indisponível.</p>
+          {Array.from({ length: choiceCount }, (_, slot) => <fieldset key={slot}><legend>Histórico do candidato {slot + 1}</legend>
+            <label>Momento do Primeiro Eco do candidato {slot + 1}<input name={`echo-moment-${slot}`} maxLength={1000} required /></label>
+            <label>Fonte do Primeiro Eco do candidato {slot + 1}<input name={`echo-source-${slot}`} maxLength={1000} required /></label>
+          </fieldset>)}
+        </fieldset>}
+        {authoredImmortal && <fieldset><legend>Imortalidade convencional N1–N6</legend>
+          <p>Declaração privada de aquisição já ocorrida, sem executar pacto, perda de memórias ou regeneração. A idade fica congelada na aquisição, sem alterar automaticamente o perfil público.</p>
+          {Array.from({ length: choiceCount }, (_, slot) => <fieldset key={slot}><legend>Imortalidade do candidato {slot + 1}</legend>
+            <label>Momento da Imortalidade do candidato {slot + 1}<input name={`immortal-moment-${slot}`} maxLength={1000} required /></label>
+            <label>Fonte da Imortalidade do candidato {slot + 1}<input name={`immortal-source-${slot}`} maxLength={1000} required /></label>
+            <label>Idade de aquisição do candidato {slot + 1}<input name={`immortal-age-${slot}`} type="number" min="0" step="any" required /></label>
+            <label><input name={`immortal-memories-${slot}`} type="checkbox" required />Atesto o sacrifício memorial do candidato {slot + 1}</label>
+          </fieldset>)}
+        </fieldset>}
+        <label>Nível<input name="level" type="number" min="1" max={supportsInitialRelic(originPreset) ? 6 : originLevelCap(originPreset)} value={level} onChange={e => setLevel(e.target.value)} required /></label>
+        {(highRelic || authoredProfane || authoredAvatar && avatarMode === 'supernatural' || echoRelic) && <fieldset key={authoredProfane ? 'profane' : authoredAvatar ? 'avatar' : authoredEcho ? 'echo' : 'relic'}><legend>{authoredProfane ? 'Planos autorais de Profanos N1–N6' : authoredAvatar ? 'Relíquias obrigatórias de Avatares' : authoredEcho ? 'Relíquias obrigatórias do Primeiro Eco' : 'Relíquias obrigatórias N5–N6'}</legend>
+          <p>Uma Relíquia existente distinta por candidato. A prévia não reserva nem vincula o ativo. O servidor verifica a identidade e disponibilidade.</p>
+          {Array.from({ length: choiceCount }, (_, slot) => <fieldset key={slot}><legend>{authoredProfane ? 'Plano de Profano' : 'Plano de Relíquia'} do candidato {slot + 1}</legend>
+            {authoredProfane && <>
+              <label>Fonte da transformação do candidato {slot + 1}<input name={`transformation-${slot}`} maxLength={1000} required /></label>
+              <label>Nome da Inata do candidato {slot + 1}<input name={`innate-name-${slot}`} maxLength={100} required /></label>
+              <label>Conceito da Inata do candidato {slot + 1}<textarea name={`innate-concept-${slot}`} maxLength={10000} required /></label>
+              <label>Descrição da Inata do candidato {slot + 1}<textarea name={`innate-description-${slot}`} maxLength={20000} /></label>
+              <label>Limitações da Inata do candidato {slot + 1}<textarea name={`innate-limitations-${slot}`} maxLength={10000} /></label>
+            </>}
+            <label>Relíquia existente do candidato {slot + 1}<select name={`relic-${slot}`} defaultValue="" required><option value="">Escolha uma Relíquia</option>{relicOptions.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
+            <label>Forma personalizada do candidato {slot + 1}<input name={`form-${slot}`} maxLength={1000} required /></label>
+            <label>Fonte do consentimento do candidato {slot + 1}<input name={`source-${slot}`} maxLength={1000} required /></label>
+            <label><input type="checkbox" name={`consent-${slot}`} required />Atesto o consentimento da Relíquia do candidato {slot + 1}</label>
+          </fieldset>)}
+        </fieldset>}
+        <label>Potencial fixo<input name="potential" type="number" min="0.1" max="10" step="any" defaultValue="1" required /></label>
+        <label>Estoque de Energy fixo<input name="energyStock" type="number" min="0" max="1000000000" step="any" defaultValue="10000" required /></label>
+        <details><summary>Genética probabilística (opcional)</summary>
+          <p className="muted">Se preenchido, o sorteio substitui o valor fixo correspondente. Potencial e estoque são independentes; regenerar atributos, perícias ou maestrias não muda a genética.</p>
+          <label>Potenciais e pesos (potencial;peso por linha)<textarea name="potentialChoices" maxLength={512} placeholder={'0,5;1\n1;8\n2;1'} /></label>
+          <p className="muted">Exemplo: 0,5;1 / 1;8 / 2;1 em linhas distintas. Pesos relativos, não percentuais. Nenhuma distribuição universal presumida.</p>
+          <label>Estoque mínimo do sorteio<input name="stockMinimum" inputMode="numeric" pattern="[0-9]{1,10}" /></label>
+          <label>Estoque máximo do sorteio<input name="stockMaximum" inputMode="numeric" pattern="[0-9]{1,10}" /></label>
+          <p className="muted">Intervalo uniforme de inteiros, incluindo os dois limites. Deixe os dois vazios para estoque fixo.</p>
+        </details>
+        <label>Variabilidade de atributos (0 a 1)<input name="variability" type="number" min="0" max="1" step="any" defaultValue="0.25" required /></label>
+        <label>Seed decimal<input name="seed" inputMode="numeric" pattern="[0-9]{1,20}" maxLength={20} defaultValue="1" required /></label>
+        <details>
+          <summary>Opções avançadas de atributos</summary>
+          <label>Especialização<select value={specialization} onChange={e => setSpecialization(Number(e.target.value))}>
+            <option value={0}>Equilibrado</option>
+            {[25, 50, 75, 100].map(value => <option key={value} value={value}>{value}%</option>)}
+          </select></label>
+          {specialization > 0 && <>
+            {(['primary1', 'primary2', 'secondary1', 'secondary2'] as const).map((name, index) =>
+              <label key={name}>{index < 2 ? 'Primário' : 'Secundário'} {index % 2 + 1}
+                <select name={name} defaultValue={index}>{attributes.map((attr, value) => <option key={attr} value={value}>{attr}</option>)}</select>
+              </label>)}
+            <p className="muted">Os dois atributos restantes formam a terceira prioridade. A intensidade define pesos, não valores fixos.</p>
+          </>}
+        </details>
+        <details>
+          <summary>Prioridades de perícias e maestrias</summary>
+          <p className="muted">Preferências suaves de geração: peso 4× para as escolhas, sem garantir ranks ou dispensar limites. Sem escolhas, a receita permanece equilibrada.</p>
+          <fieldset><legend>Perícias prioritárias</legend>
+            {Object.entries(skillNames).map(([id, name]) => <label key={id}><input type="checkbox" name="skillPriority" value={id} />Priorizar perícia {name}</label>)}
+          </fieldset>
+          <fieldset><legend>Maestrias prioritárias</legend>
+            {Object.entries(conventionalMasteries).map(([id, name]) => <label key={id}><input type="checkbox" name="masteryPriority" value={id} />Priorizar maestria {name}</label>)}
+          </fieldset>
+        </details>
+        <p className="muted">Os limites e valores iniciais são operacionais desta tela, não novas regras da lore. Iniciar outra geração descarta a revisão local anterior, mesmo se a solicitação falhar.</p>
+        <button className="primary" disabled={pending}>{pending ? 'Gerando…' : 'Gerar prévia parcial'}</button>
+      </fieldset>
+    </form>
+    {pending && <p role="status">Gerando prévia parcial. Aguarde a resposta do motor.</p>}
+    {error && <p className="error" role="alert">{error}</p>}
+    {result && <>
+      <p role="status">{result.candidates.length} candidatos parciais gerados. Seed {result.seed}.</p>
+      {result.originPreset && <p>Origem: {originPresets[result.originPreset]}</p>}
+      <p>Nível {result.level} · Potencial {result.genetics?.potentialChoices ? 'sorteado' : result.potential} · Estoque {result.genetics?.stockRange ? 'sorteado' : result.energyStock} · Variabilidade {result.variability}</p>
+      <p className="muted">{result.recipeVersion} · Algoritmo {result.algorithmVersion} · Orçamento de maestria {result.masteryBudgetVersion ?? 'histórico/desconhecido'} · Revisão {result.campaignRevision}</p>
+      {loadedDraft?.staleReason === 'mastery_budget_version_changed' && <p role="alert">Este rascunho usa uma versão antiga do orçamento de maestrias. O conteúdo permanece disponível somente para leitura. Não é possível revalidar, copiar, salvar, regenerar ou confirmar; inicie uma nova prévia. Nomes, favoritos e pins históricos não serão transferidos automaticamente.</p>}
+      {loadedDraft?.requiresRevalidation && loadedDraft.staleReason !== 'mastery_budget_version_changed' && <p role="status">Rascunho histórico em modo somente leitura até revalidação explícita.</p>}
+      <p>Especialização: {result.specialization}%{result.specialization > 0 && ` · Primários: ${result.primary.map(kind => attributes[kind]).join(', ')} · Secundários: ${result.secondary.map(kind => attributes[kind]).join(', ')}`}</p>
+      {(result.skillPriorities?.length ?? 0) > 0 && <p>Perícias prioritárias: {result.skillPriorities?.map(id => skillNames[id] ?? id).join(', ')}</p>}
+      {(result.masteryPriorities?.length ?? 0) > 0 && <p>Maestrias prioritárias: {result.masteryPriorities?.map(id => conventionalMasteries[id] ?? id).join(', ')}</p>}
+      <p>Orçamentos preenchidos: {result.genetics ? 'atributos conforme orçamento individual' : `${result.budget.attributes} atributos`} e {result.budget.skills} perícias{result.masteryStatus === 'conventional_only' && ` e ${result.budget.masteries} maestrias`}. Talentos pendentes: {result.budget.talents}.</p>
+      {result.masteryStatus === 'policy_conflict' ? <p role="status">Maestrias pendentes: a política de custos da campanha diverge da política unitária do gerador.</p> : <p className="muted">Maestrias limitadas às famílias convencionais do catálogo-base; Vox e grupos personalizados não são sorteados neste recorte.</p>}
+      <p>Etapas pendentes: {result.pending.map(item => item === 'racial_materialization' && result.originPreset?.endsWith('-unawareness') ? 'Forma racial sob arbitragem narrativa' : pendingLabels[item] ?? item).join(', ')}.</p>
+      <GenerationReview key={epoch} result={result} campaign={campaign} models={models} definitions={definitions} relics={relics} loadedDraft={loadedDraft} onBusy={setDraftBusy} blocked={loadingDraft || pending || !!loadedDraft?.requiresRevalidation} />
+    </>}
+  </section>;
+}
+
+function GenerationReview({ result: initialResult, campaign, models, definitions, relics, loadedDraft, onBusy, blocked }: { result: QuickPreview; campaign: string; models: Model[]; definitions: Definition[]; relics: Assets['relics'];
+  loadedDraft: QuickDraft | null; onBusy: (busy: boolean) => void; blocked: boolean }) {
+  const [history, setHistory] = useState(() => startReviewHistory({ result: initialResult,
+    rows: loadedDraft ? fromDraft(loadedDraft) : initialReview(initialResult),
+    draftId: loadedDraft?.draftId ?? '', draftRevision: loadedDraft?.draftRevision ?? 0 }));
+  const { result, rows, draftId, draftRevision } = history.current;
+  const [rerollSeed, setRerollSeed] = useState('2');
+  const [includeSkills, setIncludeSkills] = useState(false);
+  const [includeMasteries, setIncludeMasteries] = useState(true);
+  const [includeAttributes, setIncludeAttributes] = useState(false);
+  const [lockedKinds, setLockedKinds] = useState<number[]>([]);
+  const [lockedSkills, setLockedSkills] = useState<string[]>([]);
+  const [lockedMasteries, setLockedMasteries] = useState<string[]>([]);
+  const [saveMessage, setSaveMessage] = useState('');
+  const [saveError, setSaveError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const [readiness, setReadiness] = useState<{ snapshot: typeof history.current; report: ConfirmationReadiness } | null>(null);
+  const [starter, setStarter] = useState<{ snapshot: typeof history.current; report: StarterPreview; selection: StarterRequest; commandId: string } | null>(null);
+  const [release, setRelease] = useState('');
+  const immortal = result.immortalPlans !== undefined;
+  const pureOrigin = result.originPreset === 'pure-demon' || result.originPreset === 'pure-goddess' || immortal;
+  const [innates, setInnates] = useState<{ preview: QuickPreview; choices: Record<number, InitialInnate> } | null>(null);
+  const innateFor = (slot: number): InitialInnate => (innates?.preview === result ? innates.choices[slot] : undefined)
+    ?? { slot, name: '', concept: '', description: '', limitations: '' };
+  function editInnate(slot: number, field: 'name' | 'concept' | 'description' | 'limitations', text: string) {
+    const updated = { ...innateFor(slot), [field]: text };
+    setInnates(old => ({ preview: result, choices: { ...(old?.preview === result ? old.choices : {}), [slot]: updated } }));
+    setStarter(null);
+  }
+  const [relicChoices, setRelicChoices] = useState<{ preview: QuickPreview; choices: Record<number, InitialRelic> } | null>(null);
+  const relicFor = (slot: number): InitialRelic => (relicChoices?.preview === result ? relicChoices.choices[slot] : undefined)
+    ?? { slot, relicId: '', personalizedForm: '', consent: false, source: '' };
+  const availableRelics = relics.filter(r => !r.bondId && !r.bearerId && !['destruído', 'indisponível'].includes(r.integrityBand) && r.techniqueId);
+  const avatar = result.avatarPlans !== undefined;
+  const echo = result.firstEchoPlans !== undefined;
+  const supportsRelic = !avatar && !echo && !immortal && supportsInitialRelic(result.originPreset) && result.level <= 4;
+  const highRelic = result.relicPlans !== undefined;
+  const profane = result.profanePlans !== undefined;
+  const structuralLocked = (highRelic || profane || avatar || echo || immortal) && !!draftId;
+  const [reaffirmation, setReaffirmation] = useState<{ preview: QuickPreview; slots: number[] } | null>(null);
+  const reaffirmed = reaffirmation?.preview === result ? reaffirmation.slots : [];
+  const highChoices = highRelicSelection(result, rows, reaffirmed);
+  const recipeRelics = result.relicPlans?.map(plan => plan.choice);
+  const recipeProfanes = result.profanePlans?.map(plan => plan.choice);
+  const profaneChoices = profaneSelection(result, rows, reaffirmed);
+  const recipeAvatars = result.avatarPlans?.map(plan => plan.choice);
+  const avatarChoices = avatarSelection(result, rows, reaffirmed);
+  const recipeEchoes = result.firstEchoPlans?.map(plan => plan.choice);
+  const echoChoices = firstEchoSelection(result, rows, reaffirmed);
+  const recipeImmortals = result.immortalPlans?.map(plan => plan.choice);
+  const immortalChoices = immortalSelection(result, rows, reaffirmed);
+  function editRelic(slot: number, change: Partial<InitialRelic>) {
+    const updated = { ...relicFor(slot), ...change };
+    setRelicChoices(old => ({ preview: result, choices: { ...(old?.preview === result ? old.choices : {}), [slot]: updated } }));
+    setStarter(null);
+  }
+  const plannedRelics = highRelic ? highChoices ?? [] : supportsRelic ? rows.filter(row => row.selected && !row.discarded).map(row => relicFor(row.slot)).filter(choice => choice.relicId) : [];
+  const invalidRelics = immortal && immortalChoices === null || echo && echoChoices === null || avatar && avatarChoices === null || profane && profaneChoices === null || highRelic && highChoices === null || plannedRelics.some(choice => !choice.consent || !choice.personalizedForm.trim() || !choice.source.trim())
+    || new Set(plannedRelics.map(choice => choice.relicId)).size !== plannedRelics.length;
+  const [acceptanceChoices, setAcceptanceChoices] = useState<InitialAcceptanceCapacity[]>([]);
+  const [capacityName, setCapacityName] = useState('');
+  const [capacitySource, setCapacitySource] = useState('');
+  const [capacityCost, setCapacityCost] = useState('');
+  const [variableCapacity, setVariableCapacity] = useState(false);
+  const supportsAcceptance = !immortal && (result.originPreset?.endsWith('-acceptance-empty') || result.originPreset?.endsWith('-assimilation-empty'));
+  const numericCapacityCost = Number(capacityCost);
+  const canAddCapacity = supportsAcceptance && acceptanceChoices.length < 2 && capacityName.trim().length > 0
+    && capacitySource.trim().length > 0 && !acceptanceChoices.some(choice => choice.name.toLowerCase() === capacityName.trim().toLowerCase())
+    && (variableCapacity || capacityCost.trim() !== '' && Number.isFinite(numericCapacityCost) && numericCapacityCost >= 0 && numericCapacityCost <= 500);
+  function addCapacity() {
+    if (!canAddCapacity || savingRef.current || blocked) return;
+    setAcceptanceChoices(old => [...old, { name: capacityName.trim(), source: capacitySource.trim(),
+      fixedReferenceCost: variableCapacity ? null : numericCapacityCost, variableReference: variableCapacity }]);
+    setCapacityName(''); setCapacitySource(''); setCapacityCost(''); setVariableCapacity(false); setStarter(null);
+  }
+  const [initialVox, setInitialVox] = useState<VoxPin[]>([]);
+  const [voxChoice, setVoxChoice] = useState('');
+  const [assistedVox, setAssistedVox] = useState(false);
+  const [voxLimit, setVoxLimit] = useState(2);
+  const [voxPolicy, setVoxPolicy] = useState<VoxPolicy>('uniform');
+  const availableVox = definitions.filter(d => d.category === 0 && d.visibility === 2 && d.verified && d.voxGrade != null
+    && d.origin?.entityKind === 0 && !d.origin.techniqueId && !d.origin.relicId && !d.origin.sourceId && !d.inheritsId && d.access?.masteryId === 'vox');
+  const chosenVox = availableVox.find(d => JSON.stringify([d.id, d.version]) === voxChoice);
+  const [equipment, setEquipment] = useState<EquipmentChoice[]>([]);
+  const [assistedEquipment, setAssistedEquipment] = useState(false);
+  const [equipmentModel, setEquipmentModel] = useState('');
+  const [equipmentPlacement, setEquipmentPlacement] = useState(0);
+  const [equipmentQuantity, setEquipmentQuantity] = useState(1);
+  const availableModels = models.filter(m => m.verified && m.weightKg !== null && m.weightKg >= 0 && m.maximumIntegrity > 0);
+  const chosenModel = availableModels.find(m => JSON.stringify([m.id, m.version]) === equipmentModel);
+  const stackable = chosenModel?.kind === 3 || chosenModel?.kind === 4;
+  const positions = chosenModel?.kind === 0 ? [0, 1, 2] : chosenModel?.kind === 1 ? [0, 3] : chosenModel?.kind === 2 ? [0, 4] : [0];
+  const canAddEquipment = chosenModel && positions.includes(equipmentPlacement) && Number.isInteger(equipmentQuantity)
+    && equipmentQuantity >= 1 && equipmentQuantity <= (stackable ? 100 : 1) && equipment.length < 12
+    && !equipment.some(item => item.modelId === chosenModel.id && item.version === chosenModel.version && item.placement === equipmentPlacement
+      || !assistedEquipment && item.placement !== 0 && item.placement === equipmentPlacement);
+  function addEquipment() {
+    if (!canAddEquipment || !chosenModel || savingRef.current || blocked) return;
+    setEquipment(old => [...old, { modelId: chosenModel.id, version: chosenModel.version, placement: equipmentPlacement, quantity: equipmentQuantity }]);
+    setStarter(null);
+  }
+  async function prepareStarter() {
+    if (savingRef.current || blocked || invalidRelics || !draftId || draftRevision < 1 || result.level < 1 || result.level > 6 || !canConfirmOrigin(result.originPreset)) return;
+    const snapshot = history.current;
+    const commandId = crypto.randomUUID();
+    const selection: StarterRequest = { expectedDraftRevision: draftRevision, expectedCampaignRevision: result.campaignRevision,
+      review: rows.map(row => ({ slot: row.slot, favorite: row.favorite, selected: row.selected, discarded: row.discarded,
+        name: row.identity?.name ?? null, description: row.identity?.description ?? null })),
+      ...(equipment.length ? { equipment: equipment.map(item => ({ ...item })), ...(assistedEquipment ? { assistedEquipment: true } : {}) } : {}),
+      ...(!avatar && !echo && !immortal && supportsInitialVox(result.originPreset) && initialVox.length ? { initialVox: initialVox.map(pin => ({ ...pin })), ...(assistedVox ? { assistedVoxLimit: voxLimit, assistedVoxPolicy: voxPolicy } : {}) } : {}),
+      ...(supportsAcceptance && acceptanceChoices.length ? { initialAcceptanceCapacities: acceptanceChoices.map(choice => ({ ...choice })) } : {}),
+      ...(immortalChoices ? { initialImmortals: immortalChoices, immortalCommand: commandId } : {}),
+      ...(echoChoices ? { initialFirstEchoes: echoChoices } : {}),
+      ...(avatarChoices ? { initialAvatars: avatarChoices, avatarCommand: commandId } : {}),
+      ...(profaneChoices ? { initialProfanes: profaneChoices } : {}),
+      ...(plannedRelics.length ? { initialRelics: plannedRelics.map(choice => ({ ...choice })) } : {}),
+      ...(pureOrigin ? { initialInnates: rows.filter(row => row.selected && !row.discarded).map(row => {
+        const choice = innateFor(row.slot); return { ...choice, name: choice.name.trim() };
+      }) } : {}) };
+    setStarter(null); savingRef.current = true; setSaving(true); onBusy(true); setSaveError('');
+    try {
+      const report = await api<StarterPreview>(`/api/campaigns/${campaign}/generation/quick-drafts/${encodeURIComponent(draftId)}/starter-preview`, selection);
+      if (report.draftId !== draftId || report.draftRevision !== draftRevision || report.campaignRevision !== result.campaignRevision
+        || !/^[A-F0-9]{64}$/.test(report.seal) || JSON.stringify(report.candidates.map(row => row.slot)) !== JSON.stringify(rows.filter(row => row.selected && !row.discarded).map(row => row.slot).sort((a,b) => a-b)))
+        throw new Error('Prévia integral incompatível. Reabra o rascunho.');
+      if (profane && JSON.stringify(report.candidates.map(row => row.initialProfane?.choice)) !== JSON.stringify(profaneChoices))
+        throw new Error('Planos integrais de Profanos incompatíveis com a seleção.');
+      if (avatar && (!avatarChoices || !matchesAvatarPreparation(result.avatarPlans!, avatarChoices, commandId, report.candidates)))
+        throw new Error('Aquisição integral de Avatar incompatível com a seleção.');
+      if (echo && (!echoChoices || !matchesFirstEchoPreparation(result.firstEchoPlans!, echoChoices, report.candidates, selection.initialInnates)))
+        throw new Error('Primeiro Eco integral incompatível com a seleção.');
+      if (immortal && (!immortalChoices || !matchesImmortalPreparation(immortalChoices, commandId, report.candidates, selection.initialInnates)))
+        throw new Error('Imortalidade integral incompatível com a seleção.');
+      setStarter({ snapshot, report, selection, commandId });
+    } catch (e) { setSaveError(e instanceof Error ? e.message : 'Não foi possível preparar a ficha integral.'); }
+    finally { savingRef.current = false; setSaving(false); onBusy(false); }
+  }
+  async function confirmStarter() {
+    if (savingRef.current || blocked || !starter || starter.snapshot !== history.current) return;
+    if (!window.confirm(`Criar ${starter.report.candidates.length} NPCs privados na campanha? Esta gravação não pode ser desfeita pelo histórico local.`)) return;
+    savingRef.current = true; setSaving(true); onBusy(true); setSaveError('');
+    try {
+      const ack = await api<{ commandId: string; characters: { characterId: string }[] }>(`/api/campaigns/${campaign}/generation/quick-drafts/${encodeURIComponent(draftId)}/starter-confirm`,
+        { commandId: starter.commandId, seal: starter.report.seal, selection: starter.selection });
+      if (ack.commandId !== starter.commandId || ack.characters.length !== starter.report.candidates.length) throw new Error('Confirmação incerta. Confira a campanha antes de repetir.');
+      setStarter(null); setSaveMessage(`${ack.characters.length} NPCs privados criados na campanha.`);
+    } catch (e) { setSaveError(e instanceof Error ? e.message : 'Confirmação incerta. Confira a campanha.'); }
+    finally { savingRef.current = false; setSaving(false); onBusy(false); }
+  }
+  const [assisted, setAssisted] = useState<{ snapshot: typeof history.current; configuration: string; next: QuickPreview; changes: AssistedChange[] } | null>(null);
+  const activeAttributes = includeAttributes && result.variability > 0;
+  const releaseOptions = assistedReleaseOptions(includeSkills, activeAttributes, lockedKinds, lockedSkills, lockedMasteries, includeMasteries);
+  const configuration = JSON.stringify([rerollSeed, includeSkills, activeAttributes, includeMasteries, lockedKinds, lockedSkills, lockedMasteries, release]);
+  const proposal = assisted?.snapshot === history.current && assisted.configuration === configuration ? assisted : null;
+  async function previewAssisted() {
+    if (savingRef.current || blocked || structuralLocked) return;
+    const plan = assistedStagePlan(result, rows, rerollSeed, includeSkills, activeAttributes, lockedKinds, lockedSkills, lockedMasteries, release, includeMasteries);
+    setAssisted(null);
+    if (!plan) { setSaveError('Escolha uma trava ativa, candidatos selecionados e uma seed válida.'); return; }
+    const snapshot = history.current;
+    savingRef.current = true; setSaving(true); onBusy(true); setSaveError(''); setSaveMessage('');
+    try {
+      const next = await api<QuickPreview>(`/api/campaigns/${campaign}/generation/quick-preview`, {
+        expectedRevision: result.campaignRevision, seed: result.seed, quantity: result.candidates.length, level: result.level,
+        potential: result.potential, energyStock: result.energyStock, variability: result.variability, genetics: result.genetics, originPreset: result.originPreset,
+        specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, seedOverrides: plan.seeds, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals,
+      });
+      const changes = assistedStageChanges(result, next, plan);
+      if (!changes) throw new Error('Alternativa incompatível com as travas restantes. Prévia original preservada.');
+      setAssisted({ snapshot, configuration, next, changes });
+    } catch (e) { setSaveError(e instanceof Error ? e.message : 'Não foi possível avaliar a alternativa.'); }
+    finally { savingRef.current = false; setSaving(false); onBusy(false); }
+  }
+  function acceptAssisted() {
+    if (savingRef.current || blocked || structuralLocked || !proposal) return;
+    setHistory(previous => previous.current === proposal.snapshot ? recordReview(previous, { ...previous.current,
+      result: proposal.next, draftId: '', draftRevision: 0 }) : previous);
+    setLockedKinds(previous => previous.filter(kind => `attribute:${kind}` !== release));
+    setLockedSkills(previous => previous.filter(id => `skill:${id}` !== release));
+    setLockedMasteries(previous => previous.filter(id => `mastery:${id}` !== release));
+    setRelease(''); setAssisted(null); setReadiness(null); setSaveError('');
+    setSaveMessage('Alternativa assistida aceita em nova prévia local. Rascunho anterior preservado.');
+  }
+  async function inspectConfirmation() {
+    if (savingRef.current || blocked || !draftId || draftRevision < 1) return;
+    const snapshot = history.current;
+    setReadiness(null); savingRef.current = true; setSaving(true); onBusy(true); setSaveError('');
+    try {
+      const report = await api<ConfirmationReadiness>(`/api/campaigns/${campaign}/generation/quick-drafts/${encodeURIComponent(draftId)}/confirmation-readiness`, {
+        expectedDraftRevision: draftRevision, expectedCampaignRevision: result.campaignRevision,
+        review: rows.map(row => ({ slot: row.slot, favorite: row.favorite, selected: row.selected, discarded: row.discarded,
+          name: row.identity?.name ?? null, description: row.identity?.description ?? null })),
+      });
+      if (report.draftId !== draftId || report.draftRevision !== draftRevision || report.campaignRevision !== result.campaignRevision
+        || report.canConfirm !== false || JSON.stringify(report.selected.map(row => row.slot)) !== JSON.stringify(rows.filter(row => row.selected && !row.discarded).map(row => row.slot).sort((a, b) => a - b)))
+        throw new Error('Diagnóstico incompatível. Reabra o rascunho.');
+      setReadiness({ snapshot, report });
+    } catch (e) { setSaveError(e instanceof Error ? e.message : 'Não foi possível verificar a confirmação.'); }
+    finally { savingRef.current = false; setSaving(false); onBusy(false); }
+  }
+  async function saveDraft() {
+    if (savingRef.current || blocked) return;
+    setReadiness(null);
+    const id = draftId || crypto.randomUUID();
+    // A failed HTTP response may hide a committed save. Never undo across this boundary.
+    setHistory(startReviewHistory({ ...history.current, draftId: id }));
+    savingRef.current = true; setSaving(true); onBusy(true); setSaveError(''); setSaveMessage('');
+    try {
+      const saved = await api<QuickDraft>(`/api/campaigns/${campaign}/generation/quick-drafts`, {
+        draftId: id, expectedDraftRevision: draftRevision, recipeVersion: result.recipeVersion, algorithmVersion: result.algorithmVersion,
+        masteryBudgetVersion: result.masteryBudgetVersion, recipe: { expectedRevision: result.campaignRevision, seed: result.seed, quantity: result.candidates.length, level: result.level,
+          potential: result.potential, energyStock: result.energyStock, variability: result.variability, genetics: result.genetics, originPreset: result.originPreset,
+          specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, seedOverrides: result.seedOverrides, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals },
+        review: rows.map(row => ({ slot: row.slot, favorite: row.favorite, selected: row.selected, discarded: row.discarded,
+          name: row.identity?.name ?? null, description: row.identity?.description ?? null })),
+      });
+      if (saved.draftId !== id || saved.requiresRevalidation || saved.currentCampaignRevision !== result.campaignRevision
+        || saved.draftRevision < 1 || (saved.draftRevision !== draftRevision + 1 && saved.draftRevision !== draftRevision)
+        || JSON.stringify(saved.preview) !== JSON.stringify(result)
+        || JSON.stringify(fromDraft(saved)) !== JSON.stringify(rows.map(row => ({ slot: row.slot, favorite: row.favorite,
+          selected: row.selected, discarded: row.discarded, identity: { name: row.identity?.name ?? '', description: row.identity?.description ?? '' } }))))
+        throw new Error('Resposta de rascunho incompatível; reabra pelo ID antes de continuar.');
+      setHistory(startReviewHistory({ result: saved.preview, rows: fromDraft(saved), draftId: id, draftRevision: saved.draftRevision }));
+      setSaveMessage(`Rascunho salvo · revisão ${saved.draftRevision}.`);
+    } catch (e) { setSaveError(e instanceof Error ? e.message : 'Não foi possível salvar.'); }
+    finally { savingRef.current = false; setSaving(false); onBusy(false); }
+  }
+  async function regenerate() {
+    if (savingRef.current || blocked || structuralLocked) return;
+    setReadiness(null);
+    const seeds = stageSeeds(result, rows, rerollSeed, includeSkills, includeAttributes && result.variability > 0, lockedKinds, lockedSkills, lockedMasteries, includeMasteries);
+    if (!seeds) { setSaveError('Selecione candidatos ativos e uma seed decimal de 64 bits válida.'); return; }
+    const slots = filterReview(rows, 'selected').map(row => row.slot);
+    savingRef.current = true; setSaving(true); onBusy(true); setSaveError(''); setSaveMessage('');
+    try {
+      const next = await api<QuickPreview>(`/api/campaigns/${campaign}/generation/quick-preview`, {
+        expectedRevision: result.campaignRevision, seed: result.seed, quantity: result.candidates.length, level: result.level,
+        potential: result.potential, energyStock: result.energyStock, variability: result.variability, genetics: result.genetics, originPreset: result.originPreset,
+        specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, seedOverrides: seeds, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals,
+      });
+      if (!respectsStageLocks(result, next, slots, includeSkills, seeds, activeAttributes, includeMasteries)) throw new Error('Resposta violou as travas. Prévia anterior preservada.');
+      setHistory(previous => recordReview(previous, { ...previous.current, result: next, draftId: '', draftRevision: 0 }));
+      setSaveMessage('Regeneração concluída em nova prévia local. Rascunho anterior preservado; salve como novo se desejar.');
+    } catch (e) { setSaveError(e instanceof Error ? e.message : 'Não foi possível regenerar.'); }
+    finally { savingRef.current = false; setSaving(false); onBusy(false); }
+  }
+  const [transferSlot, setTransferSlot] = useState('');
+  const [transferCategory, setTransferCategory] = useState<TransferCategory>('skill');
+  const [transferFrom, setTransferFrom] = useState('');
+  const [transferTo, setTransferTo] = useState('');
+  const [transferAmount, setTransferAmount] = useState('1');
+  const transferOptions = transferSlot === '' ? [] : transferValues(result, Number(transferSlot), transferCategory);
+  const transferPlan = transferSlot === '' ? null : manualTransferPlan(result, rows, Number(transferSlot), transferCategory, transferFrom, transferTo, transferAmount);
+  async function applyTransfer() {
+    if (savingRef.current || blocked || structuralLocked || !transferPlan) return;
+    const snapshot = history.current;
+    savingRef.current = true; setSaving(true); onBusy(true); setReadiness(null); setSaveError(''); setSaveMessage('');
+    try {
+      const next = await api<QuickPreview>(`/api/campaigns/${campaign}/generation/quick-preview`, {
+        expectedRevision: result.campaignRevision, seed: result.seed, quantity: result.candidates.length, level: result.level,
+        potential: result.potential, energyStock: result.energyStock, variability: result.variability, genetics: result.genetics, originPreset: result.originPreset,
+        specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, seedOverrides: transferPlan.seeds, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals,
+      });
+      if (!matchesManualTransfer(result,next,transferPlan)) throw new Error('Resposta incompatível com a transferência. Prévia original preservada.');
+      setHistory(previous => previous.current === snapshot ? recordReview(previous, { ...previous.current, result: next, draftId: '', draftRevision: 0 }) : previous);
+      setSaveMessage('Transferência manual aplicada em nova prévia local. Rascunho anterior preservado.');
+    } catch (e) { setSaveError(e instanceof Error ? e.message : 'Não foi possível aplicar a transferência.'); }
+    finally { savingRef.current = false; setSaving(false); onBusy(false); }
+  }
+  const [filter, setFilter] = useState<ReviewFilter>('active');
+  const [metric, setMetric] = useState<QuickMetric>('hp');
+  const visible = filterReview(rows, filter);
+  const activeVisible = visible.filter(row => !row.discarded).map(row => row.slot);
+  const selected = filterReview(rows, 'selected');
+  const active = filterReview(rows, 'active');
+  const comparison = compareMetric(result, selected, metric);
+  const label = metrics.find(item => item.id === metric)?.label ?? metric;
+  const number = (value: number) => value.toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+  function change(action: ReviewAction, slots: number[]) {
+    if (savingRef.current || blocked) return;
+    setReadiness(null);
+    setHistory(previous => recordReview(previous, { ...previous.current, rows: applyReview(previous.current.rows, action, slots) }));
+  }
+  function changeIdentity(slot: number, field: 'name' | 'description', value: string) {
+    if (savingRef.current || blocked) return;
+    setReadiness(null);
+    setHistory(previous => {
+      const identity = previous.current.rows.find(row => row.slot === slot)?.identity ?? { name: '', description: '' };
+      return recordReview(previous, { ...previous.current, rows: editIdentity(previous.current.rows, slot, { ...identity, [field]: value }) });
+    });
+  }
+  function navigateHistory(action: typeof undoReview, message: string) {
+    if (savingRef.current || blocked) return;
+    setReadiness(null); setHistory(action); setSaveMessage(message); setSaveError('');
+  }
+  function download(format: 'csv' | 'json') {
+    const data = selectedExport(result, rows);
+    if (!data) return;
+    const url = URL.createObjectURL(new Blob([format === 'csv' ? '\uFEFF' + data.csv : data.json],
+      { type: format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url; link.download = `dualidade-previa-parcial.${format}`;
+    document.body.appendChild(link); link.click(); link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  return <section aria-label="Revisão da prévia">
+    <h3>Revisão local dos candidatos</h3>
+    <p className="muted">Favoritos, seleção e descarte são locais até salvar. Gerar nova prévia, mudar a revisão da campanha ou sair da aba descarta alterações não salvas. Selecionar não confirma fichas.</p>
+    <fieldset disabled={saving || blocked} style={{ border: 0, padding: 0, margin: 0 }}>
+    <section aria-label="Template da receita-base">
+      <h4>Template da receita-base</h4>
+      <p className="muted">Exporta apenas os parâmetros reutilizáveis. Não inclui seed do lote, quantidade, travas, candidatos ou dados da campanha. Rascunhos com planos obrigatórios de Relíquia, Profano, Avatar, Primeiro Eco ou Imortalidade não são exportáveis como template.</p>
+      <button type="button" disabled={exportQuickTemplate(result) === null} onClick={() => {
+        const template = exportQuickTemplate(result);
+        if (template === null) return;
+        const url = URL.createObjectURL(new Blob([template], { type: 'application/json' }));
+        const link = document.createElement('a'); link.href = url; link.download = 'dualidade-template-receita.json';
+        document.body.appendChild(link); link.click(); link.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }}>Exportar template da receita</button>
+    </section>
+    <section aria-label="Histórico local da revisão">
+      <h4>Histórico local</h4>
+      <p className="muted">Até 40 alterações locais. Salvar (inclusive uma tentativa com erro), reabrir ou gerar outra população inicia um novo histórico. Não desfaz gravações no banco.</p>
+      <div className="actions">
+        <button type="button" disabled={!history.past.length} onClick={() => navigateHistory(undoReview, 'Alteração local desfeita.')}>Desfazer alteração local</button>
+        <button type="button" disabled={!history.future.length} onClick={() => navigateHistory(redoReview, 'Alteração local refeita.')}>Refazer alteração local</button>
+        <button type="button" disabled={history.current === history.checkpoint} onClick={() => navigateHistory(restoreReviewCheckpoint, 'Ponto de partida local restaurado.')}>Restaurar ponto de partida</button>
+        <button type="button" disabled={highRelic || profane || avatar || echo || immortal || !draftId || draftRevision < 1} onClick={() => navigateHistory(duplicateReview, 'Cópia local separada do rascunho original.')}>Duplicar como novo rascunho</button>
+      </div>
+    </section>
+    <button type="button" disabled={saving || blocked} onClick={() => void saveDraft()}>{saving ? 'Salvando…' : 'Salvar rascunho privado'}</button>
+    {draftId && <label>ID para reabrir<input readOnly value={draftId} /></label>}
+    {draftRevision > 0 && <p>Revisão salva: {draftRevision}. Guarde o ID para reabrir esta revisão mais recente.</p>}
+    {(result.level > 2 || profane || avatar || echo || immortal || !canConfirmOrigin(result.originPreset)) && <section aria-label="Preparação da confirmação">
+      <h4>Preparação da confirmação</h4>
+      <p className="muted">Verifica a revisão salva no servidor. Não cria personagens nem libera conteúdo pendente.</p>
+      <button type="button" disabled={!draftId || draftRevision < 1 || saving || blocked} onClick={() => void inspectConfirmation()}>Verificar pendências de confirmação</button>
+      {readiness?.snapshot === history.current && <div role="status">
+        <p><strong>Confirmação bloqueada.</strong> {readiness.report.selected.length} candidatos selecionados na revisão salva.</p>
+        <p>{readiness.report.talentDefinitionsWithGenerationEvidence} de {readiness.report.currentTalentDefinitions} talentos atuais com evidência completa de geração nesta consulta.</p>
+        <ul>{readiness.report.blockers.map(code => <li key={code}>{readinessLabels[code] ?? code}</li>)}</ul>
+        <p>Etapas pendentes: {readiness.report.pending.map(code => pendingLabels[code] ?? code).join(', ')}.</p>
+        {readiness.report.selected.map(row => <div key={row.slot}>
+          <strong>Candidato {row.slot + 1} · {row.talentPointsRequired} pontos de talento pendentes</strong>
+          <ul>{row.blockers.map(code => <li key={code}>{readinessLabels[code] ?? code}</li>)}</ul>
+        </div>)}
+      </div>}
+    </section>}
+    {result.level <= 6 && canConfirmOrigin(result.originPreset) && <section aria-label={`Confirmação integral N${result.level}`}>
+      <h4>Confirmação integral N{result.level}</h4>
+      {result.originPreset?.endsWith('-acceptance-empty') && <p>Aceitação: forma humana inicial, 10 rodadas de Ascensão disponíveis. {immortal ? 'Capacidades não vazias indisponíveis neste adaptador.' : 'As escolhas narrativas podem ser registradas abaixo.'}</p>}
+      {result.originPreset?.endsWith('-assimilation-empty') && <p>Assimilação permanente: sem limite de rodadas de Ascensão e sem histórico fabricado. {immortal ? 'Capacidades não vazias indisponíveis neste adaptador.' : 'As escolhas narrativas podem ser registradas abaixo.'}</p>}
+      {immortal && <p>Imortalidade histórica: reafirmação obrigatória, Inata própria, teto 6. Vox inicial e capacidades não vazias indisponíveis neste adaptador. Nenhum evento de combate é executado.</p>}
+      {echo && <p>Primeiro Eco histórico: reafirmação obrigatória. Aprendizado inicial de Vox indisponível neste adaptador. Nenhum evento de combate é executado.</p>}
+      {avatar && <p>Avatar: aquisição explícita e reafirmação obrigatória. Aprendizado inicial de Vox indisponível neste adaptador. Nenhum Aspecto é concedido.</p>}
+      <p className="muted">{immortal ? 'Selecione, nomeie e salve os candidatos. Inata narrativa privada e reafirmação histórica por slot são obrigatórias. A prévia integral usa talentos revisados; Relíquia inicial e Vox estão indisponíveis neste adaptador.' : 'Selecione, nomeie e salve os candidatos. A prévia integral preenche o orçamento com talentos revisados e pré-requisitos válidos, com equipamento convencional e aprendizado de Vox opcionais. Origens puras N1–N6 exigem uma Inata narrativa por candidato, sem executor. Desconhecimento preserva a forma indeterminada e a Ascensão narrativa, sem aprendizado inicial de Vox neste fluxo. Vínculos iniciais de Relíquias existentes são opcionais para humanos e híbridos N1–N4 e obrigatórios N5–N6, sem sorteio ou novas almas. O vínculo não define a forma racial. Descrição vai para notas privadas do mestre.'}</p>
+      {pureOrigin && <fieldset disabled={saving || blocked}><legend>Inatas narrativas obrigatórias</legend>
+        <p>Uma por alma, declarada pelo mestre. Não cria manifestação executável, custo, efeito, maestria ou autorização automática. Registro privado; não integra o rascunho parcial.</p>
+        {selected.map(row => <div key={row.slot} aria-label={`Inata do candidato ${row.slot + 1}`}>
+          <h5>{row.identity?.name || `Candidato ${row.slot + 1}`}</h5>
+          <label>Nome da Inata<input maxLength={100} value={innateFor(row.slot).name} onChange={e => editInnate(row.slot, 'name', e.target.value)} /></label>
+          <label>Conceito da Inata<textarea maxLength={10000} value={innateFor(row.slot).concept} onChange={e => editInnate(row.slot, 'concept', e.target.value)} /></label>
+          <label>Descrição narrativa<textarea maxLength={20000} value={innateFor(row.slot).description} onChange={e => editInnate(row.slot, 'description', e.target.value)} /></label>
+          <label>Limitações narrativas<textarea maxLength={10000} value={innateFor(row.slot).limitations} onChange={e => editInnate(row.slot, 'limitations', e.target.value)} /></label>
+        </div>)}
+      </fieldset>}
+      {supportsAcceptance && <details><summary>Capacidades de Aceitação (opcional)</summary>
+        <p className="muted">Até duas escolhas narrativas por NPC, comuns à seleção. Custo de referência fixo de 0 a 500 ou variável. Não concede aprendizado, acesso a executor ou uso automático. O plano é local e será selado na confirmação.</p>
+        <fieldset disabled={saving || blocked}><legend>Registro narrativo inicial</legend>
+          <label>Nome da capacidade<input value={capacityName} maxLength={100} onChange={e => setCapacityName(e.target.value)} /></label>
+          <label>Fonte da capacidade<input value={capacitySource} maxLength={1000} onChange={e => setCapacitySource(e.target.value)} /></label>
+          <label><input type="checkbox" checked={variableCapacity} onChange={e => setVariableCapacity(e.target.checked)} /> Referência variável</label>
+          {!variableCapacity && <label>Custo fixo de referência<input type="number" min="0" max="500" step="any" value={capacityCost} onChange={e => setCapacityCost(e.target.value)} /></label>}
+          <button type="button" disabled={!canAddCapacity} onClick={addCapacity}>Adicionar capacidade narrativa</button>
+        </fieldset>
+        {acceptanceChoices.map((choice, index) => <p key={choice.name}>{choice.name} · {choice.variableReference ? 'Referência variável' : `Custo de referência ${choice.fixedReferenceCost}`} · {choice.source}
+          <button type="button" disabled={saving || blocked} onClick={() => { setAcceptanceChoices(old => old.filter((_, i) => i !== index)); setStarter(null); }}>Remover capacidade {index + 1}</button>
+        </p>)}
+      </details>}
+      {(highRelic || profane || avatar || echo || immortal) && <fieldset disabled={saving || blocked}><legend>{immortal ? 'Reafirmar Imortalidade histórica' : echo ? 'Reafirmar Primeiro Eco histórico' : avatar ? 'Reafirmar aquisições autorais de Avatar' : profane ? 'Reafirmar planos autorais de Profanos' : 'Reafirmar planos N5–N6'}</legend>
+        <p>Reafirme as escolhas salvas para os candidatos selecionados. Não altere o plano neste rascunho. Desmarque os candidatos já confirmados ou inválidos e salve a seleção restante.</p>
+        {selected.map(row => { const authored = result.profanePlans?.find(item => item.choice.slot === row.slot);
+          const acquisition = result.avatarPlans?.find(item => item.choice.acquisition.slot === row.slot);
+          const history = result.firstEchoPlans?.find(item => item.choice.acquisition.slot === row.slot);
+          const immortalHistory = result.immortalPlans?.find(item => item.choice.slot === row.slot);
+          const plan = history?.relicPlan ?? acquisition?.relicPlan ?? authored?.relicPlan ?? result.relicPlans?.find(item => item.choice.slot === row.slot);
+          const failure = result.relicFailures?.find(item => item.slot === row.slot);
+          return <div key={row.slot} aria-label={`Plano salvo do candidato ${row.slot + 1}`}>
+            {authored && <div><p>Transformação: {authored.choice.transformationSource}</p><p>Inata: {authored.choice.innate.name} · {authored.choice.innate.concept}</p><p>{authored.choice.innate.description}</p><p>{authored.choice.innate.limitations}</p></div>}
+            {immortalHistory && <p>Imortalidade: {immortalHistory.choice.moment} · {immortalHistory.choice.source} · Idade congelada: {immortalHistory.choice.ageAtAcquisition} · Sacrifício memorial atestado</p>}
+            {history && <p>Primeiro Eco: {history.choice.acquisition.moment} · {history.choice.acquisition.source}</p>}
+            {acquisition && <p>Aquisição: {acquisition.choice.acquisition.moment} · {acquisition.choice.acquisition.source}</p>}
+            {plan && <p>{plan.name} · {plan.choice.personalizedForm} · {plan.choice.source}</p>}
+            {failure && <p role="status">Relíquia inválida nesta revisão: {readinessLabels[failure.error] ?? failure.error}</p>}
+            <label><input type="checkbox" disabled={(!plan && !acquisition && !history && !immortalHistory) || !!failure} checked={reaffirmed.includes(row.slot)} onChange={e => {
+              const checked = e.target.checked;
+              setReaffirmation(old => ({ preview: result, slots: [...(old?.preview === result ? old.slots : []).filter(slot => slot !== row.slot), ...(checked ? [row.slot] : [])] })); setStarter(null);
+            }} />Reafirmo o plano {immortal ? 'de Imortalidade' : echo ? 'de Primeiro Eco' : avatar ? 'de Avatar' : profane ? 'de Profano' : 'de Relíquia'} do candidato {row.slot + 1}</label>
+          </div>;
+        })}
+      </fieldset>}
+      {supportsRelic && <details><summary>Vínculo inicial de Relíquia (opcional)</summary>
+        <p className="muted">Somente Relíquia existente, sem vínculo ativo e com identidade verificável. Escolha individual com consentimento atestado pelo mestre. O candidato passa a Sobrenatural (cap 6), mantendo nível, orçamentos, natureza e estágio racial; esta prévia parcial continua limitada a N1–N4. Não concede revelação, maestria nem Liberação.</p>
+        {selected.map(row => {
+          const choice = relicFor(row.slot);
+          return <fieldset key={row.slot} disabled={saving || blocked}><legend>Relíquia do candidato {row.slot + 1}</legend>
+            <label>Relíquia existente<select value={choice.relicId} onChange={e => editRelic(row.slot, { relicId: e.target.value, personalizedForm: '', consent: false, source: '' })}>
+              <option value="">Sem Relíquia</option>{availableRelics.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
+            </select></label>
+            {choice.relicId && <><label>Forma personalizada<input maxLength={1000} value={choice.personalizedForm} onChange={e => editRelic(row.slot, { personalizedForm: e.target.value })} /></label>
+              <label>Fonte do consentimento<input maxLength={1000} value={choice.source} onChange={e => editRelic(row.slot, { source: e.target.value })} /></label>
+              <label><input type="checkbox" checked={choice.consent} onChange={e => editRelic(row.slot, { consent: e.target.checked })} /> Atesto o consentimento da Relíquia para este portador</label></>}
+          </fieldset>;
+        })}
+        {invalidRelics && <p role="status">Cada Relíquia precisa de um único portador, forma e consentimento com fonte.</p>}
+      </details>}
+      <details><summary>Equipamento inicial (opcional)</summary>
+        <p className="muted">Escolha modelos verificados da campanha. No modo manual, todos recebem o mesmo conjunto. No assistido, o servidor propõe alternativas individuais dentre os modelos indicados, podendo deixar posições vazias. Mochila permanece fixa. Não é compra, transferência de estoque ou concessão de Relíquias. O plano é local e exige confirmação explícita.</p>
+        {availableModels.length === 0 ? <p>Sem modelos verificados com peso e integridade registrados. Cadastre-os em Inventário e catálogos.</p> : <fieldset disabled={saving || blocked}>
+          <legend>Conjunto convencional para a seleção</legend>
+          <label><input type="checkbox" checked={assistedEquipment} onChange={e => { setAssistedEquipment(e.target.checked); setEquipment([]); setStarter(null); }} /> Propor equipamento individual (alternativas indicadas pelo mestre)</label>
+          <p className="muted">Alternar o modo limpa as escolhas anteriores.</p>
+          <label>Modelo inicial<select value={equipmentModel} onChange={e => { setEquipmentModel(e.target.value); setEquipmentPlacement(0); setEquipmentQuantity(1); }}>
+            <option value="">Escolha um modelo</option>
+            {availableModels.map(m => <option key={JSON.stringify([m.id, m.version])} value={JSON.stringify([m.id, m.version])}>{m.name} ({m.version}) · {m.weightKg} kg</option>)}
+          </select></label>
+          <label>Posição inicial<select value={equipmentPlacement} onChange={e => setEquipmentPlacement(Number(e.target.value))}>
+            {positions.map(pos => <option key={pos} value={pos}>{equipmentPositions[pos]}</option>)}
+          </select></label>
+          <label>Quantidade por NPC<input type="number" min="1" max={stackable ? 100 : 1} value={equipmentQuantity} onChange={e => setEquipmentQuantity(Number(e.target.value))} /></label>
+          <button type="button" disabled={!canAddEquipment} onClick={addEquipment}>Adicionar equipamento inicial</button>
+        </fieldset>}
+        {equipment.map((item, index) => <p key={JSON.stringify([item.modelId, item.version, item.placement])}>
+          {availableModels.find(m => m.id === item.modelId && m.version === item.version)?.name ?? item.modelId} · {equipmentPositions[item.placement]} · {item.quantity} un.
+          <button type="button" disabled={saving || blocked} onClick={() => { setEquipment(old => old.filter((_, i) => i !== index)); setStarter(null); }}>Remover equipamento {index + 1}</button>
+        </p>)}
+      </details>
+      {!avatar && !echo && !immortal && supportsInitialVox(result.originPreset) && <details>
+        <summary>Conhecimento inicial de Vox (opcional)</summary>
+        <p>Aprendizado explícito pelo mestre: conjunto fixo ou propostas individuais dentre os Vox indicados. O servidor verifica INT, slots, raça e revisão. Não concede maestria, ativação nem disponibilidade de Energy. A escolha fica local à confirmação e não é salva no rascunho.</p>
+        <fieldset disabled={saving || blocked}>
+          <label><input type="checkbox" checked={assistedVox} onChange={e => { setAssistedVox(e.target.checked); setStarter(null); }} /> Propor Vox individuais</label>
+          {assistedVox && <label>Máximo de novos Vox por NPC<select value={voxLimit} onChange={e => { setVoxLimit(Number(e.target.value)); setStarter(null); }}>
+            {Array.from({ length: 28 }, (_, index) => index + 1).map(n => <option key={n} value={n}>{n}</option>)}
+          </select></label>}
+          {assistedVox && <label>Política de seleção de Vox<select value={voxPolicy} onChange={e => { setVoxPolicy(e.target.value as VoxPolicy); setStarter(null); }}>
+            <option value="uniform">Uniforme entre os elegíveis</option><option value="prefer-payable">Priorizar pagamento inicial comprovado</option><option value="only-payable">Somente pagamento inicial comprovado</option>
+          </select></label>}
+          {assistedVox && <p className="muted">Sorteio sem reposição até o limite e os slots disponíveis. As opções de pagamento usam custo, saldo e vazão iniciais de cada NPC para um único Vox isolado. Desconhecido não significa impossível. Não é autorização de uso automático nem prova de conjuração em combate.</p>}
+          <label>Vox inicial<select value={voxChoice} onChange={e => setVoxChoice(e.target.value)}>
+            <option value="">Selecione uma definição publicada</option>
+            {availableVox.map(d => <option key={JSON.stringify([d.id, d.version])} value={JSON.stringify([d.id, d.version])}>{d.name} · Grau {d.voxGrade} · {d.version}</option>)}
+          </select></label>
+          <button type="button" disabled={!chosenVox || initialVox.length >= 28 || initialVox.some(p => p.id === chosenVox?.id)} onClick={() => {
+            if (!chosenVox || savingRef.current || blocked) return;
+            setInitialVox(old => [...old, { id: chosenVox.id, version: chosenVox.version }]); setStarter(null);
+          }}>Adicionar conhecimento inicial</button>
+        </fieldset>
+        {initialVox.map(pin => <p key={pin.id}>{availableVox.find(d => d.id === pin.id && d.version === pin.version)?.name ?? pin.id} · {pin.version}
+          <button type="button" disabled={saving || blocked} onClick={() => { setInitialVox(old => old.filter(p => p.id !== pin.id)); setStarter(null); }}>Remover Vox {pin.id}</button>
+        </p>)}
+      </details>}
+      <button type="button" disabled={!draftId || draftRevision < 1 || saving || blocked || invalidRelics || pureOrigin && (!selected.length || selected.some(row => !innateFor(row.slot).name.trim() || !innateFor(row.slot).concept.trim()))} onClick={() => void prepareStarter()}>Preparar fichas integrais N{result.level}</button>
+      {starter?.snapshot === history.current && <div>
+        {starter.report.candidates.map(row => <article key={row.slot} aria-label={`Ficha integral ${row.slot + 1}`}>
+          <h5>{row.name}</h5><p>{row.privateDescription}</p>
+          {row.genetics && <p>Potencial {row.genetics.potential} · Estoque verdadeiro {row.genetics.energyStock} · Orçamento de atributos {row.genetics.attributeBudget}</p>}
+          <p>HP {row.hp} · Energy {row.energy} · {row.spent.talents} pontos de talentos</p>
+          <ul>{row.talents.map(t => <li key={t.id}>{t.name}: {t.effect} ({t.version})</li>)}</ul>
+          {row.immortality && <div><h6>Imortalidade histórica privada</h6><p>{row.immortality.acquisition.moment} · {row.immortality.acquisition.source} · Idade congelada: {row.immortality.acquisition.ageAtAcquisition}</p><p>Aquisição convencional; sacrifício memorial atestado. Sem execução de combate.</p></div>}
+          {row.initialFirstEcho && <div><h6>Primeiro Eco histórico</h6><p>{row.initialFirstEcho.choice.moment} · {row.initialFirstEcho.choice.source}</p><p>Controle histórico preservado. Nenhum evento de combate.</p></div>}
+          {row.avatarAcquisition && <div><h6>Aquisição de Avatar</h6><p>{row.avatarAcquisition.moment} · {row.avatarAcquisition.source}</p>
+            <p>{row.initialRelic ? 'Sobrenatural · Cap 10' : 'Marcial · Cap 6'} · Sem Aspecto concedido.</p></div>}
+          {row.initialProfane && <div><h6>Profano — Inata própria e Relíquia</h6>
+            <p>Transformação: {row.initialProfane.choice.transformationSource}</p>
+            <p>Inata privada: {row.initialProfane.choice.innate.name} · {row.initialProfane.choice.innate.concept}</p>
+            <p>{row.initialProfane.choice.innate.description}</p><p>{row.initialProfane.choice.innate.limitations}</p>
+            <p>{row.initialProfane.relicPlan.name} · Sobrenatural · Cap {row.initialProfane.relicPlan.cap}</p>
+            <p>{row.initialProfane.choice.relic.personalizedForm} · Consentimento atestado: {row.initialProfane.choice.relic.source}</p>
+            <p>Sem manifestação executável, revelação ou Liberação automática.</p></div>}
+          {row.initialRelic && <div><h6>Relíquia inicial existente</h6><p>{row.initialRelic.name} · Sobrenatural · Cap {row.avatarAcquisition || row.initialFirstEcho ? 10 : row.initialRelic.cap}</p>
+            <p>{row.initialRelic.choice.personalizedForm} · Consentimento atestado: {row.initialRelic.choice.source}</p>
+            <p>Sem revelação ou Liberação automática.</p></div>}
+          {row.initialInnate && <div><h6>Inata narrativa privada</h6><p>{row.initialInnate.name} · {row.initialInnate.concept}</p>
+            <p>{row.initialInnate.description}</p><p>{row.initialInnate.limitations}</p><p>Sem manifestação executável.</p></div>}
+          {row.initialAcceptanceCapacities && <div><h6>Registro narrativo de Aceitação</h6>
+            {row.initialAcceptanceCapacities.map(choice => <p key={choice.name}>{choice.name} · {choice.variableReference ? 'Referência variável' : `Custo de referência ${choice.fixedReferenceCost}`} · {choice.source}</p>)}
+            <p>Sem autorização automática de execução.</p>
+          </div>}
+          {row.vox && <div>
+            <h6>Conhecimento inicial de Vox</h6>
+            <p>{row.vox.learned.length}/{row.vox.learningSlots} slots de aprendizado. Nenhuma conjuração realizada.</p>
+            {row.vox.assisted && <p>Proposta individual: {row.vox.assisted.eligible} elegíveis · máximo solicitado {row.vox.assisted.maximumNew} · {row.vox.assisted.intelligenceExcluded.length} excluídos por INT insuficiente.</p>}
+            {row.vox.assisted?.initiallyPayable !== undefined && <p>Entre os elegíveis: {row.vox.assisted.initiallyPayable} com pagamento inicial comprovado · {row.vox.assisted.paymentBlocked} bloqueados · {row.vox.assisted.paymentUnknown} desconhecidos.</p>}
+            {row.vox.learned.length === 0 && <p>Nenhum Vox aprendido nesta proposta.</p>}
+            <ul>{row.vox.learned.map(v => <li key={v.pin.id}>{v.name} · Grau {v.grade} · INT mínima {v.learningIntelligence} · {v.hasActionAdapter || v.hasReactionAdapter ? 'Adaptador disponível; uso depende do contexto' : 'Execução não atestada'}
+              {v.payment && <span> · {v.payment.status === 'payable' ? 'Pagamento inicial comprovado' : v.payment.status === 'blocked' ? 'Pagamento inicial bloqueado' : 'Pagamento inicial desconhecido'}
+                {' · Custo '}{v.payment.cost ?? '—'}{' · Vazão '}{v.payment.limit ?? '—'}{' · Saldo '}{v.payment.balance ?? '—'}{v.payment.diagnostic && ` · ${v.payment.diagnostic}`}</span>}</li>)}</ul>
+          </div>}
+          {row.equipment && <div>
+            <h6>Equipamento inicial</h6>
+            {row.equipment.items.length === 0 && <p>Nenhum equipamento proposto.</p>}
+            {row.equipment.items.map(item => <p key={JSON.stringify([item.modelId, item.version, item.placement])}>{item.name} · {item.quantity} un. · {equipmentPositions[item.placement]} · Integridade {item.integrity}</p>)}
+            <p>Carga {row.equipment.weightKg} / {row.equipment.transportKg} kg · {row.equipment.weightKg > row.equipment.comfortableKg ? 'Acima da carga confortável' : 'Confortável'} · Mãos ocupadas {row.equipment.handsUsed}/2</p>
+            <p>Preço de referência: {row.equipment.totalPrice ?? 'Indisponível'} (sem débito ou compra)</p>
+          </div>}
+        </article>)}
+        <button type="button" disabled={saving || blocked} onClick={() => void confirmStarter()}>Confirmar NPCs privados na campanha</button>
+      </div>}
+    </section>}
+    {saveMessage && <p role="status">{saveMessage} Alterações posteriores precisam ser salvas novamente.</p>}
+    {saveError && <p role="alert" className="error">{saveError} Se a resposta se perdeu, tente novamente ou reabra pelo ID.</p>}
+    <p role="status">{visible.length} visíveis de {rows.length} · {selected.length} selecionados · {rows.filter(row => row.favorite).length} favoritos · {rows.filter(row => row.discarded).length} descartados</p>
+    <label>Filtrar candidatos<select value={filter} onChange={e => setFilter(e.target.value as ReviewFilter)}>
+      <option value="active">Ativos</option><option value="favorites">Favoritos</option><option value="selected">Selecionados</option>
+      <option value="discarded">Descartados</option><option value="all">Todos</option>
+    </select></label>
+    <button type="button" disabled={!activeVisible.length} onClick={() => change('select', activeVisible)}>Selecionar ativos visíveis</button>
+    <button type="button" disabled={!selected.length} onClick={() => change('unselect', selected.map(row => row.slot))}>Limpar toda a seleção</button>
+    {structuralLocked && <p role="status">Neste adaptador, rascunhos com planos autorais de Relíquia, Profano, Avatar ou Primeiro Eco salvos preservam a receita: edite a seleção e confirme os restantes no original. Para outra construção, gere nova prévia.</p>}
+    <section className="panel" aria-label="Regeneração seletiva">
+      <h3>Regeneração seletiva</h3>
+      <p className="muted">Genética e valores naturais travados; atributos investidos podem ser destravados. Candidatos não selecionados permanecem idênticos. A regeneração cria uma nova prévia local, sem substituir o rascunho salvo. Nomes, descrições e seleção são mantidos. Os recursos dependentes são recalculados quando atributos ou perícias mudam. A mesma seed pode produzir os mesmos valores.</p>
+      {result.masteryStatus !== 'conventional_only' && <p>Indisponível enquanto a política de maestrias estiver incompatível.</p>}
+      <label>Seed de regeneração<input value={rerollSeed} onChange={e => setRerollSeed(e.target.value)} maxLength={20} inputMode="numeric" /></label>
+      <label className="checkbox"><input type="checkbox" checked={includeMasteries} onChange={e => setIncludeMasteries(e.target.checked)} />Regenerar maestrias</label>
+      <label className="checkbox"><input type="checkbox" checked={includeSkills} onChange={e => setIncludeSkills(e.target.checked)} />Regenerar também perícias (destravar perícias)</label>
+      {includeSkills && <details><summary>Travas individuais de perícias</summary>
+        <fieldset><legend>Preservar pontos de perícias nos selecionados</legend>
+          {Object.entries(skillNames).map(([id, name]) => <label key={id} className="checkbox"><input type="checkbox" checked={lockedSkills.includes(id)} onChange={e => setLockedSkills(previous => e.target.checked ? [...previous, id] : previous.filter(value => value !== id))} />Preservar perícia {name}</label>)}
+        </fieldset>
+      </details>}
+      {includeMasteries && result.masteryStatus === 'conventional_only' && <details><summary>Travas individuais de maestrias</summary>
+        <fieldset><legend>Preservar ranks de maestria nos selecionados</legend>
+          {Object.entries(conventionalMasteries).map(([id, name]) => <label key={id} className="checkbox"><input type="checkbox" checked={lockedMasteries.includes(id)} onChange={e => setLockedMasteries(previous => e.target.checked ? [...previous, id] : previous.filter(value => value !== id))} />Preservar maestria {name}</label>)}
+        </fieldset>
+      </details>}
+      <p className="muted">Travas de perícias e maestrias preservam os valores individuais, inclusive zero. Uma nova regeneração da categoria substitui suas travas anteriores nos selecionados.</p>
+      <label className="checkbox"><input type="checkbox" disabled={result.variability === 0} checked={includeAttributes && result.variability > 0} onChange={e => setIncludeAttributes(e.target.checked)} />Regenerar também atributos investidos (destravar atributos)</label>
+      {includeAttributes && result.variability > 0 && <fieldset>
+        <legend>Preservar investimentos por atributo nos selecionados</legend>
+        <p className="muted">Cada candidato conserva seus próprios valores atuais nas opções marcadas. As escolhas substituem as travas de atributo da regeneração anterior apenas nos selecionados; as travas aplicadas ficam na receita salva.</p>
+        {attributes.map((name, kind) => <label key={kind} className="checkbox"><input type="checkbox" checked={lockedKinds.includes(kind)} onChange={e => setLockedKinds(previous => e.target.checked ? [...previous, kind] : previous.filter(value => value !== kind))} />Preservar investimento de {name}</label>)}
+      </fieldset>}
+      {result.variability === 0 && <p className="muted">O sorteio de atributos requer variabilidade maior que zero. Transferências manuais continuam disponíveis.</p>}
+      <button type="button" disabled={structuralLocked || !selected.length || result.masteryStatus !== 'conventional_only' || (!includeMasteries && !includeSkills && !activeAttributes)} onClick={() => void regenerate()}>Regenerar selecionados em nova prévia</button>
+      <details><summary>Alternativa assistida de desbloqueio</summary>
+        <p className="muted">Teste a retirada de uma única trava ativa para os selecionados, sem modificar a revisão atual. As demais travas continuam obrigatórias. Não prova que o desbloqueio seja necessário ou ótimo.</p>
+        <label>Trava a testar<select value={releaseOptions.includes(release) ? release : ''} onChange={e => { setRelease(e.target.value); setAssisted(null); }}>
+          <option value="">Escolha uma trava</option>
+          {releaseOptions.map(option => <option key={option} value={option}>{assistedPropertyLabel(option)}</option>)}
+        </select></label>
+        <button type="button" disabled={structuralLocked || !selected.length || !releaseOptions.includes(release) || result.masteryStatus !== 'conventional_only'} onClick={() => void previewAssisted()}>Avaliar alternativa sem aplicar</button>
+        {proposal && <section aria-label="Proposta assistida pendente">
+          <p role="status">Alternativa avaliada. A revisão original ainda não mudou.</p>
+          <p>Trava a remover: <strong>{assistedPropertyLabel(release)}</strong> nos {selected.length} selecionados.</p>
+          {proposal.changes.length === 0 ? <p>Nenhuma diferença numérica encontrada com esta seed. Aceitar ainda altera a receita e remove a trava.</p> : <>
+            {!proposal.changes.some(change => change.property === release) && <p>A propriedade desbloqueada não mudou numericamente nesta tentativa.</p>}
+            <div className="table-review" tabIndex={0} role="region" aria-label="Diferenças da alternativa"><table><caption>Diferenças numéricas da alternativa</caption>
+              <thead><tr><th scope="col">Candidato</th><th scope="col">Propriedade</th><th scope="col">Antes</th><th scope="col">Depois</th></tr></thead>
+              <tbody>{proposal.changes.map(change => <tr key={`${change.slot}:${change.property}`}><th scope="row">{change.slot + 1}</th><td>{assistedPropertyLabel(change.property)}</td><td>{number(change.before)}</td><td>{number(change.after)}</td></tr>)}</tbody>
+            </table></div>
+          </>}
+          <div className="actions"><button type="button" onClick={acceptAssisted}>Aceitar desbloqueio e alternativa</button>
+            <button type="button" onClick={() => setAssisted(null)}>Descartar alternativa</button></div>
+        </section>}
+      </details>
+      {(result.seedOverrides ?? []).map(item => <p key={item.slot} className="muted">Candidato {item.slot + 1} · seed de perícias {item.skillsSeed ?? result.seed} · seed de maestrias {item.masteriesSeed ?? result.seed}{item.attributesSeed != null && ` · seed de atributos ${item.attributesSeed}`}</p>)}
+      {(result.seedOverrides ?? []).filter(item => item.attributePins?.length || item.skillPins?.length || item.masteryPins?.length).map(item => <p key={item.slot} className="muted">Travas aplicadas ao candidato {item.slot + 1}: {[...(item.attributePins ?? []).map(pin => `${attributes[pin.kind]} (${pin.invested})`), ...(item.skillPins ?? []).map(pin => `${skillNames[pin.id] ?? pin.id} (${pin.points})`), ...(item.masteryPins ?? []).map(pin => `${conventionalMasteries[pin.id] ?? pin.id} (rank ${pin.rank})`)].join(', ')}</p>)}
+    </section>
+    <section className="panel" aria-label="Edição manual de investimentos">
+      <details><summary>Transferência manual de pontos</summary>
+        <p className="muted">Transfira pontos entre duas propriedades de um único candidato ativo. A categoria editada fica integralmente fixada na nova receita; esta edição explícita substitui as travas anteriores dessa categoria, sem mudar as outras. As travas do formulário de regeneração continuam sendo escolhas para futuras regenerações.</p>
+        <label>Candidato para edição manual<select value={transferSlot} onChange={e => { setTransferSlot(e.target.value); setTransferFrom(''); setTransferTo(''); }}>
+          <option value="">Escolha um candidato</option>{rows.filter(row => !row.discarded).map(row => <option key={row.slot} value={row.slot}>Candidato {row.slot+1}</option>)}
+        </select></label>
+        <label>Categoria da transferência<select value={transferCategory} onChange={e => { setTransferCategory(e.target.value as TransferCategory); setTransferFrom(''); setTransferTo(''); }}>
+          <option value="skill">Perícias</option><option value="attribute">Atributos investidos</option><option value="mastery" disabled={result.masteryStatus !== 'conventional_only'}>Maestrias</option>
+        </select></label>
+        <label>Retirar pontos de<select value={transferFrom} onChange={e => setTransferFrom(e.target.value)}><option value="">Origem</option>
+          {transferOptions.map(v => <option key={v.id} value={v.id}>{assistedPropertyLabel(`${transferCategory}:${v.id}`)} ({v.points})</option>)}
+        </select></label>
+        <label>Transferir pontos para<select value={transferTo} onChange={e => setTransferTo(e.target.value)}><option value="">Destino</option>
+          {transferOptions.map(v => <option key={v.id} value={v.id}>{assistedPropertyLabel(`${transferCategory}:${v.id}`)} ({v.points})</option>)}
+        </select></label>
+        <label>Pontos a transferir<input inputMode="numeric" value={transferAmount} onChange={e => setTransferAmount(e.target.value)} /></label>
+        {transferPlan && <p>Resultado solicitado: {assistedPropertyLabel(`${transferCategory}:${transferFrom}`)} {transferPlan.values.find(v => v.id === transferFrom)?.points} · {assistedPropertyLabel(`${transferCategory}:${transferTo}`)} {transferPlan.values.find(v => v.id === transferTo)?.points}. Orçamento preservado.</p>}
+        <button type="button" disabled={structuralLocked || !transferPlan} onClick={() => void applyTransfer()}>Aplicar transferência em nova prévia</button>
+      </details>
+    </section>
+    <section className="panel" aria-label="Comparação de selecionados">
+      <h3>Comparação e estatísticas dos selecionados</h3>
+      <p className="muted">A seleção inclui candidatos ocultos pelo filtro. Métricas isoladas não representam Índice de Poder ou força global.</p>
+      <label>Métrica<select value={metric} onChange={e => setMetric(e.target.value as QuickMetric)}>{metrics.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+      <p>{comparison.measured.length}/{comparison.total} selecionados com {label} disponível.</p>
+      {comparison.summary ? <>
+        <p>Mínimo {number(comparison.summary.min)} · Média {number(comparison.summary.mean)} · Mediana {number(comparison.summary.median)} · Máximo {number(comparison.summary.max)}</p>
+        <div className="table-review" tabIndex={0} role="region" aria-label="Comparação por métrica"><table><caption>{label} — ordem decrescente</caption><thead><tr><th scope="col">Candidato</th><th scope="col">Valor</th></tr></thead>
+          <tbody>{comparison.measured.map(row => <tr key={row.slot}><th scope="row">Candidato {row.slot + 1}</th><td>{number(row.value)}</td></tr>)}
+          {comparison.missing.map(slot => <tr key={slot}><th scope="row">Candidato {slot + 1}</th><td>Indisponível</td></tr>)}</tbody></table></div>
+      </> : <p>Nenhuma medição disponível na seleção.</p>}
+      <p className="muted">Exportações locais privadas, não importáveis como fichas. CSV contém o resumo numérico; JSON contém as projeções parciais selecionadas, metadados da receita e identidade manual opcional. CSV não inclui textos manuais.</p>
+      <div className="actions">
+        <button type="button" disabled={!selected.length} onClick={() => download('csv')}>Exportar seleção CSV</button>
+        <button type="button" disabled={!selected.length} onClick={() => download('json')}>Exportar seleção JSON</button>
+      </div>
+    </section>
+    <GenerationStatisticsPanel result={result} selected={selected} active={active} />
+    {!visible.length && <p>Nenhum candidato corresponde ao filtro.</p>}
+      <div className="cards">{visible.map(row => { const candidate = result.candidates.find(c => c.slot === row.slot)!; return <article className="panel" key={candidate.slot} aria-label={`Candidato ${candidate.slot + 1}`}>
+        <h3>Candidato {candidate.slot + 1}{row.identity?.name.trim() && ` — ${row.identity.name.trim()}`}{row.discarded ? ' · Descartado' : ''}</h3>
+        {result.immortalPlans?.filter(plan => plan.choice.slot === row.slot).map(plan => <p key={plan.choice.slot}>Imortal: Sobrenatural · Cap 6 · Idade congelada: {plan.choice.ageAtAcquisition}</p>)}
+        {result.firstEchoPlans?.filter(plan => plan.choice.acquisition.slot === row.slot).map(plan => <p key={plan.choice.acquisition.slot}>Primeiro Eco: {plan.relicPlan || result.originPreset === 'pure-demon' || result.originPreset === 'pure-goddess' ? 'Sobrenatural · Cap 10' : 'Marcial · Cap 6'} · {plan.choice.acquisition.moment}</p>)}
+        {result.avatarPlans?.filter(plan => plan.choice.acquisition.slot === row.slot).map(plan => <p key={plan.choice.acquisition.slot}>Avatar: {plan.relicPlan ? `Sobrenatural · Cap 10 · ${plan.relicPlan.name}` : 'Marcial · Cap 6'} · {plan.choice.acquisition.moment}</p>)}
+        {result.profanePlans?.filter(plan => plan.choice.slot === row.slot).map(plan => <p key={plan.choice.slot}>Profano: {plan.choice.innate.name} · {plan.relicPlan.name} · Sobrenatural · Cap 6</p>)}
+        {result.relicPlans?.find(plan => plan.choice.slot === row.slot) && <p>Relíquia planejada: {result.relicPlans.find(plan => plan.choice.slot === row.slot)?.name} · Sobrenatural · Cap 6</p>}
+        {result.relicFailures?.filter(failure => failure.slot === row.slot).map(failure => <p role="status" key={failure.slot}>Histórico inválido para confirmação: {readinessLabels[failure.error] ?? failure.error}</p>)}
+        {candidate.genetics && <p>Potencial {candidate.genetics.potential} · Estoque verdadeiro {candidate.genetics.energyStock} · Orçamento de atributos {candidate.genetics.attributeBudget}</p>}
+        <div className="actions">
+          <button type="button" disabled={row.discarded} aria-pressed={row.favorite} aria-label={`${row.favorite ? 'Remover favorito' : 'Favoritar'} candidato ${row.slot + 1}`} onClick={() => change(row.favorite ? 'unfavorite' : 'favorite', [row.slot])}>{row.favorite ? 'Remover favorito' : 'Favoritar'}</button>
+          <label className="checkbox"><input type="checkbox" disabled={row.discarded} checked={row.selected} onChange={e => change(e.target.checked ? 'select' : 'unselect', [row.slot])} />Selecionar candidato {row.slot + 1} para revisão</label>
+          <button type="button" onClick={() => change(row.discarded ? 'restore' : 'discard', [row.slot])}>{row.discarded ? 'Restaurar' : 'Descartar'}</button>
+        </div>
+        <details><summary>Identidade descritiva manual</summary>
+          <label>Nome provisório do candidato {row.slot + 1}<input maxLength={120} disabled={row.discarded} value={row.identity?.name ?? ''} onChange={e => changeIdentity(row.slot, 'name', e.target.value)} /></label>
+          <label>Descrição provisória do candidato {row.slot + 1}<textarea maxLength={1000} disabled={row.discarded} value={row.identity?.description ?? ''} onChange={e => changeIdentity(row.slot, 'description', e.target.value)} /></label>
+          <p className="muted">Preenchimento opcional pelo mestre, sem efeito mecânico. Preservado nesta revisão e no JSON selecionado; não cria história canônica. Nomes repetidos são permitidos.</p>
+        </details>
+        <div className="table-review" tabIndex={0} role="region" aria-label="Tabela de atributos"><table><caption>Atributos</caption><thead><tr><th scope="col">Atributo</th><th scope="col">Natural</th><th scope="col">Custo</th><th scope="col">Invest.</th><th scope="col">Base</th><th scope="col">MOD</th></tr></thead>
+          <tbody>{candidate.attributes.map(a => <tr key={a.kind}><th scope="row">{attributes[a.kind] ?? a.kind}</th><td>{a.natural}</td><td>{a.cost}</td><td>{a.invested}</td><td>{a.base}</td><td>{a.modifier}</td></tr>)}</tbody></table></div>
+        <p><strong>Recursos preliminares:</strong> HP {candidate.provisionalResources.currentHp}/{candidate.provisionalResources.hpMaximum} · Energy {candidate.provisionalResources.currentEnergy}/{candidate.provisionalResources.reserve}</p>
+        <details><summary>Detalhes dos recursos</summary><p>Parcela protegida: {candidate.provisionalResources.protected} · Vazão: {candidate.provisionalResources.limit} · Controle: {candidate.provisionalResources.control * 100}% · Pool passivo: {candidate.provisionalResources.passivePool}</p><p className="muted">Sem talentos, equipamento ou capacidades; não representa a ficha definitiva.</p></details>
+        {candidate.masteries !== null && <details><summary>Maestrias ({candidate.masteries.reduce((sum, m) => sum + m.purchasedPoints, 0)} pontos)</summary><ul>{candidate.masteries.map(m => <li key={m.id}>{m.name}: rank {m.rank} · XP {m.experience}</li>)}</ul></details>}
+        <details><summary>Perícias ({candidate.skills.reduce((sum, s) => sum + s.points, 0)} pontos)</summary><ul>{candidate.skills.map(s => <li key={s.id}>{skillNames[s.id] ?? s.id}: {s.points}</li>)}</ul></details>
+      </article>; })}</div>
+    </fieldset>
+  </section>;
+}

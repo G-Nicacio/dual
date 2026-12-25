@@ -100,7 +100,7 @@ public static class TrwanieCombatRules
             if (!spent.IsSuccess) return Result<CampaignState>.Fail(spent.Error!); next = spent.Value!;
         }
         var paymentSheet = CombatValidation.Sheet(next, actor);
-        var paid = EnergyRules.Pay(paymentSheet, [ContextPolicy(paymentSheet, p, binding.Activation)], false, state.Timeline?.Seconds ?? 0);
+        var paid = EnergyRules.Pay(next, paymentSheet, [ContextPolicy(paymentSheet, p, binding.Activation)], false, state.Timeline?.Seconds ?? 0);
         if (!paid.IsSuccess) return Result<CampaignState>.Fail(paid.Error!);
         var begun = TrwanieRules.Begin(paid.Value!.Sheet, "Capacidade " + pin.Id + "@" + pin.Version, state.Timeline?.Seconds ?? 0);
         if (!begun.IsSuccess) return Result<CampaignState>.Fail(begun.Error!);
@@ -180,7 +180,7 @@ public static class TrwanieCombatRules
             else if (s.Encounter.Round >= a.NextDueRound)
             {
                 if (s.Encounter.Round != a.NextDueRound) throw new InvalidOperationException("trwanie_boundary_requires_arbitration");
-                var paid = EnergyRules.Pay(s.Sheet(a.ActorId), [ContextPolicy(s.Sheet(a.ActorId), p, a.Binding.Maintenance)], false, s.Time);
+                var paid = EnergyRules.Pay(state, s.Sheet(a.ActorId), [ContextPolicy(s.Sheet(a.ActorId), p, a.Binding.Maintenance)], false, s.Time);
                 if (!paid.IsSuccess)
                 {
                     if (paid.Error is not ("insufficient_energy" or "energy_limit_exceeded")) throw new InvalidOperationException(paid.Error);

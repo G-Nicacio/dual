@@ -1,0 +1,9 @@
+# MEGA2 — Profanos: materialização prospectiva e registro combinado
+
+Baseline ProfaneTalents homologada: 1826 testes, 233 caminhos, evidencias-20261223-014951718.zip. D09-012/017: Profano autoral, com Inata própria E Relíquia legítima. Mantém a indeterminação mecânica da forma, da natureza energética, de Vox e da Ascensão; não define cânone adicional.
+
+`CandidateCanonicalSheet.Materialize` aceita um `InitialProfanePlan` explícito e mutuamente exclusivo com os adaptadores ordinários. Exige o plano atual, as duas evidências narrativas correspondentes sem perfis, o selo de replay e as validações canônicas existentes. Projeta os dois acessos gerenciados, preserva identidade, quatro orçamentos, HP/Energy e demais gates; não registra ativos. O resultado isolado não deve ser persistido sem o registro combinado.
+
+`InitialProfaneRules.Register` exige a identidade prospectiva selada, a ficha correspondente e a Relíquia atual; reutiliza os registradores de Inata e Relíquia sobre valores imutáveis. Retorna um único estado resultante contendo alma própria, técnica narrativa privada, titularidade própria e vínculo; preserva alma, técnica e propriedade originais da Relíquia. Se qualquer etapa falhar, nenhum estado parcial é retornado ou persistido. Não cria manifestação, conhecimento ou executor. A futura chamada deverá garantir autoridade GM e reconstrução sob lock, e efetivar ficha, ativos, recibo e auditoria na mesma transação. Nenhum endpoint, fluxo de confirmação ou gate de produção é habilitado neste pacote.
+
+Nove casos novos: seis níveis de materialização lossless, recusa de declaração alterada/adaptadores misturados/Relíquia inválida, registro conjunto e falha tardia do vínculo sem alteração do estado original. Total projetado 1835 (1728 .NET/PG, 24 Node documentais, 57 Node web, 26 Chromium). C#, formato e homologação integrada aguardam DEV.

@@ -26,8 +26,10 @@ public static class VoxRecitationRules
     // Só a aquisição real de uma revisão publicada do nó recuperado habilita a exceção.
     // Nenhum efeito livre de texto, nome parecido ou solicitação do cliente concede o talento.
     private static bool HasItinerant(CampaignState state, SheetState sheet) =>
-        sheet.Talents.Any(t => t.DefinitionId == "CJ05" && TalentExecutorRules.ExecutableRevisions(state).Any(n =>
-            n.Id == t.DefinitionId && n.Version == t.Version && n.Cost == t.Cost && SheetCatalog.IsPublishedTalent(n)));
+        ReviewedStarterTalents.HasAcquired(state, sheet, "CJ05")
+        || sheet.Talents.Any(t => t.DefinitionId == "CJ05" && TalentExecutorRules.ExecutableRevisions(state).Any(n =>
+            n.Id == t.DefinitionId && n.Version == t.Version && n.Cost == t.Cost && SheetCatalog.IsPublishedTalent(n)
+            && !ReviewedStarterTalents.RequiresExactDefinition(n)));
 
     // Identidade reservada para o novo talento; a publicação/aquisição continua explícita.
     public const string PolyphonicTalentId = "CJ-POLIFONICO";
@@ -248,7 +250,7 @@ public static class VoxRecitationRules
             Parameters: pending.Parameters, ScopeId: pending.ScopeId);
         // O adaptador interno cobra uma vez e não cobra outra ação. Se o pagamento falhar,
         // não há efeito: a tentativa fica encerrada, sem débito nem devolução da ação.
-        var payment = VoxInstantRules.PreparePayment(sheet, d, state.Timeline?.Seconds ?? 0);
+        var payment = VoxInstantRules.PreparePayment(state, sheet, d, state.Timeline?.Seconds ?? 0);
         if (!payment.IsSuccess)
             return Result<CampaignState>.Success(Close(state, commandId, pending, "VoxRecitationPaymentFailed", change.Reason! + " [" + payment.Error + "]"));
         return activate(completed, activation, trace);

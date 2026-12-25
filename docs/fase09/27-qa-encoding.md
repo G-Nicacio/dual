@@ -1,0 +1,9 @@
+# G09-QA.2 — ambiente UTF8 e regressão global
+
+QA1/Diag1, 22/12/2026: 1521/1521 .NET/PostgreSQL, 20 Node documentais, 14 Node gerador, 92 Chromium = 1647 distintos. Zero falhas/pulos. Build/format/lint/bundle/diff/index aprovados; 141 caminhos conferidos. A repetição de sete regressões e do benchmark não entra na contagem. O banco original `dualidade_test` era WIN1252; a sonda JSONB rejeitou U+2192 e U+1F409 com 22P05, o banco descartável separado UTF8 aceitou os cinco casos e os sete testes originais passaram sem alterar código. Não foi verificado o encoding do banco de desenvolvimento.
+
+Correção durável candidata: criação de bancos locais explicitamente UTF8/template0, fallback de teste isolado, aviso para desenvolvimento legado sem alteração ou redirecionamento, guarda de encoding antes de migração e início da API. A prontidão agora exige a migration 010, além das anteriores. O verificador normal inclui os testes Node de provisionamento e do gerador. O instalador mantém a seleção segura do Diag1 e não usa banco de desenvolvimento. Quatro testes Node simulam a criação e preservação; dois .NET testam a guarda e round-trip JSONB/migrations. Não há migração destrutiva automática. Se o banco de desenvolvimento for legado, requer backup, inspeção e migração separadamente aprovada.
+
+Benchmark DEV isolado: 1/50/100/1000 fichas sintéticas simples em 85.622/20.009/74.499/454.909 ms (primeiro inclui aquecimento); 1000 prontas e zero falhas, 332438520 bytes alocados na thread. Não representa memória simultânea nem perfis reais complexos.
+
+O verde global não encerra F09. Prioridades seguintes: resolvedor de replay de produção e persistência/confirmacao pela central, reconciliação de templates e regeneração, catálogo autorizado, IP, demais raças/equipamentos/efeitos, revisão visual e rastreabilidade de aceite. Nenhum catálogo real ou ativação de Ressurgimento liberado. Sem stage/commit/push/deploy.

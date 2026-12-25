@@ -151,4 +151,38 @@ public static class AssetCatalogRules
         }
         catch (InvalidOperationException error) { return Result<AssetCatalog>.Fail(error.Message); }
     }
+    // Restaura a união de revisões já publicadas sem normalizar valores, resolver
+    // herança novamente ou reescrever o conteúdo histórico.
+    public static Result<AssetCatalog> MergePublished(AssetCatalog saved, AssetCatalog current)
+    {
+        static Result<T[]?> Merge<T>(T[]? saved, T[]? current, Func<T, string> key) where T : class
+        {
+            if (saved is null && current is null) return Result<T[]?>.Success(null);
+            var values = saved?.ToList() ?? [];
+            if (values.Select(key).Distinct(StringComparer.Ordinal).Count() != values.Count
+                || (current ?? []).Select(key).Distinct(StringComparer.Ordinal).Count() != (current?.Length ?? 0))
+                return Result<T[]?>.Fail("catalog_revision_conflict");
+            foreach (var value in current ?? [])
+            {
+                var matches = values.Where(old => key(old) == key(value)).ToArray();
+                if (matches.Length > 1) return Result<T[]?>.Fail("catalog_revision_conflict");
+                if (matches.Length == 1)
+                {
+                    if (JsonSerializer.Serialize(matches[0]) != JsonSerializer.Serialize(value))
+                        return Result<T[]?>.Fail("catalog_revision_conflict");
+                }
+                else values.Add(value);
+            }
+            return Result<T[]?>.Success(values.ToArray());
+        }
+
+        var items = Merge(saved.Items, current.Items, item => item.Id + "\n" + item.Version);
+        if (!items.IsSuccess) return Result<AssetCatalog>.Fail(items.Error!);
+        var manifestations = Merge(saved.Manifestations, current.Manifestations, definition => definition.Id + "\n" + definition.Version);
+        if (!manifestations.IsSuccess) return Result<AssetCatalog>.Fail(manifestations.Error!);
+        var properties = Merge(saved.Properties, current.Properties, property => property.Key + "\n" + property.Version);
+        if (!properties.IsSuccess) return Result<AssetCatalog>.Fail(properties.Error!);
+        return Result<AssetCatalog>.Success(new(items.Value, manifestations.Value, properties.Value));
+    }
+
 }

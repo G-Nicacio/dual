@@ -25,6 +25,10 @@ public sealed record EnergyPolicy(string Id, string Name, string Version, Energy
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Position3? AmbientPosition = null);
 public sealed record ManifestationOverload(string ManifestationId, int Accumulations = 0, bool UsedThisRound = false);
 public sealed record EnergyPolicyBinding(string PolicyId, string ManifestationId);
+// Histórico privado de definições efetivamente observadas; não representa autorização de uso.
+public sealed record EnergyPolicyRevision(Guid CharacterId, EnergyPolicy Policy, long EarliestKnownAtRevision);
+// Identidade conhecida mesmo quando a definição histórica não pode mais ser reconstruída.
+public sealed record EnergyPolicyIdentityBinding(Guid CharacterId, string PolicyId, string ManifestationId);
 public sealed record PassiveAllocation(AttributeKind Attribute, decimal Amount);
 public sealed record RestUseCounter(string Id, string Name, int Value, int Maximum, RechargeKind Recharge,
     CounterReset Reset = CounterReset.Maximum, bool KnownToController = false);

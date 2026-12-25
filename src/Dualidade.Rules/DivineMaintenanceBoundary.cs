@@ -30,7 +30,7 @@ public static class DivineMaintenanceBoundary
         if (!binding.IsSuccess || binding.Value != t.Binding || p.Profile.Trwanie != t.Binding.Definition || p.Profile.Hartowanie != h.Binding.Definition)
             return Result<DivineMaintenanceOffer>.Fail("divine_maintenance_unavailable");
         var sheet = CombatValidation.Sheet(state, h.ActorId);
-        return DivineMaintenanceRules.Preview(sheet, h.Binding.Maintenance, TrwanieCombatRules.ContextPolicy(sheet, p, t.Binding.Maintenance), timeline.Seconds);
+        return DivineMaintenanceRules.Preview(state, sheet, h.Binding.Maintenance, TrwanieCombatRules.ContextPolicy(sheet, p, t.Binding.Maintenance), timeline.Seconds);
     }
 
     public static Result<bool> ValidateChoice(CampaignState state, Encounter e, CombatChange c)
@@ -82,7 +82,7 @@ public static class DivineMaintenanceBoundary
     private static void Settle(CombatSession s, Participant p, DivineMaintenancePriority? priority)
     {
         var h = p.Hartowanie!; var t = p.Trwanie!; var actor = h.ActorId; var sheet = s.Sheet(actor);
-        var result = DivineMaintenanceRules.Prepare(sheet, h.Binding.Maintenance, TrwanieCombatRules.ContextPolicy(sheet, p, t.Binding.Maintenance), s.Time, priority);
+        var result = DivineMaintenanceRules.Prepare(Snapshot(s), sheet, h.Binding.Maintenance, TrwanieCombatRules.ContextPolicy(sheet, p, t.Binding.Maintenance), s.Time, priority);
         if (!result.IsSuccess) throw new InvalidOperationException(result.Error);
         var paid = result.Value!;
         s.SetSheet(actor, paid.Sheet);

@@ -174,7 +174,7 @@ internal static class VoxDamageRules
             target = CombatValidation.Sheet(state, targetId);
             var impactId = instance.Id + ":effect:" + effect.Order + (cast.Area ? ":" + targetId.ToString("N") : "");
             var impact = CombatImpactRules.ApplyResolved(target, resolved, impactId,
-                state.Timeline?.Seconds ?? 0, critical, [new DamageComponentSource(instance.CasterId, instance.Id, instance.DefinitionId, instance.DefinitionVersion)]);
+                state.Timeline?.Seconds ?? 0, critical, [new DamageComponentSource(instance.CasterId, instance.Id, instance.DefinitionId, instance.DefinitionVersion)], campaign: state);
             if (!impact.IsSuccess) return Result<Candidate>.Fail(impact.Error!);
             var candidate = impact.Value!;
             var valid = EnergyRules.Validate(candidate.Sheet);

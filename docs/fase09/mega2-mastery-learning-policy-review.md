@@ -1,0 +1,39 @@
+# MEGA2 — MasteryLearningPolicyReview (bloqueios autorais e técnicos)
+
+Baseline Components 2425/368 (2286 .NET/PG, 26/26 novos, 28 documentais, 76 web, 35 Chromium), evidência `evidencias-20261223-160215052.zip`. Este documento corrige e complementa `mega2-mastery-learning-audit.md` sem alterar regra normativa, código, catálogo ou dados. Nenhum gate é promovido.
+
+## Fontes, precedência e correção
+
+- C = `Continuar RPG Frederick Conquista(5).txt`, SHA256 `c0fc24eee0be70ecde9b68f14e2769c387b2254c6c5d76abc39ddf10e2c1a60a`: C19567–19645 (Gustavo troca 10% da maior por 5% cumulativos das outras; excluir alvo); C21730–21848 (correção de penalidade por nível, tabela percentual e simulação); C29275–29347 (treinamento incluído no natural, fatores por patamar; INT e talento então experimentais); C29379–29442 (excedente descartado ao subir, multiplicadores então pendentes); C40877 (critérios de relações pendentes); C41790, C42001 (exemplos de artes e manifestações, não grafo fechado); C48098–48102 (MT exatos). A antiga descrição de armas individuais não substitui a organização posterior por famílias.
+- R = `Resposta ao chamado(4).txt`, SHA256 `1cbc511f3df0e3940a21452fe67646b500f7be7d2f9679fdaf79c6aa1fe0f798`: R4178–4212 propõe referência R(N) e raiz quarta da INT; R4243–4251 contém resposta autoral direta abolindo XP geral e aprovando D11.1 e D11.2. R4309–4342 apresenta uma composição posterior à resposta, não uma aprovação explícita dessa composição. Não tratar a ausência de objeção como autorização. A independência de nível de C e a normalização de R precisam ser conciliadas no significado do valor de entrada, não escolhidas por inferência.
+- `Dualidade_Codex/01_REGRAS_NORMATIVAS.md:58`, `02_DECISOES_PENDENTES.md:64`, `03_MATRIZ_DE_TESTES.md` REV-08, `docs/reconciliacao-r16.md` D11 e `docs/decisoes-remanescentes-reconciliacao.md:32`: componentes aprovados, composição/unidades/overflow/INT base ou efetiva/talentos pendentes; não implementar 10pp propostos. A aprovação posterior corrige a classificação antiga de R(N) e da fórmula de INT como pendentes. Não invalida o laboratório isolado, que não as aplicava.
+- `docs/fase09/01-decisoes.md:79–90`, D09-059/060/068/069: um ponto por rank no recorte autorizado, grupos existentes, treinamento anterior separado, rank 0–5, XP inicial zero por padrão, sem evolução automática. Excedente histórico ao subir não autoriza limitar grants, inventar um limiar inteiro ou descartar progresso acumulado agora.
+
+## O que pode ser reutilizado sem nova decisão
+
+| Componente | Contrato | Limite |
+|---|---|---|
+| Referência | R(N)=1000*2^(N-1), R10=512000 | Não é XP geral ativo; não aplicar a uma entrada já percentual/final. |
+| INT | (INT/10)^(1/4), D11.2 aprovado | Não escolher INT base/efetiva, nem fonte/instante ou precisão numérica operacional. |
+| Patamar a alcançar | 1/2/3/4/5: 3/2/1/0,75/0,5 | Sem próximo patamar para rank 5; não inferir política de grant nesse rank. |
+| Transferência | 5% por rank alheio, 7% substitutivo com MT03 | Sem relações presumidas ou duplo efeito. |
+| MT01/02/04/05 | Parcelas isoladas homologadas | Não definir composição com demais fatores ou converter para XP final. |
+| Progressão | GM concede rank ou compra autorizada; reset conforme contrato existente | Sem automação, custo novo, XP geral ou mudança de cap. |
+
+## Bloqueios e perguntas para Gustavo (não decisões)
+
+ML-P01 — Unidade da entrada/normalização: C21839 afirma independência do nível e R4314–4319 exemplifica N6, 3200 unidades -> 10 pontos percentuais. A mesma entrada bruta de 100 daria 10pp em N1 e 0,01953125pp em N10 antes dos fatores, mas 10pp já informados não deveriam ser normalizados novamente. O GM escolhe diretamente a base em pp, fornece XP bruto que é normalizado por R(N), ou possui os dois modos explicitamente tipados? A independência significa mesma base percentual para mesma qualidade, ou mesmo XP bruto? A tabela de qualidade 0/2,5/5/10/15/25+ pp é referência ou política fixa? Não reintroduzir XP geral.
+
+ML-P02 — Composição: como combinar patamar, INT, aptidão natural, transferência e talentos MT? Exemplo sintético: base 10pp, treino formal no rank 1, todos os MT ativos e soma de ranks relacionados 8. Parcelas MT01/02/04/05 somam 8pp sobre base; transferência efetiva isolada 5,6pp. Se fatores externos forem mantidos em 1 exclusivamente para comparação, soma de parcelas =23,6pp; agrupamento MT (1+0,80) vezes transferência (1+0,56) =28,08pp. Não são resultados normativos e o fator de patamar real de rank 1 é 2. Confirmar ordem e agrupamento; MT03 sempre substitui coeficiente, nunca adiciona 7 a 5. Treinamento é também natural; não duplica base. Se houver treinamento misto, declarar segmentos não sobrepostos ou outra regra explícita.
+
+ML-P03 — Representação e arredondamento: `MasteryProgress.Experience` é long; não há escala percentual aprovada. Escolher representação persistida (decimal em campo novo ou escala inteira explícita, por exemplo 10000 unidades para 100%, precisão 0,01pp), momento e modo de arredondar, frações menores que a unidade e overflow. Preservar os inteiros históricos sem conversão automática; decidir mapeamento explícito ou manter trilhas separadas. Definir comportamento de aprendizado no rank 5 e grants acima do limiar, sem alterar D09-069. Não limitar ou descartar antes de regra aprovada. Overflow e transação parcial devem falhar fechado, como proteção técnica, não balanceamento.
+
+ML-P04 — INT e aptidão: fórmula INT já aprovada, falta saber INT base ou efetiva, modificadores temporários, instante de avaliação. Aptidão natural contextual ainda não tem escala fechada nem origem autoritativa. C29337 oferece 0,5/1/1,5/2/3 como exemplos experimentais. Definir fator, domínio, fonte GM por indivíduo/maestria (e privacidade) e o que ocorre quando não informado. Não confundir com potencial de atributos ou talento comprado. Não presumir 1 como regra canônica na ausência de dados.
+
+ML-P05 — Relações: estabelecer quais IDs de grupos/manifestações são relacionados, se relação é simétrica e se transitividade existe. Recomendação técnica, não cânone: relação explícita direta entre IDs canônicos, sem inferir por nome/alias/Shared/Conventional, sem transitividade automática; revisão e fonte; ausência de mapa permanece desconhecida, lista vazia comprovada é zero. IDs de variantes que compartilham o mesmo grupo contam uma vez. Catálogo atual: short-blades, long-blades, polearms, blunt, flexible, bows, crossbows, firearms, shields, martial-arts, vox; demais grupos por definições verificadas. Perguntar exemplos concretos (curtas/longas, arcos/bestas, manifestações da mesma técnica), sem preencher o grafo por conveniência. D09-060 impede decompor família em novas maestrias para inflar transferência.
+
+## Travas e caminho independente
+
+`SheetRules.Change/GrantExperience` (270–280) soma checked inteiro por grupo relevante, sem subir rank; `CombatTurns.End` (226–228) delega o grant já quantificado pelo mestre. `SheetEditor.tsx` e `CombatPanel.tsx` ainda recebem XP legado inteiro. Nenhum deles deve chamar o laboratório por inferência de Reason, multiplicar valor final ou mudar formato existente. `MasteryProgress` e `MasteryDefinition` (Sheets.cs:19–20) não guardam escala, aptidão ou relações; Shared indica agrupamento, não grafo. Preservar grants, custo, XP inicial, rank e histórico.
+
+Enquanto ML-P01–05 estão abertos, são possíveis documentação, testes de componentes isolados aprovados (sem composição), diagnóstico e verificação de compatibilidade do legado. Não criar nova concessão pública, promover MT, abrir sampler, definir fórmula final, publicar piloto ou abrir N7–N10. Nenhum novo C# neste checkpoint; não cristalizar hipótese em teste de aceitação. Os 26 testes de Components continuam válidos como isolamentos experimentais. Esta entrega é só documento novo e não incrementa a suíte.

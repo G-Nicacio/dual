@@ -1,0 +1,532 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Serialization;
+using Dualidade.Domain;
+using Dualidade.Rules;
+using Dualidade.Rules.Generation;
+
+namespace Dualidade.Application;
+
+// A deliberately partial, read-only UI recipe. No trusted evidence or canonical confirmation input.
+public sealed record GenerationQuickAttributePin(AttributeKind Kind, int Invested);
+public sealed record GenerationQuickSkillPin(string Id, int Points);
+public sealed record GenerationQuickMasteryPin(string Id, int Rank);
+public sealed record GenerationQuickStageSeed(int Slot, string? SkillsSeed = null, string? MasteriesSeed = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AttributesSeed = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickAttributePin[]? AttributePins = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickSkillPin[]? SkillPins = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickMasteryPin[]? MasteryPins = null);
+public sealed record GenerationQuickFirstEchoChoice(InitialFirstEcho Acquisition, InitialCandidateRelic? Relic = null);
+public sealed record GenerationQuickFirstEchoPlan(GenerationQuickFirstEchoChoice Choice, InitialCandidateRelicPlan? RelicPlan);
+public sealed record GenerationQuickAvatarChoice(InitialAvatar Acquisition, InitialCandidateRelic? Relic = null);
+public sealed record GenerationQuickAvatarPlan(GenerationQuickAvatarChoice Choice, InitialCandidateRelicPlan? RelicPlan);
+public sealed record GenerationQuickProfanePlan(InitialProfane Choice, InitialCandidateRelicPlan RelicPlan);
+public sealed record GenerationQuickRequest(long ExpectedRevision, string Seed, int Quantity, int Level,
+    decimal Potential, decimal EnergyStock, decimal Variability, int Specialization = 0,
+    AttributeKind[]? Primary = null, AttributeKind[]? Secondary = null, GenerationQuickStageSeed[]? SeedOverrides = null,
+    string[]? SkillPriorities = null, string[]? MasteryPriorities = null, GenerationQuickGenetics? Genetics = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? OriginPreset = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] InitialCandidateRelic[]? InitialRelics = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] InitialProfane[]? InitialProfanes = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickAvatarChoice[]? InitialAvatars = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickFirstEchoChoice[]? InitialFirstEchoes = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] InitialImmortal[]? InitialImmortals = null);
+public sealed record GenerationQuickAttribute(AttributeKind Kind, decimal Natural, int Cost, int Invested, decimal Base, decimal Modifier);
+public sealed record GenerationQuickSkill(string Id, int Points);
+public sealed record GenerationQuickMastery(string Id, string Name, int Rank, int PurchasedPoints, long Experience);
+public sealed record GenerationQuickResources(decimal HpMaximum, decimal CurrentHp, decimal Reserve, decimal CurrentEnergy,
+    decimal Protected, decimal Limit, decimal Control, decimal PassivePool);
+public sealed record GenerationQuickRow(int Slot, GenerationQuickAttribute[] Attributes, GenerationQuickSkill[] Skills,
+    GenerationQuickMastery[]? Masteries, GenerationQuickResources ProvisionalResources,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickIndividualGenetics? Genetics = null);
+public sealed record GenerationQuickRelicFailure(int Slot, string Error);
+public sealed record GenerationQuickResult(long CampaignRevision, string Seed, string RecipeVersion, int AlgorithmVersion,
+    int Level, decimal Potential, decimal EnergyStock, decimal Variability, SheetBudget Budget, GenerationQuickRow[] Candidates,
+    string[] Pending, int Specialization, AttributeKind[] Primary, AttributeKind[] Secondary, string MasteryStatus,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickStageSeed[]? SeedOverrides = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? SkillPriorities = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? MasteryPriorities = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickGenetics? Genetics = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? OriginPreset = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] InitialCandidateRelicPlan[]? RelicPlans = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickRelicFailure[]? RelicFailures = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickProfanePlan[]? ProfanePlans = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickAvatarPlan[]? AvatarPlans = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickFirstEchoPlan[]? FirstEchoPlans = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] InitialImmortalPlan[]? ImmortalPlans = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? MasteryBudgetVersion = null);
+
+public static class GenerationQuickPreview
+{
+    public const string Version = "quick-human-martial-partial-v2";
+
+    public static Result<GenerationQuickResult> Build(CampaignState state, Guid actor, GenerationQuickRequest request)
+        => BuildCore(state, actor, request, null);
+
+    internal static Result<GenerationQuickResult> BuildCore(CampaignState state, Guid actor, GenerationQuickRequest request,
+        Action<int, CandidateMasteries>? capture, GenerationQuickResult? historical = null, IReadOnlySet<string>? consumed = null,
+        bool isolateRelicFailures = false)
+    {
+        if (!AccessPolicy.IsGameMaster(state, actor))
+            return Fail("not_found");
+        if (request.ExpectedRevision != state.Revision)
+            return Fail("stale_revision");
+        var origin = QuickOriginRules.Resolve(request.OriginPreset);
+        if (origin is null)
+            return Fail("invalid_generation_origin_preset");
+        // The additive v2 recipe keeps old streams and JSON unchanged when no plan is supplied.
+        // Every high-level ordinary candidate must have its own explicit Relic; no reservations.
+        var immortal = request.InitialImmortals is not null;
+        if (request.InitialImmortals is { } immortals && (request.InitialRelics is not null || request.InitialProfanes is not null
+            || request.InitialAvatars is not null || request.InitialFirstEchoes is not null
+            || !ValidImmortalChoices(immortals, request.Quantity, request.OriginPreset)))
+            return Fail("generation_immortal_invalid_plan");
+        var immortalChoices = request.InitialImmortals?.OrderBy(choice => choice.Slot).ToArray();
+        var firstEcho = request.InitialFirstEchoes is not null;
+        if (request.InitialFirstEchoes is { } echoes && (request.InitialRelics is not null || request.InitialProfanes is not null
+            || request.InitialAvatars is not null || !ValidFirstEchoChoices(echoes, request.Quantity, request.OriginPreset)))
+            return Fail("generation_first_echo_invalid_plan");
+        var echoChoices = request.InitialFirstEchoes?.OrderBy(choice => choice.Acquisition.Slot).ToArray();
+        var echoSupernatural = QuickOriginRules.NeedsNarrativeInnate(request.OriginPreset) || echoChoices?.FirstOrDefault()?.Relic is not null;
+        var avatar = request.InitialAvatars is not null;
+        if (request.InitialAvatars is { } avatars && (request.InitialRelics is not null || request.InitialProfanes is not null
+            || !QuickOriginRules.SupportsInitialRelic(request.OriginPreset)
+            || !ValidAvatarChoices(avatars, request.Quantity)))
+            return Fail("generation_avatar_invalid_plan");
+        var avatarChoices = request.InitialAvatars?.OrderBy(choice => choice.Acquisition.Slot).ToArray();
+        var avatarSupernatural = avatarChoices?.FirstOrDefault()?.Relic is not null;
+        var profane = origin.Origin == RacialOrigin.Profane;
+        if (profane != (request.InitialProfanes is not null))
+            return Fail("generation_profane_invalid_plan");
+        if (request.InitialProfanes is { } profanes && (request.InitialRelics is not null
+            || request.Quantity is < 1 or > 20 || profanes.Length != request.Quantity
+            || profanes.Any(choice => !InitialProfaneRules.Valid(choice) || choice.Slot >= request.Quantity)
+            || profanes.Select(choice => choice.Slot).Distinct().Count() != request.Quantity
+            || profanes.Select(choice => choice.Relic.RelicId).Distinct(StringComparer.Ordinal).Count() != request.Quantity))
+            return Fail("generation_profane_invalid_plan");
+        var profaneChoices = request.InitialProfanes?.OrderBy(choice => choice.Slot).ToArray();
+        var highRelic = request.InitialRelics is not null;
+        if (request.InitialRelics is { } plans && (request.Level is < 5 or > 6 || request.Quantity is < 1 or > 20
+            || !QuickOriginRules.SupportsInitialRelic(request.OriginPreset)
+            || plans.Length != request.Quantity
+            || plans.Any(choice => !InitialCandidateRelicRules.Valid(choice) || choice.Slot >= request.Quantity)
+            || plans.Select(choice => choice.Slot).Distinct().Count() != request.Quantity
+            || plans.Select(choice => choice.RelicId).Distinct(StringComparer.Ordinal).Count() != request.Quantity))
+            return Fail("generation_relic_invalid_plan");
+        var relicChoices = request.InitialRelics?.OrderBy(choice => choice.Slot).ToArray();
+        // Operational bounds for this screen only, not new lore limits or global generator constraints.
+        if (request.Seed is not { Length: > 0 and <= 20 }
+            || !ulong.TryParse(request.Seed, NumberStyles.None, CultureInfo.InvariantCulture, out var rawSeed)
+            || request.Quantity is < 1 or > 20 || request.Level < 1 || request.Level > (immortal || firstEcho ? 6 : avatar ? avatarSupernatural ? 10 : 6 : origin.Class == CharacterClass.Martial && !highRelic ? 4 : 6)
+            || request.Potential is < 0.1m or > 10m || request.EnergyStock is < 0 or > 1_000_000_000m
+            || request.Variability is < 0 or > 1)
+            return Fail("invalid_generation_quick_request");
+        var genetics = QuickGeneticsRules.Normalize(request.Genetics);
+        if (!genetics.IsSuccess)
+            return Fail(genetics.Error!);
+        // Optional soft preferences; absent/empty lists preserve legacy replay and JSON shape.
+        if (!ValidPriorities(request.SkillPriorities, SheetCatalog.Skills)
+            || !ValidPriorities(request.MasteryPriorities, SheetCatalog.Masteries.Where(group => group.Conventional).Select(group => group.Id)))
+            return Fail("invalid_generation_quick_priorities");
+        var skillPriorities = CanonicalPriorities(request.SkillPriorities);
+        var masteryPriorities = CanonicalPriorities(request.MasteryPriorities);
+        // Additive extensions of v2: recipes without the new pins keep their original streams and JSON shape.
+        var overrides = new Dictionary<int, GenerationQuickStageSeed>();
+        if (request.SeedOverrides is { Length: > 20 })
+            return Fail("invalid_generation_stage_seed");
+        foreach (var item in request.SeedOverrides ?? [])
+        {
+            if (item is null || item.Slot < 0 || item.Slot >= request.Quantity
+                || (item.SkillsSeed is null && item.MasteriesSeed is null && item.AttributesSeed is null)
+                || !ValidStageSeed(item.SkillsSeed) || !ValidStageSeed(item.MasteriesSeed) || !ValidStageSeed(item.AttributesSeed)
+                || (item.AttributePins is not null && (item.AttributesSeed is null || item.AttributePins.Length is < 1 or > 6
+                    || item.AttributePins.Any(pin => pin is null || !Enum.IsDefined(pin.Kind) || pin.Invested < 0)
+                    || item.AttributePins.Select(pin => pin.Kind).Distinct().Count() != item.AttributePins.Length))
+                || (item.SkillPins is not null && (item.SkillsSeed is null || item.SkillPins.Length == 0 || item.SkillPins.Length > SheetCatalog.Skills.Length
+                    || item.SkillPins.Any(pin => pin is null || !SheetCatalog.Skills.Contains(pin.Id, StringComparer.Ordinal) || pin.Points is < 0 or > 10)
+                    || item.SkillPins.Select(pin => pin.Id).Distinct(StringComparer.Ordinal).Count() != item.SkillPins.Length))
+                || (item.MasteryPins is not null && (item.MasteriesSeed is null || item.MasteryPins.Length == 0 || item.MasteryPins.Length > SheetCatalog.Masteries.Length
+                    || item.MasteryPins.Any(pin => pin is null || !SheetCatalog.Masteries.Any(group => group.Conventional && group.Id == pin.Id) || pin.Rank is < 0 or > 5)
+                    || item.MasteryPins.Select(pin => pin.Id).Distinct(StringComparer.Ordinal).Count() != item.MasteryPins.Length))
+                || !overrides.TryAdd(item.Slot, new(item.Slot, Normalize(item.SkillsSeed), Normalize(item.MasteriesSeed), Normalize(item.AttributesSeed),
+                    item.AttributePins?.OrderBy(pin => pin.Kind).ToArray(), item.SkillPins?.OrderBy(pin => pin.Id, StringComparer.Ordinal).ToArray(),
+                    item.MasteryPins?.OrderBy(pin => pin.Id, StringComparer.Ordinal).ToArray())))
+                return Fail("invalid_generation_stage_seed");
+        }
+        // Zero variance forbids a random reroll, not an exact manual redistribution.
+        // Six distinct pins (validated above) fix every investment; the allocator enforces the budget.
+        if (request.Variability == 0 && overrides.Values.Any(item => item.AttributesSeed is not null && item.AttributePins is not { Length: 6 }))
+            return Fail("generation_stage_attributes_no_variability");
+        IReadOnlyDictionary<AttributeKind, AttributePreference>? preferences = null;
+        if (request.Specialization == 0)
+        {
+            if (request.Primary is { Length: > 0 } || request.Secondary is { Length: > 0 })
+                return Fail("invalid_generation_specialization");
+        }
+        else
+        {
+            if (request.Specialization is not (25 or 50 or 75 or 100)
+                || request.Primary is not { Length: 2 } || request.Secondary is not { Length: 2 }
+                || request.Primary.Concat(request.Secondary).Distinct().Count() != 4
+                || request.Primary.Concat(request.Secondary).Any(kind => !Enum.IsDefined(kind)))
+                return Fail("invalid_generation_specialization");
+            preferences = CandidateAttributeGeneration.Specialization(request.Primary, request.Secondary, request.Specialization);
+        }
+        // Use only the conventional built-in families. Custom and Vox groups need separate eligibility evidence.
+        var masteryStatus = state.MasteryRankCosts is { } costs && !costs.SequenceEqual(new[] { 0, 1, 1, 1, 1, 1 })
+            ? "policy_conflict" : "conventional_only";
+        if (masteryStatus == "policy_conflict" && (masteryPriorities is not null || overrides.Values.Any(item => item.MasteriesSeed is not null)))
+            return Fail("generation_stage_masteries_unavailable");
+        var groups = SheetCatalog.Masteries.Where(m => m.Conventional)
+            .Select(m => new VerifiedMasteryGroup(m, m.Source, true, true)).ToArray();
+        var seed = new GenerationSeed(rawSeed, GenerationSeed.CurrentAlgorithmVersion, SheetRules.GenerationSeedVersion, "not-used", Version);
+        var candidates = new List<GenerationQuickRow>();
+        var relicPlans = new List<InitialCandidateRelicPlan>();
+        var profanePlans = new List<GenerationQuickProfanePlan>();
+        var avatarPlans = new List<GenerationQuickAvatarPlan>();
+        var echoPlans = new List<GenerationQuickFirstEchoPlan>();
+        var immortalPlans = new List<InitialImmortalPlan>();
+        var relicFailures = new List<GenerationQuickRelicFailure>();
+        var validRelicSlots = 0;
+        for (var slot = 0; slot < request.Quantity; slot++)
+        {
+            // Only server-owned replay supplies consumed IDs and a validated historical snapshot.
+            // These rows are display history, never rebuilt or captured for confirmation.
+            if (relicChoices is not null && consumed?.Contains($"quick-{slot}") == true)
+            {
+                var priorPlan = historical?.RelicPlans?.SingleOrDefault(plan => plan.Choice.Slot == slot);
+                var priorRow = historical?.Candidates.SingleOrDefault(row => row.Slot == slot);
+                if (priorPlan is null || priorRow is null || priorPlan.Choice != relicChoices[slot])
+                    return Fail("generation_quick_draft_content_changed");
+                relicPlans.Add(priorPlan);
+                candidates.Add(priorRow);
+                continue;
+            }
+            if (profaneChoices is not null && consumed?.Contains($"quick-{slot}") == true)
+            {
+                var priorPlan = historical?.ProfanePlans?.SingleOrDefault(plan => plan.Choice.Slot == slot);
+                var priorRow = historical?.Candidates.SingleOrDefault(row => row.Slot == slot);
+                if (priorPlan is null || priorRow is null || priorPlan.Choice != profaneChoices[slot])
+                    return Fail("generation_quick_draft_content_changed");
+                profanePlans.Add(priorPlan);
+                candidates.Add(priorRow);
+                continue;
+            }
+            if (avatarChoices is not null && consumed?.Contains($"quick-{slot}") == true)
+            {
+                var priorPlan = historical?.AvatarPlans?.SingleOrDefault(plan => plan.Choice.Acquisition.Slot == slot);
+                var priorRow = historical?.Candidates.SingleOrDefault(row => row.Slot == slot);
+                if (priorPlan is null || priorRow is null || priorPlan.Choice != avatarChoices[slot])
+                    return Fail("generation_quick_draft_content_changed");
+                avatarPlans.Add(priorPlan);
+                candidates.Add(priorRow);
+                continue;
+            }
+            if (echoChoices is not null && consumed?.Contains($"quick-{slot}") == true)
+            {
+                var priorPlan = historical?.FirstEchoPlans?.SingleOrDefault(plan => plan.Choice.Acquisition.Slot == slot);
+                var priorRow = historical?.Candidates.SingleOrDefault(row => row.Slot == slot);
+                if (priorPlan is null || priorRow is null || priorPlan.Choice != echoChoices[slot])
+                    return Fail("generation_quick_draft_content_changed");
+                echoPlans.Add(priorPlan);
+                candidates.Add(priorRow);
+                continue;
+            }
+            if (immortalChoices is not null && consumed?.Contains($"quick-{slot}") == true)
+            {
+                var priorPlan = historical?.ImmortalPlans?.SingleOrDefault(plan => plan.Choice.Slot == slot);
+                var priorRow = historical?.Candidates.SingleOrDefault(row => row.Slot == slot);
+                if (priorPlan is null || priorRow is null || priorPlan.Choice != immortalChoices[slot])
+                    return Fail("generation_quick_draft_content_changed");
+                immortalPlans.Add(priorPlan);
+                candidates.Add(priorRow);
+                continue;
+            }
+            var selected = overrides.GetValueOrDefault(slot);
+            var attributesSeed = StageSeed(seed, selected?.AttributesSeed);
+            // Draw genetics from the original root, never from a stage override.
+            var individual = QuickGeneticsRules.Sample(genetics.Value!.Recipe, request.Potential, request.EnergyStock, seed, (ulong)slot);
+            if (!individual.IsSuccess)
+                return Fail(individual.Error!);
+            var traits = individual.Value!;
+            var identity = origin.Request($"quick-{slot}", request.Level);
+            var individualRecipe = new CandidateGeneticsRecipe(traits.Potential, FixedEnergyStock: traits.EnergyStock,
+                Attributes: preferences, Variability: request.Variability);
+            Result<CandidateAttributes> attributes;
+            if (immortalChoices is not null)
+            {
+                var choice = immortalChoices[slot];
+                var plannedImmortal = InitialImmortalRules.BuildAttributes(identity with
+                {
+                    Class = CharacterClass.Supernatural,
+                    Exceptions = CandidateIdentityException.Immortal
+                }, choice, individualRecipe, attributesSeed, Version,
+                    IdentitySelection.AuthorAssigned, origin.Evidence($"quick-{slot}"));
+                if (!plannedImmortal.IsSuccess)
+                    return Fail(plannedImmortal.Error!);
+                var prepared = plannedImmortal.Value!;
+                immortalPlans.Add(prepared.Plan);
+                attributes = Result<CandidateAttributes>.Success(prepared.Attributes);
+            }
+            else if (echoChoices is not null)
+            {
+                var choice = echoChoices[slot];
+                var plannedEcho = InitialFirstEchoRules.BuildAttributes(state.Assets, identity with
+                {
+                    Class = echoSupernatural ? CharacterClass.Supernatural : CharacterClass.Martial,
+                    Exceptions = CandidateIdentityException.FirstEcho
+                }, choice.Acquisition, individualRecipe, attributesSeed, Version,
+                    IdentitySelection.AuthorAssigned, choice.Relic, origin.Evidence($"quick-{slot}"));
+                var priorPlan = historical?.FirstEchoPlans?.SingleOrDefault(plan => plan.Choice.Acquisition.Slot == slot);
+                var priorRow = historical?.Candidates.SingleOrDefault(row => row.Slot == slot);
+                if (isolateRelicFailures && choice.Relic is not null && priorPlan is not null && priorRow is not null && priorPlan.Choice == choice)
+                {
+                    var error = !plannedEcho.IsSuccess ? plannedEcho.Error : plannedEcho.Value!.RelicPlan != priorPlan.RelicPlan
+                        ? "generation_quick_draft_content_changed" : null;
+                    if (error is "generation_relic_unavailable" or "generation_relic_identity_unverified" or "generation_quick_draft_content_changed")
+                    {
+                        relicFailures.Add(new(slot, error));
+                        echoPlans.Add(priorPlan);
+                        candidates.Add(priorRow);
+                        continue;
+                    }
+                }
+                if (!plannedEcho.IsSuccess)
+                    return Fail(plannedEcho.Error!);
+                validRelicSlots++;
+                var prepared = plannedEcho.Value!;
+                echoPlans.Add(new(choice, prepared.RelicPlan));
+                attributes = Result<CandidateAttributes>.Success(prepared.Attributes);
+            }
+            else if (avatarChoices is not null)
+            {
+                var choice = avatarChoices[slot];
+                // Correlation only; deterministic across campaign revisions, never an acquisition command.
+                var previewId = new Guid(SHA256.HashData(Encoding.UTF8.GetBytes(
+                    FormattableString.Invariant($"G09/avatar/{state.Id:D}/{rawSeed}/{slot}"))).AsSpan(0, 16));
+                var plannedAvatar = InitialAvatarRules.BuildAttributes(state.Assets, identity with
+                {
+                    Class = avatarSupernatural ? CharacterClass.Supernatural : CharacterClass.Martial,
+                    Exceptions = CandidateIdentityException.Avatar
+                }, choice.Acquisition, previewId, individualRecipe, attributesSeed, Version,
+                    IdentitySelection.AuthorAssigned, choice.Relic, origin.Evidence($"quick-{slot}"));
+                var priorPlan = historical?.AvatarPlans?.SingleOrDefault(plan => plan.Choice.Acquisition.Slot == slot);
+                var priorRow = historical?.Candidates.SingleOrDefault(row => row.Slot == slot);
+                if (isolateRelicFailures && choice.Relic is not null && priorPlan is not null && priorRow is not null && priorPlan.Choice == choice)
+                {
+                    var error = !plannedAvatar.IsSuccess ? plannedAvatar.Error : plannedAvatar.Value!.RelicPlan != priorPlan.RelicPlan
+                        ? "generation_quick_draft_content_changed" : null;
+                    if (error is "generation_relic_unavailable" or "generation_relic_identity_unverified" or "generation_quick_draft_content_changed")
+                    {
+                        relicFailures.Add(new(slot, error));
+                        avatarPlans.Add(priorPlan);
+                        candidates.Add(priorRow);
+                        continue;
+                    }
+                }
+                if (!plannedAvatar.IsSuccess)
+                    return Fail(plannedAvatar.Error!);
+                validRelicSlots++;
+                var prepared = plannedAvatar.Value!;
+                avatarPlans.Add(new(choice, prepared.RelicPlan));
+                attributes = Result<CandidateAttributes>.Success(prepared.Attributes);
+            }
+            else if (profaneChoices is not null)
+            {
+                var plannedProfane = InitialProfaneRules.BuildAttributes(state.Assets, identity, profaneChoices[slot],
+                    individualRecipe, attributesSeed, Version, IdentitySelection.AuthorAssigned);
+                var priorPlan = historical?.ProfanePlans?.SingleOrDefault(plan => plan.Choice.Slot == slot);
+                var priorRow = historical?.Candidates.SingleOrDefault(row => row.Slot == slot);
+                if (isolateRelicFailures && priorPlan is not null && priorRow is not null && priorPlan.Choice == profaneChoices[slot])
+                {
+                    var error = !plannedProfane.IsSuccess ? plannedProfane.Error : plannedProfane.Value!.RelicPlan != priorPlan.RelicPlan
+                        ? "generation_quick_draft_content_changed" : null;
+                    if (error is "generation_relic_unavailable" or "generation_relic_identity_unverified" or "generation_quick_draft_content_changed")
+                    {
+                        relicFailures.Add(new(slot, error));
+                        profanePlans.Add(priorPlan);
+                        candidates.Add(priorRow);
+                        continue;
+                    }
+                }
+                if (!plannedProfane.IsSuccess)
+                    return Fail(plannedProfane.Error!);
+                var preparedProfane = plannedProfane.Value!;
+                validRelicSlots++;
+                profanePlans.Add(new(preparedProfane.Choice, preparedProfane.RelicPlan));
+                attributes = Result<CandidateAttributes>.Success(preparedProfane.Attributes);
+            }
+            else if (relicChoices is not null)
+            {
+                var planned = InitialCandidateRelicRules.BuildHighLevelAttributes(state.Assets,
+                    identity with { Class = CharacterClass.Supernatural }, relicChoices[slot], individualRecipe,
+                    attributesSeed, Version, origin.Evidence($"quick-{slot}"));
+                var priorPlan = historical?.RelicPlans?.SingleOrDefault(plan => plan.Choice.Slot == slot);
+                var priorRow = historical?.Candidates.SingleOrDefault(row => row.Slot == slot);
+                // Retain failed historical rows only for server-owned replay. No authority or
+                // capture is produced for them, and a fresh preview remains strict.
+                if (isolateRelicFailures && priorPlan is not null && priorRow is not null && priorPlan.Choice == relicChoices[slot])
+                {
+                    var error = !planned.IsSuccess ? planned.Error : planned.Value!.Plan != priorPlan
+                        ? "generation_quick_draft_content_changed" : null;
+                    if (error is "generation_relic_unavailable" or "generation_relic_identity_unverified" or "generation_quick_draft_content_changed")
+                    {
+                        relicFailures.Add(new(slot, error));
+                        relicPlans.Add(priorPlan);
+                        candidates.Add(priorRow);
+                        continue;
+                    }
+                }
+                if (!planned.IsSuccess)
+                    return Fail(planned.Error!);
+                var prepared = planned.Value!;
+                validRelicSlots++;
+                relicPlans.Add(prepared.Plan);
+                attributes = Result<CandidateAttributes>.Success(prepared.Attributes);
+            }
+            else
+            {
+                attributes = CandidateAttributeGeneration.Build(identity, individualRecipe, attributesSeed, Version, (ulong)slot,
+                    identityEvidence: origin.Evidence($"quick-{slot}"));
+            }
+            if (!attributes.IsSuccess)
+                return Fail(attributes.Error!);
+            if (selected?.AttributePins is { } pins)
+            {
+                attributes = CandidateAttributeGeneration.PinInvestments(attributes.Value!, pins.ToDictionary(pin => pin.Kind, pin => pin.Invested));
+                if (!attributes.IsSuccess)
+                    return Fail(attributes.Error!);
+            }
+            var skillsSeed = StageSeed(seed, selected?.SkillsSeed);
+            var masteriesSeed = StageSeed(seed, selected?.MasteriesSeed);
+            var skillPreferences = skillPriorities?.ToDictionary(id => id, _ => new SkillPreference(Weight: 4), StringComparer.Ordinal);
+            if (selected?.SkillPins is { } skillPins)
+            {
+                skillPreferences ??= new(StringComparer.Ordinal);
+                foreach (var pin in skillPins)
+                    skillPreferences[pin.Id] = (skillPreferences.GetValueOrDefault(pin.Id) ?? new()) with { Fixed = pin.Points, Locked = true };
+            }
+            var skills = CandidateSkillGeneration.Build(attributes.Value!, new(Skills: skillPreferences, IncrementalSampling: true), skillsSeed, Version, (ulong)slot);
+            if (!skills.IsSuccess)
+                return Fail(skills.Error!);
+            GenerationQuickMastery[]? masteries = null;
+            if (masteryStatus == "conventional_only")
+            {
+                // The legacy balanced recipe is deterministic regardless of seed. Explicit rerolls
+                // draw positive weights per family, then use the existing exact rank allocator.
+                var masteryRecipe = selected?.MasteriesSeed is null ? new CandidateMasteryRecipe()
+                    : new CandidateMasteryRecipe(groups.ToDictionary(group => group.Definition.Id, group =>
+                        new MasteryRankPreference(Weight: 1m + (decimal)(masteriesSeed.CreateStream(Version, (ulong)slot,
+                            $"quick-mastery-weight/{group.Definition.Id}").NextUInt64() >> 60)), StringComparer.Ordinal));
+                if (masteryPriorities is not null)
+                {
+                    var weighted = masteryRecipe.Groups?.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)
+                        ?? groups.ToDictionary(group => group.Definition.Id, _ => new MasteryRankPreference(), StringComparer.Ordinal);
+                    foreach (var id in masteryPriorities)
+                        weighted[id] = weighted[id] with { Weight = weighted[id].Weight * 4 };
+                    masteryRecipe = masteryRecipe with { Groups = weighted };
+                }
+                if (selected?.MasteryPins is { } masteryPins)
+                {
+                    var masteryPreferences = masteryRecipe.Groups!.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+                    foreach (var pin in masteryPins)
+                        masteryPreferences[pin.Id] = masteryPreferences[pin.Id] with { Fixed = pin.Rank, Locked = true };
+                    masteryRecipe = masteryRecipe with { Groups = masteryPreferences };
+                }
+                var build = CandidateMasteryGeneration.Build(skills.Value!, masteryRecipe, new($"quick-{slot}", groups), masteriesSeed, Version, (ulong)slot);
+                if (!build.IsSuccess)
+                    return Fail(build.Error!);
+                capture?.Invoke(slot, build.Value!);
+                masteries = build.Value!.Masteries.Select(m => new GenerationQuickMastery(m.Progress.GroupId,
+                    groups.Single(g => g.Definition.Id == m.Progress.GroupId).Definition.Name, m.Progress.Rank,
+                    m.Progress.PurchasedPoints, m.Progress.Experience)).ToArray();
+            }
+            // This snapshot deliberately excludes later talents, equipment and capabilities.
+            var resources = CandidateResourceInitialization.Initialize(skills.Value!, new(), seed, Version, (ulong)slot);
+            if (!resources.IsSuccess)
+                return Fail(resources.Error!);
+            var resource = resources.Value!;
+            if (resource.Energy is not { } energy || resource.CurrentEnergy is not { } currentEnergy)
+                return Fail("generation_quick_resource_missing");
+            // Historical acquisition is a permanent floor, not a simulated combat event.
+            if (firstEcho && (resource.ControlCategory is not (2 or 3 or 4) || energy.Control < .8m))
+                return Fail("generation_first_echo_control_below_floor");
+            candidates.Add(new(slot, attributes.Value!.Attributes.Select(a => new GenerationQuickAttribute(a.Allocation.Kind,
+                a.Allocation.NaturalValue, a.Allocation.NaturalBudgetCost, a.Allocation.InvestedPoints, a.Derived.Base, a.Derived.Modifier)).ToArray(),
+                skills.Value!.Skills.Select(s => new GenerationQuickSkill(s.Allocation.Id, s.Allocation.Points)).ToArray(), masteries,
+                new(resource.HpMaximum, resource.CurrentHp, energy.Reserve, currentEnergy, energy.Protected, energy.Limit,
+                    energy.Control, energy.PassivePool), genetics.Value!.Recipe is null ? null :
+                new(traits.Potential, traits.EnergyStock, attributes.Value!.Budget)));
+        }
+        if (relicFailures.Count > 0 && validRelicSlots == 0)
+            return Fail(relicFailures[0].Error);
+        string[] pending = ["talents", "equipment", "capabilities", "final_resources", "power_index", "replay", "confirmation"];
+        if (immortal)
+            pending = ["immortal_materialization", .. pending];
+        if (firstEcho)
+            pending = ["first_echo_materialization", .. pending];
+        if (avatar)
+            pending = ["avatar_materialization", .. pending];
+        if (profane)
+            pending = ["profane_materialization", .. pending];
+        if (highRelic)
+            pending = ["relic_materialization", .. pending];
+        if (!QuickOriginRules.CanConfirm(request.OriginPreset))
+            pending = ["racial_materialization", .. pending];
+        if (masteryStatus == "policy_conflict")
+            pending = ["masteries", .. pending];
+        return Result<GenerationQuickResult>.Success(new(state.Revision, rawSeed.ToString(CultureInfo.InvariantCulture), Version,
+            seed.AlgorithmVersion, request.Level, request.Potential, request.EnergyStock, request.Variability,
+            SheetRules.Budget(request.Level, request.Potential), candidates.ToArray(),
+            pending, request.Specialization, request.Primary ?? [], request.Secondary ?? [], masteryStatus,
+            overrides.Count == 0 ? null : overrides.Values.OrderBy(item => item.Slot).ToArray(), skillPriorities, masteryPriorities, genetics.Value!.Recipe, request.OriginPreset,
+            highRelic ? relicPlans.ToArray() : null, relicFailures.Count == 0 ? null : relicFailures.ToArray(),
+            profane ? profanePlans.ToArray() : null, avatar ? avatarPlans.ToArray() : null, firstEcho ? echoPlans.ToArray() : null,
+            immortal ? immortalPlans.ToArray() : null, SheetRules.MasteryBudgetVersion));
+    }
+
+    internal static bool ValidImmortalChoices(InitialImmortal[] choices, int quantity, string? preset) =>
+        quantity is >= 1 and <= 20 && choices.Length == quantity && QuickOriginRules.SupportsInitialRelic(preset)
+        && choices.All(choice => InitialImmortalRules.Valid(choice) && choice.Slot < quantity)
+        && choices.Select(choice => choice.Slot).Distinct().Count() == quantity;
+
+    internal static bool ValidFirstEchoChoices(GenerationQuickFirstEchoChoice[] choices, int quantity, string? preset) =>
+        quantity is >= 1 and <= 20 && choices.Length == quantity
+        && (QuickOriginRules.SupportsInitialRelic(preset) || QuickOriginRules.NeedsNarrativeInnate(preset))
+        && choices.All(choice => choice is not null && InitialFirstEchoRules.Valid(choice.Acquisition)
+            && choice.Acquisition.Slot < quantity && (choice.Relic is null
+                || InitialCandidateRelicRules.Valid(choice.Relic) && choice.Relic.Slot == choice.Acquisition.Slot))
+        && choices.Select(choice => choice.Acquisition.Slot).Distinct().Count() == quantity
+        && (choices.All(choice => choice.Relic is null) || QuickOriginRules.SupportsInitialRelic(preset)
+            && choices.All(choice => choice.Relic is not null)
+            && choices.Select(choice => choice.Relic!.RelicId).Distinct(StringComparer.Ordinal).Count() == quantity);
+
+    internal static bool ValidAvatarChoices(GenerationQuickAvatarChoice[] choices, int quantity) =>
+        quantity is >= 1 and <= 20 && choices.Length == quantity
+        && choices.All(choice => choice is not null && InitialAvatarRules.Valid(choice.Acquisition)
+            && choice.Acquisition.Slot < quantity && (choice.Relic is null
+                || InitialCandidateRelicRules.Valid(choice.Relic) && choice.Relic.Slot == choice.Acquisition.Slot))
+        && choices.Select(choice => choice.Acquisition.Slot).Distinct().Count() == quantity
+        && (choices.All(choice => choice.Relic is null) || choices.All(choice => choice.Relic is not null)
+            && choices.Select(choice => choice.Relic!.RelicId).Distinct(StringComparer.Ordinal).Count() == quantity);
+
+    private static bool ValidPriorities(string[]? values, IEnumerable<string> allowed) => values is null
+        || (values.Length <= 32 && values.All(id => id is not null && allowed.Contains(id, StringComparer.Ordinal))
+            && values.Distinct(StringComparer.Ordinal).Count() == values.Length);
+
+    private static string[]? CanonicalPriorities(string[]? values) => values is { Length: > 0 }
+        ? values.Order(StringComparer.Ordinal).ToArray() : null;
+
+    private static bool ValidStageSeed(string? value) => value is null || (value.Length is > 0 and <= 20
+        && ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out _));
+
+    private static string? Normalize(string? value) => value is null ? null
+        : ulong.Parse(value, NumberStyles.None, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture);
+
+    private static GenerationSeed StageSeed(GenerationSeed original, string? value) => value is null ? original
+        : new(ulong.Parse(value, NumberStyles.None, CultureInfo.InvariantCulture), original.AlgorithmVersion,
+            original.RulesVersion, original.CatalogVersion, original.TemplateVersion);
+
+    private static Result<GenerationQuickResult> Fail(string error) => Result<GenerationQuickResult>.Fail(error);
+}

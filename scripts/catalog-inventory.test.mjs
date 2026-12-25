@@ -42,3 +42,30 @@ test('reconciliação não aceita nome divergente ou descrição ausente', () =>
     assert.throws(() => reconcileVox(entries, readVoxRows([vox(2)], 1)), /descrição ausente/);
 });
 test('edição diferente do histórico é recusada', () => assert.throws(() => inventory('outro arquivo', ''), /âncoras/));
+
+// Historical audit checkpoint; no runtime gate or catalog is modified.
+import { readAudit, validateAudit, verifySource } from './avatar-catalog-audit.mjs';
+
+test('auditoria Avatar separa 24 revisados, 76 documentais e fila de 16', () => {
+    assert.deepEqual(validateAudit(readAudit()), { total: 100, reviewedBaseline: 24, documentaryOnly: 76, priority: 16 });
+});
+test('auditoria Avatar não permite promover candidato documental ou acrescentar autorização', () => {
+    const audit = readAudit();
+    audit.rows.find(r => r.id === 'DF07').status = 'reviewed_baseline';
+    assert.throws(() => validateAudit(audit), /Baseline revisada divergente/);
+    const second = readAudit();
+    second.rows.find(r => r.id === 'DF07').automaticGeneration = true;
+    assert.throws(() => validateAudit(second), /Campo documental inesperado/);
+});
+test('auditoria Avatar recusa fila sem fechamento ou requisito omitido', () => {
+    const audit = readAudit();
+    const row = audit.rows.find(r => r.id === 'DF07');
+    row.talentPrerequisites = ['DF20'];
+    assert.throws(() => validateAudit(audit), /Fila sem fechamento/);
+    const second = readAudit();
+    second.rows.find(r => r.id === 'EN10').otherPrerequisites = [];
+    assert.throws(() => validateAudit(second), /Requisitos documentais divergentes/);
+});
+test('auditoria Avatar recusa fonte diferente, sem atribuir revisão canônica', () => {
+    assert.throws(() => verifySource(readAudit(), Buffer.from('Fonte C não é esta')), /Hash da Fonte C divergente/);
+});

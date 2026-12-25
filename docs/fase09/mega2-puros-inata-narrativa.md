@@ -1,0 +1,17 @@
+# MEGA2 — Origens puras N1–N4 e Inata narrativa individual
+
+## Base normativa e fronteira
+
+D09-012 e 02-contratos.md: demônios/deusas puros são Sobrenaturais por sua técnica inata; a existência narrativa não prova executor. O preset puro já produzia prévias até N6. Este recorte confirma N1–N4 com o catálogo revisado de 16 talentos gerais, somente mediante declaração explícita de uma Inata narrativa distinta por slot selecionado. Não cria técnica arbitrária automaticamente. A origem permanece a declarada pelo mestre; o cap continua 6, mas N5–N6 não são confirmáveis até a ampliação do catálogo. Não há nova regra racial. O motor `RacialEligibilityRules.ConventionalVox` proíbe Vox para demônio puro e permite para deusa pura, mantendo requisitos de conhecimento, INT, slots e custo existentes.
+
+## Implementação e segurança de integridade
+
+- A política de talentos ganha opt-in restrito à origem pura ordinária cuja Inata é somente uma existência narrativa ainda sem acesso/definição/executor atestado. Não estende a Profanos, Avatares, primeiros Ecos ou outras exceções.
+- O pedido de confirmação exige exatamente uma declaração válida por slot selecionado, proibida em outras origens; a declaração tem nome, conceito, descrição e limitações narrativas. Cada Inata é vinculada a uma nova alma e ao novo personagem, com IDs independentes, técnica privada e propriedade única. O registro de `ManagedAccess.Innate` é coerente com a propriedade real, sem importar manifestações, maestrias, energia, desbloqueios ou instâncias. A aplicação em combate continua condicionada às definições e à autoridade do motor.
+- A prévia integral inclui a declaração individual em seu selo. A confirmação reexecuta a validação e registra as três entidades de ativos com a ficha e os equipamentos na mesma transação. Não chama sincronização global de ativos durante o registro; não modifica outras almas ou fichas. Rejeita colisões de identidade, inclusive referências de catálogo preexistentes ao ID novo. Reaproveita histórico SaveSoul/SaveTechnique/AssignTechnique, com transferência de propriedade inicial explícita. Idempotência do comando e consumo de candidatos mantidos.
+- O materializador genérico continua bloqueando origens puras sem declaração. A extensão que recebe a declaração é reservada à transação que registra os ativos correspondentes. Perfis narrativos adicionais não representados são rejeitados.
+- O formulário privado exige as declarações individuais, mostra-as na prévia, não as reaplica a outra receita e oculta aprendizado de Vox para demônio puro. As declarações são locais à confirmação, não persistidas no rascunho parcial. O formato anterior da prévia parcial (incluindo os diagnósticos) permanece idêntico; novos campos nulos são omitidos nos contratos de confirmação anteriores.
+
+## QA e limites
+
+Dois fatos unitários de registro, duas integrações PostgreSQL e dois cenários reais Chromium adicionados. As integrações cobrem catálogo, orçamentos, propriedade, sigilo, validação de seleção, ausência de executor, selo alterado, idempotência e equipamento/Vox conforme raça. As 73 verificações Node foram executadas no container, bem como a tipagem do módulo de revisão e a sintaxe TS/TSX. C#, formatador e Chromium real dependem da execução local. Sem migration ou mudanças na campanha de desenvolvimento. Relíquias, humanos Sobrenaturais, híbridos Sobrenaturais, Profanos, níveis puros 5–6, capacidades raciais específicas, execução de Inatas e balanceamento permanecem fora do recorte.

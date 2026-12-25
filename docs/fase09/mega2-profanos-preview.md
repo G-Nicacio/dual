@@ -1,0 +1,9 @@
+# MEGA2 — Profanos: receita autoral e replay parcial
+
+Baseline ProfaneBase homologada: 1810 testes, 231 caminhos. A receita rápida do servidor aceita `OriginPreset: "profane-authored"` somente com `InitialProfanes`, um plano autoral completo por slot (transformação, Inata narrativa e Relíquia existente); ativos distintos, sem combinar com `InitialRelics`. A autoridade do mestre é verificada no BuildCore e nas operações de rascunho sob lock, nunca inferida da fonte textual. N1–N6, sem exceções adicionais. Aparência não informada na prévia; não representa forma racial definida.
+
+A prévia reconstrói os atributos por meio de InitialProfaneRules, utiliza os distribuidores convencionais de perícias e maestrias e os recursos provisórios. `ProfanePlans` guarda a declaração completa e o plano/fingerprint da Relíquia em campo separado dos planos comuns. Nenhum vínculo, alma, técnica, reserva, manifestação, propriedade ou autoridade de talento é criado. A confirmação existente recusa explicitamente ProfanePlans; readiness mantém o diagnóstico parcial e sinaliza a materialização indisponível. Não altera as receitas anteriores sem os novos campos.
+
+Save/Read/PrepareRevisionCopy/Revalidate preservam a declaração autoral e reconstroem o fingerprint; alterações em ativos ou receita não são aceitas silenciosamente. Nesta etapa a revalidação de Profanos é estrita (sem isolamento por slot), já que nenhuma confirmação parcial é habilitada. Interface, autoridade de talentos e materialização atômica ficam para etapas posteriores. O campo de aparência vazio e a indeterminação de forma, natureza e capacidades raciais são limites do adaptador, não cânone novo.
+
+Oito novos testes: seis níveis com dois planos e replay determinístico, rejeição de planos inválidos e duplicados, e PostgreSQL para rascunho privado, GM real, replay após rename, rejeição de fingerprint alterado, nenhuma gravação em campanha/recibos e confirmação bloqueada. C# e formato aguardam DEV.

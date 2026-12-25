@@ -10,7 +10,7 @@ public enum CampaignAction
 {
     CreateCharacter, EditCharacter, AssignCharacter, GrantVisibility, RevokeCharacter,
     RemoveMember, CreateEntry, GrantKnowledge, RevokeKnowledge, CreateInvite, AcceptInvite, RenameCampaign, RevokeInvite, EditEntry,
-    ChangeSheet, ImportTalents, SetMasteryCosts, ImportMasteries, Resources, Assets, Combat, Arena, Table, AuthorizeTalentExecutor, RevokeTalentExecutor
+    ChangeSheet, ImportTalents, SetMasteryCosts, ImportMasteries, Resources, Assets, Combat, Arena, Table, AuthorizeTalentExecutor, RevokeTalentExecutor, SetPowerIndexDisclosure, InstallReviewedStarterTalents, SetMasteryAptitude
 }
 public sealed record CampaignCommand(Guid CommandId, long ExpectedRevision, CampaignAction Action,
     Guid? TargetId = null, Guid? UserId = null, string? Name = null, string? PublicNotes = null,
@@ -18,7 +18,9 @@ public sealed record CampaignCommand(Guid CommandId, long ExpectedRevision, Camp
     Guid? ShortcutId = null, EntrySurface Surface = EntrySurface.Help, string? Body = null,
     string? Email = null, string? InviteCode = null, bool ClearShortcut = false, SheetChange? SheetChange = null,
     TalentDefinition[]? TalentCatalog = null, int[]? MasteryRankCosts = null, string? Reason = null, MasteryDefinition[]? MasteryCatalog = null, ResourceChange? ResourceChange = null, AssetChange? AssetChange = null, CombatChange? CombatChange = null, ArenaChange? ArenaChange = null, TableChange? TableChange = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DefinitionPin? TalentPin = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DefinitionPin? TalentPin = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] PowerIndexDisclosureChange? PowerIndexDisclosure = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] MasteryAptitudeChange? MasteryAptitude = null);
 public sealed record CampaignAck(Guid CommandId, Guid? CreatedId = null, string? ProtectedInviteCode = null);
 public sealed record CampaignReceipt(string Fingerprint, CampaignAck Ack);
 public sealed record CombatPreview(CampaignView View, string Summary, CombatCost? ActionCost, decimal EnergyCost, decimal MovementCost, bool SpendsReaction,
@@ -159,7 +161,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                         : StrahlMasterRules.ResponsePlan(tx.State, encounter!, encounter!.Pending!, attack, c.StrahlAmplified);
                     benefits = StrahlTalentRules.Benefits(tx.State, encounter!, plan);
                 }
-                else energy = sheet.CurrentEnergy!.Value - CombatValidation.Payment(sheet, attack.EnergyPolicyIds, profile.CrimsonRounds > 0).Value!.CurrentEnergy!.Value;
+                else energy = sheet.CurrentEnergy!.Value - CombatValidation.Payment(sheet, attack.EnergyPolicyIds, profile.CrimsonRounds > 0, tx.State).Value!.CurrentEnergy!.Value;
             }
             else if (c.Action is CombatAction.Regenerate or CombatAction.ResolveRegeneration)
             {
@@ -213,7 +215,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
             else if (c.Action == CombatAction.Heal)
             {
                 var heal = profile.Profile.Heals!.Single(h => h.Id == c.HealId); cost = heal.Cost;
-                energy = sheet.CurrentEnergy!.Value - CombatValidation.Payment(sheet, heal.EnergyPolicyIds, profile.CrimsonRounds > 0).Value!.CurrentEnergy!.Value;
+                energy = sheet.CurrentEnergy!.Value - CombatValidation.Payment(sheet, heal.EnergyPolicyIds, profile.CrimsonRounds > 0, tx.State).Value!.CurrentEnergy!.Value;
             }
         }
         return Result<CombatPreview>.Success(new(AccessPolicy.Project(tx.State, actor.Id)!,
@@ -304,6 +306,8 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
     private static string? CommandEnvelopeError(CampaignCommand command)
     {
         if (command.CommandId == Guid.Empty || !Enum.IsDefined(command.Action) || !Enum.IsDefined(command.Surface)) return "invalid_command";
+        if (command.PowerIndexDisclosure is not null && command.Action != CampaignAction.SetPowerIndexDisclosure) return "invalid_command";
+        if (command.MasteryAptitude is not null && command.Action != CampaignAction.SetMasteryAptitude) return "invalid_command";
         if (new[] { command.Name, command.PublicNotes, command.PlayerNotes, command.GmNotes, command.Body, command.Email, command.InviteCode }.Any(value => value?.Length > 10000)
             || command.Name?.Length > 100 || command.Email?.Length > 254) return "invalid_command";
         return null;
@@ -361,6 +365,15 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         }
         return null;
     }
+    private static Result<CampaignState> ApplyResourceCommand(CampaignState state, Guid actor, CampaignCommand command)
+    {
+        var change = command.ResourceChange!;
+        return change.Action == ResourceAction.Pay
+            ? ResourceEngine.Apply(state, command.CommandId, command.TargetId, change,
+                new VitalPaymentProvenance(state.Id, actor, command.CommandId))
+            : ResourceEngine.Apply(state, command.CommandId, command.TargetId, change);
+    }
+
     public async Task<Result<CampaignView>> PreviewResources(Guid campaign, UserIdentity actor, CampaignCommand command, CancellationToken ct = default)
     {
         await using var tx = await store.Begin(campaign, ct); var permission = ResourcePermission(tx.State, actor.Id, command);
@@ -369,7 +382,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         var gm = AccessPolicy.IsGameMaster(tx.State, actor.Id);
         var expected = gm ? tx.State.Revision : tx.State.Characters.Single(c => c.Id == command.TargetId).Revision;
         if (command.ExpectedRevision != expected) return Result<CampaignView>.Fail("stale_revision");
-        var result = ResourceEngine.Apply(tx.State, command.CommandId, command.TargetId, command.ResourceChange!);
+        var result = ApplyResourceCommand(tx.State, actor.Id, command);
         return result.IsSuccess ? Result<CampaignView>.Success(AccessPolicy.Project(result.Value!, actor.Id)!) : Result<CampaignView>.Fail(result.Error!);
     }
     private static string? SheetPermission(CampaignState state, Guid actor, Guid? id)
@@ -380,6 +393,8 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
     }
     private static Result<SheetState> ApplySheet(CharacterRecord character, SheetChange change, bool gm, CampaignState state, Guid commandId)
     {
+        if (change.Action == SheetAction.AdministrativeRebalance)
+            return GenerationAdministrativeEdit.Prepare(state, character.Id, change, gm);
         if (change.Action == SheetAction.AcquireTalent && (state.TalentCatalog ?? []).FirstOrDefault(t => t.Id == change.TalentId) is { } candidate
             && SheetCatalog.IsPublishedTalent(candidate) && !TalentExecutorRules.Authorized(state, candidate)) return Result<SheetState>.Fail("talent_executor_authorization_required");
         if (change.LevelExperience != 0) return Result<SheetState>.Fail(gm ? "general_experience_retired" : "forbidden");
@@ -447,7 +462,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         if (command.ExpectedRevision != (gm ? tx.State.Revision : character.Revision)) return Result<SheetView>.Fail("stale_revision");
         if (command.SheetChange is null) return Result<SheetView>.Fail("invalid_command");
         var result = ApplySheet(character, command.SheetChange, gm, tx.State, command.CommandId);
-        return result.IsSuccess ? Result<SheetView>.Success(SheetRules.Project(result.Value!, gm)) : Result<SheetView>.Fail(result.Error!);
+        return result.IsSuccess ? Result<SheetView>.Success(SheetRules.Project(result.Value!, gm, campaign: tx.State)) : Result<SheetView>.Fail(result.Error!);
     }
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
     // L01.3b–L01.5 gravavam o novo vínculo nulo no JSON de comandos temporais.
@@ -538,6 +553,18 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
             : command.Action == CampaignAction.Assets ? AssetRevision(state, actor.Id, command)
             : command.Action is (CampaignAction.EditCharacter or CampaignAction.ChangeSheet or CampaignAction.Resources) && !gm ? character!.Revision : state.Revision;
         if (!accepting && command.ExpectedRevision != expected) return Result<CampaignAck>.Fail("stale_revision");
+        // Private metadata has no combat, resource, sheet, or public projection reconciliation side effects.
+        if (command.Action == CampaignAction.SetMasteryAptitude)
+        {
+            var aptitude = MasteryAptitudeAuthority.Apply(state, actor.Id, command);
+            if (!aptitude.IsSuccess) return Result<CampaignAck>.Fail(aptitude.Error!);
+            var next = aptitude.Value! with { Revision = checked(state.Revision + 1), Audit = state.Audit.ToList() };
+            next.Audit.Add(new(Guid.NewGuid(), next.Revision, actor.Id, command.Action.ToString(), command.TargetId, clock.GetUtcNow(),
+                Reason: command.Reason, CommandId: command.CommandId));
+            var privateAck = new CampaignAck(command.CommandId);
+            await tx.Commit(next, actor.Id, command, new(fingerprint, privateAck), ct);
+            return Result<CampaignAck>.Success(privateAck);
+        }
         Guid? created = null; Guid? auditTarget = command.TargetId; string? protectedCode = null; string? auditDetail = null;
         var now = clock.GetUtcNow();
         switch (command.Action)
@@ -605,7 +632,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 }
                 state = nextAssets; break;
             case CampaignAction.Resources:
-                var resources = ResourceEngine.Apply(state, command.CommandId, command.TargetId, command.ResourceChange!);
+                var resources = ApplyResourceCommand(state, actor.Id, command);
                 if (!resources.IsSuccess) return Result<CampaignAck>.Fail(resources.Error!);
                 var nextResources = resources.Value!;
                 foreach (var oldCharacter in state.Characters)
@@ -643,6 +670,12 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                     };
                 state.Characters[state.Characters.IndexOf(character)] = character with { Sheet = newSheet, Revision = checked(character.Revision + (sheetChanged ? 1 : 0)) };
                 break;
+            case CampaignAction.InstallReviewedStarterTalents:
+                if (command != new CampaignCommand(command.CommandId, command.ExpectedRevision, CampaignAction.InstallReviewedStarterTalents, Reason: command.Reason))
+                    return Result<CampaignAck>.Fail("invalid_command");
+                var starterCatalog = ReviewedStarterTalents.Install(state, actor.Id, command.Reason ?? "");
+                if (!starterCatalog.IsSuccess) return Result<CampaignAck>.Fail(starterCatalog.Error!);
+                state = starterCatalog.Value!; break;
             case CampaignAction.ImportTalents:
                 if (command.TalentCatalog is null || string.IsNullOrWhiteSpace(command.Reason)) return Result<CampaignAck>.Fail("reason_required");
                 var catalog = SheetCatalog.PrepareImport(state, command.TalentCatalog);
@@ -678,12 +711,20 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                     Revision = checked(character!.Revision + (publicChanged ? 1 : 0))
                 };
                 break;
+            case CampaignAction.SetPowerIndexDisclosure:
+                var disclosure = GenerationPowerIndexDisclosures.Apply(state, actor.Id, command);
+                if (!disclosure.IsSuccess) return Result<CampaignAck>.Fail(disclosure.Error!);
+                state = disclosure.Value!;
+                var disclosureChange = command.PowerIndexDisclosure!;
+                auditDetail = (disclosureChange.Enabled ? "Enabled: " : "Revoked: ") + disclosureChange.ProfileFingerprint;
+                break;
             case CampaignAction.AssignCharacter:
             case CampaignAction.GrantVisibility:
             case CampaignAction.RevokeCharacter:
                 if (character is null || command.UserId is not { } user || !state.Members.Any(m => m.UserId == user && m.Role == CampaignRole.Player)) return Result<CampaignAck>.Fail("invalid_command");
                 state.Access.RemoveAll(a => a.CharacterId == character.Id && a.UserId == user);
                 state.Grants.RemoveAll(g => g.CharacterId == character.Id && g.UserId == user);
+                state = GenerationPowerIndexDisclosures.Remove(state, user, character.Id);
                 if (command.Action == CampaignAction.AssignCharacter) state.Access.Add(new(character.Id, user, true));
                 if (command.Action == CampaignAction.GrantVisibility) state.Grants.Add(new(character.Id, user));
                 state.Notifications.Add(new(Guid.NewGuid(), user, character.Id, "Acesso à ficha atualizado."));
@@ -692,6 +733,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 if (command.UserId is not { } removed || !state.Members.Any(m => m.UserId == removed && m.Role == CampaignRole.Player)) return Result<CampaignAck>.Fail("invalid_command");
                 state.Members.RemoveAll(m => m.UserId == removed);
                 state.Access.RemoveAll(a => a.UserId == removed); state.Grants.RemoveAll(g => g.UserId == removed);
+                state = GenerationPowerIndexDisclosures.Remove(state, removed);
                 state.Knowledge.RemoveAll(k => k.UserId == removed); state.Notifications.RemoveAll(n => n.RecipientId == removed);
                 break;
             case CampaignAction.CreateEntry:

@@ -64,12 +64,12 @@ public sealed class VoxOriginalExecutionTests
     public void OriginalMasteryUsesSameBudgetButRemainsIndividualAndReserved()
     {
         var sheet = Sheet();
-        var costs = new[] { 0, 1, 2, 3, 4, 5 };
+        var costs = new[] { 0, 1, 1, 1, 1, 1 };
         var buy = new SheetChange(SheetAction.BuyMastery, MasteryId: Group, Rank: 2);
         var result = SheetRules.Change(sheet, buy, true, [], costs);
         Assert.True(result.IsSuccess, result.Error);
         var next = result.Value!;
-        Assert.Equal(3, SheetRules.Spent(next).Masteries);
+        Assert.Equal(2, SheetRules.Spent(next).Masteries);
         Assert.Equal(5, next.Masteries.Single(m => m.GroupId == "vox").Rank);
         Assert.Equal(2, next.Masteries.Single(m => m.GroupId == Group).Rank);
         Assert.True(SheetRules.Validate(next).IsSuccess);

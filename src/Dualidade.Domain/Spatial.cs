@@ -9,14 +9,16 @@ public sealed record SpatialEntity(string Id, string Name, Position3 Position, B
     bool BlocksMovement = true, bool BlocksVision = true, bool BlocksEffect = true,
     decimal TerrainMultiplier = 1, int CoverBonus = 0, decimal? Integrity = null, bool Active = true,
     bool Public = false, Guid[]? KnownToCharacters = null, SpatialTrigger? Trigger = null,
-    NavigationMode? TerrainMode = null, string Source = "", string[]? Properties = null, bool Triggered = false, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] MundaneRuptureApproval? Rupture = null);
+    NavigationMode? TerrainMode = null, string Source = "", string[]? Properties = null, bool Triggered = false, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] MundaneRuptureApproval? Rupture = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool ConventionalDifficultTerrain = false);
 public sealed record NavigationSettings(decimal Resolution, decimal Tolerance = .00001m, int MaximumNodes = 100000);
 public sealed record MapDefinition(string Id, string Version, string Name, string Source, SpatialBounds Bounds,
     NavigationSettings Settings, SpatialEntity[] Entities);
 public sealed record NavigationProfile(Guid CharacterId, BodyDimensions Body, NavigationMode[] Modes, string Source,
     string[]? IntangibleObstacleIds = null, decimal? TeleportRange = null, decimal? TeleportCost = null,
     bool PublicPosition = false, Guid[]? PositionKnownToCharacters = null, decimal? VisionRange = null, decimal? PublicThreatRange = null,
-    CombatCost? TeleportActionCost = null, string[]? TeleportEnergyPolicyIds = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DefinitionPin? RacialFlight = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] decimal? RacialFlightMultiplier = null);
+    CombatCost? TeleportActionCost = null, string[]? TeleportEnergyPolicyIds = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DefinitionPin? RacialFlight = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] decimal? RacialFlightMultiplier = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool ReviewedLightSteps = false);
 public sealed record SpatialToken(Guid CharacterId, Position3 Position, BodyDimensions Body, string? Team, decimal? KnownThreatRange = null);
 public sealed record SpatialScene(SpatialBounds Bounds, NavigationSettings Settings, SpatialEntity[] Entities, SpatialToken[] Tokens);
 public sealed record SpatialPlan(Guid ActorId, NavigationMode Mode, Position3[] Path, decimal Cost, decimal Available,
@@ -26,7 +28,8 @@ public sealed record SpatialTrajectory(Guid ActorId, NavigationMode Mode, Positi
     Position3? LastLegalPosition = null, decimal LastLegalMovementSpent = 0,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     string? StrahlPaymentApproval = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool StrahlAmplified = false);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool StrahlAmplified = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ConventionalPaymentApproval = null);
 public sealed record MapInstance(MapDefinition Definition, string EncounterId, NavigationProfile[] Profiles,
     SpatialEntity[] DynamicEntities, long GeometryRevision = 0, SpatialTrajectory? Trajectory = null);
 public sealed record ArenaRevision(Guid ActorId, long Revision);

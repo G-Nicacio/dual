@@ -1,3 +1,51 @@
+# Fase 09 — HF, G09-06a, G09-06b e G09-07 candidatos
+
+Gustavo autorizou os quatro recortes nessa ordem. O candidato contém os avaliadores puros, busca limitada e infraestrutura experimental de IP. Revisão, QA independente e aceite seguem pendentes. G09-08 e posteriores aguardam GO. Sem stage, commit, push, merge ou deploy.
+
+[Índice técnico e operação vigente](docs/fase09/README.md). Os registros anteriores constituem histórico.
+
+# Fase 09 — PEN-04, G09-05a e G09-05b candidatos
+
+Gustavo autorizou G09-05a, G09-05b, integração pura e a correção da PEN-04. O candidato aguarda revisão, QA independente e aceite. G09-06a e lotes posteriores aguardam GO. Sem stage, commit, push, merge ou deploy.
+
+[Índice técnico e operação vigente](docs/fase09/README.md). Os registros operacionais anteriores constituem histórico.
+
+# Fase 09 — HF, G09-03b, G09-04a e G09-04b candidatos
+
+Gustavo autorizou a operação conjunta nessa ordem. O candidato passou build, formato e 175 testes focados. G09-05a e posteriores aguardam GO. Revisão independente, QA e aceite da operação seguem pendentes. Sem stage, commit, push, merge ou deploy.
+
+[Índice técnico e operação vigente](docs/fase09/README.md). As autorizações anteriores constituem histórico.
+
+# Fase 09 — operação conjunta candidata para revisão
+
+Gustavo liberou operacionalmente G09-02a e autorizou G09-02b, G09-03a e G09-02c nessa ordem. O candidato local passou build, formato e 126 testes focados. A homologação independente e o aceite do candidato conjunto seguem pendentes. G09-03b e lotes posteriores aguardam GO. Sem stage, commit, push, merge ou deploy.
+
+[Índice técnico da Fase 09](docs/fase09/README.md). A documentação operacional desta operação fica na pasta única registrada no índice. Os registros abaixo constituem histórico.
+
+# Fase 09 — G09-02a candidato para revisão
+
+Gustavo confirmou o aceite operacional de G09-01c e concedeu GO exclusivo ao G09-02a. O candidato local resolve identidade, classe, nível, estágios e exceções em prévia pura. Build, formato e 95 testes focados passaram. G09-02a aguarda revisão e aceite. G09-02b e lotes posteriores seguem bloqueados. Sem stage, commit, push, merge ou deploy nesta operação.
+
+[Planejamento vigente](docs/planejamento-fase-09.md) · [Handoff do G09-02a](docs/fase09/execucao/G09-02a-handoff.md). Os registros operacionais anteriores constituem histórico.
+
+# Fase 09 — G09-01c candidato para revisão
+
+Gustavo confirmou o aceite operacional de G09-01b-HF1 e concedeu GO exclusivo ao G09-01c. O candidato local cobre condicionamento de domínios finitos e composição com quotas exatas, com build, formato e 71 testes focados aprovados. G09-01c aguarda revisão independente e aceite. G09-02a e lotes posteriores seguem bloqueados. Sem stage, commit, push, merge ou deploy nesta operação.
+
+[Planejamento vigente](docs/planejamento-fase-09.md) · [Handoff do G09-01c](docs/fase09/execucao/G09-01c-handoff.md). Os registros operacionais anteriores constituem histórico.
+
+# Fase 09 — G09-01b-HF1 integrado para revisão
+
+G09-01a tem revisão técnica positiva de Leo, QA positivo de Dot e aceite de Gustavo para integração. G09-01b-HF1 recebeu GO exclusivo para corrigir a fronteira lognormal e integrar o candidato na árvore de trabalho. Build, formato e 48 testes focados passaram na cópia isolada e na árvore ativa. O aceite do G09-01b-HF1 permanece pendente. G09-01c e lotes posteriores seguem bloqueados. Sem stage, commit, push, merge ou deploy nesta operação.
+
+[Planejamento da Fase 09](docs/planejamento-fase-09.md) · [Handoff do G09-01b-HF1](docs/fase09/execucao/G09-01b-handoff.md). As autorizações abaixo constituem histórico.
+
+# Fase 09 — autorização vigente
+
+Gustavo aprovou o planejamento consolidado da Fase 09 e autorizou G09-00 (integração documental) e somente G09-01a (fundação probabilística pura). Consulte o [planejamento vigente](docs/planejamento-fase-09.md) e o [handoff](docs/fase09/execucao/G09-01a-handoff.md). Todos os outros lotes permanecem bloqueados. Pendências autorais e homologação independente seguem abertas. Nesta operação, sem stage, commit, push, merge ou deploy.
+
+As autorizações operacionais abaixo são históricas. A autorização acima rege a Fase 09; as regras normativas e de sigilo permanecem aplicáveis.
+
 # Fase 08 — encerramento definitivo aprovado
 
 Gustavo (diretor/CEO) aprovou expressamente L11-QA-HF1 após auditoria independente de Leonardo (CTO), sem defeito bloqueante ou necessidade de HF2. **Fase08 tecnicamente encerrada:1203 .NET/PostgreSQL +20 Node +86 Chromium =1309 aprovados, zero falhas/pulos, exit0,510,79s.** Os388 hashes funcionais homologados permanecem preservados. Consolidação local, push da branch de desenvolvimento, integração e push da main e checkpoint definitivo autorizados; sem deploy manual, force push, exclusão de branches ou implementação da Fase09.

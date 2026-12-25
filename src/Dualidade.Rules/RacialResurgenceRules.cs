@@ -7,6 +7,12 @@ public enum ResurgenceTrigger { Instinctive, Voluntary }
 public sealed record ResurgenceTriggerAssessment(ResurgenceTrigger Trigger, RacialEligibility Eligibility, string Reason,
     bool ActivationAvailable = false);
 
+public sealed record ResurgenceVoluntaryWindowAssessment(RacialEligibility Eligibility, string Reason,
+    bool ConsumesFullMovementActionOnFutureActivation = false, bool BotMayProposeRemainingMainAction = false)
+{
+    public bool ActivationAvailable => false;
+}
+
 // ADR 0014: transições reservadas de ficha; o adaptador transacional de combate ainda não as expõe.
 public static class RacialResurgenceRules
 {
@@ -28,13 +34,29 @@ public static class RacialResurgenceRules
             return new(trigger, RacialEligibility.Unknown, "resurgence_identity_not_confirmed");
         if (identity.Origin != RacialOrigin.Hybrid || identity.Stage is HybridStage.Unawareness or HybridStage.Assimilation)
             return new(trigger, RacialEligibility.Ineligible, "resurgence_stage_ineligible");
-        if (identity.Nature == RacialEnergyNature.Divine)
-            return new(trigger, RacialEligibility.Unknown, "resurgence_voluntary_divine_policy_pending");
-        if (identity.Nature != RacialEnergyNature.Demonic)
+        if (identity.Nature is not (RacialEnergyNature.Demonic or RacialEnergyNature.Divine))
             return new(trigger, RacialEligibility.Unknown, "resurgence_nature_not_confirmed");
         if (!deliberateRequest || !gameMasterApproval)
             return new(trigger, RacialEligibility.Ineligible, "resurgence_deliberation_and_gm_approval_required");
         return new(trigger, RacialEligibility.Eligible, "resurgence_peak_and_bot_required");
+    }
+
+    // D09-183/184: a prospective window only. The caller must obtain these facts from the
+    // authoritative encounter and GM; do not use this diagnostic to consume a turn or activate.
+    public static ResurgenceVoluntaryWindowAssessment AssessVoluntaryWindow(SheetState sheet, bool? alreadyUsedInCampaign,
+        bool deliberateRequest, bool gameMasterApproval, bool exceptionalCircumstanceConfirmed,
+        bool ownTurn, bool fullMovementActionAvailable, bool remainingMainActionAvailable)
+    {
+        var trigger = AssessTrigger(sheet, ResurgenceTrigger.Voluntary, alreadyUsedInCampaign, deliberateRequest, gameMasterApproval);
+        if (trigger.Eligibility != RacialEligibility.Eligible)
+            return new(trigger.Eligibility, trigger.Reason);
+        if (!exceptionalCircumstanceConfirmed)
+            return new(RacialEligibility.Ineligible, "resurgence_exceptional_circumstance_required");
+        if (!ownTurn)
+            return new(RacialEligibility.Ineligible, "resurgence_own_turn_required");
+        if (!fullMovementActionAvailable)
+            return new(RacialEligibility.Ineligible, "resurgence_movement_action_required");
+        return new(RacialEligibility.Eligible, "resurgence_peak_and_bot_required", true, remainingMainActionAvailable);
     }
 
     public static Result<bool> Validate(SheetState sheet)

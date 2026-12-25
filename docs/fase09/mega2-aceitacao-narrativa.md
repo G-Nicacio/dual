@@ -1,0 +1,7 @@
+# MEGA2 — Registro narrativo de capacidades da Aceitação
+
+Na confirmação integral de um híbrido em Aceitação ou Assimilação, o mestre pode escolher explicitamente até duas capacidades narrativas, comuns aos NPCs selecionados. A validação usa AcceptanceCapacityRules já existente: nome, fonte, ausência de duplicidade, referência fixa de 0 a 500 ou variável sem custo fixo. O servidor valida estágio, seleção e ficha antes de qualquer gravação; o plano aparece na prévia e participa do selo. Alteração após aprovação invalida o selo. A escolha fica na ficha privada, não altera orçamentos, não concede aprendizado, executores ou energia. Não fabrica transições passadas. Assimilação conserva a escolha sem criar a exceção de Aceitação fora da forma.
+
+Compatibilidade: o campo opcional omitido preserva a receita e o fluxo anteriores. O plano é local, como os planos iniciais de equipamento e Vox, e não é salvo no rascunho parcial. Fonte narrativa é declaração do mestre, não evidência de catálogo homologado. Não habilita automaticamente capacidades raciais específicas, Inatas, Relíquias ou origens puras. Desconhecimento continua sem confirmação porque RacialAccessRules mantém a forma arbitrada como desconhecida.
+
+QA: dois novos fatos PostgreSQL verificam ambos os estágios, limite, duplicidade, alteração do selo, persistência e sigilo. Testes existentes de confirmação humana rejeitam a opção e dois cenários Chromium de híbridos avançados verificam a prévia e a confirmação com registro narrativo. Sem migration.

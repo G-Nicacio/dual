@@ -16,7 +16,7 @@ public static class RacialArsenalReactions
             || r != new RacialCapabilityRequest(r.Definition, Destination: r.Destination) || c.TargetId is not null || c.PhysicalRolls is not null)
             return Fail("racial_reaction_unavailable");
         var policies = RacialArsenalCommands.Payment(state, actor, d); if (!policies.IsSuccess) return Fail(policies.Error!);
-        var paid = EnergyRules.Pay(sheet, policies.Value!.Select(policy => RacialCapabilityRules.ContextPolicy(sheet, p, policy)).ToArray(), true, state.Timeline?.Seconds ?? 0);
+        var paid = EnergyRules.Pay(state, sheet, policies.Value!.Select(policy => RacialCapabilityRules.ContextPolicy(sheet, p, policy)).ToArray(), true, state.Timeline?.Seconds ?? 0);
         if (!paid.IsSuccess) return Fail(paid.Error!);
         var paidState = state with { Characters = state.Characters.Select(c => c.Id == actor ? c with { Sheet = paid.Value!.Sheet } : c).ToList() };
         var moved = RacialArsenalEffects.Przeskok(paidState, e.Id, actor, d, r.Destination, rank, perceived, .5m);
@@ -45,7 +45,7 @@ public static class RacialArsenalReactions
         if (!CombatValidation.Living(sheet) || participant.ReactionsUsed >= participant.Profile.ReactionCapacity
             || CombatValidation.Restricted(TrwanieRules.Effective(sheet, participant), ActionRestriction.Body | ActionRestriction.Reaction)) return Fail("racial_reaction_unavailable");
         var policies = RacialArsenalCommands.Payment(state, actor, d); if (!policies.IsSuccess) return Fail(policies.Error!);
-        var paid = EnergyRules.Pay(sheet, policies.Value!.Select(p => RacialCapabilityRules.ContextPolicy(sheet, participant, p)).ToArray(), true, state.Timeline?.Seconds ?? 0);
+        var paid = EnergyRules.Pay(state, sheet, policies.Value!.Select(p => RacialCapabilityRules.ContextPolicy(sheet, participant, p)).ToArray(), true, state.Timeline?.Seconds ?? 0);
         if (!paid.IsSuccess) return Fail(paid.Error!);
         var rank = CombatMath.Mastery(sheet, d.Access.MasteryId); var target = pending.Plan.TargetId;
         var response = new RacialResponse(kind, actor, r.Definition);

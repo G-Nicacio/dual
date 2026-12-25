@@ -7,7 +7,10 @@ public sealed record ManifestationPaymentPlan(EnergyUseOutcome Outcome, EnergyPo
 
 public static class ManifestationPaymentRules
 {
-    public static Result<ManifestationPaymentPlan> Prepare(SheetState sheet, ManifestationDefinition definition, decimal time)
+    public static Result<ManifestationPaymentPlan> Prepare(SheetState sheet, ManifestationDefinition definition, decimal time) =>
+        Prepare(null, sheet, definition, time);
+
+    public static Result<ManifestationPaymentPlan> Prepare(CampaignState? state, SheetState sheet, ManifestationDefinition definition, decimal time)
     {
         if (definition.Targeting.StrahlSalvo is not null || definition.Targeting.StrahlVariant is not null) return Result<ManifestationPaymentPlan>.Fail("strahl_joint_executor_required");
         if (definition.Targeting.Trwanie) return Result<ManifestationPaymentPlan>.Fail("trwanie_executor_required");
@@ -22,7 +25,7 @@ public static class ManifestationPaymentRules
         // Políticas Strahl pertencem ao executor conjunto de combate, não ao atalho genérico.
         if (resolved.Any(p => p.Category == EnergyCategory.Strahl))
             return Result<ManifestationPaymentPlan>.Fail("strahl_joint_executor_required");
-        var payment = EnergyRules.Pay(sheet, resolved, true, time);
+        var payment = EnergyRules.Pay(state, sheet, resolved, true, time);
         return payment.IsSuccess
             ? Result<ManifestationPaymentPlan>.Success(new(payment.Value!, resolved))
             : Result<ManifestationPaymentPlan>.Fail(payment.Error!);

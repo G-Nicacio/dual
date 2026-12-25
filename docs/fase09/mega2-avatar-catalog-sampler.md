@@ -1,0 +1,9 @@
+# MEGA2 — infraestrutura de seleção para catálogos ampliados
+
+Baseline AvatarTalents: 1894 testes, 241 caminhos. Fonte C recuperada no container: SHA256 c0fc24eee0be70ecde9b68f14e2769c387b2254c6c5d76abc39ddf10e2c1a60a, linhas C47897–48117 (Defesa, Mobilidade, Energética, Conjuração, Mental). O custo 1 e quatro pontos por nível constam da fonte; 40 pontos em N10. Nenhuma definição nova nesta rodada. A fonte contém efeitos que exigem executores distintos, inclusive modificadores de progressão, ações, reações, duração, recursos e arbitragem narrativa. Não são substituíveis por bônus contextuais genéricos. A seleção e revisão dessas famílias constitui a próxima entrega; não se presume que 16 novos efeitos estejam homologados.
+
+## Infraestrutura
+
+Preservados os caminhos de enumeração até 16 e componentes de 17–24 nós, inclusive streams v2/v3. Para 25–63 nós elegíveis, máscara `ulong`, bit 63 reservado a requisito indisponível, stream v4 independente. Componentes de até 12 nós, enumeração de subconjuntos fechados, contagem exata de completudes por orçamento e unranking uniforme com rejeição de viés de módulo. No máximo 2^63 subconjuntos; contagens cabem em `ulong`. Requisitos fora do domínio nunca se tornam selecionáveis. Limite de componentes e ausência de pacote completo retornam falha conservadora. Não é um resolvedor geral de conflitos cruzados, custos não unitários ou grafos arbitrários. O alocador canônico continua revalidando o resultado.
+
+A função pura `DrawWide` é pública para testes e reutilização interna da biblioteca; não há endpoint novo. Os quatro casos sintéticos de orçamento 28/32/36/40 não são evidência de conteúdo canônico. Dois fatos adicionais verificam fronteiras e unranking contra enumeração independente. Os 24 talentos atuais e políticas N1–N6 permanecem inalterados; N7–N10 continuam bloqueados por falta de conteúdo. Nenhuma mudança de cânone, migração ou autorização de campanha.

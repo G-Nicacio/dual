@@ -81,7 +81,8 @@ public sealed partial class CampaignService
             // Inclui explicitamente ações dependentes de outros participantes; recibos/eventos não são apagados.
             dependents.AddRange(after.Select(a => $"{a.Sequence}: {current.Members.FirstOrDefault(m => m.UserId == a.ActorId)?.DisplayName ?? "Participante"} · {a.Action}{(a.Detail is null ? "" : "." + a.Detail)}{(a.TargetId is { } target ? " · " + current.Characters.FirstOrDefault(c => c.Id == target)?.Name : "")}"));
             var commandIds = await tx.CommandsAfter(saved.Revision, ct);
-            result = TableRules.Restore(current, saved, command, commandIds, c.Reason);
+            try { result = TableRules.Restore(current, saved, command, commandIds, c.Reason); }
+            catch (InvalidOperationException error) { return Result<PreparedTable>.Fail(error.Message); }
             changes.Add($"Restaurar estado de jogo da revisão {saved.Revision}; manter permissões, auditoria e recibos atuais. Rolagens consumidas não serão reutilizadas.");
             changes.Add($"Tempo: {current.Timeline?.Seconds ?? 0} → {saved.Timeline?.Seconds ?? 0} segundos; inventário, mapa e turnos retornam juntos.");
         }

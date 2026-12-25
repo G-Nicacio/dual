@@ -5,7 +5,7 @@ namespace Dualidade.Rules;
 
 public static class TableRules
 {
-    public const string Version = "table-1";
+    public const string Version = "table-2";
     public static bool SafeBoundary(CampaignState s) => SafeBoundary(s, null);
 
     // Ao resolver uma manifestação, sua própria etapa pendente não é um conflito.
@@ -25,8 +25,10 @@ public static class TableRules
                 return !table.Paused ? Result<CampaignState>.Fail("session_not_paused") : Result<CampaignState>.Success(state with { Table = table with { Paused = false } });
             case TableAction.SetController:
                 if (!state.Characters.Any(c => c.Id == change.CharacterId) || !state.Members.Any(m => m.UserId == change.UserId && m.Role == CampaignRole.Player)) return Result<CampaignState>.Fail("invalid_controller");
+                var disclosures = (state.PowerIndexDisclosures ?? []).Where(g => g.UserId != change.UserId || g.CharacterId != change.CharacterId).ToArray();
                 return Result<CampaignState>.Success(state with
                 {
+                    PowerIndexDisclosures = disclosures.Length == 0 ? null : disclosures,
                     Access = [.. state.Access.Where(a => a.UserId != change.UserId || a.CharacterId != change.CharacterId),
                     .. change.Control ? new[] { new CharacterAccess(change.CharacterId!.Value, change.UserId!.Value, true) } : []]
                 });
@@ -65,10 +67,39 @@ public static class TableRules
     {
         if (L09RestorationRules.Barrier(current, saved) is { } l09Barrier) throw new InvalidOperationException(l09Barrier);
         if (L08RestorationRules.Barrier(current, saved) is { } barrier) throw new InvalidOperationException(barrier);
-        var restored = current with
+        var preservedPolicyHistory = EnergyPolicyRevisionRules.PreserveForRestore(current, saved);
+        if (!preservedPolicyHistory.IsSuccess) throw new InvalidOperationException(preservedPolicyHistory.Error!);
+        var restoredCharacters = current.Characters.Select(character =>
         {
-            Characters = current.Characters.Select(c => c with { Sheet = saved.Characters.Single(old => old.Id == c.Id).Sheet }).ToList(),
-            Assets = saved.Assets,
+            var savedSheet = saved.Characters.Single(old => old.Id == character.Id).Sheet;
+            if (savedSheet?.Resources is not { } savedResources) return character with { Sheet = savedSheet };
+            var bindings = EnergyPolicyRevisionRules.MergeBindings(character.Id, character.Sheet?.Resources,
+                savedResources, preservedPolicyHistory.Value!.EnergyPolicyIdentityBindings);
+            if (!bindings.IsSuccess) throw new InvalidOperationException(bindings.Error!);
+            return character with { Sheet = savedSheet with { Resources = savedResources with { PolicyBindings = bindings.Value } } };
+        }).ToList();
+        AssetState? restoredAssets = null;
+        if (current.Assets is not null || saved.Assets is not null)
+        {
+            var liveAssets = current.Assets ?? new AssetState();
+            var savedAssets = saved.Assets ?? new AssetState();
+            AssetCatalog? catalog = null;
+            if (liveAssets.Catalog is not null || savedAssets.Catalog is not null)
+            {
+                var mergedCatalog = AssetCatalogRules.MergePublished(savedAssets.Catalog ?? new(), liveAssets.Catalog ?? new());
+                if (!mergedCatalog.IsSuccess) throw new InvalidOperationException(mergedCatalog.Error!);
+                catalog = mergedCatalog.Value;
+            }
+            var origins = AssetCatalogOriginRules.Preserve(liveAssets, savedAssets, catalog);
+            if (!origins.IsSuccess) throw new InvalidOperationException(origins.Error!);
+            // Somente catálogo publicado e proveniência imutável sobrevivem.
+            // Fontes ativas, ownership, bonds, pins, instâncias e histórico de gameplay voltam ao snapshot.
+            restoredAssets = savedAssets with { Catalog = catalog, CatalogOrigins = origins.Value };
+        }
+        var restored = preservedPolicyHistory.Value! with
+        {
+            Characters = restoredCharacters,
+            Assets = restoredAssets,
             Timeline = saved.Timeline,
             Arena = saved.Arena,
             Encounters = (saved.Encounters ?? []).Select(old =>

@@ -63,7 +63,7 @@ public static class RegenerationRules
         SurchargeApplies: mode != RegenerationMode.Automatic, Maintenance: mode == RegenerationMode.Automatic,
         Source: "Decisão autoral L07-REG", ManifestationId: id);
     public static Result<RegenerationQuote> Quote(SheetState sheet, int rank, string manifestation, RegenerationMode mode,
-        RegenerationRequest? request, decimal? control = null, decimal? at = null)
+        RegenerationRequest? request, decimal? control = null, decimal? at = null, CampaignState? campaign = null)
     {
         try
         {
@@ -96,7 +96,7 @@ public static class RegenerationRules
             var reference = Reference(sheet.Level); var discount = rank == 5 ? .5m : 1;
             var fixedCost = injuries.Sum(i => AnatomyCost(i!.Regeneration!.Kind) * reference * discount * (i.Regeneration.Origin == RecoveryOrigin.Divine ? 3 : 1))
                 + (mode == RegenerationMode.Vital || cerebral ? AnatomyCost(ReconstructionKind.VitalOrgan) * reference * discount : 0);
-            var derived = EnergyRules.Derive(sheet); if (!derived.IsSuccess) return Result<RegenerationQuote>.Fail(derived.Error!);
+            var derived = EnergyRules.Derive(campaign, sheet); if (!derived.IsSuccess) return Result<RegenerationQuote>.Fail(derived.Error!);
             var prototype = Policy(manifestation, 1, mode, control);
             if (EnergyRules.NeedsOverloadResolution(sheet.Resources!) && prototype.SurchargeApplies) return Result<RegenerationQuote>.Fail("manifestation_overload_resolution_required");
             decimal Cost(decimal amount) => EnergyRules.Cost(prototype with { ReferenceCost = amount }, derived.Value!, EnergyRules.OverloadFor(sheet.Resources!, prototype));
@@ -125,12 +125,12 @@ public static class RegenerationRules
         catch (InvalidOperationException error) { return Result<RegenerationQuote>.Fail(error.Message); }
     }
     public static Result<SheetState> Apply(SheetState sheet, int rank, string manifestation, RegenerationMode mode,
-        RegenerationRequest request, string id, decimal at, decimal? control = null)
+        RegenerationRequest request, string id, decimal at, decimal? control = null, CampaignState? campaign = null)
     {
         if ((sheet.Resources?.Regeneration?.Receipts ?? []).Any(r => r.Id == id)) return Result<SheetState>.Fail("regeneration_already_resolved");
-        var quote = Quote(sheet, rank, manifestation, mode, request, control, at); if (!quote.IsSuccess) return Result<SheetState>.Fail(quote.Error!);
+        var quote = Quote(sheet, rank, manifestation, mode, request, control, at, campaign); if (!quote.IsSuccess) return Result<SheetState>.Fail(quote.Error!);
         var q = quote.Value!;
-        var paid = EnergyRules.PayRegeneration(sheet, Policy(manifestation, q.ReferenceCost, mode, control), at, mode == RegenerationMode.Vital);
+        var paid = EnergyRules.PayRegeneration(sheet, Policy(manifestation, q.ReferenceCost, mode, control), at, mode == RegenerationMode.Vital, campaign);
         if (!paid.IsSuccess) return Result<SheetState>.Fail(paid.Error!);
         sheet = paid.Value!.Sheet;
         if (q.HealedHp > 0)

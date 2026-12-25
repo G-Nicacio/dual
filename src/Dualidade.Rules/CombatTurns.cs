@@ -11,7 +11,7 @@ public static class CombatTurns
         foreach (var p in s.Encounter.Participants.OrderBy(p => p.Profile.CharacterId))
         {
             var id = p.Profile.CharacterId; var sheet = s.Sheet(id); var natural = s.Dice.Draw(20);
-            var score = natural + CombatMath.Mod(sheet, AttributeKind.Speed) + CombatMath.Skill(sheet, p.Profile.InitiativeSkill);
+            var score = natural + CombatMath.Mod(sheet, AttributeKind.Speed) + CombatMath.Skill(sheet, p.Profile.InitiativeSkill, s.State);
             initiative.Add((id, score, CombatMath.Attribute(sheet, AttributeKind.Speed), 0));
             s.SetParticipant(id, old => old with { Initiative = score });
             s.SetSheet(id, sheet with { AllocationLocked = true, PendingEncounterOverride = p.Profile.PendingAllocationApproval ?? sheet.PendingEncounterOverride });
@@ -36,7 +36,8 @@ public static class CombatTurns
     {
         CombatResurgenceRules.EnsureAwakeningCondition(s, actor);
         s.SetParticipant(actor, p => p with { Conditions = (p.Conditions ?? []).Where(c => c.RemoveAtTurnStart != true).ToArray() });
-        s.Encounter = s.Encounter with { Turn = new(actor, MovementRemaining: CombatMovement.Maximum(s.State, s.Encounter, actor), Extra: extra) };
+        s.Encounter = s.Encounter with { Turn = new(actor, Extra: extra) };
+        s.Encounter = s.Encounter with { Turn = s.Encounter.Turn! with { MovementRemaining = CombatMovement.Maximum(s.State, s.Encounter, actor) } };
         VoxRecitationRules.CommitRound(s, actor, extra);
         s.Event(extra ? "extra_turn_started" : "turn_started", actor);
         if (!extra) VoxOriginalAutomaticRules.BeginNormalTurn(s, actor);
@@ -77,12 +78,14 @@ public static class CombatTurns
         if (RegenerationCombatRules.AtEndTurn(s, wasLiving, wasResurgenceAwakening)) return;
         CompleteEndTurn(s, wasLiving, wasResurgenceAwakening);
     }
-    internal static decimal DeathFailureLimit(SheetState sheet) => 3 + Math.Max(0, Numbers.Floor(CombatMath.Mod(sheet, AttributeKind.Will) / 3));
+    public static decimal DeathFailureLimit(SheetState sheet, CampaignState? campaign = null) =>
+        3 + Math.Max(0, Numbers.Floor(CombatMath.Mod(sheet, AttributeKind.Will) / 3))
+        + (campaign is null ? 0 : ReviewedObstinacy.AdditionalFailures(campaign, sheet));
     public static void CompleteEndTurn(CombatSession s, bool wasLiving, bool wasResurgenceAwakening)
     {
         var actor = s.Encounter.Turn!.CharacterId;
         var sheet = s.Sheet(actor); var health = sheet.Resources!.Health!;
-        if (health.Life == LifeState.Dying && health.DeathFailures >= 3 + Math.Max(0, Numbers.Floor(CombatMath.Mod(sheet, AttributeKind.Will) / 3)))
+        if (health.Life == LifeState.Dying && health.DeathFailures >= DeathFailureLimit(sheet, s.State))
             s.SetSheet(actor, sheet with { Resources = sheet.Resources with { Health = health with { Life = LifeState.Dead } } });
         else if (health.Life == LifeState.Dying)
         {
@@ -96,7 +99,7 @@ public static class CombatTurns
             }
             else
             {
-                if (failures >= 3 + Math.Max(0, Numbers.Floor(CombatMath.Mod(sheet, AttributeKind.Will) / 3))) health = health with { Life = LifeState.Dead };
+                if (failures >= DeathFailureLimit(sheet, s.State)) health = health with { Life = LifeState.Dead };
                 s.SetSheet(actor, sheet with { Resources = sheet.Resources with { Health = health with { DeathFailures = failures } } });
                 s.SetParticipant(actor, p => p with { DeathSuccesses = success });
             }
@@ -192,14 +195,14 @@ public static class CombatTurns
         if (heal is null || c.TargetId is null || !e.Participants.Any(x => x.Profile.CharacterId == c.TargetId)) return Result<bool>.Fail("combat_heal_unavailable");
         var cost = CombatValidation.Cost(e.Turn!, p, heal.Cost, heal.RequiresBody); if (!cost.IsSuccess) return cost;
         if (CombatMath.Distance(p.Profile.Position, CombatValidation.Participant(e, c.TargetId.Value).Profile.Position) > heal.RangeMetres) return Result<bool>.Fail("combat_target_out_of_range");
-        var payment = CombatValidation.Payment(CombatValidation.Sheet(state, c.ActorId.Value), heal.EnergyPolicyIds, p.CrimsonRounds > 0); if (!payment.IsSuccess) return Result<bool>.Fail(payment.Error!);
+        var payment = CombatValidation.Payment(CombatValidation.Sheet(state, c.ActorId.Value), heal.EnergyPolicyIds, p.CrimsonRounds > 0, state); if (!payment.IsSuccess) return Result<bool>.Fail(payment.Error!);
         var health = HealthRules.Apply(CombatValidation.Sheet(state, c.TargetId.Value), new(HealthAction.Heal, heal.Amount, Method: heal.Method, ParcelIds: c.ParcelIds), "preview", state.Timeline?.Seconds ?? 0);
         return health.IsSuccess ? Result<bool>.Success(true) : Result<bool>.Fail(health.Error!);
     }
     public static void Heal(CombatSession s, CombatChange c)
     {
         s.Require(ValidateHeal(s.State, s.Encounter, c)); var heal = s.Participant(c.ActorId!.Value).Profile.Heals!.Single(h => h.Id == c.HealId);
-        s.SetSheet(c.ActorId.Value, CombatValidation.Payment(s.Sheet(c.ActorId.Value), heal.EnergyPolicyIds, s.Participant(c.ActorId.Value).CrimsonRounds > 0).Value!); s.Spend(heal.Cost);
+        s.SetSheet(c.ActorId.Value, CombatValidation.Payment(s.Sheet(c.ActorId.Value), heal.EnergyPolicyIds, s.Participant(c.ActorId.Value).CrimsonRounds > 0, s.State).Value!); s.Spend(heal.Cost);
         var before = s.Sheet(c.TargetId!.Value).CurrentHp;
         s.ApplyResource(c.TargetId, new(ResourceAction.Health, Health: new(HealthAction.Heal, heal.Amount, Method: heal.Method, ParcelIds: c.ParcelIds), Reason: heal.Source));
         if (s.Sheet(c.TargetId.Value).Resources!.Health!.Life == LifeState.Alive) s.SetParticipant(c.TargetId.Value, p => p with { DeathSuccesses = 0 });

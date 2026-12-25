@@ -64,6 +64,7 @@ builder.Services.AddSignalR(options => options.EnableDetailedErrors = false);
 builder.Services.AddSingleton<ProjectionDelivery>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ProjectionDelivery>());
 var app = builder.Build();
+await PostgresEncoding.Ensure(app.Services.GetRequiredService<NpgsqlDataSource>());
 
 if (args.Contains("--migrate") || args.Contains("--seed-dev"))
 {
@@ -122,8 +123,8 @@ app.UseRateLimiter();
 app.MapGet("/health/live", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 app.MapGet("/health/ready", async (NpgsqlDataSource source, CancellationToken ct) =>
 {
-    await using var command = source.CreateCommand("SELECT count(*) FROM schema_migrations WHERE version IN (1,2,3,4,5,6,7,8)");
-    return (long)(await command.ExecuteScalarAsync(ct))! == 8 ? Results.Ok(new { status = "ready" }) : Results.StatusCode(503);
+    await using var command = source.CreateCommand("SELECT count(*) FROM schema_migrations WHERE version IN (1,2,3,4,5,6,7,8,9,10)");
+    return (long)(await command.ExecuteScalarAsync(ct))! == 10 ? Results.Ok(new { status = "ready" }) : Results.StatusCode(503);
 }).AllowAnonymous();
 app.MapGet("/api/auth/csrf", (HttpContext context, IAntiforgery antiforgery) =>
     Results.Ok(new { token = antiforgery.GetAndStoreTokens(context).RequestToken })).AllowAnonymous();

@@ -79,7 +79,7 @@ public static class RacialArsenalCommands
         var policies = Payment(state, actor, d, r);
         if (!policies.IsSuccess) return Fail(policies.Error!);
         var p = e.Participants.Single(p => p.Profile.CharacterId == actor);
-        var paid = EnergyRules.Pay(original, policies.Value!.Select(policy => RacialCapabilityRules.ContextPolicy(original, p, policy)).ToArray(), true, state.Timeline?.Seconds ?? 0);
+        var paid = EnergyRules.Pay(state, original, policies.Value!.Select(policy => RacialCapabilityRules.ContextPolicy(original, p, policy)).ToArray(), true, state.Timeline?.Seconds ?? 0);
         if (!paid.IsSuccess) return Fail(paid.Error!);
         candidate = candidate with
         {

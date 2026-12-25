@@ -1,0 +1,7 @@
+# G09-INT.2 — Listagem privada dos rascunhos rápidos
+
+O mestre pode solicitar a lista da campanha e abrir a última revisão de um rascunho sem copiar seu ID. A autorização e a projeção são executadas sob o lock da campanha; jogadores e terceiros recebem not_found. Resposta no-store, metadados mínimos (sem snapshot, nomes, descrições ou fichas), com indicação de revalidação necessária. O endpoint de leitura existente revalida a revisão ao abrir. O campo de ID permanece disponível.
+
+A paginação por UUID ascendente percorre até 20 documentos por página (mais um para detectar continuação). O cursor avança mesmo quando um documento não é rápido ou não passa a validação de integridade; portanto uma página pode estar vazia e ainda ter continuação. Não é snapshot estável entre requisições: novas inserções antes do cursor só aparecem ao atualizar desde o início. O cursor não é credencial. O acesso exige autorização em cada chamada. A consulta retorna apenas a última revisão de cada documento. Não há exclusão, arquivamento, revalidação histórica nem confirmação nesta entrega. A lista é atualizada explicitamente pelo mestre e não substitui o controle de concorrência na gravação.
+
+Um novo teste PostgreSQL cobre revisão mais recente, paginação, formatos alheios, sigilo, isolamento e campanha intacta; o cenário Chromium real existente passa pela listagem e abertura, e testa negação aos não mestres. A interface permanece parcial.

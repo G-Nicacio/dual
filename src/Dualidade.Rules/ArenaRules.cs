@@ -11,6 +11,7 @@ public static class ArenaRules
     public static bool EntityValid(SpatialEntity e) => e is not null && AssetCatalogRules.Text(e.Id, 100) && AssetCatalogRules.Text(e.Name, 100)
         && AssetCatalogRules.Text(e.Source) && e.Position is not null && Dimensions(e.Body) && e.TerrainMultiplier >= 1 && e.CoverBonus is 0 or 2 or 5
         && (e.Rupture is null || e.Integrity is >= 0 && e.Rupture.ReferenceCost >= 0 && e.Rupture.MaximumIntegrity >= e.Integrity && e.Rupture.Difficulty >= 0 && AssetCatalogRules.Text(e.Rupture.Id) && AssetCatalogRules.Text(e.Rupture.Source) && AssetCatalogRules.Text(e.Rupture.Reason))
+        && (!e.ConventionalDifficultTerrain || ReviewedMobility.ConventionalTerrain(e))
         && e.Integrity is not < 0 && (e.TerrainMode is null || Enum.IsDefined(e.TerrainMode.Value))
         && (e.Trigger is null || AssetCatalogRules.Text(e.Trigger.Id, 100) && AssetCatalogRules.Text(e.Trigger.Source)
             && (e.Trigger.Condition is null || CombatValidation.Condition(e.Trigger.Condition))
@@ -43,7 +44,7 @@ public static class ArenaRules
                     || c.Profiles.Select(p => p.CharacterId).Distinct().Count() != c.Profiles.Length) return Result<CampaignState>.Fail("invalid_spatial_map");
                 foreach (var profile in c.Profiles)
                     if (!e.Participants.Any(p => p.Profile.CharacterId == profile.CharacterId) || !Dimensions(profile.Body) || !AssetCatalogRules.Text(profile.Source)
-                        || profile.RacialFlightMultiplier is not null || profile.Modes is not { Length: > 0 and <= 4 } || !profile.Modes.All(Enum.IsDefined) || profile.Modes.Distinct().Count() != profile.Modes.Length
+                        || profile.RacialFlightMultiplier is not null || profile.ReviewedLightSteps || profile.Modes is not { Length: > 0 and <= 4 } || !profile.Modes.All(Enum.IsDefined) || profile.Modes.Distinct().Count() != profile.Modes.Length
                         || profile.TeleportRange is <= 0 || profile.TeleportCost is < 0 || profile.TeleportRange.HasValue != profile.TeleportCost.HasValue || profile.VisionRange is <= 0 || profile.PublicThreatRange is < 0)
                         return Result<CampaignState>.Fail("invalid_navigation_profile");
                 if (c.Profiles.Any(p => p.TeleportRange.HasValue && (p.TeleportActionCost is null || !Enum.IsDefined(p.TeleportActionCost.Value)))) return Result<CampaignState>.Fail("invalid_navigation_profile");
@@ -96,7 +97,7 @@ public static class ArenaRules
             var participant = CombatValidation.Participant(state, e, actor); var sheet = CombatValidation.Sheet(state, actor);
             if (e.Pending is not null || map.Trajectory is not null && c.Action != ArenaAction.Continue) return Result<SpatialPlan>.Fail("spatial_trajectory_pending");
             if (!CombatValidation.Living(sheet)) return Result<SpatialPlan>.Fail("combat_action_impossible");
-            var profile = RacialCapabilityRules.FlightProfile(state, e, map.Profiles.Single(p => p.CharacterId == actor)); profile = profile with { Source = "", IntangibleObstacleIds = (profile.IntangibleObstacleIds ?? []).Where(id => perceived.Entities.Any(en => en.Id == id)).ToArray(), PositionKnownToCharacters = null };
+            var profile = ReviewedMobility.Profile(state, sheet, RacialCapabilityRules.FlightProfile(state, e, map.Profiles.Single(p => p.CharacterId == actor))); profile = profile with { Source = "", IntangibleObstacleIds = (profile.IntangibleObstacleIds ?? []).Where(id => perceived.Entities.Any(en => en.Id == id)).ToArray(), PositionKnownToCharacters = null };
             var targetId = c.Action == ArenaAction.Continue ? map.Trajectory?.TargetId : c.TargetId;
             var attackId = c.Action == ArenaAction.Continue ? map.Trajectory?.AttackId : c.AttackId;
             var mode = c.Action == ArenaAction.Continue ? map.Trajectory!.Mode : c.Mode;
@@ -114,12 +115,14 @@ public static class ArenaRules
             {
                 if (destination is not null && RacialArsenalEffects.TeleportBlocked(perceived, profile, participant.Profile.Position, destination)) return Result<SpatialPlan>.Fail("spatial_action_unavailable");
                 if (profile.TeleportActionCost is not { } actionCost || !CombatValidation.Cost(e.Turn, participant, actionCost).IsSuccess
-                    || !CombatValidation.Payment(sheet, profile.TeleportEnergyPolicyIds, participant.CrimsonRounds > 0).IsSuccess
+                    || !CombatValidation.Payment(sheet, profile.TeleportEnergyPolicyIds, participant.CrimsonRounds > 0, state).IsSuccess
                     || e.Participants.Any(p => (p.Conditions ?? []).Any(condition => condition.DefinitionId == "grappled" && condition.SourceCharacter == actor))) return Result<SpatialPlan>.Fail("spatial_teleport_unavailable");
                 if (destination is null || profile.TeleportRange is not { } range || profile.TeleportCost is not { } cost
                     || CombatMath.Distance(participant.Profile.Position, destination) > range || cost > CombatMovement.Remaining(state, e)
                     || !SpatialService.Destination(perceived, profile, destination)) return Result<SpatialPlan>.Fail("spatial_teleport_unavailable");
                 var hash = NavigationService.Fingerprint(new { Scene = NavigationService.SceneFingerprint(perceived, profile), Actor = actor, Destination = destination, Cost = cost, Teleport = true });
+                if (profile.TeleportEnergyPolicyIds is { Length: > 0 })
+                    hash = NavigationService.Fingerprint(new { Fingerprint = hash, Payment = CombatValidation.PolicyPaymentFingerprint(sheet, profile.TeleportEnergyPolicyIds, participant.CrimsonRounds > 0, actionCost, state) });
                 var risks = perceived.Entities.Where(en => SpatialService.Enabled(en) && en.Trigger is not null && SpatialService.Overlap(SpatialService.Box(destination, profile.Body), SpatialService.Box(en.Position, en.Body))).Select(en => en.Name).ToArray();
                 return Result<SpatialPlan>.Success(new(actor, mode, [participant.Profile.Position, destination], cost, CombatMovement.Remaining(state, e), true, false, null, null, risks, hash));
             }
@@ -127,7 +130,7 @@ public static class ArenaRules
                 SpatialMovement.Dragged(state, e, actor, perceived, knownProfiles));
             if (result.IsSuccess && result.Value!.Path.Any(point => point != participant.Profile.Position)
                 && RacialCapabilityRules.FlightLossNeedsArbitration(e, profile, perceived)) return Result<SpatialPlan>.Fail("racial_flight_loss_requires_arbitration");
-            if (result.IsSuccess && attack?.Strahl is not null)
+            if (result.IsSuccess && attack is not null && (attack.Strahl is not null || attack.EnergyPolicyIds is { Length: > 0 }))
                 result = Result<SpatialPlan>.Success(result.Value! with
                 {
                     Fingerprint = NavigationService.Fingerprint(new

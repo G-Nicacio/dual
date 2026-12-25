@@ -53,9 +53,18 @@ public static class CatalogGateRules
 
     // Reutiliza os validadores do catálogo atual. Não importa, não concede acesso, não altera o snapshot.
     // Maestrias existentes não têm revisão própria nem validador compartilhado: não inferir nenhum dos dois.
-    public static Result<CatalogGateAssessment[]> Inspect(CampaignState state)
+    public static Result<CatalogGateAssessment[]> Inspect(CampaignState state) => Inspect(state, false);
+
+    // The isolated candidate path keeps its narrower energy inventory checks. Inspection never grants authorization.
+    internal static Result<CatalogGateAssessment[]> Inspect(CampaignState state, bool prospectiveEnergy)
     {
-        var validTalents = SheetCatalog.ValidateTalents(state.TalentCatalog ?? []);
+        var current = state.TalentCatalog ?? [];
+        var staged = prospectiveEnergy ? current.Where(d => d is not null && ReviewedEnergyFlow.ReservedRevision(d)).ToArray() : [];
+        if (prospectiveEnergy && (current.Length > 1000 || staged.Any(d => !ReviewedEnergyFlow.IsExact(d)
+            || d.Prerequisites.Any(id => staged.All(parent => parent.Id != id)))
+            || current.Where(d => d is not null).Select(d => d.Id).Distinct(StringComparer.Ordinal).Count() != current.Length))
+            return Result<CatalogGateAssessment[]>.Fail("invalid_catalog");
+        var validTalents = SheetCatalog.ValidateTalents(prospectiveEnergy ? current.Except(staged).ToArray() : current);
         if (!SheetCatalog.ValidHistory(state)) return Result<CatalogGateAssessment[]>.Fail("invalid_catalog_history");
         if (!validTalents.IsSuccess) return Result<CatalogGateAssessment[]>.Fail(validTalents.Error!);
         var talents = SheetCatalog.Revisions(state);

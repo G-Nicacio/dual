@@ -26,7 +26,7 @@ public static class RacialInterruptionRules
                 return Fail("racial_area_regeneration_requires_arbitration");
         }
         var policies = RacialArsenalCommands.Payment(state, actor, d); if (!policies.IsSuccess) return Fail(policies.Error!);
-        var paid = EnergyRules.Pay(sheet, policies.Value!.Select(policy => RacialCapabilityRules.ContextPolicy(sheet, p, policy)).ToArray(), true, state.Timeline?.Seconds ?? 0);
+        var paid = EnergyRules.Pay(state, sheet, policies.Value!.Select(policy => RacialCapabilityRules.ContextPolicy(sheet, p, policy)).ToArray(), true, state.Timeline?.Seconds ?? 0);
         if (!paid.IsSuccess) return Fail(paid.Error!);
         var candidate = state with
         {
@@ -111,7 +111,7 @@ public static class RacialInterruptionRules
             before = s.Sheet(v.CharacterId);
             var applied = CombatImpactRules.ApplyResolved(before, damage.Value!, "racial:" + s.CommandId.ToString("N") + ":" + resolution.Index, s.Time,
                 sources: [new(CharacterId: resolution.ActorId, DefinitionId: resolution.Definition.Id, DefinitionVersion: resolution.Definition.Version,
-                    Nature: DamageSourceNature.Demonic, Recovery: RecoveryOrigin.Conventional)]);
+                    Nature: DamageSourceNature.Demonic, Recovery: RecoveryOrigin.Conventional)], campaign: s.State);
             if (!applied.IsSuccess) throw new InvalidOperationException(applied.Error); s.SetSheet(v.CharacterId, applied.Value!.Sheet);
             if (!v.Passed)
             {

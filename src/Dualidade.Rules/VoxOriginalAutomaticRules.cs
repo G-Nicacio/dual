@@ -65,8 +65,8 @@ public static class VoxOriginalAutomaticRules
             return;
         }
         var payment = (definition.EnergyPolicyIds ?? []).Length == 0
-            ? ManifestationPaymentRules.Prepare(sheet, definition, s.Time)
-            : VoxOriginalExecutionRules.OwnPayment(sheet, definition, s.Time);
+            ? ManifestationPaymentRules.Prepare(s.State, sheet, definition, s.Time)
+            : VoxOriginalExecutionRules.OwnPayment(s.State, sheet, definition, s.Time);
         if (!payment.IsSuccess)
         {
             Skip(payment.Error!);
