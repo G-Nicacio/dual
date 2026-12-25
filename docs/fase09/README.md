@@ -10,6 +10,7 @@
 - [Pesos e limites por atributo e perícia, D09-041, D09-047 e D09-055](mega3-limites-047-055.md).
 - [Probabilidade pedida, efetiva e observada, D09-188 e D09-193](mega3-probabilidades-188-193.md).
 - [Estado inicial com déficit, D09-116 e D09-117](mega3-estado-inicial-116-117.md).
+- [Lesão inicial descrita pelo mestre, D09-117](mega3-lesao-inicial-117.md).
 - [Alternativas do mesmo candidato, D09-141 e D09-192](mega3-alternativas-192.md).
 - [Selecionados e fichas integrais lado a lado, D09-150](mega3-comparacao-150.md).
 - [Como cada valor foi definido, D09-137](mega3-explicacao-137.md).

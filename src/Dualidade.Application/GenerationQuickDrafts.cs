@@ -6,19 +6,42 @@ using Dualidade.Rules.Generation;
 
 namespace Dualidade.Application;
 
+// Lesão que o NPC já traz (D09-117), descrita pelo mestre com a fonte. Vai para o mesmo registro de lesões da ficha.
+// Não tira HP, não aplica penalidade e não diz como aconteceu. Neurológica é a marca que o motor já usa para limitar a regeneração.
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record GenerationQuickInitialInjury([property: JsonRequired] string Region, [property: JsonRequired] string Condition,
+    [property: JsonRequired] string Source, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Neurological = false);
+
 // Déficit de HP ou Energy com que o NPC nasce (D09-116, D09-117), digitado pelo mestre com a fonte. Conta a partir do máximo
-// da ficha integral. Não é lesão, evento, descanso nem recuperação, e não muda a prévia.
+// da ficha integral. Não é lesão, evento, descanso nem recuperação, e não muda a prévia. Lesão é outro campo: um não implica o outro.
 public sealed record GenerationQuickInitialState(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] InitialResourceDeficit? Hp = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] InitialResourceDeficit? Energy = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] InitialResourceDeficit? Energy = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickInitialInjury[]? Injuries = null)
 {
+    public const int MaximumInjuries = 10;
+
+    // A revisão do rascunho é comparada por valor, e uma lista só se compara por referência.
+    public bool Equals(GenerationQuickInitialState? other) => other is not null && Hp == other.Hp && Energy == other.Energy
+        && (Injuries is null ? other.Injuries is null : other.Injuries is not null && Injuries.SequenceEqual(other.Injuries));
+    public override int GetHashCode() => HashCode.Combine(Hp, Energy, Injuries?.Length);
+
     // Teto e casas decimais são operacionais desta tela, não regra da ficha.
     internal static bool Valid(GenerationQuickInitialState? state) => state is null
-        || (state.Hp ?? state.Energy) is not null && Valid(state.Hp) && Valid(state.Energy);
+        || ((state.Hp ?? state.Energy) is not null || state.Injuries is not null) && Valid(state.Hp) && Valid(state.Energy) && ValidInjuries(state.Injuries);
+
+    internal static bool ValidInjuries(GenerationQuickInitialInjury[]? injuries) => injuries is null
+        || injuries.Length is > 0 and <= MaximumInjuries
+            && injuries.All(injury => injury is not null && Text(injury.Region, 100) && Text(injury.Condition, 300) && Text(injury.Source, 300))
+            && injuries.Select(injury => (injury.Region, injury.Condition)).Distinct().Count() == injuries.Length;
+
+    // Identidade estável dentro da ficha: a ordem é a que o mestre digitou.
+    internal static string InjuryId(int index) => $"initial-injury:{index + 1}";
 
     private static bool Valid(InitialResourceDeficit? deficit) => deficit is null
         || deficit.Amount is > 0 and <= 1_000_000_000m && decimal.Round(deficit.Amount, 4) == deficit.Amount
-            && deficit.Source is { Length: > 0 and <= 300 } source && source == source.Trim() && !source.Any(char.IsControl);
+            && Text(deficit.Source, 300);
+    private static bool Text(string? text, int maximum) => text is { Length: > 0 } && text.Length <= maximum && text == text.Trim() && !text.Any(char.IsControl);
 }
 public sealed record GenerationQuickReviewRow(int Slot, bool Favorite, bool Selected, bool Discarded,
     string? Name = null, string? Description = null,
@@ -279,7 +302,8 @@ public sealed class GenerationQuickDrafts(GenerationDraftService drafts)
                 if (!built.IsSuccess)
                     return Result<string>.Fail(built.Error!);
                 if (input.Review is { } rows && rows.Any(row => row is not null && !GenerationQuickInitialState.Valid(row.InitialState)))
-                    return Result<string>.Fail("invalid_generation_initial_deficit");
+                    return Result<string>.Fail(rows.All(row => row is null || GenerationQuickInitialState.ValidInjuries(row.InitialState?.Injuries))
+                        ? "invalid_generation_initial_deficit" : "invalid_generation_initial_injury");
                 if (!ValidReview(input.Review, built.Value!))
                     return Result<string>.Fail("invalid_generation_quick_review");
                 if (previous is not null && Decode(previous) is { } old && !SamePreview(old.Preview, built.Value!))

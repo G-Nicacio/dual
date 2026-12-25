@@ -280,7 +280,9 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
                 new(state, id, "starter-no-equipment", [], [], 2), seed, "starter", (ulong)row.Slot);
             if (!equipment.IsSuccess) return Fail<Prepared>(equipment.Error!);
             var preview = CandidateBuildPreviewRules.Assemble(foundation.Value!, equipment.Value!, new(row.InitialState?.Hp, row.InitialState?.Energy), new([]),
-                new(state, id, "starter-no-capabilities", [], []), seed, "starter", (ulong)row.Slot);
+                new(state, id, "starter-no-capabilities", [], []), seed, "starter", (ulong)row.Slot,
+                row.InitialState?.Injuries is not { } injuries ? null : new(id, "g09/initial-state", Injuries: [.. injuries.Select((injury, index) =>
+                    new VerifiedInitialInjury(new(GenerationQuickInitialState.InjuryId(index), injury.Region, injury.Condition, injury.Neurological), injury.Source))]));
             if (!preview.IsSuccess) return Fail<Prepared>(preview.Error!);
             // HP 0 é estado moribundo, com regras próprias; um déficit inicial não o cria.
             if (row.InitialState?.Hp is not null && preview.Value!.Resources.CurrentHp <= 0)
@@ -484,14 +486,16 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
                 CandidateId = $"quick-{row.Slot}",
                 HistoricalImmortality = row.Immortality!.Acquisition
             }));
-            // A ficha não guarda a fonte digitada pelo mestre para déficit ou natural concedido; ela fica no registro privado da confirmação.
+            // A ficha não guarda a fonte digitada pelo mestre para déficit, lesão ou natural concedido; ela fica no registro privado da confirmação.
             object[]? Sourced(Func<GenerationStarterRow, bool> used, Func<GenerationStarterRow, Guid, object> entry)
             {
                 var found = value.Preview.Candidates.Select((row, i) => (row, i)).Where(item => used(item.row)).Select(item => entry(item.row, characters[item.i].Id)).ToArray();
                 return found.Length == 0 ? null : found;
             }
-            var deficits = Sourced(row => row.InitialState is not null, (row, characterId) => new
+            var deficits = Sourced(row => (row.InitialState?.Hp ?? row.InitialState?.Energy) is not null, (row, characterId) => new
             { CharacterId = characterId, CandidateId = $"quick-{row.Slot}", row.InitialState!.Hp, row.InitialState.Energy });
+            var injuries = Sourced(row => row.InitialState?.Injuries is not null, (row, characterId) => new
+            { CharacterId = characterId, CandidateId = $"quick-{row.Slot}", row.InitialState!.Injuries });
             var naturals = Sourced(row => row.InitialNaturals is not null, (row, characterId) => new
             {
                 CharacterId = characterId,
@@ -501,6 +505,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             var historicalDetail = immortalDetail ?? echoDetail;
             var sourced = new Dictionary<string, object?> { ["Historical"] = historicalDetail is null ? null : JsonSerializer.Deserialize<JsonElement>(historicalDetail) };
             if (deficits is not null) sourced["InitialDeficits"] = deficits;
+            if (injuries is not null) sourced["InitialInjuries"] = injuries;
             if (naturals is not null) sourced["InitialNaturals"] = naturals;
             var detail = sourced.Count > 1 ? JsonSerializer.Serialize(sourced) : historicalDetail;
             var next = state with

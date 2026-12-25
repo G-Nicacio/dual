@@ -3190,6 +3190,65 @@ test('gerador real: integridade minúscula vinda do conjunto aparece inteira at�
   } finally { await gm.close(); }
 });
 
+// D09-117: lesão inicial é a descrita pelo mestre; não tira HP, e a fonte fica só com ele.
+test('gerador real: lesão inicial descrita vai do rascunho à ficha sem tirar HP', async ({ browser }) => {
+  const gm = await browser.newContext(); const player = await browser.newContext();
+  try {
+    await login(player.request, 'a@dualidade.test');
+    const { id, path, page, panel, view } = await equipmentTable(gm);
+    await panel.getByLabel('Quantidade', { exact: true }).fill('2');
+    await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
+    for (const slot of [1, 2]) {
+      const card = panel.getByRole('article', { name: `Candidato ${slot}`, exact: true });
+      await panel.getByLabel(`Selecionar candidato ${slot} para revisão`).check();
+      await card.getByText('Identidade descritiva manual', { exact: true }).click();
+      await card.getByLabel(`Nome provisório do candidato ${slot}`, { exact: true }).fill(`Ferido ${slot}`);
+    }
+    const card = panel.getByRole('article', { name: 'Candidato 1', exact: true }), save = panel.getByRole('button', { name: 'Salvar rascunho privado' });
+    await card.getByText('Estado inicial (opcional)', { exact: true }).click();
+    await card.getByRole('button', { name: 'Adicionar lesão ao candidato 1' }).click();
+    await card.getByLabel('Região da lesão 1 do candidato 1', { exact: true }).fill('braço esquerdo');
+    await card.getByLabel('Condição da lesão 1 do candidato 1', { exact: true }).fill('fratura mal curada');
+    await save.click();
+    await expect(panel.getByRole('alert')).toContainText('Cada lesão precisa de região, condição e fonte');
+    await card.getByLabel('Fonte da lesão 1 do candidato 1', { exact: true }).fill('Queda QA');
+    await card.getByText('Estado inicial (opcional)', { exact: true }).locator('..').screenshot({ path: '../../.tools/generation-initial-injury.png' });
+    await save.click();
+    await expect(panel.getByText(/Rascunho salvo · revisão 1/)).toBeVisible();
+    const answered = page.waitForResponse(response => response.url().endsWith('/starter-preview'));
+    await panel.getByRole('button', { name: /^Preparar fichas integrais/ }).click();
+    const report = await (await answered).json() as { candidates: { hp: number }[] };
+    await expect(panel.getByRole('list', { name: 'Lesões iniciais da ficha 1' })).toHaveText('Lesão inicial em braço esquerdo: fratura mal curada · Fonte: Queda QA');
+    await expect(panel.getByRole('list', { name: 'Lesões iniciais da ficha 2' })).toHaveCount(0);
+    page.once('dialog', dialog => dialog.accept());
+    await panel.getByRole('button', { name: 'Confirmar NPCs privados na campanha', exact: true }).click();
+    await expect.poll(async () => (await view()).characters.length).toBe(2);
+    const hurt = 1, whole = 2;
+    const world = await (await gm.request.get(path)).json() as { characters: { id: string; name: string; sheet: { currentHp: number; hpMaximum: number } }[] };
+    const sheet = (slot: number) => world.characters.find(item => item.name === `Ferido ${slot}`)!;
+    // HP cheio, igual ao da ficha preparada.
+    expect(sheet(hurt).sheet).toMatchObject({ currentHp: report.candidates[0].hp, hpMaximum: report.candidates[0].hp });
+    for (const slot of [hurt, whole]) expect((await player.request.get(`${path}/characters/${sheet(slot).id}/initial-injuries`)).status()).toBe(404);
+    const open = async (slot: number) => {
+      await page.goto(`/#campaign/${id}/character/${sheet(slot).id}`); await page.reload();
+      const title = page.getByText('Lesões declaradas na criação do NPC', { exact: true }); await title.click();
+      return title.locator('xpath=ancestor::details');
+    };
+    const origin = await open(hurt);
+    await expect(origin.getByRole('listitem')).toHaveText('braço esquerdo: fratura mal curada · Fonte: Queda QA');
+    await origin.screenshot({ path: '../../.tools/generation-injury-origin.png' });
+    // Só a classificação mudou depois: o registro da criação continua o mesmo e a tela diz o que a ficha marca hoje.
+    const { resources } = (await (await gm.request.get(path)).json() as { characters: { id: string; sheet: { resources: { private: { health: { injuries: { id: string }[] } } } } }[] }).characters.find(item => item.id === sheet(hurt).id)!.sheet;
+    const reclassify = async (neurological: boolean) => expect((await post(gm.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: (await view()).revision, action: 18, targetId: sheet(hurt).id,
+      resourceChange: { action: 6, health: { action: 6, injury: { id: resources.private.health.injuries[0].id, region: 'braço esquerdo', condition: 'fratura mal curada', neurological } }, reason: 'Reclassificação QA' } })).status()).toBe(200);
+    await reclassify(true);
+    await expect((await open(hurt)).getByRole('listitem')).toHaveText('braço esquerdo: fratura mal curada · Fonte: Queda QA (hoje, a ficha diz braço esquerdo: fratura mal curada (neurológica))');
+    await reclassify(false);
+    await expect((await open(hurt)).getByRole('listitem')).toHaveText('braço esquerdo: fratura mal curada · Fonte: Queda QA');
+    await expect((await open(whole)).getByText('Sem registro de lesão inicial para esta ficha.', { exact: true })).toBeVisible();
+  } finally { await gm.close(); await player.close(); }
+});
+
 // D09-078 e 162: preferência por talento pesa o sorteio do pacote, com pré-requisitos, chances à vista e recusa quando não fecha.
 test('gerador real: talento obrigatório, preferido e excluído pesam o sorteio sem relaxar nada', async ({ browser }) => {
   const gm = await browser.newContext();

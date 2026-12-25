@@ -1,4 +1,5 @@
 import { equipmentPositions, exactNumber } from './equipmentSets.ts';
+import { injuryText } from './generationReview.ts';
 
 // D09-150: fichas integrais já preparadas, lado a lado. Tudo aqui é da própria ficha: sem chance, cenário, soma, nota ou ordem.
 // Potencial e estoque verdadeiro ficam na comparação da prévia, para o estoque não dividir tabela com a Energy acessível.
@@ -10,7 +11,7 @@ export type PreparedSheet = {
   talents: { id: string; name: string; version: string }[];
   equipment?: { items: (Pin & { name: string; quantity: number; integrity: number })[]; weightKg: number; comfortableKg: number; transportKg: number; totalPrice: number | null; handsUsed: number };
   vox?: { learned: { pin: { id: string; version: string }; name: string; grade: number }[] };
-  initialState?: { hp?: { amount: number } | null; energy?: { amount: number } | null };
+  initialState?: { hp?: { amount: number } | null; energy?: { amount: number } | null; injuries?: { region: string; condition: string; neurological?: boolean }[] | null };
 } & Partial<Record<keyof typeof outside, unknown>>;
 export type PreparedRow = { key: string; label: string; cells: string[]; differs: boolean };
 export type PreparedComparison = { slots: number[]; sheet: PreparedRow[]; talents: PreparedRow[]; equipment: PreparedRow[] | null; vox: PreparedRow[] | null; outside: string[][] };
@@ -46,6 +47,7 @@ export function comparePrepared(all: PreparedSheet[], chosen: number[], draftLev
       line('level', 'Nível', sheet => sheet.level ?? draftLevel),
       line('hp', 'HP atual', sheet => sheet.hp), ...deficit('hp', 'Déficit inicial de HP'),
       line('energy', 'Energy atual', sheet => sheet.energy), ...deficit('energy', 'Déficit inicial de Energy'),
+      ...(sheets.some(sheet => sheet.initialState?.injuries) ? [row('injuries', 'Lesões iniciais', sheets.map(sheet => sheet.initialState?.injuries?.map(injuryText).join('; ') ?? 'nenhuma'))] : []),
       line('attributes', 'Pontos gastos em atributos', sheet => sheet.spent.attributes), line('skills', 'Pontos gastos em perícias', sheet => sheet.spent.skills),
       line('masteries', 'Pontos gastos em maestrias', sheet => sheet.spent.masteries), line('talents', 'Pontos gastos em talentos', sheet => sheet.spent.talents),
     ],

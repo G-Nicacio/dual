@@ -184,9 +184,18 @@ export type NaturalGrant = { id: string; slot: number; kind: number; value: numb
 export type NaturalPlan = { slot: number; grants: NaturalGrant[] };
 export type ReviewIdentity = { name: string; description: string };
 // Déficit inicial de HP ou Energy (D09-116, D09-117). Texto cru enquanto o mestre digita; só vira número ao salvar.
-export type InitialForm = { hp: string; hpSource: string; energy: string; energySource: string };
+export type InitialInjury = { region: string; condition: string; source: string; neurological?: boolean };
+// A classificação faz parte da lesão: neurológica fica fora da regeneração comum. Sem a marca, é a mesma coisa que falso.
+type InjuryFacts = { region: string; condition: string; neurological?: boolean | null };
+export const injuryText = (injury: InjuryFacts) => `${injury.region}: ${injury.condition}${injury.neurological ? ' (neurológica)' : ''}`;
+export function injuryToday(recorded: InjuryFacts, now: InjuryFacts | undefined): string {
+  if (!now) return ' (hoje, não está mais no registro da ficha)';
+  if (now.region === recorded.region && now.condition === recorded.condition && !now.neurological === !recorded.neurological) return '';
+  return ` (hoje, a ficha diz ${injuryText(now)}${recorded.neurological && !now.neurological ? ', sem a marca de neurológica' : ''})`;
+}
+export type InitialForm = { hp: string; hpSource: string; energy: string; energySource: string; injuries?: InitialInjury[] };
 export type InitialDeficit = { amount: number; source: string };
-export type InitialState = { hp?: InitialDeficit; energy?: InitialDeficit };
+export type InitialState = { hp?: InitialDeficit; energy?: InitialDeficit; injuries?: InitialInjury[] };
 export type DraftRow = { slot: number; favorite: boolean; selected: boolean; discarded: boolean; name?: string | null; description?: string | null; initialState?: InitialState };
 export type ReviewRow = { initial?: InitialForm; identity?: ReviewIdentity; slot: number; favorite: boolean; selected: boolean; discarded: boolean };
 export type ReviewAction = 'favorite' | 'unfavorite' | 'select' | 'unselect' | 'discard' | 'restore';
@@ -304,9 +313,17 @@ export function editInitial(rows: ReviewRow[], slot: number, change: Partial<Ini
   return rows.map(row => {
     if (row.slot !== slot || row.discarded) return row;
     const { initial = emptyInitial, ...rest } = row;
-    const next = { ...initial, ...change };
-    return Object.values(next).some(text => text !== '') ? { ...rest, initial: next } : rest;
+    const { injuries, ...texts } = { ...initial, ...change };
+    const next = { ...texts, ...(injuries?.length ? { injuries } : {}) };
+    return injuries?.length || Object.values(texts).some(text => text !== '') ? { ...rest, initial: next } : rest;
   });
+}
+export const maximumInjuries = 10;
+// Cada lesão precisa de região, condição e fonte. Linha incompleta ou repetida não é descartada: segura o rascunho.
+function parseInjuries(rows: InitialInjury[]): InitialInjury[] | null {
+  const read = rows.map(row => ({ region: row.region.trim(), condition: row.condition.trim(), source: row.source.trim(), ...(row.neurological && { neurological: true }) }));
+  return read.length <= maximumInjuries && new Set(read.map(row => JSON.stringify([row.region, row.condition]))).size === read.length
+    && read.every(row => row.region && row.region.length <= 100 && row.condition && row.condition.length <= 300 && row.source && row.source.length <= 300) ? read : null;
 }
 // Vazio é o máximo. Valor sem fonte, fonte sem valor, zero ou número mal escrito são recusados, sem adivinhar.
 export function parseInitial(form: InitialForm | undefined): InitialState | null | undefined {
@@ -317,13 +334,14 @@ export function parseInitial(form: InitialForm | undefined): InitialState | null
     return /^\d{1,10}(?:[.,]\d{1,4})?$/.test(text) && value > 0 && value <= 1000000000 && origin && origin.length <= 300 ? { amount: value, source: origin } : null;
   };
   const hp = read(form?.hp ?? '', form?.hpSource ?? ''), energy = read(form?.energy ?? '', form?.energySource ?? '');
-  if (hp === null || energy === null) return null;
-  return hp || energy ? { ...(hp ? { hp } : {}), ...(energy ? { energy } : {}) } : undefined;
+  const injuries = form?.injuries?.length ? parseInjuries(form.injuries) : undefined;
+  if (hp === null || energy === null || injuries === null) return null;
+  return hp || energy || injuries ? { ...(hp ? { hp } : {}), ...(energy ? { energy } : {}), ...(injuries ? { injuries } : {}) } : undefined;
 }
 export function toDraftRows(rows: ReviewRow[]): DraftRow[] {
   return rows.map(row => {
     const initialState = parseInitial(row.initial);
-    if (initialState === null) throw new Error(`Candidato ${row.slot + 1}: confira o estado inicial. Cada déficit precisa de um número maior que zero, com até 4 casas, e da fonte.`);
+    if (initialState === null) throw new Error(`Candidato ${row.slot + 1}: confira o estado inicial. Cada déficit precisa de um número maior que zero, com até 4 casas, e da fonte. Cada lesão precisa de região, condição e fonte, sem repetir.`);
     return { slot: row.slot, favorite: row.favorite, selected: row.selected, discarded: row.discarded,
       name: row.identity?.name ?? null, description: row.identity?.description ?? null, ...(initialState ? { initialState } : {}) };
   });
@@ -333,13 +351,19 @@ export function fromDraftRows(review: DraftRow[]): ReviewRow[] {
   return review.map(row => ({ slot: row.slot, favorite: row.favorite, selected: row.selected, discarded: row.discarded,
     identity: { name: row.name ?? '', description: row.description ?? '' },
     ...(row.initialState ? { initial: { hp: text(row.initialState.hp), hpSource: row.initialState.hp?.source ?? '',
-      energy: text(row.initialState.energy), energySource: row.initialState.energy?.source ?? '' } } : {}) }));
+      energy: text(row.initialState.energy), energySource: row.initialState.energy?.source ?? '',
+      ...(row.initialState.injuries ? { injuries: row.initialState.injuries.map(injury => ({ ...injury })) } : {}) } } : {}) }));
 }
 // O servidor devolve o que guardou; vazio e nulo têm o mesmo sentido no nome e na descrição.
 export function sameDraftRows(a: DraftRow[], b: DraftRow[]): boolean {
   const canonical = (rows: DraftRow[]) => JSON.stringify(toDraftRows(fromDraftRows(rows)));
   return canonical(a) === canonical(b);
 }
+export const sameInitial = (a?: InitialState, b?: InitialState) => {
+  const text = (state?: InitialState) => JSON.stringify([state?.hp?.amount, state?.hp?.source, state?.energy?.amount, state?.energy?.source,
+    state?.injuries?.map(injury => [injury.region, injury.condition, injury.source, !!injury.neurological])]);
+  return text(a) === text(b);
+};
 export function filterReview(rows: ReviewRow[], filter: ReviewFilter): ReviewRow[] {
   return rows.filter(row => filter === 'all' || (filter === 'discarded' ? row.discarded : !row.discarded &&
     (filter === 'active' || (filter === 'favorites' ? row.favorite : row.selected))));

@@ -5,6 +5,7 @@ import { GenerationAlternatives, type AlternativeProposal } from './GenerationAl
 import { matchesExplanation, type Explanation } from './candidateFacts';
 import { GenerationExplanation } from './GenerationExplanation';
 import { GenerationComparison } from './GenerationComparison';
+import { InitialInjuryFields } from './InitialInjuryFields';
 import { PreparedComparison } from './PreparedComparison';
 import { MetricOptions } from './MetricOptions';
 import { alternativePlan, compareAlternatives } from './generationAlternatives';
@@ -25,7 +26,7 @@ import { GenerationLimitCheck } from './GenerationLimitCheck';
 import { GenerationNaturalGrants, NaturalGrantList } from './GenerationNaturalGrants';
 import { matchesLimitCheck, matchesOdds, pinCheckFor, pinConflictText, type LimitCheck, type LimitRef, type PinCheck, type QuickOdds } from './generationStatistics';
 
-import { initialReview, applyReview, filterReview, compareMetric, topByMetric, selectOnly, type MetricOrder, metrics, selectedExport, editIdentity, editInitial, emptyInitial, toDraftRows, fromDraftRows, sameDraftRows, type DraftRow, type InitialForm, type InitialState, stageSeeds, respectsStageLocks,
+import { injuryText, initialReview, applyReview, filterReview, compareMetric, topByMetric, selectOnly, type MetricOrder, metrics, selectedExport, editIdentity, editInitial, emptyInitial, toDraftRows, fromDraftRows, sameDraftRows, sameInitial, type DraftRow, type InitialForm, type InitialState, stageSeeds, respectsStageLocks,
   startReviewHistory, recordReview, samePopulation, undoReview, redoReview, restoreReviewCheckpoint, duplicateReview, conventionalMasteries,
   parseQuickTemplate, exportQuickTemplate, quickTemplateRequest, matchesQuickTemplate, parseGeneticsForm, parseLimitsForm, respectsLimits, parseLevelsForm, respectsLevels, candidateLevel, levelLabel, weighsAttributes, limitText, originPresets, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation, type InitialImmortal, type PreparedImmortality, type InitialFirstEchoChoice, type PreparedFirstEcho, type InitialAvatar, type AvatarAcquisition, type InitialProfane, type InitialProfanePlan, type InitialRelic, type InitialRelicPlan, type OriginPreset,
   assistedReleaseOptions, assistedStagePlan, assistedStageChanges, type AssistedChange,
@@ -679,7 +680,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
       if (report.draftId !== draftId || report.draftRevision !== draftRevision || report.campaignRevision !== result.campaignRevision
         || !/^[A-F0-9]{64}$/.test(report.seal) || JSON.stringify(report.candidates.map(row => row.slot)) !== JSON.stringify(rows.filter(row => row.selected && !row.discarded).map(row => row.slot).sort((a,b) => a-b)))
         throw new Error('Prévia integral incompatível. Reabra o rascunho.');
-      if (report.candidates.some(row => JSON.stringify([row.initialState?.hp, row.initialState?.energy]) !== JSON.stringify([initialOf(row.slot)?.hp, initialOf(row.slot)?.energy])))
+      if (report.candidates.some(row => !sameInitial(row.initialState, initialOf(row.slot))))
         throw new Error('Estado inicial incompatível com a revisão. Reabra o rascunho.');
       if (JSON.stringify(report.candidates.flatMap(row => row.initialNaturals ?? [])) !== JSON.stringify((result.initialNaturals ?? []).filter(grant => rows.some(row => row.slot === grant.slot && row.selected && !row.discarded))))
         throw new Error('Atributos extraordinários incompatíveis com a revisão. Reabra o rascunho.');
@@ -1184,6 +1185,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
           <p>HP {row.hp} · Energy {row.energy} · {row.spent.talents} pontos de talentos</p>
           {row.initialState?.hp && <p>Déficit inicial de HP: {row.initialState.hp.amount.toLocaleString('pt-BR', { maximumFractionDigits: 4 })} abaixo do máximo · Fonte: {row.initialState.hp.source}</p>}
           {row.initialState?.energy && <p>Déficit inicial de Energy: {row.initialState.energy.amount.toLocaleString('pt-BR', { maximumFractionDigits: 4 })} abaixo da reserva · Fonte: {row.initialState.energy.source}</p>}
+          {row.initialState?.injuries && <ul aria-label={`Lesões iniciais da ficha ${row.slot + 1}`}>{row.initialState.injuries.map(injury => <li key={JSON.stringify([injury.region, injury.condition])}>Lesão inicial em {injuryText(injury)} · Fonte: {injury.source}</li>)}</ul>}
           <NaturalGrantList grants={row.initialNaturals ?? []} names={attributes} />
           <ul>{row.talents.map(t => <li key={t.id}>{t.name}: {t.effect} ({t.version})</li>)}</ul>
           {row.talentPlan && <details><summary>Chances dos talentos neste sorteio</summary>
@@ -1390,7 +1392,8 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
             <label>Déficit de {name} do candidato {row.slot + 1}<input inputMode="decimal" maxLength={15} disabled={row.discarded} value={row.initial?.[amount] ?? ''} onChange={e => changeInitial(row.slot, { [amount]: e.target.value })} /></label>
             <label>Fonte do déficit de {name} do candidato {row.slot + 1}<input maxLength={300} disabled={row.discarded} value={row.initial?.[source] ?? emptyInitial[source]} onChange={e => changeInitial(row.slot, { [source]: e.target.value })} /></label>
           </div>)}
-          <p className="muted">Vazio começa no máximo. O déficit é descontado do máximo da ficha integral, que pode ser maior que o desta prévia. Não registra lesão, combate, descanso nem recuperação. O HP precisa ficar acima de zero.</p>
+          <InitialInjuryFields slot={row.slot} injuries={row.initial?.injuries ?? []} disabled={row.discarded} onChange={injuries => changeInitial(row.slot, { injuries })} />
+          <p className="muted">Vazio começa no máximo. O déficit é descontado do máximo da ficha integral, que pode ser maior que o desta prévia. Não registra combate, descanso nem recuperação. O HP precisa ficar acima de zero.</p>
         </details>
         {!(highRelic || profane || avatar || echo || immortal || result.levelChoices) && <GenerationNaturalGrants preview={result} slot={row.slot} names={attributes}
           disabled={row.discarded || saving || blocked} onApply={plan => void applyNatural(plan)} />}

@@ -12,7 +12,7 @@
 - Rascunhos, seleções e recibos sem déficit ficam idênticos aos anteriores.
 - O teto de 1.000.000.000, as 4 casas decimais e os 300 caracteres da fonte são operacionais.
 
-**Limites desta fatia.** Não há presets "cansado" ou "ferido": faltam números aprovados. Lesões, condições e contadores iniciais não chegaram à tela. Por isso as duas decisões ficam Parciais.
+**Limites desta fatia.** Não há presets "cansado" ou "ferido": faltam números aprovados. A lesão inicial digitada veio depois, em [mega3-lesao-inicial-117.md](mega3-lesao-inicial-117.md). Condições e contadores iniciais não chegaram à tela. Por isso as duas decisões ficam Parciais.
 
 ## Consulta da fonte na ficha criada (D09-117)
 
@@ -26,4 +26,4 @@ Na ficha do NPC, em "Energy e saúde", o mestre abre "Déficit declarado na cria
 - **Correção da mesa.** A confirmação já é barreira: não se corrige para um ponto anterior a ela, e a consulta não muda essa regra. Corrigir para um ponto posterior desfaz o que veio depois na ficha e mantém o registro. O mesmo candidato não é confirmado duas vezes, e um NPC novo não herda a fonte de outro.
 - **Existência corrente.** Se a ficha não estiver no estado atual da campanha, a resposta é 404, mesmo que o evento antigo continue gravado.
 
-Limites: fichas feitas fora do gerador ou antes desta função não têm registro, e nada é deduzido delas. A fonte de atributo natural extraordinário, gravada no mesmo lugar, ainda não é mostrada. Lesões iniciais e recuperação continuam fora.
+Limites: fichas feitas fora do gerador ou antes desta função não têm registro, e nada é deduzido delas. A fonte de atributo natural extraordinário, gravada no mesmo lugar, ainda não é mostrada. Recuperação continua fora.

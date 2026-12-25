@@ -33,7 +33,13 @@ test('cada gasto fica na sua linha', () => {
 test('déficit inicial aparece só quando alguém tem, separado de HP e Energy', () => {
   assert.ok(!comparePrepared([sheet(0), sheet(1, { initialState: {} })], [0, 1], 1).sheet.some(row => row.key.startsWith('deficit')));
   const rows = comparePrepared([sheet(0), sheet(1, { initialState: { hp: { amount: 3.5 } } })], [0, 1], 1).sheet;
-  assert.deepEqual(cells(rows, 'Déficit inicial de HP'), ['nenhum', '3,5']); assert.equal(cells(rows, 'Déficit inicial de Energy'), undefined);
+  assert.deepEqual(cells(rows, 'Déficit inicial de HP'), ['nenhum', '3,5']); assert.equal(cells(rows, 'Déficit inicial de Energy'), undefined); assert.equal(cells(rows, 'Lesões iniciais'), undefined);
+  const hurt = comparePrepared([sheet(0), sheet(1, { initialState: { injuries: [{ region: 'braço', condition: 'fratura antiga' }, { region: 'olho', condition: 'cego', source: 'segredo' }] } })], [0, 1], 1);
+  assert.deepEqual(cells(hurt.sheet, 'Lesões iniciais'), ['nenhuma', 'braço: fratura antiga; olho: cego']); assert.ok(!JSON.stringify(hurt).includes('segredo'));
+  // Neurológica fica fora da regeneração comum: a mesma descrição com outra classificação não é igual.
+  const nerve = neurological => ({ initialState: { injuries: [{ region: 'nuca', condition: 'trauma', ...(neurological !== undefined && { neurological }) }] } });
+  const pair = (left, right) => comparePrepared([sheet(0, nerve(left)), sheet(1, nerve(right))], [0, 1], 1).sheet.find(row => row.key === 'injuries');
+  assert.deepEqual(pair(undefined, true), { key: 'injuries', label: 'Lesões iniciais', cells: ['nuca: trauma', 'nuca: trauma (neurológica)'], differs: true }); assert.equal(pair(undefined, false).differs, false); assert.equal(pair(true, true).differs, false);
 });
 test('talento de outra versão é outra linha, e lista vazia é não ter', () => {
   const { talents } = comparePrepared([sheet(0, { talents: [talent('A'), talent('B')] }), sheet(1, { talents: [talent('A'), talent('B', '2')] }), sheet(2)], [0, 1, 2], 1);

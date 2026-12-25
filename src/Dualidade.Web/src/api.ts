@@ -57,6 +57,8 @@ const errors: Record<string, string> = {
   generation_quick_limits_infeasible: 'Os limites pedidos não fecham com o orçamento ou contradizem um valor fixado. Nada foi gerado; os limites não foram afrouxados. No formulário, “Conferir limites sem gerar” mostra quais não cabem.',
   generation_initial_natural_unreadable: 'O registro do atributo extraordinário existe, mas não pôde ser lido. A ficha não foi alterada.',
   generation_initial_deficit_unreadable: 'O registro do déficit inicial existe, mas não pôde ser lido. A ficha não foi alterada.',
+  generation_initial_injury_unreadable: 'O registro das lesões iniciais existe, mas não pôde ser lido. A ficha não foi alterada.',
+  invalid_generation_initial_injury: 'Confira as lesões iniciais: até 10 por candidato, cada uma com região, condição e fonte, sem repetir.',
   invalid_generation_initial_deficit: 'Confira o estado inicial: cada déficit precisa de um valor maior que zero e da fonte.',
   invalid_generation_natural_grant: 'Confira o atributo extraordinário: valor inteiro maior que 10, custo inteiro a partir de zero, fonte escrita e uma concessão por atributo. Nada foi alterado.',
   generation_natural_plan_unsupported: 'Atributo extraordinário não pode ser somado a Relíquia, Profano, Avatar, Primeiro Eco ou Imortalidade: ainda não há decisão sobre essa combinação.',

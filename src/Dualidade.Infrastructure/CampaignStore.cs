@@ -85,6 +85,8 @@ public sealed class CampaignStore(NpgsqlDataSource source) : ICampaignStore, IGe
     // null: não participa ou a ficha não existe. Lê os eventos gravados, porque o estado da campanha só guarda os mais recentes.
     public Task<Result<InitialDeficitView>?> InitialDeficits(Guid campaign, Guid actor, Guid character, CancellationToken ct) =>
         CreationRecord(campaign, actor, character, GenerationInitialDeficits.Find, ct);
+    public Task<Result<InitialInjuryView>?> InitialInjuries(Guid campaign, Guid actor, Guid character, CancellationToken ct) =>
+        CreationRecord(campaign, actor, character, GenerationInitialInjuries.Find, ct);
     public Task<Result<InitialNaturalView>?> InitialNaturals(Guid campaign, Guid actor, Guid character, CancellationToken ct) =>
         CreationRecord(campaign, actor, character, GenerationInitialNaturals.Find, ct);
     private async Task<Result<T>?> CreationRecord<T>(Guid campaign, Guid actor, Guid character, Func<IEnumerable<AuditEntry>, Guid, Result<T>> find, CancellationToken ct)

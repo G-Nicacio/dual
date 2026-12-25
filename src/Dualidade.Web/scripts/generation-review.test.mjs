@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseLevelsForm, normalizeLevels, respectsLevels, candidateLevel, levelLabel, naturalPlan, withoutNatural, matchesNaturalPlan, topByMetric, selectOnly, parseLimitsForm, normalizeQuickLimits, limitText, weighsAttributes, editInitial, parseInitial, toDraftRows, fromDraftRows, sameDraftRows, respectsLimits, initialReview, applyReview, filterReview, compareMetric, selectedExport, stageSeeds, respectsStageLocks, startReviewHistory, recordReview, undoReview, redoReview, restoreReviewCheckpoint, duplicateReview, reviewHistoryLimit, exportQuickTemplate, parseQuickTemplate, quickTemplateRequest, matchesQuickTemplate, assistedReleaseOptions, assistedStagePlan, assistedStageChanges, transferValues, manualTransferPlan, matchesManualTransfer, valueOrigin, conventionalMasteries, normalizeQuickGenetics, parseGeneticsForm, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, originPresets, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation } from '../src/generationReview.ts';
+import { injuryText, injuryToday, parseLevelsForm, normalizeLevels, respectsLevels, candidateLevel, levelLabel, naturalPlan, withoutNatural, matchesNaturalPlan, topByMetric, selectOnly, parseLimitsForm, normalizeQuickLimits, limitText, weighsAttributes, editInitial, parseInitial, toDraftRows, fromDraftRows, sameDraftRows, sameInitial, respectsLimits, initialReview, applyReview, filterReview, compareMetric, selectedExport, stageSeeds, respectsStageLocks, startReviewHistory, recordReview, undoReview, redoReview, restoreReviewCheckpoint, duplicateReview, reviewHistoryLimit, exportQuickTemplate, parseQuickTemplate, quickTemplateRequest, matchesQuickTemplate, assistedReleaseOptions, assistedStagePlan, assistedStageChanges, transferValues, manualTransferPlan, matchesManualTransfer, valueOrigin, conventionalMasteries, normalizeQuickGenetics, parseGeneticsForm, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, originPresets, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation } from '../src/generationReview.ts';
 const row = (slot, hp) => ({ slot, attributes: [{ kind: 0, base: hp }], skills: [], masteries: null,
   provisionalResources: { hpMaximum: hp, reserve: 0, limit: 0, passivePool: 0 } });
 const preview = { campaignRevision: 3, recipeVersion: 'v2', algorithmVersion: 1, seed: '18446744073709551615',
@@ -894,4 +894,40 @@ test('sorteio de nível: edição usa o orçamento do candidato e recusa respost
   assert.equal(respectsStageLocks(source, source, [0], true, [], true), true);
   for (const patch of [{ level: 1 }, { budget: { ...own, skills: 0 } }])
     assert.equal(respectsStageLocks(source, { ...source, candidates: source.candidates.map((item, i) => i ? item : { ...item, ...patch }) }, [0], true, [], true), false);
+});
+
+test('lesão inicial precisa de região, condição e fonte, e linha ruim segura o rascunho em vez de sumir', () => {
+  const injury = (changes = {}) => ({ region: ' braço ', condition: 'fratura antiga', source: 'Queda', ...changes });
+  const form = injuries => ({ hp: '', hpSource: '', energy: '', energySource: '', injuries });
+  assert.deepEqual(parseInitial(form([injury(), injury({ region: 'olho', neurological: true })])), { injuries: [{ region: 'braço', condition: 'fratura antiga', source: 'Queda' }, { region: 'olho', condition: 'fratura antiga', source: 'Queda', neurological: true }] });
+  assert.equal(parseInitial(form([])), undefined);
+  for (const wrong of [{ region: ' ' }, { condition: '' }, { source: '' }, { region: 'a'.repeat(101) }, { condition: 'a'.repeat(301) }, { source: 'a'.repeat(301) }])
+    assert.equal(parseInitial(form([injury({ region: 'perna' }), injury(wrong)])), null, JSON.stringify(wrong));
+  assert.equal(parseInitial(form([injury(), injury({ region: 'braço', source: 'Outra' })])), null);
+  assert.equal(parseInitial(form(Array.from({ length: 11 }, (_, i) => injury({ region: `r${i}` })))), null); assert.equal(parseInitial(form(Array.from({ length: 10 }, (_, i) => injury({ region: `r${i}` })))).injuries.length, 10);
+  // Lesão boa não esconde déficit errado.
+  assert.equal(parseInitial({ ...form([injury()]), hp: '3' }), null);
+  let rows = editInitial(initialReview(preview), 0, { injuries: [injury({ region: '' })] });
+  assert.throws(() => toDraftRows(rows), /Cada lesão precisa de região, condição e fonte/);
+  rows = editInitial(rows, 0, { injuries: [injury({ neurological: false })] });
+  const saved = toDraftRows(rows); assert.deepEqual(saved[0].initialState, { injuries: [{ region: 'braço', condition: 'fratura antiga', source: 'Queda' }] });
+  assert.ok(sameDraftRows(saved, toDraftRows(fromDraftRows(saved)))); assert.ok(!sameDraftRows(saved, toDraftRows(editInitial(rows, 0, { injuries: [injury({ source: 'Outra' })] }))));
+  assert.equal(editInitial(rows, 0, { injuries: [] })[0].initial, undefined);
+  assert.deepEqual(editInitial(editInitial(rows, 0, { hp: '1' }), 0, { injuries: [] })[0].initial, { hp: '1', hpSource: '', energy: '', energySource: '' });
+});
+test('a ficha preparada precisa trazer o mesmo estado inicial, com a mesma fonte e na mesma ordem', () => {
+  const one = { region: 'braço', condition: 'x', source: 'y' }, two = { ...one, region: 'olho', neurological: true };
+  assert.ok(sameInitial(undefined, undefined)); assert.ok(sameInitial({ injuries: [one, two] }, { injuries: [{ ...one, neurological: false }, two] })); assert.ok(sameInitial({ hp: { amount: 1, source: 'z' } }, { hp: { source: 'z', amount: 1 } }));
+  for (const other of [undefined, { injuries: [one] }, { injuries: [two, one] }, { injuries: [one, { ...two, neurological: false }] }, { injuries: [one, { ...two, source: 'w' }] }, { injuries: [one, { ...two, condition: 'w' }] }, { hp: { amount: 1, source: 'z' }, injuries: [one, two] }])
+    assert.ok(!sameInitial(other, { injuries: [one, two] }), JSON.stringify(other));
+  assert.ok(!sameInitial({ hp: { amount: 1, source: 'z' } }, { energy: { amount: 1, source: 'z' } })); assert.ok(!sameInitial({ hp: { amount: 1, source: 'z' } }, { hp: { amount: 1, source: 'w' } }));
+});
+test('classificação neurológica faz parte da lesão, no registro e na ficha de hoje', () => {
+  const plain = { region: 'nuca', condition: 'trauma' }, nerve = { ...plain, neurological: true };
+  assert.equal(injuryText(plain), 'nuca: trauma'); assert.equal(injuryText(nerve), 'nuca: trauma (neurológica)');
+  assert.equal(injuryToday(plain, { ...plain, neurological: false }), ''); assert.equal(injuryToday(nerve, nerve), '');
+  assert.equal(injuryToday(plain, nerve), ' (hoje, a ficha diz nuca: trauma (neurológica))');
+  assert.equal(injuryToday(nerve, { ...plain, neurological: false }), ' (hoje, a ficha diz nuca: trauma, sem a marca de neurológica)');
+  assert.equal(injuryToday(plain, { ...plain, condition: 'curado' }), ' (hoje, a ficha diz nuca: curado)'); assert.equal(injuryToday(plain, { ...plain, region: 'testa' }), ' (hoje, a ficha diz testa: trauma)');
+  assert.equal(injuryToday(plain, undefined), ' (hoje, não está mais no registro da ficha)');
 });

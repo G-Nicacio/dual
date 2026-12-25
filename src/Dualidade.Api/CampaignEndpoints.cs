@@ -362,6 +362,8 @@ public static class CampaignEndpoints
         });
         app.MapGet("/api/campaigns/{campaign:guid}/characters/{character:guid}/initial-deficits", async (Guid campaign, Guid character, ClaimsPrincipal user, CampaignStore store, CancellationToken ct) =>
             CreationRecord(await store.InitialDeficits(campaign, SessionIdentity.User(user).Id, character, ct)));
+        app.MapGet("/api/campaigns/{campaign:guid}/characters/{character:guid}/initial-injuries", async (Guid campaign, Guid character, ClaimsPrincipal user, CampaignStore store, CancellationToken ct) =>
+            CreationRecord(await store.InitialInjuries(campaign, SessionIdentity.User(user).Id, character, ct)));
         app.MapGet("/api/campaigns/{campaign:guid}/characters/{character:guid}/initial-naturals", async (Guid campaign, Guid character, ClaimsPrincipal user, CampaignStore store, CancellationToken ct) =>
             CreationRecord(await store.InitialNaturals(campaign, SessionIdentity.User(user).Id, character, ct)));
         app.MapGet("/api/campaigns/{campaign:guid}/entries/{entry:guid}", async (Guid campaign, Guid entry, ClaimsPrincipal user, CampaignStore store, CancellationToken ct) =>
