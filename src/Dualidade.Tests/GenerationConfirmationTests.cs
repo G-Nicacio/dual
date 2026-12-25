@@ -221,6 +221,44 @@ public sealed class GenerationConfirmationTests
         Assert.Equal("idempotency_conflict", (await service.Confirm(state.Id, gm, command, request)).Error);
     }
 
+    // A outbox é a última escrita da confirmação: recibo, candidatos, estado e evento já foram tentados quando ela falha.
+    [PostgresFact]
+    public async Task OutboxFailureDuringConfirmationRollsBackEveryWriteAndTheSameCommandCanRetry()
+    {
+        await using var db = NpgsqlDataSource.Create(Environment.GetEnvironmentVariable("DUALIDADE_TEST_DB")!);
+        await new PostgresStore(db).Migrate();
+        var store = new CampaignStore(db);
+        var gm = await User(db);
+        var state = await Fixture(db, store, gm, await User(db));
+        var frozen = JsonSerializer.Serialize(state);
+        var service = new GenerationConfirmationService(store, new Resolver(), TimeProvider.System);
+        var request = await Draft(store, state, gm, Guid.NewGuid());
+        var drafts = await Count(db, "generation_draft_revisions", state.Id);
+        var command = Guid.NewGuid();
+        await using (var fail = db.CreateCommand("ALTER TABLE campaign_outbox ADD CONSTRAINT fixture_confirmation_outbox_reject CHECK(false) NOT VALID"))
+            await fail.ExecuteNonQueryAsync();
+        try
+        {
+            var error = await Assert.ThrowsAsync<PostgresException>(() => service.Confirm(state.Id, gm, command, request));
+            Assert.Equal("fixture_confirmation_outbox_reject", error.ConstraintName);
+            Assert.Equal(frozen, JsonSerializer.Serialize(await Read(store, state.Id)));
+            Assert.Equal(0L, await Count(db, "generation_confirmation_receipts", state.Id));
+            Assert.Equal(0L, await Count(db, "generation_confirmed_candidates", state.Id));
+            Assert.Equal(1L, await Count(db, "campaign_events", state.Id));
+            Assert.Equal(1L, await Count(db, "campaign_outbox", state.Id));
+            Assert.Equal(drafts, await Count(db, "generation_draft_revisions", state.Id));
+        }
+        finally
+        {
+            await using var cleanup = db.CreateCommand("ALTER TABLE campaign_outbox DROP CONSTRAINT fixture_confirmation_outbox_reject");
+            await cleanup.ExecuteNonQueryAsync();
+        }
+        var retry = await service.Confirm(state.Id, gm, command, request);
+        Assert.True(retry.IsSuccess, retry.Error);
+        Assert.Equal(2, (await Read(store, state.Id)).Characters.Count);
+        Assert.Equal(2L, await Count(db, "campaign_outbox", state.Id));
+    }
+
     [PostgresFact]
     public async Task InvalidSecondCandidateAndDatabaseFailureLeaveNoCanonicalWrites()
     {

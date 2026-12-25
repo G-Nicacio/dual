@@ -99,6 +99,77 @@ public sealed class GenerationDraftPersistenceTests
     [PostgresFact]
     public Task UnawareDivineHybridRelicPreservesUnknownForm() => ConfirmAtLevel(4, genetic: true, originPreset: "hybrid-divine-unawareness", relic: true);
 
+    // Q09-09: a Imposição pode existir no catálogo da campanha, mas uma ficha comum nunca nasce com ela, nem por plano de Vox.
+    [PostgresFact]
+    public async Task OrdinaryConfirmedSheetsAreBornWithoutImpositionEvenWhenTheCampaignHasOne()
+    {
+        await using var db = NpgsqlDataSource.Create(Environment.GetEnvironmentVariable("DUALIDADE_TEST_DB")!);
+        await new PostgresStore(db).Migrate();
+        var store = new CampaignStore(db);
+        var gm = await User(db);
+        var campaign = await store.Create(gm.Id, Guid.NewGuid(), "Imposition fixture", default);
+        var commands = new CampaignService(store, new Codec(), TimeProvider.System);
+        var state = await State(store, campaign);
+        Assert.True((await commands.Execute(campaign, gm, new(Guid.NewGuid(), state.Revision,
+            CampaignAction.InstallReviewedStarterTalents, Reason: "experimental fixture"))).IsSuccess);
+        var imposition = VoxLearningTests.Definition("fixture-imposition") with
+        {
+            Category = ManifestationCategory.Expansion,
+            VoxGrade = null,
+            Origin = new(EntityKind.Character, TechniqueId: "fixture-tech"),
+            Access = new([], RequiresKnowledge: false, Eligible: true, Known: true),
+            Activation = new(ActivationKind.Active, ActionCost: "movement"),
+            Duration = new(Unit: "manual"),
+            ManualOnly = true
+        };
+        // Uma técnica precisa de dono: quem tem a Imposição é este personagem, não os NPCs gerados.
+        state = await State(store, campaign);
+        Assert.True((await commands.Execute(campaign, gm, new(Guid.NewGuid(), state.Revision, CampaignAction.CreateCharacter, Name: "Dono"))).IsSuccess);
+        var owner = Assert.Single((await State(store, campaign)).Characters).Id;
+        foreach (var change in new AssetChange[]
+        {
+            new(AssetAction.SaveSoul, Soul: new("fixture-soul", "Alma QA", owner)),
+            new(AssetAction.SaveTechnique, Technique: new("fixture-tech", "Técnica QA", "Fixture", "", "")),
+            new(AssetAction.AssignTechnique, TechniqueId: "fixture-tech", SoulId: "fixture-soul"),
+            new(AssetAction.ImportCatalog, Catalog: new(Manifestations: [imposition]))
+        })
+        {
+            state = await State(store, campaign);
+            var applied = await commands.Execute(campaign, gm, new(Guid.NewGuid(), state.Revision, CampaignAction.Assets,
+                AssetChange: change with { Reason = "Fixture" }));
+            Assert.True(applied.IsSuccess, applied.Error);
+        }
+        state = await State(store, campaign);
+        Assert.Contains(state.Assets!.Catalog!.Manifestations!, d => d.Category == ManifestationCategory.Expansion);
+        GenerationQuickReviewRow[] review = [new(0, false, true, false, "NPC A"), new(1, false, true, false, "NPC B")];
+        var draft = Guid.NewGuid();
+        var saved = await new GenerationQuickDrafts(new GenerationDraftService(store)).Save(campaign, gm, new(draft, 0, GenerationQuickPreview.Version,
+            GenerationSeed.CurrentAlgorithmVersion, new(state.Revision, "42", 2, 4, 1, 10000, .25m), review, SheetRules.MasteryBudgetVersion));
+        Assert.True(saved.IsSuccess, saved.Error);
+        var request = new GenerationStarterRequest(saved.Value!.DraftRevision, state.Revision, review);
+        var service = new GenerationStarterConfirmation(store, TimeProvider.System);
+        Assert.False((await service.Prepare(campaign, gm, draft,
+            request with { InitialVox = [new(imposition.Id, imposition.Version)] })).IsSuccess);
+        var prepared = await service.Prepare(campaign, gm, draft, request);
+        Assert.True(prepared.IsSuccess, prepared.Error);
+        var confirmed = await service.Confirm(campaign, gm, draft, new(Guid.NewGuid(), prepared.Value!.Seal, request));
+        Assert.True(confirmed.IsSuccess, confirmed.Error);
+        var after = await State(store, campaign);
+        var npcs = after.Characters.Where(c => c.Id != owner).ToArray();
+        Assert.Equal(2, npcs.Length);
+        Assert.All(npcs, npc =>
+        {
+            Assert.False(TechniqueOriginRules.CanUse(after.Assets!, imposition, npc.Id));
+            Assert.NotNull(npc.Sheet!.Resources);
+            Assert.Null(npc.Sheet.Resources!.Imposition);
+            Assert.DoesNotContain(npc.Sheet.Resources.Policies ?? [], policy => policy.ManifestationId == imposition.Id);
+            Assert.DoesNotContain(npc.Sheet.VoxKnowledge?.Learned ?? [], pin => pin.Id == imposition.Id);
+        });
+        Assert.True(TechniqueOriginRules.CanUse(after.Assets!, imposition, owner));
+        Assert.Empty(after.Assets!.Instances ?? []);
+        Assert.Single(after.Assets.Catalog!.Manifestations!, d => d.Category == ManifestationCategory.Expansion);
+    }
+
     private static async Task ConfirmAtLevel(int level, bool genetic = false, string? originPreset = null, bool equipment = false, bool assisted = false, bool vox = false, bool capacities = false, bool innate = false, bool relic = false)
     {
         await using var db = NpgsqlDataSource.Create(Environment.GetEnvironmentVariable("DUALIDADE_TEST_DB")!);

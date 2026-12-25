@@ -1,3 +1,4 @@
+using Dualidade.Domain;
 using Dualidade.Rules.Generation;
 using static Dualidade.Tests.CandidateMechanicalEvaluationTests;
 
@@ -82,6 +83,30 @@ public sealed class CandidatePowerIndexTests
         Assert.True(present.CompleteCoverage);
         Assert.NotNull(present.Score);
     }
+
+    // D09-206 e Q09-19: saber ou jogar melhor não é poder mecânico. A lista fixa obriga quem criar dimensão nova a passar por aqui.
+    [Fact]
+    public void KnowledgeAndTacticsAreNotDimensionsAndLearnedVoxDoesNotMoveTheScore()
+    {
+        Assert.Equal(["Offense", "Accuracy", "Defense", "Sustainability", "Movement", "Control", "Support", "Utility", "Versatility",
+            "ActionEconomy", "Development", "Disruption", "Reliability", "SelfAuthority", "OtherCharacterAuthority", "EnvironmentAuthority",
+            "RulesAuthority"], Enum.GetNames<EvaluationDimension>());
+        var build = Preview();
+        var informed = build with
+        {
+            Capabilities = build.Capabilities with { Knowledge = new([new("fixture-known-a", "1"), new("fixture-known-b", "1")]) }
+        };
+        Assert.NotEqual(build.Capabilities.Knowledge, informed.Capabilities.Knowledge);
+        var before = Measured(build);
+        Assert.NotEqual(0m, before.Score);
+        Assert.Equal(before.Score, Measured(informed).Score);
+        Assert.Equal(before.Dimensions, Measured(informed).Dimensions);
+    }
+
+    private static PowerIndexAssessment Measured(CandidateBuildPreview build) => Score(Profile(),
+        [new(EvaluationDimension.Offense, Measure(CandidateMechanicalEvaluation.Attack(build, Attack(accuracy: 11), Scenario(22)), "attack.expected")),
+         new(EvaluationDimension.Defense, Measure(CandidateMechanicalEvaluation.Defense(build,
+             new(Reference(), ArmorKind.None, AttackerAccuracy: 2, IncomingDamage: [new(DamageType.Physical, 11)])), "defense.hp-max"))]);
 
     private static PowerIndexProfile Profile() => new("experimental-direct", "v1", "synthetic-ref-1",
         PowerIndexContext.Conventional,
