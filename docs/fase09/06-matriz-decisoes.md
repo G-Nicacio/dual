@@ -275,7 +275,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-219 | P18 | Pronta | `CandidateTalentEligibility` | `CandidateTalentEligibilityTests.EveryGateSeparatelyBlocksAutomaticSelection` |  |
 | D09-220 | P18 | Processo |  |  | Lotes registrados na continuidade |
 | D09-221 | P18 | Processo |  |  | Registro das 233 decisões |
-| D09-222 | P18 | Parcial | suíte .NET | `GenerationRandomTests.ReproducesVersionOneVectors` | Vetores do sorteio e repetição da mesma receita provados. Falta ligar cada propriedade, fronteira e regressão exigida a um teste específico |
+| D09-222 | P18 | Parcial | suíte .NET | `GenerationInvariantTests.EveryRandomRecipeIsEitherWhollyLegalOrRefusedExactlyWhenItCannotFit` | Q09-01 a Q09-20 ligados a testes lidos em [mega3-mapa-testes-222.md](mega3-mapa-testes-222.md): 5 cobertos e 15 parciais |
 | D09-223 | P18 | Pronta | `GenerationNumericDistribution` | `GenerationNumericDistributionTests.UniformHasExpectedMeanVarianceAndQuarterFrequency` |  |
 | D09-224 | P18 | Processo |  |  | Nenhum teste usa taxa de vitória como meta |
 | D09-225 | P18 | Parcial | `CandidatePowerIndex` | `CandidatePowerIndexTests.ScoreIsParametricAndCanCompareOnlyTheSameExperimentalMechanism` | Falta sensibilidade e explicação sobre o IP real |
