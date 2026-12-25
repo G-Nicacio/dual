@@ -131,7 +131,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-075 | P08 | Pronta | `CandidateTalentEligibility` | `CandidateTalentEligibilityTests.TrueConflictBlocksATransitivePackageButDisfavorDoesNot` |  |
 | D09-076 | P08 | Pronta | `CandidateTalentGeneration` | `CandidateTalentGenerationTests.ApprovedPotentialModificationRepairsTheExactBudgetWithNoGeneticReroll` |  |
 | D09-077 | P08 | Parcial | `CandidateTalentGeneration` | `CandidateTalentGenerationTests.BacktrackingEscapesPreferredDeadEndAndSearchLimitStaysInconclusive` | Não busca combo; raridade não foi medida |
-| D09-078 | P08 | Parcial | `CandidateTalentGeneration` | `CandidateTalentGenerationTests.ProvesInsufficiencyAndRejectsRequiredExcludedDependency` | Preferências por talento não estão na tela |
+| D09-078 | P08 | Parcial | `StarterTalentPreferences` | `StarterTalentPreferencesTests.ChancesAndDrawsMatchEveryLegalPackageCountedByHand` | Só os 24 talentos que o gerador distribui; não fica no rascunho nem no template |
 | D09-079 | P08 | Pronta | `CandidateTalentGeneration` | `CandidateTalentGenerationTests.ProvesInsufficiencyAndRejectsRequiredExcludedDependency` |  |
 | D09-080 | P08 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.PreviewPreservesOriginalAcquisitionsNaturalsAndHistoryAsIndependentSnapshot` | Ápice não é acessível |
 | D09-081 | P08 | Falta |  |  | Talento secundário ocasional não é parâmetro |
@@ -215,7 +215,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-159 | P14 | Parcial | `GenerationTemplates`, `TemplateLibraryPanel.tsx` | `GenerationTemplateLibraryTests.EveryFieldOfTheRecipeSurvivesTheDatabaseAndTheResolvedRecipeGeneratesTheSamePeople` | Salvar, usar, ajustar, publicar versão e duplicar na tela. Faltam os templates iniciais, que dependem do autor. [Detalhes](mega3-biblioteca-templates-159-160-172.md) |
 | D09-160 | P14 | Pronta | `GenerationTemplates` | `GenerationTemplateLibraryTests.PublishingANewRevisionNeverReachesOldRevisionsChildrenDraftsOrCharacters` | Versão de receita que o gerador não tem mais fica na lista com o motivo e não é usada |
 | D09-161 | P14 | Parcial | `generationReview.ts` |  | Só transferência de pontos e identidade; sem concessão autoral na prévia |
-| D09-162 | P14 | Parcial | `GenerationQuickPreview` | `GenerationQuickPreviewTests.StageSeedsPreserveOtherSlotsAndLockedAttributesAndReplay` | Trava atributo, perícia e maestria; falta talento e arma |
+| D09-162 | P14 | Parcial | `GenerationQuickPreview` | `GenerationQuickPreviewTests.StageSeedsPreserveOtherSlotsAndLockedAttributesAndReplay` | Trava atributo, perícia e maestria; talento por obrigatório ou excluído (078); falta arma |
 | D09-163 | P14 | Pronta | `GenerationQuickPreview`, `generationReview.ts` | `GenerationDraftPersistenceTests.QuickRegenerationBranchPersistsAndRevalidatesWithoutReplacingOriginal` |  |
 | D09-164 | P14 | Parcial | `GenerationQuickPreview` | `GenerationQuickPreviewTests.StageSeedsPreserveOtherSlotsAndLockedAttributesAndReplay` | Por etapa; não entre dependências de talento |
 | D09-165 | P14 | Pronta | `GenerationAdministrativeEdit` | `GenerationAdministrativeEditTests.ReallocationPreservesAcquisitionsHistoryAndSpentResources` |  |

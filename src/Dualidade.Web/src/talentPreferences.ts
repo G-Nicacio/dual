@@ -1,0 +1,31 @@
+import type { Talent } from './mesa';
+
+// D09-078: preferência do mestre por talento, na preparação da ficha integral. Números iguais aos do servidor.
+export type TalentPreference = { id: string; mode: number; factor?: number };
+export type TalentChance = { id: string; name: string; chance: number };
+export type TalentPlan = { preferences: TalentPreference[]; chances: TalentChance[] };
+// Neutro é a ausência de preferência e não vai no pedido.
+export const talentModes = ['Automático', 'Obrigatório', 'Preferido', 'Desfavorecido', 'Excluído'];
+export const usesFactor = (mode: number) => mode === 2 || mode === 3;
+export type TalentForm = Record<string, { mode: number; factor: string }>;
+
+// Só as revisões que o gerador distribui hoje; o servidor confere de novo, pela impressão exata.
+export const generatorTalents = (catalog: Talent[]) => catalog.filter(item => /^g09-starter-[1-4]$/.test(item.version)).sort((a, b) => a.id < b.id ? -1 : 1);
+
+// null: falta um fator. undefined: nenhuma preferência, e o pedido sai igual ao de antes.
+export function parsePreferences(form: TalentForm, talents: Talent[]): TalentPreference[] | null | undefined {
+  const rows = talents.flatMap(({ id }) => form[id]?.mode ? [{ id, ...form[id] }] : []);
+  if (rows.length === 0) return undefined;
+  if (rows.some(row => usesFactor(row.mode) && !(/^\d{1,4}$/.test(row.factor.trim()) && Number(row.factor) >= 2 && Number(row.factor) <= 1000))) return null;
+  return rows.map(({ id, mode, factor }) => ({ id, mode, ...(usesFactor(mode) && { factor: Number(factor) }) }));
+}
+
+// A resposta repete as preferências e traz uma chance por talento; juntas, somam os pontos gastos, porque cada talento custa 1.
+export function matchesTalentPlan(plan: TalentPlan | null | undefined, preferences: TalentPreference[] | undefined, talents: { id: string }[], points: number): boolean {
+  if (!preferences) return !plan;
+  if (!plan || JSON.stringify(plan.preferences.map(({ id, mode, factor }) => [id, mode, factor ?? null])) !== JSON.stringify(preferences.map(({ id, mode, factor }) => [id, mode, factor ?? null]))) return false;
+  const chance = (id: string) => plan.chances.find(item => item.id === id)?.chance;
+  return plan.chances.every(item => Number.isFinite(item.chance) && item.chance >= 0 && item.chance <= 1) && new Set(plan.chances.map(item => item.id)).size === plan.chances.length
+    && Math.abs(plan.chances.reduce((sum, item) => sum + item.chance, 0) - points) < 1e-6 && talents.length === points && talents.every(item => (chance(item.id) ?? 0) > 0)
+    && preferences.every(item => item.mode === 1 ? chance(item.id) === 1 && talents.some(talent => talent.id === item.id) : item.mode !== 4 || chance(item.id) === 0);
+}

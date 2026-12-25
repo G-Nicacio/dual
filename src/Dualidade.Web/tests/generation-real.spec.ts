@@ -2987,6 +2987,67 @@ test('gerador real: conjunto de equipamento recusa campo ausente e abre qualquer
   } finally { await gm.close(); }
 });
 
+// D09-078 e 162: preferência por talento pesa o sorteio do pacote, com pré-requisitos, chances à vista e recusa quando não fecha.
+test('gerador real: talento obrigatório, preferido e excluído pesam o sorteio sem relaxar nada', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    const { path, page, panel, view } = await equipmentTable(gm);
+    const { revision } = await view();
+    const draft = crypto.randomUUID();
+    expect((await post(gm.request, `${path}/generation/quick-drafts`, { draftId: draft, expectedDraftRevision: 0, recipeVersion: 'quick-human-martial-partial-v2', algorithmVersion: 1, masteryBudgetVersion: 'mastery-budget-n-plus-one-v1',
+      recipe: { expectedRevision: revision, seed: '11', quantity: 3, level: 2, potential: 1, energyStock: 10000, variability: .25, specialization: 0, primary: [], secondary: [] },
+      review: [0, 1, 2].map(slot => ({ slot, favorite: false, selected: true, discarded: false, name: `Batedor ${slot}` })) })).status()).toBe(200);
+    await panel.getByLabel('ID do rascunho salvo').fill(draft);
+    await panel.getByRole('button', { name: 'Reabrir rascunho', exact: true }).click();
+    const full = panel.getByRole('article', { name: /^Ficha integral/ });
+    const prepare = panel.getByRole('button', { name: 'Preparar fichas integrais N2' });
+    const pick = (name: string, mode: string) => panel.getByRole('combobox', { name, exact: true }).selectOption({ label: mode });
+
+    // Sem preferência, o pedido e a ficha saem como antes.
+    const plain = page.waitForRequest(request => request.url().endsWith('/starter-preview'));
+    await prepare.click(); expect((await plain).postDataJSON()).not.toHaveProperty('talentPreferences');
+    await expect(full).toHaveCount(3); await expect(panel.getByText('Chances dos talentos neste sorteio')).toHaveCount(0);
+
+    // Obrigatório traz o pré-requisito; o grupo inteiro pode sair; o fator é sempre digitado.
+    await panel.getByText('Preferências de talento (opcional)', { exact: true }).click();
+    for (const category of ['Defesa', 'Mobilidade', 'Mental', 'Energética', 'Conjuração']) await panel.getByText(category, { exact: true }).click();
+    await pick('Evasão', 'Obrigatório'); await expect(full).toHaveCount(0);
+    await pick('Todos de Mental', 'Excluído'); await pick('Ocultista', 'Preferido');
+    await prepare.click();
+    await expect(panel.getByText('Digite quantas vezes, de 2 a 1.000', { exact: false })).toBeVisible(); await expect(full).toHaveCount(0);
+    await panel.getByLabel('Quantas vezes mais: Ocultista').fill('1000');
+    const asked = page.waitForRequest(request => request.url().endsWith('/starter-preview'));
+    await prepare.click();
+    const sent = (await asked).postDataJSON() as { talentPreferences: { id: string; mode: number; factor?: number }[] };
+    expect(sent.talentPreferences.filter(item => item.mode === 4)).toHaveLength(11);
+    expect(sent.talentPreferences.filter(item => item.mode !== 4)).toEqual([{ id: 'CJ15', mode: 2, factor: 1000 }, { id: 'DF03', mode: 1 }]);
+    await expect(full).toHaveCount(3);
+    for (const index of [0, 1, 2]) {
+      const sheet = full.nth(index); await sheet.getByText('Chances dos talentos neste sorteio').click();
+      for (const text of ['Evasão: 100% (obrigatório)', 'Reflexo Defensivo: 100%', 'Observador: 0% (excluído)']) await expect(sheet.getByText(text, { exact: true })).toBeVisible();
+      await expect(sheet.getByText(/^Ocultista: .*%.* \(preferido, 1000 vezes\)$/)).toBeVisible();
+      await expect(sheet.getByText(/^Evasão: \+3 em testes de Reflexos/)).toBeVisible(); await expect(sheet.getByText(/^(Observador|Eloquência|Disciplina Mental): \+/)).toHaveCount(0);
+    }
+    await panel.getByText('Talentos que o gerador distribui').locator('..').screenshot({ path: '../../.tools/generation-talent-preferences.png' });
+
+    // Sobram sete talentos para oito pontos: recusa, sem gastar menos nem ignorar a escolha.
+    await pick('Todos de Mobilidade', 'Excluído'); await pick('Todos de Energética', 'Excluído'); await prepare.click();
+    await expect(panel.getByText('Nenhum pacote gasta todos os pontos', { exact: false })).toBeVisible(); await expect(full).toHaveCount(0);
+    expect(await view()).toMatchObject({ revision, characters: [] });
+
+    await pick('Todos de Energética', 'Automático'); await pick('Todos de Mobilidade', 'Automático'); await prepare.click(); await expect(full).toHaveCount(3);
+    page.once('dialog', dialog => dialog.accept());
+    await panel.getByRole('button', { name: 'Confirmar NPCs privados na campanha' }).click();
+    await expect.poll(async () => (await view()).characters.length).toBe(3);
+    for (const character of (await view()).characters as unknown as { sheet: { spent: { talents: number }; talents: { id: string }[] } }[]) {
+      expect(character.sheet.spent.talents).toBe(8);
+      const ids = JSON.stringify(character.sheet.talents); expect(ids).toContain('DF03'); expect(ids).toContain('DF01'); expect(ids).not.toMatch(/"MT\d/);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  } finally { await gm.close(); }
+});
+
 // D09-167: a ficha vira receita só no que o mestre escolher, sem gravar nada até ele salvar.
 test('gerador real: receita a partir de um personagem existente leva só o que o mestre escolheu e não muda a ficha', async ({ browser }) => {
   const gm = await browser.newContext();

@@ -37,7 +37,9 @@ public sealed record GenerationStarterRequest(long ExpectedDraftRevision, long E
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     Guid? ImmortalCommand = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    EquipmentRarityWeight[]? AssistedRarityWeights = null);
+    EquipmentRarityWeight[]? AssistedRarityWeights = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    StarterTalentPreference[]? TalentPreferences = null);
 public sealed record GenerationStarterTalent(string Id, string Name, string Effect, string Version);
 public sealed record GenerationStarterRow(int Slot, string Name, string PrivateDescription, GenerationStarterTalent[] Talents,
     SheetSpent Spent, decimal? Hp, decimal? Energy, PassiveCombatBonuses Bonuses,
@@ -66,7 +68,11 @@ public sealed record GenerationStarterRow(int Slot, string Name, string PrivateD
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     GenerationQuickNaturalGrant[]? InitialNaturals = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    int? Level = null);
+    int? Level = null,
+    // Só com preferências: o que foi pedido e a chance real de cada talento neste candidato. Entra no selo junto da linha.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    GenerationStarterTalentPlan? TalentPlan = null);
+public sealed record GenerationStarterTalentPlan(StarterTalentPreference[] Preferences, StarterTalentChance[] Chances);
 public sealed record GenerationStarterPreview(Guid DraftId, long DraftRevision, long CampaignRevision, string Seal, GenerationStarterRow[] Candidates);
 public sealed record GenerationStarterCommit(Guid CommandId, string Seal, GenerationStarterRequest Selection);
 public sealed record GenerationStarterInstall(Guid CommandId, long ExpectedRevision);
@@ -205,6 +211,10 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
         var policies = ReviewedStarterTalents.Policies(state);
         var highest = selected.Max(row => old.Candidates.Single(candidate => candidate.Slot == row.Slot).Level ?? old.Level);
         if (policies.Length < highest * 4) return Fail<Prepared>("starter_catalog_not_ready");
+        StarterTalentPreference[]? preferences = null;
+        if (input.TalentPreferences is { } wanted
+            && (preferences = StarterTalentPreferences.Canonical(wanted, policies.Select(policy => policy.Definition.Id).ToArray())) is null)
+            return Fail<Prepared>(StarterTalentPreferences.Invalid);
         var builds = new Dictionary<int, CandidateMasteries>();
         var recipe = new GenerationQuickRequest(state.Revision, old.Seed, old.Candidates.Length, old.Level, old.Potential,
             old.EnergyStock, old.Variability, old.Specialization, old.Primary, old.Secondary, old.SeedOverrides, old.SkillPriorities, old.MasteryPriorities, old.Genetics, old.OriginPreset,
@@ -242,7 +252,19 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             var prospectiveImmortal = old.ImmortalPlans?.Single(plan => plan.Choice.Slot == row.Slot);
             var authority = CandidateTalentAuthority.Resolve(state, mastery, policies, prospectiveRelic, prospectiveProfane, prospectiveAvatar, prospectiveEcho, prospectiveImmortal);
             if (!authority.IsSuccess) return Fail<Prepared>(authority.Error!);
-            var talentRecipe = ReviewedStarterTalents.ChooseRecipe(mastery, authority.Value!, seed, (ulong)row.Slot);
+            GenerationStarterTalentPlan? talentPlan = null;
+            Result<CandidateTalentRecipe> talentRecipe;
+            if (preferences is null)
+                talentRecipe = ReviewedStarterTalents.ChooseRecipe(mastery, authority.Value!, seed, (ulong)row.Slot);
+            else
+            {
+                var drawn = ReviewedStarterTalents.ChoosePreferred(mastery, authority.Value!, preferences, seed, (ulong)row.Slot);
+                if (!drawn.IsSuccess) return Fail<Prepared>(drawn.Error!);
+                talentRecipe = Result<CandidateTalentRecipe>.Success(drawn.Value!.Recipe);
+                // Talento que este candidato não pode ter aparece com chance zero, em vez de sumir da lista.
+                talentPlan = new(preferences, policies.Select(policy => policy.Definition.Id).Order(StringComparer.Ordinal)
+                    .Select(talentId => new StarterTalentChance(talentId, state.TalentCatalog!.Single(d => d.Id == talentId).Name, drawn.Value!.Chances.GetValueOrDefault(talentId))).ToArray());
+            }
             if (!talentRecipe.IsSuccess) return Fail<Prepared>(talentRecipe.Error!);
             var talent = CandidateTalentGeneration.Build(mastery, talentRecipe.Value!, authority.Value!);
             if (talent.Build is not { } talentBuild) return Fail<Prepared>("starter_talent_budget_unavailable");
@@ -315,7 +337,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             var naturals = old.InitialNaturals?.Where(grant => grant.Slot == row.Slot).ToArray();
             rows.Add(new(row.Slot, row.Name!, row.Description ?? "", talents, SheetRules.Spent(sheet), sheet.CurrentHp, sheet.CurrentEnergy,
                 ReviewedStarterTalents.Bonuses(state, sheet), old.Candidates.Single(c => c.Slot == row.Slot).Genetics, loadout, vox, input.InitialAcceptanceCapacities?.ToArray(), innate, initialRelic, prospectiveProfane, sheet.AvatarAcquisition, prospectiveEcho, sheet.Immortality, row.InitialState,
-                naturals is { Length: > 0 } ? naturals : null, old.Candidates.Single(c => c.Slot == row.Slot).Level));
+                naturals is { Length: > 0 } ? naturals : null, old.Candidates.Single(c => c.Slot == row.Slot).Level, talentPlan));
             sheets.Add(sheet);
             profaneAttributes.Add(prospectiveProfane is null ? null : mastery.Skills.Attributes);
             seals.Add(seal.Value!);

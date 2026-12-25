@@ -10,9 +10,11 @@ import { alternativePlan, compareAlternatives } from './generationAlternatives';
 import { CompositePanel } from './CompositePanel';
 import { EquipmentSetPanel } from './EquipmentSetPanel';
 import { chanceText, drawnRarities, equipmentPositions, matchesChances, modelName, parseWeights, rarityName, type EquipmentChance, type EquipmentItem, type EquipmentRecipe, type RarityWeight } from './equipmentSets';
+import { TalentPreferencePanel } from './TalentPreferencePanel';
+import { generatorTalents, matchesTalentPlan, parsePreferences, talentModes, type TalentForm, type TalentPlan, type TalentPreference } from './talentPreferences';
 import { CharacterRecipePanel } from './CharacterRecipePanel';
 import { readRecipeForm } from './characterRecipe';
-import type { Character } from './mesa';
+import type { Character, Talent } from './mesa';
 import { TemplateLibraryPanel, TemplateSaveForm } from './TemplateLibraryPanel';
 import { fillRecipeForm, recipeOf, toQuickTemplate, type LibraryTemplate, type TemplatePage, type TemplateRecipe } from './templateLibrary';
 import { GenerationStatisticsPanel } from './GenerationStatisticsPanel';
@@ -61,10 +63,10 @@ type VoxPolicy = 'uniform' | 'prefer-payable' | 'only-payable';
 type VoxPlan = { learningSlots: number; learned: { pin: VoxPin; name: string; grade: number; learningIntelligence: number; hasActionAdapter: boolean; hasReactionAdapter: boolean; payment?: VoxPayment }[]; assisted?: { maximumNew: number; eligible: number; intelligenceExcluded: VoxPin[]; policy?: VoxPolicy; initiallyPayable?: number; paymentBlocked?: number; paymentUnknown?: number } };
 type InitialAcceptanceCapacity = { name: string; source: string; fixedReferenceCost: number | null; variableReference: boolean };
 type InitialInnate = { slot: number; name: string; concept: string; description: string; limitations: string };
-type StarterRequest = { expectedDraftRevision: number; expectedCampaignRevision: number; review: DraftRow[]; equipment?: EquipmentChoice[]; assistedEquipment?: boolean; assistedRarityWeights?: RarityWeight[]; initialVox?: VoxPin[]; assistedVoxLimit?: number; assistedVoxPolicy?: VoxPolicy; initialAcceptanceCapacities?: InitialAcceptanceCapacity[]; initialInnates?: InitialInnate[]; initialRelics?: InitialRelic[]; initialProfanes?: InitialProfane[]; initialAvatars?: InitialAvatar[]; avatarCommand?: string; initialFirstEchoes?: InitialFirstEchoChoice[]; initialImmortals?: InitialImmortal[]; immortalCommand?: string };
+type StarterRequest = { expectedDraftRevision: number; expectedCampaignRevision: number; review: DraftRow[]; equipment?: EquipmentChoice[]; assistedEquipment?: boolean; assistedRarityWeights?: RarityWeight[]; talentPreferences?: TalentPreference[]; initialVox?: VoxPin[]; assistedVoxLimit?: number; assistedVoxPolicy?: VoxPolicy; initialAcceptanceCapacities?: InitialAcceptanceCapacity[]; initialInnates?: InitialInnate[]; initialRelics?: InitialRelic[]; initialProfanes?: InitialProfane[]; initialAvatars?: InitialAvatar[]; avatarCommand?: string; initialFirstEchoes?: InitialFirstEchoChoice[]; initialImmortals?: InitialImmortal[]; immortalCommand?: string };
 type StarterPreview = { draftId: string; draftRevision: number; campaignRevision: number; seal: string;
   candidates: { slot: number; name: string; privateDescription: string; talents: { id: string; name: string; effect: string; version: string }[];
-    spent: { attributes: number; skills: number; masteries: number; talents: number }; hp: number; energy: number; genetics?: IndividualGenetics; level?: number; initialNaturals?: NaturalGrant[]; equipment?: EquipmentPlan; vox?: VoxPlan; initialAcceptanceCapacities?: InitialAcceptanceCapacity[]; initialInnate?: InitialInnate; initialRelic?: InitialRelicPlan; initialProfane?: InitialProfanePlan; avatarAcquisition?: AvatarAcquisition; initialFirstEcho?: PreparedFirstEcho; immortality?: PreparedImmortality; initialState?: InitialState }[] };
+    spent: { attributes: number; skills: number; masteries: number; talents: number }; hp: number; energy: number; genetics?: IndividualGenetics; level?: number; talentPlan?: TalentPlan; initialNaturals?: NaturalGrant[]; equipment?: EquipmentPlan; vox?: VoxPlan; initialAcceptanceCapacities?: InitialAcceptanceCapacity[]; initialInnate?: InitialInnate; initialRelic?: InitialRelicPlan; initialProfane?: InitialProfanePlan; avatarAcquisition?: AvatarAcquisition; initialFirstEcho?: PreparedFirstEcho; immortality?: PreparedImmortality; initialState?: InitialState }[] };
 type ConfirmationReadiness = { draftId: string; draftRevision: number; campaignRevision: number; canConfirm: boolean;
   pending: string[]; selected: { slot: number; talentPointsRequired: number; blockers: string[] }[]; blockers: string[];
   currentTalentDefinitions: number; talentDefinitionsWithGenerationEvidence: number };
@@ -84,7 +86,7 @@ type DraftSummary = { draftId: string; draftRevision: number; campaignRevision: 
 type DraftPage = { currentCampaignRevision: number; items: DraftSummary[]; next: string | null };
 const levelWeights = (choices: LevelChoice[]) => choices.map(item => `N${item.level} peso ${item.weight}`).join(', ');
 const fromDraft = (draft: QuickDraft): ReviewRow[] => fromDraftRows(draft.review);
-export function GenerationPanel({ campaign, revision, models = [], definitions = [], relics = [], characters = [] }: { campaign: string; revision: number; characters?: Character[]; models?: Model[]; definitions?: Definition[]; relics?: Assets['relics'] }) {
+export function GenerationPanel({ campaign, revision, models = [], definitions = [], relics = [], characters = [], talents = [] }: { campaign: string; revision: number; characters?: Character[]; talents?: Talent[]; models?: Model[]; definitions?: Definition[]; relics?: Assets['relics'] }) {
   const [result, setResult] = useState<QuickPreview | null>(null);
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
@@ -512,12 +514,12 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
       <p>Orçamentos preenchidos: {result.levelChoices ? 'conforme o nível de cada candidato, mostrado na ficha dele.' : <>{result.genetics ? 'atributos conforme orçamento individual' : `${result.budget.attributes} atributos`} e {result.budget.skills} perícias{result.masteryStatus === 'conventional_only' && ` e ${result.budget.masteries} maestrias`}. Talentos pendentes: {result.budget.talents}.</>}</p>
       {result.masteryStatus === 'policy_conflict' ? <p role="status">Maestrias pendentes: a política de custos da campanha diverge da política unitária do gerador.</p> : <p className="muted">Maestrias limitadas às famílias convencionais do catálogo-base; Vox e grupos personalizados não são sorteados neste recorte.</p>}
       <p>Etapas pendentes: {result.pending.map(item => item === 'racial_materialization' && result.originPreset?.endsWith('-unawareness') ? 'Forma racial sob arbitragem narrativa' : pendingLabels[item] ?? item).join(', ')}.</p>
-      <GenerationReview key={epoch} result={result} campaign={campaign} revision={revision} models={models} definitions={definitions} relics={relics} loadedDraft={loadedDraft} onBusy={setDraftBusy} library={library} onLibrary={setLibrary} blocked={loadingDraft || pending || !!loadedDraft?.requiresRevalidation} />
+      <GenerationReview key={epoch} result={result} campaign={campaign} revision={revision} models={models} definitions={definitions} relics={relics} talents={talents} loadedDraft={loadedDraft} onBusy={setDraftBusy} library={library} onLibrary={setLibrary} blocked={loadingDraft || pending || !!loadedDraft?.requiresRevalidation} />
     </>}
   </section>;
 }
 
-function GenerationReview({ result: initialResult, campaign, revision, models, definitions, relics, loadedDraft, onBusy, library, onLibrary, blocked }: { result: QuickPreview; campaign: string; revision: number; models: Model[]; definitions: Definition[]; relics: Assets['relics'];
+function GenerationReview({ result: initialResult, campaign, revision, models, definitions, relics, talents, loadedDraft, onBusy, library, onLibrary, blocked }: { result: QuickPreview; campaign: string; revision: number; models: Model[]; definitions: Definition[]; relics: Assets['relics']; talents: Talent[];
   loadedDraft: QuickDraft | null; onBusy: (busy: boolean) => void; library: TemplatePage | null; onLibrary: (page: TemplatePage) => void; blocked: boolean }) {
   const [history, setHistory] = useState(() => startReviewHistory({ result: initialResult,
     rows: loadedDraft ? fromDraft(loadedDraft) : initialReview(initialResult),
@@ -616,6 +618,9 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
   const availableModels = models.filter(m => m.verified && m.weightKg !== null && m.weightKg >= 0 && m.maximumIntegrity > 0);
   const rarities = assistedEquipment ? drawnRarities(equipment, availableModels) : [];
   const rarityWeights = weighRarity && rarities.length ? parseWeights(rarityText, rarities) : null;
+  const [talentForm, setTalentForm] = useState<TalentForm>({});
+  const available = generatorTalents(talents);
+  const talentPreferences = parsePreferences(talentForm, available);
   const missingWeights = weighRarity && rarities.length > 0 && !rarityWeights;
   const equipmentRecipe: EquipmentRecipe | null = equipment.length && !missingWeights
     ? { assisted: assistedEquipment, items: equipment.map(item => ({ ...item })), ...(rarityWeights && { rarityWeights }) } : null;
@@ -642,6 +647,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
   async function prepareStarter() {
     if (outdated) { setSaveError(outdatedMessage); return; }
     if (missingWeights) { setSaveError('Digite o peso de cada raridade indicada, de 0 a 1.000.000. Nenhum peso é suposto.'); return; }
+    if (talentPreferences === null) { setSaveError('Digite quantas vezes, de 2 a 1.000, em cada talento preferido ou desfavorecido. Nenhum número é suposto.'); return; }
     if (savingRef.current || blocked || invalidRelics || !draftId || draftRevision < 1 || result.level < 1 || result.level > 6 || !canConfirmOrigin(result.originPreset)) return;
     const review = reviewForServer(); if (!review) return;
     const snapshot = history.current;
@@ -650,6 +656,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
     const selection: StarterRequest = { expectedDraftRevision: draftRevision, expectedCampaignRevision: result.campaignRevision,
       review,
       ...(equipment.length ? { equipment: equipment.map(item => ({ ...item })), ...(assistedEquipment ? { assistedEquipment: true, ...(rarityWeights && { assistedRarityWeights: rarityWeights }) } : {}) } : {}),
+      ...(talentPreferences && { talentPreferences }),
       ...(!avatar && !echo && !immortal && supportsInitialVox(result.originPreset) && initialVox.length ? { initialVox: initialVox.map(pin => ({ ...pin })), ...(assistedVox ? { assistedVoxLimit: voxLimit, assistedVoxPolicy: voxPolicy } : {}) } : {}),
       ...(supportsAcceptance && acceptanceChoices.length ? { initialAcceptanceCapacities: acceptanceChoices.map(choice => ({ ...choice })) } : {}),
       ...(immortalChoices ? { initialImmortals: immortalChoices, immortalCommand: commandId } : {}),
@@ -672,6 +679,8 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         throw new Error('Atributos extraordinários incompatíveis com a revisão. Reabra o rascunho.');
       if (equipmentRecipe && report.candidates.some(row => !matchesChances(row.equipment?.chances, equipmentRecipe)))
         throw new Error('As chances de equipamento não correspondem ao que foi pedido. Nada foi criado.');
+      if (report.candidates.some(row => !matchesTalentPlan(row.talentPlan, talentPreferences, row.talents, row.spent.talents)))
+        throw new Error('Os talentos não correspondem às preferências pedidas. Nada foi criado.');
       if (profane && JSON.stringify(report.candidates.map(row => row.initialProfane?.choice)) !== JSON.stringify(profaneChoices))
         throw new Error('Planos integrais de Profanos incompatíveis com a seleção.');
       if (avatar && (!avatarChoices || !matchesAvatarPreparation(result.avatarPlans!, avatarChoices, commandId, report.candidates)))
@@ -1098,6 +1107,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         })}
         {invalidRelics && <p role="status">Cada Relíquia precisa de um único portador, forma e consentimento com fonte.</p>}
       </details>}
+      <TalentPreferencePanel talents={available} form={talentForm} disabled={saving || blocked} missing={talentPreferences === null} onChange={next => { setTalentForm(next); setStarter(null); }} />
       <details><summary>Equipamento inicial (opcional)</summary>
         <p className="muted">Escolha modelos verificados da campanha. No modo manual, todos recebem o mesmo conjunto. No assistido, o servidor propõe alternativas individuais dentre os modelos indicados, podendo deixar posições vazias. Mochila permanece fixa. Não é compra, transferência de estoque ou concessão de Relíquias. O plano é local e exige confirmação explícita.</p>
         {availableModels.length === 0 ? <p>Sem modelos verificados com peso e integridade registrados. Cadastre-os em Inventário e catálogos.</p> : <fieldset disabled={saving || blocked}>
@@ -1165,6 +1175,10 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
           {row.initialState?.energy && <p>Déficit inicial de Energy: {row.initialState.energy.amount.toLocaleString('pt-BR', { maximumFractionDigits: 4 })} abaixo da reserva · Fonte: {row.initialState.energy.source}</p>}
           <NaturalGrantList grants={row.initialNaturals ?? []} names={attributes} />
           <ul>{row.talents.map(t => <li key={t.id}>{t.name}: {t.effect} ({t.version})</li>)}</ul>
+          {row.talentPlan && <details><summary>Chances dos talentos neste sorteio</summary>
+            <ul>{[...row.talentPlan.chances].sort((a, b) => b.chance - a.chance).map(item => { const wanted = row.talentPlan!.preferences.find(preference => preference.id === item.id);
+              return <li key={item.id}>{item.name}: {chanceText(item.chance)}{wanted && ` (${talentModes[wanted.mode].toLowerCase()}${wanted.factor ? `, ${wanted.factor} vezes` : ''})`}</li>; })}</ul>
+            <p className="muted">Chance de cada talento entrar no pacote deste candidato. 0% quer dizer excluído, dependente de um excluído, fora do que este candidato pode ter ou sem espaço nos pontos.</p></details>}
           {row.immortality && <div><h6>Imortalidade histórica privada</h6><p>{row.immortality.acquisition.moment} · {row.immortality.acquisition.source} · Idade congelada: {row.immortality.acquisition.ageAtAcquisition}</p><p>Aquisição convencional; sacrifício memorial atestado. Sem execução de combate.</p></div>}
           {row.initialFirstEcho && <div><h6>Primeiro Eco histórico</h6><p>{row.initialFirstEcho.choice.moment} · {row.initialFirstEcho.choice.source}</p><p>Controle histórico preservado. Nenhum evento de combate.</p></div>}
           {row.avatarAcquisition && <div><h6>Aquisição de Avatar</h6><p>{row.avatarAcquisition.moment} · {row.avatarAcquisition.source}</p>

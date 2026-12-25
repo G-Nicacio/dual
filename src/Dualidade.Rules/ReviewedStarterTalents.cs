@@ -184,6 +184,19 @@ public static class ReviewedStarterTalents
         return rows.Count == 0 ? null : rows.OrderBy(row => row.TalentId, StringComparer.Ordinal).ToArray();
     }
 
+    public static Result<StarterTalentDraw> ChoosePreferred(CandidateMasteries mastery, VerifiedTalentContext context,
+        StarterTalentPreference[] preferences, GenerationSeed seed, ulong slot)
+    {
+        var inspected = CandidateTalentEligibility.Inspect(mastery, new(), context);
+        if (!inspected.IsSuccess)
+            return Result<StarterTalentDraw>.Fail(inspected.Error!);
+        if (inspected.Value!.Diagnostics.Count != 0)
+            return Result<StarterTalentDraw>.Fail("starter_catalog_not_ready");
+        var sheet = mastery.Project();
+        return StarterTalentPreferences.Draw(inspected.Value!.Talents.Where(t => t.Eligible && Fingerprints.ContainsKey(t.Pin.Id))
+            .OrderBy(t => t.Pin.Id, StringComparer.Ordinal).ToArray(), preferences, SheetRules.Budget(sheet.Level, SheetRules.Potential(sheet)).Talents, seed, slot);
+    }
+
     // Bounded bitmask enumeration, no per-mask allocations. Preserve the original
     // order and random stream for the legacy four/eight/sixteen-node catalogs.
     public static Result<CandidateTalentRecipe> ChooseRecipe(CandidateMasteries mastery, VerifiedTalentContext context, GenerationSeed seed, ulong slot)

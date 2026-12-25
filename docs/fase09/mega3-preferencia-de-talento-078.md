@@ -1,0 +1,43 @@
+# D09-078: preferência por talento na ficha integral
+
+Na confirmação integral do gerador, em "Preferências de talento", o mestre diz o que quer de cada um dos 24 talentos que o gerador distribui. Vale para todos os candidatos selecionados daquela preparação. Sem preferência nenhuma, o pedido, o sorteio e o selo são os mesmos de antes.
+
+## Os cinco modos
+
+| Modo | O que faz |
+|---|---|
+| Automático | Nada. É o modo inicial de todos, e não vai no pedido |
+| Obrigatório | Todo pacote sorteado tem o talento e os pré-requisitos dele |
+| Preferido | O talento pesa o número de vezes que o mestre digitar |
+| Desfavorecido | O contrário: pesa esse número de vezes menos, mas ainda pode sair |
+| Excluído | Nunca entra, nem quem depende dele |
+
+- **O fator é sempre digitado**, de 2 a 1.000. Não existe valor padrão; em branco, a tela não prepara. O teto de 1.000 é técnico, não é regra de RPG.
+- **O fator pesa o pacote, não a chance final.** Preferido em 2 não dobra a porcentagem: o talento disputa espaço com os outros, e pré-requisitos ocupam pontos.
+- **Por categoria:** um atalho muda todos os talentos de Defesa, Mobilidade, Mental, Energética ou Conjuração. É só um jeito de preencher; o pedido leva talento por talento.
+
+## O sorteio
+
+Todo pacote gasta o orçamento inteiro (4 por nível) e traz os próprios pré-requisitos. O peso do pacote é o produto dos fatores: preferido presente multiplica, desfavorecido ausente multiplica. O servidor conta todos os pacotes possíveis com números inteiros e sorteia um, sem aproximação. O mesmo rascunho com a mesma preferência dá sempre o mesmo resultado.
+
+A ficha integral mostra a **chance real** de cada talento para aquele candidato, já com pré-requisitos e orçamento. Obrigatório aparece com 100% e excluído com 0%.
+
+## O que é recusado
+
+- Obrigatório que um dos selecionados não pode ter.
+- Conjunto que não deixa nenhum pacote gastar todos os pontos. Nada é relaxado, e a tela não aponta um culpado, porque a causa costuma ser a soma das escolhas.
+- Talento desconhecido ou repetido, fator onde não cabe ou fora da faixa.
+
+A recusa vale para a preparação inteira; nenhuma ficha é criada.
+
+## Limites
+
+D09-078 fica **parcial**: cobre os 24 talentos que o gerador distribui, não o catálogo todo, e a preferência não é salva no rascunho nem no template. Quem reabre o rascunho escolhe de novo. Obrigatório e excluído funcionam como trava de talento (D09-162); trava de arma segue no caminho do equipamento.
+
+Os outros talentos do catálogo continuam fora do gerador até terem revisão própria. Nenhum arquétipo nem peso inicial foi criado (D09-029 a 031).
+
+## Testes
+
+- `StarterTalentPreferencesTests`: chances e sorteio conferidos contra todos os pacotes contados à mão, recusas, formato do pedido e integração com selo, confirmação e ausência de preferência.
+- `talentPreferences.test.mjs`: leitura do formulário e conferência da resposta.
+- `generation-real.spec.ts`, "talento obrigatório, preferido e excluído": tela, recusa, chances e fichas criadas.
