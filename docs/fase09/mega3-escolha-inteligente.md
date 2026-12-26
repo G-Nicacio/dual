@@ -18,7 +18,7 @@ Tudo sai das regras do motor. O oponente é um espelho: mesmo nível e Potencial
 
 | Medida | Conta | Unidade |
 |---|---|---|
-| Dano esperado por ataque | média das 20 faces, com crítico do nível, contra a melhor reação do espelho, vezes atributo efetivo ÷ 100 | dano por ponto de dado da arma |
+| Dano esperado por ataque | média das 20 faces, com crítico do nível, contra a melhor reação do espelho, vezes atributo efetivo ÷ 100, vezes os dados: 1 da arma e mais 1 por posto da maestria, até o terceiro | arma de um dado, em médias desse dado |
 | Resistência | HP ÷ fração do golpe do espelho que passa pela melhor reação do candidato | HP |
 | Reserva e limite de Energy | valores reais da ficha | Energy |
 | Deslocamento | valor real da ficha | metros |

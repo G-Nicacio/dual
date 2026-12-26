@@ -423,8 +423,10 @@ public static class CandidateOptimization
             var values = new decimal[Measures.Length];
             // Bônus de talento são do candidato medido, nunca do espelho.
             var passive = plan is null ? default : bonuses;
+            // Escudo é defesa: a maestria dele não conta como a da arma, a não ser que o mestre a escolha.
             var mastery = current.Masteries.Length == 0 ? -1 : recipe.Mastery is { } anchor ? Array.FindIndex(current.Masteries, entry => entry.GroupId == anchor)
-                : Enumerable.Range(0, current.Masteries.Length).MaxBy(index => (current.Masteries[index].Rank, -index));
+                : Enumerable.Range(0, current.Masteries.Length).Where(index => current.Masteries[index].GroupId != "shields").DefaultIfEmpty(-1)
+                    .MaxBy(index => (index < 0 ? 0 : current.Masteries[index].Rank, -index));
             var rank = mastery < 0 ? 0 : current.Masteries[mastery].Rank;
             var body = Remember(bodies, plan?.Attributes ?? [], () => new Body(SheetRules.Derive(current).Value!, SheetRules.HpMaximum(current),
                 CombatMath.Movement(current, new(new(Guid.Empty, new(0), Version, [])), passive)));
@@ -454,9 +456,10 @@ public static class CandidateOptimization
             return amounts.Select(amount => total == 0 ? 0 : (decimal)amount / total).ToArray();
         }
 
-        // Dano esperado de um ataque comum por ponto de dado da arma, contra a melhor reação do espelho sem equipamento.
+        // Dano esperado de um ataque comum com arma de um dado, em médias desse dado, contra a melhor reação do espelho sem equipamento.
+        // D09-062: cada posto até o terceiro acrescenta um dado, como no combate; do quarto em diante, só o acerto continua subindo.
         private decimal Blow(Body body, AttributeKind kind, int rank, int level) => !body.Of(kind).Available ? 0
-            : Reactions.Min(reaction => Expected(body.Of(kind).Modifier + rank, mirrorDefenses, reaction, level)) * body.Of(kind).Effective / 100;
+            : Reactions.Min(reaction => Expected(body.Of(kind).Modifier + rank, mirrorDefenses, reaction, level)) * body.Of(kind).Effective / 100 * (1 + Math.Min(rank, 3));
 
         // Fração do golpe do espelho que passa pela melhor reação do candidato.
         private decimal Suffered(DefenseValues defenses) => Reactions.Min(reaction => Expected(mirrorAttack, defenses, reaction, mirrorLevel));

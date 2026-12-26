@@ -59,10 +59,10 @@ As contas estão em [mega3-escolha-inteligente.md](mega3-escolha-inteligente.md)
 | Qualidade | Ataque | Resistência | Reserva | Limite | Deslocamento | Iniciativa | Perícias |
 |---|---|---|---|---|---|---|---|
 | 0% | 0,0% | 0,0% | 0,0% | 0,0% | 0,0% | 0,0% | 0,0% |
-| 25% | 51,5% | 93,1% | -0,4% | -0,4% | 7,7% | 12,5% | 0,0% |
-| 50% | 60,8% | 142,7% | -0,4% | -0,4% | 9,8% | 14,9% | 0,0% |
-| 75% | 77,1% | 166,7% | -0,4% | -0,4% | 11,8% | 16,8% | 0,0% |
-| 100% | 106,1% | 214,5% | 0,1% | 5,3% | 13,9% | 17,3% | -0,1% |
+| 25% | 45,6% | 77,1% | -0,4% | -0,4% | 5,7% | 10,6% | 0,0% |
+| 50% | 81,8% | 142,7% | -0,4% | -0,4% | 8,8% | 14,0% | -0,1% |
+| 75% | 114,5% | 166,7% | -0,4% | -0,4% | 9,8% | 16,3% | 0,1% |
+| 100% | 179,0% | 211,0% | 0,3% | 5,4% | 10,8% | 16,9% | 0,1% |
 
 Ataque e resistência partem de valores baixos, porque o sorteio espalha maestrias e modificadores, e cada ponto de vantagem muda a chance de acertar ou de ser acertado; por isso as porcentagens são altas. A média das perícias quase não muda porque trocar pontos entre perícias de mesmo valor quase não muda a média.
 

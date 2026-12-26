@@ -7,9 +7,9 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | Situação | Significado | Total |
 |---|---|---|
 | Pronta | Está no produto e há teste nomeado para o ponto central | 108 |
-| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 72 |
+| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 73 |
 | Núcleo | Há código com teste, mas o produto não chega até ele | 27 |
-| Falta | Não existe | 4 |
+| Falta | Não existe | 3 |
 | Autor | Depende de decisão do Gustavo | 0 |
 | Fora | A própria decisão ou o plano coloca em F10, F11 ou extensão futura | 13 |
 | Processo | Regra de trabalho ou arquitetura, sem teste próprio | 9 |
@@ -35,7 +35,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | P04 | 5 | 5 |  |  |  |  |  |
 | P05 | 9 | 2 |  |  |  |  |  |
 | P06 | 7 | 2 | 1 |  |  |  |  |
-| P07 | 5 | 2 | 3 | 1 |  |  |  |
+| P07 | 5 | 3 | 3 |  |  |  |  |
 | P08 | 6 | 5 | 1 |  |  |  |  |
 | P09 | 10 | 3 | 2 |  |  |  |  |
 | P10 | 10 | 2 |  | 2 |  | 1 |  |
@@ -115,7 +115,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-059 | P07 | Pronta | `CandidateMasteryGeneration` | `CandidateMasteryGenerationTests.BuysRankPackagesAtUnitCostAndKeepsArchivedXp` | C2 mantém o XP antigo arquivado em vez de zerar |
 | D09-060 | P07 | Pronta | `CandidateMasteryGeneration` | `GenerationQuickPreviewTests.ConventionalMasteriesExcludeVoxAndCustomFamilies` |  |
 | D09-061 | P07 | Parcial | `CandidateMasteryGeneration` | `CandidateMasteryGenerationTests.CanBuyASingleRankAndEarmarkRemainingPointsForAnotherGroup` | A geração da tela só compra maestrias convencionais |
-| D09-062 | P07 | Falta |  |  | Sem avaliação dos benefícios de Expert e Mestre na escolha |
+| D09-062 | P07 | Parcial | `CandidateOptimization` | `GenerationPowerReadingTests.AttackCountsTheDiceTheEngineGivesToEachRank` | O dado a mais de cada posto e o acerto dos postos 4 e 5 contam na escolha; efeitos próprios de Escudos e de capacidades sobrenaturais não. [Detalhes](mega3-escolha-inteligente.md) |
 | D09-063 | P07 | Núcleo | `CandidateMasteryGeneration` | `CandidateMasteryGenerationTests.BuysRankPackagesAtUnitCostAndKeepsArchivedXp` | Pacotes comprados, não comparados por valor |
 | D09-064 | P07 | Parcial | `CandidateEquipmentGeneration` | `CandidateEquipmentGenerationTests.MasteryAndAttributesAreCheckedAgainstTheActualStartingBuild` | Confere a compatibilidade; não distribui em conjunto |
 | D09-065 | P07 | Pronta | `SecondaryTraining`, `CandidateMasteryGeneration` | `SecondaryTrainingTests.TheDrawnCompetenceIsOutsideTheFocusAndSpendsTheSameBudget` | Só maestrias convencionais que o candidato pode ter. [Detalhes](mega3-competencia-secundaria-058-065.md) |

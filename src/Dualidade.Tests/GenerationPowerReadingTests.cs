@@ -115,4 +115,50 @@ public sealed class GenerationPowerReadingTests
         Assert.Equal("invalid_generation_quick_request", GenerationPowerReading.Build(state, Master, new(null!)).Error);
         Assert.All(Read(state, new(Recipe(state, 2) with { OriginPreset = "pure-goddess" })).Candidates, row => Assert.True(row.Partial));
     }
+
+    // D09-062: o dano da prévia conta os mesmos dados que o combate rola em cada posto. Refeito por fora, face a face.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(5)]
+    public void AttackCountsTheDiceTheEngineGivesToEachRank(int rank)
+    {
+        var seed = CandidateAttributeGenerationTests.Seed();
+        var attributes = CandidateAttributeGenerationTests.Value(CandidateAttributeGeneration.Build(new("npc", RacialOrigin.Human, CharacterClass.Martial, 4), new(1), seed, "recipe", 0));
+        var skills = CandidateSkillGenerationTests.Value(CandidateSkillGeneration.Build(attributes, new(), seed, "recipe", 0));
+        var groups = SheetCatalog.Masteries.Where(group => group.Conventional).Select(group => new VerifiedMasteryGroup(group, group.Source, true, true)).ToArray();
+        // Escudo no máximo não vira maestria de ataque; o que a família medida não gasta vai para ele.
+        var built = CandidateMasteryGeneration.Build(skills, new(groups.ToDictionary(group => group.Definition.Id, group => new MasteryRankPreference(Maximum: group.Definition.Id == "shields" ? 5 : group.Definition.Id == "long-blades" ? rank : 0, Weight: group.Definition.Id == "long-blades" ? 1000 : 1), StringComparer.Ordinal)),
+            new("npc", groups), seed, "recipe", 0);
+        Assert.True(built.IsSuccess, built.Error);
+        var candidate = built.Value!;
+        var blank = SheetRules.Create();
+        var sheet = blank with
+        {
+            Level = skills.Attributes.Identity.Level,
+            Attributes = [.. skills.Attributes.Attributes.Select(item => item.Allocation)],
+            Skills = [.. skills.Skills.Select(item => item.Allocation)],
+            Masteries = [.. candidate.Masteries.Select(item => item.Progress)]
+        };
+        var best = sheet.Masteries.Where(item => item.GroupId != "shields").Select(item => item.Rank).DefaultIfEmpty(0).Max();
+        Assert.Equal(rank, best);
+        var reference = new PowerReference(3, 1, 1000);
+        var opponent = CandidateOptimization.Opponent(reference).Value!;
+        var family = sheet.Masteries.FirstOrDefault(item => item.GroupId != "shields" && item.Rank == best)?.GroupId ?? "blunt";
+        decimal Expected(AttributeKind kind)
+        {
+            var model = new ItemModel("w", "1", "w", ItemKind.Weapon, "Fixture", true, MaximumIntegrity: 1, Weapon: new(family, [new(1, 6)], [kind], 1, 1));
+            var minimum = ScenarioReading.Read(sheet, [(EquipmentPlacement.PrimaryHand, model)], default, new ScenarioInput(new(10))).Weapons!.Single().MinimumDamage!.Value;
+            var attack = CombatMath.Mod(sheet, kind) + best;
+            var values = new DefenseValues(opponent.Passive, opponent.Dodge, opponent.Block, opponent.Parry);
+            return new[] { DefenseChoice.None, DefenseChoice.Dodge, DefenseChoice.Block }.Min(choice => Enumerable.Range(1, 20).Sum(face =>
+            {
+                var (hit, critical) = CombatMath.AttackOutcome(face, face + attack, values, choice, false);
+                return !hit ? 0 : (critical ? CombatMath.CriticalMultiplier(sheet.Level, false) : 1) * (choice == DefenseChoice.Block && face + attack <= opponent.Block ? .5m : 1);
+            })) / 20 * minimum;
+        }
+        var read = CandidateOptimization.Read(candidate, reference).Value!.Dimensions.Single(item => item.Measure == OptimizationMeasure.Attack).Value;
+        Assert.Equal(new[] { AttributeKind.Strength, AttributeKind.Speed, AttributeKind.Precision }.Max(Expected), read, 3);
+    }
 }
