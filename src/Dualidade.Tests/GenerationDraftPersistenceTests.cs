@@ -339,6 +339,11 @@ public sealed class GenerationDraftPersistenceTests
                 request with { InitialVox = [new(voxDefinition.Id, "missing")] })).Error);
             Assert.Equal("vox_learning_intelligence_insufficient", (await service.Prepare(campaign, gm, draft,
                 request with { InitialVox = [new(voxDefinition.Id, voxDefinition.Version), new(highVox.Id, highVox.Version)] })).Error);
+            // D09-072: o pedido chega ao sorteio. Profundidade favorece quem continua outro talento; amplitude, quem não depende de nenhum.
+            var continued = (await State(store, campaign)).TalentCatalog!.Where(talent => talent.Prerequisites.Length > 0).Select(talent => talent.Id).ToHashSet(StringComparer.Ordinal);
+            var (deep, broad) = ((await service.Prepare(campaign, gm, draft, request with { TalentDepth = 100 })).Value!, (await service.Prepare(campaign, gm, draft, request with { TalentDepth = -100 })).Value!);
+            Assert.All(deep.Candidates.Zip(broad.Candidates), pair => Assert.True(Continued(pair.First) > Continued(pair.Second)));
+            double Continued(GenerationStarterRow row) => row.TalentPlan!.Chances.Where(item => continued.Contains(item.Id)).Sum(item => item.Chance);
             // D09-108: com chance, cada NPC sabe tudo ou nada, a ficha é a mesma nos dois casos, e Vox inválido é recusado até de quem não saiu.
             var sometimes = Enumerable.Range(1, 99).Select(percent => service.Prepare(campaign, gm, draft, request with { VoxPercent = percent }).Result.Value!).ToArray();
             Assert.Equal([0, 1, 2], sometimes.Select(item => item.Candidates.Count(row => row.Vox is not null)).Distinct());

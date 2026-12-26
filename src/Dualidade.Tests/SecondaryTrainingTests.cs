@@ -70,6 +70,11 @@ public sealed class SecondaryTrainingTests
         var id = first.Secondary!.SkillId!;
         var pinned = Built(asked with { Optimization = null, SeedOverrides = [new(0, "7", SkillPins: [new(id, 1)])] }).Candidates[0];
         Assert.Equal((null, first.Secondary.MasteryId, 1), (pinned.Secondary!.SkillId, pinned.Secondary.MasteryId, Points(pinned, id)));
+        // Travas em outras perícias gastam 25 dos 27 pontos: 4 não cabem mais, e o candidato segue com as travas.
+        GenerationQuickSkillPin[] held = [.. new[] { "athletics", "stealth", "perception", "medicine" }.Where(item => item != id).Take(3).Select((item, at) => new GenerationQuickSkillPin(item, at == 2 ? 5 : 10))];
+        var crowded = Built(asked with { Optimization = null, SeedOverrides = [new(0, "7", SkillPins: held)] }).Candidates[0];
+        Assert.Null(crowded.Secondary!.SkillId);
+        Assert.All(held, pin => Assert.Equal(pin.Points, Points(crowded, pin.Id)));
         // Nova semente da etapa não troca a competência.
         Assert.Equal(first.Secondary, Built(asked with { Optimization = null, SeedOverrides = [new(0, "7", "8")] }).Candidates[0].Secondary);
     }
