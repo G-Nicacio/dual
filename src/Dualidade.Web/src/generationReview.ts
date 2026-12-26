@@ -796,6 +796,8 @@ export function assistedStageChanges(before: QuickPreview, after: QuickPreview, 
 // Manual transfer is explicit and exact, not a reroll. The whole changed category is pinned for replay.
 export type TransferCategory = 'attribute' | 'skill' | 'mastery';
 export type TransferPlan = { slot: number; category: TransferCategory; values: { id: string; points: number }[]; seeds: StageSeed[] };
+// Vários valores do mesmo NPC de uma vez (D09-008). Categoria ausente não foi tocada.
+export type EditPlan = { slot: number; edits: Partial<Record<TransferCategory, { id: string; points: number }[]>>; seeds: StageSeed[] };
 const trained = (mastery: QuickMastery | undefined) => mastery ? mastery.rank - mastery.purchasedPoints : 0;
 export function transferValues(preview: QuickPreview, slot: number, category: TransferCategory) {
   const row = preview.candidates.find(candidate => candidate.slot === slot);
@@ -804,37 +806,59 @@ export function transferValues(preview: QuickPreview, slot: number, category: Tr
   if (category === 'skill') return row.skills.map(s => ({ id: s.id, points: s.points }));
   return row.masteries == null ? [] : Object.keys(conventionalMasteries).sort().map(id => ({ id, points: row.masteries!.find(m => m.id === id)?.rank ?? 0 }));
 }
+export const transferCaps: Record<TransferCategory, number> = { attribute: 2147483647, skill: 10, mastery: 5 };
+// Quantos pontos os valores da categoria precisam somar. Naturais já pagos saem do orçamento de atributos; treino anterior de maestria entra por fora dele.
+export function transferBudget(preview: QuickPreview, slot: number, category: TransferCategory): number {
+  const row = preview.candidates.find(candidate => candidate.slot === slot)!, budget = row.budget ?? preview.budget;
+  return category === 'attribute' ? (row.genetics?.attributeBudget ?? budget.attributes) - row.attributes.reduce((sum, a) => sum + a.cost, 0)
+    : category === 'skill' ? budget.skills : budget.masteries + (row.masteries ?? []).reduce((sum, m) => sum + trained(m), 0);
+}
+export const trainedRank = (preview: QuickPreview, slot: number, id: string) => trained(preview.candidates.find(candidate => candidate.slot === slot)?.masteries?.find(m => m.id === id));
 export function manualTransferPlan(preview: QuickPreview, rows: ReviewRow[], slot: number, category: TransferCategory,
   from: string, to: string, amount: string): TransferPlan | null {
-  if (!rows.some(row => row.slot === slot && !row.discarded) || from === to || !/^\d{1,10}$/.test(amount)) return null;
-  if (category === 'mastery' && preview.masteryStatus !== 'conventional_only') return null;
-  const values = transferValues(preview, slot, category);
-  const source = values.find(v => v.id === from), target = values.find(v => v.id === to);
-  const n = Number(amount), cap = category === 'skill' ? 10 : category === 'mastery' ? 5 : 2147483647;
-  if (!source || !target || n <= 0 || n > source.points || target.points + n > cap
-    || new Set(values.map(v => v.id)).size !== values.length || values.some(v => !Number.isSafeInteger(v.points) || v.points < 0 || v.points > cap)) return null;
-  const row = preview.candidates.find(candidate => candidate.slot === slot)!;
-  const expected = category === 'attribute' ? (row.genetics?.attributeBudget ?? (row.budget ?? preview.budget).attributes) - row.attributes.reduce((sum, a) => sum + a.cost, 0)
-    : (row.budget ?? preview.budget)[category === 'skill' ? 'skills' : 'masteries'] + (category === 'mastery' ? (row.masteries ?? []).reduce((sum, m) => sum + trained(m), 0) : 0);
-  // O treino anterior não é ponto comprado: não sai para outra família.
-  if (category === 'mastery' && source.points - n < trained((row.masteries ?? []).find(m => m.id === from))) return null;
-  if (values.length !== (category === 'attribute' ? 6 : category === 'skill' ? 16 : 10)
-    || values.reduce((sum, v) => sum + v.points, 0) !== expected) return null;
-  const changed = values.map(v => ({ ...v, points: v.points + (v.id === from ? -n : v.id === to ? n : 0) }));
-  const previous = (preview.seedOverrides ?? []).find(item => item.slot === slot);
-  const skillsSeed = category === 'skill' ? previous?.skillsSeed ?? preview.seed : previous?.skillsSeed ?? null;
-  const masteriesSeed = category === 'mastery' ? previous?.masteriesSeed ?? preview.seed : previous?.masteriesSeed ?? null;
-  const attributesSeed = category === 'attribute' ? previous?.attributesSeed ?? preview.seed : previous?.attributesSeed;
-  const moved = (id: string, pin?: { origin?: PinOrigin }) => id === from || id === to ? { origin: 2 as const } : keptOrigin(pin);
-  const attributePins = category === 'attribute' ? changed.map(v => ({ kind: Number(v.id), invested: v.points, ...moved(v.id, previous?.attributePins?.find(p => String(p.kind) === v.id)) })).sort((a,b) => a.kind-b.kind) : previous?.attributePins;
-  const skillPins = category === 'skill' ? changed.map(v => ({ id: v.id, points: v.points, ...moved(v.id, previous?.skillPins?.find(p => p.id === v.id)) })).sort((a,b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : previous?.skillPins;
-  const masteryPins = category === 'mastery' ? changed.map(v => ({ id: v.id, rank: v.points, ...moved(v.id, previous?.masteryPins?.find(p => p.id === v.id)) })).sort((a,b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : previous?.masteryPins;
-  const edited: StageSeed = { slot, skillsSeed, masteriesSeed, ...(attributesSeed != null ? { attributesSeed } : {}),
-    ...(attributePins?.length ? { attributePins } : {}), ...(skillPins?.length ? { skillPins } : {}), ...(masteryPins?.length ? { masteryPins } : {}) };
-  const override = holdOthers(preview.optimization, row, edited, preview.seed, Object.keys(conventionalMasteries), { attributes: category === 'attribute', skills: category === 'skill', masteries: category === 'mastery' });
-  return { slot, category, values: changed, seeds: [...(preview.seedOverrides ?? []).filter(item => item.slot !== slot), override].sort((a,b) => a.slot-b.slot) };
+  if (from === to || !/^\d{1,10}$/.test(amount) || Number(amount) <= 0) return null;
+  const values = transferValues(preview, slot, category), n = Number(amount);
+  if (![from, to].every(id => values.some(v => v.id === id))) return null;
+  const plan = manualEditPlan(preview, rows, slot, { [category]: values.map(v => ({ ...v, points: v.points + (v.id === from ? -n : v.id === to ? n : 0) })) });
+  return plan && { slot, category, values: plan.edits[category]!, seeds: plan.seeds };
 }
-export function matchesManualTransfer(before: QuickPreview, after: QuickPreview, plan: TransferPlan): boolean {
+export function manualEditPlan(preview: QuickPreview, rows: ReviewRow[], slot: number, asked: EditPlan['edits']): EditPlan | null {
+  if (!rows.some(row => row.slot === slot && !row.discarded)) return null;
+  const row = preview.candidates.find(candidate => candidate.slot === slot);
+  if (!row) return null;
+  const edits: EditPlan['edits'] = {};
+  const touched = new Set<string>();
+  for (const category of ['attribute', 'skill', 'mastery'] as const) {
+    const next = asked[category];
+    if (!next) continue;
+    if (category === 'mastery' && preview.masteryStatus !== 'conventional_only') return null;
+    const values = transferValues(preview, slot, category), cap = transferCaps[category];
+    if (values.length !== (category === 'attribute' ? 6 : category === 'skill' ? 16 : 10) || JSON.stringify(values.map(v => v.id)) !== JSON.stringify(next.map(v => v.id)) || new Set(values.map(v => v.id)).size !== values.length
+      || [...values, ...next].some(v => !Number.isSafeInteger(v.points) || v.points < 0 || v.points > cap)) return null;
+    // O treino anterior não é ponto comprado: não sai para outra família.
+    if (category === 'mastery' && next.some((v, at) => v.points < values[at].points && v.points < trainedRank(preview, slot, v.id))) return null;
+    const expected = transferBudget(preview, slot, category);
+    if ([values, next].some(list => list.reduce((sum, v) => sum + v.points, 0) !== expected)) return null;
+    const changed = next.filter((v, at) => v.points !== values[at].points);
+    if (changed.length === 0) continue;
+    edits[category] = next;
+    changed.forEach(v => touched.add(`${category}:${v.id}`));
+  }
+  if (Object.keys(edits).length === 0) return null;
+  const previous = (preview.seedOverrides ?? []).find(item => item.slot === slot);
+  const { attribute, skill, mastery } = edits;
+  const attributesSeed = attribute ? previous?.attributesSeed ?? preview.seed : previous?.attributesSeed;
+  const moved = (key: string, pin?: { origin?: PinOrigin }) => touched.has(key) ? { origin: 2 as const } : keptOrigin(pin);
+  const attributePins = attribute ? attribute.map(v => ({ kind: Number(v.id), invested: v.points, ...moved(`attribute:${v.id}`, previous?.attributePins?.find(p => String(p.kind) === v.id)) })).sort((a,b) => a.kind-b.kind) : previous?.attributePins;
+  const skillPins = skill ? skill.map(v => ({ id: v.id, points: v.points, ...moved(`skill:${v.id}`, previous?.skillPins?.find(p => p.id === v.id)) })).sort((a,b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : previous?.skillPins;
+  const masteryPins = mastery ? mastery.map(v => ({ id: v.id, rank: v.points, ...moved(`mastery:${v.id}`, previous?.masteryPins?.find(p => p.id === v.id)) })).sort((a,b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : previous?.masteryPins;
+  const edited: StageSeed = { slot, skillsSeed: skill ? previous?.skillsSeed ?? preview.seed : previous?.skillsSeed ?? null, masteriesSeed: mastery ? previous?.masteriesSeed ?? preview.seed : previous?.masteriesSeed ?? null, ...(attributesSeed != null ? { attributesSeed } : {}),
+    ...(attributePins?.length ? { attributePins } : {}), ...(skillPins?.length ? { skillPins } : {}), ...(masteryPins?.length ? { masteryPins } : {}) };
+  const override = holdOthers(preview.optimization, row, edited, preview.seed, Object.keys(conventionalMasteries), { attributes: !!attribute, skills: !!skill, masteries: !!mastery });
+  return { slot, edits, seeds: [...(preview.seedOverrides ?? []).filter(item => item.slot !== slot), override].sort((a,b) => a.slot-b.slot) };
+}
+export const matchesManualTransfer = (before: QuickPreview, after: QuickPreview, plan: TransferPlan): boolean => matchesManualEdit(before, after, { slot: plan.slot, edits: { [plan.category]: plan.values }, seeds: plan.seeds });
+export function matchesManualEdit(before: QuickPreview, after: QuickPreview, plan: EditPlan): boolean {
   const same = (a: unknown,b: unknown) => JSON.stringify(a) === JSON.stringify(b);
   const { candidates: oldRows, seedOverrides: oldSeeds, ...oldRecipe } = before;
   const { candidates: newRows, seedOverrides: newSeeds, ...newRecipe } = after;
@@ -844,15 +868,16 @@ export function matchesManualTransfer(before: QuickPreview, after: QuickPreview,
     const next = newRows[i];
     if (!next || next.slot !== row.slot || !same([row.genetics, row.level, row.budget], [next.genetics, next.level, next.budget])) return false;
     if (row.slot !== plan.slot) return same(row,next);
-    if (!same(transferValues(after,row.slot,plan.category),plan.values)) return false;
-    if (plan.category === 'attribute') {
+    const { attribute, skill, mastery } = plan.edits;
+    if (Object.entries(plan.edits).some(([category, values]) => !same(transferValues(after,row.slot,category as TransferCategory),values))) return false;
+    if (attribute) {
       if (!same(row.attributes.map(a => [a.kind,a.natural,a.cost]),next.attributes.map(a => [a.kind,a.natural,a.cost]))
         || next.attributes.some(a => a.base !== a.natural+a.invested)) return false;
     } else if (!same(row.attributes,next.attributes)) return false;
-    if (plan.category !== 'skill' && !same(row.skills,next.skills)) return false;
-    if (plan.category !== 'mastery') return same(row.masteries,next.masteries);
+    if (!skill && !same(row.skills,next.skills)) return false;
+    if (!mastery) return same(row.masteries,next.masteries);
     return next.masteries != null && new Set(next.masteries.map(m => m.id)).size === next.masteries.length
       && next.masteries.every(m => Object.hasOwn(conventionalMasteries,m.id) && trained(m) === trained(row.masteries?.find(old => old.id === m.id)) && m.experience === 0)
-      && same(row.provisionalResources,next.provisionalResources);
+      && (!!attribute || same(row.provisionalResources,next.provisionalResources));
   });
 }

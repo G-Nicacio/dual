@@ -4468,3 +4468,44 @@ test('gerador real: índice da ficha completa separa as fontes, e o jogador só 
     expect(await (await player.request.get(own)).json()).toEqual([]);
   } finally { await player.close(); await gm.close(); }
 });
+
+// D09-008, 161, 168 e 022: o mestre digita os valores, a prévia nova os traz exatos e marcados; parecidos são pessoas novas dentro da margem; a curva do estoque vai e volta.
+test('gerador real: editar todos os valores, gerar parecidos e escolher a curva do estoque', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const gm = await browser.newContext();
+  try {
+    const { page, panel } = await equipmentTable(gm);
+    const preview = async () => { const waiting = page.waitForResponse(item => item.url().endsWith('/generation/quick-preview')); await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click(); const answer = await waiting; expect(answer.status(), await answer.text()).toBe(200); return await answer.json() as QuickPreview; };
+    await panel.getByText('Forma do sorteio e mistura de faixas (opcional)', { exact: true }).click();
+    await panel.getByLabel('Curva em volta do valor mais comum').selectOption('1'); await panel.getByLabel('Desvio da curva').fill('300');
+    await panel.getByLabel('Outras faixas misturadas (mínimo;mais comum;máximo;peso)').fill('50000;;60000;1'); await panel.getByLabel('Peso da faixa principal na mistura').fill('1');
+    await expect(panel.getByLabel('Faixa de estoque', { exact: true })).toHaveValue('custom');
+    await panel.getByLabel('Quantidade', { exact: true }).fill('12');
+    const first = await preview(); const stocks = first.candidates.map(row => row.genetics!.energyStock);
+    expect(first.genetics!.stockRange).toEqual({ minimum: 8000, maximum: 12000, mode: 10000, curve: 1, spread: 300, mixture: { weight: 1, others: [{ minimum: 50000, maximum: 60000, weight: 1 }] } });
+    expect(stocks.some(value => value >= 50000) && stocks.some(value => value <= 12000)).toBe(true); expect(stocks.every(value => value >= 8000 && value <= 12000 || value >= 50000 && value <= 60000)).toBe(true);
+
+    await panel.getByText('Editar todos os valores de um NPC', { exact: true }).click(); await panel.getByLabel('NPC para editar').selectOption('0');
+    const editor = panel.getByRole('form', { name: 'Editar valores' }); const apply = editor.getByRole('button', { name: 'Aplicar valores em nova prévia' });
+    await expect(apply).toBeDisabled();
+    const group = editor.getByRole('group', { name: 'Atributos investidos' }), old = first.candidates[0].attributes.map(item => item.invested), total = old.reduce((sum, value) => sum + value, 0);
+    const wanted = [total - 5, 5, 0, 0, 0, 0];
+    for (const [at, value] of wanted.entries()) await group.getByRole('textbox').nth(at).fill(String(value + (at === 1 ? 1 : 0)));
+    await expect(group.getByRole('status')).toContainText('Passou 1 pontos'); await expect(apply).toBeDisabled();
+    await group.getByRole('textbox').nth(1).fill('5'); await expect(group.getByRole('status')).toContainText('Orçamento fechado');
+    const sent = page.waitForResponse(item => item.url().endsWith('/generation/quick-preview')); await apply.click();
+    const edited = await (await sent).json() as QuickPreview;
+    expect(edited.candidates[0].attributes.map(item => item.invested)).toEqual(wanted); expect(edited.candidates[0].skills).toEqual(first.candidates[0].skills); expect(edited.candidates.slice(1)).toEqual(first.candidates.slice(1));
+    await expect(panel.getByText('Valores aplicados em nova prévia local.', { exact: false })).toBeVisible();
+
+    await panel.getByText('Gerar parecidos com um NPC', { exact: true }).click(); await panel.getByLabel('NPC parecido com').selectOption('0'); await panel.getByLabel('Margem para mais e para menos (%)').fill('20');
+    await panel.getByRole('button', { name: 'Levar para o formulário', exact: true }).click();
+    await expect(panel.getByText('Formulário preenchido com o candidato 1, para gerar parecidos.', { exact: false })).toBeVisible();
+    await panel.getByLabel('Seed', { exact: false }).first().fill('987');
+    const alike = await preview(); expect(alike.seed).toBe('987');
+    const base = edited.candidates[0].attributes.map(item => item.base);
+    for (const row of alike.candidates) for (const [at, item] of row.attributes.entries()) expect(Math.abs(item.base - base[at])).toBeLessThanOrEqual(Math.round(base[at] * .2));
+    expect(new Set(alike.candidates.map(row => JSON.stringify(row.attributes))).size).toBeGreaterThan(1);
+    await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  } finally { await gm.close(); }
+});

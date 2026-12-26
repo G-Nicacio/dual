@@ -14,6 +14,8 @@ import { EquipmentSetPanel } from './EquipmentSetPanel';
 import { armorKinds, canAddCopy, chanceText, drawnRarities, equipmentPositions, exactNumber, integrityText, matchesAdvice, matchesChances, matchesIntegrity, matchesOccasional, modelName, occasionalText, parseIntegrity, parseProfile, parseWeights, pieceIntegrity, profileText, rarityName, type EquipmentAdvice, type EquipmentChance, type EquipmentItem, type EquipmentRecipe, type OccasionalPiece, type RarityWeight } from './equipmentSets';
 import { PowerReadingPanel } from './PowerReadingPanel';
 import { ScenarioPanel } from './ScenarioPanel';
+import { SimilarPanel } from './SimilarPanel';
+import { ManualEditor } from './ManualEditor';
 import { StarterPowerPanel } from './SheetPowerPanel';
 import { SheetExplanationPanel } from './SheetExplanationPanel';
 import { InitialDeficits } from './InitialDeficits';
@@ -49,7 +51,7 @@ import { injuryText, initialReview, applyReview, filterReview, compareMetric, to
   startReviewHistory, recordReview, samePopulation, undoReview, redoReview, restoreReviewCheckpoint, duplicateReview, conventionalMasteries,
   parseQuickTemplate, exportQuickTemplate, quickTemplateRequest, matchesQuickTemplate, parseGeneticsForm, parseLimitsForm, respectsLimits, parseLevelsForm, respectsLevels, candidateLevel, levelLabel, weighsAttributes, limitText, originPresets, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation, type InitialImmortal, type PreparedImmortality, type InitialFirstEchoChoice, type PreparedFirstEcho, type InitialAvatar, type AvatarAcquisition, type InitialProfane, type InitialProfanePlan, type InitialRelic, type InitialRelicPlan, type OriginPreset,
   assistedReleaseOptions, assistedStagePlan, assistedStageChanges, type AssistedChange,
-  matchesNaturalPlan, type NaturalGrant, type NaturalPlan, type LevelChoice, transferValues, valueOrigin, manualTransferPlan, matchesManualTransfer, type TransferCategory,
+  matchesNaturalPlan, type NaturalGrant, type NaturalPlan, type LevelChoice, transferValues, valueOrigin, manualTransferPlan, matchesManualTransfer, matchesManualEdit, type EditPlan, type TransferCategory,
   type QuickPreview, type StageSeed, type IndividualGenetics, type ReviewFilter, type ReviewAction, type QuickMetric, type ReviewRow } from './generationReview';
 
 const attributes = ['FOR', 'VEL', 'CON', 'PRE', 'INT', 'VON'];
@@ -610,13 +612,13 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
       <p>Orçamentos preenchidos: {result.levelChoices ? 'conforme o nível de cada candidato, mostrado na ficha dele.' : <>{result.genetics ? 'atributos conforme orçamento individual' : `${result.budget.attributes} atributos`} e {result.budget.skills} perícias{result.masteryStatus === 'conventional_only' && ` e ${result.budget.masteries} maestrias`}. Talentos pendentes: {result.budget.talents}.</>}</p>
       {result.masteryStatus === 'policy_conflict' ? <p role="status">Maestrias pendentes: a política de custos da campanha diverge da política unitária do gerador.</p> : <p className="muted">Maestrias limitadas às famílias convencionais do catálogo-base; Vox e grupos personalizados não são sorteados neste recorte.</p>}
       <p>Etapas pendentes: {result.pending.map(item => item === 'racial_materialization' && result.originPreset?.endsWith('-unawareness') ? 'Forma racial sob arbitragem narrativa' : pendingLabels[item] ?? item).join(', ')}.</p>
-      <GenerationReview key={epoch} result={result} campaign={campaign} revision={revision} models={models} definitions={definitions} relics={relics} talents={talents} authorizations={authorizations} loadedDraft={loadedDraft} onBusy={setDraftBusy} library={library} onLibrary={setLibrary} blocked={loadingDraft || pending || !!loadedDraft?.requiresRevalidation} />
+      <GenerationReview onSimilar={(recipe, slot) => fillForm(recipe, `o candidato ${slot + 1}, para gerar parecidos. Escolha outra seed para não repetir o sorteio. O NPC continua na prévia.`)} key={epoch} result={result} campaign={campaign} revision={revision} models={models} definitions={definitions} relics={relics} talents={talents} authorizations={authorizations} loadedDraft={loadedDraft} onBusy={setDraftBusy} library={library} onLibrary={setLibrary} blocked={loadingDraft || pending || !!loadedDraft?.requiresRevalidation} />
     </>}
   </section>;
 }
 
-function GenerationReview({ result: initialResult, campaign, revision, models, definitions, relics, talents, authorizations, loadedDraft, onBusy, library, onLibrary, blocked }: { result: QuickPreview; campaign: string; revision: number; models: Model[]; definitions: Definition[]; relics: Assets['relics']; talents: Talent[]; authorizations?: Authorization[] | null;
-  loadedDraft: QuickDraft | null; onBusy: (busy: boolean) => void; library: TemplatePage | null; onLibrary: (page: TemplatePage) => void; blocked: boolean }) {
+function GenerationReview({ result: initialResult, campaign, revision, models, definitions, relics, talents, authorizations, loadedDraft, onBusy, library, onLibrary, onSimilar, blocked }: { result: QuickPreview; campaign: string; revision: number; models: Model[]; definitions: Definition[]; relics: Assets['relics']; talents: Talent[]; authorizations?: Authorization[] | null;
+  loadedDraft: QuickDraft | null; onBusy: (busy: boolean) => void; library: TemplatePage | null; onLibrary: (page: TemplatePage) => void; blocked: boolean; onSimilar: (recipe: TemplateRecipe, slot: number) => void }) {
   const [history, setHistory] = useState(() => startReviewHistory({ result: initialResult,
     rows: loadedDraft ? fromDraft(loadedDraft) : initialReview(initialResult),
     draftId: loadedDraft?.draftId ?? '', draftRevision: loadedDraft?.draftRevision ?? 0 }));
@@ -1042,6 +1044,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
     } catch (e) { setSaveError(e instanceof Error ? e.message : 'Não foi possível regenerar.'); }
     finally { savingRef.current = false; setSaving(false); onBusy(false); }
   }
+  const [editSlot, setEditSlot] = useState('');
   const [transferSlot, setTransferSlot] = useState('');
   const [transferCategory, setTransferCategory] = useState<TransferCategory>('skill');
   const [transferFrom, setTransferFrom] = useState('');
@@ -1052,18 +1055,20 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
   // Diagnóstico da última transferência recusada. Só vale enquanto a mesma transferência estiver no formulário.
   const [transferCheck, setTransferCheck] = useState<{ snapshot: typeof history.current; plan: string; row: PinCheck; seed: StageSeed } | null>(null);
   const transferConflict = transferCheck?.snapshot === history.current && transferCheck.plan === JSON.stringify(transferPlan) ? transferCheck : null;
-  async function applyTransfer() {
+  const applyTransfer = () => transferPlan ? applyValues(transferPlan, next => matchesManualTransfer(result, next, transferPlan), 'Transferência manual aplicada em nova prévia local. Rascunho anterior preservado.') : Promise.resolve();
+  const applyEdit = (plan: EditPlan) => applyValues(plan, next => matchesManualEdit(result, next, plan), 'Valores aplicados em nova prévia local. Rascunho anterior preservado.');
+  async function applyValues(transferPlan: { slot: number; seeds: StageSeed[] }, matches: (next: QuickPreview) => boolean, done: string) {
     if (outdated) { setSaveError(outdatedMessage); return; }
-    if (savingRef.current || blocked || structuralLocked || !transferPlan) return;
+    if (savingRef.current || blocked || structuralLocked) return;
     const snapshot = history.current;
     savingRef.current = true; setSaving(true); onBusy(true); setReadiness(null); setSaveError(''); setSaveMessage(''); setTransferCheck(null);
     try {
       const next = await previewWith(transferPlan.seeds);
-      if (!matchesManualTransfer(result,next,transferPlan)) throw new Error('Resposta incompatível com a transferência. Prévia original preservada.');
+      if (!matches(next)) throw new Error('Resposta incompatível com a edição. Prévia original preservada.');
       setHistory(previous => previous.current === snapshot ? recordReview(previous, { ...previous.current, result: next, draftId: '', draftRevision: 0 }) : previous);
-      setSaveMessage('Transferência manual aplicada em nova prévia local. Rascunho anterior preservado.');
+      setSaveMessage(done);
     } catch (e) {
-      setSaveError(e instanceof Error ? e.message : 'Não foi possível aplicar a transferência.');
+      setSaveError(e instanceof Error ? e.message : 'Não foi possível aplicar a edição.');
       const seed = transferPlan.seeds.find(item => item.slot === transferPlan.slot);
       if (e instanceof ApiError && e.code === 'generation_quick_limits_infeasible' && result.limits && seed) {
         // Só leitura. Se o diagnóstico falhar, fica a recusa original, sem palpite.
@@ -1497,6 +1502,13 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
             : <p>Não dá para dizer qual limite conflita com os valores do candidato {transferConflict.row.slot + 1}.</p>}
           <p className="muted">Nenhum valor, trava ou limite foi alterado. A escolha do que mudar é sua.</p>
         </section>}
+      </details>
+      <SimilarPanel preview={result} rows={rows} disabled={blocked || saving} onForm={onSimilar} />
+      <details><summary>Editar todos os valores de um NPC</summary>
+        <p className="muted">Digite os valores que quiser, em qualquer categoria, e aplique de uma vez. Cada categoria precisa fechar o orçamento dela. O que você mudar fica marcado como manual; o resto da categoria, como preservado. Atributo natural extraordinário tem o próprio formulário, com fonte.</p>
+        <label>NPC para editar<select value={editSlot} onChange={e => setEditSlot(e.target.value)}><option value="">Escolha um candidato</option>{rows.filter(row => !row.discarded).map(row => <option key={row.slot} value={row.slot}>Candidato {row.slot+1}</option>)}</select></label>
+        {editSlot !== '' && rows.some(row => row.slot === Number(editSlot) && !row.discarded) && <ManualEditor key={`${editSlot}:${JSON.stringify(result.candidates.find(row => row.slot === Number(editSlot)))}`} preview={result} rows={rows} slot={Number(editSlot)}
+          label={assistedPropertyLabel} disabled={structuralLocked} onApply={plan => void applyEdit(plan)} />}
       </details>
     </section>
     <section className="panel" aria-label="Comparação de selecionados">
