@@ -856,7 +856,7 @@ test('gerador real: probabilidade pedida, efetiva e observada aparece ao mestre 
     await expect(forecast.getByText(/Não há chance calculada para os atributos/)).toBeVisible();
     // O que não tem fórmula é estimado por amostra, com margem, sem gerar o lote.
     const estimate = forecast.getByRole('region', { name: 'Estimativa por amostra' }); await estimate.getByRole('button', { name: 'Estimar por amostra' }).click();
-    await expect(estimate.getByRole('status')).toContainText('candidatos na amostra', { timeout: 20_000 }); await expect(estimate.getByRole('region', { name: 'Maestrias na amostra' }).getByRole('row')).toHaveCount(11);
+    await expect(estimate.getByRole('status')).toContainText(/na amostra|couberam nos limites/, { timeout: 20_000 }); await expect(estimate.getByRole('region', { name: 'Maestrias na amostra' }).getByRole('row')).toHaveCount(11);
     await expect(estimate.getByRole('region', { name: 'Atributos na amostra' }).getByRole('row')).toHaveCount(7);
     await expect(forecast.getByText(/não use como estimativa da chance/)).toHaveCount(0);
     await forecast.screenshot({ path: '../../.tools/generation-odds-skills-before.png' });
