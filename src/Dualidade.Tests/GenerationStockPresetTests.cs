@@ -81,4 +81,49 @@ public sealed class GenerationStockPresetTests
         Assert.NotEqual(state, state with { HpShare = new(50m, "preset") });
         Assert.NotEqual(state, state with { EnergyShare = null });
     }
+
+    // D09-022: as mesmas formas do núcleo, agora digitadas pelo mestre. Os alvos são contas fechadas de cada curva.
+    [Fact]
+    public void NormalLognormalAndMixtureDrawTheShapeTheyDescribe()
+    {
+        var state = State();
+        decimal[] Draw(GenerationQuickStockRange range) => [.. Stocks(state, Request(state, range), 100)];
+        double Share(decimal[] drawn, decimal low, decimal high) => drawn.Count(value => value >= low && value <= high) / (double)drawn.Length;
+        // Um desvio para cada lado: 68,3% numa normal sem corte perceptível.
+        var normal = Draw(new(0, 20000, 10000, GenerationStockCurve.Normal, 1000));
+        Assert.InRange(Share(normal, 9000, 11000), .64, .73);
+        // Lognormal de 100%: 68,3% entre a metade e o dobro do valor mais comum, e metade abaixo dele.
+        var skewed = Draw(new(1, 1_000_000_000, 10000, GenerationStockCurve.Lognormal, 100));
+        Assert.InRange(Share(skewed, 5000, 20000), .64, .73);
+        Assert.InRange(Share(skewed, 0, 10000), .46, .54);
+        Assert.True(skewed.Average() > 11000);
+        // Mistura: um em cada quatro vem da faixa rara, e nada cai entre as duas.
+        var mixed = Draw(new(8000, 12000, 10000, Mixture: new(3, [new(40000, 50000, 1)])));
+        Assert.InRange(Share(mixed, 40000, 50000), .21, .29);
+        Assert.Equal(1, Share(mixed, 8000, 12000) + Share(mixed, 40000, 50000));
+        Assert.All(normal.Concat(skewed).Concat(mixed), value => Assert.Equal(decimal.Truncate(value), value));
+        // Corte forte: nada acumula na ponta.
+        var cut = Draw(new(10000, 10009, 10000, GenerationStockCurve.Normal, 1_000_000));
+        Assert.All(cut, value => Assert.InRange(value, 10000, 10009));
+        Assert.InRange(Share(cut, 10001, 10001), .07, .15);
+    }
+
+    [Fact]
+    public void TheShapeIsReproducedExplainedAndRefusedWhenIncomplete()
+    {
+        var state = State();
+        var range = new GenerationQuickStockRange(8000, 12000, 10000, GenerationStockCurve.Normal, 500, new(3, [new(40000, 50000, 1)]));
+        var request = Request(state, range);
+        Assert.Equal(JsonSerializer.Serialize(GenerationQuickPreview.Build(state, Master, request).Value), JsonSerializer.Serialize(GenerationQuickPreview.Build(state, Master, JsonSerializer.Deserialize<GenerationQuickRequest>(JsonSerializer.Serialize(request))!).Value));
+        var odds = GenerationQuickOdds.Build(state, Master, request).Value!.Stock!;
+        Assert.Equal((GenerationStockCurve.Normal, 500L, GenerationQuickOddsStatus.Feasible), (odds.Curve!.Value, odds.Spread!.Value, odds.Status));
+        Assert.Equal(JsonSerializer.Serialize(range.Mixture), JsonSerializer.Serialize(odds.Mixture));
+        var fact = GenerationQuickExplanation.Build(state, Master, request).Value!.Candidates[0].Facts.Single(item => item.Property == "stock");
+        Assert.Equal([8000m, 10000m, 12000m, 500m, 3m, 40000m, 50000m, 1m], fact.Parameters.Select(item => item.Value!.Value));
+        foreach (var bad in new GenerationQuickStockRange[] { new(1, 9, Curve: GenerationStockCurve.Normal, Spread: 1), new(1, 9, 5, GenerationStockCurve.Normal), new(1, 9, 5, Spread: 1), new(1, 9, 5, (GenerationStockCurve)3, 1),
+            new(0, 9, 5, GenerationStockCurve.Lognormal, 10), new(1, 9, 5, GenerationStockCurve.Lognormal, 1001), new(5, 5, 5, GenerationStockCurve.Normal, 1), new(1, 9, Mixture: new(0, [new(1, 2, 1)])),
+            new(1, 9, Mixture: new(1, [])), new(1, 9, Mixture: new(1, [new(3, 2, 1)])), new(1, 9, Mixture: new(1, [new(1, 2, 0)])), new(1, 9, Mixture: new(1, [new(1, 2, 1), new(1, 2, 1), new(1, 2, 1), new(1, 2, 1)])) })
+            Assert.Equal("invalid_generation_quick_genetics", GenerationQuickPreview.Build(state, Master, Request(state, bad)).Error);
+        Assert.Equal("""{"Minimum":1,"Maximum":2,"Mode":1}""", JsonSerializer.Serialize(new GenerationQuickStockRange(1, 2, 1)));
+    }
 }

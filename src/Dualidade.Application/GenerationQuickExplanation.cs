@@ -21,7 +21,8 @@ public enum GenerationQuickFactOrigin
     // O sorteio deu o ponto de partida e a busca da escolha inteligente decidiu a divisão, tenha mudado este valor ou não.
     Optimized
 }
-public enum GenerationQuickFactParameter { Weight, Priority, Primary, Secondary, Unprioritized, Minimum, Maximum, Excluded, Conventional, Mode, Group, Training }
+public enum GenerationQuickFactParameter { Weight, Priority, Primary, Secondary, Unprioritized, Minimum, Maximum, Excluded, Conventional, Mode, Group, Training,
+    CurveNormal, CurveLognormal, MixtureWeight, OtherMinimum, OtherMaximum }
 public sealed record GenerationQuickFactDetail(GenerationQuickFactParameter Kind,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Value = null);
 public sealed record GenerationQuickFact(string Property, decimal Value, GenerationQuickFactOrigin Origin, GenerationQuickFactDetail[] Parameters);
@@ -55,9 +56,12 @@ public static class GenerationQuickExplanation
             choices is null ? [] : [new(GenerationQuickFactParameter.Weight, choices.Single(choice => choice.Potential == potential).Weight)]));
         var range = preview.Genetics?.StockRange;
         facts.Add(new("stock", row.Genetics?.EnergyStock ?? preview.EnergyStock,
-            range is null ? GenerationQuickFactOrigin.Recipe : One(range.Minimum == range.Maximum ? 1 : 2),
+            range is null ? GenerationQuickFactOrigin.Recipe : One(range.Lowest == range.Highest ? 1 : 2),
             range is null ? [] : [new(GenerationQuickFactParameter.Minimum, range.Minimum), .. range.Mode is { } mode ? [new(GenerationQuickFactParameter.Mode, mode)] : Array.Empty<GenerationQuickFactDetail>(),
-                new(GenerationQuickFactParameter.Maximum, range.Maximum)]));
+                new(GenerationQuickFactParameter.Maximum, range.Maximum),
+                .. range.Curve is { } curve ? [new(curve == GenerationStockCurve.Normal ? GenerationQuickFactParameter.CurveNormal : GenerationQuickFactParameter.CurveLognormal, range.Spread)] : Array.Empty<GenerationQuickFactDetail>(),
+                .. range.Mixture is { } mixture ? [new(GenerationQuickFactParameter.MixtureWeight, mixture.Weight), .. mixture.Others.SelectMany(part => new GenerationQuickFactDetail[] {
+                    new(GenerationQuickFactParameter.OtherMinimum, part.Minimum), new(GenerationQuickFactParameter.OtherMaximum, part.Maximum), new(GenerationQuickFactParameter.MixtureWeight, part.Weight) })] : Array.Empty<GenerationQuickFactDetail>()]));
 
         Attributes(request, preview, row, stage, facts);
         Skills(preview, row, stage, facts);

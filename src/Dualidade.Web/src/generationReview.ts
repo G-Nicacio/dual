@@ -1,3 +1,4 @@
+import { normalizeStockRange, parseStockForm, type StockMixture } from './stockCurve.ts';
 import { normalizeSecondary, parseSecondaryForm, respectsSecondary, type SecondaryOutcome, type SecondaryTraining } from './secondaryTraining.ts';
 import { normalizeGroups, normalizeTraining, parseGroupsForm, parseTrainingForm, respectsTraining, type SkillGroup, type Training } from './groupsAndTraining.ts';
 import { respectsExtreme, validExtremeChance, type ExtremeOutcome } from './extreme.ts';
@@ -20,7 +21,7 @@ export const conventionalMasteries: Record<string, string> = { 'short-blades': '
 export type StageSeed = { slot: number; skillsSeed?: string | null; masteriesSeed?: string | null; attributesSeed?: string | null; attributePins?: AttributePin[];
   skillPins?: SkillPin[]; masteryPins?: MasteryPin[] };
 export type QuickGenetics = { potentialChoices?: { potential: number; weight: number }[]; stockRange?: StockRange };
-export type StockRange = { minimum: number; maximum: number; mode?: number };
+export type StockRange = { minimum: number; maximum: number; mode?: number; curve?: number; spread?: number; mixture?: StockMixture };
 // Atributo conta natural mais investido; perícia conta os ranks comprados. Vale para todos os candidatos da receita.
 export type AttributeLimit = { kind: number; minimum?: number; maximum?: number; weight?: number };
 export type SkillLimit = { id: string; minimum?: number; maximum?: number; excluded?: true; weight?: number };
@@ -553,28 +554,24 @@ export function normalizeQuickGenetics(input: unknown): QuickGenetics | null | u
     result.potentialChoices = choices.sort((a,b) => a.potential-b.potential);
   }
   if (g.stockRange !== undefined) {
-    if (!g.stockRange || typeof g.stockRange !== 'object' || Array.isArray(g.stockRange)) return null;
-    const v = g.stockRange as Record<string, unknown>;
-    if (Object.keys(v).some(k => !['minimum', 'maximum', 'mode'].includes(k)) || !between(v.minimum, 0, 1000000000) || !between(v.maximum, 0, 1000000000)
-      || !Number.isSafeInteger(v.minimum) || !Number.isSafeInteger(v.maximum) || v.minimum > v.maximum
-      || v.mode !== undefined && (!between(v.mode, v.minimum, v.maximum) || !Number.isSafeInteger(v.mode))) return null;
-    result.stockRange = { minimum: v.minimum, maximum: v.maximum, ...(v.mode !== undefined && { mode: v.mode }) };
+    const range = normalizeStockRange(g.stockRange);
+    if (!range) return null;
+    result.stockRange = range;
   }
   return result.potentialChoices || result.stockRange ? result : null;
 }
 
 // One line per potential/weight pair; decimal point or comma, semicolon separates the values.
-export function parseGeneticsForm(text: string, minimum: string, maximum: string, mode = ''): QuickGenetics | null | undefined {
+export function parseGeneticsForm(text: string, minimum: string, maximum: string, mode = '', shape: { curve?: string; spread?: string; weight?: string; others?: string } = {}): QuickGenetics | null | undefined {
   const input: QuickGenetics = {};
   if (text.trim()) {
     const choices = text.trim().split(/\r?\n/).map(line => line.trim().split(';').map(v => v.trim()));
     if (choices.some(v => v.length !== 2 || !/^\d+(?:[.,]\d+)?$/.test(v[0]) || !/^\d+$/.test(v[1]))) return null;
     input.potentialChoices = choices.map(v => ({ potential: Number(v[0].replace(',', '.')), weight: Number(v[1]) }));
   }
-  if (minimum.trim() || maximum.trim() || mode.trim()) {
-    if (!/^\d+$/.test(minimum.trim()) || !/^\d+$/.test(maximum.trim()) || !/^\d*$/.test(mode.trim())) return null;
-    input.stockRange = { minimum: Number(minimum), maximum: Number(maximum), ...(mode.trim() && { mode: Number(mode) }) };
-  }
+  const range = parseStockForm({ minimum, maximum, mode, ...shape });
+  if (range === null) return null;
+  if (range) input.stockRange = range;
   return Object.keys(input).length ? normalizeQuickGenetics(input) : undefined;
 }
 // Mesmas recusas do servidor: um a quatro níveis distintos, de N1 a N4, com peso inteiro. Vazio é nível fixo.

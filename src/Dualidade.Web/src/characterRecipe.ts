@@ -64,7 +64,7 @@ export function characterOffers(sheet: Sheet, attributes: string[], skills: Reco
 export function readRecipeForm(data: FormData, level: number, specialization: number, originPreset?: OriginPreset): TemplateRecipe | null {
   const text = (name: string) => String(data.get(name) ?? '');
   const priorities = data.getAll('skillPriority').map(String), masteries = data.getAll('masteryPriority').map(String);
-  const genetics = parseGeneticsForm(text('potentialChoices'), text('stockMinimum'), text('stockMaximum'), text('stockMode'));
+  const genetics = parseGeneticsForm(text('potentialChoices'), text('stockMinimum'), text('stockMaximum'), text('stockMode'), { curve: text('stockCurve'), spread: text('stockSpread'), weight: text('stockWeight'), others: text('stockOthers') });
   const limits = parseLimitsForm(text, priorities, masteries), levelChoices = parseLevelsForm(text('levelChoices')), variabilityOverrides = parseVariabilityForm(text);
   const extremeChance = parseExtremeChance(text('extremeChance')), optimization = parseOptimizationForm(text, Object.keys(conventionalMasteries));
   if (genetics === null || limits === null || levelChoices === null || variabilityOverrides === null || extremeChance === null || optimization === null || [text('potential'), text('energyStock'), text('variability')].some(value => value.trim() === '')) return null;

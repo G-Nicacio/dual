@@ -225,7 +225,8 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
     if (specialization && new Set([...primary, ...secondary]).size !== 4) {
       setError('Escolha quatro atributos distintos para as prioridades. A revisão anterior, se existir, foi preservada.'); return;
     }
-    const genetics = parseGeneticsForm(String(data.get('potentialChoices') ?? ''), String(data.get('stockMinimum') ?? ''), String(data.get('stockMaximum') ?? ''), String(data.get('stockMode') ?? ''));
+    const genetics = parseGeneticsForm(String(data.get('potentialChoices') ?? ''), String(data.get('stockMinimum') ?? ''), String(data.get('stockMaximum') ?? ''), String(data.get('stockMode') ?? ''),
+      { curve: String(data.get('stockCurve') ?? ''), spread: String(data.get('stockSpread') ?? ''), weight: String(data.get('stockWeight') ?? ''), others: String(data.get('stockOthers') ?? '') });
     if (genetics === null) {
       setError('Genética inválida: use potencial;peso por linha e, no estoque, mínimo e máximo inteiros com o valor mais comum entre eles. A prévia anterior foi preservada.'); return;
     }

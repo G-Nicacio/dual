@@ -19,7 +19,8 @@ export const factOrigins: Known[] = [
   { title: 'Escolha inteligente', detail: 'o sorteio deu o ponto de partida, e a busca decidiu a divisão dos pontos, tenha mudado este valor ou não.' },
 ];
 const extremeEvent = 9, optimized = 10;
-const parameterNames = ['peso', 'prioritária, peso', 'especialização primária, peso', 'especialização secundária, peso', 'fora da especialização, peso', 'mínimo', 'máximo', 'excluída', 'natural convencional', 'mais comum', 'grupo de perícias, peso', 'treino anterior, posto'];
+const parameterNames = ['peso', 'prioritária, peso', 'especialização primária, peso', 'especialização secundária, peso', 'fora da especialização, peso', 'mínimo', 'máximo', 'excluída', 'natural convencional', 'mais comum', 'grupo de perícias, peso', 'treino anterior, posto',
+  'curva normal, desvio', 'curva lognormal, desvio em %', 'peso na mistura', 'outra faixa, mínimo', 'outra faixa, máximo'];
 const withoutValue = 7;
 export function parameterText({ kind, value }: FactParameter, property = ''): string {
   // O limite de atributo vale para a soma, não só para o investido desta linha.

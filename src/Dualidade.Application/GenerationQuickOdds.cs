@@ -10,7 +10,10 @@ public sealed record GenerationQuickPotentialOdds(decimal Potential, int Weight,
 public sealed record GenerationQuickLevelOdds(int Level, int Weight, GenerationQuickOddsStatus Status);
 // Faixa pedida para o estoque verdadeiro: sem moda, cada inteiro dela tem o mesmo peso no sorteio.
 public sealed record GenerationQuickStockOdds(long Minimum, long Maximum, GenerationQuickOddsStatus Status,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Mode = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Mode = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationStockCurve? Curve = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Spread = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickStockMixture? Mixture = null);
 // Chance pedida para a especialização extrema, em porcentagem. Status diz se o evento, saindo, cabe na receita: em todo nível e
 // Potencial possíveis, em nenhum, ou depende de qual sair. Trava posta depois num candidato não entra nesta conta.
 public sealed record GenerationQuickExtremeOdds(decimal Percent, GenerationQuickOddsStatus Status);
@@ -81,8 +84,8 @@ public static class GenerationQuickOdds
                 // Isso vale só enquanto limite, custo e escolha não dependerem do estoque; conferir extremos não é prova universal.
                 if (recipe?.StockRange is { } range)
                     stock.Add(status == GenerationQuickOddsStatus.Feasible
-                        && !(Probe(levels[row], alone! with { StockRange = new(range.Minimum, range.Minimum) }).IsSuccess
-                            && Probe(levels[row], alone! with { StockRange = new(range.Maximum, range.Maximum) }).IsSuccess)
+                        && !(Probe(levels[row], alone! with { StockRange = new(range.Lowest, range.Lowest) }).IsSuccess
+                            && Probe(levels[row], alone! with { StockRange = new(range.Highest, range.Highest) }).IsSuccess)
                         ? GenerationQuickOddsStatus.Unknown : status);
             }
         var (levelStatuses, potentialStatuses) = Margins(statuses);
@@ -113,7 +116,7 @@ public static class GenerationQuickOdds
                 row.Maximum, row.Mean, row.AtLeast.FirstOrDefault(), row.Maximum == 0 ? 1 : row.AtLeast[^1])).ToArray();
         }
         return Result<GenerationQuickOddsResult>.Success(new(state.Revision, rows,
-            recipe?.StockRange is { } asked ? new(asked.Minimum, asked.Maximum, Overall(stock), asked.Mode) : null, new(skillStatus, drawnPoints, skills),
+            recipe?.StockRange is { } asked ? new(asked.Minimum, asked.Maximum, Overall(stock), asked.Mode, asked.Curve, asked.Spread, asked.Mixture) : null, new(skillStatus, drawnPoints, skills),
             request.LevelChoices?.OrderBy(choice => choice.Level).Select((choice, row) => new GenerationQuickLevelOdds(choice.Level, choice.Weight, levelStatuses[row])).ToArray(),
             request.ExtremeChance is { } percent ? new(percent, extreme.Distinct().Count() switch
             {

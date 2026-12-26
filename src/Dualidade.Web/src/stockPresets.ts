@@ -14,6 +14,7 @@ export type StockPreset = keyof typeof stockPresets;
 
 export function stockPresetOf(range: StockRange | undefined): StockPreset | 'custom' | 'fixed' {
   if (!range) return 'fixed';
+  if (range.curve !== undefined || range.mixture) return 'custom';
   return (Object.keys(stockPresets) as StockPreset[]).find(id => stockPresets[id].minimum === range.minimum
     && stockPresets[id].mode === range.mode && stockPresets[id].maximum === range.maximum) ?? 'custom';
 }
