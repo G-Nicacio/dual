@@ -6,8 +6,8 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 
 | Situação | Significado | Total |
 |---|---|---|
-| Pronta | Está no produto e há teste nomeado para o ponto central | 88 |
-| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 67 |
+| Pronta | Está no produto e há teste nomeado para o ponto central | 90 |
+| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 65 |
 | Núcleo | Há código com teste, mas o produto não chega até ele | 35 |
 | Falta | Não existe | 20 |
 | Autor | Depende de decisão do Gustavo | 1 |
@@ -29,7 +29,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 
 | Bloco | Pronta | Parcial | Núcleo | Falta | Autor | Fora | Processo |
 |---|---|---|---|---|---|---|---|
-| P01 | 1 | 6 |  | 1 |  |  |  |
+| P01 | 2 | 5 |  | 1 |  |  |  |
 | P02 | 7 | 2 |  |  |  |  |  |
 | P03 | 7 | 2 | 1 |  |  |  |  |
 | P04 | 4 | 4 |  | 2 |  |  |  |
@@ -41,7 +41,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | P10 | 9 | 2 |  | 3 |  | 1 |  |
 | P11 | 6 | 3 | 4 |  |  |  |  |
 | P12 | 2 | 8 | 4 | 3 |  |  |  |
-| P13 | 8 | 7 | 1 |  |  |  |  |
+| P13 | 9 | 6 | 1 |  |  |  |  |
 | P14 | 5 | 8 | 2 |  |  |  |  |
 | P15 | 2 |  | 10 |  | 1 |  |  |
 | P16 | 6 | 7 | 1 | 1 |  |  |  |
@@ -59,7 +59,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-003 | P01 | Parcial | `GenerationQuickPreview`, `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.LocksCapsAndExtremeSpecializationArePreserved` | Tela aceita fixo, sorteio de genética e travas. Faixa por campo só no núcleo |
 | D09-004 | P01 | Parcial | `CandidateAttributeGeneration`, `CandidateUtility` | `CandidateAttributeGenerationTests.RequestedVariationWorksWithImplicitBalancedPreferencesUnlessProfileIsRigid` | Qualidade e coerência não são parâmetros do produto |
 | D09-005 | P01 | Falta |  |  | Não há arquétipo no produto; portanto nada os correlaciona a comportamento |
-| D09-006 | P01 | Parcial | `GenerationQuickPreview` | `GenerationQuickPreviewTests.SameSeedAndRecipeReproduceExistingSlotsWhenQuantityChanges` | Variabilidade só para atributos |
+| D09-006 | P01 | Pronta | `GenerationQuickPreview`, `CandidateSkillGeneration` | `GenerationVariabilityTests.BlankInheritsTheGeneralAndExplicitZeroIsZero` | Lotes e variabilidade geral, com valor próprio para atributos, perícias e maestrias |
 | D09-007 | P01 | Pronta | `CandidateIdentityRules` | `CandidateIdentityTests.ProfileAndNaDoNotCreateAccessOrChangeWithLevel` |  |
 | D09-008 | P01 | Parcial | `GenerationQuickPreview`, `GenerationAdministrativeEdit` | `GenerationConfirmationTests.AdministrativeRebalanceOfConfirmedNpcPreservesIdentityAndAppendsHistoryOnce` | Persistido pronto. Prévia permite transferir pontos, não editar livremente |
 | D09-009 | P02 | Parcial | `GenerationComposites`, `CompositePanel.tsx`, `CandidateIdentityConditioning` | `GenerationCompositeTests.ExactOriginsHoldWhileWeightedOriginsFollowTheTypedWeights` | Origem sorteada por peso só no lote composto; classe decorre da origem. Fora dele a origem é escolhida. [Detalhes](mega3-lote-composto-010-011-146.md) |
@@ -86,7 +86,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-030 | P04 | Pronta | `archetypes.ts` | `archetypes.test.mjs`, "a mistura soma preferências em um orçamento só" | Até três, com peso |
 | D09-031 | P04 | Falta |  |  | Só há prioridades de perícia e maestria |
 | D09-032 | P04 | Parcial | `CandidateBuildPreview` | `CandidateBuildPreviewTests.ExclusionAndNarrativeCoverageAreInformativeWhileUnsupportedRequiredUseBlocks` | Checa o kit; não adapta a construção a ele |
-| D09-033 | P04 | Parcial | `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.ApprovedSpecializationReferenceActsOnPreferencesOnly` | Só especialização e variabilidade de atributos |
+| D09-033 | P04 | Parcial | `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.ApprovedSpecializationReferenceActsOnPreferencesOnly` | Só especialização e variabilidade |
 | D09-034 | P04 | Falta |  |  | Não há seleção por utilidade nem softmax |
 | D09-035 | P04 | Parcial | `GenerationTemplates` | `GenerationTemplateLibraryTests` | Um arquétipo próprio cabe em um template versionado, mas não entra na lista nem em mistura |
 | D09-036 | P04 | Pronta | `GenerationQuickPreview` | `GenerationQuickPreviewTests.QuickPreviewSpendsThreeBudgetsAndDoesNotMutateCampaign` |  |
@@ -196,7 +196,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-140 | P12 | Falta |  |  | Esforço de busca não é parâmetro do produto |
 | D09-141 | P12 | Parcial | `generationAlternatives.ts`, `CandidateBatch`, `GenerationDraftReplay` | `generation-alternatives.test.mjs`, `GenerationDraftReplayTests.SelectingTwoAlternativesOfOnePersonOrUnknownEntryIsRejectedBeforeRebuild` | De 2 a 4 versões na prévia rápida; talentos, equipamento e ficha integral não |
 | D09-142 | P13 | Parcial | `CandidateBatch` | `CandidateBatchTests.FullSyntheticPipelineBindsFourBudgetsAndPreservesIndividualIds` | População pronta; alternativas do mesmo indivíduo na prévia rápida; lote composto na tela, com um eixo de cota por grupo; cota conjunta segue só no núcleo |
-| D09-143 | P13 | Parcial | `GenerationQuickPreview` | `GenerationQuickPreviewTests.DegenerateDistributionAndLegacyFixedRecipeHaveSameMechanics` | Só atributos |
+| D09-143 | P13 | Pronta | `GenerationQuickPreview` | `GenerationVariabilityTests.OneCategoryNeverTouchesTheOthers` | Zero não desliga nível, Potencial ou estoque sorteado |
 | D09-144 | P13 | Parcial | `FiniteConditioning`, `GenerationComposites` | `GenerationCompositeTests.AnImpossibleOriginLeavesTheDrawInTheOpenAndIsNeverSwappedInAnExactCount` | Chance pedida e chance que valeu aparecem no sorteio de origem do lote composto; condicionamento conjunto de vários campos segue só no núcleo |
 | D09-145 | P13 | Pronta | `QuickGeneticsRules` | `GenerationDistributionTests.TwoCategoryStreamsHaveTheExpectedJointFrequencies` |  |
 | D09-146 | P13 | Pronta | `GenerationComposites` | `GenerationCompositeTests.AnImpossiblePartStaysEmptyWithItsReasonAndIsNeverReplaced` | Recorte simples: receitas da biblioteca, sem planos de um indivíduo |

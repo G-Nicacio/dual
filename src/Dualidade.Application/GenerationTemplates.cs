@@ -16,7 +16,8 @@ public sealed record GenerationTemplateRecipe(int Level, decimal Potential, deci
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickGenetics? Genetics = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickLimits? Limits = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickLevelChoice[]? LevelChoices = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? OriginPreset = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? OriginPreset = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickVariability? VariabilityOverrides = null);
 public sealed record GenerationTemplatePin(Guid TemplateId, long Revision);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record GenerationTemplateRequest(Guid TemplateId, long ExpectedTemplateRevision, long ExpectedCampaignRevision,
@@ -59,12 +60,15 @@ public sealed class GenerationTemplates(IGenerationDraftStore store)
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickPotentialChoice[]? Choices = null);
     private sealed record StockPart(decimal Stock,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickStockRange? Range = null);
+    // Só para template com variabilidade por categoria; sem ela, a parte continua sendo o número sozinho.
+    private sealed record VariabilityPart(decimal General, GenerationQuickVariability Overrides);
     private sealed record SpecializationPart(int Percent, AttributeKind[] Primary, AttributeKind[] Secondary);
     private sealed record Lineage(ResolvedTemplate<string, JsonElement> Template, GenerationTemplateRecipe Recipe);
 
     private readonly GenerationDraftService documents = new(store, SchemaVersion);
 
     private static decimal Plain(decimal value) => decimal.Parse(value.ToString("G29", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture);
+    private static decimal? Plain(decimal? value) => value is { } number ? Plain(number) : null;
     private static JsonElement Json<T>(T value) => JsonSerializer.SerializeToElement(value, Options);
     private static DefinitionPin Pin(GenerationTemplatePin pin) => new(pin.TemplateId.ToString("D"), pin.Revision.ToString(CultureInfo.InvariantCulture));
     private static GenerationTemplatePin Unpin(DefinitionPin pin) => new(Guid.ParseExact(pin.Id, "D"), long.Parse(pin.Version, CultureInfo.InvariantCulture));
@@ -75,7 +79,7 @@ public sealed class GenerationTemplates(IGenerationDraftStore store)
         var built = GenerationQuickPreview.Build(state, actor, new(state.Revision, "0", 1, recipe.Level, recipe.Potential, recipe.EnergyStock,
             recipe.Variability, recipe.Specialization, recipe.Primary, recipe.Secondary, SkillPriorities: recipe.SkillPriorities,
             MasteryPriorities: recipe.MasteryPriorities, Genetics: recipe.Genetics, OriginPreset: recipe.OriginPreset, Limits: recipe.Limits,
-            LevelChoices: recipe.LevelChoices));
+            LevelChoices: recipe.LevelChoices, VariabilityOverrides: recipe.VariabilityOverrides));
         if (!built.IsSuccess && built.Error != GenerationQuickPreview.LimitsInfeasible)
             return Result<GenerationTemplateRecipe>.Fail(built.Error!);
         return Result<GenerationTemplateRecipe>.Success(recipe with
@@ -90,7 +94,8 @@ public sealed class GenerationTemplates(IGenerationDraftStore store)
             Genetics = recipe.Genetics is { } genetics ? new(genetics.PotentialChoices?.OrderBy(choice => choice.Potential)
                 .Select(choice => choice with { Potential = Plain(choice.Potential) }).ToArray(), genetics.StockRange) : null,
             Limits = GenerationQuickPreview.CanonicalLimits(recipe.Limits),
-            LevelChoices = recipe.LevelChoices?.OrderBy(choice => choice.Level).ToArray()
+            LevelChoices = recipe.LevelChoices?.OrderBy(choice => choice.Level).ToArray(),
+            VariabilityOverrides = recipe.VariabilityOverrides is { } own ? new(Plain(own.Attributes), Plain(own.Skills), Plain(own.Masteries)) : null
         });
     }
 
@@ -100,7 +105,7 @@ public sealed class GenerationTemplates(IGenerationDraftStore store)
         "level" => Json(new LevelPart(recipe.Level, recipe.LevelChoices)),
         "potential" => Json(new PotentialPart(recipe.Potential, recipe.Genetics?.PotentialChoices)),
         "energyStock" => Json(new StockPart(recipe.EnergyStock, recipe.Genetics?.StockRange)),
-        "variability" => Json(recipe.Variability),
+        "variability" => recipe.VariabilityOverrides is { } own ? Json(new VariabilityPart(recipe.Variability, own)) : Json(recipe.Variability),
         "specialization" => Json(new SpecializationPart(recipe.Specialization, recipe.Primary, recipe.Secondary)),
         "skillPriorities" => Json(recipe.SkillPriorities),
         "masteryPriorities" => Json(recipe.MasteryPriorities),
@@ -115,10 +120,11 @@ public sealed class GenerationTemplates(IGenerationDraftStore store)
         var potential = Read<PotentialPart>("potential");
         var stock = Read<StockPart>("energyStock");
         var specialization = Read<SpecializationPart>("specialization");
-        return new(level.Level, potential.Potential, stock.Stock, Read<decimal>("variability"), specialization.Percent,
+        var byCategory = parts["variability"].Value.ValueKind == JsonValueKind.Object ? Read<VariabilityPart>("variability") : null;
+        return new(level.Level, potential.Potential, stock.Stock, byCategory?.General ?? Read<decimal>("variability"), specialization.Percent,
             specialization.Primary, specialization.Secondary, Read<string[]?>("skillPriorities"), Read<string[]?>("masteryPriorities"),
             potential.Choices is null && stock.Range is null ? null : new(potential.Choices, stock.Range),
-            Read<GenerationQuickLimits?>("limits"), level.Choices, Read<string?>("origin"));
+            Read<GenerationQuickLimits?>("limits"), level.Choices, Read<string?>("origin"), byCategory?.Overrides);
     }
 
     // O selo só prova que o texto não mudou depois de gravado, não que o conteúdo tenha a forma certa.
@@ -130,7 +136,7 @@ public sealed class GenerationTemplates(IGenerationDraftStore store)
             "level" => Is<LevelPart>(),
             "potential" => Is<PotentialPart>(),
             "energyStock" => Is<StockPart>(),
-            "variability" => Is<decimal>(),
+            "variability" => value.ValueKind == JsonValueKind.Object ? Is<VariabilityPart>() : Is<decimal>(),
             "specialization" => Is<SpecializationPart>(),
             "skillPriorities" or "masteryPriorities" => value.ValueKind == JsonValueKind.Null || Is<string[]>(),
             "limits" => value.ValueKind == JsonValueKind.Null || Is<GenerationQuickLimits>(),

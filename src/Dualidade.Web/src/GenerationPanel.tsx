@@ -16,6 +16,7 @@ import { ScenarioPanel } from './ScenarioPanel';
 import { SheetExplanationPanel } from './SheetExplanationPanel';
 import { InitialDeficits } from './InitialDeficits';
 import { StockFields } from './StockFields';
+import { VariabilityFields } from './VariabilityFields';
 import { presetInitial, statePresetOf, statePresets, type StatePreset } from './statePresets';
 import { TalentPreferencePanel } from './TalentPreferencePanel';
 import { TalentSetPanel } from './TalentSetPanel';
@@ -23,6 +24,7 @@ import { formOf, generatorTalents, matchesTalentPlan, parsePreferences, stranded
 import { CharacterRecipePanel } from './CharacterRecipePanel';
 import { ArchetypePanel } from './ArchetypePanel';
 import { archetypeOf } from './archetypes';
+import { canReroll, parseVariabilityForm, variabilityNames, variabilityText, type VariabilityCategory } from './variability';
 import { readRecipeForm } from './characterRecipe';
 import type { Character, Talent } from './mesa';
 import { TemplateLibraryPanel, TemplateSaveForm } from './TemplateLibraryPanel';
@@ -263,10 +265,14 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
     if (levelChoices && (highRelic || profanes || avatars || echoes || immortals)) {
       setError('O nível não pode ser sorteado junto de Relíquia, Profano, Avatar, Primeiro Eco ou Imortalidade planejados. Use o nível fixo.'); return;
     }
+    const variabilityOverrides = parseVariabilityForm(name => String(data.get(name) ?? ''));
+    if (variabilityOverrides === null) {
+      setError('Confira a variabilidade por categoria: cada valor vai de 0 a 1, ou fica em branco para usar a geral.'); return;
+    }
     const request = {
       expectedRevision: revision, seed: String(data.get('seed')), quantity: Number(data.get('quantity')),
       level: Number(data.get('level')), potential: Number(data.get('potential')), energyStock: Number(data.get('energyStock')),
-      variability: Number(data.get('variability')), specialization, primary, secondary,
+      variability: Number(data.get('variability')), variabilityOverrides, specialization, primary, secondary,
       skillPriorities: data.getAll('skillPriority').map(String), masteryPriorities: data.getAll('masteryPriority').map(String), genetics, limits, levelChoices, originPreset, initialRelics: highRelic ? choices : undefined, initialProfanes: profanes, initialAvatars: avatars, initialFirstEchoes: echoes, initialImmortals: immortals,
     };
     // Conferir não gera nada: a prévia aberta continua como está.
@@ -378,7 +384,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
         <legend>Gerar a partir de template</legend>
         <label>JSON do template<textarea rows={5} maxLength={4096} value={templateText} onChange={e => setTemplateText(e.target.value)} /></label>
         {templateText && !importedTemplate && <p role="status">Template inválido ou versão incompatível.</p>}
-        {importedTemplate && <p>{importedTemplate.originPreset ? originPresets[importedTemplate.originPreset] : 'Humano · Marcial'} · Nível {importedTemplate.levelChoices ? `sorteado (${levelWeights(importedTemplate.levelChoices)})` : importedTemplate.level} · Potencial {importedTemplate.genetics?.potentialChoices ? 'sorteado' : importedTemplate.potential} · Estoque {importedTemplate.genetics?.stockRange ? 'sorteado' : importedTemplate.energyStock} · Especialização {importedTemplate.specialization}% · Variabilidade {importedTemplate.variability}</p>}
+        {importedTemplate && <p>{importedTemplate.originPreset ? originPresets[importedTemplate.originPreset] : 'Humano · Marcial'} · Nível {importedTemplate.levelChoices ? `sorteado (${levelWeights(importedTemplate.levelChoices)})` : importedTemplate.level} · Potencial {importedTemplate.genetics?.potentialChoices ? 'sorteado' : importedTemplate.potential} · Estoque {importedTemplate.genetics?.stockRange ? 'sorteado' : importedTemplate.energyStock} · Especialização {importedTemplate.specialization}% · Variabilidade {variabilityText(importedTemplate)}</p>}
         <label>Seed do template<input inputMode="numeric" maxLength={20} value={templateSeed} onChange={e => setTemplateSeed(e.target.value)} /></label>
         <label>Quantidade do template<input type="number" min="1" max="20" value={templateQuantity} onChange={e => setTemplateQuantity(e.target.value)} /></label>
         <button type="button" disabled={!importedTemplate || !quickTemplateRequest(importedTemplate, templateSeed, Number(templateQuantity), revision)} onClick={() => void generateFromTemplate()}>Gerar nova prévia pelo template</button>
@@ -453,7 +459,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
           <label>Potenciais e pesos (potencial;peso por linha)<textarea name="potentialChoices" maxLength={512} placeholder={'0,5;1\n1;8\n2;1'} /></label>
           <p className="muted">Exemplo: 0,5;1 / 1;8 / 2;1 em linhas distintas. Pesos relativos, não percentuais. Nenhuma distribuição universal presumida.</p>
         </details>
-        <label>Variabilidade de atributos (0 a 1)<input name="variability" type="number" min="0" max="1" step="any" defaultValue="0.25" required /></label>
+        <VariabilityFields />
         <label>Seed decimal<input name="seed" inputMode="numeric" pattern="[0-9]{1,20}" maxLength={20} defaultValue="1" required /></label>
         <details>
           <summary>Opções avançadas de atributos</summary>
@@ -517,7 +523,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
     {result && <>
       <p role="status">{result.candidates.length} candidatos parciais gerados. Seed {result.seed}.</p>
       {result.originPreset && <p>Origem: {originPresets[result.originPreset]}</p>}
-      <p>Nível {levelLabel(result)}{result.levelChoices && ` (${levelWeights(result.levelChoices)})`} · Potencial {result.genetics?.potentialChoices ? 'sorteado' : result.potential} · Estoque {result.genetics?.stockRange ? 'sorteado' : result.energyStock} · Variabilidade {result.variability}</p>
+      <p>Nível {levelLabel(result)}{result.levelChoices && ` (${levelWeights(result.levelChoices)})`} · Potencial {result.genetics?.potentialChoices ? 'sorteado' : result.potential} · Estoque {result.genetics?.stockRange ? 'sorteado' : result.energyStock} · Variabilidade {variabilityText(result)}</p>
       <p className="muted">{result.recipeVersion} · Algoritmo {result.algorithmVersion} · Orçamento de maestria {result.masteryBudgetVersion ?? 'histórico/desconhecido'} · Revisão {result.campaignRevision}</p>
       {loadedDraft?.staleReason === 'mastery_budget_version_changed' && <p role="alert">Este rascunho usa uma versão antiga do orçamento de maestrias. O conteúdo permanece disponível somente para leitura. Não é possível revalidar, copiar, salvar, regenerar ou confirmar; inicie uma nova prévia. Nomes, favoritos e pins históricos não serão transferidos automaticamente.</p>}
       {loadedDraft?.requiresRevalidation && loadedDraft.staleReason !== 'mastery_budget_version_changed' && <p role="status">Rascunho histórico em modo somente leitura até revalidação explícita.</p>}
@@ -730,14 +736,15 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
     finally { savingRef.current = false; setSaving(false); onBusy(false); }
   }
   const [assisted, setAssisted] = useState<{ snapshot: typeof history.current; configuration: string; next: QuickPreview; changes: AssistedChange[] } | null>(null);
-  const activeAttributes = includeAttributes && result.variability > 0;
-  const releaseOptions = assistedReleaseOptions(includeSkills, activeAttributes, lockedKinds, lockedSkills, lockedMasteries, includeMasteries);
-  const configuration = JSON.stringify([rerollSeed, includeSkills, activeAttributes, includeMasteries, lockedKinds, lockedSkills, lockedMasteries, release]);
+  const activeAttributes = includeAttributes && canReroll(result, 'attributes'), activeSkills = includeSkills && canReroll(result, 'skills'), activeMasteries = includeMasteries && canReroll(result, 'masteries');
+  const still = (Object.keys(variabilityNames) as VariabilityCategory[]).filter(category => !canReroll(result, category)).map(category => variabilityNames[category]);
+  const releaseOptions = assistedReleaseOptions(activeSkills, activeAttributes, lockedKinds, lockedSkills, lockedMasteries, activeMasteries);
+  const configuration = JSON.stringify([rerollSeed, activeSkills, activeAttributes, activeMasteries, lockedKinds, lockedSkills, lockedMasteries, release]);
   const proposal = assisted?.snapshot === history.current && assisted.configuration === configuration ? assisted : null;
   // A receita desta prévia, para as consultas que o servidor responde refazendo a conta.
   const recipe = () => ({
     expectedRevision: result.campaignRevision, seed: result.seed, quantity: result.candidates.length, level: result.level,
-    potential: result.potential, energyStock: result.energyStock, variability: result.variability, genetics: result.genetics, originPreset: result.originPreset,
+    potential: result.potential, energyStock: result.energyStock, variability: result.variability, variabilityOverrides: result.variabilityOverrides, genetics: result.genetics, originPreset: result.originPreset,
     specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, limits: result.limits, levelChoices: result.levelChoices, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals, initialNaturals: result.initialNaturals,
   });
   const [explanation, setExplanation] = useState<{ result: QuickPreview; value: Explanation } | null>(null);
@@ -766,7 +773,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
   // A mesma receita, mudando só as seeds e travas individuais.
   const recipeWith = (seedOverrides: StageSeed[]) => ({
     expectedRevision: result.campaignRevision, seed: result.seed, quantity: result.candidates.length, level: result.level,
-    potential: result.potential, energyStock: result.energyStock, variability: result.variability, genetics: result.genetics, originPreset: result.originPreset,
+    potential: result.potential, energyStock: result.energyStock, variability: result.variability, variabilityOverrides: result.variabilityOverrides, genetics: result.genetics, originPreset: result.originPreset,
     specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, limits: result.limits, levelChoices: result.levelChoices, seedOverrides, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals, initialNaturals: result.initialNaturals,
   });
   async function applyNatural(plan: NaturalPlan) {
@@ -787,7 +794,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
   async function previewAssisted() {
     if (outdated) { setSaveError(outdatedMessage); return; }
     if (savingRef.current || blocked || structuralLocked) return;
-    const plan = assistedStagePlan(result, rows, rerollSeed, includeSkills, activeAttributes, lockedKinds, lockedSkills, lockedMasteries, release, includeMasteries);
+    const plan = assistedStagePlan(result, rows, rerollSeed, activeSkills, activeAttributes, lockedKinds, lockedSkills, lockedMasteries, release, activeMasteries);
     setAssisted(null);
     if (!plan) { setSaveError('Escolha uma trava ativa, candidatos selecionados e uma seed válida.'); return; }
     const snapshot = history.current;
@@ -841,7 +848,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         next = draft.preview; saved = draft.draftRevision;
       } else next = await api<QuickPreview>(`/api/campaigns/${campaign}/generation/quick-preview`, {
         expectedRevision: target, seed: result.seed, quantity: result.candidates.length, level: result.level,
-        potential: result.potential, energyStock: result.energyStock, variability: result.variability, genetics: result.genetics, originPreset: result.originPreset,
+        potential: result.potential, energyStock: result.energyStock, variability: result.variability, variabilityOverrides: result.variabilityOverrides, genetics: result.genetics, originPreset: result.originPreset,
         specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, limits: result.limits, levelChoices: result.levelChoices, seedOverrides: result.seedOverrides, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals, initialNaturals: result.initialNaturals,
       });
       if (next.campaignRevision !== target || !samePopulation(next, result))
@@ -867,7 +874,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
       const saved = await api<QuickDraft>(`/api/campaigns/${campaign}/generation/quick-drafts`, {
         draftId: id, expectedDraftRevision: draftRevision, recipeVersion: result.recipeVersion, algorithmVersion: result.algorithmVersion,
         masteryBudgetVersion: result.masteryBudgetVersion, recipe: { expectedRevision: result.campaignRevision, seed: result.seed, quantity: result.candidates.length, level: result.level,
-          potential: result.potential, energyStock: result.energyStock, variability: result.variability, genetics: result.genetics, originPreset: result.originPreset,
+          potential: result.potential, energyStock: result.energyStock, variability: result.variability, variabilityOverrides: result.variabilityOverrides, genetics: result.genetics, originPreset: result.originPreset,
           specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, limits: result.limits, levelChoices: result.levelChoices, seedOverrides: result.seedOverrides, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals, initialNaturals: result.initialNaturals },
         review,
       });
@@ -884,13 +891,13 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
   const [alternativeSlot, setAlternativeSlot] = useState('');
   const [alternativeCount, setAlternativeCount] = useState(2);
   const [alternatives, setAlternatives] = useState<{ snapshot: typeof history.current; configuration: string; proposal: AlternativeProposal } | null>(null);
-  const alternativeConfiguration = JSON.stringify([alternativeSlot, alternativeCount, rerollSeed, includeSkills, activeAttributes, includeMasteries, lockedKinds, lockedSkills, lockedMasteries]);
+  const alternativeConfiguration = JSON.stringify([alternativeSlot, alternativeCount, rerollSeed, activeSkills, activeAttributes, activeMasteries, lockedKinds, lockedSkills, lockedMasteries]);
   const alternativeProposal = alternatives?.snapshot === history.current && alternatives.configuration === alternativeConfiguration ? alternatives.proposal : null;
   async function previewAlternatives() {
     if (outdated) { setSaveError(outdatedMessage); return; }
     if (savingRef.current || blocked || structuralLocked || alternativeSlot === '') return;
     const plan = alternativePlan(result, rows, Number(alternativeSlot), rerollSeed, alternativeCount,
-      { includeSkills, includeAttributes: activeAttributes, includeMasteries, lockedKinds, lockedSkills, lockedMasteries });
+      { includeSkills: activeSkills, includeAttributes: activeAttributes, includeMasteries: activeMasteries, lockedKinds, lockedSkills, lockedMasteries });
     setAlternatives(null);
     if (!plan) { setSaveError('Escolha um candidato ativo, ao menos uma categoria e uma seed decimal de 64 bits válida.'); return; }
     const snapshot = history.current;
@@ -917,13 +924,13 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
     if (outdated) { setSaveError(outdatedMessage); return; }
     if (savingRef.current || blocked || structuralLocked) return;
     setReadiness(null);
-    const seeds = stageSeeds(result, rows, rerollSeed, includeSkills, includeAttributes && result.variability > 0, lockedKinds, lockedSkills, lockedMasteries, includeMasteries);
+    const seeds = stageSeeds(result, rows, rerollSeed, activeSkills, activeAttributes, lockedKinds, lockedSkills, lockedMasteries, activeMasteries);
     if (!seeds) { setSaveError('Selecione candidatos ativos e uma seed decimal de 64 bits válida.'); return; }
     const slots = filterReview(rows, 'selected').map(row => row.slot);
     savingRef.current = true; setSaving(true); onBusy(true); setSaveError(''); setSaveMessage('');
     try {
       const next = await previewWith(seeds);
-      if (!respectsStageLocks(result, next, slots, includeSkills, seeds, activeAttributes, includeMasteries)) throw new Error('Resposta violou as travas. Prévia anterior preservada.');
+      if (!respectsStageLocks(result, next, slots, activeSkills, seeds, activeAttributes, activeMasteries)) throw new Error('Resposta violou as travas. Prévia anterior preservada.');
       setHistory(previous => recordReview(previous, { ...previous.current, result: next, draftId: '', draftRevision: 0 }));
       setSaveMessage('Regeneração concluída em nova prévia local. Rascunho anterior preservado; salve como novo se desejar.');
     } catch (e) { setSaveError(e instanceof Error ? e.message : 'Não foi possível regenerar.'); }
@@ -1272,27 +1279,27 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
       <p className="muted">Genética e valores naturais travados; atributos investidos podem ser destravados. Candidatos não selecionados permanecem idênticos. A regeneração cria uma nova prévia local, sem substituir o rascunho salvo. Nomes, descrições e seleção são mantidos. Os recursos dependentes são recalculados quando atributos ou perícias mudam. A mesma seed pode produzir os mesmos valores.</p>
       {result.masteryStatus !== 'conventional_only' && <p>Indisponível enquanto a política de maestrias estiver incompatível.</p>}
       <label>Seed de regeneração<input value={rerollSeed} onChange={e => setRerollSeed(e.target.value)} maxLength={20} inputMode="numeric" /></label>
-      <label className="checkbox"><input type="checkbox" checked={includeMasteries} onChange={e => setIncludeMasteries(e.target.checked)} />Regenerar maestrias</label>
-      <label className="checkbox"><input type="checkbox" checked={includeSkills} onChange={e => setIncludeSkills(e.target.checked)} />Regenerar também perícias (destravar perícias)</label>
-      {includeSkills && <details><summary>Travas individuais de perícias</summary>
+      <label className="checkbox"><input type="checkbox" disabled={!canReroll(result, 'masteries')} checked={activeMasteries} onChange={e => setIncludeMasteries(e.target.checked)} />Regenerar maestrias</label>
+      <label className="checkbox"><input type="checkbox" disabled={!canReroll(result, 'skills')} checked={activeSkills} onChange={e => setIncludeSkills(e.target.checked)} />Regenerar também perícias (destravar perícias)</label>
+      {activeSkills && <details><summary>Travas individuais de perícias</summary>
         <fieldset><legend>Preservar pontos de perícias nos selecionados</legend>
           {Object.entries(skillNames).map(([id, name]) => <label key={id} className="checkbox"><input type="checkbox" checked={lockedSkills.includes(id)} onChange={e => setLockedSkills(previous => e.target.checked ? [...previous, id] : previous.filter(value => value !== id))} />Preservar perícia {name}</label>)}
         </fieldset>
       </details>}
-      {includeMasteries && result.masteryStatus === 'conventional_only' && <details><summary>Travas individuais de maestrias</summary>
+      {activeMasteries && result.masteryStatus === 'conventional_only' && <details><summary>Travas individuais de maestrias</summary>
         <fieldset><legend>Preservar ranks de maestria nos selecionados</legend>
           {Object.entries(conventionalMasteries).map(([id, name]) => <label key={id} className="checkbox"><input type="checkbox" checked={lockedMasteries.includes(id)} onChange={e => setLockedMasteries(previous => e.target.checked ? [...previous, id] : previous.filter(value => value !== id))} />Preservar maestria {name}</label>)}
         </fieldset>
       </details>}
       <p className="muted">Travas de perícias e maestrias preservam os valores individuais, inclusive zero. Uma nova regeneração da categoria substitui suas travas anteriores nos selecionados.</p>
-      <label className="checkbox"><input type="checkbox" disabled={result.variability === 0} checked={includeAttributes && result.variability > 0} onChange={e => setIncludeAttributes(e.target.checked)} />Regenerar também atributos investidos (destravar atributos)</label>
-      {includeAttributes && result.variability > 0 && <fieldset>
+      <label className="checkbox"><input type="checkbox" disabled={!canReroll(result, 'attributes')} checked={activeAttributes} onChange={e => setIncludeAttributes(e.target.checked)} />Regenerar também atributos investidos (destravar atributos)</label>
+      {activeAttributes && <fieldset>
         <legend>Preservar investimentos por atributo nos selecionados</legend>
         <p className="muted">Cada candidato conserva seus próprios valores atuais nas opções marcadas. As escolhas substituem as travas de atributo da regeneração anterior apenas nos selecionados; as travas aplicadas ficam na receita salva.</p>
         {attributes.map((name, kind) => <label key={kind} className="checkbox"><input type="checkbox" checked={lockedKinds.includes(kind)} onChange={e => setLockedKinds(previous => e.target.checked ? [...previous, kind] : previous.filter(value => value !== kind))} />Preservar investimento de {name}</label>)}
       </fieldset>}
-      {result.variability === 0 && <p className="muted">O sorteio de atributos requer variabilidade maior que zero. Transferências manuais continuam disponíveis.</p>}
-      <button type="button" disabled={structuralLocked || !selected.length || result.masteryStatus !== 'conventional_only' || (!includeMasteries && !includeSkills && !activeAttributes)} onClick={() => void regenerate()}>Regenerar selecionados em nova prévia</button>
+      {still.length > 0 && <p className="muted">O sorteio de {still.join(' e de ')} requer variabilidade maior que zero. Transferências manuais continuam disponíveis.</p>}
+      <button type="button" disabled={structuralLocked || !selected.length || result.masteryStatus !== 'conventional_only' || (!activeMasteries && !activeSkills && !activeAttributes)} onClick={() => void regenerate()}>Regenerar selecionados em nova prévia</button>
       <details><summary>Alternativa assistida de desbloqueio</summary>
         <p className="muted">Teste a retirada de uma única trava ativa para os selecionados, sem modificar a revisão atual. As demais travas continuam obrigatórias. Não prova que o desbloqueio seja necessário ou ótimo.</p>
         <label>Trava a testar<select value={releaseOptions.includes(release) ? release : ''} onChange={e => { setRelease(e.target.value); setAssisted(null); }}>
@@ -1315,7 +1322,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         </section>}
       </details>
       <GenerationAlternatives rows={rows} slot={alternativeSlot} count={alternativeCount} proposal={alternativeProposal} label={assistedPropertyLabel}
-        disabled={structuralLocked || result.masteryStatus !== 'conventional_only' || (!includeMasteries && !includeSkills && !activeAttributes)}
+        disabled={structuralLocked || result.masteryStatus !== 'conventional_only' || (!activeMasteries && !activeSkills && !activeAttributes)}
         onSlot={setAlternativeSlot} onCount={setAlternativeCount} onCompare={() => void previewAlternatives()} onChoose={chooseAlternative} onDiscard={() => setAlternatives(null)} />
       {(result.seedOverrides ?? []).map(item => <p key={item.slot} className="muted">Candidato {item.slot + 1} · seed de perícias {item.skillsSeed ?? result.seed} · seed de maestrias {item.masteriesSeed ?? result.seed}{item.attributesSeed != null && ` · seed de atributos ${item.attributesSeed}`}</p>)}
       {(result.seedOverrides ?? []).filter(item => item.attributePins?.length || item.skillPins?.length || item.masteryPins?.length).map(item => <p key={item.slot} className="muted">Travas aplicadas ao candidato {item.slot + 1}: {[...(item.attributePins ?? []).map(pin => `${attributes[pin.kind]} (${pin.invested})`), ...(item.skillPins ?? []).map(pin => `${skillNames[pin.id] ?? pin.id} (${pin.points})`), ...(item.masteryPins ?? []).map(pin => `${conventionalMasteries[pin.id] ?? pin.id} (rank ${pin.rank})`)].join(', ')}</p>)}

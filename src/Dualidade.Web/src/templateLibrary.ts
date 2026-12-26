@@ -1,5 +1,6 @@
 import { conventionalMasteries, exportQuickTemplate, limitText, originPresets, parseQuickTemplate, type LevelChoice, type QuickGenetics, type QuickLimits, type OriginPreset, type QuickPreview, type QuickTemplate } from './generationReview.ts';
 import { stockPresetOf } from './stockPresets.ts';
+import { variabilityFields, variabilityText, type VariabilityOverrides } from './variability.ts';
 
 // Mesmos nomes do servidor: cada parte é herdada ou definida por inteiro.
 export const templateParts = { origin: 'Origem', level: 'Nível', potential: 'Potencial', energyStock: 'Estoque de Energy', variability: 'Variabilidade',
@@ -7,7 +8,7 @@ export const templateParts = { origin: 'Origem', level: 'Nível', potential: 'Po
 export type TemplatePart = keyof typeof templateParts;
 export const partNames = Object.keys(templateParts) as TemplatePart[];
 export type TemplateRecipe = { level: number; potential: number; energyStock: number; variability: number; specialization: number; primary: number[]; secondary: number[];
-  skillPriorities?: string[]; masteryPriorities?: string[]; genetics?: QuickGenetics; limits?: QuickLimits; levelChoices?: LevelChoice[]; originPreset?: OriginPreset };
+  skillPriorities?: string[]; masteryPriorities?: string[]; genetics?: QuickGenetics; limits?: QuickLimits; levelChoices?: LevelChoice[]; originPreset?: OriginPreset; variabilityOverrides?: VariabilityOverrides };
 export type TemplatePin = { templateId: string; revision: number };
 export type TemplateParent = TemplatePin & { name: string | null; latestRevision: number };
 export type LibraryTemplate = TemplatePin & { latestRevision: number; name?: string; parents: TemplateParent[]; own: TemplatePart[];
@@ -20,7 +21,7 @@ export function partValue(recipe: TemplateRecipe, part: TemplatePart): unknown {
     case 'level': return [recipe.level, recipe.levelChoices?.map(choice => [choice.level, choice.weight]) ?? null];
     case 'potential': return [recipe.potential, recipe.genetics?.potentialChoices?.map(choice => [choice.potential, choice.weight]) ?? null];
     case 'energyStock': return [recipe.energyStock, recipe.genetics?.stockRange ? [recipe.genetics.stockRange.minimum, recipe.genetics.stockRange.maximum, recipe.genetics.stockRange.mode ?? null] : null];
-    case 'variability': return recipe.variability;
+    case 'variability': return [recipe.variability, recipe.variabilityOverrides ? [recipe.variabilityOverrides.attributes, recipe.variabilityOverrides.skills, recipe.variabilityOverrides.masteries] : null];
     case 'specialization': return [recipe.specialization, recipe.primary, recipe.secondary];
     case 'skillPriorities': return recipe.skillPriorities ?? null;
     case 'masteryPriorities': return recipe.masteryPriorities ?? null;
@@ -39,9 +40,9 @@ export function recipeOf(preview: QuickPreview): TemplateRecipe | null {
   return template && fromQuickTemplate(template);
 }
 export function fromQuickTemplate(template: QuickTemplate): TemplateRecipe {
-  const { level, potential, energyStock, variability, specialization, primary, secondary, skillPriorities, masteryPriorities, genetics, limits, levelChoices, originPreset } = template;
+  const { level, potential, energyStock, variability, specialization, primary, secondary, skillPriorities, masteryPriorities, genetics, limits, levelChoices, originPreset, variabilityOverrides } = template;
   return { level, potential, energyStock, variability, specialization, primary, secondary, ...(skillPriorities && { skillPriorities }), ...(masteryPriorities && { masteryPriorities }),
-    ...(genetics && { genetics }), ...(limits && { limits }), ...(levelChoices && { levelChoices }), ...(originPreset && { originPreset }) };
+    ...(genetics && { genetics }), ...(limits && { limits }), ...(levelChoices && { levelChoices }), ...(originPreset && { originPreset }), ...(variabilityOverrides && { variabilityOverrides }) };
 }
 
 // O que cada parte faz ao salvar sobre estas bases: vem delas, difere delas, ou elas divergem entre si e o valor atual decide.
@@ -60,7 +61,7 @@ export function rebase(template: LibraryTemplate, bases: TemplateRecipe[]): { re
   const pick = (part: TemplatePart) => own.includes(part) ? recipe : bases[0];
   const potentialChoices = pick('potential').genetics?.potentialChoices, stockRange = pick('energyStock').genetics?.stockRange;
   const next = toQuickTemplate({ level: pick('level').level, levelChoices: pick('level').levelChoices, potential: pick('potential').potential, energyStock: pick('energyStock').energyStock,
-    variability: pick('variability').variability, specialization: pick('specialization').specialization, primary: pick('specialization').primary, secondary: pick('specialization').secondary,
+    variability: pick('variability').variability, variabilityOverrides: pick('variability').variabilityOverrides, specialization: pick('specialization').specialization, primary: pick('specialization').primary, secondary: pick('specialization').secondary,
     skillPriorities: pick('skillPriorities').skillPriorities, masteryPriorities: pick('masteryPriorities').masteryPriorities, limits: pick('limits').limits, originPreset: pick('origin').originPreset,
     ...(potentialChoices || stockRange ? { genetics: { ...(potentialChoices && { potentialChoices }), ...(stockRange && { stockRange }) } } : {}) });
   if (!next) return null;
@@ -76,7 +77,7 @@ export function partText(recipe: TemplateRecipe, part: TemplatePart, attributes:
     case 'level': return recipe.levelChoices ? `sorteado (${recipe.levelChoices.map(item => `N${item.level} peso ${item.weight}`).join(', ')})` : String(recipe.level);
     case 'potential': return recipe.genetics?.potentialChoices ? `sorteado (${recipe.genetics.potentialChoices.map(item => `${number(item.potential)} peso ${item.weight}`).join(', ')})` : number(recipe.potential);
     case 'energyStock': return recipe.genetics?.stockRange ? `sorteado de ${number(recipe.genetics.stockRange.minimum)} a ${number(recipe.genetics.stockRange.maximum)}${recipe.genetics.stockRange.mode === undefined ? '' : `, mais perto de ${number(recipe.genetics.stockRange.mode)}`}` : number(recipe.energyStock);
-    case 'variability': return number(recipe.variability);
+    case 'variability': return variabilityText(recipe, number);
     case 'specialization': return recipe.specialization === 0 ? 'equilibrada' : `${recipe.specialization}%, primários ${recipe.primary.map(kind => attributes[kind]).join(' e ')}, secundários ${recipe.secondary.map(kind => attributes[kind]).join(' e ')}`;
     case 'skillPriorities': return names(recipe.skillPriorities, skills);
     case 'masteryPriorities': return names(recipe.masteryPriorities, conventionalMasteries);
@@ -88,7 +89,7 @@ export function partText(recipe: TemplateRecipe, part: TemplatePart, attributes:
 
 // Campos não controlados do formulário da receita. Origem, nível e especialização são estado da tela e não entram aqui.
 export function recipeFormValues(recipe: TemplateRecipe): { fields: Record<string, string>; checked: string[] } {
-  const fields: Record<string, string> = { potential: String(recipe.potential), energyStock: String(recipe.energyStock), variability: String(recipe.variability),
+  const fields: Record<string, string> = { potential: String(recipe.potential), energyStock: String(recipe.energyStock), variability: String(recipe.variability), ...variabilityFields(recipe),
     levelChoices: recipe.levelChoices?.map(item => `${item.level};${item.weight}`).join('\n') ?? '',
     potentialChoices: recipe.genetics?.potentialChoices?.map(item => `${item.potential};${item.weight}`).join('\n') ?? '',
     stockMinimum: String(recipe.genetics?.stockRange?.minimum ?? ''), stockMaximum: String(recipe.genetics?.stockRange?.maximum ?? ''), stockMode: String(recipe.genetics?.stockRange?.mode ?? ''),

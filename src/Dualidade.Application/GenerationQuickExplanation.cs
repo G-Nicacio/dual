@@ -80,7 +80,7 @@ public static class GenerationQuickExplanation
             var minimum = (int)decimal.Max(0, decimal.Ceiling((limit?.Minimum ?? item.Natural) - item.Natural));
             return new Room(minimum, limit?.Maximum is { } maximum ? (int)decimal.Min(pool, decimal.Floor(maximum - item.Natural)) : pool);
         }).ToArray();
-        var open = preview.Variability == 0 ? [] : Open(pool, bounds);
+        var open = GenerationQuickVariability.ForAttributes(preview.Variability, preview.VariabilityOverrides) == 0 ? [] : Open(pool, bounds);
         for (var index = 0; index < row.Attributes.Length; index++)
         {
             var item = row.Attributes[index];
@@ -114,7 +114,11 @@ public static class GenerationQuickExplanation
             return Pin(item.Id) is { } pin ? new Room(pin.Points, pin.Points)
                 : preference.Excluded ? new(0, 0) : new(preference.Minimum, preference.Maximum);
         }).ToArray();
-        var open = Open(row.Skills.Sum(item => item.Points), bounds);
+        // A parte que a variabilidade não sorteia já saiu dividida pelos pesos; só a outra pode terminar diferente.
+        var budget = row.Skills.Sum(item => item.Points);
+        var settled = CandidateSkillGeneration.Settled(budget, row.Skills.Select((item, index) => (item.Id, bounds[index].Minimum, bounds[index].Maximum,
+            preferences?.GetValueOrDefault(item.Id)?.Weight ?? 1)).ToArray(), GenerationQuickVariability.ForSkills(preview.Variability, preview.VariabilityOverrides));
+        var open = Open(budget, bounds.Select((room, index) => room with { Minimum = settled[index] }).ToArray());
         for (var index = 0; index < row.Skills.Length; index++)
         {
             var item = row.Skills[index];
@@ -141,7 +145,8 @@ public static class GenerationQuickExplanation
             return;
         var ranks = SheetCatalog.Masteries.Where(group => group.Conventional).Select(group => (group.Id,
             Rank: row.Masteries.SingleOrDefault(item => item.Id == group.Id)?.Rank ?? 0)).ToArray();
-        var open = stage?.MasteriesSeed is null ? [] : Open(ranks.Sum(item => item.Rank), ranks.Select(item => Pin(item.Id) is { } pin
+        var variability = GenerationQuickVariability.ForMasteries(preview.Variability, preview.VariabilityOverrides);
+        var open = variability == 0 || variability is null && stage?.MasteriesSeed is null ? [] : Open(ranks.Sum(item => item.Rank), ranks.Select(item => Pin(item.Id) is { } pin
             ? new Room(pin.Rank, pin.Rank) : new(0, 5)).ToArray());
         for (var index = 0; index < ranks.Length; index++)
             facts.Add(new($"mastery:{ranks[index].Id}", ranks[index].Rank, Pin(ranks[index].Id) is { } pin ? Pinned(pin.Origin)

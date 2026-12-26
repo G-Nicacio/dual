@@ -88,7 +88,8 @@ public static class GenerationQuickOdds
         GenerationQuickSkillChance[] skills = [];
         if (skillStatus == GenerationQuickOddsStatus.Feasible)
         {
-            var odds = CandidateSkillGeneration.Odds(request.Level, GenerationQuickPreview.SkillPreferences(built!.SkillPriorities, built.Limits));
+            var odds = CandidateSkillGeneration.Odds(request.Level, GenerationQuickPreview.SkillPreferences(built!.SkillPriorities, built.Limits),
+                GenerationQuickVariability.ForSkills(built.Variability, built.VariabilityOverrides));
             if (!odds.IsSuccess)
                 return Fail(odds.Error!);
             drawnPoints = built.Budget.Skills - odds.Value!.Sum(row => row.Minimum);

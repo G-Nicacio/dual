@@ -7,7 +7,9 @@ public sealed record SkillPreference(decimal Weight = 1, int Minimum = 0, int Ma
 
 public sealed record SkillGroupPreference(string Id, IReadOnlyList<string> Skills, decimal Multiplier);
 public sealed record CandidateSkillRecipe(IReadOnlyDictionary<string, SkillPreference>? Skills = null,
-    IReadOnlyList<SkillGroupPreference>? Groups = null, bool IncrementalSampling = false);
+    IReadOnlyList<SkillGroupPreference>? Groups = null, bool IncrementalSampling = false,
+    // Fração dos pontos livres que o sorteio incremental decide; o resto é dividido pelos pesos. Só vale com ele.
+    decimal Variability = 1);
 
 public sealed record VerifiedSkillBonus(int Amount, string Source);
 public sealed record VerifiedCandidateSkills(string CandidateId, IReadOnlySet<string>? CognitivelyIneligible = null,
@@ -50,6 +52,8 @@ public static class CandidateSkillGeneration
                 || group.Skills.Distinct(StringComparer.Ordinal).Count() != group.Skills.Count)
             || groups.Select(group => group.Id).Distinct(StringComparer.Ordinal).Count() != groups.Length)
             return Fail("invalid_candidate_skill_recipe");
+        if (recipe.Variability is < 0 or > 1)
+            return Fail("invalid_candidate_skill_variability");
 
         if (evidence is not null && (evidence.CandidateId != attributes.CandidateId
             || evidence.CognitivelyIneligible?.Any(id => !known.Contains(id)) == true
@@ -67,7 +71,7 @@ public static class CandidateSkillGeneration
             var bounds = bounded.Value!;
 
             var bought = recipe.IncrementalSampling
-                ? AllocateIncrementally(budget, ids, bounds, seed.CreateStream(recipeId, slot, "skill-purchases"))
+                ? AllocateIncrementally(budget, ids, Settle(budget, bounds, recipe.Variability), seed.CreateStream(recipeId, slot, "skill-purchases"))
                 : CandidatePointAllocation.Allocate(budget, bounds);
             if (!bought.IsSuccess)
                 return Fail(bought.Error!);
@@ -102,7 +106,8 @@ public static class CandidateSkillGeneration
     }
 
     // Chances teóricas do sorteio incremental, para a mesma receita que Build usaria. Não consome seed.
-    public static Result<SkillOdds[]> Odds(int level, IReadOnlyDictionary<string, SkillPreference>? preferences)
+    public static Result<SkillOdds[]> Odds(int level, IReadOnlyDictionary<string, SkillPreference>? preferences,
+        decimal variability = 1)
     {
         var ids = SheetCatalog.Skills.Order(StringComparer.Ordinal).ToArray();
         if (preferences?.Keys.Any(id => !ids.Contains(id, StringComparer.Ordinal)) == true)
@@ -113,9 +118,26 @@ public static class CandidateSkillGeneration
         var budget = SheetRules.Budget(level).Skills;
         if (!CandidatePointAllocation.Feasible(budget, bounded.Value!))
             return Result<SkillOdds[]>.Fail("candidate_allocation_infeasible");
-        var chances = CandidateSkillOdds.AtLeast(budget, bounded.Value!);
-        return Result<SkillOdds[]>.Success(bounded.Value!.Select((bound, index) =>
+        var bounds = Settle(budget, bounded.Value!, variability);
+        var chances = CandidateSkillOdds.AtLeast(budget, bounds);
+        return Result<SkillOdds[]>.Success(bounds.Select((bound, index) =>
             new SkillOdds(ids[index], bound.Weight, bound.Minimum, bound.Maximum, chances[index])).ToArray());
+    }
+
+    // O que cada perícia já tem antes do sorteio, na ordem recebida, que precisa ser a ordinal dos ids.
+    public static int[] Settled(int budget, (string Id, int Minimum, int Maximum, decimal Weight)[] skills, decimal variability) =>
+        Settle(budget, skills.Select(skill => new AllocationPreference(skill.Minimum, skill.Maximum, skill.Weight)).ToArray(), variability)
+            .Select(bound => bound.Minimum).ToArray();
+
+    // Os pontos fora da variabilidade são divididos pelos pesos, como na receita sem sorteio, e viram mínimo do sorteio seguinte.
+    // Arredondar para baixo garante que qualquer variabilidade acima de zero sorteie pelo menos um ponto.
+    private static AllocationPreference[] Settle(int budget, AllocationPreference[] bounds, decimal variability)
+    {
+        var required = bounds.Sum(bound => bound.Minimum);
+        if (variability == 1 || !CandidatePointAllocation.Feasible(budget, bounds))
+            return bounds;
+        var amounts = CandidatePointAllocation.Allocate(required + (int)decimal.Floor((1 - variability) * (budget - required)), bounds).Value!;
+        return bounds.Select((bound, index) => bound with { Minimum = amounts[index] }).ToArray();
     }
 
     private static Result<AllocationPreference[]> Bounds(string[] ids, IReadOnlyDictionary<string, SkillPreference>? preferences,

@@ -68,10 +68,10 @@ test('conflito com a especialização e nível fora da origem são recusados, se
 test('o formulário é lido como está, e campo inválido não vira zero', () => {
   const data = values => { const all = { potential: '1', energyStock: '10000', variability: '0.25', ...values };
     return { get: name => all[name] ?? null, getAll: name => all[name] === undefined ? [] : [all[name]] }; };
-  assert.deepEqual(readRecipeForm(data({}), 1, 0), form);
+  assert.deepEqual(readRecipeForm(data({}), 1, 0), { ...form, variabilityOverrides: {} });
   assert.deepEqual(readRecipeForm(data({ primary1: '0', primary2: '1', secondary1: '2', secondary2: '3', skillPriority: 'stealth', 'limit-attribute-5-min': '12' }), 1, 50, 'pure-demon'),
-    { ...form, specialization: 50, primary: [0, 1], secondary: [2, 3], skillPriorities: ['stealth'], limits: { attributes: [{ kind: 5, minimum: 12 }] }, originPreset: 'pure-demon' });
-  for (const wrong of [{ potential: '' }, { levelChoices: 'x' }, { 'limit-attribute-0-min': '-1' }, { stockMinimum: '5' }]) assert.equal(readRecipeForm(data(wrong), 1, 0), null, JSON.stringify(wrong));
+    { ...form, variabilityOverrides: {}, specialization: 50, primary: [0, 1], secondary: [2, 3], skillPriorities: ['stealth'], limits: { attributes: [{ kind: 5, minimum: 12 }] }, originPreset: 'pure-demon' });
+  for (const wrong of [{ potential: '' }, { levelChoices: 'x' }, { 'limit-attribute-0-min': '-1' }, { stockMinimum: '5' }, { 'variability-skills': '2' }]) assert.equal(readRecipeForm(data(wrong), 1, 0), null, JSON.stringify(wrong));
 });
 test('a classe é a que o servidor projetou: Avatar, Primeiro Eco, acesso e nível não a mudam', () => {
   const none = { innate: false, relic: false, otherSupernatural: false, firstEcho: false, avatar: false };

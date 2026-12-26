@@ -30,7 +30,7 @@ test('gerador real: mestre, replay, leitura sem gravação e sigilo', async ({ b
     expect((await post(player.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: 0, action: 10, inviteCode })).status()).toBe(200);
     const before = await view();
     const endpoint = `${path}/generation/quick-preview`;
-    const recipe = { expectedRevision: before.revision, seed: '18446744073709551615', quantity: 3, level: 4, potential: 1, energyStock: 10000, variability: .25 };
+    const recipe = { expectedRevision: before.revision, seed: '18446744073709551615', quantity: 3, level: 4, potential: 1, energyStock: 10000, variability: .25, variabilityOverrides: { skills: 1 } };
     const response = await post(gm.request, endpoint, recipe);
     expect(response.status()).toBe(200);
     const first = await response.json() as QuickPreview;
@@ -1269,13 +1269,13 @@ test('gerador real: cada valor diz como foi definido, sem chamar de sorteio o qu
       `Investimento VON ${row.attributes[5].invested} Pesos sorteados nenhum`,
       `Perícia Furtividade ${stealth} Sorteado peso 4`, 'Perícia Medicina 0 Calculado, sem sorteio excluída', 'VON natural 10 Calculado, sem sorteio natural convencional 10'])
       await expect(table(1).getByRole('row', { name, exact: true })).toBeVisible();
-    // Maestria da primeira geração nunca aparece como sorteada.
-    await expect(table(1).getByRole('row', { name: /^Maestria .* Calculado, sem sorteio nenhum$/ })).toHaveCount(10);
+    // Maestria em branco herda a variabilidade geral, então já sai com pesos sorteados.
+    await expect(table(1).getByRole('row', { name: /^Maestria .* Pesos sorteados nenhum$/ })).toHaveCount(10);
     await section.screenshot({ path: '../../.tools/generation-explanation.png' });
     await section.getByLabel('Candidato explicado').selectOption({ label: 'Candidato 2' });
     await expect(table(2)).toBeVisible(); await expect(table(1)).toHaveCount(0);
 
-    // Prévia nova apaga a explicação antiga. O valor travado vira preservado e a maestria regenerada passa a ter pesos sorteados.
+    // Prévia nova apaga a explicação antiga. O valor travado vira preservado.
     await panel.getByLabel('Selecionar candidato 1 para revisão').check();
     await panel.getByLabel('Regenerar também perícias (destravar perícias)').check();
     await panel.getByText('Travas individuais de perícias', { exact: true }).click();
@@ -1288,7 +1288,7 @@ test('gerador real: cada valor diz como foi definido, sem chamar de sorteio o qu
     await expect(table(1).getByRole('row', { name: `Perícia Furtividade ${stealth} Preservado peso 4`, exact: true })).toBeVisible();
     await expect(table(1).getByRole('row', { name: /^Maestria .* Pesos sorteados nenhum$/ })).toHaveCount(10);
     await section.getByLabel('Candidato explicado').selectOption({ label: 'Candidato 2' });
-    await expect(table(2).getByRole('row', { name: /^Maestria .* Calculado, sem sorteio nenhum$/ })).toHaveCount(10);
+    await expect(table(2).getByRole('row', { name: /^Maestria .* Pesos sorteados nenhum$/ })).toHaveCount(10);
 
     expect((await post(player.request, `${path}/generation/quick-explanation`, asked[0] as object)).status()).toBe(404);
     // Resposta de outra prévia não é mostrada.
@@ -2532,13 +2532,13 @@ test('gerador real: biblioteca de templates guarda versões, herda por versão f
     await expect(item('Guarda')).toContainText('FOR pelo menos 12, Medicina excluída');
 
     // Filho: só a variabilidade é dele.
-    await panel.getByLabel('Variabilidade de atributos (0 a 1)').fill('0.5');
+    await panel.getByLabel('Variabilidade geral (0 a 1)').fill('0.5');
     await generate();
     await save.getByLabel('Nome do template').fill('Guarda instável');
     await save.getByLabel('Usar “Guarda”, versão 1, como base').check();
     const plan = save.getByRole('list', { name: 'O que será herdado' });
     await expect(plan.getByText('definido aqui')).toHaveCount(1);
-    await expect(plan.getByText('Variabilidade: 0,5, definido aqui')).toBeVisible();
+    await expect(plan.getByText('Variabilidade: 0,5 (perícias 1), definido aqui')).toBeVisible();
     await save.getByRole('button', { name: 'Salvar template' }).click();
     await expect(item('Guarda instável')).toContainText('Base: “Guarda”, versão 1.');
 
@@ -2583,7 +2583,7 @@ test('gerador real: biblioteca de templates guarda versões, herda por versão f
     await item('Guarda instável').getByRole('button', { name: 'Comparar com as bases novas' }).click();
     await bases.getByRole('button', { name: 'Salvar versão 2 com as bases novas' }).click();
     await expect(library.getByText('“Guarda instável” salvo na versão 2.', { exact: false })).toBeVisible();
-    await expect(item('Guarda instável')).toContainText('Variabilidade0,5 · definido aqui');
+    await expect(item('Guarda instável')).toContainText('Variabilidade0,5 (perícias 1) · definido aqui');
     await library.screenshot({ path: '../../.tools/generation-template-library.png' });
     await page.setViewportSize({ width: 390, height: 844 });
     for (const region of [library, save]) expect(await region.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
@@ -3805,6 +3805,101 @@ test('gerador real: quinze arquétipos e uma mistura geram fichas legais e só m
     const mixed = await generate();
     expect(mixed.specialization).toBe(0); expect(mixed.limits?.attributes?.[0].minimum).toBe(20); expect(mixed.limits?.masteries).toHaveLength(10);
     await expect(panel.getByText(/^Preferências do arquétipo/)).toHaveCount(0);
+    await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  } finally { await gm.close(); }
+});
+
+// Receita anterior às categorias passa pelo formulário sem virar outra, e só muda quando o mestre muda.
+test('gerador real: template antigo vai ao formulário, gera igual e só converte quando o mestre mexe', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    await login(gm.request);
+    const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA receita antiga ${crypto.randomUUID()}` });
+    const id = (await create.json() as { id: string }).id; const path = `/api/campaigns/${id}`;
+    const revision = (await (await gm.request.get(path)).json() as { revision: number }).revision;
+    const recipe = { level: 4, potential: 1, energyStock: 10000, variability: .25, specialization: 0, primary: [], secondary: [] };
+    expect((await post(gm.request, `${path}/generation/templates`, { templateId: crypto.randomUUID(), expectedTemplateRevision: 0, expectedCampaignRevision: revision, recipeVersion: 'quick-human-martial-partial-v2', algorithmVersion: 1,
+      name: 'Antigo', parents: [], own: ['origin', 'level', 'potential', 'energyStock', 'variability', 'specialization', 'skillPriorities', 'masteryPriorities', 'limits'], recipe })).status()).toBe(200);
+    const direct = await (await post(gm.request, `${path}/generation/quick-preview`, { expectedRevision: revision, seed: '77', quantity: 4, ...recipe })).json() as QuickPreview;
+    const page = await gm.newPage();
+    await page.goto(`/#campaign/${id}`);
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
+    const mode = panel.getByLabel('Como a variabilidade vale'), own = (name: string) => panel.getByLabel(`Variabilidade de ${name}`, { exact: true });
+    await expect(mode).toHaveValue('own'); await expect(own('perícias')).toBeVisible(); await expect(own('perícias')).toHaveValue('1');
+    await panel.getByRole('button', { name: 'Listar templates' }).click();
+    const article = panel.getByRole('article', { name: 'Template Antigo', exact: true });
+    await article.getByRole('button', { name: 'Levar para o formulário' }).click();
+    await expect(mode).toHaveValue('legacy'); await expect(own('perícias')).toHaveValue('');
+    await panel.getByLabel('Quantidade', { exact: true }).fill('4'); await panel.getByLabel('Seed decimal', { exact: true }).fill('77');
+    const answer = async (name: string) => {
+      const waiting = page.waitForResponse(item => item.url().endsWith('/generation/quick-preview'));
+      await panel.getByRole('button', { name }).click();
+      const response = await waiting; expect(response.status(), await response.text()).toBe(200);
+      return { sent: response.request().postDataJSON() as Record<string, unknown>, preview: await response.json() as QuickPreview };
+    };
+    const old = await answer('Gerar prévia parcial');
+    expect(old.sent).not.toHaveProperty('variabilityOverrides'); expect(old.preview).not.toHaveProperty('variabilityOverrides');
+    expect(old.preview.candidates).toEqual(direct.candidates);
+    expect(new Set(old.preview.candidates.map(row => JSON.stringify(row.masteries))).size).toBe(1);
+    // Maestria antiga sai fixa, mas continua podendo ser regenerada.
+    await panel.getByRole('button', { name: 'Selecionar ativos visíveis' }).click();
+    await panel.getByLabel('Regenerar maestrias', { exact: true }).check();
+    const again = await answer('Regenerar selecionados em nova prévia');
+    expect(again.sent).not.toHaveProperty('variabilityOverrides');
+    expect(again.preview.candidates.map(row => row.masteries)).not.toEqual(old.preview.candidates.map(row => row.masteries));
+    // Mexer numa categoria converte, e as outras ficam no que a receita já usava.
+    await own('atributos').fill('0');
+    await expect(mode).toHaveValue('own'); await expect(own('perícias')).toHaveValue('1'); await expect(own('maestrias')).toHaveValue('0');
+    const converted = await answer('Gerar prévia parcial');
+    expect(converted.sent.variabilityOverrides).toEqual({ attributes: 0, skills: 1, masteries: 0 });
+    expect(converted.preview.candidates.map(row => [row.skills, row.masteries])).toEqual(direct.candidates.map(row => [row.skills, row.masteries]));
+    await mode.selectOption('legacy'); await expect(own('atributos')).toHaveValue('');
+    expect((await answer('Gerar prévia parcial')).preview.candidates).toEqual(direct.candidates);
+  } finally { await gm.close(); }
+});
+
+test('gerador real: a variabilidade de uma categoria não mexe nas outras, e zero não é regenerado', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    await login(gm.request);
+    const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA variabilidade ${crypto.randomUUID()}` });
+    const page = await gm.newPage();
+    await page.goto(`/#campaign/${(await create.json() as { id: string }).id}`);
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
+    await panel.getByLabel('Nível', { exact: true }).fill('4'); await panel.getByLabel('Quantidade', { exact: true }).fill('6');
+    const own = (name: string) => panel.getByLabel(`Variabilidade de ${name}`, { exact: true });
+    await expect(own('perícias')).toHaveValue('1'); await expect(own('atributos')).toHaveValue(''); await expect(own('maestrias')).toHaveValue('');
+    const answer = async (click: () => Promise<void>) => {
+      const waiting = page.waitForResponse(item => item.url().endsWith('/generation/quick-preview'));
+      await click();
+      const response = await waiting; expect(response.status(), await response.text()).toBe(200);
+      return await response.json() as QuickPreview;
+    };
+    const kinds = (preview: QuickPreview) => [new Set(preview.candidates.map(row => row.attributes.map(item => item.invested).join())).size > 1,
+      new Set(preview.candidates.map(row => row.skills.map(item => item.points).join())).size > 1, new Set(preview.candidates.map(row => JSON.stringify(row.masteries))).size > 1];
+    const generate = () => answer(() => panel.getByRole('button', { name: 'Gerar prévia parcial' }).click());
+    expect(kinds(await generate())).toEqual([true, true, true]);
+    await own('perícias').fill('0'); await own('maestrias').fill('1'); await own('atributos').fill('0');
+    const masteries = await generate();
+    expect(kinds(masteries)).toEqual([false, false, true]);
+    await expect(panel.getByText('Variabilidade 0,25 (atributos 0, perícias 0, maestrias 1)', { exact: false })).toBeVisible();
+    // O que saiu fixo não tem o que sortear de novo; a maestria tem.
+    await panel.getByRole('button', { name: 'Selecionar ativos visíveis' }).click();
+    await expect(panel.getByLabel('Regenerar também perícias (destravar perícias)')).toBeDisabled();
+    await expect(panel.getByLabel('Regenerar também atributos investidos (destravar atributos)')).toBeDisabled();
+    await expect(panel.getByText('O sorteio de atributos e de perícias requer variabilidade maior que zero.', { exact: false })).toBeVisible();
+    const again = await answer(() => panel.getByRole('button', { name: 'Regenerar selecionados em nova prévia' }).click());
+    expect(again.candidates.map(row => [row.attributes, row.skills])).toEqual(masteries.candidates.map(row => [row.attributes, row.skills]));
+    expect(again.candidates.map(row => row.masteries)).not.toEqual(masteries.candidates.map(row => row.masteries));
+    // Conferir as chances de uma parte sorteada conta só os pontos que vão a sorteio.
+    await own('perícias').fill('0.5');
+    const odds = page.waitForResponse(item => item.url().endsWith('/generation/quick-odds'));
+    await panel.getByRole('button', { name: 'Conferir probabilidades sem gerar' }).click();
+    const half = await (await odds).json() as { skills: { drawnPoints: number } };
+    expect(half.skills.drawnPoints).toBe(Math.ceil(masteries.budget.skills / 2));
+    await panel.getByRole('group', { name: 'Receita da prévia' }).screenshot({ path: '../../.tools/generation-variability.png' });
     await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   } finally { await gm.close(); }
 });

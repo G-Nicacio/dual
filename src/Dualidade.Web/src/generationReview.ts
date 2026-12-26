@@ -1,3 +1,5 @@
+import { canReroll, normalizeVariability, type VariabilityOverrides } from './variability.ts';
+
 type QuickAttribute = { kind: number; natural: number; cost: number; invested: number; base: number; modifier: number };
 type QuickSkill = { id: string; points: number };
 type QuickMastery = { id: string; name: string; rank: number; purchasedPoints: number; experience: number };
@@ -177,7 +179,7 @@ export type IndividualGenetics = { potential: number; energyStock: number; attri
 export type QuickPreview = { campaignRevision: number; seed: string; recipeVersion: string; algorithmVersion: number; masteryBudgetVersion?: string | null; level: number;
   potential: number; energyStock: number; variability: number; budget: QuickBudget;
   candidates: { slot: number; attributes: QuickAttribute[]; skills: QuickSkill[]; masteries: QuickMastery[] | null; provisionalResources: QuickResources; genetics?: IndividualGenetics; level?: number; budget?: QuickBudget }[]; pending: string[];
-  specialization: number; primary: number[]; secondary: number[]; masteryStatus: string; seedOverrides?: StageSeed[] | null; skillPriorities?: string[]; masteryPriorities?: string[]; genetics?: QuickGenetics; limits?: QuickLimits; originPreset?: OriginPreset; relicPlans?: InitialRelicPlan[]; profanePlans?: InitialProfanePlan[]; avatarPlans?: InitialAvatarPlan[]; firstEchoPlans?: FirstEchoPlan[]; immortalPlans?: InitialImmortalPlan[]; initialNaturals?: NaturalGrant[]; levelChoices?: LevelChoice[]; relicFailures?: { slot: number; error: string }[] };
+  specialization: number; primary: number[]; secondary: number[]; masteryStatus: string; seedOverrides?: StageSeed[] | null; skillPriorities?: string[]; masteryPriorities?: string[]; genetics?: QuickGenetics; limits?: QuickLimits; originPreset?: OriginPreset; relicPlans?: InitialRelicPlan[]; profanePlans?: InitialProfanePlan[]; avatarPlans?: InitialAvatarPlan[]; firstEchoPlans?: FirstEchoPlan[]; immortalPlans?: InitialImmortalPlan[]; initialNaturals?: NaturalGrant[]; levelChoices?: LevelChoice[]; variabilityOverrides?: VariabilityOverrides; relicFailures?: { slot: number; error: string }[] };
 // Nível sorteado que faltar na resposta é desconhecido, nunca o nível fixo da receita.
 export const candidateLevel = (preview: QuickPreview, row: QuickPreview['candidates'][number]): number | null => preview.levelChoices ? row.level ?? null : preview.level;
 export const levelLabel = (preview: QuickPreview): string => preview.levelChoices ? 'sorteado' : String(preview.level);
@@ -223,7 +225,7 @@ export function valueOrigin(preview: QuickPreview, slot: number, category: Trans
 }
 // Only an explicit selection is regenerated. Existing overrides for other slots are retained.
 export function stageSeeds(preview: QuickPreview, rows: ReviewRow[], seed: string, includeSkills: boolean, includeAttributes = false, lockedKinds: number[] = [], lockedSkills: string[] = [], lockedMasteries: string[] = [], includeMasteries = true): StageSeed[] | null {
-  if ((!includeSkills && !includeAttributes && !includeMasteries) || (includeAttributes && preview.variability === 0) || preview.masteryStatus !== 'conventional_only' || !/^\d{1,20}$/.test(seed) || BigInt(seed) > 18446744073709551615n) return null;
+  if ((!includeSkills && !includeAttributes && !includeMasteries) || (includeAttributes && !canReroll(preview, 'attributes')) || (includeSkills && !canReroll(preview, 'skills')) || (includeMasteries && !canReroll(preview, 'masteries')) || preview.masteryStatus !== 'conventional_only' || !/^\d{1,20}$/.test(seed) || BigInt(seed) > 18446744073709551615n) return null;
   const selected = filterReview(rows, 'selected');
   const ids = selected.map(row => row.slot);
   if (!ids.length || new Set(ids).size !== ids.length || ids.some(id => !preview.candidates.some(row => row.slot === id))) return null;
@@ -431,7 +433,7 @@ export function selectedExport(preview: QuickPreview, rows: ReviewRow[]) {
   const initialNaturals = (preview.initialNaturals ?? []).filter(grant => selected.some(row => row.slot === grant.slot));
   const payload = { kind: 'partial-preview-review', canonical: false, campaignRevision: preview.campaignRevision,
     recipeVersion: preview.recipeVersion, algorithmVersion: preview.algorithmVersion, seed: preview.seed,
-    level: preview.level, potential: preview.potential, energyStock: preview.energyStock, variability: preview.variability,
+    level: preview.level, potential: preview.potential, energyStock: preview.energyStock, variability: preview.variability, variabilityOverrides: preview.variabilityOverrides,
     specialization: preview.specialization, primary: preview.primary, secondary: preview.secondary,
     skillPriorities: preview.skillPriorities, masteryPriorities: preview.masteryPriorities, genetics: preview.genetics, limits: preview.limits, levelChoices: preview.levelChoices, originPreset: preview.originPreset,
     budget: preview.budget, pending: preview.pending, masteryStatus: preview.masteryStatus, candidates: complete,
@@ -517,11 +519,11 @@ export function duplicateReview(history: ReviewHistory): ReviewHistory {
 // Portable base recipe, not a canonical CandidateTemplateRevision or a saved draft.
 // Slot-specific seeds, pins, identity and review metadata are intentionally excluded.
 export type QuickTemplate = { format: 'dualidade.quick-template.v1'; recipeVersion: string; algorithmVersion: number;
-  level: number; potential: number; energyStock: number; variability: number; specialization: number; primary: number[]; secondary: number[]; skillPriorities?: string[]; masteryPriorities?: string[]; genetics?: QuickGenetics; limits?: QuickLimits; levelChoices?: LevelChoice[]; originPreset?: OriginPreset };
+  level: number; potential: number; energyStock: number; variability: number; specialization: number; primary: number[]; secondary: number[]; skillPriorities?: string[]; masteryPriorities?: string[]; genetics?: QuickGenetics; limits?: QuickLimits; levelChoices?: LevelChoice[]; originPreset?: OriginPreset; variabilityOverrides?: VariabilityOverrides };
 const quickTemplateRecipe = 'quick-human-martial-partial-v2';
 const quickTemplateKeys = ['format', 'recipeVersion', 'algorithmVersion', 'level', 'potential', 'energyStock', 'variability', 'specialization', 'primary', 'secondary'];
 const skillPriorityIds = ['athletics', 'acrobatics', 'stealth', 'sleight-of-hand', 'reflexes', 'instinct', 'perception', 'investigation', 'insight', 'medicine', 'knowledge', 'manipulation', 'persuasion', 'deception', 'intimidation', 'performance'];
-const optionalPriorityKeys = ['skillPriorities', 'masteryPriorities', 'genetics', 'limits', 'levelChoices', 'originPreset'];
+const optionalPriorityKeys = ['skillPriorities', 'masteryPriorities', 'genetics', 'limits', 'levelChoices', 'originPreset', 'variabilityOverrides'];
 function validPriorities(value: unknown, allowed: string[]): value is string[] | undefined {
   return value === undefined || (Array.isArray(value) && value.every(id => typeof id === 'string' && allowed.includes(id))
     && new Set(value).size === value.length);
@@ -700,6 +702,8 @@ export function parseQuickTemplate(text: string): QuickTemplate | null {
   if (limits === null || (t.specialization !== 0 && weighsAttributes(limits))) return null;
   const levelChoices = normalizeLevels(t.levelChoices);
   if (levelChoices === null) return null;
+  const variabilityOverrides = normalizeVariability(t.variabilityOverrides);
+  if (variabilityOverrides === null) return null;
   const priorities: unknown[] = [...t.primary, ...t.secondary];
   const count = t.specialization === 0 ? 0 : 2;
   if (t.primary.length !== count || t.secondary.length !== count || new Set(priorities).size !== priorities.length
@@ -708,14 +712,14 @@ export function parseQuickTemplate(text: string): QuickTemplate | null {
     level: t.level, potential: t.potential, energyStock: t.energyStock, variability: t.variability,
     specialization: t.specialization, primary: [...t.primary] as number[], secondary: [...t.secondary] as number[],
     ...(t.skillPriorities?.length ? { skillPriorities: [...t.skillPriorities].sort() } : {}),
-    ...(t.masteryPriorities?.length ? { masteryPriorities: [...t.masteryPriorities].sort() } : {}), ...(genetics ? { genetics } : {}), ...(limits ? { limits } : {}), ...(levelChoices ? { levelChoices } : {}), ...(t.originPreset !== undefined ? { originPreset: t.originPreset as OriginPreset } : {}) };
+    ...(t.masteryPriorities?.length ? { masteryPriorities: [...t.masteryPriorities].sort() } : {}), ...(genetics ? { genetics } : {}), ...(limits ? { limits } : {}), ...(levelChoices ? { levelChoices } : {}), ...(t.originPreset !== undefined ? { originPreset: t.originPreset as OriginPreset } : {}), ...(variabilityOverrides ? { variabilityOverrides } : {}) };
 }
 export function exportQuickTemplate(preview: QuickPreview): string | null {
   if (preview.relicPlans || preview.profanePlans || preview.avatarPlans || preview.firstEchoPlans || preview.immortalPlans || preview.originPreset === 'profane-authored') return null;
   const text = JSON.stringify({ format: 'dualidade.quick-template.v1', recipeVersion: preview.recipeVersion,
     algorithmVersion: preview.algorithmVersion, level: preview.level, potential: preview.potential, energyStock: preview.energyStock,
     variability: preview.variability, specialization: preview.specialization, primary: preview.primary, secondary: preview.secondary,
-    skillPriorities: preview.skillPriorities, masteryPriorities: preview.masteryPriorities, genetics: preview.genetics, limits: preview.limits, levelChoices: preview.levelChoices, originPreset: preview.originPreset }, null, 2);
+    skillPriorities: preview.skillPriorities, masteryPriorities: preview.masteryPriorities, genetics: preview.genetics, limits: preview.limits, levelChoices: preview.levelChoices, originPreset: preview.originPreset, variabilityOverrides: preview.variabilityOverrides }, null, 2);
   return parseQuickTemplate(text) ? text : null;
 }
 export function quickTemplateRequest(template: QuickTemplate, seed: string, quantity: number, revision: number) {
@@ -725,7 +729,7 @@ export function quickTemplateRequest(template: QuickTemplate, seed: string, quan
   return { expectedRevision: revision, seed: BigInt(seed).toString(), quantity, level: valid.level, potential: valid.potential,
     energyStock: valid.energyStock, variability: valid.variability, specialization: valid.specialization, primary: valid.primary, secondary: valid.secondary,
     ...(valid.skillPriorities ? { skillPriorities: valid.skillPriorities } : {}),
-    ...(valid.masteryPriorities ? { masteryPriorities: valid.masteryPriorities } : {}), ...(valid.genetics ? { genetics: valid.genetics } : {}), ...(valid.limits ? { limits: valid.limits } : {}), ...(valid.levelChoices ? { levelChoices: valid.levelChoices } : {}), ...(valid.originPreset ? { originPreset: valid.originPreset } : {}) };
+    ...(valid.masteryPriorities ? { masteryPriorities: valid.masteryPriorities } : {}), ...(valid.genetics ? { genetics: valid.genetics } : {}), ...(valid.limits ? { limits: valid.limits } : {}), ...(valid.levelChoices ? { levelChoices: valid.levelChoices } : {}), ...(valid.originPreset ? { originPreset: valid.originPreset } : {}), ...(valid.variabilityOverrides ? { variabilityOverrides: valid.variabilityOverrides } : {}) };
 }
 export function matchesQuickTemplate(preview: QuickPreview, template: QuickTemplate, seed: string, quantity: number, revision: number): boolean {
   const request = quickTemplateRequest(template, seed, quantity, revision);

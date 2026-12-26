@@ -51,6 +51,20 @@ public sealed record GenerationQuickAvatarPlan(GenerationQuickAvatarChoice Choic
 public sealed record GenerationQuickProfanePlan(InitialProfane Choice, InitialCandidateRelicPlan RelicPlan);
 // Peso de um nível no sorteio (D09-014), digitado pelo mestre. Não há distribuição padrão nem sugerida.
 public sealed record GenerationQuickLevelChoice(int Level, int Weight);
+// Variabilidade por categoria (D09-006, D09-143): sem valor próprio, a categoria herda a geral, e zero explícito vale zero.
+// Receita sem este campo é anterior a ele e conserva o sorteio que tinha: perícias livres e maestrias fixas até uma regeneração.
+public sealed record GenerationQuickVariability(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Attributes = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Skills = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Masteries = null)
+{
+    internal static bool Valid(GenerationQuickVariability? own) =>
+        own is null || own.Attributes is not (< 0 or > 1) && own.Skills is not (< 0 or > 1) && own.Masteries is not (< 0 or > 1);
+    internal static decimal ForAttributes(decimal general, GenerationQuickVariability? own) => own?.Attributes ?? general;
+    internal static decimal ForSkills(decimal general, GenerationQuickVariability? own) => own is null ? 1 : own.Skills ?? general;
+    // Nulo é a receita antiga, que não tinha variabilidade de maestria.
+    internal static decimal? ForMasteries(decimal general, GenerationQuickVariability? own) => own is null ? null : own.Masteries ?? general;
+}
 public sealed record GenerationQuickRequest(long ExpectedRevision, string Seed, int Quantity, int Level,
     decimal Potential, decimal EnergyStock, decimal Variability, int Specialization = 0,
     AttributeKind[]? Primary = null, AttributeKind[]? Secondary = null, GenerationQuickStageSeed[]? SeedOverrides = null,
@@ -63,7 +77,8 @@ public sealed record GenerationQuickRequest(long ExpectedRevision, string Seed, 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] InitialImmortal[]? InitialImmortals = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickLimits? Limits = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickNaturalGrant[]? InitialNaturals = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickLevelChoice[]? LevelChoices = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickLevelChoice[]? LevelChoices = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickVariability? VariabilityOverrides = null);
 public sealed record GenerationQuickAttribute(AttributeKind Kind, decimal Natural, int Cost, int Invested, decimal Base, decimal Modifier);
 public sealed record GenerationQuickSkill(string Id, int Points);
 public sealed record GenerationQuickMastery(string Id, string Name, int Rank, int PurchasedPoints, long Experience);
@@ -93,7 +108,8 @@ public sealed record GenerationQuickResult(long CampaignRevision, string Seed, s
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? MasteryBudgetVersion = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickLimits? Limits = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickNaturalGrant[]? InitialNaturals = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickLevelChoice[]? LevelChoices = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickLevelChoice[]? LevelChoices = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickVariability? VariabilityOverrides = null);
 
 public static class GenerationQuickPreview
 {
@@ -162,7 +178,7 @@ public static class GenerationQuickPreview
             || !ulong.TryParse(request.Seed, NumberStyles.None, CultureInfo.InvariantCulture, out var rawSeed)
             || request.Quantity is < 1 or > 20 || !ValidLevel(request, origin)
             || request.Potential is < 0.1m or > 10m || request.EnergyStock is < 0 or > 1_000_000_000m
-            || request.Variability is < 0 or > 1)
+            || request.Variability is < 0 or > 1 || !GenerationQuickVariability.Valid(request.VariabilityOverrides))
             return Fail("invalid_generation_quick_request");
         var genetics = QuickGeneticsRules.Normalize(request.Genetics);
         if (!genetics.IsSuccess)
@@ -218,8 +234,16 @@ public static class GenerationQuickPreview
         }
         // Zero variance forbids a random reroll, not an exact manual redistribution.
         // Six distinct pins (validated above) fix every investment; the allocator enforces the budget.
-        if (request.Variability == 0 && overrides.Values.Any(item => item.AttributesSeed is not null && item.AttributePins is not { Length: 6 }))
+        var attributeVariability = GenerationQuickVariability.ForAttributes(request.Variability, request.VariabilityOverrides);
+        var skillVariability = GenerationQuickVariability.ForSkills(request.Variability, request.VariabilityOverrides);
+        var masteryVariability = GenerationQuickVariability.ForMasteries(request.Variability, request.VariabilityOverrides);
+        if (attributeVariability == 0 && overrides.Values.Any(item => item.AttributesSeed is not null && item.AttributePins is not { Length: 6 }))
             return Fail("generation_stage_attributes_no_variability");
+        if (skillVariability == 0 && overrides.Values.Any(item => item.SkillsSeed is not null && item.SkillPins?.Length != SheetCatalog.Skills.Length))
+            return Fail("generation_stage_skills_no_variability");
+        if (masteryVariability == 0 && overrides.Values.Any(item => item.MasteriesSeed is not null
+            && item.MasteryPins?.Length != SheetCatalog.Masteries.Count(group => group.Conventional)))
+            return Fail("generation_stage_masteries_no_variability");
         IReadOnlyDictionary<AttributeKind, AttributePreference>? preferences = null;
         if (request.Specialization == 0)
         {
@@ -327,7 +351,7 @@ public static class GenerationQuickPreview
             catch (InvalidOperationException) { return Fail("generation_genetics_sampling_limit"); }
             var identity = origin.Request($"quick-{slot}", drawnLevel ?? request.Level);
             var individualRecipe = new CandidateGeneticsRecipe(traits.Potential, FixedEnergyStock: traits.EnergyStock,
-                Attributes: preferences, Variability: request.Variability);
+                Attributes: preferences, Variability: attributeVariability);
             Result<CandidateAttributes> attributes;
             if (immortalChoices is not null)
             {
@@ -491,7 +515,7 @@ public static class GenerationQuickPreview
                 foreach (var pin in skillPins)
                     skillPreferences[pin.Id] = (skillPreferences.GetValueOrDefault(pin.Id) ?? new()) with { Fixed = pin.Points, Locked = true };
             }
-            var skills = CandidateSkillGeneration.Build(attributes.Value!, new(Skills: skillPreferences, IncrementalSampling: true), skillsSeed, Version, (ulong)slot);
+            var skills = CandidateSkillGeneration.Build(attributes.Value!, new(Skills: skillPreferences, IncrementalSampling: true, Variability: skillVariability), skillsSeed, Version, (ulong)slot);
             if (!skills.IsSuccess)
                 return Fail(LimitError(limits, skills.Error!));
             GenerationQuickMastery[]? masteries = null;
@@ -499,7 +523,12 @@ public static class GenerationQuickPreview
             {
                 // The legacy balanced recipe is deterministic regardless of seed. Explicit rerolls
                 // draw positive weights per family, then use the existing exact rank allocator.
-                var masteryRecipe = selected?.MasteriesSeed is null ? new CandidateMasteryRecipe()
+                // Com variabilidade por categoria, o peso varia como o dos atributos, em sequência própria.
+                var masteryRecipe = masteryVariability is { } spread
+                    ? new CandidateMasteryRecipe(groups.ToDictionary(group => group.Definition.Id, group =>
+                        new MasteryRankPreference(Weight: spread == 0 ? 1 : 1 + spread * (2 * ((decimal)(masteriesSeed.CreateStream(Version, (ulong)slot,
+                            $"quick-mastery-variability-v1/{group.Definition.Id}").NextUInt64() >> 12) / 4503599627370496m) - 1)), StringComparer.Ordinal))
+                    : selected?.MasteriesSeed is null ? new CandidateMasteryRecipe()
                     : new CandidateMasteryRecipe(groups.ToDictionary(group => group.Definition.Id, group =>
                         new MasteryRankPreference(Weight: 1m + (decimal)(masteriesSeed.CreateStream(Version, (ulong)slot,
                             $"quick-mastery-weight/{group.Definition.Id}").NextUInt64() >> 60)), StringComparer.Ordinal));
@@ -570,7 +599,7 @@ public static class GenerationQuickPreview
             overrides.Count == 0 ? null : overrides.Values.OrderBy(item => item.Slot).ToArray(), skillPriorities, masteryPriorities, genetics.Value!.Recipe, request.OriginPreset,
             highRelic ? relicPlans.ToArray() : null, relicFailures.Count == 0 ? null : relicFailures.ToArray(),
             profane ? profanePlans.ToArray() : null, avatar ? avatarPlans.ToArray() : null, firstEcho ? echoPlans.ToArray() : null,
-            immortal ? immortalPlans.ToArray() : null, SheetRules.MasteryBudgetVersion, limits, naturals, levels));
+            immortal ? immortalPlans.ToArray() : null, SheetRules.MasteryBudgetVersion, limits, naturals, levels, request.VariabilityOverrides));
     }
 
     // O nível fixo da receita, com o teto da origem ou do plano. Vale também quando o nível é sorteado, como o Potencial fixo.

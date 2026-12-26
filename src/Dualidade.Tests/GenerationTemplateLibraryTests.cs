@@ -97,6 +97,11 @@ public sealed class GenerationTemplateLibraryTests
         // Especialização não convive com peso próprio, então tem a própria volta pelo banco.
         var special = recipe with { Specialization = 75, Primary = [AttributeKind.Speed, AttributeKind.Strength], Secondary = [AttributeKind.Precision, AttributeKind.Constitution], Limits = null };
         var other = (await Read(table, await Save(table, Guid.NewGuid(), 0, special))).Recipe!;
+        // A variabilidade por categoria viaja na mesma parte da geral, e um template antigo continua sem ela.
+        Assert.Null(view.Recipe!.VariabilityOverrides);
+        var varied = (await Read(table, await Save(table, Guid.NewGuid(), 0, recipe with { VariabilityOverrides = new(Skills: .50m, Masteries: 0) }))).Recipe!;
+        Assert.Equal(Text(expected with { VariabilityOverrides = new(Skills: .5m, Masteries: 0) }), Text(varied));
+        Assert.Equal(new GenerationQuickVariability(), (await Read(table, await Save(table, Guid.NewGuid(), 0, recipe with { VariabilityOverrides = new() }))).Recipe!.VariabilityOverrides);
         Assert.Equal((75, "1,0", "3,2"), (other.Specialization, string.Join(',', other.Primary.Select(k => (int)k)), string.Join(',', other.Secondary.Select(k => (int)k))));
     }
 
