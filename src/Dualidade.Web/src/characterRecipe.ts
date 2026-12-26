@@ -62,7 +62,7 @@ export function readRecipeForm(data: FormData, level: number, specialization: nu
   const text = (name: string) => String(data.get(name) ?? '');
   const priorities = data.getAll('skillPriority').map(String), masteries = data.getAll('masteryPriority').map(String);
   const genetics = parseGeneticsForm(text('potentialChoices'), text('stockMinimum'), text('stockMaximum'), text('stockMode'));
-  const limits = parseLimitsForm(text, priorities), levelChoices = parseLevelsForm(text('levelChoices'));
+  const limits = parseLimitsForm(text, priorities, masteries), levelChoices = parseLevelsForm(text('levelChoices'));
   if (genetics === null || limits === null || levelChoices === null || [text('potential'), text('energyStock'), text('variability')].some(value => value.trim() === '')) return null;
   const kinds = (names: string[]) => specialization ? names.map(name => Number(text(name))) : [];
   return { level, potential: Number(text('potential')), energyStock: Number(text('energyStock')), variability: Number(text('variability')), specialization,
@@ -94,7 +94,8 @@ export function applyCharacter(current: TemplateRecipe, sheet: Sheet, choices: R
     const choice = chosen(`skill-${id}`), amount = points(sheet, id);
     return choice === 'fix' ? [{ id, minimum: amount, maximum: amount }] : choice === 'prefer' ? [{ id, weight: amount }] : [];
   })].sort((a, b) => a.id < b.id ? -1 : 1);
-  next.limits = attributes.length || skills.length ? { ...(attributes.length && { attributes }), ...(skills.length && { skills }) } : undefined;
+  const groups = chosen('masteries') === 'keep' ? current.limits?.masteries : undefined;
+  next.limits = attributes.length || skills.length || groups ? { ...(attributes.length && { attributes }), ...(skills.length && { skills }), ...(groups && { masteries: groups }) } : undefined;
   const priorities = current.skillPriorities?.filter(id => chosen(`skill-${id}`) === 'keep');
   next.skillPriorities = priorities?.length ? priorities : undefined;
 

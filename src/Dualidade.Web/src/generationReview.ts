@@ -18,7 +18,8 @@ export type StockRange = { minimum: number; maximum: number; mode?: number };
 // Atributo conta natural mais investido; perícia conta os ranks comprados. Vale para todos os candidatos da receita.
 export type AttributeLimit = { kind: number; minimum?: number; maximum?: number; weight?: number };
 export type SkillLimit = { id: string; minimum?: number; maximum?: number; excluded?: true; weight?: number };
-export type QuickLimits = { attributes?: AttributeLimit[]; skills?: SkillLimit[] };
+export type MasteryLimit = { id: string; weight: number };
+export type QuickLimits = { attributes?: AttributeLimit[]; skills?: SkillLimit[]; masteries?: MasteryLimit[] };
 export const originPresets = {
   'hybrid-demonic-unawareness': 'Híbrido demoníaco · Desconhecimento',
   'hybrid-divine-unawareness': 'Híbrido divino · Desconhecimento',
@@ -593,13 +594,13 @@ export function respectsLevels(preview: QuickPreview, levels: LevelChoice[] | un
     && preview.candidates.every(row => levels ? levels.some(item => item.level === row.level) && row.budget !== undefined : row.level === undefined && row.budget === undefined);
 }
 // Mesmas recusas do servidor: limite vazio, repetido, invertido, ou excluir e limitar ao mesmo tempo.
-export function normalizeQuickLimits(input: unknown, priorities: string[] = []): QuickLimits | null | undefined {
+export function normalizeQuickLimits(input: unknown, priorities: string[] = [], masteryPriorities: string[] = []): QuickLimits | null | undefined {
   if (input === undefined) return undefined;
   const record = (value: unknown, keys: string[]): value is Record<string, unknown> => !!value && typeof value === 'object'
     && !Array.isArray(value) && Object.keys(value).every(key => keys.includes(key));
-  if (!record(input, ['attributes', 'skills'])) return null;
-  const { attributes = [], skills = [] } = input;
-  if (!Array.isArray(attributes) || !Array.isArray(skills)) return null;
+  if (!record(input, ['attributes', 'skills', 'masteries'])) return null;
+  const { attributes = [], skills = [], masteries = [] } = input;
+  if (!Array.isArray(attributes) || !Array.isArray(skills) || !Array.isArray(masteries)) return null;
   const range = (item: Record<string, unknown>, low: number, high: number) => {
     const { minimum, maximum } = item;
     if ([minimum, maximum].some(value => value !== undefined && (!between(value, low, high) || !Number.isInteger(value)))
@@ -629,13 +630,21 @@ export function normalizeQuickLimits(input: unknown, priorities: string[] = []):
     if (!bounds) return null;
     ids.push({ id: item.id, ...bounds, ...(item.weight === undefined ? {} : { weight: item.weight as number }) });
   }
+  const groups: MasteryLimit[] = [];
+  for (const item of masteries) {
+    if (!record(item, ['id', 'weight']) || typeof item.id !== 'string' || !Object.hasOwn(conventionalMasteries, item.id)
+      || item.weight === undefined || !validWeight(item.weight) || masteryPriorities.includes(item.id)) return null;
+    groups.push({ id: item.id, weight: item.weight as number });
+  }
+  if (new Set(groups.map(item => item.id)).size !== groups.length) return null;
   if (new Set(kinds.map(item => item.kind)).size !== kinds.length || new Set(ids.map(item => item.id)).size !== ids.length) return null;
-  if (!kinds.length && !ids.length) return undefined;
+  if (!kinds.length && !ids.length && !groups.length) return undefined;
   return { ...(kinds.length ? { attributes: kinds.sort((a, b) => a.kind - b.kind) } : {}),
-    ...(ids.length ? { skills: ids.sort((a, b) => a.id < b.id ? -1 : 1) } : {}) };
+    ...(ids.length ? { skills: ids.sort((a, b) => a.id < b.id ? -1 : 1) } : {}),
+    ...(groups.length ? { masteries: groups.sort((a, b) => a.id < b.id ? -1 : 1) } : {}) };
 }
 // Campo vazio é "sem limite". Qualquer coisa que não seja inteiro escrito por extenso é recusada, sem adivinhar.
-export function parseLimitsForm(value: (name: string) => string, priorities: string[] = []): QuickLimits | null | undefined {
+export function parseLimitsForm(value: (name: string) => string, priorities: string[] = [], masteryPriorities: string[] = []): QuickLimits | null | undefined {
   let valid = true;
   const read = (name: string) => {
     const text = value(name).trim();
@@ -650,7 +659,8 @@ export function parseLimitsForm(value: (name: string) => string, priorities: str
   const attributes = Array.from({ length: 6 }, (_, kind) => ({ kind, ...bounds(`limit-attribute-${kind}`), ...weight(`limit-attribute-${kind}-weight`) })).filter(item => Object.keys(item).length > 1);
   const skills = skillPriorityIds.map(id => ({ id, ...bounds(`limit-skill-${id}`), ...weight(`limit-skill-${id}-weight`), ...(value(`limit-skill-${id}-excluded`) ? { excluded: true } : {}) }))
     .filter(item => Object.keys(item).length > 1);
-  return valid ? normalizeQuickLimits({ attributes, skills }, priorities) : null;
+  const masteries = Object.keys(conventionalMasteries).map(id => ({ id, ...weight(`limit-mastery-${id}-weight`) })).filter(item => Object.keys(item).length > 1);
+  return valid ? normalizeQuickLimits({ attributes, skills, masteries }, priorities, masteryPriorities) : null;
 }
 // A especialização já define os seis pesos: junto dela, peso próprio de atributo é recusado.
 export const weighsAttributes = (limits: QuickLimits | undefined) => (limits?.attributes ?? []).some(limit => limit.weight !== undefined);
@@ -664,7 +674,7 @@ export function limitText(limit: { minimum?: number; maximum?: number; excluded?
 export function respectsLimits(preview: QuickPreview, limits: QuickLimits | undefined): boolean {
   const inside = (value: number | undefined, limit: AttributeLimit | SkillLimit) => value !== undefined
     && value >= (limit.minimum ?? 0) && value <= ('excluded' in limit && limit.excluded ? 0 : limit.maximum ?? Infinity);
-  const actual = normalizeQuickLimits(preview.limits, preview.skillPriorities);
+  const actual = normalizeQuickLimits(preview.limits, preview.skillPriorities, preview.masteryPriorities);
   return actual !== null && JSON.stringify(actual) === JSON.stringify(limits)
     && preview.candidates.every(row => (limits?.attributes ?? []).every(limit => inside(row.attributes.find(item => item.kind === limit.kind)?.base, limit))
       && (limits?.skills ?? []).every(limit => inside(row.skills.find(item => item.id === limit.id)?.points ?? 0, limit)));
@@ -686,7 +696,7 @@ export function parseQuickTemplate(text: string): QuickTemplate | null {
     || !Array.isArray(t.primary) || !Array.isArray(t.secondary)) return null;
   const genetics = normalizeQuickGenetics(t.genetics);
   if (genetics === null) return null;
-  const limits = normalizeQuickLimits(t.limits, t.skillPriorities);
+  const limits = normalizeQuickLimits(t.limits, t.skillPriorities, t.masteryPriorities);
   if (limits === null || (t.specialization !== 0 && weighsAttributes(limits))) return null;
   const levelChoices = normalizeLevels(t.levelChoices);
   if (levelChoices === null) return null;

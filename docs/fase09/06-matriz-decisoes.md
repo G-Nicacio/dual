@@ -6,10 +6,10 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 
 | Situação | Significado | Total |
 |---|---|---|
-| Pronta | Está no produto e há teste nomeado para o ponto central | 85 |
-| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 66 |
-| Núcleo | Há código com teste, mas o produto não chega até ele | 36 |
-| Falta | Não existe | 23 |
+| Pronta | Está no produto e há teste nomeado para o ponto central | 88 |
+| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 67 |
+| Núcleo | Há código com teste, mas o produto não chega até ele | 35 |
+| Falta | Não existe | 20 |
 | Autor | Depende de decisão do Gustavo | 1 |
 | Fora | A própria decisão ou o plano coloca em F10, F11 ou extensão futura | 13 |
 | Processo | Regra de trabalho ou arquitetura, sem teste próprio | 9 |
@@ -22,7 +22,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 
 - **A base está sólida:** identidade, orçamentos, exceções, rascunhos, confirmação e sigilo.
 - **Muita coisa testada não chega ao mestre:** índice de poder, utilidade e comparação existem só no núcleo; da avaliação mecânica, o mestre lê um golpe por vez (D09-128); do ápice, o mestre só lê a prévia (D09-180).
-- **A maior ausência é a escolha inteligente:** não há arquétipos, sinergia, retorno marginal nem perfil otimizado. A explicação cobre só a prévia rápida. É o centro da MEGA3.
+- **A maior ausência é a escolha inteligente:** os arquétipos orientam atributos, perícias e maestrias, mas não há âncora, sinergia, retorno marginal nem perfil otimizado. A explicação cobre só a prévia rápida. É o centro da MEGA3.
 - **A revisão visual e de usabilidade (D09-232)** precisa acontecer antes do aceite. A repaginação forte do site fica para depois da F09.
 
 ## Por bloco
@@ -32,7 +32,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | P01 | 1 | 6 |  | 1 |  |  |  |
 | P02 | 7 | 2 |  |  |  |  |  |
 | P03 | 7 | 2 | 1 |  |  |  |  |
-| P04 | 1 | 3 | 1 | 5 |  |  |  |
+| P04 | 4 | 4 |  | 2 |  |  |  |
 | P05 | 6 | 2 | 1 | 2 |  |  |  |
 | P06 | 5 | 2 | 1 | 2 |  |  |  |
 | P07 | 4 | 2 | 3 | 2 |  |  |  |
@@ -81,14 +81,14 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-025 | P03 | Pronta | `CandidateResourceInitialization` | `CandidateResourceInitializationTests.NewCandidateStartsWithFullHpAndAccessibleEnergyOnly` |  |
 | D09-026 | P03 | Pronta | `QuickGeneticsRules` | `GenerationQuickPreviewTests.InvalidGeneticInputsFailClosedAndDoNotLeakToPlayers` |  |
 | D09-027 | P03 | Parcial | `CandidateAttributeGeneration`, `GenerationQuickNaturalGrant`, `GenerationInitialNaturals` | `GenerationQuickNaturalGrantTests.GrantSurvivesDraftAndConfirmationWithItsSourceAndWithoutExtraAccess`, `GenerationInitialNaturalOriginTests.OnlyTheGameMasterReadsItAndLaterChangesOrCorrectionsNeverRewriteIt` | O mestre atribui na prévia rápida, uma vez por NPC, e consulta a fonte na ficha. Falta combinar com Relíquia, Profano, Avatar, Primeiro Eco e Imortalidade: é limitação da implementação, não regra |
-| D09-028 | P04 | Núcleo | `CandidateUtility` | `CandidateUtilityTests.VersionedProfilesPreferTheirOwnDimensionsAndRejectAnotherScenario` | Só perfis de utilidade; não há arquétipo como receita |
-| D09-029 | P04 | Falta |  |  | Biblioteca de arquétipos não existe |
-| D09-030 | P04 | Falta |  |  | Depende de D09-029 |
+| D09-028 | P04 | Pronta | `CandidateAttributeGeneration`, `archetypes.ts` | `generation-real.spec.ts`, "quinze arquétipos e uma mistura" | Só preenche preferências; não concede nem garante |
+| D09-029 | P04 | Pronta | `archetypes.ts`, `GenerationQuickMasteryLimit` | `archetypes.test.mjs`, "os quinze presets são os da tabela aprovada" | Quinze presets aprovados e o formulário como personalizado. Pesos experimentais |
+| D09-030 | P04 | Pronta | `archetypes.ts` | `archetypes.test.mjs`, "a mistura soma preferências em um orçamento só" | Até três, com peso |
 | D09-031 | P04 | Falta |  |  | Só há prioridades de perícia e maestria |
 | D09-032 | P04 | Parcial | `CandidateBuildPreview` | `CandidateBuildPreviewTests.ExclusionAndNarrativeCoverageAreInformativeWhileUnsupportedRequiredUseBlocks` | Checa o kit; não adapta a construção a ele |
 | D09-033 | P04 | Parcial | `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.ApprovedSpecializationReferenceActsOnPreferencesOnly` | Só especialização e variabilidade de atributos |
 | D09-034 | P04 | Falta |  |  | Não há seleção por utilidade nem softmax |
-| D09-035 | P04 | Falta |  |  | Depende de D09-029 |
+| D09-035 | P04 | Parcial | `GenerationTemplates` | `GenerationTemplateLibraryTests` | Um arquétipo próprio cabe em um template versionado, mas não entra na lista nem em mistura |
 | D09-036 | P04 | Pronta | `GenerationQuickPreview` | `GenerationQuickPreviewTests.QuickPreviewSpendsThreeBudgetsAndDoesNotMutateCampaign` |  |
 | D09-037 | P04 | Parcial | `CandidateTalentGeneration`, `GenerationStarterConfirmation` | `GenerationIntegratedScaleTests.FullSyntheticBuildsAtFourVolumesPreserveBudgetsReplayAndCampaign` | Os quatro orçamentos fecham com o catálogo inicial; o catálogo completo não está homologado |
 | D09-038 | P05 | Pronta | `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.SpendsEveryAttributeBudgetAtPotentialOne` |  |

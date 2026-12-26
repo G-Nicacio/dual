@@ -21,6 +21,8 @@ import { TalentPreferencePanel } from './TalentPreferencePanel';
 import { TalentSetPanel } from './TalentSetPanel';
 import { formOf, generatorTalents, matchesTalentPlan, parsePreferences, strandedPreferences, talentModes, unrecognized, type Authorization, type TalentForm, type TalentPlan, type TalentPreference } from './talentPreferences';
 import { CharacterRecipePanel } from './CharacterRecipePanel';
+import { ArchetypePanel } from './ArchetypePanel';
+import { archetypeOf } from './archetypes';
 import { readRecipeForm } from './characterRecipe';
 import type { Character, Talent } from './mesa';
 import { TemplateLibraryPanel, TemplateSaveForm } from './TemplateLibraryPanel';
@@ -247,9 +249,9 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
     if (immortals && (!validImmortalChoices(immortals, Number(quantity), originPreset) || Number(level) < 1 || Number(level) > 6)) {
       setError('Declare momento, fonte, idade de aquisição e sacrifício memorial de cada Imortal. Neste adaptador, N1–N6.'); return;
     }
-    const limits = parseLimitsForm(name => String(data.get(name) ?? ''), data.getAll('skillPriority').map(String));
+    const limits = parseLimitsForm(name => String(data.get(name) ?? ''), data.getAll('skillPriority').map(String), data.getAll('masteryPriority').map(String));
     if (limits === null) {
-      setError('Confira os limites: inteiros, mínimo até o máximo, perícia de 0 a 10. Uma perícia excluída não pode ser prioritária nem ter limite; peso vai de 1 a 1.000.000 e não se soma à prioridade.'); return;
+      setError('Confira os limites: inteiros, mínimo até o máximo, perícia de 0 a 10. Uma perícia excluída não pode ser prioritária nem ter limite; peso vai de 1 a 1.000.000 e não se soma à prioridade, nas perícias e nas maestrias.'); return;
     }
     if (specialization && weighsAttributes(limits)) {
       setError('A especialização já define o peso dos seis atributos. Use a especialização ou os pesos por atributo.'); return;
@@ -383,6 +385,9 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
       </fieldset>
     </details>
     {prefill && <p role="status">Formulário preenchido com {prefill.note}</p>}
+    <ArchetypePanel disabled={pending || loadingDraft || draftBusy} labels={templateLabels}
+      read={() => recipeForm.current && readRecipeForm(new FormData(recipeForm.current), Number(level), specialization, originPreset)}
+      onForm={(recipe, note) => { setSpecialization(recipe.specialization); setFormOdds(null); setLimitCheck(null); setError(''); setPrefill({ recipe, note }); }} />
     <form ref={recipeForm} onSubmit={e => void preview(e)} onChange={() => { setFormOdds(null); setLimitCheck(null); }} aria-label="Gerar prévia de NPCs" aria-busy={pending}>
       <fieldset disabled={pending || loadingDraft || draftBusy}>
         <legend>Receita da prévia</legend>
@@ -492,6 +497,11 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
               <input name={`limit-skill-${id}-weight`} inputMode="numeric" pattern="[0-9]{1,7}" placeholder="peso" aria-label={`Peso de ${name}`} />
               <label><input type="checkbox" name={`limit-skill-${id}-excluded`} aria-label={`Excluir perícia ${name}`} />Excluir</label></div>)}
           </fieldset>
+          <fieldset className="generation-limits generation-limits-masteries"><legend>Maestrias (só peso)</legend>
+            <p className="muted">Peso orienta a divisão dos pontos de maestria, sem garantir ranks: vazio é 1, e marcar como prioritária equivale a 4. Use um ou outro.</p>
+            {Object.entries(conventionalMasteries).map(([id, name]) => <div key={id}><span>{name}</span>
+              <input name={`limit-mastery-${id}-weight`} inputMode="numeric" pattern="[0-9]{1,7}" placeholder="peso" aria-label={`Peso de ${name}`} /></div>)}
+          </fieldset>
         </details>
         <p className="muted">Os limites e valores iniciais são operacionais desta tela, não novas regras da lore. Iniciar outra geração descarta a revisão local anterior, mesmo se a solicitação falhar.</p>
         <button className="primary" disabled={pending}>{pending ? 'Gerando…' : 'Gerar prévia parcial'}</button>
@@ -515,7 +525,9 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
       {(result.skillPriorities?.length ?? 0) > 0 && <p>Perícias prioritárias: {result.skillPriorities?.map(id => skillNames[id] ?? id).join(', ')}</p>}
       {(result.masteryPriorities?.length ?? 0) > 0 && <p>Maestrias prioritárias: {result.masteryPriorities?.map(id => conventionalMasteries[id] ?? id).join(', ')}</p>}
       {result.limits && <p>Limites pedidos: {[...(result.limits.attributes ?? []).map(limit => `${attributes[limit.kind]} ${limitText(limit)}`),
-        ...(result.limits.skills ?? []).map(limit => `${skillNames[limit.id] ?? limit.id} ${limitText(limit)}`)].join(' · ')}</p>}
+        ...(result.limits.skills ?? []).map(limit => `${skillNames[limit.id] ?? limit.id} ${limitText(limit)}`),
+        ...(result.limits.masteries ?? []).map(limit => `${conventionalMasteries[limit.id] ?? limit.id} ${limitText(limit)}`)].join(' · ')}</p>}
+      {archetypeOf(result) && <p>Preferências do arquétipo {archetypeOf(result)}</p>}
       <p>Orçamentos preenchidos: {result.levelChoices ? 'conforme o nível de cada candidato, mostrado na ficha dele.' : <>{result.genetics ? 'atributos conforme orçamento individual' : `${result.budget.attributes} atributos`} e {result.budget.skills} perícias{result.masteryStatus === 'conventional_only' && ` e ${result.budget.masteries} maestrias`}. Talentos pendentes: {result.budget.talents}.</>}</p>
       {result.masteryStatus === 'policy_conflict' ? <p role="status">Maestrias pendentes: a política de custos da campanha diverge da política unitária do gerador.</p> : <p className="muted">Maestrias limitadas às famílias convencionais do catálogo-base; Vox e grupos personalizados não são sorteados neste recorte.</p>}
       <p>Etapas pendentes: {result.pending.map(item => item === 'racial_materialization' && result.originPreset?.endsWith('-unawareness') ? 'Forma racial sob arbitragem narrativa' : pendingLabels[item] ?? item).join(', ')}.</p>

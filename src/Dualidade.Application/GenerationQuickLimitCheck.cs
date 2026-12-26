@@ -111,7 +111,7 @@ public static class GenerationQuickLimitCheck
         Result<GenerationQuickResult> Probe(GenerationQuickLimits probe, GenerationQuickStageSeed? pins) =>
             GenerationQuickPreview.Build(state, actor, request with
             {
-                Limits = probe.Attributes is { Length: > 0 } || probe.Skills is { Length: > 0 } ? probe : null,
+                Limits = GenerationQuickPreview.CanonicalLimits(probe),
                 SeedOverrides = pins is null ? null : [pins],
                 Quantity = planned ? request.Quantity : Math.Clamp(item.Slot + 1, 1, request.Quantity)
             });
@@ -193,7 +193,7 @@ public static class GenerationQuickLimitCheck
                 };
         }
         return new(attributes.Where(limit => (limit.Minimum ?? limit.Maximum ?? limit.Weight) is not null).ToArray(),
-            skills.Where(limit => limit.Excluded || (limit.Minimum ?? limit.Maximum ?? limit.Weight) is not null).ToArray());
+            skills.Where(limit => limit.Excluded || (limit.Minimum ?? limit.Maximum ?? limit.Weight) is not null).ToArray(), limits.Masteries);
     }
 
     private static Result<GenerationQuickLimitCheckResult> Fail(string error) => Result<GenerationQuickLimitCheckResult>.Fail(error);

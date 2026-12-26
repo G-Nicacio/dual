@@ -146,7 +146,8 @@ public static class GenerationQuickExplanation
         for (var index = 0; index < ranks.Length; index++)
             facts.Add(new($"mastery:{ranks[index].Id}", ranks[index].Rank, Pin(ranks[index].Id) is { } pin ? Pinned(pin.Origin)
                 : open.Contains(index) ? GenerationQuickFactOrigin.WeightsDrawn : GenerationQuickFactOrigin.Determined,
-                preview.MasteryPriorities?.Contains(ranks[index].Id, StringComparer.Ordinal) == true ? [new(GenerationQuickFactParameter.Priority, 4)] : []));
+                preview.MasteryPriorities?.Contains(ranks[index].Id, StringComparer.Ordinal) == true ? [new(GenerationQuickFactParameter.Priority, 4)]
+                    : preview.Limits?.Masteries?.SingleOrDefault(limit => limit.Id == ranks[index].Id) is { } limit ? [new(GenerationQuickFactParameter.Weight, limit.Weight)] : []));
 
         GenerationQuickMasteryPin? Pin(string id) => stage?.MasteryPins?.SingleOrDefault(item => item.Id == id);
     }

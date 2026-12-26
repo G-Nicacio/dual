@@ -34,9 +34,12 @@ public sealed record GenerationQuickSkillLimit(string Id,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Maximum = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Excluded = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Weight = null);
+// Só peso: orienta a divisão dos pontos de maestria e não limita nem garante rank.
+public sealed record GenerationQuickMasteryLimit(string Id, int Weight);
 public sealed record GenerationQuickLimits(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickAttributeLimit[]? Attributes = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickSkillLimit[]? Skills = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickSkillLimit[]? Skills = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickMasteryLimit[]? Masteries = null);
 // Atributo natural extraordinário (D09-027): concessão individual do mestre, com valor, custo no orçamento e fonte digitados por ele.
 // Nunca é sorteada, não vai para template e não dá acesso, classe, raça, talento nem Potencial.
 // Id é o ato de conceder: cada um vale para no máximo um NPC criado, por qualquer rascunho que a prévia passe.
@@ -170,7 +173,7 @@ public static class GenerationQuickPreview
             return Fail("invalid_generation_quick_priorities");
         var skillPriorities = CanonicalPriorities(request.SkillPriorities);
         var masteryPriorities = CanonicalPriorities(request.MasteryPriorities);
-        if (!ValidLimits(request.Limits, skillPriorities, request.Specialization))
+        if (!ValidLimits(request.Limits, skillPriorities, masteryPriorities, request.Specialization))
             return Fail("invalid_generation_quick_limits");
         var limits = CanonicalLimits(request.Limits);
         var naturals = request.InitialNaturals is { Length: > 0 } granted ? granted : null;
@@ -244,7 +247,7 @@ public static class GenerationQuickPreview
         // Use only the conventional built-in families. Custom and Vox groups need separate eligibility evidence.
         var masteryStatus = state.MasteryRankCosts is { } costs && !costs.SequenceEqual(new[] { 0, 1, 1, 1, 1, 1 })
             ? "policy_conflict" : "conventional_only";
-        if (masteryStatus == "policy_conflict" && (masteryPriorities is not null || overrides.Values.Any(item => item.MasteriesSeed is not null)))
+        if (masteryStatus == "policy_conflict" && (masteryPriorities is not null || limits?.Masteries is not null || overrides.Values.Any(item => item.MasteriesSeed is not null)))
             return Fail("generation_stage_masteries_unavailable");
         var groups = SheetCatalog.Masteries.Where(m => m.Conventional)
             .Select(m => new VerifiedMasteryGroup(m, m.Source, true, true)).ToArray();
@@ -500,12 +503,14 @@ public static class GenerationQuickPreview
                     : new CandidateMasteryRecipe(groups.ToDictionary(group => group.Definition.Id, group =>
                         new MasteryRankPreference(Weight: 1m + (decimal)(masteriesSeed.CreateStream(Version, (ulong)slot,
                             $"quick-mastery-weight/{group.Definition.Id}").NextUInt64() >> 60)), StringComparer.Ordinal));
-                if (masteryPriorities is not null)
+                if (masteryPriorities is not null || limits?.Masteries is not null)
                 {
                     var weighted = masteryRecipe.Groups?.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)
                         ?? groups.ToDictionary(group => group.Definition.Id, _ => new MasteryRankPreference(), StringComparer.Ordinal);
-                    foreach (var id in masteryPriorities)
+                    foreach (var id in masteryPriorities ?? [])
                         weighted[id] = weighted[id] with { Weight = weighted[id].Weight * 4 };
+                    foreach (var limit in limits?.Masteries ?? [])
+                        weighted[limit.Id] = weighted[limit.Id] with { Weight = weighted[limit.Id].Weight * limit.Weight };
                     masteryRecipe = masteryRecipe with { Groups = weighted };
                 }
                 if (selected?.MasteryPins is { } masteryPins)
@@ -620,12 +625,13 @@ public static class GenerationQuickPreview
         || (values.Length <= 32 && values.All(id => id is not null && allowed.Contains(id, StringComparer.Ordinal))
             && values.Distinct(StringComparer.Ordinal).Count() == values.Length);
 
-    private static bool ValidLimits(GenerationQuickLimits? limits, string[]? skillPriorities, int specialization)
+    private static bool ValidLimits(GenerationQuickLimits? limits, string[]? skillPriorities, string[]? masteryPriorities, int specialization)
     {
         if (limits is null)
             return true;
         var attributes = limits.Attributes ?? [];
         var skills = limits.Skills ?? [];
+        var masteries = limits.Masteries ?? [];
         // Limite vazio, excluir e limitar ao mesmo tempo ou excluir o que é prioritário não têm leitura única: recusa.
         return attributes.Length <= 6 && skills.Length <= SheetCatalog.Skills.Length
             && attributes.All(limit => limit is not null && Enum.IsDefined(limit.Kind)
@@ -640,14 +646,19 @@ public static class GenerationQuickPreview
                 && limit.Minimum is not (< 0 or > 10) && limit.Maximum is not (< 0 or > 10) && !(limit.Minimum > limit.Maximum)
                 // Prioridade já é um peso (4×): dois pesos na mesma perícia não têm leitura única.
                 && !((limit.Excluded || limit.Weight is not null) && skillPriorities?.Contains(limit.Id, StringComparer.Ordinal) == true))
-            && skills.Select(limit => limit.Id).Distinct(StringComparer.Ordinal).Count() == skills.Length;
+            && skills.Select(limit => limit.Id).Distinct(StringComparer.Ordinal).Count() == skills.Length
+            && masteries.All(limit => limit is not null && limit.Weight is >= 1 and <= 1_000_000
+                && SheetCatalog.Masteries.Any(group => group.Conventional && group.Id == limit.Id)
+                && masteryPriorities?.Contains(limit.Id, StringComparer.Ordinal) != true)
+            && masteries.Select(limit => limit.Id).Distinct(StringComparer.Ordinal).Count() == masteries.Length;
     }
 
     internal static GenerationQuickLimits? CanonicalLimits(GenerationQuickLimits? limits)
     {
         var attributes = limits?.Attributes is { Length: > 0 } kinds ? kinds.OrderBy(limit => limit.Kind).ToArray() : null;
         var skills = limits?.Skills is { Length: > 0 } ids ? ids.OrderBy(limit => limit.Id, StringComparer.Ordinal).ToArray() : null;
-        return attributes is null && skills is null ? null : new(attributes, skills);
+        var masteries = limits?.Masteries is { Length: > 0 } groups ? groups.OrderBy(limit => limit.Id, StringComparer.Ordinal).ToArray() : null;
+        return attributes is null && skills is null && masteries is null ? null : new(attributes, skills, masteries);
     }
 
     // Só traduz falhas que os limites do mestre podem causar. Qualquer outra segue com o próprio nome.

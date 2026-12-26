@@ -81,7 +81,8 @@ export function partText(recipe: TemplateRecipe, part: TemplatePart, attributes:
     case 'skillPriorities': return names(recipe.skillPriorities, skills);
     case 'masteryPriorities': return names(recipe.masteryPriorities, conventionalMasteries);
     case 'limits': return [...(recipe.limits?.attributes ?? []).map(limit => `${attributes[limit.kind]} ${limitText(limit)}`),
-      ...(recipe.limits?.skills ?? []).map(limit => `${skills[limit.id] ?? limit.id} ${limitText(limit)}`)].join(', ') || 'nenhum';
+      ...(recipe.limits?.skills ?? []).map(limit => `${skills[limit.id] ?? limit.id} ${limitText(limit)}`),
+      ...(recipe.limits?.masteries ?? []).map(limit => `${conventionalMasteries[limit.id] ?? limit.id} ${limitText(limit)}`)].join(', ') || 'nenhum';
   }
 }
 
@@ -100,6 +101,7 @@ export function recipeFormValues(recipe: TemplateRecipe): { fields: Record<strin
   };
   recipe.limits?.attributes?.forEach(limit => bounds(`limit-attribute-${limit.kind}`, limit));
   recipe.limits?.skills?.forEach(limit => bounds(`limit-skill-${limit.id}`, limit));
+  recipe.limits?.masteries?.forEach(limit => bounds(`limit-mastery-${limit.id}`, limit));
   return { fields, checked: [...(recipe.skillPriorities ?? []).map(id => `skillPriority=${id}`), ...(recipe.masteryPriorities ?? []).map(id => `masteryPriority=${id}`),
     ...(recipe.limits?.skills ?? []).filter(limit => limit.excluded).map(limit => `limit-skill-${limit.id}-excluded=on`)] };
 }

@@ -3751,3 +3751,60 @@ test('gerador real: faixa de estoque e preset de estado vão da receita à ficha
     expect(await (await gm.request.get(`${path}/characters/${created.id}/initial-deficits`)).json()).toMatchObject({ record: { hp: { amount: hurt.initialDeficits!.hp.amount, source: 'Preset Muito ferido' } } });
   } finally { await gm.close(); }
 });
+
+test('gerador real: quinze arquétipos e uma mistura geram fichas legais e só mexem nas preferências', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    await login(gm.request);
+    const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA arquétipos ${crypto.randomUUID()}` });
+    const page = await gm.newPage();
+    await page.goto(`/#campaign/${(await create.json() as { id: string }).id}`);
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
+    await panel.getByText('Arquétipo (opcional)', { exact: true }).click();
+    const box = panel.getByRole('group', { name: 'Arquétipos da receita' });
+    await panel.getByLabel('Nível', { exact: true }).fill('4'); await panel.getByLabel('Quantidade', { exact: true }).fill('4');
+    await panel.getByText('Limites por atributo e perícia (opcional)', { exact: true }).click();
+    await panel.getByLabel('Mínimo de FOR', { exact: true }).fill('20');
+    const generate = async () => {
+      const answer = page.waitForResponse(item => item.url().endsWith('/generation/quick-preview'));
+      await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
+      const response = await answer; expect(response.status(), await response.text()).toBe(200);
+      return await response.json() as QuickPreview;
+    };
+    const names = await box.getByRole('combobox', { name: /^Arquétipo 1/ }).locator('option').allTextContents();
+    expect(names).toHaveLength(15);
+    for (const name of names) {
+      await box.getByRole('combobox', { name: /^Arquétipo 1/ }).selectOption({ label: name });
+      await box.getByRole('button', { name: 'Usar o arquétipo na receita' }).click();
+      await expect(panel.getByText(new RegExp(`Formulário preenchido com o arquétipo ${name}`))).toBeVisible();
+      const preview = await generate();
+      if (name !== 'Generalista') await expect(panel.getByText(`Preferências do arquétipo ${name}`, { exact: true })).toBeVisible();
+      for (const row of preview.candidates) {
+        expect(row.attributes.reduce((sum, item) => sum + item.cost + item.invested, 0)).toBe(preview.budget.attributes);
+        expect(row.skills.reduce((sum, item) => sum + item.points, 0)).toBe(preview.budget.skills);
+        expect(row.attributes[0].base).toBeGreaterThanOrEqual(20);
+      }
+      const mean = (kinds: number[]) => preview.candidates.flatMap(row => kinds.map(kind => row.attributes[kind].invested)).reduce((sum, value) => sum + value, 0) / kinds.length;
+      if (preview.specialization) {
+        const rest = [0, 1, 2, 3, 4, 5].filter(kind => ![...preview.primary, ...preview.secondary].includes(kind));
+        expect(mean(preview.primary)).toBeGreaterThan(mean(preview.secondary)); expect(mean(preview.secondary)).toBeGreaterThan(mean(rest));
+      }
+    }
+    await box.getByRole('combobox', { name: /^Arquétipo 1/ }).selectOption('tank');
+    await box.getByRole('button', { name: 'Usar o arquétipo na receita' }).click();
+    const tank = await generate(); const rank = (id: string) => tank.candidates[0].masteries!.find(item => item.id === id)?.rank ?? 0;
+    expect(rank('shields')).toBeGreaterThan(rank('blunt')); expect(rank('blunt')).toBeGreaterThanOrEqual(rank('bows'));
+    await box.getByRole('button', { name: 'Misturar com outro arquétipo' }).click();
+    await box.getByRole('combobox', { name: /^Arquétipo 2/ }).selectOption('tank');
+    await box.getByRole('button', { name: 'Usar a mistura na receita' }).click();
+    await expect(box.getByRole('alert')).toHaveText('Escolha de 1 a 3 arquétipos diferentes.');
+    await box.getByRole('combobox', { name: /^Arquétipo 2/ }).selectOption('duelist'); await box.getByLabel('Peso do arquétipo 1').fill('3');
+    await box.getByRole('button', { name: 'Usar a mistura na receita' }).click();
+    await box.screenshot({ path: '../../.tools/generation-archetypes.png' });
+    const mixed = await generate();
+    expect(mixed.specialization).toBe(0); expect(mixed.limits?.attributes?.[0].minimum).toBe(20); expect(mixed.limits?.masteries).toHaveLength(10);
+    await expect(panel.getByText(/^Preferências do arquétipo/)).toHaveCount(0);
+    await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  } finally { await gm.close(); }
+});
