@@ -217,11 +217,12 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
         var highest = selected.Max(row => old.Candidates.Single(candidate => candidate.Slot == row.Slot).Level ?? old.Level);
         if (policies.Length < highest * 4) return Fail<Prepared>("starter_catalog_not_ready");
         StarterTalentPreference[]? preferences = null;
-        if (input.TalentPreferences is { } wanted
-            && (preferences = StarterTalentPreferences.Canonical(wanted, policies.Select(policy => policy.Definition.Id).ToArray())) is null)
-            // Talento do gerador que está no catálogo com conteúdo alterado ou sem autorização não é "desconhecido": o mestre precisa saber.
-            return Fail<Prepared>(wanted.Any(item => item is not null && ReviewedStarterTalents.IsGeneratorTalent(item.Id) && policies.All(policy => policy.Definition.Id != item.Id))
-                ? StarterTalentPreferences.Withheld : StarterTalentPreferences.Invalid);
+        if (input.TalentPreferences is { } wanted)
+        {
+            var allowed = ReviewedStarterTalents.CheckPreferences(wanted, policies);
+            if (!allowed.IsSuccess) return Fail<Prepared>(allowed.Error!);
+            preferences = allowed.Value;
+        }
         var builds = new Dictionary<int, CandidateMasteries>();
         var recipe = new GenerationQuickRequest(state.Revision, old.Seed, old.Candidates.Length, old.Level, old.Potential,
             old.EnergyStock, old.Variability, old.Specialization, old.Primary, old.Secondary, old.SeedOverrides, old.SkillPriorities, old.MasteryPriorities, old.Genetics, old.OriginPreset,

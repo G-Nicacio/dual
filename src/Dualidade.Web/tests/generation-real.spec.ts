@@ -3443,6 +3443,80 @@ test('gerador real: talento obrigatório, preferido e excluído pesam o sorteio 
   } finally { await gm.close(); }
 });
 
+// D09-078: preferências guardadas na campanha, trazidas inteiras para outra preparação e recusadas à vista quando um talento sai.
+test('gerador real: preferências de talento guardadas voltam iguais, trocam a escolha inteira e não dão talento a ninguém', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    const { path, page, panel, view } = await equipmentTable(gm);
+    const { revision } = await view();
+    const draft = crypto.randomUUID();
+    expect((await post(gm.request, `${path}/generation/quick-drafts`, { draftId: draft, expectedDraftRevision: 0, recipeVersion: 'quick-human-martial-partial-v2', algorithmVersion: 1, masteryBudgetVersion: 'mastery-budget-n-plus-one-v1',
+      recipe: { expectedRevision: revision, seed: '11', quantity: 1, level: 2, potential: 1, energyStock: 10000, variability: .25, specialization: 0, primary: [], secondary: [] },
+      review: [{ slot: 0, favorite: false, selected: true, discarded: false, name: 'Batedor' }] })).status()).toBe(200);
+    const sets = panel.getByRole('region', { name: 'Conjuntos de preferências de talento' });
+    const full = panel.getByRole('article', { name: /^Ficha integral/ }), prepare = panel.getByRole('button', { name: 'Preparar fichas integrais N2' });
+    const pick = (name: string, mode: string) => panel.getByRole('combobox', { name, exact: true }).selectOption({ label: mode });
+    const open = async () => {
+      await panel.getByLabel('ID do rascunho salvo').fill(draft);
+      await panel.getByRole('button', { name: 'Reabrir rascunho', exact: true }).click();
+      await panel.getByText('Preferências de talento (opcional)', { exact: true }).click();
+      for (const category of ['Defesa', 'Mobilidade']) await panel.getByText(category, { exact: true }).click();
+    };
+    const prepared = async () => {
+      const request = page.waitForRequest(item => item.url().endsWith('/starter-preview')), response = page.waitForResponse(item => item.url().endsWith('/starter-preview'));
+      await prepare.click();
+      const made = await (await response).json() as { candidates: { talents: { id: string }[] }[] };
+      await expect(full).toHaveCount(1);
+      return { sent: (await request).postDataJSON().talentPreferences as object[], talents: made.candidates[0].talents.map(item => item.id) };
+    };
+
+    // Sem escolha não há o que guardar, e fator em branco também não é guardado.
+    await open();
+    await expect(sets.getByLabel('Nome do conjunto')).toHaveCount(0);
+    await pick('Arrancada', 'Obrigatório'); await pick('Corredor', 'Preferido');
+    await expect(sets.getByLabel('Nome do conjunto')).toHaveCount(0);
+    await panel.getByLabel('Quantas vezes mais: Corredor').fill('7');
+    const typed = await prepared();
+    await sets.getByLabel('Nome do conjunto').fill('Batedores');
+    await sets.getByRole('button', { name: 'Salvar conjunto' }).click();
+    await expect(sets.getByText('“Batedores” salvo na versão 1.', { exact: false })).toBeVisible();
+
+    // Depois de recarregar, a escolha não volta sozinha. Usar o conjunto tira o que ele não cita e dá a mesma ficha.
+    await page.reload();
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    await open();
+    await expect(panel.getByRole('combobox', { name: 'Arrancada', exact: true })).toHaveValue('0');
+    await pick('Evasão', 'Excluído');
+    await sets.getByRole('button', { name: 'Listar conjuntos' }).click();
+    const saved = sets.getByRole('article', { name: 'Conjunto Batedores' });
+    await expect(saved.getByRole('listitem')).toHaveText(['Corredor: preferido, 7 vezes', 'Arrancada: obrigatório']);
+    await saved.getByRole('button', { name: 'Usar “Batedores”, versão 1' }).click();
+    await expect(sets.getByText('Nenhum talento foi dado', { exact: false })).toBeVisible();
+    await expect(panel.getByRole('combobox', { name: 'Evasão', exact: true })).toHaveValue('0');
+    await expect(panel.getByLabel('Quantas vezes mais: Corredor')).toHaveValue('7');
+    expect(await prepared()).toEqual(typed);
+
+    // Versão nova guarda a anterior, que continua podendo ser usada.
+    await pick('Evasão', 'Excluído');
+    await sets.getByRole('combobox', { name: 'Destino do conjunto' }).selectOption({ label: 'Versão 2 de Batedores' });
+    await sets.getByRole('button', { name: 'Salvar versão 2 do conjunto' }).click();
+    await expect(saved.getByRole('listitem')).toHaveText(['Evasão: excluído', 'Corredor: preferido, 7 vezes', 'Arrancada: obrigatório']);
+    await saved.getByText('Versões anteriores', { exact: true }).click();
+    await saved.getByRole('button', { name: 'Abrir versão' }).click();
+    await expect(saved.getByRole('region', { name: 'Versão 1 de Batedores' }).getByRole('listitem')).toHaveCount(2);
+    await sets.screenshot({ path: '../../.tools/generation-talent-sets.png' });
+    expect(await view()).toMatchObject({ revision, characters: [] });
+
+    // Talento sem autorização: o conjunto continua à vista, com o motivo, e não pode ser usado.
+    expect((await post(gm.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: revision, action: 24, talentPin: { id: 'MB03', version: 'g09-starter-2' }, reason: 'Fixture' })).status()).toBe(200);
+    await panel.getByRole('button', { name: 'Conferir na mesa atual' }).click();
+    await expect(panel.getByText('Prévia conferida na mesa atual.', { exact: false })).toBeVisible();
+    await sets.getByRole('button', { name: 'Listar conjuntos' }).click();
+    await expect(saved).toContainText('Arrancada: obrigatório'); await expect(saved).toContainText('Este conjunto não pode ser usado agora.');
+    await expect(saved.getByRole('button', { name: /^Usar/ })).toHaveCount(0);
+  } finally { await gm.close(); }
+});
+
 // D09-078: escolha feita antes de o talento perder a autorização não some do pedido; ela segura a preparação até o mestre tirar.
 test('gerador real: preferência por talento que perdeu a autorização segura a preparação até ser retirada', async ({ browser }) => {
   const gm = await browser.newContext();

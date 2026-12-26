@@ -1,4 +1,5 @@
 import type { Talent } from './mesa';
+import { checkEnvelope, type ReusableSet } from './reusableSets.ts';
 
 // D09-078: preferência do mestre por talento, na preparação da ficha integral. Números iguais aos do servidor.
 export type TalentPreference = { id: string; mode: number; factor?: number };
@@ -45,3 +46,13 @@ export function matchesTalentPlan(plan: TalentPlan | null | undefined, preferenc
     && Math.abs(plan.chances.reduce((sum, item) => sum + item.chance, 0) - points) < 1e-6 && talents.length === points && talents.every(item => (chance(item.id) ?? 0) > 0)
     && preferences.every(item => item.mode === 1 ? chance(item.id) === 1 && talents.some(talent => talent.id === item.id) : item.mode !== 4 || chance(item.id) === 0);
 }
+
+// Preferências guardadas para reusar. Trazer um conjunto troca a escolha inteira: o que ele não cita volta para automático.
+export type TalentRecipe = { preferences: TalentPreference[] };
+export const formOf = ({ preferences }: TalentRecipe): TalentForm => Object.fromEntries(preferences.map(({ id, mode, factor }) => [id, { mode, factor: factor === undefined ? '' : String(factor) }]));
+export const preferenceText = ({ id, mode, factor }: TalentPreference, catalog: Talent[]) =>
+  `${catalog.find(item => item.id === id)?.name ?? id}: ${talentModes[mode].toLowerCase()}${factor === undefined ? '' : `, ${factor} vezes`}`;
+export const checkTalentSet = (value: ReusableSet<TalentRecipe>) => checkEnvelope(value, ({ preferences }) => Array.isArray(preferences) && preferences.length > 0
+  && new Set(preferences.map(item => item.id)).size === preferences.length
+  && preferences.every(({ id, mode, factor }) => typeof id === 'string' && Number.isInteger(mode) && mode >= 1 && mode <= 4
+    && (usesFactor(mode) ? Number.isInteger(factor) && factor! >= 2 && factor! <= 1000 : factor === undefined)), 'preferências de talento');

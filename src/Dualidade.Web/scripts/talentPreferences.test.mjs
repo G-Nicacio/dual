@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generatorTalents, matchesTalentPlan, parsePreferences, strandedPreferences, unrecognized, withoutPreference } from '../src/talentPreferences.ts';
+import { checkTalentSet, formOf, generatorTalents, matchesTalentPlan, parsePreferences, preferenceText, strandedPreferences, unrecognized, withoutPreference } from '../src/talentPreferences.ts';
 
 const talent = (id, version = 'g09-starter-1') => ({ id, version });
 const talents = ['A', 'B', 'C', 'D', 'E', 'F'].map(id => talent(id));
@@ -63,4 +63,19 @@ test('escolha para talento que saiu da lista é nomeada e segura o pedido inteir
   assert.deepEqual(form.C, { mode: 1, factor: '' }); assert.deepEqual(parsePreferences(less, offered), [{ id: 'F', mode: 4 }]);
   // Se a autorização volta, a escolha e o fator ainda estão lá.
   assert.deepEqual(parsePreferences(form, talents), [{ id: 'A', mode: 2, factor: 7 }, { id: 'C', mode: 1 }, { id: 'F', mode: 4 }]);
+});
+
+test('preferências guardadas voltam para o formulário e saem iguais no pedido', () => {
+  const preferences = [{ id: 'A', mode: 2, factor: 1000 }, { id: 'B', mode: 3, factor: 2 }, { id: 'C', mode: 1 }, { id: 'D', mode: 4 }];
+  assert.deepEqual(parsePreferences(formOf({ preferences }), talents), preferences);
+  assert.deepEqual(preferences.map(item => preferenceText(item, [{ id: 'A', name: 'Alfa' }])), ['Alfa: preferido, 1000 vezes', 'B: desfavorecido, 2 vezes', 'C: obrigatório', 'D: excluído']);
+});
+test('conjunto de preferências com motivo continua visível, e resposta malformada é recusada', () => {
+  const set = { setId: 'x', revision: 1, latestRevision: 2, name: 'Guarda', recipe: { preferences: [{ id: 'A', mode: 2, factor: 7 }, { id: 'B', mode: 1 }] } };
+  assert.equal(checkTalentSet(set), set);
+  assert.ok(checkTalentSet({ ...set, problem: 'starter_talent_preference_withheld' }));
+  assert.ok(checkTalentSet({ setId: 'x', revision: 1, latestRevision: 1, problem: 'talent_set_unreadable' }));
+  for (const change of [{ setId: 1 }, { recipe: undefined }, { name: undefined }, { revision: 0 }, { revision: 1.5 }, { latestRevision: 0 }]) assert.throws(() => checkTalentSet({ ...set, ...change }), undefined, JSON.stringify(change));
+  for (const wrong of [undefined, [], [{ id: 'A', mode: 0 }], [{ id: 'A', mode: 5 }], [{ id: 'A', mode: 1.5 }], [{ mode: 1 }], [{ id: 'A', mode: 2 }], [{ id: 'A', mode: 3, factor: 1 }], [{ id: 'A', mode: 2, factor: 1001 }],
+    [{ id: 'A', mode: 2, factor: 2.5 }], [{ id: 'A', mode: 1, factor: 2 }], [{ id: 'A', mode: 1 }, { id: 'A', mode: 4 }]]) assert.throws(() => checkTalentSet({ ...set, recipe: { preferences: wrong } }), undefined, JSON.stringify(wrong));
 });

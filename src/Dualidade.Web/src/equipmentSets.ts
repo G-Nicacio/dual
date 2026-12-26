@@ -1,11 +1,10 @@
 // Conjunto de equipamento do gerador: pesos por raridade digitados pelo mestre e a biblioteca de conjuntos reutilizáveis.
+import { checkEnvelope, type ReusableSet } from './reusableSets.ts';
+
 export type EquipmentItem = { modelId: string; version: string; placement: number; quantity: number; integrity?: number };
 export type RarityWeight = { rarity: number; weight: number };
 export type EquipmentChance = { placement: number; modelId?: string | null; version?: string | null; chance: number };
 export type EquipmentRecipe = { assisted: boolean; items: EquipmentItem[]; rarityWeights?: RarityWeight[] };
-export type SetPin = { setId: string; revision: number };
-export type EquipmentSet = SetPin & { latestRevision: number; name?: string; recipe?: EquipmentRecipe; problem?: string };
-export type EquipmentSetPage = { currentCampaignRevision: number; items: EquipmentSet[]; unreadable: number; next: string | null };
 type Model = { id: string; version: string; name: string; rarity: number };
 
 export const equipmentPositions = ['Mochila', 'Mão principal', 'Mão secundária', 'Escudo', 'Armadura'];
@@ -64,13 +63,7 @@ export function matchesChances(chances: EquipmentChance[] | null | undefined, se
     && places.every(placement => Math.abs(chances.filter(item => item.placement === placement).reduce((sum, item) => sum + item.chance, 0) - 1) < 1e-6);
 }
 
-export function checkSet(value: EquipmentSet): EquipmentSet {
-  const recipe = value.recipe;
-  if (typeof value.setId !== 'string' || !Number.isInteger(value.revision) || value.revision < 1 || value.latestRevision < value.revision || (!recipe && !value.problem)
-    || (recipe && (typeof value.name !== 'string' || typeof recipe.assisted !== 'boolean' || !Array.isArray(recipe.items) || recipe.items.length < 1 || recipe.items.length > 12
-      || recipe.items.some(item => typeof item.modelId !== 'string' || typeof item.version !== 'string' || !equipmentPositions[item.placement] || !Number.isInteger(item.quantity) || item.quantity < 1
-        || item.integrity !== undefined && !(Number.isFinite(item.integrity) && item.integrity > 0))
-      || recipe.rarityWeights?.some(item => !Number.isInteger(item.rarity) || !Number.isInteger(item.weight) || item.weight < 0))))
-    throw new Error('A resposta da biblioteca de equipamento não tem o formato esperado. Nada foi alterado.');
-  return value;
-}
+export const checkSet = (value: ReusableSet<EquipmentRecipe>) => checkEnvelope(value, recipe => typeof recipe.assisted === 'boolean' && Array.isArray(recipe.items) && recipe.items.length >= 1 && recipe.items.length <= 12
+  && recipe.items.every(item => typeof item.modelId === 'string' && typeof item.version === 'string' && !!equipmentPositions[item.placement] && Number.isInteger(item.quantity) && item.quantity >= 1
+    && (item.integrity === undefined || Number.isFinite(item.integrity) && item.integrity > 0))
+  && !recipe.rarityWeights?.some(item => !Number.isInteger(item.rarity) || !Number.isInteger(item.weight) || item.weight < 0), 'equipamento');

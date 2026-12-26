@@ -131,7 +131,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-075 | P08 | Pronta | `CandidateTalentEligibility` | `CandidateTalentEligibilityTests.TrueConflictBlocksATransitivePackageButDisfavorDoesNot` |  |
 | D09-076 | P08 | Pronta | `CandidateTalentGeneration` | `CandidateTalentGenerationTests.ApprovedPotentialModificationRepairsTheExactBudgetWithNoGeneticReroll` |  |
 | D09-077 | P08 | Parcial | `CandidateTalentGeneration` | `CandidateTalentGenerationTests.BacktrackingEscapesPreferredDeadEndAndSearchLimitStaysInconclusive` | Não busca combo; raridade não foi medida |
-| D09-078 | P08 | Parcial | `StarterTalentPreferences` | `StarterTalentPreferencesTests.ChancesAndDrawsMatchEveryLegalPackageCountedByHand` | Só os 24 talentos que o gerador distribui; não fica no rascunho nem no template |
+| D09-078 | P08 | Parcial | `StarterTalentPreferences` | `StarterTalentPreferencesTests.ChancesAndDrawsMatchEveryLegalPackageCountedByHand` | Só os 24 talentos que o gerador distribui; guardada em conjunto reutilizável, não no rascunho nem no template |
 | D09-079 | P08 | Pronta | `CandidateTalentGeneration` | `CandidateTalentGenerationTests.ProvesInsufficiencyAndRejectsRequiredExcludedDependency` |  |
 | D09-080 | P08 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.PreviewPreservesOriginalAcquisitionsNaturalsAndHistoryAsIndependentSnapshot` | Ápice não é acessível |
 | D09-081 | P08 | Falta |  |  | Talento secundário ocasional não é parâmetro |

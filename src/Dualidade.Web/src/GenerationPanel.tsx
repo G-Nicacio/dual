@@ -15,7 +15,8 @@ import { chanceText, drawnRarities, equipmentPositions, exactNumber, integrityTe
 import { ScenarioPanel } from './ScenarioPanel';
 import { SheetExplanationPanel } from './SheetExplanationPanel';
 import { TalentPreferencePanel } from './TalentPreferencePanel';
-import { generatorTalents, matchesTalentPlan, parsePreferences, strandedPreferences, talentModes, unrecognized, type Authorization, type TalentForm, type TalentPlan, type TalentPreference } from './talentPreferences';
+import { TalentSetPanel } from './TalentSetPanel';
+import { formOf, generatorTalents, matchesTalentPlan, parsePreferences, strandedPreferences, talentModes, unrecognized, type Authorization, type TalentForm, type TalentPlan, type TalentPreference } from './talentPreferences';
 import { CharacterRecipePanel } from './CharacterRecipePanel';
 import { readRecipeForm } from './characterRecipe';
 import type { Character, Talent } from './mesa';
@@ -1117,7 +1118,9 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         })}
         {invalidRelics && <p role="status">Cada Relíquia precisa de um único portador, forma e consentimento com fonte.</p>}
       </details>}
-      <TalentPreferencePanel talents={available} withheld={withheld} stranded={strandedTalents} form={talentForm} disabled={saving || blocked} missing={talentPreferences === null && strandedTalents.length === 0} onChange={next => { setTalentForm(next); setStarter(null); }} />
+      <TalentPreferencePanel talents={available} withheld={withheld} stranded={strandedTalents} form={talentForm} disabled={saving || blocked} missing={talentPreferences === null && strandedTalents.length === 0} onChange={next => { setTalentForm(next); setStarter(null); }}
+        library={<TalentSetPanel campaign={campaign} revision={revision} disabled={saving || blocked || outdated} catalog={talents} recipe={talentPreferences ? { preferences: talentPreferences } : null}
+          onUse={recipe => { setTalentForm(formOf(recipe)); setStarter(null); }} />} />
       <details><summary>Equipamento inicial (opcional)</summary>
         <p className="muted">Escolha modelos verificados da campanha. No modo manual, todos recebem o mesmo conjunto. No assistido, o servidor propõe alternativas individuais dentre os modelos indicados, podendo deixar posições vazias. Mochila permanece fixa. Não é compra, transferência de estoque ou concessão de Relíquias. O plano é local e exige confirmação explícita.</p>
         {availableModels.length === 0 ? <p>Sem modelos verificados com peso e integridade registrados. Cadastre-os em Inventário e catálogos.</p> : <fieldset disabled={saving || blocked}>

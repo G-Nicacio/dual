@@ -186,6 +186,14 @@ public static class ReviewedStarterTalents
 
     public static bool IsGeneratorTalent(string id) => Fingerprints.ContainsKey(id);
 
+    // A mesma conferência para preparar fichas e para guardar preferências.
+    public static Result<StarterTalentPreference[]> CheckPreferences(StarterTalentPreference[]? wanted, IReadOnlyCollection<ReviewedTalentGenerationPolicy> policies) =>
+        StarterTalentPreferences.Canonical(wanted, policies.Select(policy => policy.Definition.Id).ToArray()) is { } preferences
+            ? Result<StarterTalentPreference[]>.Success(preferences)
+            // Talento do gerador que está no catálogo com conteúdo alterado ou sem autorização não é "desconhecido": o mestre precisa saber.
+            : Result<StarterTalentPreference[]>.Fail(wanted?.Any(item => item?.Id is { } id && IsGeneratorTalent(id) && policies.All(policy => policy.Definition.Id != id)) == true
+                ? StarterTalentPreferences.Withheld : StarterTalentPreferences.Invalid);
+
     public static Result<StarterTalentDraw> ChoosePreferred(CandidateMasteries mastery, VerifiedTalentContext context,
         StarterTalentPreference[] preferences, GenerationSeed seed, ulong slot)
     {

@@ -24,6 +24,18 @@ Todo pacote gasta o orçamento inteiro (4 por nível) e traz os próprios pré-r
 
 A ficha integral mostra a **chance** de cada talento para aquele candidato, já com pré-requisitos e orçamento. A contagem é exata; a porcentagem é a aproximação dela, arredondada na tela. **0% é só do impossível e 100% é só do garantido:** o que fica perto disso aparece como "menos de 0,01%" ou "mais de 99,99%".
 
+## Preferências guardadas
+
+O mestre dá um nome à escolha e a guarda na campanha, para usar em outra preparação ou depois de reabrir o rascunho.
+
+- **Usar troca a escolha inteira.** O que o conjunto não cita volta para automático. Nada é misturado calado.
+- **Usar só preenche a tela.** Nenhum talento é dado: a preparação confere tudo de novo e a confirmação continua explícita. O pedido e o selo saem iguais aos da mesma escolha digitada.
+- **Salvar cria versão nova** e guarda as anteriores, que continuam podendo ser abertas e usadas. Fichas que já existem não mudam.
+- **Só se guarda o que pode ser preparado.** Fator em branco, talento desconhecido ou sem autorização é recusado na hora.
+- **Talento que perde a autorização depois** não some do conjunto. Ele aparece com o motivo e não pode ser usado até a autorização voltar.
+- **Só o mestre da campanha** vê e salva. É o mesmo cofre privado dos conjuntos de equipamento, com formato próprio e sem migração.
+- **A preferência guarda o talento, não a versão dele**, como o pedido da preparação já faz.
+
 ## O que é recusado
 
 - Obrigatório que um dos selecionados não pode ter.
@@ -35,7 +47,7 @@ A recusa vale para a preparação inteira; nenhuma ficha é criada.
 
 ## Limites
 
-D09-078 fica **parcial**: cobre os 24 talentos que o gerador distribui, não o catálogo todo, e a preferência não é salva no rascunho nem no template. Quem reabre o rascunho escolhe de novo. Obrigatório e excluído funcionam como trava de talento (D09-162); trava de arma segue no caminho do equipamento.
+D09-078 fica **parcial**: cobre os 24 talentos que o gerador distribui, não o catálogo todo, e a preferência não vai sozinha no rascunho nem no template. Quem reabre o rascunho escolhe de novo ou usa um conjunto guardado. A ficha não registra de qual conjunto a escolha veio. Obrigatório e excluído funcionam como trava de talento (D09-162); trava de arma segue no caminho do equipamento.
 
 Os outros talentos do catálogo continuam fora do gerador até terem revisão própria. Nenhum arquétipo nem peso inicial foi criado (D09-029 a 031).
 
@@ -44,3 +56,5 @@ Os outros talentos do catálogo continuam fora do gerador até terem revisão pr
 - `StarterTalentPreferencesTests`: chances e sorteio conferidos contra todos os pacotes contados à mão, recusas, formato do pedido e integração com selo, confirmação e ausência de preferência.
 - `talentPreferences.test.mjs`: leitura do formulário e conferência da resposta.
 - `generation-real.spec.ts`, "talento obrigatório, preferido e excluído": tela, recusa, chances e fichas criadas.
+- `GenerationTalentSetTests`: versões, isolamento entre bibliotecas e campanhas, recusas, conteúdo estragado, autorização retirada e a mesma prévia da escolha digitada.
+- `generation-real.spec.ts`, "preferências de talento guardadas": guardar, recarregar, usar, versão nova e talento sem autorização.

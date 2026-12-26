@@ -1,7 +1,8 @@
+import type { ReactNode } from 'react';
 import type { Talent } from './mesa';
 import { talentModes, usesFactor, withoutPreference, type StrandedPreference, type TalentForm } from './talentPreferences';
 
-export function TalentPreferencePanel({ talents, withheld, stranded, form, disabled, missing, onChange }: { talents: Talent[]; withheld: Talent[]; stranded: StrandedPreference[]; form: TalentForm; disabled: boolean; missing: boolean; onChange: (form: TalentForm) => void }) {
+export function TalentPreferencePanel({ talents, withheld, stranded, form, disabled, missing, library, onChange }: { talents: Talent[]; withheld: Talent[]; stranded: StrandedPreference[]; form: TalentForm; disabled: boolean; missing: boolean; library: ReactNode; onChange: (form: TalentForm) => void }) {
   const names = (ids: string[]) => ids.map(id => talents.find(item => item.id === id)?.name ?? id).join(', ');
   const set = (ids: string[], change: Partial<TalentForm[string]>) => onChange({ ...form, ...Object.fromEntries(ids.map(id => [id, { ...(form[id] ?? { mode: 0, factor: '' }), ...change }])) });
   const chosen = Object.values(form).filter(item => item.mode).length;
@@ -30,5 +31,6 @@ export function TalentPreferencePanel({ talents, withheld, stranded, form, disab
       {missing && <p role="status">Digite de 2 a 1.000 em cada talento preferido ou desfavorecido. Nenhum número é suposto.</p>}
       {chosen > 0 && stranded.length === 0 && reset}
     </fieldset>}
+    {library}
   </details></>;
 }
