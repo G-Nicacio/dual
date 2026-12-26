@@ -1,14 +1,25 @@
-import { useRef, type ChangeEvent } from 'react';
+import { useRef, useState, type ChangeEvent } from 'react';
+import type { Model } from './assets';
 import { conventionalMasteries } from './generationReview';
-import { focusKeys, focusNames, optimizationPresets } from './optimization';
+import { focusKeys, focusNames, optimizationPresets, weaponAnchor } from './optimization';
 
 // O atalho e o número dizem a mesma coisa; quem vale é o número, e em branco a escolha inteligente fica desligada.
-export function OptimizationFields({ attributes }: { attributes: string[] }) {
+export function OptimizationFields({ attributes, models = [] }: { attributes: string[]; models?: Model[] }) {
+  const [note, setNote] = useState('');
+  const weapons = models.filter(model => model.weapon);
   const box = useRef<HTMLFieldSetElement>(null);
   const field = (name: string) => box.current!.querySelector<HTMLInputElement | HTMLSelectElement>(`[name="${name}"]`)!;
   function choose(event: ChangeEvent<HTMLSelectElement>) {
     if (event.target.value === 'own') field('smartQuality').focus();
     else field('smartQuality').value = event.target.value;
+  }
+  // A lista só preenche os dois campos: a receita guarda atributo e maestria, não a arma, e o equipamento continua escolhido à parte.
+  function fit(event: ChangeEvent<HTMLSelectElement>) {
+    const weapon = weapons.find(model => JSON.stringify([model.id, model.version]) === event.target.value)?.weapon;
+    if (!weapon) { setNote(''); return; }
+    const anchor = weaponAnchor(weapon, attributes, Object.keys(conventionalMasteries));
+    field('smartAttribute').value = anchor.attribute; field('smartMastery').value = anchor.mastery;
+    setNote(`Atributo e maestria preenchidos com os desta arma. ${anchor.note}`.trim());
   }
   function edited(event: ChangeEvent<HTMLInputElement>) {
     field('smartPreset').value = Object.hasOwn(optimizationPresets, event.target.value) ? event.target.value : 'own';
@@ -29,6 +40,9 @@ export function OptimizationFields({ attributes }: { attributes: string[] }) {
         {focusKeys.map(key => <div key={key}><span>{focusNames[key]}</span>
           <input name={`smartFocus-${key}`} type="number" min="0" max="10" step="1" defaultValue="1" aria-label={`Foco em ${focusNames[key]}`} /></div>)}
       </fieldset>
+      {weapons.length > 0 && <><label>Montar em torno de uma arma do catálogo (opcional)<select defaultValue="" onChange={fit}><option value="">Nenhuma</option>
+        {weapons.map(model => <option key={JSON.stringify([model.id, model.version])} value={JSON.stringify([model.id, model.version])}>{model.name} ({model.version})</option>)}</select></label>
+        <p className="muted" role="status">{note || 'Preenche os dois campos abaixo com o que a arma usa. Ela não entra no equipamento sozinha: indique-a em Equipamento inicial.'}</p></>}
       <label>Atributo do ataque<select name="smartAttribute" defaultValue=""><option value="">O melhor entre Força, Velocidade e Precisão</option>
         {attributes.map((name, kind) => <option key={name} value={kind}>{name}</option>)}</select></label>
       <label>Maestria do ataque<select name="smartMastery" defaultValue=""><option value="">A melhor que ele tiver</option>

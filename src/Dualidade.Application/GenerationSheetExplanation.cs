@@ -145,13 +145,16 @@ public static class GenerationSheetExplanation
             : new(item.Placement, GenerationSheetChoiceOrigin.Master, item.ModelId, item.Version);
         if (!input.AssistedEquipment || choices.Length == 0)
             return Result<GenerationSheetEquipmentFact[]>.Success(plan.Items.Select(Chosen).ToArray());
-        var chances = AssistedCandidateEquipment.Chances(state, sheet, choices, source.Seed, (ulong)row.Slot, input.AssistedRarityWeights, input.LegendaryEquipment, plan.Advice);
+        var chances = AssistedCandidateEquipment.Chances(state, sheet, choices, source.Seed, (ulong)row.Slot, input.AssistedRarityWeights, input.LegendaryEquipment, plan.Advice, input.EquipmentLocks);
         if (!chances.IsSuccess)
             return Result<GenerationSheetEquipmentFact[]>.Fail(chances.Error!);
         return Result<GenerationSheetEquipmentFact[]>.Success([.. plan.Items.Where(item => item.Placement == EquipmentPlacement.Carried).Select(Chosen),
             .. chances.Value!.GroupBy(item => item.Placement).Select(options =>
             {
                 var made = plan.Items.SingleOrDefault(item => item.Placement == options.Key);
+                // A posição que o mestre travou deixou de ser sorteio.
+                if (input.EquipmentLocks?.Any(item => item.Slot == row.Slot && item.Placement == options.Key) == true)
+                    return new GenerationSheetEquipmentFact(options.Key, GenerationSheetChoiceOrigin.Master, made?.ModelId, made?.Version);
                 var drawn = options.Single(item => item.ModelId == made?.ModelId && item.Version == made?.Version);
                 // Só uma opção com chance: não havia outro resultado, mesmo que a soma em ponto flutuante não dê 1 exato.
                 return new GenerationSheetEquipmentFact(options.Key, options.Count(item => item.Chance > 0) == 1 ? GenerationSheetChoiceOrigin.Determined : GenerationSheetChoiceOrigin.Drawn,

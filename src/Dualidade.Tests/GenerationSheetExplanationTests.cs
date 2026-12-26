@@ -187,6 +187,45 @@ public sealed class GenerationSheetExplanationTests
         Assert.Equal(before, await Stored());
     }
 
+    // D09-162: a posição travada não muda com outra seed, e o que muda continua saindo do sorteio.
+    [PostgresFact]
+    public async Task ALockedPieceSurvivesAnotherSeedAndIsTheMastersChoice()
+    {
+        await using var table = await Open();
+        ManualEquipmentChoice[] pool = [Hand("common"), Hand("legend"), Hand("anvil"), new("pack", "1", EquipmentPlacement.Carried)];
+        var (draft, request) = await table.Draft(20, 3);
+        request = request with { AssistedEquipment = true, Equipment = pool };
+        var first = (await table.Explain(draft, request)).Preview.Candidates;
+        string? Held(GenerationStarterRow row) => row.Equipment!.Items.SingleOrDefault(item => item.Placement == EquipmentPlacement.PrimaryHand)?.ModelId;
+        EquipmentLock[] locks = [.. first.Take(10).Select(row => new EquipmentLock(row.Slot, EquipmentPlacement.PrimaryHand, Held(row), Held(row) is null ? null : "1"))];
+        Assert.Contains(locks, item => item.ModelId is null);
+        Assert.Contains(locks, item => item.ModelId is not null);
+
+        var (other, moved) = await table.Draft(20, 3, "43");
+        moved = moved with { AssistedEquipment = true, Equipment = pool };
+        var free = (await table.Explain(other, moved)).Preview.Candidates;
+        // Peso zero digitado depois também não tira a peça travada.
+        var (kept, facts) = await table.Explain(other, moved with { EquipmentLocks = locks, AssistedRarityWeights = [new(0, 0), new(4, 0)] });
+        var (loose, _) = await table.Explain(other, moved with { EquipmentLocks = locks });
+        Assert.Contains(locks, item => Held(free[item.Slot]) != item.ModelId);
+        Assert.All(locks, item =>
+        {
+            Assert.Equal((item.ModelId, item.ModelId), (Held(kept.Candidates[item.Slot]), Held(loose.Candidates[item.Slot])));
+            var fact = facts[item.Slot].Equipment!.Single(piece => piece.Placement == EquipmentPlacement.PrimaryHand);
+            Assert.Equal((Master, item.ModelId, null), (fact.Origin, fact.ModelId, fact.Chance));
+        });
+        // Quem não tem trava continua com o mesmo sorteio de antes.
+        Assert.Equal(JsonSerializer.Serialize(free[10..]), JsonSerializer.Serialize(loose.Candidates[10..]));
+
+        async Task<string?> Refused(EquipmentLock[] bad, GenerationStarterRequest? from = null) => (await table.Service.Prepare(table.Campaign, table.Gm, other, (from ?? moved) with { EquipmentLocks = bad })).Error;
+        foreach (var bad in new EquipmentLock[][] { [], [new(99, EquipmentPlacement.PrimaryHand)], [new(0, EquipmentPlacement.Carried, "pack", "1")], [new(0, EquipmentPlacement.PrimaryHand, "pack", "1")],
+            [new(0, EquipmentPlacement.WornArmor)], [new(0, EquipmentPlacement.PrimaryHand, "common")], [locks[0], locks[0]] })
+            Assert.Equal("generation_equipment_lock_invalid", await Refused(bad));
+        Assert.Equal("generation_equipment_lock_invalid", await Refused([new(0, EquipmentPlacement.PrimaryHand)], moved with { AssistedEquipment = false, Equipment = [Hand("common")] }));
+        // A bigorna não cabe na carga de ninguém: travá-la é recusado, e não trocado em silêncio.
+        Assert.Equal("generation_equipment_lock_unfit", await Refused([new(0, EquipmentPlacement.PrimaryHand, "anvil", "1")]));
+    }
+
     // Quatro Vox no alcance de todos e um que ninguém aprende: a chance de cada um é a parte dos elegíveis que coube na lista.
     [PostgresFact]
     public async Task EachVoxSaysWhetherTheMasterChoseItOrTheListWasDrawn()

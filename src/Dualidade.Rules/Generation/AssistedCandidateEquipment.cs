@@ -31,11 +31,26 @@ public sealed record LegendaryEquipmentOutcome(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Version,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LegendaryEquipmentProblem? Problem = null);
 
+// D09-162: o que saiu nesta posição para este candidato fica, e só o resto é sorteado de novo. Sem ModelId, a posição fica vazia.
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record EquipmentLock([property: JsonRequired] int Slot, [property: JsonRequired] EquipmentPlacement Placement,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ModelId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Version = null);
+
 // Explicitly nominated alternatives, not blanket automatic-generation authorization.
 public static class AssistedCandidateEquipment
 {
     public const int MaximumRarityWeight = 1_000_000;
     public const int LegendaryRarity = 4;
+    public const string InvalidLock = "generation_equipment_lock_invalid";
+    // A peça travada não cabe mais nas mãos ou na carga desta ficha. Recusar é melhor que trocar em silêncio o que o mestre segurou.
+    public const string UnfitLock = "generation_equipment_lock_unfit";
+
+    // Só trava o que está entre as alternativas indicadas, uma vez por posição e candidato. A mochila já é fixa.
+    public static bool ValidLocks(EquipmentLock[] locks, ManualEquipmentChoice[] choices, IEnumerable<int> slots) => locks.Length is > 0 and <= 400
+        && locks.All(item => item is not null && item.Placement != EquipmentPlacement.Carried && slots.Contains(item.Slot) && choices.Any(choice => choice?.Placement == item.Placement)
+            && (item.ModelId is null ? item.Version is null : choices.Any(choice => choice.Placement == item.Placement && choice.ModelId == item.ModelId && choice.Version == item.Version)))
+        && locks.Select(item => (item.Slot, item.Placement)).Distinct().Count() == locks.Length;
 
     // Alternativas e pesos conferidos sem ficha, para o conjunto reutilizável e para a preparação recusarem a mesma coisa.
     public static string? Error(CampaignState state, ManualEquipmentChoice[] choices, EquipmentRarityWeight[]? rarityWeights,
@@ -62,8 +77,8 @@ public static class AssistedCandidateEquipment
 
     public static Result<ManualEquipmentPlan> Prepare(CampaignState state, SheetState sheet,
         ManualEquipmentChoice[] choices, GenerationSeed seed, ulong slot, EquipmentRarityWeight[]? rarityWeights = null,
-        LegendaryEquipmentRecipe? legendary = null, EquipmentAdvice[]? advice = null) =>
-        Prepare(state, sheet, choices, seed, slot, rarityWeights, legendary, explained: rarityWeights is not null || advice is { Length: > 0 }, advice);
+        LegendaryEquipmentRecipe? legendary = null, EquipmentAdvice[]? advice = null, EquipmentLock[]? locks = null) =>
+        Prepare(state, sheet, choices, seed, slot, rarityWeights, legendary, explained: rarityWeights is not null || advice is { Length: > 0 }, advice, locks);
 
     // Escolha inteligente (D09-084 e 085): entre as armas indicadas, pesa mais a que causa mais dano esperado nas mãos deste candidato, contra o espelho dele.
     // Armadura e escudo entram quando o mestre digita os números que o perfil de combate vai usar: pesa mais a peça que deixa passar menos do golpe do espelho,
@@ -104,15 +119,15 @@ public static class AssistedCandidateEquipment
 
     // O mesmo sorteio, com as chances mesmo quando o mestre não digitou pesos. Só para explicar: a ficha preparada não as traz.
     public static Result<EquipmentChance[]> Chances(CampaignState state, SheetState sheet, ManualEquipmentChoice[] choices, GenerationSeed seed, ulong slot,
-        EquipmentRarityWeight[]? rarityWeights = null, LegendaryEquipmentRecipe? legendary = null, EquipmentAdvice[]? advice = null)
+        EquipmentRarityWeight[]? rarityWeights = null, LegendaryEquipmentRecipe? legendary = null, EquipmentAdvice[]? advice = null, EquipmentLock[]? locks = null)
     {
-        var plan = Prepare(state, sheet, choices, seed, slot, rarityWeights, legendary, explained: true, advice);
+        var plan = Prepare(state, sheet, choices, seed, slot, rarityWeights, legendary, explained: true, advice, locks);
         return plan.IsSuccess ? Result<EquipmentChance[]>.Success(plan.Value!.Chances!) : Result<EquipmentChance[]>.Fail(plan.Error!);
     }
 
     private static Result<ManualEquipmentPlan> Prepare(CampaignState state, SheetState sheet,
         ManualEquipmentChoice[] choices, GenerationSeed seed, ulong slot, EquipmentRarityWeight[]? rarityWeights,
-        LegendaryEquipmentRecipe? legendary, bool explained, EquipmentAdvice[]? advice)
+        LegendaryEquipmentRecipe? legendary, bool explained, EquipmentAdvice[]? advice, EquipmentLock[]? locks)
     {
         if (Error(state, choices, rarityWeights, legendary) is { } invalid)
             return Result<ManualEquipmentPlan>.Fail(invalid);
@@ -128,6 +143,7 @@ public static class AssistedCandidateEquipment
         var plans = new List<(ManualEquipmentPlan Plan, double Weight)>();
         var selected = new List<ManualEquipmentChoice>(fixedItems);
         string? failure = null;
+        var held = (locks ?? []).Where(item => item.Slot == (int)slot).ToDictionary(item => item.Placement);
         ItemModel Model(ManualEquipmentChoice choice) => models[(choice.ModelId, choice.Version)];
         int Rank(ManualEquipmentChoice choice) => Model(choice) is { Weapon: { } weapon } ? CombatMath.Mastery(sheet, weapon.Family)
             : Model(choice).Kind == ItemKind.Shield ? CombatMath.Mastery(sheet, "shields") : 0;
@@ -157,6 +173,19 @@ public static class AssistedCandidateEquipment
             // Empty positions are legitimate; a trained unarmed fighter need not carry a weapon.
             var group = groups[depth];
             var emptyWeight = group.Key == EquipmentPlacement.PrimaryHand ? 1 + CombatMath.Mastery(sheet, "martial-arts") : 1;
+            // Travada, a posição tem um resultado só, com peso 1: nem peso zero digitado depois a tira do candidato.
+            if (held.GetValueOrDefault(group.Key) is { } kept)
+            {
+                if (kept.ModelId is null)
+                {
+                    Visit(depth + 1, weight);
+                    return;
+                }
+                selected.Add(group.Single(choice => choice.ModelId == kept.ModelId && choice.Version == kept.Version));
+                Visit(depth + 1, weight);
+                selected.RemoveAt(selected.Count - 1);
+                return;
+            }
             Visit(depth + 1, weight * emptyWeight);
             foreach (var choice in group)
             {
@@ -178,7 +207,8 @@ public static class AssistedCandidateEquipment
             var counted = plans.Select(p => (Entry: p, Pieces: p.Plan.Items.Count(item => item.Placement != EquipmentPlacement.Carried
                 && models[(item.ModelId, item.Version)].Rarity == LegendaryRarity))).ToArray();
             plans = counted.Where(p => p.Pieces == 0).Select(p => p.Entry).ToList();
-            if (RareEvent.Occurs(legendary.Percent, seed, "starter", slot, "legendary-equipment-v1/occurs"))
+            // A lendária travada já saiu no sorteio raro: o evento não é sorteado outra vez.
+            if (held.Values.Any(item => item.ModelId is { } id && models[(id, item.Version!)].Rarity == LegendaryRarity) || RareEvent.Occurs(legendary.Percent, seed, "starter", slot, "legendary-equipment-v1/occurs"))
             {
                 var fitting = counted.Where(p => p is { Pieces: 1, Entry.Weight: > 0 }).Select(p => p.Entry).ToList();
                 var payable = fitting.Where(p => legendary.MaximumPrice is not { } ceiling || p.Plan.TotalPrice <= ceiling).ToList();
@@ -193,7 +223,7 @@ public static class AssistedCandidateEquipment
         var comfortable = plans.Where(p => p.Plan.WeightKg <= p.Plan.ComfortableKg).ToArray();
         var pool = comfortable.Length > 0 ? comfortable : plans.ToArray();
         if (pool.Length == 0)
-            return Result<ManualEquipmentPlan>.Fail("equipment_load_limit");
+            return Result<ManualEquipmentPlan>.Fail(held.Count > 0 ? UnfitLock : "equipment_load_limit");
         if (advice is { Length: > 0 })
             pool = Push(pool);
         var distribution = new CategoricalDistribution(pool.Select((p, i) => new WeightedCategory(i.ToString(CultureInfo.InvariantCulture), p.Weight)));

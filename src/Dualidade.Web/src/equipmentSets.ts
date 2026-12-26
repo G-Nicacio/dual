@@ -65,6 +65,16 @@ export const canAddCopy = (items: EquipmentItem[], next: Pick<EquipmentItem, 'mo
   return !copies.length || next.placement === 0 && next.percent === undefined && copies.every(item => item.percent === undefined && (!stacks || item.integrity !== next.integrity));
 };
 
+// D09-162: posição que o mestre segurou para um candidato. Sem modelo, ela fica vazia.
+export type EquipmentLock = { slot: number; placement: number; modelId?: string; version?: string };
+export const lockKey = (lock: EquipmentLock) => JSON.stringify([lock.slot, lock.placement]);
+export const samePiece = (lock: EquipmentLock | undefined, item: { modelId: string; version: string } | undefined) => lock !== undefined && lock.modelId === item?.modelId && lock.version === item?.version;
+// Só o que ainda vale: candidato que segue na seleção e peça, ou posição, que segue entre as alternativas.
+export const activeLocks = (locks: EquipmentLock[], slots: number[], items: EquipmentItem[]) => locks.filter(lock => slots.includes(lock.slot) && items.some(item => item.placement === lock.placement)
+  && (lock.modelId === undefined || items.some(item => item.placement === lock.placement && item.modelId === lock.modelId && item.version === lock.version)));
+export const matchesLocks = (rows: { slot: number; equipment?: { items: { modelId: string; version: string; placement: number }[] } }[], locks: EquipmentLock[]) => locks.every(lock =>
+  rows.some(row => row.slot === lock.slot && samePiece(lock, row.equipment?.items.find(item => item.placement === lock.placement))));
+
 export function chanceText(chance: number): string {
   if (chance === 0) return '0%';
   if (chance < .0001) return 'menos de 0,01%';

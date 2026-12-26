@@ -28,6 +28,8 @@ const errors: Record<string, string> = {
   generation_equipment_defense_requires_arbitration: 'Uma das defesas tem restrição que o mestre precisa resolver antes, ou está na posição errada.',
   generation_equipment_rarity_weights_invalid: 'Confira os pesos por raridade: inteiros de 0 a 1.000.000, um por raridade, só no modo de propostas individuais.',
   generation_equipment_rarity_weight_missing: 'Falta o peso de uma raridade indicada. Nenhum peso é suposto.',
+  generation_equipment_lock_invalid: 'Só dá para travar uma posição que ainda está entre as alternativas indicadas.',
+  generation_equipment_lock_unfit: 'Uma peça travada não cabe mais nas mãos ou na carga do candidato. Destrave-a ou mude a ficha; nada foi trocado.',
   equipment_hands_occupied: 'O conjunto ocupa mais de duas mãos.',
   equipment_load_limit: 'A carga obrigatória passa do que um dos NPCs consegue transportar. Nada foi retirado do conjunto.',
   equipment_load_unknown: 'A carga não pode ser calculada com os dados registrados.',

@@ -50,6 +50,13 @@ export function parseOptimizationForm(text: (name: string) => string, masteries:
     ...(focusKeys.some(key => focus[key] !== 1) && { focus }), ...(text('smartAttribute') !== '' && { attribute: value('smartAttribute') }),
     ...(text('smartMastery') !== '' && { mastery: text('smartMastery') }), ...(!['', '0'].includes(synergy) && { synergy: value('smartSynergy') }) }, masteries);
 }
+// D09-031, 032 e 064: montar a ficha para uma arma do catálogo é fixar a maestria e o atributo que ela usa. Com mais de um atributo, a escolha segue do mestre.
+export function weaponAnchor(weapon: { family: string; allowedAttributes: number[] }, attributes: string[], masteries: string[]): { attribute: string; mastery: string; note: string } {
+  const allowed = [...new Set(weapon.allowedAttributes)].filter(kind => attributes[kind] !== undefined).sort((a, b) => a - b), trained = masteries.includes(weapon.family);
+  return { attribute: allowed.length === 1 ? String(allowed[0]) : '', mastery: trained ? weapon.family : '',
+    note: [allowed.length > 1 ? `Ela aceita ${allowed.map(kind => attributes[kind]).join(', ')}: escolha o atributo abaixo, ou deixe o gerador ficar com o melhor.` : '',
+      trained ? '' : 'Ela não usa nenhuma das dez maestrias convencionais, então a maestria ficou por sua conta.'].filter(Boolean).join(' ') };
+}
 export function optimizationFields(own?: Optimization): Record<string, string> {
   const quality = own ? String(own.quality) : '';
   return { smartPreset: Object.hasOwn(optimizationPresets, quality) ? quality : 'own', smartQuality: quality, smartCoherence: String(own?.coherence ?? 50), smartEffort: own?.careful ? 'careful' : 'quick',

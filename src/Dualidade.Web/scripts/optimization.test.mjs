@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { effectRow, normalizeOptimization, optimizationFields, optimizationText, parseOptimizationForm, respectsOptimization } from '../src/optimization.ts';
+import { effectRow, normalizeOptimization, optimizationFields, optimizationText, parseOptimizationForm, respectsOptimization, weaponAnchor } from '../src/optimization.ts';
 import { conventionalMasteries, exportQuickTemplate, initialReview, manualTransferPlan, parseQuickTemplate, quickTemplateRequest, respectsStageLocks, stageSeeds } from '../src/generationReview.ts';
 import { partText, partValue, rebase, recipeFormValues } from '../src/templateLibrary.ts';
 
@@ -86,4 +86,10 @@ test('template, biblioteca e formulário levam a escolha inteligente junto da va
   // Peso de maestria também conta como diferença entre versões.
   const weighed = { ...recipe, limits: { masteries: [{ id: 'bows', weight: 3 }] } };
   assert.notDeepEqual(partValue(weighed, 'limits'), partValue({ ...recipe, limits: { masteries: [{ id: 'bows', weight: 5 }] } }, 'limits'));
+});
+test('a arma do catálogo vira atributo e maestria, e o que é ambíguo continua do mestre', () => {
+  const [names, masteries] = [['FOR', 'VEL', 'CON', 'PRE', 'INT', 'VON'], ['bows', 'long-blades']];
+  assert.deepEqual(weaponAnchor({ family: 'bows', allowedAttributes: [3] }, names, masteries), { attribute: '3', mastery: 'bows', note: '' });
+  const open = weaponAnchor({ family: 'swords', allowedAttributes: [1, 0, 1] }, names, masteries);
+  assert.deepEqual([open.attribute, open.mastery], ['', '']); assert.match(open.note, /FOR, VEL/); assert.match(open.note, /dez maestrias/);
 });

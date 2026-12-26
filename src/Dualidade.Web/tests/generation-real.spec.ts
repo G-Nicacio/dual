@@ -2979,6 +2979,23 @@ test('gerador real: raridade usa os pesos do mestre e o conjunto de equipamento 
     await expect(full.first().getByText('Mão principal: Espada comum QA, 0%')).toBeVisible();
     await expect(full.first().getByText('Mão principal: vazia, menos de 0,01%')).toBeVisible();
 
+    // D09-162: travada, a lendária do primeiro fica mesmo com os pesos invertidos; os outros dois seguem no sorteio.
+    const lock = full.first().getByRole('button', { name: 'Travar mão principal' });
+    await lock.click(); await expect(full.first().getByRole('button', { name: 'Destravar mão principal' })).toHaveAttribute('aria-pressed', 'true');
+    await panel.getByLabel('Peso de Raridade 0 (comum)').fill('1000000'); await panel.getByLabel('Peso de Raridade 4 (lendária)').fill('0');
+    await expect(panel.getByRole('list', { name: 'Posições travadas' })).toContainText('Candidato 1, Mão principal: Espada lendária QA');
+    await prepare.click(); await expect(full).toHaveCount(3);
+    await expect(full.first().getByText('Espada lendária QA · 1 un.', { exact: false })).toBeVisible(); await expect(full.getByText('Espada comum QA · 1 un.', { exact: false })).toHaveCount(2);
+    await full.first().scrollIntoViewIfNeeded(); await full.first().screenshot({ path: '../../.tools/generation-equipment-lock.png' });
+    await panel.getByRole('button', { name: 'Destravar mão principal do candidato 1' }).click(); await expect(full).toHaveCount(0);
+    await prepare.click(); await expect(full.getByText('Espada comum QA · 1 un.', { exact: false })).toHaveCount(3);
+    await panel.getByLabel('Peso de Raridade 0 (comum)').fill('0'); await panel.getByLabel('Peso de Raridade 4 (lendária)').fill('1000000');
+
+    // D09-032: a arma do catálogo preenche o atributo que a escolha inteligente vai seguir, sem entrar no equipamento.
+    await panel.getByText('Ajustes da escolha inteligente', { exact: true }).click();
+    await panel.getByLabel('Montar em torno de uma arma do catálogo (opcional)').selectOption({ label: 'Espada comum QA (1)' });
+    await expect(panel.getByLabel('Atributo do ataque')).toHaveValue('0'); await expect(panel.getByText('Atributo e maestria preenchidos com os desta arma.', { exact: false })).toBeVisible();
+
     // Guardar, mudar, guardar outra versão. Nenhuma delas cria item nem personagem.
     await sets.getByLabel('Nome do conjunto').fill('Patrulha');
     await sets.getByRole('button', { name: 'Salvar conjunto' }).click();

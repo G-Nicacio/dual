@@ -49,7 +49,10 @@ public sealed record GenerationStarterRequest(long ExpectedDraftRevision, long E
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     int? TalentDepth = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    decimal? VoxPercent = null);
+    decimal? VoxPercent = null,
+    // Só com equipamento sorteado: posições que o mestre segurou, por candidato.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    EquipmentLock[]? EquipmentLocks = null);
 public sealed record GenerationStarterTalent(string Id, string Name, string Effect, string Version);
 public sealed record GenerationStarterRow(int Slot, string Name, string PrivateDescription, GenerationStarterTalent[] Talents,
     SheetSpent Spent, decimal? Hp, decimal? Energy, PassiveCombatBonuses Bonuses,
@@ -239,6 +242,8 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
         if (input.AssistedEquipment && input.Equipment is not { Length: > 0 }) return Fail<Prepared>("generation_equipment_invalid_plan");
         if (input.AssistedRarityWeights is not null && !input.AssistedEquipment) return Fail<Prepared>("generation_equipment_rarity_weights_invalid");
         if (input.LegendaryEquipment is not null && !input.AssistedEquipment) return Fail<Prepared>("generation_legendary_invalid");
+        if (input.EquipmentLocks is { } locks && (!input.AssistedEquipment || !AssistedCandidateEquipment.ValidLocks(locks, input.Equipment!, input.Review.Select(row => row.Slot))))
+            return Fail<Prepared>(AssistedCandidateEquipment.InvalidLock);
         if (input.PriorInjury is { } asked && !PriorInjury.Valid(asked)) return Fail<Prepared>("generation_prior_injury_invalid");
         if (input.AssistedVoxLimit is not null && (input.AssistedVoxLimit is < 1 or > 28 || input.InitialVox is not { Length: > 0 }))
             return Fail<Prepared>("generation_vox_invalid_plan");
@@ -425,7 +430,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
                 var certain = requestedEquipment.Where(choice => choice?.Percent is null).ToArray();
                 var equipped = input.AssistedEquipment && certain.Length > 0
                     ? AssistedCandidateEquipment.Prepare(state, sheet, certain, seed, (ulong)row.Slot, input.AssistedRarityWeights, input.LegendaryEquipment,
-                        old.Optimization is { Quality: > 0 } fitted ? AssistedCandidateEquipment.Advise(state, sheet, certain, fitted.Recipe(GenerationQuickVariability.ForAttributes(old.Variability, old.VariabilityOverrides)), ReviewedStarterTalents.Bonuses(state, sheet)) : null)
+                        old.Optimization is { Quality: > 0 } fitted ? AssistedCandidateEquipment.Advise(state, sheet, certain, fitted.Recipe(GenerationQuickVariability.ForAttributes(old.Variability, old.VariabilityOverrides)), ReviewedStarterTalents.Bonuses(state, sheet)) : null, input.EquipmentLocks)
                     : ManualCandidateEquipment.Prepare(state, sheet, certain);
                 if (equipped.IsSuccess && certain.Length < requestedEquipment.Length)
                     equipped = ManualCandidateEquipment.AddOccasional(state, sheet, equipped.Value!, [.. requestedEquipment.Where(choice => choice.Percent is not null)], seed, (ulong)row.Slot);

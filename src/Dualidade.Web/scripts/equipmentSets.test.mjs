@@ -1,5 +1,5 @@
 import test from 'node:test';
-import { canAddCopy, matchesAdvice as advised, matchesIntegrity as whole, parseProfile, profileText } from '../src/equipmentSets.ts';
+import { activeLocks, matchesLocks, samePiece, canAddCopy, matchesAdvice as advised, matchesIntegrity as whole, parseProfile, profileText } from '../src/equipmentSets.ts';
 import assert from 'node:assert/strict';
 import { chanceText, checkSet, drawnRarities, exactNumber, integrityText, matchesOccasional, occasionalText, matchesAdvice, matchesChances, matchesIntegrity, parseIntegrity, parseWeights, pieceIntegrity } from '../src/equipmentSets.ts';
 
@@ -97,4 +97,13 @@ test('cópias da mochila são peças separadas; mão e ocasional continuam únic
   assert.ok(canAddCopy([spare], spare)); assert.ok(!canAddCopy([spare], spare, true)); assert.ok(canAddCopy([spare], { ...spare, integrity: 4 }, true)); assert.ok(!canAddCopy([spare], { ...spare, percent: 5 })); assert.ok(!canAddCopy([{ ...spare, percent: 5 }], spare));
   assert.ok(!canAddCopy([{ ...spare, placement: 1 }], { ...spare, placement: 1 }));
   assert.ok(whole([made(9), made(4)], [spare, { ...spare, integrity: 4 }])); assert.ok(!whole([made(5)], [spare, { ...spare, integrity: 4 }]));
+});
+test('a trava vale só para o que ainda está indicado, e a ficha precisa respeitá-la', () => {
+  const items = [{ modelId: 'a', version: '1', placement: 1, quantity: 1 }, { modelId: 'b', version: '1', placement: 1, quantity: 1 }];
+  const locks = [{ slot: 0, placement: 1, modelId: 'a', version: '1' }, { slot: 1, placement: 1 }, { slot: 2, placement: 1, modelId: 'c', version: '1' }, { slot: 3, placement: 4 }, { slot: 9, placement: 1 }];
+  assert.deepEqual(activeLocks(locks, [0, 1, 2, 3], items), locks.slice(0, 2));
+  const row = (slot, ...ids) => ({ slot, equipment: { items: ids.map(modelId => ({ modelId, version: '1', placement: 1 })) } });
+  assert.ok(matchesLocks([row(0, 'a'), row(1)], locks.slice(0, 2))); assert.ok(matchesLocks([row(0, 'b')], []));
+  assert.equal(matchesLocks([row(0, 'b'), row(1)], locks.slice(0, 2)), false); assert.equal(matchesLocks([row(0, 'a'), row(1, 'b')], locks.slice(0, 2)), false); assert.equal(matchesLocks([row(1)], locks.slice(0, 2)), false);
+  assert.equal(samePiece(undefined, undefined), false); assert.ok(samePiece(locks[1], undefined));
 });
