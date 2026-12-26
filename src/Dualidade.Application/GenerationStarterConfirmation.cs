@@ -512,7 +512,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             return Result<GenerationStarterScenario>.Success(new(preview.Seal, ScenarioReading.Version, input.Scenario, preview.Candidates.Select((row, index) =>
                 new GenerationStarterScenarioRow(row.Slot, row.Name, ScenarioReading.Read(sheets[index],
                     (row.Equipment?.Items ?? []).Select(item => (item.Placement, models.Single(model => model.Id == item.ModelId && model.Version == item.Version))).ToArray(),
-                    row.Bonuses, input.Scenario, Typed(input.Selection, row, EquipmentPlacement.WornArmor), Typed(input.Selection, row, EquipmentPlacement.ShieldHand)))).ToArray()));
+                    row.Bonuses, input.Scenario, Typed(input.Selection, row, EquipmentPlacement.WornArmor), Typed(input.Selection, row, EquipmentPlacement.ShieldHand), tx.State))).ToArray()));
         }
         catch (KeyNotFoundException) { return Fail<GenerationStarterScenario>("not_found"); }
     }

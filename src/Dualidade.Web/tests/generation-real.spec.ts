@@ -3136,6 +3136,16 @@ test('gerador real: contas de combate leem a ficha preparada sem rolar, gravar n
     expect((await post(player.request, `${path}/generation/quick-drafts/${draft}/starter-scenario`, body)).status()).toBe(404);
     expect((await post(gm.request, `${path}/generation/quick-drafts/${draft}/starter-scenario`, { ...body, scenario: {} })).status()).toBe(400);
 
+    // D09-130: vários turnos repetem o golpe, e a Energy é paga rodada a rodada com sobrecarga.
+    await scenario.getByLabel('Custo de Energy por turno (opcional)').fill('20'); await calculate.click();
+    await expect(scenario.getByRole('alert')).toContainText('precisam da quantidade de turnos');
+    await scenario.getByLabel('Turnos seguidos (opcional, até 20)').fill('3'); await calculate.click();
+    const lasting = scenario.getByRole('article', { name: 'Contas do candidato 1', exact: true });
+    await expect(lasting.getByRole('list', { name: 'Ataque' })).toContainText(/Em 3 turnos, com um golpe por turno: .+ Chance de já ter derrubado, turno a turno: 1º .+, 2º .+, 3º/);
+    await expect(lasting).toContainText('Aguenta os 3 turnos.'); await expect(lasting.getByRole('list', { name: 'Energy por turno' }).getByRole('listitem')).toHaveCount(3);
+    await scenario.screenshot({ path: '../../.tools/generation-scenario-turns.png' });
+    expect(await view()).toEqual(before);
+
     // Mudar um número apaga o resultado velho; a confirmação continua valendo.
     await scenario.getByLabel('Defesa do alvo').fill('15'); await expect(scenario.getByRole('group', { name: 'Resultado das contas' })).toHaveCount(0);
     page.once('dialog', dialog => dialog.accept());

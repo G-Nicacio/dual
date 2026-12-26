@@ -37,3 +37,21 @@ test('conta ausente vem com motivo, e conta que não foi pedida é recusada', ()
   for (const bad of [{ hit: 1.2 }, { hit: null }, { critical: -1 }, { expectedUpToHp: null }]) assert.ok(!ok(answer({ weapons: [{ ...weapon, ...bad }] })), JSON.stringify(bad));
   assert.ok(!ok(answer({ weapons: null }))); assert.ok(!ok(answer({ defenses: { ...defenses, evasion: null } })));
 });
+test('vários turnos pedem algo para repetir, e custo pede turnos', () => {
+  assert.deepEqual(parseScenario({ ...form('14'), turns: '3' }), { target: { defense: 14 }, horizon: { turns: 3 } });
+  assert.deepEqual(parseScenario({ ...form(), turns: '20', cost: '30', upkeep: '5', vox: true }), { horizon: { turns: 20, energy: { cost: 30, maintenance: 5, vox: true } } });
+  assert.match(parseScenario({ ...form('14'), cost: '3' }), /quantidade de turnos/); assert.match(parseScenario({ ...form('', '', '5'), turns: '3' }), /defesa do alvo ou um custo/);
+  for (const turns of ['0', '21', '2,5', 'x']) assert.match(parseScenario({ ...form('14'), turns }), /1 a 20/);
+  for (const part of [{ cost: '0' }, { upkeep: '-1' }, { cost: '1.5' }]) assert.match(parseScenario({ ...form('14'), turns: '3', ...part }), /números inteiros, de 1/);
+  assert.deepEqual(parseScenario({ ...form('14'), vox: true }), { target: { defense: 14 } });
+});
+test('a conta por turnos precisa fechar com o golpe e com o saldo', () => {
+  const asked = { ...input, horizon: { turns: 2, energy: { cost: 10, maintenance: 8 } } };
+  const energy = { start: 100, turns: [{ turn: 1, maintenance: 0, cost: 13, balance: 87 }, { turn: 2, maintenance: 10, cost: 16, balance: 61 }], stop: null };
+  const full = (row = {}, paid = energy) => ({ ...answer(), scenario: asked, candidates: [{ slot: 0, name: 'x', report: report({ weapons: [{ ...weapon, horizon: { expected: 4, down: [.1, .3], downUnavailable: null, ...row } }], energy: paid }) }, { slot: 2, name: 'y', report: report({ energy: paid }) }] });
+  assert.ok(ok(full(), asked)); assert.ok(!ok(full())); assert.ok(!ok(answer({}, { scenario: asked }), asked));
+  for (const bad of [{ expected: 5 }, { down: [.3, .1] }, { down: [.1] }, { down: null }, { down: [.1, 1.2] }, { downUnavailable: 'x' }]) assert.ok(!ok(full(bad), asked), JSON.stringify(bad));
+  assert.ok(ok(full({ down: null, downUnavailable: 'horizon_enumeration_limit' }), asked));
+  assert.ok(ok(full({}, { ...energy, turns: energy.turns.slice(0, 1), stop: 'insufficient_energy' }), asked));
+  for (const bad of [{ start: 99 }, { stop: 'insufficient_energy' }, { turns: energy.turns.slice(0, 1) }, { turns: [energy.turns[1], energy.turns[0]] }, { start: null }]) assert.ok(!ok(full({}, { ...energy, ...bad }), asked), JSON.stringify(bad));
+});

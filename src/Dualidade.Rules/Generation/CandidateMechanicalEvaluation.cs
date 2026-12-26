@@ -64,7 +64,11 @@ public static class CandidateMechanicalEvaluation
     }
 
     // Ficha integral já montada, com a arma escolhida pelo plano de equipamento. Mesma conta da avaliação do candidato.
-    public static IReadOnlyList<MechanicalMetric> Weapon(SheetState sheet, ItemModel model, AttributeKind attribute, ReferenceAttackScenario scenario)
+    public static IReadOnlyList<MechanicalMetric> Weapon(SheetState sheet, ItemModel model, AttributeKind attribute, ReferenceAttackScenario scenario) =>
+        Weapon(sheet, model, attribute, scenario, null);
+
+    // impact recebe a chance de cada dano final de um golpe que acertou, na mesma enumeração da média. Só vale quando a média saiu.
+    internal static IReadOnlyList<MechanicalMetric> Weapon(SheetState sheet, ItemModel model, AttributeKind attribute, ReferenceAttackScenario scenario, Dictionary<decimal, decimal>? impact)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(model);
@@ -72,7 +76,7 @@ public static class CandidateMechanicalEvaluation
         if (Invalid(scenario))
             return UnavailableAttack(scenario.Reference, MetricCoverage.Unknown, "invalid_attack_reference");
         var bound = CombatEquipmentRules.BindModel(sheet, new(model.Id, model.Name, model.Source, model.Version, attribute, []), model);
-        return bound.IsSuccess ? Resolved(sheet, [], sheet.Secrets.Access?.FirstEcho == true, bound.Value!, scenario)
+        return bound.IsSuccess ? Resolved(sheet, [], sheet.Secrets.Access?.FirstEcho == true, bound.Value!, scenario, impact)
             : UnavailableAttack(scenario.Reference, MetricCoverage.Unknown, bound.Error!);
     }
 
@@ -85,7 +89,7 @@ public static class CandidateMechanicalEvaluation
             or DefenseChoice.Parry or DefenseChoice.Dodge);
 
     private static IReadOnlyList<MechanicalMetric> Resolved(SheetState sheet, IReadOnlyList<ConditionInstance> conditions, bool firstEcho,
-        CombatAttack attack, ReferenceAttackScenario scenario)
+        CombatAttack attack, ReferenceAttackScenario scenario, Dictionary<decimal, decimal>? impact = null)
     {
         if (attack.Strahl is not null)
             return UnavailableAttack(scenario.Reference, MetricCoverage.Unknown, "strahl_requires_joint_execution_context");
@@ -105,7 +109,7 @@ public static class CandidateMechanicalEvaluation
 
         try
         {
-            return EvaluateAttack(conditions, sheet, attack, scenario);
+            return EvaluateAttack(conditions, sheet, attack, scenario, impact);
         }
         catch (OverflowException)
         {
@@ -114,7 +118,7 @@ public static class CandidateMechanicalEvaluation
     }
 
     private static IReadOnlyList<MechanicalMetric> EvaluateAttack(IReadOnlyList<ConditionInstance> conditions, SheetState sheet,
-        CombatAttack attack, ReferenceAttackScenario scenario)
+        CombatAttack attack, ReferenceAttackScenario scenario, Dictionary<decimal, decimal>? impact)
     {
         var reference = scenario.Reference;
         var metrics = new List<MechanicalMetric>();
@@ -206,6 +210,8 @@ public static class CandidateMechanicalEvaluation
             if (!damage.IsSuccess)
                 return false;
             expected += probability * damage.Value!.Final;
+            if (impact is not null)
+                impact[damage.Value.Final] = impact.GetValueOrDefault(damage.Value.Final) + probability;
             if (scenario.TargetCurrentHp is { } hp)
                 capped += probability * Math.Min(hp, damage.Value.Final);
             return true;

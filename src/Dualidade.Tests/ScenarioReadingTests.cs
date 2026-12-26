@@ -116,6 +116,78 @@ public sealed class ScenarioReadingTests
             Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<ScenarioInput>(text, web));
     }
 
+    // D09-130: três golpes contra o mesmo HP, com todas as sequências de faces e dados contadas por fora.
+    [Theory]
+    [InlineData(1, 14, 3)]
+    [InlineData(1, 14, 7)]
+    [InlineData(2, 25, 12)]
+    public void SeveralTurnsMatchEverySequenceCountedByHand(int rank, int defense, int hp)
+    {
+        var sheet = Fighter(rank);
+        var item = (EquipmentPlacement.PrimaryHand, Weapon("a", 0, [AttributeKind.Strength]));
+        var weapon = Assert.Single(ScenarioReading.Read(sheet, [item], default, new(new(defense, hp), Horizon: new(3))).Weapons!);
+        var strength = SheetRules.Derive(sheet).Value!.Single(entry => entry.Kind == AttributeKind.Strength);
+        var sums = new[] { 0 };
+        for (var die = 0; die < 1 + rank; die++)
+            sums = [.. sums.SelectMany(sum => Enumerable.Range(1, 6).Select(face => sum + face))];
+        var blow = Enumerable.Range(1, 20).SelectMany(face => sums.Select(sum => face == 20 || face != 1 && face + strength.Modifier + rank >= defense
+            ? (int)Math.Floor(sum * strength.Effective / 100 * (face == 20 ? 1.5m : 1)) : 0)).GroupBy(damage => damage).ToDictionary(group => group.Key, group => (decimal)group.Count() / (20 * sums.Length));
+        var one = blow.Where(first => first.Key >= hp).Sum(first => first.Value);
+        var two = blow.Sum(first => blow.Where(second => first.Key + second.Key >= hp).Sum(second => first.Value * second.Value));
+        var three = blow.Sum(first => blow.Sum(second => blow.Where(third => first.Key + second.Key + third.Key >= hp).Sum(third => first.Value * second.Value * third.Value)));
+        Assert.True(three is > 0 and < 1);
+        Assert.Equal(3, weapon.Horizon!.Down!.Length);
+        Assert.Equal(one, weapon.Horizon.Down[0], 9);
+        Assert.Equal(two, weapon.Horizon.Down[1], 9);
+        Assert.Equal(three, weapon.Horizon.Down[2], 9);
+        Assert.Equal(3 * weapon.Expected!.Value, weapon.Horizon.Expected);
+        // Sem HP digitado não há chance de derrubar. Sem turnos, a conta antiga não muda.
+        Assert.Null(ScenarioReading.Read(sheet, [item], default, new(new(defense), Horizon: new(3))).Weapons![0].Horizon!.Down);
+        Assert.Equal(weapon with { Horizon = null }, ScenarioReading.Read(sheet, [item], default, new(new(defense, hp))).Weapons![0]);
+    }
+
+    [Fact]
+    public void EnergyByTurnIsPaidByTheRealEngineWithLimitControlAndOverload()
+    {
+        var sheet = SheetRules.Create();
+        sheet = sheet with { Secrets = sheet.Secrets with { EnergyStock = 10000 }, Resources = new(Health: new(LifeState.Alive), ControlLevel: 2) };
+        var energy = EnergyRules.Derive(sheet).Value!;
+        sheet = sheet with { CurrentEnergy = energy.Reserve };
+        ScenarioEnergy Read(int turns, ScenarioEnergyUse use) => ScenarioReading.Read(sheet, [], default, new(Horizon: new(turns, use))).Energy!;
+        // Controle de 80%: 10 custa 13, e cada repetição seguida acrescenta 25% da referência.
+        var read = Read(4, new(10, 8));
+        Assert.Equal((energy.Reserve, null), (read.Start, read.Stop));
+        Assert.Equal([13m, 16m, 19m, 22m], read.Turns.Select(turn => turn.Cost));
+        Assert.Equal([0m, 10m, 10m, 10m], read.Turns.Select(turn => turn.Maintenance));
+        Assert.Equal(energy.Reserve - 100, read.Turns[^1].Balance);
+        // A manutenção sozinha não acumula sobrecarga.
+        Assert.Equal([0m, 10m, 10m], Read(3, new(Maintenance: 8)).Turns.Select(turn => turn.Maintenance));
+        // Para no motivo do motor, guardando só as rodadas pagas por inteiro.
+        var over = Read(5, new((int)(energy.Limit * .8m)));
+        Assert.Equal((1, "energy_limit_exceeded"), (over.Turns.Length, over.Stop));
+        sheet = sheet with { CurrentEnergy = 30 };
+        var brief = Read(5, new(10));
+        Assert.Equal((2, "insufficient_energy", 1m), (brief.Turns.Length, brief.Stop, brief.Turns[^1].Balance));
+        Assert.Equal(30, sheet.CurrentEnergy);
+    }
+
+    [Fact]
+    public void HorizonNeedsTurnsAndSomethingToRepeat()
+    {
+        foreach (var good in new ScenarioInput[] { new(new(5), Horizon: new(1)), new(Horizon: new(20, new(1))), new(Horizon: new(2, new(Maintenance: 5))) })
+            Assert.True(ScenarioReading.Valid(good), good.ToString());
+        foreach (var bad in new ScenarioInput[] { new(Horizon: new(3)), new(IncomingAttack: 3, Horizon: new(3)), new(new(5), Horizon: new(0)), new(new(5), Horizon: new(21)), new(Horizon: new(3, new())),
+            new(Horizon: new(3, new(0))), new(Horizon: new(3, new(-1))), new(Horizon: new(3, new(Maintenance: 0))), new(Horizon: new(3, new(1_000_001))) })
+            Assert.False(ScenarioReading.Valid(bad), bad.ToString());
+        // Combinações demais ficam sem chance, com motivo, e não com zero.
+        var heavy = Weapon("a", 0, [AttributeKind.Strength]) with { Weapon = new("swords", [new(2, 1000)], [AttributeKind.Strength], 1, 1) };
+        var read = ScenarioReading.Read(Fighter(0), [(EquipmentPlacement.PrimaryHand, heavy)], default, new(new(5, 1_000_000), Horizon: new(20))).Weapons![0];
+        Assert.Equal((null, ScenarioReading.DownLimit), (read.Horizon!.Down, read.Horizon.DownUnavailable));
+        // HP que nem todos os golpes no máximo alcançam: a chance é zero de verdade.
+        var light = ScenarioReading.Read(Fighter(0), [(EquipmentPlacement.PrimaryHand, Weapon("b", 0, [AttributeKind.Strength]))], default, new(new(5, 1_000_000), Horizon: new(20))).Weapons![0];
+        Assert.Equal(new decimal[20], light.Horizon!.Down);
+    }
+
     [PostgresFact]
     public async Task TheReadingUsesThePreparedSheetsAndWritesNothing()
     {
@@ -147,7 +219,7 @@ public sealed class ScenarioReadingTests
             TalentPreferences: [new("DF01", CandidateTalentPreference.Required), new("MB01", CandidateTalentPreference.Required)]);
         var preview = (await service.Prepare(campaign, gm, draft, selection)).Value!;
         var before = await Stored();
-        var request = new GenerationStarterScenarioRequest(preview.Seal, selection, new(new(14, 20), 6));
+        var request = new GenerationStarterScenarioRequest(preview.Seal, selection, new(new(14, 20), 6, new(4, new(20, 10))));
         var read = await service.Evaluate(campaign, gm, draft, request);
         Assert.True(read.IsSuccess, read.Error);
         Assert.Equal((preview.Seal, request.Scenario), (read.Value!.Seal, read.Value.Scenario));
@@ -168,7 +240,7 @@ public sealed class ScenarioReadingTests
             var sheet = after.Characters.Single(item => item.Name == row.Name).Sheet!;
             var bonuses = ReviewedStarterTalents.Bonuses(after, sheet);
             Assert.True(bonuses.Dodge > 0 && bonuses.MovementBeforeConditionMultiplier > 0);
-            Assert.Equal(JsonSerializer.Serialize(row.Report), JsonSerializer.Serialize(ScenarioReading.Read(sheet, [(EquipmentPlacement.PrimaryHand, Weapon("sword", 1, [AttributeKind.Strength]))], bonuses, request.Scenario)));
+            Assert.Equal(JsonSerializer.Serialize(row.Report), JsonSerializer.Serialize(ScenarioReading.Read(sheet, [(EquipmentPlacement.PrimaryHand, Weapon("sword", 1, [AttributeKind.Strength]))], bonuses, request.Scenario, campaign: after)));
         }
     }
 }
