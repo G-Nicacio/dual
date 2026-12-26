@@ -108,6 +108,13 @@ public static class CampaignEndpoints
             var result = await new GenerationStarterConfirmation(store, clock).Prepare(campaign, SessionIdentity.User(user), draft, request, ct);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Json(new { error = result.Error }, statusCode: result.Error == "not_found" ? 404 : 409);
         });
+        app.MapPost("/api/campaigns/{campaign:guid}/generation/quick-drafts/{draft:guid}/starter-check", async (Guid campaign, Guid draft,
+            GenerationStarterRequest request, ClaimsPrincipal user, CampaignStore store, TimeProvider clock, HttpContext http, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            var result = await new GenerationStarterConfirmation(store, clock).Check(campaign, SessionIdentity.User(user), draft, request, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : Results.Json(new { error = result.Error }, statusCode: result.Error == "not_found" ? 404 : 409);
+        });
         app.MapPost("/api/campaigns/{campaign:guid}/generation/quick-drafts/{draft:guid}/starter-scenario", async (Guid campaign, Guid draft,
             GenerationStarterScenarioRequest request, ClaimsPrincipal user, CampaignStore store, TimeProvider clock, HttpContext http, CancellationToken ct) =>
         {

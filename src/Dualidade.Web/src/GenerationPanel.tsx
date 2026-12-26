@@ -7,6 +7,7 @@ import { GenerationExplanation } from './GenerationExplanation';
 import { GenerationComparison } from './GenerationComparison';
 import { InitialInjuryFields } from './InitialInjuryFields';
 import { PreparedComparison } from './PreparedComparison';
+import { StarterCheckPanel } from './StarterCheckPanel';
 import { MetricOptions } from './MetricOptions';
 import { alternativePlan, compareAlternatives } from './generationAlternatives';
 import { CompositePanel } from './CompositePanel';
@@ -714,6 +715,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
   const [equipment, setEquipment] = useState<EquipmentChoice[]>([]);
   const [assistedEquipment, setAssistedEquipment] = useState(false);
   const [locks, setLocks] = useState<EquipmentLock[]>([]);
+  const [refused, setRefused] = useState<{ snapshot: object; selection: StarterRequest } | null>(null);
   const [weighRarity, setWeighRarity] = useState(false);
   const [rarityText, setRarityText] = useState<Record<number, string>>({});
   const [equipmentModel, setEquipmentModel] = useState('');
@@ -801,7 +803,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
       ...(pureOrigin ? { initialInnates: rows.filter(row => row.selected && !row.discarded).map(row => {
         const choice = innateFor(row.slot); return { ...choice, name: choice.name.trim() };
       }) } : {}) };
-    setStarter(null); savingRef.current = true; setSaving(true); onBusy(true); setSaveError('');
+    setStarter(null); setRefused(null); savingRef.current = true; setSaving(true); onBusy(true); setSaveError('');
     try {
       const report = await api<StarterPreview>(`/api/campaigns/${campaign}/generation/quick-drafts/${encodeURIComponent(draftId)}/starter-preview`, selection);
       if (report.draftId !== draftId || report.draftRevision !== draftRevision || report.campaignRevision !== result.campaignRevision
@@ -836,7 +838,10 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
       if (immortal && (!immortalChoices || !matchesImmortalPreparation(immortalChoices, commandId, report.candidates, selection.initialInnates)))
         throw new Error('Imortalidade integral incompatível com a seleção.');
       setStarter({ snapshot, report, selection, commandId });
-    } catch (e) { setSaveError(e instanceof Error ? e.message : 'Não foi possível preparar a ficha integral.'); }
+    } catch (e) {
+      setSaveError(e instanceof Error ? e.message : 'Não foi possível preparar a ficha integral.');
+      if (e instanceof ApiError && e.status === 409 && selected.length > 1) setRefused({ snapshot, selection });
+    }
     finally { savingRef.current = false; setSaving(false); onBusy(false); }
   }
   async function confirmStarter() {
@@ -1353,6 +1358,8 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
       <NarrativePanel campaign={campaign} revision={result.campaignRevision} disabled={saving || blocked} form={narrativeText} problem={narrativeProblem} recipe={narrative ?? null}
         onChange={form => { setNarrativeText(form); setStarter(null); }} />
       <button type="button" disabled={!draftId || draftRevision < 1 || saving || blocked || invalidRelics || pureOrigin && (!selected.length || selected.some(row => !innateFor(row.slot).name.trim() || !innateFor(row.slot).concept.trim()))} onClick={() => void prepareStarter()}>Preparar fichas integrais{result.levelChoices ? '' : ` N${result.level}`}</button>
+      {refused?.snapshot === history.current && <StarterCheckPanel path={`/api/campaigns/${campaign}/generation/quick-drafts/${encodeURIComponent(draftId)}`} selection={refused.selection} slots={selected.map(row => row.slot)} disabled={saving || blocked || outdated}
+        onUnselect={slots => { change('unselect', slots); setSaveError(''); setSaveMessage(`Fora da seleção: ${slots.map(slot => slot + 1).join(', ')}. Eles continuam na prévia. Salve o rascunho e prepare de novo.`); }} />}
       {starter?.snapshot === history.current && <div>
         {starter.selection.legendaryEquipment && <p>Peça lendária, {starter.selection.legendaryEquipment.percent.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}% por NPC: {rareCount(starter.report.candidates.map(row => row.equipment?.legendary))}. Chance de sair ao menos uma vez neste lote: {atLeastOne(starter.selection.legendaryEquipment.percent, starter.report.candidates.length)}.</p>}
         {starter.selection.priorInjury && <p>Lesão antiga, {starter.selection.priorInjury.percent.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}% por NPC: {rareCount(starter.report.candidates.map(row => row.priorInjury))}. Chance de ao menos um NPC deste lote ficar com a marca: {injuryAtLeastOne(starter.report.candidates)}. Chance efetiva por NPC: {injuryEffectiveText(starter.report.candidates, starter.selection.priorInjury.percent)}.</p>}

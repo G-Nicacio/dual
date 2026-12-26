@@ -226,6 +226,44 @@ public sealed class GenerationSheetExplanationTests
         Assert.Equal("generation_equipment_lock_unfit", await Refused([new(0, EquipmentPlacement.PrimaryHand, "anvil", "1")]));
     }
 
+    // D09-153: a preparação do lote é recusada inteira, e a conferência diz exatamente quem não fecha sozinho.
+    [PostgresFact]
+    public async Task TheCheckNamesOnlyWhoCannotCloseAndTheOthersStillPrepare()
+    {
+        await using var table = await Open();
+        var hard = VoxLearningTests.Definition("vox-hard", grade: 3);
+        var commands = new CampaignService(table.Store, new GenerationDraftPersistenceTests.Codec(), TimeProvider.System);
+        Assert.True((await commands.Execute(table.Campaign, table.Gm, new(Guid.NewGuid(), (await table.State()).Revision, CampaignAction.Assets,
+            AssetChange: new(AssetAction.ImportCatalog, Catalog: new(Manifestations: [hard]), Reason: "Fixture")))).IsSuccess);
+        var (draft, request) = await table.Draft(12, 3);
+        var state = await table.State();
+        // Quem alcança a INT 40 do Grau 3, contado direto na prévia.
+        var able = GenerationQuickPreview.Build(state, table.Gm.Id, new(state.Revision, "42", 12, 3, 1, 10000, .25m)).Value!.Candidates
+            .Where(row => row.Attributes.Single(item => item.Kind == AttributeKind.Intelligence).Base >= 40).Select(row => row.Slot).ToArray();
+        Assert.True(able.Length is > 0 and < 12, string.Join(",", GenerationQuickPreview.Build(state, table.Gm.Id, new(state.Revision, "42", 12, 3, 1, 10000, .25m)).Value!.Candidates.Select(row => row.Attributes[4].Base)));
+        var asked = request with { InitialVox = [new(hard.Id, hard.Version)] };
+        Assert.Equal("vox_learning_intelligence_insufficient", (await table.Service.Prepare(table.Campaign, table.Gm, draft, asked)).Error);
+        var before = JsonSerializer.Serialize(await table.State());
+        var check = await table.Service.Check(table.Campaign, table.Gm, draft, asked);
+        Assert.True(check.IsSuccess, check.Error);
+        Assert.Equal(Enumerable.Range(0, 12).Select(slot => (slot, able.Contains(slot) ? null : "vox_learning_intelligence_insufficient")), check.Value!.Candidates.Select(row => (row.Slot, row.Error)));
+        Assert.All((await table.Service.Check(table.Campaign, table.Gm, draft, request)).Value!.Candidates, row => Assert.Null(row.Error));
+        Assert.Equal(before, JsonSerializer.Serialize(await table.State()));
+
+        // Só com os que cabem, o mesmo pedido fecha.
+        GenerationQuickReviewRow[] review = [.. request.Review.Select(row => row with { Selected = able.Contains(row.Slot) })];
+        var saved = await new GenerationQuickDrafts(new GenerationDraftService(table.Store)).Save(table.Campaign, table.Gm, new(draft, 1, GenerationQuickPreview.Version,
+            GenerationSeed.CurrentAlgorithmVersion, new(state.Revision, "42", 12, 3, 1, 10000, .25m), review, SheetRules.MasteryBudgetVersion));
+        Assert.True(saved.IsSuccess, saved.Error);
+        var ready = await table.Service.Prepare(table.Campaign, table.Gm, draft, asked with { ExpectedDraftRevision = 2, Review = review });
+        Assert.Equal(able, ready.Value!.Candidates.Select(row => row.Slot));
+
+        var other = await GenerationDraftPersistenceTests.User(table.Db);
+        Assert.Equal("not_found", (await table.Service.Check(table.Campaign, other, draft, asked)).Error);
+        Assert.Equal("stale_generation_draft_revision", (await table.Service.Check(table.Campaign, table.Gm, draft, asked)).Error);
+        Assert.Equal("generation_quick_readiness_unsaved_review", (await table.Service.Check(table.Campaign, table.Gm, draft, asked with { ExpectedDraftRevision = 2 })).Error);
+    }
+
     // Quatro Vox no alcance de todos e um que ninguém aprende: a chance de cada um é a parte dos elegíveis que coube na lista.
     [PostgresFact]
     public async Task EachVoxSaysWhetherTheMasterChoseItOrTheListWasDrawn()

@@ -3430,6 +3430,41 @@ test('gerador real: explicação da ficha diz o que foi pedido, o que não tinha
   } finally { await gm.close(); await player.close(); }
 });
 
+// D09-153: um candidato que não fecha não derruba os outros; o mestre vê quem é e segue sem ele.
+test('gerador real: a conferência diz quem impede o lote e a seleção segue com os outros', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    const { path, page, panel, view } = await equipmentTable(gm);
+    expect((await post(gm.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: (await view()).revision, action: 19,
+      assetChange: { action: 0, reason: 'Fixture', catalog: { manifestations: [{ id: 'qa-hard-vox', version: '1', name: 'Vox difícil QA',
+        publicDescription: 'Fixture', mechanics: 'Fixture', source: 'Fixture', category: 0, verified: true, manualOnly: true, visibility: 2, voxGrade: 3,
+        origin: { entityKind: 0 }, access: { requirements: [], masteryId: 'vox', eligible: true }, activation: { kind: 0, actionCost: 'main', recitation: 'Fixture' }, targeting: {}, duration: {}, effects: [] }] } } })).status()).toBe(200);
+    await page.reload(); await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const revision = (await view()).revision, draft = crypto.randomUUID();
+    expect((await post(gm.request, `${path}/generation/quick-drafts`, { draftId: draft, expectedDraftRevision: 0, recipeVersion: 'quick-n1-v4', algorithmVersion: 'generation-seed-v1', masteryBudgetVersion: 'mastery-c1-v2',
+      recipe: { expectedRevision: revision, seed: '42', quantity: 6, level: 3, potential: 1, energyStock: 10000, variability: .25, specialization: 0, primary: [], secondary: [] },
+      review: [0, 1, 2, 3, 4, 5].map(slot => ({ slot, favorite: false, selected: true, discarded: false, name: `Aprendiz ${slot}` })) })).status()).toBe(200);
+    await panel.getByLabel('ID do rascunho salvo').fill(draft);
+    await panel.getByRole('button', { name: 'Reabrir rascunho', exact: true }).click();
+    await panel.getByText('Conhecimento inicial de Vox (opcional)', { exact: true }).click();
+    await panel.getByRole('combobox', { name: 'Vox inicial', exact: true }).selectOption({ value: JSON.stringify(['qa-hard-vox', '1']) });
+    await panel.getByRole('button', { name: 'Adicionar conhecimento inicial', exact: true }).click();
+    const prepare = panel.getByRole('button', { name: 'Preparar fichas integrais N3' }), check = panel.getByRole('region', { name: 'Quem impede o lote' }), full = panel.getByRole('article', { name: /^Ficha integral/ });
+    await expect(check).toHaveCount(0);
+    await prepare.click(); await expect(panel.getByRole('alert')).toContainText('A INT deste candidato não alcança a mínima');
+    const answered = page.waitForResponse(response => response.url().endsWith('/starter-check'));
+    await check.getByRole('button', { name: 'Conferir um por um' }).click();
+    const made = await (await answered).json() as { candidates: { slot: number; error?: string }[] }, wrong = made.candidates.filter(row => row.error);
+    expect(wrong.length).toBeGreaterThan(0); expect(wrong.length).toBeLessThan(6);
+    await expect(check.getByRole('list', { name: 'Quem não fecha' }).getByRole('listitem')).toHaveCount(wrong.length);
+    await check.screenshot({ path: '../../.tools/generation-starter-check.png' });
+    await check.getByRole('button', { name: 'Tirar da seleção quem não fecha' }).click();
+    await expect(panel.getByText(`${6 - wrong.length} selecionados`, { exact: false })).toBeVisible(); await expect(panel.getByText('6 visíveis de 6', { exact: false })).toBeVisible();
+    await panel.getByRole('button', { name: 'Salvar rascunho privado' }).click(); await expect(panel.getByText(/salvo/i).first()).toBeVisible();
+    await prepare.click(); await expect(full).toHaveCount(6 - wrong.length); await expect(check).toHaveCount(0);
+  } finally { await gm.close(); }
+});
+
 // D09-078 e 162: preferência por talento pesa o sorteio do pacote, com pré-requisitos, chances à vista e recusa quando não fecha.
 test('gerador real: talento obrigatório, preferido e excluído pesam o sorteio sem relaxar nada', async ({ browser }) => {
   const gm = await browser.newContext();

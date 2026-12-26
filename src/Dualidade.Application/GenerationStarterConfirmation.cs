@@ -110,6 +110,10 @@ public sealed record GenerationStarterTalentPlan(StarterTalentPreference[] Prefe
     // Pares que a escolha inteligente pesou nesta ficha. Vazio diz que a sinergia foi medida e nenhum par mudou nada; ausente, que não foi pedida.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] StarterTalentPair[]? Pairs = null);
 public sealed record GenerationStarterPreview(Guid DraftId, long DraftRevision, long CampaignRevision, string Seal, GenerationStarterRow[] Candidates);
+// Sem Error, este candidato sozinho fecharia com o mesmo pedido.
+public sealed record GenerationStarterCheckRow(int Slot,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Error = null);
+public sealed record GenerationStarterCheck(long DraftRevision, GenerationStarterCheckRow[] Candidates);
 public sealed record GenerationStarterCommit(Guid CommandId, string Seal, GenerationStarterRequest Selection);
 public sealed record GenerationStarterScenarioRequest([property: System.Text.Json.Serialization.JsonRequired] string Seal,
     [property: System.Text.Json.Serialization.JsonRequired] GenerationStarterRequest Selection, [property: System.Text.Json.Serialization.JsonRequired] ScenarioInput Scenario);
@@ -127,7 +131,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
     private static GenerationQuickReviewRow Normalize(GenerationQuickReviewRow row) => row with { Name = row.Name ?? "", Description = row.Description ?? "" };
 
     private static async Task<Result<Prepared>> PrepareLocked(IGenerationConfirmationTransaction tx, Guid campaign, UserIdentity actor,
-        Guid draft, GenerationStarterRequest input, CancellationToken ct)
+        Guid draft, GenerationStarterRequest input, CancellationToken ct, int? only = null)
     {
         var state = tx.State;
         if (!AccessPolicy.IsGameMaster(state, actor.Id)) return Fail<Prepared>("not_found");
@@ -297,7 +301,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
         var profaneAttributes = new List<CandidateAttributes?>();
         var seals = new List<string>();
         var sources = new List<GenerationSheetExplanation.Source>();
-        foreach (var row in selected)
+        foreach (var row in selected.Where(row => only is null || row.Slot == only))
         {
             ct.ThrowIfCancellationRequested();
             if (!builds.TryGetValue(row.Slot, out var mastery)) return Fail<Prepared>("generation_stage_masteries_unavailable");
@@ -499,6 +503,28 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             return prepared.IsSuccess ? Result<GenerationStarterPreview>.Success(prepared.Value!.Preview) : Fail<GenerationStarterPreview>(prepared.Error!);
         }
         catch (KeyNotFoundException) { return Fail<GenerationStarterPreview>("not_found"); }
+    }
+
+    // D09-153: a confirmação continua sendo de todos ou de nenhum. Isto só diz quem impede o lote, para o mestre seguir com os outros.
+    // Nada é gravado, nada é trocado, e o rascunho guarda também quem não coube.
+    public async Task<Result<GenerationStarterCheck>> Check(Guid campaign, UserIdentity actor, Guid draft, GenerationStarterRequest input, CancellationToken ct = default)
+    {
+        try
+        {
+            await using var tx = await store.BeginConfirmation(campaign, ct);
+            if (!AccessPolicy.IsGameMaster(tx.State, actor.Id)) return Fail<GenerationStarterCheck>("not_found");
+            var rows = new List<GenerationStarterCheckRow>();
+            foreach (var row in (input?.Review ?? []).Where(row => row is { Selected: true, Discarded: false }).OrderBy(row => row.Slot))
+            {
+                var prepared = await PrepareLocked(tx, campaign, actor, draft, input!, ct, row.Slot);
+                // Rascunho ou campanha que mudou não é problema de um candidato.
+                if (prepared.Error is "not_found" or "stale_revision" or "stale_generation_draft_revision" or "generation_quick_readiness_unsaved_review")
+                    return Fail<GenerationStarterCheck>(prepared.Error);
+                rows.Add(new(row.Slot, prepared.Error));
+            }
+            return rows.Count == 0 ? Fail<GenerationStarterCheck>("selection_empty") : Result<GenerationStarterCheck>.Success(new(input!.ExpectedDraftRevision, [.. rows]));
+        }
+        catch (KeyNotFoundException) { return Fail<GenerationStarterCheck>("not_found"); }
     }
 
     // Refaz a mesma preparação e só lê: o selo garante que as contas são da ficha que está na tela. Nada é gravado.
