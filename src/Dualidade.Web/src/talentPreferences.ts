@@ -5,7 +5,14 @@ import { checkEnvelope, type ReusableSet } from './reusableSets.ts';
 export type TalentPreference = { id: string; mode: number; factor?: number };
 export type TalentChance = { id: string; name: string; chance: number };
 // Suggested são as preferências que vieram da escolha inteligente, não do mestre.
-export type TalentPlan = { preferences: TalentPreference[]; chances: TalentChance[]; suggested?: string[]; depth?: number };
+export type TalentPlan = { preferences: TalentPreference[]; chances: TalentChance[]; suggested?: string[]; depth?: number; pairs?: TalentPair[] };
+// Pares que a sinergia pesou: together diz se junta ou evita os dois.
+export type TalentPair = { first: string; second: string; factor: number; together: boolean };
+export const pairText = ({ first, second, factor, together }: TalentPair, names: { id: string; name: string }[]) => {
+  const name = (id: string) => names.find(item => item.id === id)?.name ?? id;
+  return together ? `${name(first)} e ${name(second)} rendem mais juntos: pacotes com os dois pesam ${factor} vezes mais.`
+    : `${name(first)} e ${name(second)} se atrapalham: pacotes sem os dois juntos pesam ${factor} vezes mais.`;
+};
 export const maximumSuggestion = 10;
 // D09-072: pesa quem continua outro talento (positivo) ou os soltos (negativo). Automático não vai no pedido.
 export const talentDepths: [number, string][] = [[0, 'Automático'], [100, 'Bem mais fundo'], [50, 'Um pouco mais fundo'], [-50, 'Um pouco mais amplo'], [-100, 'Bem mais amplo']];
@@ -44,11 +51,14 @@ export function parsePreferences(form: TalentForm, talents: Talent[]): TalentPre
 }
 
 // A resposta repete as preferências e traz uma chance por talento; juntas, somam os pontos gastos, porque cada talento custa 1.
-export function matchesTalentPlan(plan: TalentPlan | null | undefined, preferences: TalentPreference[] | undefined, talents: { id: string }[], points: number, smart = false, depth?: number): boolean {
+export function matchesTalentPlan(plan: TalentPlan | null | undefined, preferences: TalentPreference[] | undefined, talents: { id: string }[], points: number, smart = false, depth?: number, synergy = false): boolean {
   if (!plan) return !preferences && depth === undefined;
+  const pairs = plan.pairs ?? [];
+  if ((plan.pairs != null) !== (smart && synergy) || pairs.some(pair => pair.first >= pair.second || !Number.isInteger(pair.factor) || pair.factor < 2 || pair.factor > maximumSuggestion
+    || typeof pair.together !== 'boolean' || [pair.first, pair.second].some(id => !plan.chances.some(item => item.id === id)))) return false;
   if (plan.depth !== depth) return false;
   const suggested = plan.suggested ?? [], own = plan.preferences.filter(item => !suggested.includes(item.id));
-  if (!preferences && !suggested.length && depth === undefined || suggested.length > 0 && !smart || new Set(suggested).size !== suggested.length || plan.preferences.length !== own.length + suggested.length
+  if (!preferences && !suggested.length && plan.pairs == null && depth === undefined || suggested.length > 0 && !smart || new Set(suggested).size !== suggested.length || plan.preferences.length !== own.length + suggested.length
     || plan.preferences.some(item => suggested.includes(item.id) && (item.mode !== 2 || !item.factor || item.factor > maximumSuggestion))) return false;
   if (JSON.stringify(own.map(({ id, mode, factor }) => [id, mode, factor ?? null])) !== JSON.stringify((preferences ?? []).map(({ id, mode, factor }) => [id, mode, factor ?? null]))) return false;
   const chance = (id: string) => plan.chances.find(item => item.id === id)?.chance;

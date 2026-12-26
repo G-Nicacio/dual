@@ -82,6 +82,52 @@ public sealed class StarterTalentPreferencesTests
         }
     }
 
+    // D09-074: a chance de cada talento com pares continua exata, também quando o par liga grupos que eram independentes.
+    [Fact]
+    public void PairsWeighWholePackagesAndTheChanceStaysExact()
+    {
+        StarterTalentPair[] pairs = [new("b", "f", 5, true), new("d", "g", 3, false)];
+        for (var budget = 2; budget <= 5; budget++)
+        {
+            Expected([], budget, out var packages);
+            var weights = packages.ToDictionary(ids => ids, ids => (ids.Contains('b') && ids.Contains('f') ? 5d : 1) * (ids.Contains('d') && ids.Contains('g') ? 1 : 3));
+            var draw = StarterTalentPreferences.Draw(Graph, [], budget, Seed, 0, null, pairs).Value!;
+            foreach (var node in Graph)
+                Assert.Equal(weights.Where(item => item.Key.Contains(node.Pin.Id)).Sum(item => item.Value) / weights.Values.Sum(), draw.Chances[node.Pin.Id], 12);
+            var seen = weights.Keys.ToDictionary(ids => ids, _ => 0);
+            const int Slots = 4000;
+            for (ulong slot = 0; slot < Slots; slot++)
+                seen[string.Join("", StarterTalentPreferences.Draw(Graph, [], budget, Seed, slot, null, pairs).Value!.Recipe.Preferences!.Keys.Order())]++;
+            Assert.All(weights, item => Assert.InRange(seen[item.Key] / (double)Slots, item.Value / weights.Values.Sum() - .035, item.Value / weights.Values.Sum() + .035));
+        }
+        // Lista vazia, ou par com talento fora das opções, sorteia igual a antes.
+        foreach (StarterTalentPair[] idle in new StarterTalentPair[][] { [], [new("a", "ausente", 9, true)] })
+            Assert.Equal(StarterTalentPreferences.Draw(Graph, [], 4, Seed, 7).Value!.Recipe.Preferences!.Keys.Order(), StarterTalentPreferences.Draw(Graph, [], 4, Seed, 7, null, idle).Value!.Recipe.Preferences!.Keys.Order());
+        Assert.Equal(StarterTalentPreferences.Invalid, StarterTalentPreferences.Draw(Graph, [], 4, Seed, 0, null, [new("a", "b", 1, true)]).Error);
+    }
+
+    [Fact]
+    public void SynergyPushesApartReviewedTalentsThatShareTheSameGain()
+    {
+        // Ficha resistente e de poucos reflexos: esquivar e bloquear valem quase o mesmo, então cada talento sozinho ajuda e os dois juntos se repetem.
+        static CandidateMasteries Sheet(int constitution, int reflexes) => CandidateMasteryGenerationTests.Value(CandidateMasteryGenerationTests.Build(new(), skills: CandidateSkillGenerationTests.Value(CandidateSkillGenerationTests.Build(
+            new(new Dictionary<string, SkillPreference> { ["reflexes"] = new(Fixed: reflexes, Locked: true) }), attributes: CandidateAttributeGenerationTests.Value(CandidateAttributeGenerationTests.Build(
+                new(1, Attributes: new Dictionary<AttributeKind, AttributePreference> { [AttributeKind.Constitution] = new(Fixed: constitution, Locked: true) })))))));
+        var built = Sheet(46, 1);
+        string[] offered = [.. ReviewedStarterTalents.Definitions().Select(definition => definition.Id)];
+        StarterTalentPair[] Pairs(decimal quality, decimal synergy, params StarterTalentPreference[] own) =>
+            ReviewedStarterTalents.SuggestPairs(built, offered, own, new(quality, 0, false, new(0, 1, 0, 0, 0)), new Dictionary<string, decimal>(), synergy).Value!;
+        var full = Pairs(1, 1).Single();
+        Assert.True(full is { First: "DF01", Second: "DF06", Together: false, Factor: >= 2 and <= ReviewedStarterTalents.MaximumSuggestion }, full.ToString());
+        // A ficha ágil não tem esse conflito, porque ali o bloqueio não ajuda nem sozinho.
+        Assert.Empty(ReviewedStarterTalents.SuggestPairs(Sheet(46, 5), offered, [], new(1, 0, false, new(0, 1, 0, 0, 0)), new Dictionary<string, decimal>(), 1).Value!);
+        Assert.Empty(Pairs(1, 0));
+        Assert.Empty(Pairs(0, 1));
+        // O obrigatório do mestre conta, porque estará na ficha; o que ele marcou de outro jeito fica como está.
+        Assert.Equal(full, Pairs(1, 1, new StarterTalentPreference("DF06", Required)).Single());
+        Assert.Empty(Pairs(1, 1, new StarterTalentPreference("DF06", Excluded)));
+    }
+
     [Fact]
     public void ImpossibleRequestsSayWhatFailedAndNeverDropAPreference()
     {
@@ -280,6 +326,12 @@ public sealed class StarterTalentPreferencesTests
             Assert.Equal(8, plan.Chances.Sum(item => item.Chance), 9);
         }
         Assert.All(smart.Preview.Candidates, row => Assert.Equal([new(EquipmentPlacement.PrimaryHand, "maul", "1", 10)], row.Equipment!.Advice!));
+        // Sem sinergia pedida, o plano não fala de pares. Com ela, diz o que mediu, mesmo quando nenhum par muda nada nestas fichas.
+        Assert.All(smart.Preview.Candidates, row => Assert.Null(row.TalentPlan!.Pairs));
+        var combined = await Prepare(new(100, 50, Focus: new(1, 3, 0, 1, 1), Synergy: 100));
+        Assert.All(combined.Preview.Candidates, row => Assert.All(row.TalentPlan!.Pairs!, pair => Assert.InRange(pair.Factor, 2, ReviewedStarterTalents.MaximumSuggestion)));
+        var reasons = (await service.Explain(campaign, gm, combined.Draft, new(combined.Preview.Seal, combined.Request))).Value!;
+        Assert.All(reasons.Candidates, row => Assert.All(row.Talents, fact => Assert.Equal(combined.Preview.Candidates[row.Slot].TalentPlan!.Chances.Single(item => item.Id == fact.Id).Chance, fact.Chance)));
         // Menos qualidade, empurrão menor.
         var light = await Prepare(new(25, 50, Focus: new(1, 3, 0, 1, 1)));
         Assert.All(light.Preview.Candidates, row => Assert.True(row.TalentPlan!.Preferences.Max(item => item.Factor) is 3));

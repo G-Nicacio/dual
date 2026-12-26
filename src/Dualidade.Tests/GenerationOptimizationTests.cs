@@ -103,6 +103,23 @@ public sealed class GenerationOptimizationTests
         Assert.Equal("invalid_candidate_optimization", CandidateOptimization.TalentGains(built, new(2, 0, false, new()), even, []).Error);
     }
 
+    // D09-074: contra um golpe só vale a melhor reação, então esquiva e bloqueio dividem o mesmo ganho; o que mede coisas diferentes só soma.
+    [Fact]
+    public void TalentPairsAreWorthWhatTheyAddBeyondEachOneAlone()
+    {
+        var built = CandidateTalentEligibilityTests.Masteries();
+        var none = new Dictionary<string, int>();
+        (string, PassiveCombatBonuses, IReadOnlyDictionary<string, int>)[] talents = [("block", new(Block: 8), none), ("dodge", new(Dodge: 8), none),
+            ("move", new(MovementBeforeConditionMultiplier: 2), none), ("nothing", new(Parry: 8), none)];
+        var recipe = new OptimizationRecipe(1, 0, false, new());
+        var alone = CandidateOptimization.TalentGains(built, recipe, new Dictionary<string, decimal>(), talents).Value!;
+        var pairs = CandidateOptimization.TalentPairGains(built, recipe, new Dictionary<string, decimal>(), talents, alone).Value!;
+        // Quem não vale nada sozinho não entra em par nenhum.
+        Assert.Equal([("block", "dodge"), ("block", "move"), ("dodge", "move")], pairs.Select(pair => (pair.First, pair.Second)));
+        Assert.True(pairs[0].Gain < 0, pairs[0].ToString());
+        Assert.All(pairs.Skip(1), pair => Assert.InRange(pair.Gain, -.0000001m, .0000001m));
+    }
+
     [Fact]
     public void CarefulSearchIsEffortAndNeverEndsWorse()
     {

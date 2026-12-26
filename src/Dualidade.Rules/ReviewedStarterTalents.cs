@@ -203,19 +203,7 @@ public static class ReviewedStarterTalents
         OptimizationRecipe recipe, IReadOnlyDictionary<string, decimal> skillWeights)
     {
         var free = Definitions().Where(definition => offered.Contains(definition.Id, StringComparer.Ordinal) && own.All(item => item.Id != definition.Id)).ToArray();
-        var gains = CandidateOptimization.TalentGains(mastery, recipe, skillWeights, free.Select(definition =>
-        {
-            var effect = definition.Effects!.Single();
-            var value = effect.Value ?? 0;
-            return (definition.Id, new PassiveCombatBonuses(Dodge: effect.Kind == TalentEffectKind.PassiveDodge ? value : 0, Block: effect.Kind == TalentEffectKind.PassiveBlock ? value : 0,
-                    MovementBeforeConditionMultiplier: effect.Kind == TalentEffectKind.PassiveMovement ? value : 0),
-                (IReadOnlyDictionary<string, int>)(effect.Kind switch
-                {
-                    TalentEffectKind.StarterObservation => new Dictionary<string, int> { ["perception"] = (int)value, ["investigation"] = (int)value },
-                    TalentEffectKind.StarterEloquence => new Dictionary<string, int> { ["persuasion"] = (int)value, ["performance"] = (int)value },
-                    _ => []
-                }));
-        }).ToArray());
+        var gains = CandidateOptimization.TalentGains(mastery, recipe, skillWeights, Measured(free));
         if (!gains.IsSuccess)
             return Result<StarterTalentPreference[]>.Fail(gains.Error!);
         var best = gains.Value!.Values.DefaultIfEmpty(0).Max();
@@ -228,8 +216,45 @@ public static class ReviewedStarterTalents
         }).Where(item => item.Factor >= 2).ToArray());
     }
 
+    // D09-033 e 074: sinergia de 0 a 1. Pares que valem mais juntos ganham peso, e pares que se atrapalham são evitados, com o mesmo teto de 10 vezes.
+    // Talento que o mestre obrigou entra na conta, porque a ficha vai tê-lo; excluído, preferido e desfavorecido ficam só como ele marcou.
+    public static Result<StarterTalentPair[]> SuggestPairs(CandidateMasteries mastery, IReadOnlyCollection<string> offered, IReadOnlyCollection<StarterTalentPreference> own,
+        OptimizationRecipe recipe, IReadOnlyDictionary<string, decimal> skillWeights, decimal synergy)
+    {
+        if (synergy is < 0 or > 1)
+            return Result<StarterTalentPair[]>.Fail("invalid_candidate_optimization");
+        var counted = Measured(Definitions().Where(definition => offered.Contains(definition.Id, StringComparer.Ordinal)
+            && own.All(item => item.Id != definition.Id || item.Mode == CandidateTalentPreference.Required)));
+        var alone = CandidateOptimization.TalentGains(mastery, recipe, skillWeights, counted);
+        if (!alone.IsSuccess)
+            return Result<StarterTalentPair[]>.Fail(alone.Error!);
+        var joint = CandidateOptimization.TalentPairGains(mastery, recipe, skillWeights, counted, alone.Value!);
+        if (!joint.IsSuccess)
+            return Result<StarterTalentPair[]>.Fail(joint.Error!);
+        // A régua é a mesma dos talentos sozinhos: o melhor deles vale o teto.
+        var best = alone.Value!.Values.DefaultIfEmpty(0).Max();
+        return Result<StarterTalentPair[]>.Success(best <= 0 ? [] : [.. joint.Value!.Select(pair => new StarterTalentPair(pair.First, pair.Second,
+                (int)Numbers.RoundAway(1 + recipe.Quality * synergy * Math.Min(1, Math.Abs(pair.Gain) / best) * (MaximumSuggestion - 1)), pair.Gain > 0))
+            .Where(pair => pair.Factor >= 2).OrderBy(pair => pair.First, StringComparer.Ordinal).ThenBy(pair => pair.Second, StringComparer.Ordinal)]);
+    }
+
+    private static (string Id, PassiveCombatBonuses Bonuses, IReadOnlyDictionary<string, int> Skills)[] Measured(IEnumerable<TalentDefinition> definitions) =>
+        [.. definitions.Select(definition =>
+        {
+            var effect = definition.Effects!.Single();
+            var value = effect.Value ?? 0;
+            return (definition.Id, new PassiveCombatBonuses(Dodge: effect.Kind == TalentEffectKind.PassiveDodge ? value : 0, Block: effect.Kind == TalentEffectKind.PassiveBlock ? value : 0,
+                    MovementBeforeConditionMultiplier: effect.Kind == TalentEffectKind.PassiveMovement ? value : 0),
+                (IReadOnlyDictionary<string, int>)(effect.Kind switch
+                {
+                    TalentEffectKind.StarterObservation => new Dictionary<string, int> { ["perception"] = (int)value, ["investigation"] = (int)value },
+                    TalentEffectKind.StarterEloquence => new Dictionary<string, int> { ["persuasion"] = (int)value, ["performance"] = (int)value },
+                    _ => []
+                }));
+        })];
+
     public static Result<StarterTalentDraw> ChoosePreferred(CandidateMasteries mastery, VerifiedTalentContext context,
-        StarterTalentPreference[] preferences, GenerationSeed seed, ulong slot, int? depth = null)
+        StarterTalentPreference[] preferences, GenerationSeed seed, ulong slot, int? depth = null, IReadOnlyCollection<StarterTalentPair>? pairs = null)
     {
         var inspected = CandidateTalentEligibility.Inspect(mastery, new(), context);
         if (!inspected.IsSuccess)
@@ -238,7 +263,7 @@ public static class ReviewedStarterTalents
             return Result<StarterTalentDraw>.Fail("starter_catalog_not_ready");
         var sheet = mastery.Project();
         return StarterTalentPreferences.Draw(inspected.Value!.Talents.Where(t => t.Eligible && Fingerprints.ContainsKey(t.Pin.Id))
-            .OrderBy(t => t.Pin.Id, StringComparer.Ordinal).ToArray(), preferences, SheetRules.Budget(sheet.Level, SheetRules.Potential(sheet)).Talents, seed, slot, depth);
+            .OrderBy(t => t.Pin.Id, StringComparer.Ordinal).ToArray(), preferences, SheetRules.Budget(sheet.Level, SheetRules.Potential(sheet)).Talents, seed, slot, depth, pairs);
     }
 
     // Bounded bitmask enumeration, no per-mask allocations. Preserve the original

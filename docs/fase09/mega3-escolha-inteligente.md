@@ -63,6 +63,18 @@ Os talentos continuam sorteados na ficha integral. Com a escolha ligada, cada ta
 
 Regras: o que o mestre marcou fica como ele marcou, inclusive excluído e desfavorecido; nada passa a ser obrigatório; requisito e orçamento continuam valendo; o sorteio segue com chance exata para cada talento. A ficha diz "Escolha inteligente" onde o peso veio daqui e "Seu pedido" onde veio do mestre. Qualidade zero, ou a escolha desligada, reproduz a ficha de antes, com o mesmo selo.
 
+## Sinergia entre talentos
+
+Controle opcional, de 0 a 100% (`Synergy`). Zero não grava o campo e reproduz as receitas e os selos antigos.
+
+- *ganho do par* é a utilidade da ficha com os dois menos a soma do que cada um vale sozinho. Só entra talento que tem número e muda a ficha sozinho.
+- *peso do par = arredonda(1 + qualidade × sinergia × 9 × |ganho do par| ÷ maior ganho individual)*, de 1 a 10.
+- Par que rende mais junto multiplica os pacotes que trazem os dois. Par que se atrapalha multiplica os pacotes que **não** juntam os dois. Nada fica obrigatório nem proibido, e nenhuma combinação é procurada por ser a mais forte.
+- O obrigatório do mestre conta como parceiro, porque estará na ficha. O que ele excluiu, preferiu ou desfavoreceu fica como está.
+- As chances mostradas continuam exatas: os dois talentos passam a ser contados no mesmo grupo.
+
+Com o catálogo revisado de hoje, o caso real é um só: numa ficha resistente e de poucos reflexos, esquiva e bloqueio disputam o mesmo golpe, e os dois juntos valem menos que a soma. Nas outras fichas a tela diz que mediu e nenhum par mudou nada.
+
 ## Armas
 
 No modo de propostas individuais, as armas que o mestre indicou são comparadas pelo dano esperado nas mãos de cada ficha, contra a defesa do espelho, com o melhor atributo que a arma aceita ou o que o mestre fixou.
@@ -77,7 +89,7 @@ O peso entra **depois** de mãos, carga, carga confortável e lendária: primeir
 
 ## O que fica de fora, e aparece como falta na matriz
 
-- **Combinação entre dois talentos** não é medida: cada um é avaliado sozinho.
+- **Talento com arma, armadura ou escudo** não forma par, porque o equipamento é escolhido depois dos talentos.
 - **Armadura e escudo** não entram: o combate lê os números deles no perfil que o mestre preenche, e a prévia não tem esse perfil.
 - **Planos de Relíquia, Profano, Avatar, Primeiro Eco e Imortal** são recusados com motivo: eles acrescentam poder que a conta não mede.
 - **Horizontes longos**, reservas durante a luta, técnicas e alcance não são medidos.
@@ -85,4 +97,4 @@ O peso entra **depois** de mãos, carga, carga confortável e lendária: primeir
 
 ## Escolhas técnicas minhas, para conferência
 
-O teto de 10 vezes no peso dos talentos e das armas, o espelho, a forma *valor ÷ (valor + espelho)*, a temperatura, os tamanhos de troca, os limites de contas e o peso máximo de um terço para a coerência. A maestria fica fora da coerência: juntar os poucos ranks numa família é a própria ideia de uma construção.
+O teto de 10 vezes no peso dos talentos, dos pares e das armas, o espelho, a forma *valor ÷ (valor + espelho)*, a temperatura, os tamanhos de troca, os limites de contas e o peso máximo de um terço para a coerência. A maestria fica fora da coerência: juntar os poucos ranks numa família é a própria ideia de uma construção.

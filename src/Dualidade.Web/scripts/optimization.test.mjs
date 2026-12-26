@@ -48,6 +48,15 @@ const preview = { campaignRevision: 1, seed: '42', recipeVersion: 'quick-human-m
   budget: { attributes: 60, skills: 18, masteries: 2, talents: 4 }, candidates: [row], pending: [], specialization: 0, primary: [], secondary: [], masteryStatus: 'conventional_only', optimization };
 const review = [{ ...initialReview(preview)[0], selected: true }];
 
+test('sinergia só entra na receita quando pedida e recusa fora de 1 a 100', () => {
+  const masteries = Object.keys(conventionalMasteries), own = { ...optimization, synergy: 40 };
+  assert.deepEqual(normalizeOptimization(own, masteries), own);
+  for (const synergy of [0, 101, 1.5, '40', null]) assert.equal(normalizeOptimization({ ...optimization, synergy }, masteries), null);
+  const read = fields => parseOptimizationForm(name => fields[name] ?? '', masteries);
+  assert.deepEqual(read(optimizationFields(own)), own); assert.deepEqual(read(optimizationFields(optimization)), optimization);
+  assert.equal(read({ ...optimizationFields(own), smartSynergy: 'x' }), null);
+  assert.match(optimizationText(own, attributes, conventionalMasteries), /sinergia entre talentos 40%/);
+});
 test('regenerar ou transferir uma parte segura as outras, para a nova busca não mexer nelas', () => {
   const [seed] = stageSeeds(preview, review, '7', false, false, [], [], [], true);
   assert.deepEqual([seed.attributesSeed, seed.skillsSeed, seed.masteriesSeed], ['42', '42', '7']);

@@ -2,7 +2,7 @@ import type { StageSeed } from './generationReview.ts';
 
 // Escolha inteligente (D09-034, D09-135, D09-140): troca de lugar os pontos que o sorteio já deu, sem criar nenhum.
 export type OptimizationFocus = { attack: number; endurance: number; energy: number; mobility: number; skills: number };
-export type Optimization = { quality: number; coherence: number; careful?: boolean; focus?: OptimizationFocus; attribute?: number; mastery?: string };
+export type Optimization = { quality: number; coherence: number; careful?: boolean; focus?: OptimizationFocus; attribute?: number; mastery?: string; synergy?: number };
 export type OptimizationEffect = { measure: number; before: number; after: number; mirror: number };
 export type OptimizationOutcome = { status: number; operations: number; attribute: number; mastery?: string; effects: OptimizationEffect[] };
 export const focusNames = { attack: 'Ataque', endurance: 'Resistência', energy: 'Energy', mobility: 'Mobilidade e iniciativa', skills: 'Perícias' } as const satisfies Record<keyof OptimizationFocus, string>;
@@ -25,9 +25,10 @@ const whole = (value: unknown, minimum: number, maximum: number): value is numbe
 export function normalizeOptimization(input: unknown, masteries: string[]): Optimization | null | undefined {
   if (input === undefined) return undefined;
   if (input === null || typeof input !== 'object' || Array.isArray(input)) return null;
-  const { quality, coherence, careful, focus, attribute, mastery, ...rest } = input as Record<string, unknown>;
+  const { quality, coherence, careful, focus, attribute, mastery, synergy, ...rest } = input as Record<string, unknown>;
   if (Object.keys(rest).length || !whole(quality, 0, 100) || !whole(coherence, 0, 100) || careful !== undefined && typeof careful !== 'boolean'
-    || attribute !== undefined && !whole(attribute, 0, 5) || mastery !== undefined && !masteries.includes(mastery as string)) return null;
+    || attribute !== undefined && !whole(attribute, 0, 5) || mastery !== undefined && !masteries.includes(mastery as string)
+    || synergy !== undefined && !whole(synergy, 1, 100)) return null;
   if (focus !== undefined) {
     if (focus === null || typeof focus !== 'object' || Object.keys(focus).length !== focusKeys.length) return null;
     const weights = focusKeys.map(key => (focus as Record<string, unknown>)[key]);
@@ -35,27 +36,29 @@ export function normalizeOptimization(input: unknown, masteries: string[]): Opti
   }
   const own = focus as OptimizationFocus | undefined;
   return { quality, coherence, ...(careful && { careful }), ...(own && { focus: Object.fromEntries(focusKeys.map(key => [key, own[key]])) as OptimizationFocus }),
-    ...(attribute !== undefined && { attribute }), ...(mastery !== undefined && { mastery: mastery as string }) };
+    ...(attribute !== undefined && { attribute }), ...(mastery !== undefined && { mastery: mastery as string }), ...(synergy !== undefined && { synergy: synergy as number }) };
 }
 // Qualidade em branco desliga. Focos todos em 1 são o padrão e não entram na receita.
 export function parseOptimizationForm(text: (name: string) => string, masteries: string[]): Optimization | null | undefined {
   const quality = text('smartQuality').trim();
   if (quality === '') return undefined;
+  // Zero ou em branco é a ausência do campo: cada talento avaliado sozinho.
+  const synergy = text('smartSynergy').trim();
   const value = (name: string) => /^\d{1,3}$/.test(text(name).trim()) ? Number(text(name)) : NaN;
   const focus = Object.fromEntries(focusKeys.map(key => [key, value(`smartFocus-${key}`)])) as OptimizationFocus;
   return normalizeOptimization({ quality: value('smartQuality'), coherence: value('smartCoherence'), ...(text('smartEffort') === 'careful' && { careful: true }),
     ...(focusKeys.some(key => focus[key] !== 1) && { focus }), ...(text('smartAttribute') !== '' && { attribute: value('smartAttribute') }),
-    ...(text('smartMastery') !== '' && { mastery: text('smartMastery') }) }, masteries);
+    ...(text('smartMastery') !== '' && { mastery: text('smartMastery') }), ...(!['', '0'].includes(synergy) && { synergy: value('smartSynergy') }) }, masteries);
 }
 export function optimizationFields(own?: Optimization): Record<string, string> {
   const quality = own ? String(own.quality) : '';
   return { smartPreset: Object.hasOwn(optimizationPresets, quality) ? quality : 'own', smartQuality: quality, smartCoherence: String(own?.coherence ?? 50), smartEffort: own?.careful ? 'careful' : 'quick',
-    ...Object.fromEntries(focusKeys.map(key => [`smartFocus-${key}`, String(own?.focus?.[key] ?? 1)])), smartAttribute: String(own?.attribute ?? ''), smartMastery: own?.mastery ?? '' };
+    ...Object.fromEntries(focusKeys.map(key => [`smartFocus-${key}`, String(own?.focus?.[key] ?? 1)])), smartAttribute: String(own?.attribute ?? ''), smartMastery: own?.mastery ?? '', smartSynergy: String(own?.synergy ?? 0) };
 }
 export function optimizationText(own: Optimization, attributes: string[], masteries: Record<string, string>): string {
   const focus = own.focus && focusKeys.map(key => `${focusNames[key].toLowerCase()} ${own.focus![key]}`).join(', ');
   return [`qualidade ${own.quality}%`, `coerência ${own.coherence}%`, own.careful ? 'busca cuidadosa' : 'busca rápida', ...(focus ? [`focos: ${focus}`] : []),
-    ...(own.attribute === undefined ? [] : [`ataque com ${attributes[own.attribute]}`]), ...(own.mastery === undefined ? [] : [`maestria ${masteries[own.mastery] ?? own.mastery}`])].join(', ');
+    ...(own.attribute === undefined ? [] : [`ataque com ${attributes[own.attribute]}`]), ...(own.mastery === undefined ? [] : [`maestria ${masteries[own.mastery] ?? own.mastery}`]), ...(own.synergy === undefined ? [] : [`sinergia entre talentos ${own.synergy}%`])].join(', ');
 }
 // Sem pedido não pode haver relato; com pedido, todo candidato traz o seu, com medidas conhecidas e sem repetição.
 export function respectsOptimization(rows: { optimization?: OptimizationOutcome }[], own: Optimization | undefined): boolean {

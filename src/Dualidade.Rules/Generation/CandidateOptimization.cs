@@ -136,6 +136,25 @@ public static class CandidateOptimization
         }
     }
 
+    // D09-074: o que dois talentos valem juntos além da soma de cada um sozinho. Negativo quer dizer que um tira valor do outro.
+    public static Result<IReadOnlyList<(string First, string Second, decimal Gain)>> TalentPairGains(CandidateMasteries candidate, OptimizationRecipe recipe, IReadOnlyDictionary<string, decimal> skillWeights,
+        IReadOnlyList<(string Id, PassiveCombatBonuses Bonuses, IReadOnlyDictionary<string, int> Skills)> talents, IReadOnlyDictionary<string, decimal> alone)
+    {
+        ArgumentNullException.ThrowIfNull(talents);
+        ArgumentNullException.ThrowIfNull(alone);
+        // Quem não muda nada sozinho não tem número: dizer que combina seria inventar.
+        var measured = talents.Where(talent => alone.GetValueOrDefault(talent.Id) != 0).ToArray();
+        var pairs = measured.SelectMany((first, index) => measured.Skip(index + 1).Select(second => (First: first, Second: second))).ToArray();
+        var joint = TalentGains(candidate, recipe, skillWeights, pairs.Select((pair, index) => (index.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            new PassiveCombatBonuses(pair.First.Bonuses.Dodge + pair.Second.Bonuses.Dodge, pair.First.Bonuses.Block + pair.Second.Bonuses.Block,
+                pair.First.Bonuses.Parry + pair.Second.Bonuses.Parry, pair.First.Bonuses.MovementBeforeConditionMultiplier + pair.Second.Bonuses.MovementBeforeConditionMultiplier),
+            (IReadOnlyDictionary<string, int>)pair.First.Skills.Concat(pair.Second.Skills).GroupBy(entry => entry.Key, StringComparer.Ordinal)
+                .ToDictionary(group => group.Key, group => group.Sum(entry => entry.Value), StringComparer.Ordinal))).ToArray());
+        return !joint.IsSuccess ? Result<IReadOnlyList<(string, string, decimal)>>.Fail(joint.Error!)
+            : Result<IReadOnlyList<(string, string, decimal)>>.Success([.. pairs.Select((pair, index) => (pair.First.Id, pair.Second.Id,
+                joint.Value![index.ToString(System.Globalization.CultureInfo.InvariantCulture)] - alone[pair.First.Id] - alone[pair.Second.Id]))]);
+    }
+
     public static Result<ReferenceOpponent> Opponent(PowerReference reference)
     {
         if (!Valid(reference))

@@ -10,6 +10,8 @@ public sealed record StarterTalentPreference([property: JsonRequired] string Id,
 // Chance é a contagem exata aproximada para double. Zero quer dizer impossível e 1 quer dizer garantido, sem arredondar até lá.
 public sealed record StarterTalentChance(string Id, string Name, double Chance);
 public sealed record StarterTalentDraw(CandidateTalentRecipe Recipe, IReadOnlyDictionary<string, double> Chances);
+// D09-074: Together pesa os pacotes que trazem os dois; sem ele, pesa os que não juntam os dois. Nenhum par é obrigatório nem proibido.
+public sealed record StarterTalentPair(string First, string Second, int Factor, bool Together);
 
 // Sorteio exato entre os pacotes que gastam o orçamento inteiro e trazem os próprios pré-requisitos.
 // Sem preferência, quem sorteia continua sendo ReviewedStarterTalents.ChooseRecipe, com a sequência antiga.
@@ -39,7 +41,7 @@ public static class StarterTalentPreferences
             ? null : preferences.OrderBy(item => item.Id, StringComparer.Ordinal).ToArray();
 
     public static Result<StarterTalentDraw> Draw(IReadOnlyList<CandidateTalentAvailability> options, StarterTalentPreference[] preferences,
-        int budget, GenerationSeed seed, ulong slot, int? depth = null)
+        int budget, GenerationSeed seed, ulong slot, int? depth = null, IReadOnlyCollection<StarterTalentPair>? pairs = null)
     {
         if (!ValidDepth(depth))
             return Fail(InvalidDepth);
@@ -67,6 +69,23 @@ public static class StarterTalentPreferences
             (mask, id) => mask | (index.TryGetValue(id, out var position) ? 1UL << position : 1UL << 63))).ToArray();
         if (Groups(requirements) is not { } components)
             return Fail("starter_catalog_not_ready");
+        var linked = new List<(ulong Mask, int Factor, bool Together)>();
+        foreach (var pair in pairs ?? [])
+        {
+            if (pair.Factor is < 2 or > MaximumFactor || pair.First == pair.Second)
+                return Fail(Invalid);
+            // Par com talento que este candidato não pode ter não muda nada.
+            if (!index.TryGetValue(pair.First, out var first) || !index.TryGetValue(pair.Second, out var second))
+                continue;
+            var mask = 1UL << first | 1UL << second;
+            // Os dois precisam ser contados no mesmo grupo para a chance continuar exata.
+            var touched = components.Where(component => (component & mask) != 0).ToArray();
+            var merged = touched.Aggregate(0UL, (all, component) => all | component);
+            if (BitOperations.PopCount(merged) > MaximumGroup)
+                return Fail("starter_catalog_not_ready");
+            components = [.. components.Except(touched), merged];
+            linked.Add((mask, pair.Factor, pair.Together));
+        }
 
         var groups = components.Select(component => Subsets(component, requirements, budget)
             .Where(mask => (mask & excluded) == 0 && (mask & required) == (component & required))
@@ -74,7 +93,8 @@ public static class StarterTalentPreferences
         // Peso do pacote: favorecido presente multiplica; desfavorecido ausente multiplica. Dividir pelo fator daria a mesma proporção, sem inteiros.
         BigInteger Weight(ulong mask, ulong component) =>
             favored.Where(item => (mask & item.Bit) != 0).Aggregate(BigInteger.One, (total, item) => total * item.Factor)
-            * disfavored.Where(item => (component & item.Bit) != 0 && (mask & item.Bit) == 0).Aggregate(BigInteger.One, (total, item) => total * item.Factor);
+            * disfavored.Where(item => (component & item.Bit) != 0 && (mask & item.Bit) == 0).Aggregate(BigInteger.One, (total, item) => total * item.Factor)
+            * linked.Where(item => (component & item.Mask) != 0 && (mask & item.Mask) == item.Mask == item.Together).Aggregate(BigInteger.One, (total, item) => total * item.Factor);
 
         var after = Table(groups.Length + 1, budget);
         after[groups.Length][0] = BigInteger.One;
@@ -154,6 +174,7 @@ public static class StarterTalentPreferences
         }
     }
 
+    private const int MaximumGroup = 12;
     // Grupos independentes de talentos ligados por pré-requisito. Grupo grande demais recusa, em vez de cair numa busca exponencial.
     private static List<ulong>? Groups(ulong[] requirements)
     {
@@ -170,7 +191,7 @@ public static class StarterTalentPreferences
                     if ((component & (1UL << i | requirements[i])) != 0)
                         component |= (1UL << i | requirements[i]) & domain;
             } while (previous != component);
-            if (BitOperations.PopCount(component) > 12)
+            if (BitOperations.PopCount(component) > MaximumGroup)
                 return null;
             groups.Add(component);
         }

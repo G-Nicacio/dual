@@ -73,10 +73,13 @@ public sealed record GenerationQuickOptimization([property: JsonRequired] int Qu
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Careful = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] OptimizationFocus? Focus = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AttributeKind? Attribute = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Mastery = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Mastery = null,
+    // D09-033: quanto a combinação entre talentos pesa, de 1 a 100. Ausente, cada talento é avaliado sozinho, como nas receitas antigas.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Synergy = null)
 {
+    internal bool ValidSynergy => Synergy is null or >= 1 and <= 100;
     // Para conferir o que cabe sem pagar a busca: qualidade zero não troca ponto nenhum, e a receita continua passando por todas as recusas dela.
-    internal static Result<GenerationQuickOptimization?> Unsearched(GenerationQuickOptimization? asked) => asked is not null && !CandidateOptimization.Valid(asked.Recipe(0))
+    internal static Result<GenerationQuickOptimization?> Unsearched(GenerationQuickOptimization? asked) => asked is not null && (!asked.ValidSynergy || !CandidateOptimization.Valid(asked.Recipe(0)))
         ? Result<GenerationQuickOptimization?>.Fail("invalid_generation_optimization") : Result<GenerationQuickOptimization?>.Success(asked is null ? null : asked with { Quality = 0 });
 
     internal OptimizationRecipe Recipe(decimal variability) =>
@@ -215,7 +218,7 @@ public static class GenerationQuickPreview
             return Fail("generation_extreme_plan_unsupported");
         if (request.Optimization is { } optimization)
         {
-            if (!CandidateOptimization.Valid(optimization.Recipe(0)) || optimization.Mastery is { } family
+            if (!optimization.ValidSynergy || !CandidateOptimization.Valid(optimization.Recipe(0)) || optimization.Mastery is { } family
                 && !SheetCatalog.Masteries.Any(group => group.Conventional && group.Id == family))
                 return Fail("invalid_generation_optimization");
             // Plano excepcional tem mínimos próprios de atributo e de controle; a busca ainda não os conhece.

@@ -21,7 +21,7 @@ import { VariabilityFields } from './VariabilityFields';
 import { presetInitial, statePresetOf, statePresets, type StatePreset } from './statePresets';
 import { TalentPreferencePanel } from './TalentPreferencePanel';
 import { TalentSetPanel } from './TalentSetPanel';
-import { depthText, formOf, generatorTalents, matchesTalentPlan, parsePreferences, strandedPreferences, talentModes, unrecognized, type Authorization, type TalentForm, type TalentPlan, type TalentPreference } from './talentPreferences';
+import { depthText, formOf, generatorTalents, matchesTalentPlan, pairText, parsePreferences, strandedPreferences, talentModes, unrecognized, type Authorization, type TalentForm, type TalentPlan, type TalentPreference } from './talentPreferences';
 import { CharacterRecipePanel } from './CharacterRecipePanel';
 import { ArchetypePanel } from './ArchetypePanel';
 import { archetypeOf } from './archetypes';
@@ -797,7 +797,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         throw new Error('O que deveria sair só às vezes não corresponde ao pedido. Nada foi criado.');
       if (report.candidates.some(row => !matchesIntegrity(row.equipment?.items ?? [], equipment)))
         throw new Error('A integridade do equipamento não corresponde ao que foi pedido. Nada foi criado.');
-      if (report.candidates.some(row => !matchesTalentPlan(row.talentPlan, talentPreferences, row.talents, row.spent.talents, (result.optimization?.quality ?? 0) > 0, talentDepth || undefined)))
+      if (report.candidates.some(row => !matchesTalentPlan(row.talentPlan, talentPreferences, row.talents, row.spent.talents, (result.optimization?.quality ?? 0) > 0, talentDepth || undefined, result.optimization?.synergy !== undefined)))
         throw new Error('Os talentos não correspondem às preferências pedidas. Nada foi criado.');
       if (profane && JSON.stringify(report.candidates.map(row => row.initialProfane?.choice)) !== JSON.stringify(profaneChoices))
         throw new Error('Planos integrais de Profanos incompatíveis com a seleção.');
@@ -1328,6 +1328,8 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
           <ul>{row.talents.map(t => <li key={t.id}>{t.name}: {t.effect} ({t.version})</li>)}</ul>
           {row.talentPlan && <details><summary>Chances dos talentos neste sorteio</summary>
             {row.talentPlan.depth !== undefined && <p>{depthText(row.talentPlan.depth)}</p>}
+            {row.talentPlan.pairs?.length === 0 && <p>Sinergia medida: nenhum par de talentos muda de valor junto nesta ficha.</p>}
+            {!!row.talentPlan.pairs?.length && <ul aria-label="Combinações de talentos">{row.talentPlan.pairs.map(pair => <li key={`${pair.first}-${pair.second}`}>{pairText(pair, row.talentPlan!.chances)}</li>)}</ul>}
             <ul>{[...row.talentPlan.chances].sort((a, b) => b.chance - a.chance).map(item => { const wanted = row.talentPlan!.preferences.find(preference => preference.id === item.id);
               return <li key={item.id}>{item.name}: {chanceText(item.chance)}{wanted && ` (${talentModes[wanted.mode].toLowerCase()}${wanted.factor ? `, ${wanted.factor} vezes` : ''}${row.talentPlan!.suggested?.includes(item.id) ? ', pela escolha inteligente' : ''})`}</li>; })}</ul>
             {unrecognized(row.talentPlan, available).length > 0 && <p role="status">O servidor não reconheceu o conteúdo de: {unrecognized(row.talentPlan, available).map(item => item.name).join(', ')}. Ficaram fora do sorteio.</p>}

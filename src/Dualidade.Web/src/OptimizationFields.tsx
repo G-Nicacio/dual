@@ -22,6 +22,8 @@ export function OptimizationFields({ attributes }: { attributes: string[] }) {
     <details><summary>Ajustes da escolha inteligente</summary>
       <label>Qualidade, em %<input name="smartQuality" type="number" min="0" max="100" step="1" onChange={edited} /></label>
       <label>Coerência com o sorteio, em %<input name="smartCoherence" type="number" min="0" max="100" step="1" defaultValue="50" /></label>
+      <label>Sinergia entre talentos, em %<input name="smartSynergy" type="number" min="0" max="100" step="1" defaultValue="0" aria-describedby="smart-synergy-help" /></label>
+      <p id="smart-synergy-help" className="muted">Acima de zero, talentos que rendem mais juntos saem mais vezes, e os que se atrapalham saem menos vezes juntos. Zero avalia cada talento sozinho. Nenhum par é garantido.</p>
       <label>Esforço da busca<select name="smartEffort" defaultValue="quick"><option value="quick">Rápido, para muitos NPCs</option><option value="careful">Cuidadoso, para NPCs importantes</option></select></label>
       <fieldset className="generation-limits generation-limits-masteries"><legend>O que importa neste NPC, de 0 a 10</legend>
         {focusKeys.map(key => <div key={key}><span>{focusNames[key]}</span>
