@@ -15,7 +15,18 @@ export type TemplateRecipe = { level: number; potential: number; energyStock: nu
   skillPriorities?: string[]; masteryPriorities?: string[]; genetics?: QuickGenetics; limits?: QuickLimits; levelChoices?: LevelChoice[]; originPreset?: OriginPreset; variabilityOverrides?: VariabilityOverrides; extremeChance?: number; optimization?: Optimization };
 export type TemplatePin = { templateId: string; revision: number };
 export type TemplateParent = TemplatePin & { name: string | null; latestRevision: number };
-export type LibraryTemplate = TemplatePin & { latestRevision: number; name?: string; parents: TemplateParent[]; own: TemplatePart[];
+// D09-158: conjuntos guardados que acompanham o template, cada um numa versão. Só referência; usar é um gesto do mestre na preparação.
+export type TemplateSet = { setId: string; revision: number; name?: string; latestRevision?: number };
+export const kitNames = { equipment: 'Equipamento', talents: 'Preferências de talento', archetype: 'Arquétipo próprio' } as const;
+export type KitPart = keyof typeof kitNames;
+export type TemplateKit = Partial<Record<KitPart, TemplateSet>>;
+export const kitParts = Object.keys(kitNames) as KitPart[];
+export const kitRequest = (kit: TemplateKit | undefined): TemplateKit | undefined => {
+  const pins = kitParts.flatMap(part => kit?.[part] ? [[part, { setId: kit[part].setId, revision: kit[part].revision }] as const] : []);
+  return pins.length ? Object.fromEntries(pins) : undefined;
+};
+export const setText = (set: TemplateSet) => set.name === undefined ? 'conjunto que não pôde ser lido' : `“${set.name}”, versão ${set.revision}${(set.latestRevision ?? set.revision) > set.revision ? ` (já existe a ${set.latestRevision})` : ''}`;
+export type LibraryTemplate = TemplatePin & { kit?: TemplateKit; latestRevision: number; name?: string; parents: TemplateParent[]; own: TemplatePart[];
   recipe?: TemplateRecipe; sources?: Record<TemplatePart, TemplatePin>; problem?: string };
 export type TemplatePage = { currentCampaignRevision: number; items: LibraryTemplate[]; unreadable: number; next: string | null };
 

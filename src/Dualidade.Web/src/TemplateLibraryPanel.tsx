@@ -3,7 +3,8 @@ import { api } from './api';
 import { archetypes, type Archetype, type ArchetypeId } from './archetypes';
 import { conventionalMasteries } from './generationReview';
 import { starterIds, starterName, starterRecipe, starterVersion } from './starterTemplates';
-import { checkTemplate, partNames, partText, planParts, rebase, templateParts, type LibraryTemplate, type TemplatePage, type TemplatePart, type TemplatePin, type TemplateRecipe } from './templateLibrary';
+import { TemplateKitChoice } from './TemplateKit';
+import { checkTemplate, kitNames, kitParts, kitRequest, partNames, partText, planParts, rebase, setText, templateParts, type LibraryTemplate, type TemplatePage, type TemplatePart, type TemplatePin, type TemplateKit, type TemplateRecipe } from './templateLibrary';
 
 type Labels = { attributes: string[]; skills: Record<string, string> };
 const recipeVersion = 'quick-human-martial-partial-v2';
@@ -26,16 +27,16 @@ async function readTemplate(campaign: string, revision: number, pin: TemplatePin
   if (!same(item, pin)) throw new Error('A resposta não corresponde à versão pedida.');
   return item;
 }
-async function saveTemplate(campaign: string, revision: number, target: TemplatePin, name: string, parents: TemplatePin[], own: TemplatePart[], recipe: TemplateRecipe) {
+async function saveTemplate(campaign: string, revision: number, target: TemplatePin, name: string, parents: TemplatePin[], own: TemplatePart[], recipe: TemplateRecipe, kit?: TemplateKit) {
   const saved = await api<TemplatePin>(`/api/campaigns/${campaign}/generation/templates`, { templateId: target.templateId, expectedTemplateRevision: target.revision,
-    expectedCampaignRevision: revision, recipeVersion, algorithmVersion: 1, name, parents: parents.map(({ templateId, revision }) => ({ templateId, revision })), own, recipe });
+    expectedCampaignRevision: revision, recipeVersion, algorithmVersion: 1, name, parents: parents.map(({ templateId, revision }) => ({ templateId, revision })), own, recipe, kit: kitRequest(kit) });
   if (!same(saved, { templateId: target.templateId, revision: target.revision + 1 })) throw new Error('O servidor confirmou outra versão. Atualize a lista antes de continuar.');
   return saved;
 }
 
 export function TemplateLibraryPanel({ campaign, revision, disabled, page, labels, read, onPage, onGenerate, onForm, onStarter }: {
   campaign: string; revision: number; disabled: boolean; page: TemplatePage | null; labels: Labels; onPage: (page: TemplatePage | null) => void;
-  onGenerate: (recipe: TemplateRecipe, seed: string, quantity: string) => void; onForm: (item: LibraryTemplate) => void;
+  onGenerate: (item: LibraryTemplate, seed: string, quantity: string) => void; onForm: (item: LibraryTemplate) => void;
   read: () => TemplateRecipe | null; onStarter: (recipe: TemplateRecipe, note: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -54,7 +55,7 @@ export function TemplateLibraryPanel({ campaign, revision, disabled, page, label
   const list = (after?: string) => run(async () => { setOlder(null); setProposal(null); onPage(await readTemplates(campaign, revision, after)); }, 'Não foi possível listar os templates.');
   const duplicate = (item: LibraryTemplate) => run(async () => {
     const name = `${item.name!.slice(0, 72)} (cópia)`;
-    await saveTemplate(campaign, revision, { templateId: crypto.randomUUID(), revision: 0 }, name, [], partNames, item.recipe!);
+    await saveTemplate(campaign, revision, { templateId: crypto.randomUUID(), revision: 0 }, name, [], partNames, item.recipe!, item.kit);
     onPage(await readTemplates(campaign, revision)); setStatus(`“${name}” salvo. É independente: mudanças no original ou nas bases dele não chegam aqui.`);
   }, 'Não foi possível duplicar.');
   // O inicial não tem nível, Potencial nem estoque: quem os define é o formulário, tanto ao usar quanto ao duplicar.
@@ -88,7 +89,7 @@ export function TemplateLibraryPanel({ campaign, revision, disabled, page, label
   }, 'Não foi possível comparar com as bases novas.');
   const acceptBases = () => run(async () => {
     const { item, parents, recipe } = proposal!;
-    const saved = await saveTemplate(campaign, revision, item, item.name!, parents, item.own, recipe);
+    const saved = await saveTemplate(campaign, revision, item, item.name!, parents, item.own, recipe, item.kit);
     setProposal(null); onPage(await readTemplates(campaign, revision)); setStatus(`“${item.name}” salvo na versão ${saved.revision}. A versão anterior continua guardada.`);
   }, 'Não foi possível salvar a nova versão.');
   const from = (item: LibraryTemplate, part: TemplatePart) => {
@@ -100,8 +101,9 @@ export function TemplateLibraryPanel({ campaign, revision, disabled, page, label
   const contents = (item: LibraryTemplate) => item.recipe ? <>
     <dl className="template-parts">{partNames.map(part => <div key={part}><dt>{templateParts[part]}</dt><dd>{partText(item.recipe!, part, labels.attributes, labels.skills)}
       {item.parents.length > 0 && <small className="muted"> · {from(item, part)}</small>}</dd></div>)}</dl>
+    {item.kit && <p>Acompanham este template: {kitParts.flatMap(part => item.kit![part] ? [`${kitNames[part]}: ${setText(item.kit![part])}`] : []).join('; ')}. <span className="muted">São só referências: use-as na preparação.</span></p>}
     <div className="actions">
-      <button type="button" disabled={off} onClick={() => onGenerate(item.recipe!, seed, quantity)}>Gerar com este template</button>
+      <button type="button" disabled={off} onClick={() => onGenerate(item, seed, quantity)}>Gerar com este template</button>
       <button type="button" disabled={off} onClick={() => onForm(item)}>Levar para o formulário</button>
     </div></> : <p role="status">{problems[item.problem!] ?? 'Este template não pode ser usado agora. Nada foi alterado.'}</p>;
   return <section aria-label="Biblioteca de templates">
@@ -166,6 +168,7 @@ export function TemplateSaveForm({ campaign, revision, disabled, recipe, page, l
   const [existing, setExisting] = useState<LibraryTemplate | null>(null);
   const [name, setName] = useState('');
   const [bases, setBases] = useState<LibraryTemplate[]>([]);
+  const [kit, setKit] = useState<TemplateKit>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
@@ -185,13 +188,13 @@ export function TemplateSaveForm({ campaign, revision, disabled, recipe, page, l
   const choose = (item: LibraryTemplate | null) => run(async () => {
     const loaded = await Promise.all((item?.parents ?? []).map(parent => readTemplate(campaign, revision, parent)));
     if (loaded.some(base => !base.recipe)) throw new Error(`Uma das bases de “${item!.name}” não pode ser lida, então ele não pode receber versão nova. O destino não mudou.`);
-    setExisting(item); setName(item?.name ?? ''); setBases(loaded);
+    setExisting(item); setName(item?.name ?? ''); setBases(loaded); setKit(item?.kit ?? {});
   }, `Não foi possível abrir as bases${item ? ` de “${item.name}”` : ''}. O destino não mudou.`);
   const save = () => run(async () => {
-    const saved = await saveTemplate(campaign, revision, existing ?? { templateId: newId, revision: 0 }, name.trim(), bases, own, recipe!);
+    const saved = await saveTemplate(campaign, revision, existing ?? { templateId: newId, revision: 0 }, name.trim(), bases, own, recipe!, kit);
     setStatus(`“${name.trim()}” salvo na versão ${saved.revision}.`);
     if (!existing) setNewId(crypto.randomUUID());
-    setExisting(null); setName(''); setBases([]);
+    setExisting(null); setName(''); setBases([]); setKit({});
     onPage(await readTemplates(campaign, revision));
   }, 'Não foi possível salvar o template.');
   return <section aria-label="Salvar na biblioteca">
@@ -210,6 +213,7 @@ export function TemplateSaveForm({ campaign, revision, disabled, recipe, page, l
       </fieldset>}
       {bases.length > 0 && <ul aria-label="O que será herdado">{plan.map(row => <li key={row.part}>{templateParts[row.part]}: {partText(recipe, row.part, labels.attributes, labels.skills)}, {
         row.from === 'conflict' ? 'definido aqui porque as bases divergem' : own.includes(row.part) ? 'definido aqui' : 'herdado'}</li>)}</ul>}
+      <TemplateKitChoice campaign={campaign} revision={revision} disabled={off} kit={kit} onChange={setKit} />
       <button type="submit" disabled={off || !name.trim() || bases.length > 8}>{busy ? 'Aguarde…' : existing ? `Salvar versão ${existing.revision + 1}` : 'Salvar template'}</button>
     </form>}
     {error && <p className="error" role="alert">{error}</p>}

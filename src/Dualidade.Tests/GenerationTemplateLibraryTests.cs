@@ -484,4 +484,42 @@ public sealed class GenerationTemplateLibraryTests
         Assert.Equal("template_resolution_limit", (await table.Library.Save(table.Campaign, table.Gm, await Request(table, Guid.NewGuid(), 0, Base, [last], []))).Error);
         Assert.Equal(before, await table.Fingerprint());
     }
+
+    // D09-158: o template cita receita, arquétipo e loadout por versão, sem copiar nem depender deles.
+    [PostgresFact]
+    public async Task ATemplateCitesSavedSetsByVersionWithoutCopyingInheritingOrChangingTheRecipe()
+    {
+        await using var table = await Open();
+        var revision = (await table.State()).Revision;
+        Guid talents = Guid.NewGuid(), archetype = Guid.NewGuid(), plain = Guid.NewGuid(), id = Guid.NewGuid();
+        async Task Archetype(long expected, int strength) => Assert.True((await new GenerationArchetypes(table.Store).Save(table.Campaign, table.Gm, new(archetype, expected, revision, "Batedor",
+            new(strength, [AttributeKind.Strength, AttributeKind.Speed], [AttributeKind.Precision, AttributeKind.Constitution], ["stealth"], [])))).IsSuccess);
+        await Archetype(0, 50);
+        var bare = await Save(table, plain, 0, Base, name: "Sem kit");
+        async Task<Result<GenerationTemplatePin>> Ask(GenerationTemplateKit kit, long expected = 0, GenerationTemplatePin[]? parents = null, string[]? own = null) =>
+            await table.Library.Save(table.Campaign, table.Gm, (await Request(table, id, expected, Base, parents, own)) with { Kit = kit });
+
+        // Vazio, inexistente, versão que não há, biblioteca trocada e nome vindo de fora são recusados.
+        Assert.Equal("invalid_generation_template", (await Ask(new())).Error);
+        Assert.Equal("invalid_generation_template", (await Ask(new(Archetype: new(archetype, 1, "Outro")))).Error);
+        Assert.Equal("template_set_unavailable", (await Ask(new(Talents: new(talents, 1)))).Error);
+        Assert.Equal("template_set_unavailable", (await Ask(new(Archetype: new(archetype, 2)))).Error);
+        Assert.Equal("template_set_unavailable", (await Ask(new(Equipment: new(archetype, 1)))).Error);
+        Assert.Equal("template_set_unavailable", (await Ask(new(Archetype: new(plain, 1)))).Error);
+
+        var pin = (await Ask(new(Archetype: new(archetype, 1)))).Value!;
+        await Archetype(1, 75);
+        var view = await Read(table, pin);
+        Assert.Equal(new GenerationTemplateSet(archetype, 1, "Batedor", 2), view.Kit!.Archetype);
+        Assert.Equal((null, null, null), (view.Kit.Equipment, view.Kit.Talents, view.Problem));
+        // A receita é a mesma de um template sem kit, e o texto gravado de quem não usa kit não ganha campo.
+        Assert.Equal(JsonSerializer.Serialize((await Read(table, bare)).Recipe), JsonSerializer.Serialize(view.Recipe));
+        await using var command = table.Db.CreateCommand("SELECT snapshot_json FROM generation_draft_revisions WHERE draft_id=$1");
+        command.Parameters.AddWithValue(plain);
+        Assert.DoesNotContain("Kit", (string)(await command.ExecuteScalarAsync())!);
+        // Trocar só o kit é uma versão nova; quem usa este como base não herda os conjuntos.
+        Assert.Equal("template_unchanged", (await Ask(new(Archetype: new(archetype, 1)), 1)).Error);
+        Assert.Equal(2, (await Ask(new(Archetype: new(archetype, 2)), 1)).Value!.Revision);
+        Assert.Null((await Read(table, await Save(table, Guid.NewGuid(), 0, Base, [pin], [], "Filho"))).Kit);
+    }
 }

@@ -102,6 +102,7 @@ const errors: Record<string, string> = {
   generation_narrative_body_invalid: 'Confira as faixas de idade, altura e peso: mínimo até máximo, idades sem cruzar, os mesmos campos em todas e a relação quando houver altura e peso.',
   generation_narrative_body_impossible: 'Em uma das faixas, nenhum peso permitido combina com nenhuma altura. Reveja o peso, a altura ou a relação entre eles.',
   generation_narrative_age_fixed: 'Um dos selecionados já tem idade fixada, e ela não está em nenhuma faixa. Acrescente uma faixa que a inclua.',
+  template_set_unavailable: 'Um dos conjuntos escolhidos para acompanhar o template não existe nesta campanha ou não pôde ser lido. Nada foi salvo.',
   invalid_archetype_set: 'Confira o arquétipo: nome de até 80 caracteres sem espaços nas pontas, quatro atributos diferentes quando há força e nenhuma perícia ou maestria repetida.',
   archetype_set_unchanged: 'Nada mudou em relação à versão atual, então nenhuma versão nova foi criada.',
   archetype_set_unreadable: 'O conteúdo gravado deste arquétipo não pôde ser lido. Nada foi alterado.',

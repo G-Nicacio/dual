@@ -21,11 +21,23 @@ public sealed record GenerationTemplateRecipe(int Level, decimal Potential, deci
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? ExtremeChance = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickOptimization? Optimization = null);
 public sealed record GenerationTemplatePin(Guid TemplateId, long Revision);
+// Conjuntos guardados que acompanham o template (D09-158), cada um numa versão fixa. É referência: não copia o conteúdo, não entra na receita
+// nem no sorteio, e não é herdado das bases. Usar continua sendo um gesto do mestre na preparação.
+public sealed record GenerationTemplateSet([property: JsonRequired] Guid SetId, [property: JsonRequired] long Revision,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? LatestRevision = null);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record GenerationTemplateKit(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationTemplateSet? Equipment = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationTemplateSet? Talents = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationTemplateSet? Archetype = null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record GenerationTemplateRequest(Guid TemplateId, long ExpectedTemplateRevision, long ExpectedCampaignRevision,
-    string RecipeVersion, int AlgorithmVersion, string Name, GenerationTemplatePin[] Parents, string[] Own, GenerationTemplateRecipe Recipe);
+    string RecipeVersion, int AlgorithmVersion, string Name, GenerationTemplatePin[] Parents, string[] Own, GenerationTemplateRecipe Recipe,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationTemplateKit? Kit = null);
 public sealed record GenerationTemplateSnapshot(string Kind, string RecipeVersion, int AlgorithmVersion, string Name,
-    GenerationTemplatePin[] Parents, SortedDictionary<string, JsonElement> Own);
+    GenerationTemplatePin[] Parents, SortedDictionary<string, JsonElement> Own,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationTemplateKit? Kit = null);
 
 public sealed record GenerationTemplateParent(Guid TemplateId, long Revision, string? Name, long LatestRevision);
 // Problem e Recipe nunca vêm juntos: template que não pode ser usado aparece com o motivo, em vez de sumir da lista.
@@ -34,7 +46,8 @@ public sealed record GenerationTemplateView(Guid TemplateId, long Revision, long
     GenerationTemplateParent[] Parents, string[] Own,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationTemplateRecipe? Recipe,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, GenerationTemplatePin>? Sources,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Problem);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Problem,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationTemplateKit? Kit = null);
 public sealed record GenerationTemplatePage(long CurrentCampaignRevision, GenerationTemplateView[] Items, int Unreadable, Guid? Next);
 
 // Biblioteca privada do mestre, por campanha (D09-159, D09-160, D09-172). Publicar só acrescenta uma revisão: nada aqui
@@ -161,12 +174,41 @@ public sealed class GenerationTemplates(IGenerationDraftStore store)
         && parents.Select(pin => pin.TemplateId).Distinct().Count() == parents.Length
         && own is not null && own.All(part => Parts.Contains(part, StringComparer.Ordinal)) && own.Distinct(StringComparer.Ordinal).Count() == own.Count();
 
+    private static (GenerationTemplateSet? Set, int Schema)[] Sets(GenerationTemplateKit kit) =>
+        [(kit.Equipment, GenerationEquipmentSets.SchemaVersion), (kit.Talents, GenerationTalentSets.SchemaVersion), (kit.Archetype, GenerationArchetypes.SchemaVersion)];
+    // Nome e versão mais nova são da leitura: gravado, o conjunto é só id e versão.
+    private static bool ValidKit(GenerationTemplateKit? kit) => kit is null
+        || Sets(kit).Any(entry => entry.Set is not null) && Sets(kit).All(entry => entry.Set is null or { Revision: > 0, Name: null, LatestRevision: null } && entry.Set?.SetId != Guid.Empty);
+
+    // Mesma conferência de uma base: a versão citada precisa ser desta campanha, desta biblioteca e estar íntegra.
+    private static async Task<GenerationTemplateSet?> Named(IGenerationDraftTransaction tx, GenerationTemplateSet set, int schema, CancellationToken ct)
+    {
+        if (await tx.ReadRevision(set.SetId, set.Revision, ct) is not { } document || document.Revision != set.Revision
+            || !GenerationDraftService.Valid(document, tx.State.Id, set.SetId, schema))
+            return null;
+        try
+        {
+            using var json = JsonDocument.Parse(document.SnapshotJson);
+            return json.RootElement.TryGetProperty("Name", out var name) && name.ValueKind == JsonValueKind.String
+                ? set with { Name = name.GetString(), LatestRevision = (await tx.ReadLatest(set.SetId, ct))?.Revision ?? set.Revision } : null;
+        }
+        catch (JsonException) { return null; }
+    }
+
+    // Conjunto que não pode mais ser lido aparece sem nome, em vez de derrubar o template: a receita não depende dele.
+    private static async Task<GenerationTemplateKit?> ReadKit(IGenerationDraftTransaction tx, GenerationTemplateKit? kit, CancellationToken ct)
+    {
+        async Task<GenerationTemplateSet?> Read(GenerationTemplateSet? set, int schema) => set is null ? null : await Named(tx, set, schema, ct) ?? set;
+        return kit is null ? null : new(await Read(kit.Equipment, GenerationEquipmentSets.SchemaVersion),
+            await Read(kit.Talents, GenerationTalentSets.SchemaVersion), await Read(kit.Archetype, GenerationArchetypes.SchemaVersion));
+    }
+
     private static GenerationTemplateSnapshot? Decode(GenerationDraftDocument document)
     {
         try
         {
             var snapshot = JsonSerializer.Deserialize<GenerationTemplateSnapshot>(document.SnapshotJson, Options);
-            return snapshot is not null && snapshot.Kind == Kind && ValidShape(snapshot.Name, snapshot.Parents, snapshot.Own?.Keys)
+            return snapshot is not null && snapshot.Kind == Kind && ValidShape(snapshot.Name, snapshot.Parents, snapshot.Own?.Keys) && ValidKit(snapshot.Kit)
                 && (snapshot.Parents.Length > 0 || snapshot.Own!.Count == Parts.Length)
                 // A forma das partes só é conhecida para a receita atual; de uma versão antiga, o motivo mostrado é a versão.
                 && (!CurrentRecipe(snapshot) || snapshot.Own!.All(part => ValidPart(part.Key, part.Value))) ? snapshot : null;
@@ -234,7 +276,7 @@ public sealed class GenerationTemplates(IGenerationDraftStore store)
             lineage = Result<Lineage>.Fail("template_revision_unreadable");
         return new(document.DraftId, document.Revision, latest, snapshot.Name, parents.ToArray(),
             Parts.Where(snapshot.Own.ContainsKey).ToArray(), lineage.Value?.Recipe,
-            lineage.Value?.Template.Parts.ToDictionary(part => part.Key, part => Unpin(part.Value.From)), lineage.Error);
+            lineage.Value?.Template.Parts.ToDictionary(part => part.Key, part => Unpin(part.Value.From)), lineage.Error, await ReadKit(tx, snapshot.Kit, ct));
     }
 
     public Task<Result<GenerationTemplatePage>> List(Guid campaign, UserIdentity actor, Guid? after = null, int limit = 20, CancellationToken ct = default) =>
@@ -257,10 +299,13 @@ public sealed class GenerationTemplates(IGenerationDraftStore store)
             {
                 if (input.RecipeVersion != GenerationQuickPreview.Version || input.AlgorithmVersion != GenerationSeed.CurrentAlgorithmVersion)
                     return Result<string>.Fail("template_recipe_version_unavailable");
-                if (input.Recipe is null || !ValidShape(input.Name, input.Parents, input.Own))
+                if (input.Recipe is null || !ValidShape(input.Name, input.Parents, input.Own) || !ValidKit(input.Kit))
                     return Result<string>.Fail("invalid_generation_template");
                 if (input.Parents.Length == 0 && input.Own.Length != Parts.Length)
                     return Result<string>.Fail("template_part_without_parent");
+                foreach (var (set, schema) in input.Kit is null ? [] : Sets(input.Kit))
+                    if (set is not null && await Named(tx, set, schema, ct) is null)
+                        return Result<string>.Fail("template_set_unavailable");
                 // Sem abrir a versão atual, ninguém sabe o que ela herda: uma versão nova por cima esconderia essa perda.
                 // Versão de receita antiga passa: nome e bases dela são legíveis, e publicar com a receita atual é o caminho de recuperação.
                 if (previous is not null && (await View(tx, actor.Id, previous, ct)).Problem is ("template_revision_unreadable" or "template_revision_unavailable") and var problem)
@@ -270,7 +315,7 @@ public sealed class GenerationTemplates(IGenerationDraftStore store)
                     return Result<string>.Fail(recipe.Error!);
                 var own = new SortedDictionary<string, JsonElement>(input.Own.ToDictionary(part => part, part => Part(recipe.Value!, part)), StringComparer.Ordinal);
                 var snapshot = new GenerationTemplateSnapshot(Kind, input.RecipeVersion, input.AlgorithmVersion, input.Name,
-                    input.Parents.OrderBy(pin => pin.TemplateId).ToArray(), own);
+                    input.Parents.OrderBy(pin => pin.TemplateId).ToArray(), own, input.Kit);
                 var lineage = await Resolve(tx, input.TemplateId, checked(input.ExpectedTemplateRevision + 1), snapshot, ct);
                 if (!lineage.IsSuccess)
                     return Result<string>.Fail(lineage.Error!);

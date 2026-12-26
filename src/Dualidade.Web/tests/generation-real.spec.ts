@@ -4532,3 +4532,30 @@ test('gerador real: arquétipo próprio é guardado com versões e entra na mist
     await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   } finally { await gm.close(); }
 });
+
+// D09-158: o template cita o equipamento guardado, e a preparação o recebe com um botão, na versão citada.
+test('gerador real: template leva equipamento e arquétipo guardados até a preparação, só como referência', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    const { path, panel, view } = await equipmentTable(gm); const world = await view();
+    const equipment = crypto.randomUUID();
+    const saveSet = async (expectedSetRevision: number, quantity: number) => expect((await post(gm.request, `${path}/generation/equipment-sets`, { setId: equipment, expectedSetRevision, expectedCampaignRevision: world.revision, name: 'Patrulha',
+      recipe: { assisted: false, items: [{ modelId: 'qa-pack', version: '1', placement: 0, quantity: 1, ...(quantity === 2 && { integrity: 5 }) }] } })).status()).toBe(200);
+    await saveSet(0, 1);
+    const save = panel.getByRole('region', { name: 'Salvar na biblioteca', exact: true }), library = panel.getByRole('region', { name: 'Biblioteca de templates', exact: true });
+    const generate = panel.getByRole('button', { name: 'Gerar prévia parcial' }), first = panel.getByRole('article', { name: 'Candidato 1', exact: true });
+    await generate.click(); await expect(first).toBeVisible();
+    await save.getByRole('button', { name: 'Listar conjuntos guardados' }).click();
+    await save.locator('select').last().selectOption({ label: '“Patrulha”, versão 1' }); await save.getByLabel('Nome do template').fill('Guarda');
+    await save.getByRole('button', { name: 'Salvar template' }).click(); await expect(save.getByText('“Guarda” salvo na versão 1.')).toBeVisible();
+    // O conjunto ganha versão; o template continua citando a que citou.
+    await saveSet(1, 2);
+    const item = library.getByRole('article', { name: 'Template Guarda', exact: true }); await expect(item).toContainText('Acompanham este template: Equipamento: “Patrulha”, versão 1');
+    await expect(panel.getByRole('region', { name: 'Conjuntos do template' })).toHaveCount(0);
+    await item.getByRole('button', { name: 'Gerar com este template' }).click(); await expect(first).toBeVisible();
+    const kit = panel.getByRole('region', { name: 'Conjuntos do template' });
+    await kit.getByRole('button', { name: 'Usar o equipamento “Patrulha”, versão 1' }).click(); await expect(kit.getByRole('status')).toContainText('levado para a preparação');
+    await panel.getByText('Equipamento inicial (opcional)', { exact: true }).click(); await expect(panel.getByText('Ferramenta QA · Mochila · 1 un.', { exact: false }).first()).toBeVisible();
+    expect(await view()).toEqual(world);
+  } finally { await gm.close(); }
+});
