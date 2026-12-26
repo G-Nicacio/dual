@@ -21,7 +21,7 @@ public enum GenerationQuickFactOrigin
     // O sorteio deu o ponto de partida e a busca da escolha inteligente decidiu a divisão, tenha mudado este valor ou não.
     Optimized
 }
-public enum GenerationQuickFactParameter { Weight, Priority, Primary, Secondary, Unprioritized, Minimum, Maximum, Excluded, Conventional, Mode }
+public enum GenerationQuickFactParameter { Weight, Priority, Primary, Secondary, Unprioritized, Minimum, Maximum, Excluded, Conventional, Mode, Group, Training }
 public sealed record GenerationQuickFactDetail(GenerationQuickFactParameter Kind,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Value = null);
 public sealed record GenerationQuickFact(string Property, decimal Value, GenerationQuickFactOrigin Origin, GenerationQuickFactDetail[] Parameters);
@@ -134,7 +134,9 @@ public static class GenerationQuickExplanation
             var limit = preview.Limits?.Skills?.SingleOrDefault(entry => entry.Id == item.Id);
             var details = new List<GenerationQuickFactDetail>();
             if (preview.SkillPriorities?.Contains(item.Id, StringComparer.Ordinal) == true)
-                details.Add(new(GenerationQuickFactParameter.Priority, preferences![item.Id].Weight));
+                details.Add(new(GenerationQuickFactParameter.Priority, 4));
+            foreach (var group in preview.Limits?.SkillGroups?.Where(group => group.Skills.Contains(item.Id, StringComparer.Ordinal)) ?? [])
+                details.Add(new(GenerationQuickFactParameter.Group, group.Weight));
             if (limit?.Weight is { } own)
                 details.Add(new(GenerationQuickFactParameter.Weight, own));
             Bounds(details, limit?.Minimum, limit?.Maximum);
@@ -154,16 +156,19 @@ public static class GenerationQuickExplanation
         if (row.Masteries is null)
             return;
         var ranks = SheetCatalog.Masteries.Where(group => group.Conventional).Select(group => (group.Id,
-            Rank: row.Masteries.SingleOrDefault(item => item.Id == group.Id)?.Rank ?? 0)).ToArray();
+            Rank: row.Masteries.SingleOrDefault(item => item.Id == group.Id) is { } known ? known.Rank : 0,
+            // O treino anterior já está posto antes de os pontos serem divididos.
+            Training: row.Masteries.SingleOrDefault(item => item.Id == group.Id) is { } trained ? trained.Rank - trained.PurchasedPoints : 0)).ToArray();
         var variability = GenerationQuickVariability.ForMasteries(preview.Variability, preview.VariabilityOverrides);
         var searched = Searched(preview);
         var open = !searched && (variability == 0 || variability is null && stage?.MasteriesSeed is null) ? [] : Open(ranks.Sum(item => item.Rank), ranks.Select(item => Pin(item.Id) is { } pin
-            ? new Room(pin.Rank, pin.Rank) : new(0, 5)).ToArray());
+            ? new Room(pin.Rank, pin.Rank) : new(item.Training, 5)).ToArray());
         for (var index = 0; index < ranks.Length; index++)
             facts.Add(new($"mastery:{ranks[index].Id}", ranks[index].Rank, Pin(ranks[index].Id) is { } pin ? Pinned(pin.Origin)
                 : open.Contains(index) ? searched ? GenerationQuickFactOrigin.Optimized : GenerationQuickFactOrigin.WeightsDrawn : GenerationQuickFactOrigin.Determined,
-                preview.MasteryPriorities?.Contains(ranks[index].Id, StringComparer.Ordinal) == true ? [new(GenerationQuickFactParameter.Priority, 4)]
-                    : preview.Limits?.Masteries?.SingleOrDefault(limit => limit.Id == ranks[index].Id) is { } limit ? [new(GenerationQuickFactParameter.Weight, limit.Weight)] : []));
+                [.. preview.MasteryPriorities?.Contains(ranks[index].Id, StringComparer.Ordinal) == true ? [new(GenerationQuickFactParameter.Priority, 4)]
+                    : preview.Limits?.Masteries?.SingleOrDefault(limit => limit.Id == ranks[index].Id) is { } limit ? new GenerationQuickFactDetail[] { new(GenerationQuickFactParameter.Weight, limit.Weight) } : [],
+                    .. ranks[index].Training > 0 ? new GenerationQuickFactDetail[] { new(GenerationQuickFactParameter.Training, ranks[index].Training) } : []]));
 
         GenerationQuickMasteryPin? Pin(string id) => stage?.MasteryPins?.SingleOrDefault(item => item.Id == id);
     }

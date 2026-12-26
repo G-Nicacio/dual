@@ -75,6 +75,7 @@ const errors: Record<string, string> = {
   generation_natural_copy_requires_new_grant: 'Este rascunho tem atributo extraordinário, que vale para um indivíduo só. Reabra o original ou gere outra prévia e atribua de novo.',
   generation_natural_already_used: 'Esta concessão já criou um NPC. Para dar o mesmo valor a outro, remova e atribua de novo ao candidato.',
   generation_natural_exceeds_limit: 'O valor concedido passa do máximo pedido para esse atributo. Nem o valor foi cortado, nem o limite foi afrouxado.',
+  generation_training_exceeds_pin: 'O treino anterior que saiu no sorteio é maior que o posto fixado em uma maestria. Solte essa trava ou reveja o treino da receita; nada foi alterado.',
   generation_natural_limits_infeasible: 'A ficha do candidato com atributo extraordinário não fechou dentro dos limites pedidos. Reveja o custo da concessão ou os limites; nada foi alterado.',
   candidate_natural_cost_exceeds_budget: 'O custo da concessão não cabe no orçamento de atributos do candidato, contando ao menos 1 natural nos outros atributos. Nada foi alterado.',
   candidate_allocation_infeasible: 'Os pontos não fecham com o orçamento deste candidato: há investimento fixado que não cabe junto. Nada foi alterado.',

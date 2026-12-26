@@ -6,9 +6,9 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 
 | Situação | Significado | Total |
 |---|---|---|
-| Pronta | Está no produto e há teste nomeado para o ponto central | 111 |
-| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 71 |
-| Núcleo | Há código com teste, mas o produto não chega até ele | 27 |
+| Pronta | Está no produto e há teste nomeado para o ponto central | 119 |
+| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 66 |
+| Núcleo | Há código com teste, mas o produto não chega até ele | 24 |
 | Falta | Não existe | 2 |
 | Autor | Depende de decisão do Gustavo | 0 |
 | Fora | A própria decisão ou o plano coloca em F10, F11 ou extensão futura | 13 |
@@ -31,15 +31,15 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 |---|---|---|---|---|---|---|---|
 | P01 | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
 | P02 | 7 | 2 | 0 | 0 | 0 | 0 | 0 |
-| P03 | 7 | 2 | 1 | 0 | 0 | 0 | 0 |
+| P03 | 8 | 1 | 1 | 0 | 0 | 0 | 0 |
 | P04 | 6 | 4 | 0 | 0 | 0 | 0 | 0 |
-| P05 | 9 | 2 | 0 | 0 | 0 | 0 | 0 |
-| P06 | 7 | 2 | 1 | 0 | 0 | 0 | 0 |
-| P07 | 5 | 3 | 3 | 0 | 0 | 0 | 0 |
+| P05 | 10 | 1 | 0 | 0 | 0 | 0 | 0 |
+| P06 | 10 | 0 | 0 | 0 | 0 | 0 | 0 |
+| P07 | 7 | 3 | 1 | 0 | 0 | 0 | 0 |
 | P08 | 7 | 4 | 1 | 0 | 0 | 0 | 0 |
 | P09 | 10 | 3 | 2 | 0 | 0 | 0 | 0 |
 | P10 | 10 | 2 | 0 | 2 | 0 | 1 | 0 |
-| P11 | 7 | 3 | 3 | 0 | 0 | 0 | 0 |
+| P11 | 8 | 2 | 3 | 0 | 0 | 0 | 0 |
 | P12 | 5 | 10 | 2 | 0 | 0 | 0 | 0 |
 | P13 | 9 | 6 | 1 | 0 | 0 | 0 | 0 |
 | P14 | 6 | 9 | 0 | 0 | 0 | 0 | 0 |
@@ -73,7 +73,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-017 | P02 | Pronta | `CandidateIdentityRules` | `CandidateIdentityTests.ExceptionalStatesAreUnavailableToOrdinarySelectionEvenWithEvidence` |  |
 | D09-018 | P03 | Pronta | `QuickGeneticsRules` | `GenerationQuickPreviewTests.GeneticsAreIndependentOfStageSeedsAndEachOther` |  |
 | D09-019 | P03 | Pronta | `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.LowerNaturalFundsAnotherAttributeAndBothLocksAreMet` |  |
-| D09-020 | P03 | Parcial | `CandidateOptimization` | `GenerationOptimizationTests.ExtremeEventAndMasterGrantsAreRespected` | Naturais entram no orçamento e no valor que a escolha inteligente mede; falta caso próprio que mostre a escolha mudando |
+| D09-020 | P03 | Pronta | `CandidateOptimization` | `GenerationOptimizationTests.AHigherNaturalMovesTheInvestmentElsewhere` | O natural entra no orçamento e no valor medido, e a mesma receita investe em outro lugar quando ele é maior |
 | D09-021 | P03 | Pronta | `QuickGeneticsRules` | `GenerationQuickPreviewTests.GeneticChoicesAndIntegerStockUseIndividualBudgetsAndReplay` |  |
 | D09-022 | P03 | Núcleo | `GenerationNumericDistribution` | `GenerationNumericDistributionTests.MixtureSupportsNestedAndDegenerateComponentsWithDepthLimit` | Na tela só pesos discretos e intervalo uniforme inteiro |
 | D09-023 | P03 | Pronta | `GenerationDistribution` | `GenerationDistributionTests.ObservedFrequenciesMatchExactWeights` |  |
@@ -97,17 +97,17 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-041 | P05 | Pronta | `CandidateAttributeGeneration`, `GenerationQuickPreview` | `GenerationQuickPreviewTests.AttributeWeightsAreFreePerAttributeAndNeverMixWithSpecialization` | Peso livre por atributo, sem número fixo de prioritários; alternativa à especialização, não soma a ela |
 | D09-042 | P05 | Parcial | `CandidateOptimization` | `GenerationOptimizationTests.MoreQualityNeverMeansLessUtilityAndTheReportedNumbersProveTheGain` | Modificador, dano, defesa, HP, Energy e movimento reais já orientam a prévia; requisitos de talento e equipamento não |
 | D09-043 | P05 | Pronta | `CandidateOptimization` | `GenerationOptimizationTests.MoreQualityNeverMeansLessUtilityAndTheReportedNumbersProveTheGain` | A busca testa o que falta para cada próximo modificador, conforme a qualidade |
-| D09-044 | P05 | Parcial | `CandidateOptimization` | `GenerationOptimizationTests.ExtremeEventAndMasterGrantsAreRespected` | O retorno marginal usa o valor total, com o natural concedido; falta caso próprio que mostre a escolha mudando |
+| D09-044 | P05 | Pronta | `CandidateOptimization` | `GenerationOptimizationTests.AHigherNaturalMovesTheInvestmentElsewhere` | O natural concedido entra inteiro no retorno marginal |
 | D09-045 | P05 | Pronta | `CandidateAttributeGeneration`, `CandidateOptimization` | `GenerationOptimizationTests.EveryPointIsSpentOnceAndTheSameSeedGivesTheSamePeople` | Distribuição exata e refinamento limitado na prévia |
 | D09-046 | P05 | Pronta | `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.RequestedVariationWorksWithImplicitBalancedPreferencesUnlessProfileIsRigid` |  |
 | D09-047 | P05 | Pronta | `CandidateAttributeGeneration`, `GenerationQuickPreview` | `GenerationQuickPreviewTests.LimitsBoundEveryCandidateSpendTheWholeBudgetAndKeepTheOldShape` | Opcionais e recolhidos na tela; valem para a população inteira |
 | D09-048 | P05 | Pronta | `ExtremeSpecialization`, `GenerationQuickPreview` | `GenerationExtremeSpecializationTests.TheFavoredAttributeReceivesNinetyToNinetyEightPercentAndTheBudgetIsKept`, `EqualWeightsPreferBalanceWithoutBlockingAnAuthorizedEvent` | Só com autorização na receita; pesos iguais do Generalista não impedem; 0,5% por candidato é experimental. Ver [mega3-especializacao-extrema-048.md](mega3-especializacao-extrema-048.md) |
-| D09-049 | P06 | Núcleo | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.GroupsGuidePurchasesWithoutCreatingBonusesAndReplayInAnyInputOrder` | Tela usa prioridade por perícia, não grupos |
+| D09-049 | P06 | Pronta | `GenerationQuickPreview`, `groupsAndTraining.ts` | `GenerationGroupsAndTrainingTests.ASkillGroupIsTheSameAsWeighingEachSkillAndLeavesNoMarkOnTheSheet` | O mestre monta e nomeia; não há grupo pronto, porque nenhuma fonte os define. [Detalhes](mega3-grupos-e-treino-049-068.md) |
 | D09-050 | P06 | Pronta | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.BalancedBuysSpendExactlyTheBudgetUsingRealSkills` |  |
-| D09-051 | P06 | Parcial | `CandidateOptimization` | `GenerationOptimizationTests.FocusDecidesWhereThePointsGo` | Instinto, Reflexos e Manipulação contam em defesa, iniciativa e Energy; as outras só no teste oposto |
+| D09-051 | P06 | Pronta | `CandidateOptimization` | `GenerationOptimizationTests.FocusDecidesWhereThePointsGo` | Instinto, Reflexos e Manipulação contam em defesa, iniciativa e Energy; as outras contam no teste oposto, que é onde o motor as usa |
 | D09-052 | P06 | Pronta | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.BoundExternalBonusIsIndependentOfThePurchaseBudget` |  |
 | D09-053 | P06 | Pronta | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.LegalExtremeAllowsInstinctTenAndReflexesEightAndAllOtherSkillsZero` |  |
-| D09-054 | P06 | Parcial | `CandidateOptimization` | `GenerationOptimizationTests.CoherenceKeepsTheDivisionTheRecipeDrew` | Coerência age em perícias; especialização ainda só em atributos |
+| D09-054 | P06 | Pronta | `CandidateOptimization`, `GenerationQuickVariability`, `GenerationQuickPreview` | `GenerationOptimizationTests.CoherenceKeepsTheDivisionTheRecipeDrew`, `GenerationVariabilityTests.BlankInheritsTheGeneralAndExplicitZeroIsZero` | Coerência, qualidade, variabilidade própria, prioridade e grupos agem em perícias; o nível de especialização de 25 a 100% continua sendo só de atributos |
 | D09-055 | P06 | Pronta | `CandidateSkillGeneration`, `GenerationQuickPreview` | `GenerationQuickPreviewTests.SkillWeightGuidesTheDrawWithoutGuaranteeingRanksOrBreakingLimits` | Peso, valor exato, mínimo, máximo e exclusão, todos opcionais |
 | D09-056 | P06 | Pronta | `CandidateSkillGeneration`, `CandidateOptimization` | `GenerationOptimizationTests.EveryPointIsSpentOnceAndTheSameSeedGivesTheSamePeople` | Compra incremental e refinamento conjunto com atributos e maestrias |
 | D09-057 | P06 | Pronta | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.LegalExtremeAllowsInstinctTenAndReflexesEightAndAllOtherSkillsZero` |  |
@@ -116,12 +116,12 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-060 | P07 | Pronta | `CandidateMasteryGeneration` | `GenerationQuickPreviewTests.ConventionalMasteriesExcludeVoxAndCustomFamilies` |  |
 | D09-061 | P07 | Parcial | `CandidateMasteryGeneration` | `CandidateMasteryGenerationTests.CanBuyASingleRankAndEarmarkRemainingPointsForAnotherGroup` | A geração da tela só compra maestrias convencionais |
 | D09-062 | P07 | Parcial | `CandidateOptimization` | `GenerationPowerReadingTests.AttackCountsTheDiceTheEngineGivesToEachRank` | O dado a mais de cada posto e o acerto dos postos 4 e 5 contam na escolha; efeitos próprios de Escudos e de capacidades sobrenaturais não. [Detalhes](mega3-escolha-inteligente.md) |
-| D09-063 | P07 | Núcleo | `CandidateMasteryGeneration` | `CandidateMasteryGenerationTests.BuysRankPackagesAtUnitCostAndKeepsArchivedXp` | Pacotes comprados, não comparados por valor |
+| D09-063 | P07 | Pronta | `CandidateOptimization` | `GenerationOptimizationTests.TheSearchReachesTheBestRankPackageAmongAllOfThem` | O valor é o da ficha com o pacote inteiro, não o do próximo posto. [Detalhes](mega3-escolha-inteligente.md) |
 | D09-064 | P07 | Parcial | `CandidateEquipmentGeneration` | `CandidateEquipmentGenerationTests.MasteryAndAttributesAreCheckedAgainstTheActualStartingBuild` | Confere a compatibilidade; não distribui em conjunto |
 | D09-065 | P07 | Pronta | `SecondaryTraining`, `CandidateMasteryGeneration` | `SecondaryTrainingTests.TheDrawnCompetenceIsOutsideTheFocusAndSpendsTheSameBudget` | Só maestrias convencionais que o candidato pode ter. [Detalhes](mega3-competencia-secundaria-058-065.md) |
 | D09-066 | P07 | Pronta | `CandidateMasteryGeneration` | `CandidateMasteryGenerationTests.ApprovedTrainingIsIndependentOfPurchasesAndHasCanonicalReplay` |  |
 | D09-067 | P07 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.PreviewPreservesOriginalAcquisitionsNaturalsAndHistoryAsIndependentSnapshot` | Ápice não é acessível |
-| D09-068 | P07 | Núcleo | `CandidateMasteryGeneration` | `CandidateMasteryGenerationTests.ApprovedTrainingIsIndependentOfPurchasesAndHasCanonicalReplay` | Treino sorteado não está na tela |
+| D09-068 | P07 | Pronta | `CandidateMasteryGeneration`, `GenerationQuickPreview`, `groupsAndTraining.ts` | `GenerationGroupsAndTrainingTests.PriorTrainingComesFromTheRecipeAndNeverFromTheBudget`, `GenerationGroupsAndTrainingTests.PriorTrainingReachesTheConfirmedSheetApartFromPurchases` | Zero por padrão; o mestre digita a chance de cada posto, só em famílias convencionais. [Detalhes](mega3-grupos-e-treino-049-068.md) |
 | D09-069 | P07 | Pronta | `SheetRules` | `MasteryArchiveTests.NoCommandAwardsProgressBeforeTheCombatIntegration` | Regra nova do progresso fica em D, E e F |
 | D09-070 | P08 | Pronta | `CandidateTalentEligibility` | `CandidateTalentEligibilityTests.EveryGateSeparatelyBlocksAutomaticSelection` |  |
 | D09-071 | P08 | Pronta | `CandidateTalentGeneration` | `CandidateTalentGenerationTests.SharedTransitivePrerequisiteIsPurchasedOnceAndExactBudgetIsFilled` |  |
@@ -166,7 +166,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-110 | P10 | Pronta | `InitialNarrativeInnate` | `CandidateIdentityTests.PureOriginIsSupernaturalWithoutInventingAMechanicalTechnique` |  |
 | D09-111 | P10 | Fora |  |  | Extensão futura, por decisão |
 | D09-112 | P11 | Pronta | `CandidateResourceInitialization` | `CandidateResourceInitializationTests.UnknownLegacyResourcesAndUnavailableEnergyAreNotInterpretedAsZero` |  |
-| D09-113 | P11 | Parcial | `CandidateResourceInitialization` | `CandidateResourceInitializationTests.ManipulationPurchaseAndLegitimateBonusAffectTheRealReserve` | Efeito calculado; não orienta o investimento |
+| D09-113 | P11 | Pronta | `CandidateOptimization` | `GenerationOptimizationTests.FocusDecidesWhereThePointsGo` | Reserva e Vazão reais orientam a troca de pontos quando o foco em Energy pesa. [Detalhes](mega3-escolha-inteligente.md) |
 | D09-114 | P11 | Parcial | `ManualCandidateVox` | `ManualCandidateVoxTests.InitialPaymentUsesActualControlAndDoesNotSpendOrBindPolicies` | Só Vox iniciais |
 | D09-115 | P11 | Pronta | `CandidateResourceInitialization` | `CandidateResourceInitializationTests.NewCandidateStartsWithFullHpAndAccessibleEnergyOnly` |  |
 | D09-116 | P11 | Pronta | `CandidateResourceInitialization`, `GenerationQuickInitialState` | `GenerationDraftPersistenceTests.InitialDeficitsSurviveTheDraftAndConfirmationWithoutInventingAnEvent` | Oito presets aprovados, porcentagem ou déficit digitados. Números experimentais |

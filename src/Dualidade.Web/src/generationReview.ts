@@ -1,4 +1,5 @@
 import { normalizeSecondary, parseSecondaryForm, respectsSecondary, type SecondaryOutcome, type SecondaryTraining } from './secondaryTraining.ts';
+import { normalizeGroups, normalizeTraining, parseGroupsForm, parseTrainingForm, respectsTraining, type SkillGroup, type Training } from './groupsAndTraining.ts';
 import { respectsExtreme, validExtremeChance, type ExtremeOutcome } from './extreme.ts';
 import { holdOthers, normalizeOptimization, type Optimization, type OptimizationOutcome } from './optimization.ts';
 import { canReroll, normalizeVariability, type VariabilityOverrides } from './variability.ts';
@@ -24,7 +25,7 @@ export type StockRange = { minimum: number; maximum: number; mode?: number };
 export type AttributeLimit = { kind: number; minimum?: number; maximum?: number; weight?: number };
 export type SkillLimit = { id: string; minimum?: number; maximum?: number; excluded?: true; weight?: number };
 export type MasteryLimit = { id: string; weight: number };
-export type QuickLimits = { attributes?: AttributeLimit[]; skills?: SkillLimit[]; masteries?: MasteryLimit[]; secondary?: SecondaryTraining };
+export type QuickLimits = { attributes?: AttributeLimit[]; skills?: SkillLimit[]; masteries?: MasteryLimit[]; secondary?: SecondaryTraining; skillGroups?: SkillGroup[]; training?: Training[] };
 export const originPresets = {
   'hybrid-demonic-unawareness': 'Híbrido demoníaco · Desconhecimento',
   'hybrid-divine-unawareness': 'Híbrido divino · Desconhecimento',
@@ -604,7 +605,7 @@ export function normalizeQuickLimits(input: unknown, priorities: string[] = [], 
   if (input === undefined) return undefined;
   const record = (value: unknown, keys: string[]): value is Record<string, unknown> => !!value && typeof value === 'object'
     && !Array.isArray(value) && Object.keys(value).every(key => keys.includes(key));
-  if (!record(input, ['attributes', 'skills', 'masteries', 'secondary'])) return null;
+  if (!record(input, ['attributes', 'skills', 'masteries', 'secondary', 'skillGroups', 'training'])) return null;
   const { attributes = [], skills = [], masteries = [] } = input;
   if (!Array.isArray(attributes) || !Array.isArray(skills) || !Array.isArray(masteries)) return null;
   const range = (item: Record<string, unknown>, low: number, high: number) => {
@@ -645,11 +646,12 @@ export function normalizeQuickLimits(input: unknown, priorities: string[] = [], 
   if (new Set(groups.map(item => item.id)).size !== groups.length) return null;
   if (new Set(kinds.map(item => item.kind)).size !== kinds.length || new Set(ids.map(item => item.id)).size !== ids.length) return null;
   const secondary = normalizeSecondary(input.secondary);
-  if (secondary === null) return null;
-  if (!kinds.length && !ids.length && !groups.length && !secondary) return undefined;
+  const skillGroups = normalizeGroups(input.skillGroups, skillPriorityIds, ids.filter(item => item.excluded).map(item => item.id)), training = normalizeTraining(input.training, Object.keys(conventionalMasteries));
+  if (secondary === null || skillGroups === null || training === null) return null;
+  if (!kinds.length && !ids.length && !groups.length && !secondary && !skillGroups && !training) return undefined;
   return { ...(kinds.length ? { attributes: kinds.sort((a, b) => a.kind - b.kind) } : {}),
     ...(ids.length ? { skills: ids.sort((a, b) => a.id < b.id ? -1 : 1) } : {}),
-    ...(groups.length ? { masteries: groups.sort((a, b) => a.id < b.id ? -1 : 1) } : {}), ...(secondary && { secondary }) };
+    ...(groups.length ? { masteries: groups.sort((a, b) => a.id < b.id ? -1 : 1) } : {}), ...(secondary && { secondary }), ...(skillGroups && { skillGroups }), ...(training && { training }) };
 }
 // Campo vazio é "sem limite". Qualquer coisa que não seja inteiro escrito por extenso é recusada, sem adivinhar.
 export function parseLimitsForm(value: (name: string) => string, priorities: string[] = [], masteryPriorities: string[] = []): QuickLimits | null | undefined {
@@ -669,7 +671,8 @@ export function parseLimitsForm(value: (name: string) => string, priorities: str
     .filter(item => Object.keys(item).length > 1);
   const masteries = Object.keys(conventionalMasteries).map(id => ({ id, ...weight(`limit-mastery-${id}-weight`) })).filter(item => Object.keys(item).length > 1);
   const secondary = parseSecondaryForm(value);
-  return valid && secondary !== null ? normalizeQuickLimits({ attributes, skills, masteries, ...(secondary && { secondary }) }, priorities, masteryPriorities) : null;
+  const skillGroups = parseGroupsForm(value, skillPriorityIds, skills.filter(item => 'excluded' in item).map(item => item.id)), training = parseTrainingForm(value, Object.keys(conventionalMasteries));
+  return valid && secondary !== null && skillGroups !== null && training !== null ? normalizeQuickLimits({ attributes, skills, masteries, ...(secondary && { secondary }), ...(skillGroups && { skillGroups }), ...(training && { training }) }, priorities, masteryPriorities) : null;
 }
 // A especialização já define os seis pesos: junto dela, peso próprio de atributo é recusado.
 export const weighsAttributes = (limits: QuickLimits | undefined) => (limits?.attributes ?? []).some(limit => limit.weight !== undefined);
@@ -685,7 +688,7 @@ export function respectsLimits(preview: QuickPreview, limits: QuickLimits | unde
     && value >= (limit.minimum ?? 0) && value <= ('excluded' in limit && limit.excluded ? 0 : limit.maximum ?? Infinity);
   const actual = normalizeQuickLimits(preview.limits, preview.skillPriorities, preview.masteryPriorities);
   return actual !== null && JSON.stringify(actual) === JSON.stringify(limits)
-    && respectsSecondary(preview.candidates, limits?.secondary, preview.skillPriorities, preview.masteryPriorities)
+    && respectsTraining(preview.candidates, limits?.training) && respectsSecondary(preview.candidates, limits?.secondary, preview.skillPriorities, preview.masteryPriorities)
     && preview.candidates.every(row => (limits?.attributes ?? []).every(limit => inside(row.attributes.find(item => item.kind === limit.kind)?.base, limit))
       && (limits?.skills ?? []).every(limit => inside(row.skills.find(item => item.id === limit.id)?.points ?? 0, limit)));
 }
@@ -796,6 +799,7 @@ export function assistedStageChanges(before: QuickPreview, after: QuickPreview, 
 // Manual transfer is explicit and exact, not a reroll. The whole changed category is pinned for replay.
 export type TransferCategory = 'attribute' | 'skill' | 'mastery';
 export type TransferPlan = { slot: number; category: TransferCategory; values: { id: string; points: number }[]; seeds: StageSeed[] };
+const trained = (mastery: QuickMastery | undefined) => mastery ? mastery.rank - mastery.purchasedPoints : 0;
 export function transferValues(preview: QuickPreview, slot: number, category: TransferCategory) {
   const row = preview.candidates.find(candidate => candidate.slot === slot);
   if (!row) return [];
@@ -814,7 +818,9 @@ export function manualTransferPlan(preview: QuickPreview, rows: ReviewRow[], slo
     || new Set(values.map(v => v.id)).size !== values.length || values.some(v => !Number.isSafeInteger(v.points) || v.points < 0 || v.points > cap)) return null;
   const row = preview.candidates.find(candidate => candidate.slot === slot)!;
   const expected = category === 'attribute' ? (row.genetics?.attributeBudget ?? (row.budget ?? preview.budget).attributes) - row.attributes.reduce((sum, a) => sum + a.cost, 0)
-    : (row.budget ?? preview.budget)[category === 'skill' ? 'skills' : 'masteries'];
+    : (row.budget ?? preview.budget)[category === 'skill' ? 'skills' : 'masteries'] + (category === 'mastery' ? (row.masteries ?? []).reduce((sum, m) => sum + trained(m), 0) : 0);
+  // O treino anterior não é ponto comprado: não sai para outra família.
+  if (category === 'mastery' && source.points - n < trained((row.masteries ?? []).find(m => m.id === from))) return null;
   if (values.length !== (category === 'attribute' ? 6 : category === 'skill' ? 16 : 10)
     || values.reduce((sum, v) => sum + v.points, 0) !== expected) return null;
   const changed = values.map(v => ({ ...v, points: v.points + (v.id === from ? -n : v.id === to ? n : 0) }));
@@ -849,7 +855,7 @@ export function matchesManualTransfer(before: QuickPreview, after: QuickPreview,
     if (plan.category !== 'skill' && !same(row.skills,next.skills)) return false;
     if (plan.category !== 'mastery') return same(row.masteries,next.masteries);
     return next.masteries != null && new Set(next.masteries.map(m => m.id)).size === next.masteries.length
-      && next.masteries.every(m => Object.hasOwn(conventionalMasteries,m.id) && m.purchasedPoints === m.rank && m.experience === 0)
+      && next.masteries.every(m => Object.hasOwn(conventionalMasteries,m.id) && trained(m) === trained(row.masteries?.find(old => old.id === m.id)) && m.experience === 0)
       && same(row.provisionalResources,next.provisionalResources);
   });
 }

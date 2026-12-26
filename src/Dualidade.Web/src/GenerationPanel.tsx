@@ -21,6 +21,7 @@ import { VariabilityFields } from './VariabilityFields';
 import { presetInitial, statePresetOf, statePresets, type StatePreset } from './statePresets';
 import { TalentPreferencePanel } from './TalentPreferencePanel';
 import { TalentSetPanel } from './TalentSetPanel';
+import { groupSlots } from './groupsAndTraining';
 import { depthText, formOf, generatorTalents, matchesTalentPlan, pairText, parsePreferences, strandedPreferences, talentModes, unrecognized, type Authorization, type TalentForm, type TalentPlan, type TalentPreference } from './talentPreferences';
 import { CharacterRecipePanel } from './CharacterRecipePanel';
 import { ArchetypePanel } from './ArchetypePanel';
@@ -539,6 +540,17 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
             <label>Chance por candidato, em %<input name="secondaryChance" inputMode="decimal" maxLength={8} /></label>
             <label>Pontos na perícia, de 1 a 10<input name="secondarySkill" inputMode="numeric" maxLength={2} /></label>
             <label>Posto na maestria, de 1 a 5<input name="secondaryMastery" inputMode="numeric" maxLength={1} /></label>
+          </fieldset>
+          <fieldset><legend>Grupos de perícias (opcional)</legend>
+            <p className="muted">Você dá o nome e escolhe as perícias. O peso, de 2 a 100, multiplica a chance de cada uma receber pontos. O grupo só orienta o gerador: não vira bônus nem aparece na ficha.</p>
+            {groupSlots.map(slot => <details key={slot}><summary>Grupo {slot}</summary>
+              <label>Nome do grupo {slot}<input name={`skill-group-${slot}-name`} maxLength={40} /></label>
+              <label>Peso do grupo {slot}<input name={`skill-group-${slot}-weight`} inputMode="numeric" maxLength={3} /></label>
+              {Object.entries(skillNames).map(([id, name]) => <label key={id}><input type="checkbox" name={`skill-group-${slot}-${id}`} aria-label={`${name} no grupo ${slot}`} />{name}</label>)}</details>)}
+          </fieldset>
+          <fieldset><legend>Treino anterior de maestria (opcional)</legend>
+            <p id="training-help" className="muted">Em branco, ninguém tem. Escreva posto:peso, separados por espaço. Exemplo: 0:7 2:3 dá 70% sem treino e 30% com posto 2. Não gasta pontos de maestria, e a ficha separa o que é treino do que foi comprado.</p>
+            {Object.entries(conventionalMasteries).map(([id, name]) => <label key={id}>Treino em {name}<input name={`training-${id}`} maxLength={64} aria-describedby="training-help" /></label>)}
           </fieldset>
         </details>
         <details>
@@ -1572,7 +1584,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         </ul><p className="muted">Natural e custo seguem a origem racial, o Potencial e a condição excepcional escolhidos. Rascunhos antigos não guardavam a origem de valores fixados; eles aparecem como não registrada.</p></details>
         <p><strong>Recursos preliminares (derivados):</strong> HP {candidate.provisionalResources.currentHp}/{candidate.provisionalResources.hpMaximum} · Energy {candidate.provisionalResources.currentEnergy}/{candidate.provisionalResources.reserve}</p>
         <details><summary>Detalhes dos recursos</summary><p>Parcela protegida: {candidate.provisionalResources.protected} · Vazão: {candidate.provisionalResources.limit} · Controle: {candidate.provisionalResources.control * 100}% · Pool passivo: {candidate.provisionalResources.passivePool}</p><p className="muted">Sem talentos, equipamento ou capacidades; não representa a ficha definitiva.</p></details>
-        {candidate.masteries !== null && <details><summary>Maestrias ({candidate.masteries.reduce((sum, m) => sum + m.purchasedPoints, 0)} pontos)</summary><ul>{candidate.masteries.map(m => <li key={m.id}>{m.name}: rank {m.rank} · XP {m.experience} · {valueOrigin(result, row.slot, 'mastery', m.id)}</li>)}</ul></details>}
+        {candidate.masteries !== null && <details><summary>Maestrias ({candidate.masteries.reduce((sum, m) => sum + m.purchasedPoints, 0)} pontos)</summary><ul>{candidate.masteries.map(m => <li key={m.id}>{m.name}: rank {m.rank}{m.rank > m.purchasedPoints && `, ${m.rank - m.purchasedPoints} de treino anterior`} · XP {m.experience} · {valueOrigin(result, row.slot, 'mastery', m.id)}</li>)}</ul></details>}
         <details><summary>Perícias ({candidate.skills.reduce((sum, s) => sum + s.points, 0)} pontos)</summary><ul>{candidate.skills.map(s => <li key={s.id}>{skillNames[s.id] ?? s.id}: {s.points} · {valueOrigin(result, row.slot, 'skill', s.id)}</li>)}</ul></details>
       </article>; })}</div>
     </fieldset>

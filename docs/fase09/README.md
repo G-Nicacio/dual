@@ -15,6 +15,7 @@
 - [Selecionados e fichas integrais lado a lado, D09-150](mega3-comparacao-150.md).
 - [Como cada valor foi definido, D09-137](mega3-explicacao-137.md).
 - [Escolha inteligente](mega3-escolha-inteligente.md).
+- [Grupos de perícias e treino anterior](mega3-grupos-e-treino-049-068.md).
 - [Fórmulas do gerador, com tabelas medidas](mega3-formulas-variabilidade.md).
 - [Índice de Poder por área e oponente de referência](mega3-indice-de-poder-169-170.md).
 - [Competência secundária ocasional, D09-058 e 065](mega3-competencia-secundaria-058-065.md).

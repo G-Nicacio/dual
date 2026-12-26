@@ -171,6 +171,8 @@ public sealed class GenerationOptimizationTests
         Assert.True(Invested(endurance, AttributeKind.Constitution) > Invested(attack, AttributeKind.Constitution) + 50);
         Assert.True(Invested(energy, AttributeKind.Will) > Invested(endurance, AttributeKind.Will) + 50);
         Assert.Equal(10, energy.Skills.Single(item => item.Id == "manipulation").Points);
+        // D09-051: o efeito de Instinto e Reflexos na defesa entra inteiro, sem desconto para equilibrar com as outras perícias.
+        Assert.True(endurance.Skills.Where(item => item.Id is "instinct" or "reflexes").Sum(item => item.Points) >= 10);
         // Quem só quer atacar junta os ranks numa família só, porque o acerto usa uma.
         Assert.Equal(5, attack.Masteries!.Max(item => item.Rank));
     }
@@ -251,6 +253,43 @@ public sealed class GenerationOptimizationTests
         Assert.Equal(5000, row.Attributes.Single(item => item.Kind == AttributeKind.Strength).Natural);
         Assert.True(Invested(row, AttributeKind.Strength) < 20);
         Assert.True(Invested(row, AttributeKind.Constitution) > 100);
+    }
+
+    // D09-020 e 044: a mesma receita e a mesma seed, com e sem o natural. O que já é alto rende menos por ponto, e a busca leva os pontos para outro lugar.
+    [Theory]
+    [InlineData(AttributeKind.Strength)]
+    [InlineData(AttributeKind.Constitution)]
+    [InlineData(AttributeKind.Will)]
+    public void AHigherNaturalMovesTheInvestmentElsewhere(AttributeKind kind)
+    {
+        var state = State();
+        var request = Request(state, new(100, 0, true), 1);
+        var common = Built(state, request).Candidates[0];
+        var born = Built(state, request with { InitialNaturals = [new(Guid.NewGuid(), 0, kind, 2000, 10, "Concessão do mestre")] }).Candidates[0];
+        Assert.True(Invested(common, kind) > 0, Points(common));
+        Assert.True(Invested(born, kind) < Invested(common, kind), $"{Invested(common, kind)} {Invested(born, kind)}");
+        Assert.Equal(common.Attributes.Sum(item => item.Invested), born.Attributes.Sum(item => item.Invested));
+    }
+
+    // D09-063: todo pacote de postos possível numa família, medido um por um com o resto da ficha parado. A busca chega ao melhor deles.
+    [Fact]
+    public void TheSearchReachesTheBestRankPackageAmongAllOfThem()
+    {
+        var state = State();
+        var request = Request(state, new(100, 0, true, new(1, 0, 0, 0, 0), Mastery: "bows"), 1, 2) with { Variability = 0 };
+        var found = Built(state, request).Candidates[0];
+        var budget = SheetRules.Budget(2).Masteries;
+        var conventional = SheetCatalog.Masteries.Where(group => group.Conventional).Select(group => group.Id).ToArray();
+        decimal Measured(int rank)
+        {
+            var left = budget - rank;
+            var pins = conventional.Select(id => { var own = id == "bows" ? rank : Math.Min(5, left); left -= id == "bows" ? 0 : own; return new GenerationQuickMasteryPin(id, own); }).ToArray();
+            return After(Built(state, request with { Optimization = request.Optimization! with { Quality = 0 }, SeedOverrides = [new(0, "42", "42", "42",
+                [.. found.Attributes.Select(item => new GenerationQuickAttributePin(item.Kind, item.Invested))], [.. found.Skills.Select(item => new GenerationQuickSkillPin(item.Id, item.Points))], pins)] }).Candidates[0], OptimizationMeasure.Attack);
+        }
+        var packages = Enumerable.Range(0, Math.Min(5, budget) + 1).Select(Measured).ToArray();
+        Assert.True(packages.Distinct().Count() > 1);
+        Assert.Equal(packages.Max(), After(found, OptimizationMeasure.Attack));
     }
 
     [Fact]
