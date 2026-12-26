@@ -443,7 +443,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
       </fieldset>
     </details>
     {prefill && <p role="status">Formulário preenchido com {prefill.note}</p>}
-    <ArchetypePanel disabled={pending || loadingDraft || draftBusy} labels={templateLabels}
+    <ArchetypePanel campaign={campaign} revision={revision} disabled={pending || loadingDraft || draftBusy} labels={templateLabels}
       read={readForm}
       onForm={fillPreferences} />
     <form ref={recipeForm} data-jump="recipe" onSubmit={e => void preview(e)} onChange={() => { setFormOdds(null); setLimitCheck(null); }} aria-label="Gerar prévia de NPCs" aria-busy={pending}>

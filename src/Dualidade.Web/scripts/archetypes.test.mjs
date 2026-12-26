@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { URL } from 'node:url';
-import { applyArchetypes, archetypeOf, archetypes } from '../src/archetypes.ts';
+import { applyArchetypes, archetypeOf, archetypes, archetypeProblem, ownArchetype } from '../src/archetypes.ts';
 import { conventionalMasteries, normalizeQuickLimits } from '../src/generationReview.ts';
 import { recipeFormValues } from '../src/templateLibrary.ts';
 
@@ -82,4 +82,18 @@ test('peso de maestria é inteiro, conhecido, único e não se soma à prioridad
   for (const bad of [[{ id: 'vox', weight: 1 }], [{ id: 'blunt' }], [{ id: 'blunt', weight: 0 }], [{ id: 'blunt', weight: 1.5 }], [{ id: 'blunt', weight: 1, minimum: 1 }], [{ id: 'blunt', weight: 1 }, { id: 'blunt', weight: 2 }]])
     assert.equal(normalizeQuickLimits({ masteries: bad }), null);
   assert.equal(normalizeQuickLimits({ masteries: [{ id: 'blunt', weight: 1 }] }, [], ['blunt']), null);
+});
+
+test('arquétipo próprio usa a mesma conta dos quinze, sozinho e em mistura', () => {
+  const { label, ...copy } = archetypes.protector; delete copy.note; const own = { 'x:1': ownArchetype({ ...copy, primary: [...copy.primary], secondary: [...copy.secondary], skills: [...copy.skills], masteries: [...copy.masteries], lesserSkills: [...copy.lesserSkills] }, `${label} da casa`) };
+  const using = parts => applyArchetypes(base, parts, skillIds, masteryIds, own).recipe;
+  assert.deepEqual(using([{ id: 'x:1', weight: 1 }]), apply([{ id: 'protector', weight: 1 }]).recipe);
+  assert.deepEqual(using([{ id: 'x:1', weight: 2 }, { id: 'duelist', weight: 1 }]), apply([{ id: 'protector', weight: 2 }, { id: 'duelist', weight: 1 }]).recipe);
+  assert.ok('error' in applyArchetypes(base, [{ id: 'x:1', weight: 1 }], skillIds, masteryIds)); assert.ok('error' in applyArchetypes(base, [{ id: 'toString', weight: 1 }], skillIds, masteryIds, own));
+});
+test('arquétipo próprio incompleto, repetido ou vazio é recusado antes de salvar', () => {
+  const good = { strength: 50, primary: [0, 1], secondary: [2, 3], skills: [skillIds[0]], masteries: [] };
+  assert.equal(archetypeProblem(good, skillIds, masteryIds), '');
+  for (const wrong of [{ strength: 60 }, { primary: [0] }, { primary: [0, NaN] }, { secondary: [1, 3] }, { skills: ['x'] }, { lesserSkills: [skillIds[0]] }, { lesserMasteries: [] }, { strength: 0 }, { strength: 0, primary: [], secondary: [], skills: [] }]) assert.notEqual(archetypeProblem({ ...good, ...wrong }, skillIds, masteryIds), '', JSON.stringify(wrong));
+  assert.equal(archetypeProblem({ strength: 0, primary: [], secondary: [], skills: [skillIds[0]], masteries: [] }, skillIds, masteryIds), '');
 });

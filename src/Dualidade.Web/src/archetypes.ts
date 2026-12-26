@@ -27,7 +27,9 @@ export const archetypes = {
   social: { label: 'Social', strength: 75, primary: [4, 5], secondary: [3, 1], skills: ['persuasion', 'deception', 'performance'], masteries: [] },
 } as const satisfies Record<string, Archetype>;
 export type ArchetypeId = keyof typeof archetypes;
-export type ArchetypeShare = { id: ArchetypeId; weight: number };
+// Id do sistema ou de um arquétipo próprio trazido para a tela, que vem em own.
+export type ArchetypeShare = { id: string; weight: number };
+export type OwnArchetypes = Record<string, Archetype>;
 export const maximumArchetypes = 3;
 
 // Pesos por grupo em cada força, iguais aos do motor. Prioridade vale 4, o peso que o gerador já usava; preferência menor vale 2.
@@ -39,29 +41,32 @@ const divisor = (a: number, b: number): number => b === 0 ? a : divisor(b, a % b
 const reduce = (values: number[]) => { const by = values.reduce(divisor); return values.map(value => value / by); };
 
 // Cada arquétipo divide 100 entre os seis atributos; o peso diz quanto da mistura é dele. É um orçamento só, com preferências somadas.
-function blend(parts: ArchetypeShare[], score: (item: Archetype) => number) {
-  return parts.reduce((sum, part) => sum + part.weight * score(archetypes[part.id]), 0);
+type Part = { weight: number; item: Archetype };
+function blend(parts: Part[], score: (item: Archetype) => number) {
+  return parts.reduce((sum, part) => sum + part.weight * score(part.item), 0);
 }
-function attributeWeights(parts: ArchetypeShare[]): number[] {
+function attributeWeights(parts: Part[]): number[] {
   return reduce(Array.from({ length: 6 }, (_, kind) => blend(parts, item => {
     const [first, second, third] = groups[item.strength];
     // Escala 600 deixa inteiros tanto o terço do equilíbrio quanto as metades dos grupos.
     return item.strength === 0 ? 100 : 3 * (item.primary.includes(kind) ? first : item.secondary.includes(kind) ? second : third);
   })));
 }
-const itemWeights = (parts: ArchetypeShare[], ids: string[], main: (item: Archetype) => readonly string[], minor: (item: Archetype) => readonly string[]) => {
+const itemWeights = (parts: Part[], ids: string[], main: (item: Archetype) => readonly string[], minor: (item: Archetype) => readonly string[]) => {
   const values = reduce(ids.map(id => blend(parts, item => main(item).includes(id) ? preferred : minor(item).includes(id) ? lesser : 1)));
   return ids.map((id, index) => ({ id, weight: values[index] }));
 };
 
 export type ArchetypeResult = { recipe: TemplateRecipe; kept: string[] } | { error: string };
 // Troca só as preferências: atributos, perícias e maestrias. Mínimos, máximos, exclusões e o resto da receita ficam como estão.
-export function applyArchetypes(current: TemplateRecipe, parts: ArchetypeShare[], skillIds: string[], masteryIds: string[]): ArchetypeResult {
-  if (parts.length < 1 || parts.length > maximumArchetypes || new Set(parts.map(part => part.id)).size !== parts.length)
+export function applyArchetypes(current: TemplateRecipe, asked: ArchetypeShare[], skillIds: string[], masteryIds: string[], own: OwnArchetypes = {}): ArchetypeResult {
+  const known: OwnArchetypes = { ...own, ...archetypes };
+  const parts = asked.flatMap(({ id, weight }) => Object.hasOwn(known, id) ? [{ weight, item: known[id] }] : []);
+  if (parts.length !== asked.length || parts.length < 1 || parts.length > maximumArchetypes || new Set(asked.map(part => part.id)).size !== parts.length)
     return { error: `Escolha de 1 a ${maximumArchetypes} arquétipos diferentes.` };
   if (parts.some(part => !Number.isInteger(part.weight) || part.weight < 1 || part.weight > 100)) return { error: 'O peso de cada arquétipo é um inteiro de 1 a 100.' };
   const excluded = new Set((current.limits?.skills ?? []).filter(limit => limit.excluded).map(limit => limit.id));
-  const single = parts.length === 1 ? archetypes[parts[0].id] as Archetype : undefined;
+  const single = parts.length === 1 ? parts[0].item : undefined;
   const skillWeights = itemWeights(parts, skillIds, item => item.skills, item => item.lesserSkills ?? []).filter(item => !excluded.has(item.id));
   const masteryWeights = itemWeights(parts, masteryIds, item => item.masteries, item => item.lesserMasteries ?? []);
   // Um arquétipo sozinho usa os campos que já existem: especialização e prioridades. A mistura precisa de um peso por item.
@@ -83,7 +88,7 @@ export function applyArchetypes(current: TemplateRecipe, parts: ArchetypeShare[]
   if (limits === null) return { error: 'Os limites do formulário não combinam com o arquétipo. Confira-os; nada foi mudado.' };
   const recipe: TemplateRecipe = { ...current, specialization: single?.strength ?? 0, primary: [...(single?.primary ?? [])], secondary: [...(single?.secondary ?? [])],
     skillPriorities: skillPriorities.length ? skillPriorities : undefined, masteryPriorities: masteryPriorities.length ? masteryPriorities : undefined, limits };
-  return { recipe, kept: [...excluded].filter(id => parts.some(part => [...archetypes[part.id].skills, ...((archetypes[part.id] as Archetype).lesserSkills ?? [])].includes(id))) };
+  return { recipe, kept: [...excluded].filter(id => parts.some(part => [...part.item.skills, ...(part.item.lesserSkills ?? [])].includes(id))) };
 }
 
 // Reconhece um arquétipo inteiro pelas preferências da receita. Mistura e ajuste à mão não recebem nome.
@@ -95,3 +100,16 @@ export function archetypeOf(recipe: Pick<TemplateRecipe, 'specialization' | 'pri
     && same(item.skills, recipe.skillPriorities) && same(item.masteries, recipe.masteryPriorities)
     && same((item.lesserSkills ?? []).map(id => `${id}:${lesser}`), weighted(recipe.limits?.skills)) && same((item.lesserMasteries ?? []).map(id => `${id}:${lesser}`), weighted(recipe.limits?.masteries)))?.label;
 }
+
+// D09-035: arquétipo do mestre, guardado por campanha e com versões. A receita é a mesma dos quinze, sem nome nem nota.
+export type ArchetypeRecipe = { strength: number; primary: number[]; secondary: number[]; skills: string[]; masteries: string[]; lesserSkills?: string[]; lesserMasteries?: string[] };
+export function archetypeProblem(recipe: ArchetypeRecipe, skillIds: string[], masteryIds: string[]): string {
+  const kinds = [...recipe.primary, ...recipe.secondary], count = recipe.strength === 0 ? 0 : 2;
+  if (![0, 50, 75].includes(recipe.strength) || recipe.primary.length !== count || recipe.secondary.length !== count || new Set(kinds).size !== kinds.length || kinds.some(kind => !Number.isInteger(kind) || kind < 0 || kind > 5))
+    return 'Escolha dois atributos principais e dois secundários, todos diferentes, ou força equilibrada sem nenhum.';
+  const listed = (main: string[], lesser: string[] | undefined, known: string[]) => lesser?.length !== 0 && new Set([...main, ...(lesser ?? [])]).size === main.length + (lesser?.length ?? 0) && [...main, ...(lesser ?? [])].every(id => known.includes(id));
+  if (!listed(recipe.skills, recipe.lesserSkills, skillIds) || !listed(recipe.masteries, recipe.lesserMasteries, masteryIds)) return 'Uma perícia ou maestria está repetida ou não existe.';
+  return recipe.strength === 0 && recipe.skills.length + recipe.masteries.length + (recipe.lesserSkills?.length ?? 0) + (recipe.lesserMasteries?.length ?? 0) === 0 ? 'Sem nenhuma preferência já existe o Generalista. Marque ao menos uma.' : '';
+}
+export const ownArchetype = (recipe: ArchetypeRecipe, label: string): Archetype => ({ label, strength: recipe.strength as Archetype['strength'], primary: recipe.primary, secondary: recipe.secondary, skills: recipe.skills, masteries: recipe.masteries,
+  ...(recipe.lesserSkills && { lesserSkills: recipe.lesserSkills }), ...(recipe.lesserMasteries && { lesserMasteries: recipe.lesserMasteries }) });

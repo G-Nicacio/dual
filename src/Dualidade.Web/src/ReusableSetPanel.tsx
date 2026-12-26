@@ -7,9 +7,9 @@ const key = (pin: SetPin) => `${pin.setId}:${pin.revision}`;
 const same = (left: SetPin, right: SetPin) => left.setId === right.setId && left.revision === right.revision;
 
 // Biblioteca de conjuntos do mestre, igual para equipamento, preferências de talento e nomes. Usar só preenche a escolha da preparação.
-export function ReusableSetPanel<Recipe>({ campaign, revision, disabled, library, title, heading, intro, used, recipe, check, describe, onUse }: {
-  campaign: string; revision: number; disabled: boolean; library: 'equipment-sets' | 'talent-sets' | 'narrative-sets'; title: string; heading: string; intro: string; used: string;
-  recipe: Recipe | null; check: (value: ReusableSet<Recipe>) => ReusableSet<Recipe>; describe: (recipe: Recipe) => ReactNode; onUse: (recipe: Recipe) => void;
+export function ReusableSetPanel<Recipe>({ campaign, revision, disabled, library, title, heading, intro, used, recipe, check, describe, onUse, destination = 'a preparação no lugar da escolha anterior' }: {
+  campaign: string; revision: number; disabled: boolean; library: 'equipment-sets' | 'talent-sets' | 'narrative-sets' | 'archetype-sets'; title: string; heading: string; intro: string; used: string;
+  recipe: Recipe | null; check: (value: ReusableSet<Recipe>) => ReusableSet<Recipe>; describe: (recipe: Recipe) => ReactNode; onUse: (recipe: Recipe, item: ReusableSet<Recipe>) => void; destination?: string;
 }) {
   const [page, setPage] = useState<SetPage<Recipe> | null>(null);
   const [newId, setNewId] = useState(() => crypto.randomUUID() as string);
@@ -48,7 +48,7 @@ export function ReusableSetPanel<Recipe>({ campaign, revision, disabled, library
     setStatus(`“${name.trim()}” salvo na versão ${saved.revision}. NPCs que já existem não mudam.`);
     await read();
   }, 'Não foi possível salvar o conjunto.');
-  const use = (item: ReusableSet<Recipe>) => { onUse(item.recipe!); setError(''); setStatus(`“${item.name}”, versão ${item.revision}, levado para a preparação no lugar da escolha anterior. ${used}`); };
+  const use = (item: ReusableSet<Recipe>) => { onUse(item.recipe!, item); setError(''); setStatus(`“${item.name}”, versão ${item.revision}, levado para ${destination}. ${used}`); };
   const contents = (item: ReusableSet<Recipe>) => <>
     {item.recipe && describe(item.recipe)}
     {item.problem ? <p role="status">{refusal(item.problem)} Este conjunto não pode ser usado agora.</p>
