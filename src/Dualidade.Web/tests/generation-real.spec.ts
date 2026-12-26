@@ -4295,3 +4295,32 @@ test('gerador real: nomes, idade, altura e peso saem só das listas do mestre e 
     await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   } finally { await gm.close(); }
 });
+
+test('gerador real: os atalhos levam o foco à receita, às fichas integrais e aos candidatos, também em tela estreita', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    await login(gm.request);
+    const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA atalhos ${crypto.randomUUID()}` });
+    const page = await gm.newPage();
+    await page.goto(`/#campaign/${(await create.json() as { id: string }).id}`);
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
+    const shortcuts = panel.getByRole('navigation', { name: 'Atalhos do gerador' });
+    await expect(shortcuts.getByRole('button')).toHaveText(['Ir para a receita', 'Ir para os rascunhos', 'Ir para a biblioteca']);
+    for (const size of [{ width: 1280, height: 800 }, { width: 320, height: 700 }]) {
+      await page.setViewportSize(size);
+      await shortcuts.getByRole('button', { name: 'Ir para a receita' }).click();
+      const recipe = panel.getByRole('form', { name: 'Gerar prévia de NPCs' });
+      await expect(recipe).toBeFocused(); await expect(panel.getByLabel('Quantidade', { exact: true })).toBeInViewport();
+      await page.keyboard.press('Tab'); await expect(panel.getByLabel('Quantidade', { exact: true })).toBeFocused();
+      await recipe.getByRole('button', { name: 'Gerar prévia parcial' }).click();
+      const people = panel.getByRole('group', { name: 'Candidatos da prévia' });
+      await expect(people.getByRole('article')).toHaveCount(3);
+      await shortcuts.getByRole('button', { name: 'Ir para as fichas integrais' }).click();
+      await expect(panel.getByRole('region', { name: 'Confirmação integral N1' })).toBeFocused();
+      await shortcuts.getByRole('button', { name: 'Ir para os candidatos' }).click();
+      await expect(people).toBeFocused(); await expect(people.getByRole('heading', { name: 'Candidato 1' })).toBeInViewport();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    }
+  } finally { await gm.close(); }
+});

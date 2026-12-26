@@ -7,9 +7,9 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | Situação | Significado | Total |
 |---|---|---|
 | Pronta | Está no produto e há teste nomeado para o ponto central | 108 |
-| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 73 |
+| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 74 |
 | Núcleo | Há código com teste, mas o produto não chega até ele | 27 |
-| Falta | Não existe | 3 |
+| Falta | Não existe | 2 |
 | Autor | Depende de decisão do Gustavo | 0 |
 | Fora | A própria decisão ou o plano coloca em F10, F11 ou extensão futura | 13 |
 | Processo | Regra de trabalho ou arquitetura, sem teste próprio | 9 |
@@ -22,8 +22,8 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 
 - **A base está sólida:** identidade, orçamentos, exceções, rascunhos, confirmação e sigilo.
 - **Muita coisa testada não chega ao mestre:** o índice de poder aparece por área, sem talentos nem equipamento; comparação agregada existe só no núcleo; da avaliação mecânica, o mestre lê um golpe por vez (D09-128); do ápice, o mestre só lê a prévia (D09-180).
-- **A escolha inteligente chegou à prévia:** atributos, perícias e maestrias são trocados por ganho real, com qualidade, coerência, focos e âncoras. Talentos e equipamento ainda são escolhidos sem ela.
-- **A revisão visual e de usabilidade (D09-232)** precisa acontecer antes do aceite. A repaginação forte do site fica para depois da F09.
+- **A escolha inteligente chegou à prévia:** atributos, perícias e maestrias são trocados por ganho real, com qualidade, coerência, focos e âncoras. Talentos e armas são pesados pelo ganho em cada ficha; combinação entre talentos, armadura e escudo ainda não.
+- **A revisão visual e de usabilidade (D09-232)** foi medida e corrigida, e ainda precisa do olhar de uma pessoa antes do aceite. A repaginação forte do site fica para depois da F09.
 
 ## Por bloco
 
@@ -46,7 +46,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | P15 | 2 |  | 11 |  |  |  |  |
 | P16 | 7 | 8 |  |  |  |  |  |
 | P17 |  | 2 | 2 |  |  | 12 |  |
-| P18 | 3 | 4 |  | 1 |  |  | 9 |
+| P18 | 3 | 5 |  |  |  |  | 9 |
 
 ## Decisões
 
@@ -285,5 +285,5 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-229 | P18 | Processo |  |  | Catálogo real continua insuficiente e bloqueado |
 | D09-230 | P18 | Processo |  |  | F10 e F11 não iniciadas |
 | D09-231 | P18 | Parcial | `CatalogGateTests` |  | Infraestrutura pronta; homologação dos 195 talentos e 107 Vox não concluída |
-| D09-232 | P18 | Falta |  |  | Repaginação visual registrada para depois da F09, por pedido do Gustavo; a revisão de usabilidade continua obrigatória |
+| D09-232 | P18 | Parcial | `GenerationPanel.tsx` | `generation-real.spec.ts` "os atalhos levam o foco" | Medida com axe, teclado e 390 e 320 px, e corrigida; falta a revisão visual de uma pessoa. A repaginação fica para depois da F09. [Detalhes](mega3-usabilidade-232.md) |
 | D09-233 | P18 | Processo |  |  | Planejamento aprovado em 21/12/2026 |

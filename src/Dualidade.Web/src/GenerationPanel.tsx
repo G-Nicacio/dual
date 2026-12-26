@@ -138,6 +138,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
   const importedTemplate = parseQuickTemplate(templateText);
   const [library, setLibrary] = useState<TemplatePage | null>(null);
   const recipeForm = useRef<HTMLFormElement>(null);
+  const panel = useRef<HTMLElement>(null);
   const [prefill, setPrefill] = useState<{ recipe: TemplateRecipe; note: string } | null>(null);
   // Roda depois que origem, nível e especialização já desenharam os campos que dependem deles.
   useEffect(() => { if (prefill && recipeForm.current) fillRecipeForm(recipeForm.current, prefill.recipe); }, [prefill]);
@@ -351,16 +352,30 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
     } catch (e) { setError(e instanceof Error ? e.message : 'Não foi possível instalar o catálogo.'); }
     finally { inFlight.current = false; setPending(false); }
   }
-  return <section className="panel generation-panel" aria-label="Gerador de NPCs">
+  // A tela é longa: os atalhos levam ao trecho e o foco vai junto, para quem usa teclado ou leitor de tela.
+  const jump = (target: string) => {
+    const place = panel.current?.querySelector<HTMLElement>(`[data-jump="${target}"]`);
+    if (!place) return;
+    place.tabIndex = -1; place.focus({ preventScroll: true }); place.scrollIntoView({ block: 'start' });
+  };
+  return <section ref={panel} className="panel generation-panel" aria-label="Gerador de NPCs">
     <p className="eyebrow">EXCLUSIVO DO MESTRE · PRÉVIA PARCIAL</p>
     <h2>Gerador de NPCs</h2>
-    <p>Humanos e híbridos Marciais, demônios puros racionais e deusas puras: prévias privadas. A confirmação integral está disponível para humanos e híbridos de estágios suportados até N4 Marcial ou N6 com Relíquia, e origens puras até N6 com Inata narrativa individual. Humanos e híbridos podem receber vínculo inicial explícito com Relíquia existente: opcional N1–N4 e obrigatório antes da prévia N5–N6. Vox seguem o contrato racial.</p>
+    <p>Preencha a receita e gere a prévia, revise os candidatos e, no fim, prepare e confirme as fichas integrais. Só você vê, e nada entra na campanha antes da confirmação.</p>
+    <p>Ficha integral: humanos e híbridos até o nível 4, ou de 5 a 6 com vínculo com uma Relíquia existente; demônios puros e deusas puras até o nível 6, com a Inata descrita por você.</p>
+    <nav className="actions" aria-label="Atalhos do gerador">
+      <button type="button" onClick={() => jump('recipe')}>Ir para a receita</button>
+      <button type="button" onClick={() => jump('drafts')}>Ir para os rascunhos</button>
+      <button type="button" onClick={() => jump('library')}>Ir para a biblioteca</button>
+      {result && result.level <= 6 && canConfirmOrigin(result.originPreset) && <button type="button" onClick={() => jump('sheets')}>Ir para as fichas integrais</button>}
+      {result && <button type="button" onClick={() => jump('candidates')}>Ir para os candidatos</button>}
+    </nav>
     <section aria-label="Catálogo experimental de talentos">
       <h3>Catálogo experimental N1–N6</h3>
-      <p>24 talentos revisados, incluindo dezesseis bônus de testes contextuais. Instalação explícita, sem substituir definições existentes. Depois, gere ou revalide um rascunho no limite da origem (N4 Marcial, N6 com acesso Sobrenatural).</p>
+      <p>São os 24 talentos revisados que o gerador pode distribuir. Instale uma vez por campanha; o que já existe não é trocado. Depois, gere ou revalide um rascunho.</p>
       <button type="button" disabled={pending || loadingDraft || draftBusy} onClick={() => void installStarterCatalog()}>Instalar catálogo experimental N1–N6</button>
     </section>
-    <section aria-label="Rascunhos privados salvos">
+    <section data-jump="drafts" aria-label="Rascunhos privados salvos">
       <h3>Rascunhos privados salvos</h3>
       <button type="button" disabled={pending || loadingDraft || draftBusy} onClick={() => void listDrafts()}>Listar rascunhos salvos</button>
       {draftPage && <>
@@ -398,8 +413,8 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
       <label>ID do rascunho salvo<input value={loadId} onChange={e => setLoadId(e.target.value)} required maxLength={36} disabled={pending || loadingDraft || draftBusy} /></label>
       <button type="submit" disabled={pending || loadingDraft || draftBusy}>Reabrir rascunho</button>
     </form>
-    <TemplateLibraryPanel campaign={campaign} revision={revision} disabled={pending || loadingDraft || draftBusy} page={library} labels={templateLabels}
-      onPage={setLibrary} onForm={openInForm} onGenerate={(recipe, seed, count) => void generateFromTemplate(toQuickTemplate(recipe), seed, Number(count))} />
+    <div data-jump="library"><TemplateLibraryPanel campaign={campaign} revision={revision} disabled={pending || loadingDraft || draftBusy} page={library} labels={templateLabels}
+      onPage={setLibrary} onForm={openInForm} onGenerate={(recipe, seed, count) => void generateFromTemplate(toQuickTemplate(recipe), seed, Number(count))} /></div>
     <CompositePanel campaign={campaign} revision={revision} disabled={pending || loadingDraft || draftBusy} page={library} labels={templateLabels} onDraft={id => void reopenDraft(id)} />
     <CharacterRecipePanel characters={characters} disabled={pending || loadingDraft || draftBusy} labels={templateLabels}
       read={() => recipeForm.current && readRecipeForm(new FormData(recipeForm.current), Number(level), specialization, originPreset)}
@@ -421,7 +436,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
     <ArchetypePanel disabled={pending || loadingDraft || draftBusy} labels={templateLabels}
       read={() => recipeForm.current && readRecipeForm(new FormData(recipeForm.current), Number(level), specialization, originPreset)}
       onForm={(recipe, note) => { setSpecialization(recipe.specialization); setFormOdds(null); setLimitCheck(null); setError(''); setPrefill({ recipe, note }); }} />
-    <form ref={recipeForm} onSubmit={e => void preview(e)} onChange={() => { setFormOdds(null); setLimitCheck(null); }} aria-label="Gerar prévia de NPCs" aria-busy={pending}>
+    <form ref={recipeForm} data-jump="recipe" onSubmit={e => void preview(e)} onChange={() => { setFormOdds(null); setLimitCheck(null); }} aria-label="Gerar prévia de NPCs" aria-busy={pending}>
       <fieldset disabled={pending || loadingDraft || draftBusy}>
         <legend>Receita da prévia</legend>
         <label>Quantidade<input name="quantity" type="number" min="1" max="20" value={quantity} onChange={e => setQuantity(e.target.value)} required /></label>
@@ -1137,7 +1152,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         </div>)}
       </div>}
     </section>}
-    {result.level <= 6 && canConfirmOrigin(result.originPreset) && <section aria-label={result.levelChoices ? 'Confirmação integral com nível sorteado' : `Confirmação integral N${result.level}`}>
+    {result.level <= 6 && canConfirmOrigin(result.originPreset) && <section data-jump="sheets" aria-label={result.levelChoices ? 'Confirmação integral com nível sorteado' : `Confirmação integral N${result.level}`}>
       <h4>Confirmação integral {result.levelChoices ? 'com nível sorteado' : `N${result.level}`}</h4>
       {result.originPreset?.endsWith('-acceptance-empty') && <p>Aceitação: forma humana inicial, 10 rodadas de Ascensão disponíveis. {immortal ? 'Capacidades não vazias indisponíveis neste adaptador.' : 'As escolhas narrativas podem ser registradas abaixo.'}</p>}
       {result.originPreset?.endsWith('-assimilation-empty') && <p>Assimilação permanente: sem limite de rodadas de Ascensão e sem histórico fabricado. {immortal ? 'Capacidades não vazias indisponíveis neste adaptador.' : 'As escolhas narrativas podem ser registradas abaixo.'}</p>}
@@ -1491,7 +1506,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         : <button type="button" disabled={saving || blocked} onClick={() => void explainValues()}>Explicar os valores</button>}
     </section>
     {!visible.length && <p>Nenhum candidato corresponde ao filtro.</p>}
-      <div className="cards">{visible.map(row => { const candidate = result.candidates.find(c => c.slot === row.slot)!; return <article className="panel" key={candidate.slot} aria-label={`Candidato ${candidate.slot + 1}`}>
+      <div className="cards" data-jump="candidates" role="group" aria-label="Candidatos da prévia">{visible.map(row => { const candidate = result.candidates.find(c => c.slot === row.slot)!; return <article className="panel" key={candidate.slot} aria-label={`Candidato ${candidate.slot + 1}`}>
         <h3>Candidato {candidate.slot + 1}{row.identity?.name.trim() && ` — ${row.identity.name.trim()}`}{row.discarded ? ' · Descartado' : ''}</h3>
         {[...(result.immortalPlans ?? []).map(p => p.choice.slot), ...(result.firstEchoPlans ?? []).map(p => p.choice.acquisition.slot), ...(result.avatarPlans ?? []).map(p => p.choice.acquisition.slot), ...(result.profanePlans ?? []).map(p => p.choice.slot), ...(result.relicPlans ?? []).map(p => p.choice.slot)].includes(row.slot)
           && <p>Origem excepcional, escolhida pelo mestre:</p>}
@@ -1539,7 +1554,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         </details>
         {!(highRelic || profane || avatar || echo || immortal || result.levelChoices) && <GenerationNaturalGrants preview={result} slot={row.slot} names={attributes}
           disabled={row.discarded || saving || blocked} onApply={plan => void applyNatural(plan)} />}
-        <div className="table-review" tabIndex={0} role="region" aria-label="Tabela de atributos"><table><caption>Atributos</caption><thead><tr><th scope="col">Atributo</th><th scope="col">Natural</th><th scope="col">Custo</th><th scope="col">Invest.</th><th scope="col">Origem do invest.</th><th scope="col">Base</th><th scope="col">MOD</th></tr></thead>
+        <div className="table-review" tabIndex={0} role="region" aria-label={`Tabela de atributos do candidato ${candidate.slot + 1}`}><table><caption>Atributos</caption><thead><tr><th scope="col">Atributo</th><th scope="col">Natural</th><th scope="col">Custo</th><th scope="col">Invest.</th><th scope="col">Origem do invest.</th><th scope="col">Base</th><th scope="col">MOD</th></tr></thead>
           <tbody>{candidate.attributes.map(a => <tr key={a.kind}><th scope="row">{attributes[a.kind] ?? a.kind}</th><td>{a.natural}{(result.initialNaturals ?? []).some(grant => grant.slot === row.slot && grant.kind === a.kind) && ' (extraordinário)'}</td><td>{a.cost}</td><td>{a.invested}</td><td>{valueOrigin(result, row.slot, 'attribute', String(a.kind))}</td><td>{a.base}</td><td>{a.modifier}</td></tr>)}</tbody></table></div>
         <details><summary>De onde vem cada valor</summary><ul>
           <li><strong>Automática:</strong> o gerador escolheu, seguindo a receita e as prioridades.</li>

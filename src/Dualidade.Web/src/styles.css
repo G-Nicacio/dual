@@ -124,6 +124,13 @@ form.actions, .actions.fields { align-items: end; }
   .generation-limits > div input { padding-inline: 6px; }
 }
 .generation-panel .actions > * { max-width: 100%; }
+/* D09-232: respiro entre blocos, botões separados e texto de apoio legível. */
+.generation-panel > :is(section, details, div):not(:first-child) { margin-top: 26px; }
+.generation-panel .muted { font-size: 13px; line-height: 1.5; }
+.generation-panel :is(section, fieldset, details, article) > button { margin: 8px 8px 8px 0; }
+.generation-panel > nav { display: flex; margin-block: 16px; }
+.generation-panel > nav button { border-color: var(--border); }
+.generation-panel [data-jump]:focus { outline-offset: 8px; }
 .generation-panel svg { display: block; max-width: 100%; }
 @media (max-width: 760px) {
   .generation-panel, .generation-panel .panel { padding: 14px; }

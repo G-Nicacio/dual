@@ -171,10 +171,6 @@ if (app.Environment.IsDevelopment())
     app.MapPost("/api/foundation/commands", async (HttpContext context, DiagnosticRequest request, CommandProcessor processor, CancellationToken ct) =>
     {
         if (!IsLocal(context)) return Results.NotFound();
-        // Rejeita POST de origem estrangeira; Vite encaminha a origem local conhecida.
-        var origin = context.Request.Headers.Origin.ToString();
-        if (origin.Length > 0 && origin != "http://127.0.0.1:5173" && origin != "http://localhost:5173")
-            return Results.StatusCode(403);
         var input = new DiagnosticInput(new(request.CommandId), PostgresStore.DemoCampaign,
             request.ExpectedRevision, new(request.RuleVersion), request.Sides);
         var result = await processor.Execute(input, new(new(SessionIdentity.User(context.User).Id), PostgresStore.DemoCampaign), ct);
