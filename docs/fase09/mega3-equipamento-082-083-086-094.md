@@ -35,5 +35,5 @@ Rotas: `GET` e `POST /api/campaigns/{id}/generation/equipment-sets`, e `GET …/
 
 - Na edição, a escolha atual do painel não fica no rascunho. Recarregar a página perde o que não foi guardado como conjunto.
 - A ficha confirmada não registra de qual conjunto veio.
-- Não há economia, avaliação do conjunto como estratégia (D09-084) nem escolha pela defesa real (D09-085).
+- Não há economia, avaliação do conjunto como estratégia (D09-084) nem escolha pela defesa real (D09-085). A escolha inteligente pesa só as armas: [contas](mega3-escolha-inteligente.md).
 - Limites de 12 linhas e de 1.000.000 são da tela, não regras de RPG.

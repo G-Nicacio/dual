@@ -2902,7 +2902,7 @@ async function equipmentTable(gm: BrowserContext) {
   const command = async (body: object) => expect((await post(gm.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: (await view()).revision, ...body })).status()).toBe(200);
   const sword = (key: string, name: string, rarity: number, weightKg = 1) => ({ id: key, version: '1', name, kind: 0, source: 'Fixture', verified: true, visibility: 0, weightKg, maximumIntegrity: 100, rarity, interaction: '', description: '',
     weapon: { family: 'swords', dice: [{ count: 1, sides: 6 }], allowedAttributes: [0], reachMetres: 1, hands: 1, requirements: '', effects: '' } });
-  await command({ action: 19, assetChange: { action: 0, reason: 'Fixture', catalog: { items: [sword('qa-common', 'Espada comum QA', 0), sword('qa-legend', 'Espada lendária QA', 4), sword('qa-anvil', 'Bigorna QA', 0, 9000),
+  await command({ action: 19, assetChange: { action: 0, reason: 'Fixture', catalog: { items: [sword('qa-common', 'Espada comum QA', 0), sword('qa-legend', 'Espada lendária QA', 4), sword('qa-anvil', 'Bigorna QA', 0, 9000), { ...sword('qa-heavy', 'Montante QA', 0), weapon: { ...sword('qa-heavy', '', 0).weapon, dice: [{ count: 1, sides: 12 }] } },
     { id: 'qa-pack', version: '1', name: 'Ferramenta QA', kind: 5, source: 'Fixture', verified: true, visibility: 0, weightKg: 1, maximumIntegrity: 20, rarity: 0, interaction: '', description: '' }] } } });
   const page = await gm.newPage();
   await page.goto(`/#campaign/${id}`);
@@ -3455,8 +3455,8 @@ test('gerador real: talento obrigatório, preferido e excluído pesam o sorteio 
   } finally { await gm.close(); }
 });
 
-// D09-073, 074 e 081: a escolha inteligente pesa talentos à vista, e a palavra do mestre vale mais.
-test('gerador real: a escolha inteligente pesa os talentos da ficha e não mexe no que o mestre marcou', async ({ browser }) => {
+// D09-073, 074, 081, 084 e 085: a escolha inteligente pesa talentos à vista, e a palavra do mestre vale mais.
+test('gerador real: a escolha inteligente pesa os talentos e as armas da ficha e não mexe no que o mestre marcou', async ({ browser }) => {
   const gm = await browser.newContext();
   try {
     const { path, page, panel, view } = await equipmentTable(gm);
@@ -3479,6 +3479,18 @@ test('gerador real: a escolha inteligente pesa os talentos da ficha e não mexe 
     await prepare.click(); await full.getByText('Chances dos talentos neste sorteio').click();
     await expect(full.getByText('Diagnóstico: 0% (excluído)', { exact: true })).toBeVisible();
     await expect(full.getByText(/pela escolha inteligente\)$/).first()).toBeVisible();
+
+    // Entre as armas indicadas, a de maior dano nas mãos deste NPC pesa mais; a mão pode continuar vazia.
+    await panel.getByText('Equipamento inicial (opcional)', { exact: true }).click();
+    await panel.getByRole('checkbox', { name: 'Propor equipamento individual (alternativas indicadas pelo mestre)' }).check();
+    for (const model of ['qa-common', 'qa-heavy']) {
+      await panel.getByRole('combobox', { name: 'Modelo inicial', exact: true }).selectOption(JSON.stringify([model, '1']));
+      await panel.getByRole('combobox', { name: 'Posição inicial', exact: true }).selectOption('1');
+      await panel.getByRole('button', { name: 'Adicionar equipamento inicial' }).click();
+    }
+    await prepare.click(); await full.getByText('Chances deste sorteio').click();
+    await expect(full.getByText(/^Mão principal: Montante QA, .*% \(pesou 10 vezes, pela escolha inteligente\)$/)).toBeVisible();
+    await expect(full.getByText(/^Mão principal: Espada comum QA, [\d,]+%$/)).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   } finally { await gm.close(); }
 });

@@ -31,7 +31,7 @@ export function OptimizationFields({ attributes }: { attributes: string[] }) {
         {attributes.map((name, kind) => <option key={name} value={kind}>{name}</option>)}</select></label>
       <label>Maestria do ataque<select name="smartMastery" defaultValue=""><option value="">A melhor que ele tiver</option>
         {Object.entries(conventionalMasteries).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
-      <p className="muted">Qualidade diz quanto do ganho encontrado vale; esforço diz quantas contas são feitas para procurar. Coerência alta mantém os atributos e as perícias perto do que saiu no sorteio. As contas usam um oponente espelho: mesmo nível e Potencial, pontos divididos por igual e sem equipamento. Na ficha integral, os talentos que mais ajudam este NPC saem com mais frequência, sem mexer nos que você marcou. Equipamento ainda não entra.</p>
+      <p className="muted">Qualidade diz quanto do ganho encontrado vale; esforço diz quantas contas são feitas para procurar. Coerência alta mantém os atributos e as perícias perto do que saiu no sorteio. As contas usam um oponente espelho: mesmo nível e Potencial, pontos divididos por igual e sem equipamento. Na ficha integral, os talentos que mais ajudam este NPC saem com mais frequência, sem mexer nos que você marcou. Entre as armas que você indicar, da mesma raridade, a que causa mais dano nas mãos dele sai mais. Armadura e escudo não entram na conta.</p>
     </details>
   </fieldset>;
 }

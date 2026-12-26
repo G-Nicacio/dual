@@ -82,7 +82,7 @@ public static class GenerationSheetExplanation
         GenerationSheetEquipmentFact Chosen(ManualEquipmentRow item) => new(item.Placement, GenerationSheetChoiceOrigin.Master, item.ModelId, item.Version);
         if (!input.AssistedEquipment)
             return Result<GenerationSheetEquipmentFact[]>.Success(plan.Items.Select(Chosen).ToArray());
-        var chances = AssistedCandidateEquipment.Chances(state, sheet, choices, source.Seed, (ulong)row.Slot, input.AssistedRarityWeights, input.LegendaryEquipment);
+        var chances = AssistedCandidateEquipment.Chances(state, sheet, choices, source.Seed, (ulong)row.Slot, input.AssistedRarityWeights, input.LegendaryEquipment, plan.Advice);
         if (!chances.IsSuccess)
             return Result<GenerationSheetEquipmentFact[]>.Fail(chances.Error!);
         return Result<GenerationSheetEquipmentFact[]>.Success([.. plan.Items.Where(item => item.Placement == EquipmentPlacement.Carried).Select(Chosen),

@@ -56,14 +56,21 @@ export function chanceText(chance: number): string {
 }
 
 // A prévia precisa trazer as chances de tudo que foi indicado, uma vez cada, fechando 100% por posição.
-export function matchesChances(chances: EquipmentChance[] | null | undefined, selection: { assisted: boolean; items: EquipmentItem[]; rarityWeights?: RarityWeight[] }): boolean {
-  if (!selection.assisted || !selection.rarityWeights) return !chances;
+export function matchesChances(chances: EquipmentChance[] | null | undefined, selection: { assisted: boolean; items: EquipmentItem[]; rarityWeights?: RarityWeight[] }, advised = false): boolean {
+  if (!selection.assisted || !selection.rarityWeights && !advised) return !chances;
   const drawn = selection.items.filter(item => item.placement !== 0), places = [...new Set(drawn.map(item => item.placement))];
   const key = (item: { placement: number; modelId?: string | null; version?: string | null }) => JSON.stringify([item.placement, item.modelId ?? null, item.version ?? null]);
   return Array.isArray(chances) && chances.every(item => Number.isFinite(item.chance) && item.chance >= 0 && item.chance <= 1 + 1e-9)
     && JSON.stringify(chances.map(key).sort()) === JSON.stringify([...drawn.map(key), ...places.map(placement => key({ placement }))].sort())
     && places.every(placement => Math.abs(chances.filter(item => item.placement === placement).reduce((sum, item) => sum + item.chance, 0) - 1) < 1e-6);
 }
+
+// Peso que a escolha inteligente deu a armas indicadas: só com ela ligada, só em arma sorteável, de 2 a 10 vezes.
+export type EquipmentAdvice = { modelId: string; version: string; factor: number };
+export const matchesAdvice = (advice: EquipmentAdvice[] | null | undefined, selection: { assisted: boolean; items: EquipmentItem[] }, smart: boolean) => !advice
+  || smart && selection.assisted && advice.length > 0 && new Set(advice.map(item => JSON.stringify([item.modelId, item.version]))).size === advice.length
+    && advice.every(item => Number.isInteger(item.factor) && item.factor >= 2 && item.factor <= 10
+      && selection.items.some(choice => (choice.placement === 1 || choice.placement === 2) && choice.modelId === item.modelId && choice.version === item.version));
 
 export const checkSet = (value: ReusableSet<EquipmentRecipe>) => checkEnvelope(value, recipe => typeof recipe.assisted === 'boolean' && Array.isArray(recipe.items) && recipe.items.length >= 1 && recipe.items.length <= 12
   && recipe.items.every(item => typeof item.modelId === 'string' && typeof item.version === 'string' && !!equipmentPositions[item.placement] && Number.isInteger(item.quantity) && item.quantity >= 1

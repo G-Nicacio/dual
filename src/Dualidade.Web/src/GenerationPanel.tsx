@@ -11,7 +11,7 @@ import { MetricOptions } from './MetricOptions';
 import { alternativePlan, compareAlternatives } from './generationAlternatives';
 import { CompositePanel } from './CompositePanel';
 import { EquipmentSetPanel } from './EquipmentSetPanel';
-import { chanceText, drawnRarities, equipmentPositions, exactNumber, integrityText, matchesChances, matchesIntegrity, modelName, parseIntegrity, parseWeights, pieceIntegrity, rarityName, type EquipmentChance, type EquipmentItem, type EquipmentRecipe, type RarityWeight } from './equipmentSets';
+import { chanceText, drawnRarities, equipmentPositions, exactNumber, integrityText, matchesAdvice, matchesChances, matchesIntegrity, modelName, parseIntegrity, parseWeights, pieceIntegrity, rarityName, type EquipmentAdvice, type EquipmentChance, type EquipmentItem, type EquipmentRecipe, type RarityWeight } from './equipmentSets';
 import { PowerReadingPanel } from './PowerReadingPanel';
 import { ScenarioPanel } from './ScenarioPanel';
 import { SheetExplanationPanel } from './SheetExplanationPanel';
@@ -75,7 +75,7 @@ type QuickDraft = { draftId: string; draftRevision: number; currentCampaignRevis
   staleReason?: string | null; preview: QuickPreview; review: DraftRow[] };
 type EquipmentChoice = EquipmentItem;
 type EquipmentPlan = { items: { modelId: string; version: string; name: string; placement: number; quantity: number; integrity: number; maximumIntegrity?: number | null; weightKg: number }[];
-  weightKg: number; comfortableKg: number; transportKg: number; totalPrice: number | null; handsUsed: number; chances?: EquipmentChance[]; legendary?: LegendaryOutcome };
+  weightKg: number; comfortableKg: number; transportKg: number; totalPrice: number | null; handsUsed: number; chances?: EquipmentChance[]; legendary?: LegendaryOutcome; advice?: EquipmentAdvice[] };
 type VoxPin = { id: string; version: string };
 type VoxPayment = { status: 'payable' | 'blocked' | 'unknown'; cost: number | null; limit: number | null; balance: number | null; diagnostic: string | null };
 type VoxPolicy = 'uniform' | 'prefer-payable' | 'only-payable';
@@ -748,7 +748,8 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         throw new Error('Estado inicial incompatível com a revisão. Reabra o rascunho.');
       if (JSON.stringify(report.candidates.flatMap(row => row.initialNaturals ?? [])) !== JSON.stringify((result.initialNaturals ?? []).filter(grant => rows.some(row => row.slot === grant.slot && row.selected && !row.discarded))))
         throw new Error('Atributos extraordinários incompatíveis com a revisão. Reabra o rascunho.');
-      if (equipmentRecipe && report.candidates.some(row => !matchesChances(row.equipment?.chances, equipmentRecipe)))
+      if (equipmentRecipe && report.candidates.some(row => !matchesChances(row.equipment?.chances, equipmentRecipe, !!row.equipment?.advice)
+        || !matchesAdvice(row.equipment?.advice, equipmentRecipe, (result.optimization?.quality ?? 0) > 0)))
         throw new Error('As chances de equipamento não correspondem ao que foi pedido. Nada foi criado.');
       if (report.candidates.some(row => !matchesLegendary(row.equipment, equipment.length ? legendary : undefined, equipment, item => availableModels.find(m => m.id === item.modelId && m.version === item.version)?.rarity)))
         throw new Error('A peça lendária devolvida não corresponde ao que foi autorizado. Nada foi criado.');
@@ -1324,7 +1325,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
             <p>Carga {row.equipment.weightKg} / {row.equipment.transportKg} kg · {row.equipment.weightKg > row.equipment.comfortableKg ? 'Acima da carga confortável' : 'Confortável'} · Mãos ocupadas {row.equipment.handsUsed}/2</p>
             <p>Preço de referência: {row.equipment.totalPrice ?? 'Indisponível'} (sem débito ou compra)</p>
             {row.equipment.chances && <details><summary>Chances deste sorteio</summary>
-              <ul>{row.equipment.chances.map(item => <li key={JSON.stringify([item.placement, item.modelId, item.version])}>{equipmentPositions[item.placement]}: {item.modelId ? modelName(item, models) : 'vazia'}, {chanceText(item.chance)}</li>)}</ul>
+              <ul>{row.equipment.chances.map(item => <li key={JSON.stringify([item.placement, item.modelId, item.version])}>{equipmentPositions[item.placement]}: {item.modelId ? modelName(item, models) : 'vazia'}, {chanceText(item.chance)}{(factor => factor ? ` (pesou ${factor} vezes, pela escolha inteligente)` : '')(row.equipment!.advice?.find(entry => entry.modelId === item.modelId && entry.version === item.version)?.factor)}</li>)}</ul>
               <p className="muted">Chance de cada opção para este candidato, já contando maestria, mãos e carga. 0% quer dizer peso zero ou que a peça não cabe com o resto; carga confortável tem preferência.</p></details>}
           </div>}
         </article>)}

@@ -221,7 +221,12 @@ public sealed class StarterTalentPreferencesTests
         async Task<CampaignState> State() { await using var tx = await store.Begin(campaign, default); return tx.State; }
         Assert.True((await new CampaignService(store, new GenerationDraftPersistenceTests.Codec(), TimeProvider.System)
             .Execute(campaign, gm, new(Guid.NewGuid(), (await State()).Revision, CampaignAction.InstallReviewedStarterTalents, Reason: "Fixture"))).IsSuccess);
+        static ItemModel Blade(string id, int sides) => new(id, "1", id, ItemKind.Weapon, "Fixture", true, WeightKg: 1, MaximumIntegrity: 100,
+            Weapon: new("swords", [new(1, sides)], [AttributeKind.Strength, AttributeKind.Speed], 1, 1));
+        Assert.True((await new CampaignService(store, new GenerationDraftPersistenceTests.Codec(), TimeProvider.System).Execute(campaign, gm, new(Guid.NewGuid(), (await State()).Revision,
+            CampaignAction.Assets, AssetChange: new(AssetAction.ImportCatalog, Catalog: new(Items: [Blade("knife", 4), Blade("maul", 12)]), Reason: "Fixture")))).IsSuccess);
         var state = await State();
+        ManualEquipmentChoice[] arms = [new("knife", "1", EquipmentPlacement.PrimaryHand), new("maul", "1", EquipmentPlacement.PrimaryHand)];
         GenerationQuickReviewRow[] review = [.. Enumerable.Range(0, 3).Select(slot => new GenerationQuickReviewRow(slot, true, true, false, $"NPC {slot}"))];
         var service = new GenerationStarterConfirmation(store, TimeProvider.System);
         async Task<(Guid Draft, GenerationStarterRequest Request, GenerationStarterPreview Preview)> Prepare(GenerationQuickOptimization? optimization, params StarterTalentPreference[] own)
@@ -230,14 +235,14 @@ public sealed class StarterTalentPreferencesTests
             var saved = await new GenerationQuickDrafts(new GenerationDraftService(store)).Save(campaign, gm, new(draft, 0, GenerationQuickPreview.Version, GenerationSeed.CurrentAlgorithmVersion,
                 new(state.Revision, "42", 3, 2, 1, 10000, .25m, SkillPriorities: ["medicine"], VariabilityOverrides: new(), Optimization: optimization), review, SheetRules.MasteryBudgetVersion));
             Assert.True(saved.IsSuccess, saved.Error);
-            var request = new GenerationStarterRequest(1, state.Revision, review, TalentPreferences: own.Length == 0 ? null : own);
+            var request = new GenerationStarterRequest(1, state.Revision, review, arms, AssistedEquipment: true, TalentPreferences: own.Length == 0 ? null : own);
             var result = await service.Prepare(campaign, gm, draft, request);
             Assert.True(result.IsSuccess, result.Error);
             return (draft, request, result.Value!);
         }
 
         // Sem a escolha, ou com qualidade zero, nada é sugerido.
-        Assert.All((await Prepare(null)).Preview.Candidates.Concat((await Prepare(new(0, 50))).Preview.Candidates), row => Assert.Null(row.TalentPlan));
+        Assert.All((await Prepare(null)).Preview.Candidates.Concat((await Prepare(new(0, 50))).Preview.Candidates), row => Assert.Equal((null, null, null), (row.TalentPlan, row.Equipment!.Advice, row.Equipment.Chances)));
         var smart = await Prepare(new(100, 50, Focus: new(1, 3, 0, 1, 1)));
         foreach (var plan in smart.Preview.Candidates.Select(row => row.TalentPlan!))
         {
@@ -250,6 +255,7 @@ public sealed class StarterTalentPreferencesTests
             Assert.True(plan.Preferences.Max(item => item.Factor) == ReviewedStarterTalents.MaximumSuggestion);
             Assert.Equal(8, plan.Chances.Sum(item => item.Chance), 9);
         }
+        Assert.All(smart.Preview.Candidates, row => Assert.Equal([new("maul", "1", 10)], row.Equipment!.Advice!));
         // Menos qualidade, empurrão menor.
         var light = await Prepare(new(25, 50, Focus: new(1, 3, 0, 1, 1)));
         Assert.All(light.Preview.Candidates, row => Assert.True(row.TalentPlan!.Preferences.Max(item => item.Factor) is 3));
@@ -264,6 +270,8 @@ public sealed class StarterTalentPreferencesTests
         });
         var told = (await service.Explain(campaign, gm, own.Draft, new(own.Preview.Seal, own.Request))).Value!;
         Assert.All(told.Candidates, row => Assert.All(row.Talents, fact => Assert.Equal(own.Preview.Candidates[row.Slot].TalentPlan!.Suggested!.Contains(fact.Id), fact.Suggested)));
+        // A explicação mostra a mesma chance que valeu no sorteio, já com o peso da escolha.
+        Assert.All(told.Candidates, row => Assert.Equal(own.Preview.Candidates[row.Slot].Equipment!.Chances!.Single(item => item.ModelId == row.Equipment!.Single().ModelId).Chance, row.Equipment!.Single().Chance));
         var confirmed = await service.Confirm(campaign, gm, own.Draft, new(Guid.NewGuid(), own.Preview.Seal, own.Request));
         Assert.True(confirmed.IsSuccess, confirmed.Error);
         var after = await State();

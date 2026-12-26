@@ -63,14 +63,26 @@ Os talentos continuam sorteados na ficha integral. Com a escolha ligada, cada ta
 
 Regras: o que o mestre marcou fica como ele marcou, inclusive excluído e desfavorecido; nada passa a ser obrigatório; requisito e orçamento continuam valendo; o sorteio segue com chance exata para cada talento. A ficha diz "Escolha inteligente" onde o peso veio daqui e "Seu pedido" onde veio do mestre. Qualidade zero, ou a escolha desligada, reproduz a ficha de antes, com o mesmo selo.
 
+## Armas
+
+No modo de propostas individuais, as armas que o mestre indicou são comparadas pelo dano esperado nas mãos de cada ficha, contra a defesa do espelho, com o melhor atributo que a arma aceita ou o que o mestre fixou.
+
+- A comparação é só entre armas da **mesma raridade e posição**. Ser melhor não torna uma peça rara mais comum, e a chance de a mão ficar vazia não é mexida pelo peso.
+- *peso = arredonda(1 + qualidade × 9 × (dano − pior) ÷ (melhor − pior))*, de 1 a 10.
+- Se alguma arma do grupo não tem conta, ninguém do grupo recebe peso. Desconhecida não é ruim.
+- Foco zero em ataque desliga esta parte. Peso por raridade digitado pelo mestre continua valendo, e zero continua impossível.
+- As chances aparecem na ficha preparada, com o peso ao lado.
+
+Mãos, carga e carga confortável são conferidas depois, no conjunto; por isso uma arma pesada demais continua com chance zero.
+
 ## O que fica de fora, e aparece como falta na matriz
 
 - **Combinação entre dois talentos** não é medida: cada um é avaliado sozinho.
-- **Equipamento** é escolhido depois, na ficha integral, e ainda não entra na conta.
+- **Armadura e escudo** não entram: o combate lê os números deles no perfil que o mestre preenche, e a prévia não tem esse perfil.
 - **Planos de Relíquia, Profano, Avatar, Primeiro Eco e Imortal** são recusados com motivo: eles acrescentam poder que a conta não mede.
 - **Horizontes longos**, reservas durante a luta, técnicas e alcance não são medidos.
 - Com a escolha ligada, a tabela de chances por perícia fica "desconhecida": ela vale para o sorteio, não para o resultado depois das trocas.
 
 ## Escolhas técnicas minhas, para conferência
 
-O teto de 10 vezes no peso dos talentos, o espelho, a forma *valor ÷ (valor + espelho)*, a temperatura, os tamanhos de troca, os limites de contas e o peso máximo de um terço para a coerência. A maestria fica fora da coerência: juntar os poucos ranks numa família é a própria ideia de uma construção.
+O teto de 10 vezes no peso dos talentos e das armas, o espelho, a forma *valor ÷ (valor + espelho)*, a temperatura, os tamanhos de troca, os limites de contas e o peso máximo de um terço para a coerência. A maestria fica fora da coerência: juntar os poucos ranks numa família é a própria ideia de uma construção.

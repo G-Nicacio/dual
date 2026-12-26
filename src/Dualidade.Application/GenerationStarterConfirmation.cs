@@ -395,7 +395,8 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             if (input.Equipment is { Length: > 0 } requestedEquipment)
             {
                 var equipped = input.AssistedEquipment
-                    ? AssistedCandidateEquipment.Prepare(state, sheet, requestedEquipment, seed, (ulong)row.Slot, input.AssistedRarityWeights, input.LegendaryEquipment)
+                    ? AssistedCandidateEquipment.Prepare(state, sheet, requestedEquipment, seed, (ulong)row.Slot, input.AssistedRarityWeights, input.LegendaryEquipment,
+                        old.Optimization is { Quality: > 0 } fitted ? AssistedCandidateEquipment.Advise(state, sheet, requestedEquipment, fitted.Recipe(GenerationQuickVariability.ForAttributes(old.Variability, old.VariabilityOverrides))) : null)
                     : ManualCandidateEquipment.Prepare(state, sheet, requestedEquipment);
                 if (!equipped.IsSuccess) return Fail<Prepared>(equipped.Error!);
                 loadout = equipped.Value!;

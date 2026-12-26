@@ -11,6 +11,9 @@ public sealed record EquipmentRarityWeight([property: JsonRequired] int Rarity, 
 // Sem ModelId é a posição vazia. Chance zero: peso zero, ou a peça não cabe com o resto nas mãos ou na carga deste candidato.
 public sealed record EquipmentChance(EquipmentPlacement Placement, string? ModelId, string? Version, double Chance);
 
+// Quantas vezes a escolha inteligente pesou esta arma para este candidato. Só aparece acima de 1.
+public sealed record EquipmentAdvice(string ModelId, string Version, int Factor);
+
 // D09-094: chance por candidato, em porcentagem, de o sorteio usar uma das peças lendárias indicadas. Uma só, seja qual for o número de posições.
 // MaximumPrice é o teto de preço do conjunto, quando o mestre digita um: sem preço conhecido, o conjunto não cabe nele.
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -59,20 +62,50 @@ public static class AssistedCandidateEquipment
 
     public static Result<ManualEquipmentPlan> Prepare(CampaignState state, SheetState sheet,
         ManualEquipmentChoice[] choices, GenerationSeed seed, ulong slot, EquipmentRarityWeight[]? rarityWeights = null,
-        LegendaryEquipmentRecipe? legendary = null) =>
-        Prepare(state, sheet, choices, seed, slot, rarityWeights, legendary, explained: rarityWeights is not null);
+        LegendaryEquipmentRecipe? legendary = null, EquipmentAdvice[]? advice = null) =>
+        Prepare(state, sheet, choices, seed, slot, rarityWeights, legendary, explained: rarityWeights is not null || advice is { Length: > 0 }, advice);
+
+    // Escolha inteligente (D09-084 e 085): entre as armas indicadas, pesa mais a que causa mais dano esperado nas mãos deste candidato, contra o espelho dele.
+    // Armadura e escudo ficam de fora: o combate lê os números deles no perfil do mestre, e a prévia não tem esse perfil.
+    public static EquipmentAdvice[] Advise(CampaignState state, SheetState sheet, ManualEquipmentChoice[] choices, OptimizationRecipe recipe)
+    {
+        if (!CandidateOptimization.Valid(recipe) || recipe.Quality == 0 || recipe.Focus.Attack == 0 || Error(state, choices, null) is not null)
+            return [];
+        var defense = CandidateOptimization.MirrorDefense(sheet);
+        // A comparação é entre armas da mesma raridade: ser melhor não torna uma peça rara mais comum (D09-094).
+        return choices.Where(c => c.Placement is EquipmentPlacement.PrimaryHand or EquipmentPlacement.SecondaryHand).Select(c => (c.ModelId, c.Version)).Distinct()
+            .Select(pin => state.Assets!.Catalog!.Items!.Single(m => m.Id == pin.ModelId && m.Version == pin.Version))
+            .GroupBy(model => model.Rarity).SelectMany(peers =>
+            {
+                var weapons = peers.Select(model => (Model: model, Damage: Damage(sheet, model, defense, recipe.Attribute))).ToArray();
+                // Arma sem conta não é arma ruim: com uma desconhecida, comparar as outras seria punir a que o gerador não sabe medir.
+                if (weapons.Any(weapon => weapon.Damage is null))
+                    return [];
+                var (least, most) = (weapons.Min(weapon => weapon.Damage!.Value), weapons.Max(weapon => weapon.Damage!.Value));
+                return most == least ? [] : weapons.Select(weapon => new EquipmentAdvice(weapon.Model.Id, weapon.Model.Version,
+                    (int)Numbers.RoundAway(1 + recipe.Quality * (ReviewedStarterTalents.MaximumSuggestion - 1) * (weapon.Damage!.Value - least) / (most - least))));
+            }).Where(item => item.Factor >= 2).OrderBy(item => item.ModelId, StringComparer.Ordinal).ThenBy(item => item.Version, StringComparer.Ordinal).ToArray();
+    }
+
+    private static decimal? Damage(SheetState sheet, ItemModel model, int defense, AttributeKind? anchor)
+    {
+        var read = ScenarioReading.Read(sheet, [(EquipmentPlacement.PrimaryHand, model)], default, new(new(defense))).Weapons!;
+        var usable = read.Where(item => anchor is null || item.Attribute == anchor).ToArray();
+        // Com atributo fixado pelo mestre, arma que não o aceita vale zero para esta construção.
+        return usable.Length == 0 ? anchor is null ? null : 0 : usable.Any(item => item.Expected is null) ? null : usable.Max(item => item.Expected);
+    }
 
     // O mesmo sorteio, com as chances mesmo quando o mestre não digitou pesos. Só para explicar: a ficha preparada não as traz.
     public static Result<EquipmentChance[]> Chances(CampaignState state, SheetState sheet, ManualEquipmentChoice[] choices, GenerationSeed seed, ulong slot,
-        EquipmentRarityWeight[]? rarityWeights = null, LegendaryEquipmentRecipe? legendary = null)
+        EquipmentRarityWeight[]? rarityWeights = null, LegendaryEquipmentRecipe? legendary = null, EquipmentAdvice[]? advice = null)
     {
-        var plan = Prepare(state, sheet, choices, seed, slot, rarityWeights, legendary, explained: true);
+        var plan = Prepare(state, sheet, choices, seed, slot, rarityWeights, legendary, explained: true, advice);
         return plan.IsSuccess ? Result<EquipmentChance[]>.Success(plan.Value!.Chances!) : Result<EquipmentChance[]>.Fail(plan.Error!);
     }
 
     private static Result<ManualEquipmentPlan> Prepare(CampaignState state, SheetState sheet,
         ManualEquipmentChoice[] choices, GenerationSeed seed, ulong slot, EquipmentRarityWeight[]? rarityWeights,
-        LegendaryEquipmentRecipe? legendary, bool explained)
+        LegendaryEquipmentRecipe? legendary, bool explained, EquipmentAdvice[]? advice)
     {
         if (Error(state, choices, rarityWeights, legendary) is { } invalid)
             return Result<ManualEquipmentPlan>.Fail(invalid);
@@ -88,6 +121,22 @@ public static class AssistedCandidateEquipment
         var plans = new List<(ManualEquipmentPlan Plan, double Weight)>();
         var selected = new List<ManualEquipmentChoice>(fixedItems);
         string? failure = null;
+        ItemModel Model(ManualEquipmentChoice choice) => models[(choice.ModelId, choice.Version)];
+        int Rank(ManualEquipmentChoice choice) => Model(choice) is { Weapon: { } weapon } ? CombatMath.Mastery(sheet, weapon.Family)
+            : Model(choice).Kind == ItemKind.Shield ? CombatMath.Mastery(sheet, "shields") : 0;
+        int Typed(ManualEquipmentChoice choice) => rarityWeights!.Single(w => w.Rarity == Model(choice).Rarity).Weight;
+        // A escolha inteligente só redistribui entre peças da mesma posição e raridade: o peso da mão vazia e o de cada raridade continuam os mesmos.
+        Dictionary<ManualEquipmentChoice, double> Push(IEnumerable<ManualEquipmentChoice> group)
+        {
+            var plain = group.Select(choice => (Choice: choice, Weight: (1 + Rank(choice)) * (rarityWeights is null ? 1 / Math.Pow(1.0 + Model(choice).Rarity, 2) : Typed(choice)),
+                Factor: advice!.SingleOrDefault(pin => pin.ModelId == choice.ModelId && pin.Version == choice.Version)?.Factor ?? 1)).ToArray();
+            return plain.GroupBy(item => Model(item.Choice).Rarity).SelectMany(peers =>
+            {
+                var pushed = peers.Sum(item => item.Weight * item.Factor);
+                return peers.Select(item => (item.Choice, Scale: pushed == 0 ? 1 : item.Factor * peers.Sum(entry => entry.Weight) / pushed));
+            }).ToDictionary(item => item.Choice, item => item.Scale);
+        }
+        var pushes = advice is { Length: > 0 } ? groups.Select(Push).ToArray() : null;
         void Visit(int depth, double weight)
         {
             if (depth == groups.Length)
@@ -105,15 +154,11 @@ public static class AssistedCandidateEquipment
             Visit(depth + 1, weight * emptyWeight);
             foreach (var choice in group)
             {
-                var model = models[(choice.ModelId, choice.Version)];
-                var rank = model.Weapon is { } weapon ? CombatMath.Mastery(sheet, weapon.Family)
-                    : model.Kind == ItemKind.Shield ? CombatMath.Mastery(sheet, "shields") : 0;
-                var rarity = 1.0 + model.Rarity;
                 // Com pesos digitados, eles ocupam o lugar da redução padrão por raridade. A afinidade com a maestria continua.
-                var affinity = rarityWeights is null ? weight * (1 + rank) / (rarity * rarity)
-                    : weight * (1 + rank) * rarityWeights.Single(w => w.Rarity == model.Rarity).Weight;
+                var (rank, rarity) = (Rank(choice), 1.0 + Model(choice).Rarity);
+                var affinity = rarityWeights is null ? weight * (1 + rank) / (rarity * rarity) : weight * (1 + rank) * Typed(choice);
                 selected.Add(choice);
-                Visit(depth + 1, affinity);
+                Visit(depth + 1, pushes is null ? affinity : affinity * pushes[depth][choice]);
                 selected.RemoveAt(selected.Count - 1);
             }
         }
@@ -152,6 +197,8 @@ public static class AssistedCandidateEquipment
                 && models[(item.ModelId, item.Version)].Rarity == LegendaryRarity);
             drawn = drawn with { Legendary = outcome with { ModelId = piece?.ModelId, Version = piece?.Version } };
         }
+        if (advice is { Length: > 0 })
+            drawn = drawn with { Advice = advice };
         if (!explained)
             return Result<ManualEquipmentPlan>.Success(drawn);
         var total = pool.Sum(p => p.Weight);

@@ -153,6 +153,13 @@ public static class CandidateOptimization
         }
     }
 
+    // Defesa do espelho da ficha pronta, sem armadura: a melhor entre a passiva e a esquiva.
+    internal static int MirrorDefense(SheetState sheet)
+    {
+        var defenses = CombatMath.Defense(Mirror(sheet), ArmorKind.None);
+        return (int)Math.Max(0, Numbers.RoundAway(Math.Max(defenses.Passive, defenses.Dodge)));
+    }
+
     public static bool Valid(PowerReference reference) => reference is { Level: >= 1 and <= 10, Potential: >= .1m and <= 10, EnergyStock: >= 0 and <= 1_000_000_000 };
 
     public static bool Valid(OptimizationRecipe recipe) => recipe is { Quality: >= 0 and <= 1, Coherence: >= 0 and <= 1, Variability: >= 0 and <= 1, Focus: { } focus }

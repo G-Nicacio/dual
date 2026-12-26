@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chanceText, checkSet, drawnRarities, exactNumber, integrityText, matchesChances, matchesIntegrity, parseIntegrity, parseWeights, pieceIntegrity } from '../src/equipmentSets.ts';
+import { chanceText, checkSet, drawnRarities, exactNumber, integrityText, matchesAdvice, matchesChances, matchesIntegrity, parseIntegrity, parseWeights, pieceIntegrity } from '../src/equipmentSets.ts';
 
 const models = [{ id: 'a', version: '1', name: 'A', rarity: 0 }, { id: 'b', version: '1', name: 'B', rarity: 4 }, { id: 'p', version: '1', name: 'P', rarity: 2 }];
 const row = (modelId, placement) => ({ modelId, version: '1', placement, quantity: 1 });
@@ -27,6 +27,15 @@ test('chances must cover every option once, add up per position and only come wh
     assert.equal(matchesChances(wrong, selection), false);
   assert.ok(matchesChances(undefined, { assisted: true, items }));
   assert.equal(matchesChances(chances, { assisted: true, items }), false);
+});
+
+test('o peso da escolha inteligente só vale com ela ligada, em arma sorteável e dentro do teto', () => {
+  const selection = { assisted: true, items }, advice = [{ modelId: 'b', version: '1', factor: 10 }];
+  assert.ok(matchesAdvice(undefined, selection, false)); assert.ok(matchesAdvice(advice, selection, true)); assert.ok(!matchesAdvice(advice, selection, false));
+  assert.ok(!matchesAdvice(advice, { ...selection, assisted: false }, true)); assert.ok(!matchesAdvice([], selection, true)); assert.ok(!matchesAdvice([...advice, ...advice], selection, true));
+  for (const wrong of [{ factor: 1 }, { factor: 11 }, { factor: 2.5 }, { modelId: 'p' }, { version: '2' }]) assert.ok(!matchesAdvice([{ ...advice[0], ...wrong }], selection, true));
+  const chances = [{ placement: 1, modelId: 'a', version: '1', chance: .25 }, { placement: 1, modelId: 'b', version: '1', chance: .5 }, { placement: 1, modelId: null, version: null, chance: .25 }];
+  assert.ok(matchesChances(chances, selection, true)); assert.ok(!matchesChances(undefined, selection, true));
 });
 
 test('a set with a reason stays visible, a malformed one is refused', () => {

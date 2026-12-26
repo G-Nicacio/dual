@@ -7,8 +7,8 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | Situação | Significado | Total |
 |---|---|---|
 | Pronta | Está no produto e há teste nomeado para o ponto central | 103 |
-| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 73 |
-| Núcleo | Há código com teste, mas o produto não chega até ele | 28 |
+| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 74 |
+| Núcleo | Há código com teste, mas o produto não chega até ele | 27 |
 | Falta | Não existe | 7 |
 | Autor | Depende de decisão do Gustavo | 0 |
 | Fora | A própria decisão ou o plano coloca em F10, F11 ou extensão futura | 13 |
@@ -37,7 +37,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | P06 | 6 | 3 | 1 |  |  |  |  |
 | P07 | 4 | 2 | 3 | 2 |  |  |  |
 | P08 | 5 | 5 | 1 | 1 |  |  |  |
-| P09 | 9 | 3 | 3 |  |  |  |  |
+| P09 | 9 | 4 | 2 |  |  |  |  |
 | P10 | 9 | 2 |  | 3 |  | 1 |  |
 | P11 | 7 | 3 | 3 |  |  |  |  |
 | P12 | 5 | 10 | 2 |  |  |  |  |
@@ -137,8 +137,8 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-081 | P08 | Parcial | `ReviewedStarterTalents.Suggest` | `StarterTalentPreferencesTests.TheSmartChoiceFavorsUsefulTalentsWithoutTouchingWhatTheMasterDecided` | A escolha inteligente só pesa o sorteio, com teto de 10 vezes, então talento secundário ainda aparece; a frequência não é um parâmetro próprio. [Detalhes](mega3-escolha-inteligente.md) |
 | D09-082 | P09 | Pronta | `AssistedCandidateEquipment` | `ManualCandidateEquipmentTests.ChancesDoNotDependOnLevelOrPotentialOnlyOnTheTypedWeightsAndTheRelevantMastery` | Sem dependência direta de nível, Potencial, NA ou riqueza; a chance varia por candidato com a maestria e a carga dele |
 | D09-083 | P09 | Pronta | `AssistedCandidateEquipment` | `ManualCandidateEquipmentTests.TypedRarityWeightsReplaceTheDefaultReductionAndTheReportedChancesMatchTheDraw` | Pesos só os digitados; nenhum preset |
-| D09-084 | P09 | Parcial | `CandidateEquipmentGeneration` | `CandidateEquipmentGenerationTests.MasteryAndAttributesAreCheckedAgainstTheActualStartingBuild` | Confere requisitos; não avalia o conjunto |
-| D09-085 | P09 | Núcleo | `CandidateMechanicalEvaluation` | `CandidateMechanicalEvaluationTests.DefenseUsesActualThresholdAndTypedMitigation` | Não influencia a escolha |
+| D09-084 | P09 | Parcial | `CandidateEquipmentGeneration`, `AssistedCandidateEquipment.Advise` | `ManualCandidateEquipmentTests.TheSmartChoiceMovesWeightBetweenWeaponsAndLeavesTheEmptyHandAlone` | Confere requisitos e, com a escolha inteligente, pesa armas da mesma raridade pelo dano nas mãos de cada ficha; não avalia o conjunto com armadura e escudo. [Detalhes](mega3-escolha-inteligente.md) |
+| D09-085 | P09 | Parcial | `CandidateMechanicalEvaluation`, `AssistedCandidateEquipment.Advise` | `ManualCandidateEquipmentTests.TheSmartChoiceMovesWeightBetweenWeaponsAndLeavesTheEmptyHandAlone` | O dano real da arma orienta a proposta; armadura e escudo não, porque os números deles estão no perfil do mestre. [Detalhes](mega3-escolha-inteligente.md) |
 | D09-086 | P09 | Pronta | `GenerationEquipmentSets` | `GenerationEquipmentSetTests.ASetKeepsEveryRevisionAndNeverTouchesTheCampaign` | A ficha não registra de qual conjunto veio |
 | D09-087 | P09 | Pronta | `CandidateEquipmentGeneration` | `CandidateEquipmentGenerationTests.UnarmedEmptyLoadoutIsValidButNeverSatisfiesAPrimaryWeaponRequirement` |  |
 | D09-088 | P09 | Pronta | `ManualCandidateEquipment` | `ManualCandidateEquipmentTests.DistinguishesComfortableFromImpossibleLoadAndKeepsModelFingerprint` |  |
@@ -186,9 +186,9 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-130 | P12 | Parcial | `CandidateMechanicalEvaluation` | `CandidateMechanicalEvaluationTests.StaticPolicyUsesActualOverloadAndDoesNotChangeCandidateBalance` | Só custo e sobrecarga, no núcleo; faltam horizontes |
 | D09-131 | P12 | Pronta | `CandidateUtility`, `CandidateOptimization` | `CandidateUtilityTests.CounterfactualShowsIndirectDamageGainWithoutCountingPrecisionTwice` | Cada troca é comparada refazendo a ficha inteira |
 | D09-132 | P12 | Parcial | `CandidateUtility`, `CandidateOptimization` | `CandidateUtilityTests.UnknownMetricLowersCoverageWhereasMeasuredZeroIsARealValue` | Medidas normalizadas pelo espelho e em uso; calibração é da F11 |
-| D09-133 | P12 | Parcial | `CandidateOptimization` | `GenerationOptimizationTests.CarefulSearchIsEffortAndNeverEndsWorse` | Retorno marginal e pares entre categorias em atributos, perícias e maestrias; talentos pesam depois, pelo ganho em cada ficha; equipamento não |
-| D09-134 | P12 | Parcial | `CandidateOptimization`, `CandidateTalentGeneration` | `GenerationOptimizationTests.CarefulSearchIsEffortAndNeverEndsWorse` | Proporcional, probabilístico, pares e busca local na prévia; talentos e equipamento fora da busca |
-| D09-135 | P12 | Parcial | `CandidateOptimization`, `OptimizationFields.tsx` | `GenerationOptimizationTests.EveryPointIsSpentOnceAndTheSameSeedGivesTheSamePeople` | Perfil Otimizado na tela, sem bônus e sem promessa de ótimo; combinação entre talentos e equipamento não |
+| D09-133 | P12 | Parcial | `CandidateOptimization` | `GenerationOptimizationTests.CarefulSearchIsEffortAndNeverEndsWorse` | Retorno marginal e pares entre categorias em atributos, perícias e maestrias; talentos e armas pesam depois, pelo ganho em cada ficha; armadura e escudo não |
+| D09-134 | P12 | Parcial | `CandidateOptimization`, `CandidateTalentGeneration` | `GenerationOptimizationTests.CarefulSearchIsEffortAndNeverEndsWorse` | Proporcional, probabilístico, pares e busca local na prévia; talentos e armas só pesam o sorteio, fora da busca |
+| D09-135 | P12 | Parcial | `CandidateOptimization`, `OptimizationFields.tsx` | `GenerationOptimizationTests.EveryPointIsSpentOnceAndTheSameSeedGivesTheSamePeople` | Perfil Otimizado na tela, sem bônus e sem promessa de ótimo; combinação entre talentos, armadura e escudo não |
 | D09-136 | P12 | Pronta | `GenerationRandom`, `GenerationSeed` | `GenerationRandomTests.EachAddressAndVersionFieldChangesTheStream` |  |
 | D09-137 | P12 | Parcial | `GenerationQuickExplanation`, `candidateFacts.ts`, `GenerationSheetExplanation`, `sheetFacts.ts` | `GenerationQuickExplanationTests.WhatIsCalledDefinedNeverVariesAndWhatIsCalledDrawnReallyDoes`, `GenerationSheetExplanationTests.TalentChancesAreThoseOfTheDrawThatMadeTheSheet` | Prévia rápida e, na ficha integral, talentos, HP, Energy e equipamento; Vox e concessões especiais não |
 | D09-138 | P12 | Núcleo | `CandidateMechanicalEvaluation` | `CandidateMechanicalEvaluationTests.DistanceAndActionConstraintsAreDistinctFromZeroDamage` | Reuso é da F10 e F11 |

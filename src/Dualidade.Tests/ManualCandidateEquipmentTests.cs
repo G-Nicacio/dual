@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Dualidade.Domain;
 using Dualidade.Rules;
 using Dualidade.Rules.Generation;
@@ -206,6 +207,48 @@ public sealed class ManualCandidateEquipmentTests
         Assert.InRange(counts["legendary"], Slots * .5 - 5 * Math.Sqrt(Slots * .25), Slots * .5 + 5 * Math.Sqrt(Slots * .25));
         Assert.InRange(counts["common"], Slots * .25 - 5 * Math.Sqrt(Slots * .1875), Slots * .25 + 5 * Math.Sqrt(Slots * .1875));
         Assert.Null(AssistedCandidateEquipment.Prepare(state, sheet, choices, Draw, 0).Value!.Chances);
+    }
+
+    // D09-084 e 085: a escolha inteligente pesa as armas pelo dano nas mãos de quem usa, sem encher mão vazia nem passar por cima de peso zero.
+    [Fact]
+    public void TheSmartChoiceMovesWeightBetweenWeaponsAndLeavesTheEmptyHandAlone()
+    {
+        static ItemModel Blade(string id, int sides, AttributeKind attribute, int rarity = 0) => Rare(id, rarity) with { Weapon = Rare(id, rarity).Weapon! with { Dice = [new(1, sides)], AllowedAttributes = [attribute] } };
+        var state = State(Blade("knife", 4, AttributeKind.Strength), Blade("maul", 12, AttributeKind.Strength), Blade("odd", 8, AttributeKind.Strength) with
+        {
+            Weapon = Blade("odd", 8, AttributeKind.Strength).Weapon! with { Dice = [new(1, 8)], AllowedAttributes = [AttributeKind.Precision] }
+        }, Blade("legend", 12, AttributeKind.Strength, 4));
+        var sheet = SheetRules.Create();
+        sheet = sheet with { Attributes = [.. sheet.Attributes.Select(item => item with { InvestedPoints = item.Kind == AttributeKind.Strength ? 60 : 0 })] };
+        ManualEquipmentChoice[] pair = [Hand("knife"), Hand("maul")];
+        EquipmentAdvice[] Advice(OptimizationRecipe recipe, params ManualEquipmentChoice[] choices) => AssistedCandidateEquipment.Advise(state, sheet, choices, recipe);
+        double Of(ManualEquipmentPlan plan, string? id) => plan.Chances!.Single(chance => chance.ModelId == id).Chance;
+
+        Assert.Equal([new("maul", "1", 10)], Advice(new(1, 0, false, new()), pair));
+        Assert.Equal([new("maul", "1", 3)], Advice(new(.25m, 0, false, new()), pair));
+        // Desligada, sem foco em ataque, ou sem duas armas para comparar: nada muda.
+        Assert.Empty(Advice(new(0, 0, false, new()), pair));
+        Assert.Empty(Advice(new(1, 0, false, new(0, 1, 1, 1, 1)), pair));
+        Assert.Empty(Advice(new(1, 0, false, new()), pair[0]));
+        // Âncora de atributo do mestre vale: só a arma que aceita Precisão serve.
+        Assert.Equal([new("odd", "1", 10)], Advice(new(1, 0, false, new(), AttributeKind.Precision), Hand("knife"), Hand("odd")));
+
+        var advice = Advice(new(1, 0, false, new()), pair);
+        var plain = AssistedCandidateEquipment.Prepare(state, sheet, pair, Draw, 0).Value!;
+        Assert.Null(plain.Advice);
+        Assert.Equal(JsonSerializer.Serialize(plain), JsonSerializer.Serialize(AssistedCandidateEquipment.Prepare(state, sheet, pair, Draw, 0, advice: []).Value));
+        var smart = AssistedCandidateEquipment.Prepare(state, sheet, pair, Draw, 0, advice: advice).Value!;
+        Assert.Equal(advice, smart.Advice);
+        Assert.Equal(1 / 3d, Of(smart, null), 12);
+        Assert.Equal(2 / 33d, Of(smart, "knife"), 12);
+        Assert.Equal(20 / 33d, Of(smart, "maul"), 12);
+        // Rara melhor não fica menos rara: a comparação é só entre iguais. E peso zero do mestre continua impossível.
+        ManualEquipmentChoice[] rare = [.. pair, Hand("legend")];
+        Assert.Equal(advice, Advice(new(1, 0, false, new()), rare));
+        var before = AssistedCandidateEquipment.Chances(state, sheet, rare, Draw, 0).Value!.Single(chance => chance.ModelId == "legend").Chance;
+        Assert.Equal(before, Of(AssistedCandidateEquipment.Prepare(state, sheet, rare, Draw, 0, advice: advice).Value!, "legend"), 12);
+        var typed = AssistedCandidateEquipment.Prepare(state, sheet, rare, Draw, 0, [new(0, 0), new(4, 1)], advice: advice).Value!;
+        Assert.Equal((.5, 0d, 0d, .5), (Of(typed, null), Of(typed, "knife"), Of(typed, "maul"), Of(typed, "legend")));
     }
 
     [Fact]
