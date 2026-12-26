@@ -9,7 +9,11 @@ namespace Dualidade.Rules.Generation;
 // Explicit master-selected ordinary inventory. This does not confer automatic-generation gates.
 public sealed record ManualEquipmentChoice(string ModelId, string Version, EquipmentPlacement Placement, int Quantity = 1,
     // Só vem quando o mestre digitou a integridade inicial. Ausente é a máxima do modelo.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Integrity = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Integrity = null,
+    // D09-095: peça ocasional da mochila, em porcentagem por candidato. Ausente é sempre.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Percent = null);
+// Só as que saíram no sorteio. Sem Fits, a peça passaria da carga confortável e ficou de fora.
+public sealed record OccasionalEquipment(string ModelId, string Version, decimal Percent, bool Fits);
 public sealed record ManualEquipmentRow(string ModelId, string Version, string Name, EquipmentPlacement Placement,
     int Quantity, decimal Integrity, decimal WeightKg, decimal? UnitPrice, string ModelFingerprint,
     // Só quando a peça começa abaixo da máxima, para a tela e o histórico dizerem de quanto.
@@ -19,11 +23,13 @@ public sealed record ManualEquipmentPlan(ManualEquipmentRow[] Items, decimal Wei
     // Só vem quando o mestre digitou pesos por raridade: a chance real de cada alternativa para este candidato.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EquipmentChance[]? Chances = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LegendaryEquipmentOutcome? Legendary = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EquipmentAdvice[]? Advice = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EquipmentAdvice[]? Advice = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] OccasionalEquipment[]? Occasional = null);
 
 public static class ManualCandidateEquipment
 {
     public const string InvalidIntegrity = "generation_equipment_integrity_invalid";
+    public const string InvalidPercent = "generation_equipment_percent_invalid";
 
     // Limite técnico do número digitado, não regra de RPG: até aqui um double guarda o valor sem trocar nenhum algarismo.
     private const int MaximumDigits = 15;
@@ -62,6 +68,9 @@ public static class ManualCandidateEquipment
             // Mais de 15 algarismos também: a tela lê números em ponto flutuante e devolveria outro valor sem avisar.
             if (choice.Integrity is { } initial && (initial <= 0 || initial > model.MaximumIntegrity || Digits(initial) > MaximumDigits))
                 return Fail(InvalidIntegrity);
+            // O que vai na mão ou no corpo define a construção; só a mochila aceita peça que às vezes não vem.
+            if (choice.Percent is { } percent && (choice.Placement != EquipmentPlacement.Carried || !RareEvent.ValidPercent(percent)))
+                return Fail(InvalidPercent);
             switch (choice.Placement)
             {
                 case EquipmentPlacement.PrimaryHand:
@@ -112,6 +121,33 @@ public static class ManualCandidateEquipment
         {
             return Fail("numeric_overflow");
         }
+    }
+
+    // Soma ao conjunto pronto as peças ocasionais que saíram, uma a uma e na ordem do catálogo, se a carga continuar confortável.
+    public static Result<ManualEquipmentPlan> AddOccasional(CampaignState state, SheetState sheet, ManualEquipmentPlan plan, ManualEquipmentChoice[] occasional, GenerationSeed seed, ulong slot)
+    {
+        var known = Check(state, occasional);
+        if (!known.IsSuccess)
+            return Fail(known.Error!);
+        ManualEquipmentChoice[] held = [.. plan.Items.Select(item => new ManualEquipmentChoice(item.ModelId, item.Version, item.Placement, item.Quantity, item.MaximumIntegrity is null ? null : item.Integrity))];
+        var (current, outcome) = (plan, new List<OccasionalEquipment>());
+        foreach (var choice in occasional.OrderBy(c => c.ModelId, StringComparer.Ordinal).ThenBy(c => c.Version, StringComparer.Ordinal))
+        {
+            if (choice.Percent is not { } percent)
+                return Fail(InvalidPercent);
+            if (!RareEvent.Occurs(percent, seed, "starter", slot, $"occasional-equipment-v1/{choice.ModelId}/{choice.Version}"))
+                continue;
+            var next = Prepare(state, sheet, [.. held, choice with { Percent = null }]);
+            if (!next.IsSuccess && next.Error != "equipment_load_limit")
+                return next;
+            var fits = next.IsSuccess && next.Value!.WeightKg <= next.Value.ComfortableKg;
+            outcome.Add(new(choice.ModelId, choice.Version, percent, fits));
+            if (!fits)
+                continue;
+            held = [.. held, choice with { Percent = null }];
+            current = next.Value!;
+        }
+        return Result<ManualEquipmentPlan>.Success(current with { Chances = plan.Chances, Legendary = plan.Legendary, Advice = plan.Advice, Occasional = outcome.Count == 0 ? null : [.. outcome] });
     }
 
     // Only called after replay and the explicit master confirmation. No existing stock is consumed.

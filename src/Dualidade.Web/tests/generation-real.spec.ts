@@ -3497,6 +3497,13 @@ test('gerador real: a escolha inteligente pesa os talentos e as armas da ficha e
     await prepare.click(); await full.getByText('Chances deste sorteio').click();
     await expect(full.getByText(/^Mão principal: Montante QA, .*% \(pesou 10 vezes, pela escolha inteligente\)$/)).toBeVisible();
     await expect(full.getByText(/^Mão principal: Espada comum QA, [\d,]+%$/)).toBeVisible();
+
+    // Peça ocasional: só na mochila, com a chance escrita na linha.
+    await panel.getByRole('combobox', { name: 'Modelo inicial', exact: true }).selectOption(JSON.stringify(['qa-pack', '1']));
+    await panel.getByLabel('Só às vezes, em % por NPC (opcional)', { exact: true }).fill('100');
+    await panel.getByRole('button', { name: 'Adicionar equipamento inicial' }).click();
+    await expect(panel.getByText('Ferramenta QA · Mochila · 1 un. · às vezes, 100% por NPC', { exact: false }).first()).toBeVisible();
+    await prepare.click(); await expect(full.getByText('Ferramenta QA · 1 un. · Mochila', { exact: false })).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   } finally { await gm.close(); }
 });

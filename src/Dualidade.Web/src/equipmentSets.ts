@@ -3,7 +3,7 @@ import { validExtremeChance } from './extreme.ts';
 import type { LegendaryRecipe } from './rareEvents.ts';
 import { checkEnvelope, type ReusableSet } from './reusableSets.ts';
 
-export type EquipmentItem = { modelId: string; version: string; placement: number; quantity: number; integrity?: number };
+export type EquipmentItem = { modelId: string; version: string; placement: number; quantity: number; integrity?: number; percent?: number };
 export type RarityWeight = { rarity: number; weight: number };
 export type EquipmentChance = { placement: number; modelId?: string | null; version?: string | null; chance: number };
 export type EquipmentRecipe = { assisted: boolean; items: EquipmentItem[]; rarityWeights?: RarityWeight[]; legendary?: LegendaryRecipe };
@@ -65,6 +65,17 @@ export function matchesChances(chances: EquipmentChance[] | null | undefined, se
     && places.every(placement => Math.abs(chances.filter(item => item.placement === placement).reduce((sum, item) => sum + item.chance, 0) - 1) < 1e-6);
 }
 
+// D09-095: peça da mochila que às vezes vem. Só as que saíram; sem fits, passaria da carga confortável e ficou de fora.
+export type OccasionalPiece = { modelId: string; version: string; percent: number; fits: boolean };
+const percentText = (value: number) => `${value.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}%`;
+export const occasionalText = (item: { percent?: number }) => item.percent === undefined ? '' : ` · às vezes, ${percentText(item.percent)} por NPC`;
+export function matchesOccasional(drawn: OccasionalPiece[] | null | undefined, made: { modelId: string; version: string; placement: number }[], items: EquipmentItem[]): boolean {
+  const pin = (item: { modelId: string; version: string }) => JSON.stringify([item.modelId, item.version]), out = drawn ?? [], carried = made.filter(item => item.placement === 0).map(pin);
+  const asked = items.filter(item => item.percent !== undefined);
+  return out.every(item => asked.some(row => pin(row) === pin(item) && row.percent === item.percent) && item.fits === carried.includes(pin(item)))
+    && new Set(out.map(pin)).size === out.length && asked.every(row => out.some(item => pin(item) === pin(row)) || !carried.includes(pin(row)));
+}
+
 // Peso que a escolha inteligente deu a armas indicadas: só com ela ligada, só em arma sorteável, de 2 a 10 vezes.
 export type EquipmentAdvice = { modelId: string; version: string; factor: number };
 export const matchesAdvice = (advice: EquipmentAdvice[] | null | undefined, selection: { assisted: boolean; items: EquipmentItem[] }, smart: boolean) => !advice
@@ -74,6 +85,6 @@ export const matchesAdvice = (advice: EquipmentAdvice[] | null | undefined, sele
 
 export const checkSet = (value: ReusableSet<EquipmentRecipe>) => checkEnvelope(value, recipe => typeof recipe.assisted === 'boolean' && Array.isArray(recipe.items) && recipe.items.length >= 1 && recipe.items.length <= 12
   && recipe.items.every(item => typeof item.modelId === 'string' && typeof item.version === 'string' && !!equipmentPositions[item.placement] && Number.isInteger(item.quantity) && item.quantity >= 1
-    && (item.integrity === undefined || Number.isFinite(item.integrity) && item.integrity > 0))
+    && (item.integrity === undefined || Number.isFinite(item.integrity) && item.integrity > 0) && (item.percent === undefined || item.placement === 0 && validExtremeChance(item.percent)))
   && !recipe.rarityWeights?.some(item => !Number.isInteger(item.rarity) || !Number.isInteger(item.weight) || item.weight < 0)
   && (recipe.legendary === undefined || recipe.assisted && validExtremeChance(recipe.legendary.percent) && (recipe.legendary.maximumPrice === undefined || recipe.legendary.maximumPrice >= 0)), 'equipamento');

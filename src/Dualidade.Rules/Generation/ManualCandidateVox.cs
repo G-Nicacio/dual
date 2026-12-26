@@ -58,6 +58,11 @@ public static class ManualCandidateVox
 
     // The GM nominates a bounded pool and explicitly confirms the resulting learning plans.
     // Unknown/stale definitions are errors, not silently excluded alternatives.
+    // D09-108: o conhecimento inicial inteiro sai, ou não, uma vez por candidato.
+    public const string InvalidPercent = "generation_vox_percent_invalid";
+    public static bool Occurs(decimal percent, GenerationSeed seed, ulong slot) => RareEvent.Occurs(percent, seed, "starter", slot, "occasional-vox-v1/occurs");
+    public static bool ValidPercent(decimal percent) => RareEvent.ValidPercent(percent);
+
     public static Result<ManualVoxPlan> PrepareAssisted(CampaignState state, SheetState sheet, DefinitionPin[] choices,
         int maximumNew, GenerationSeed seed, ulong slot, string policy = "uniform")
     {

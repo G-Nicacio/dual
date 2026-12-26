@@ -209,6 +209,35 @@ public sealed class ManualCandidateEquipmentTests
         Assert.Null(AssistedCandidateEquipment.Prepare(state, sheet, choices, Draw, 0).Value!.Chances);
     }
 
+    // D09-095: peça ocasional só na mochila, sorteada por NPC, e nunca à custa da carga confortável ou do que já estava decidido.
+    [Fact]
+    public void OccasionalPiecesComeByChanceAndNeverHurtTheLoad()
+    {
+        var state = State(Sword, Pack, Pack with { Id = "rope", WeightKg = 2 }, Pack with { Id = "anvil", WeightKg = 45 });
+        var sheet = SheetRules.Create();
+        var comfortable = ManualCandidateEquipment.Prepare(state, sheet, []).Value!.ComfortableKg;
+        ManualEquipmentChoice Maybe(string id, decimal percent) => new(id, "1", EquipmentPlacement.Carried, Percent: percent);
+        var plan = ManualCandidateEquipment.Prepare(state, sheet, [Hand("sword")]).Value!;
+        ManualEquipmentPlan Add(ulong slot, params ManualEquipmentChoice[] extra) => ManualCandidateEquipment.AddOccasional(state, sheet, plan, extra, Draw, slot).Value!;
+
+        const int Slots = 4000;
+        var came = Enumerable.Range(0, Slots).Count(slot => Add((ulong)slot, Maybe("rope", 20)).Items.Any(item => item.ModelId == "rope"));
+        Assert.InRange(came, Slots * .2 - 5 * Math.Sqrt(Slots * .16), Slots * .2 + 5 * Math.Sqrt(Slots * .16));
+        var both = Add(3, Maybe("rope", 100), Maybe("pack", 100));
+        Assert.Equal(["pack", "rope", "sword"], both.Items.Select(item => item.ModelId));
+        Assert.Equal((plan.WeightKg + 3, plan.HandsUsed), (both.WeightKg, both.HandsUsed));
+        Assert.Equal([new("pack", "1", 100, true), new("rope", "1", 100, true)], both.Occasional!);
+        // Pesada demais: diz que saiu e fica de fora, sem impedir a seguinte.
+        var heavy = State(Sword, Pack, Pack with { Id = "anvil", WeightKg = comfortable });
+        var refused = ManualCandidateEquipment.AddOccasional(heavy, sheet, plan, [Maybe("pack", 100), Maybe("anvil", 100)], Draw, 0).Value!;
+        Assert.Equal([new("anvil", "1", 100, false), new("pack", "1", 100, true)], refused.Occasional!);
+        Assert.Equal(["pack", "sword"], refused.Items.Select(item => item.ModelId));
+        // Quem não saiu fica exatamente com o conjunto de antes.
+        Assert.Equal(JsonSerializer.Serialize(plan), JsonSerializer.Serialize(Enumerable.Range(0, 50).Select(slot => Add((ulong)slot, Maybe("rope", 1))).First(item => item.Occasional is null)));
+        foreach (var bad in new[] { Maybe("rope", 0), Maybe("rope", 101), Hand("sword") with { Percent = 5 } })
+            Assert.Equal(ManualCandidateEquipment.InvalidPercent, ManualCandidateEquipment.Prepare(state, sheet, [bad]).Error);
+    }
+
     // D09-084 e 085: a escolha inteligente pesa as armas pelo dano nas mãos de quem usa, sem encher mão vazia nem passar por cima de peso zero.
     [Fact]
     public void TheSmartChoiceMovesWeightBetweenWeaponsAndLeavesTheEmptyHandAlone()

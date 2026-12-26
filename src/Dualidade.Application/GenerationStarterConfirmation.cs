@@ -47,7 +47,9 @@ public sealed record GenerationStarterRequest(long ExpectedDraftRevision, long E
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     NarrativeRecipe? Narrative = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    int? TalentDepth = null);
+    int? TalentDepth = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    decimal? VoxPercent = null);
 public sealed record GenerationStarterTalent(string Id, string Name, string Effect, string Version);
 public sealed record GenerationStarterRow(int Slot, string Name, string PrivateDescription, GenerationStarterTalent[] Talents,
     SheetSpent Spent, decimal? Hp, decimal? Energy, PassiveCombatBonuses Bonuses,
@@ -235,6 +237,8 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
         if (input.PriorInjury is { } asked && !PriorInjury.Valid(asked)) return Fail<Prepared>("generation_prior_injury_invalid");
         if (input.AssistedVoxLimit is not null && (input.AssistedVoxLimit is < 1 or > 28 || input.InitialVox is not { Length: > 0 }))
             return Fail<Prepared>("generation_vox_invalid_plan");
+        if (input.VoxPercent is { } chance && (input.InitialVox is not { Length: > 0 } || !ManualCandidateVox.ValidPercent(chance)))
+            return Fail<Prepared>(ManualCandidateVox.InvalidPercent);
         if (input.AssistedVoxPolicy is not null && (input.AssistedVoxLimit is null
             || input.AssistedVoxPolicy is not ("uniform" or "prefer-payable" or "only-payable")))
             return Fail<Prepared>("generation_vox_invalid_plan");
@@ -400,22 +404,32 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             ManualEquipmentPlan? loadout = null;
             if (input.Equipment is { Length: > 0 } requestedEquipment)
             {
-                var equipped = input.AssistedEquipment
-                    ? AssistedCandidateEquipment.Prepare(state, sheet, requestedEquipment, seed, (ulong)row.Slot, input.AssistedRarityWeights, input.LegendaryEquipment,
-                        old.Optimization is { Quality: > 0 } fitted ? AssistedCandidateEquipment.Advise(state, sheet, requestedEquipment, fitted.Recipe(GenerationQuickVariability.ForAttributes(old.Variability, old.VariabilityOverrides))) : null)
-                    : ManualCandidateEquipment.Prepare(state, sheet, requestedEquipment);
+                // A lista inteira é conferida antes, para uma peça ocasional inválida ser recusada mesmo sem sair no sorteio.
+                if (requestedEquipment.Any(choice => choice?.Percent is not null) && (input.AssistedEquipment ? AssistedCandidateEquipment.Error(state, requestedEquipment, input.AssistedRarityWeights, input.LegendaryEquipment)
+                    : ManualCandidateEquipment.Check(state, requestedEquipment).Error) is { } invalidPool)
+                    return Fail<Prepared>(invalidPool);
+                var certain = requestedEquipment.Where(choice => choice?.Percent is null).ToArray();
+                var equipped = input.AssistedEquipment && certain.Length > 0
+                    ? AssistedCandidateEquipment.Prepare(state, sheet, certain, seed, (ulong)row.Slot, input.AssistedRarityWeights, input.LegendaryEquipment,
+                        old.Optimization is { Quality: > 0 } fitted ? AssistedCandidateEquipment.Advise(state, sheet, certain, fitted.Recipe(GenerationQuickVariability.ForAttributes(old.Variability, old.VariabilityOverrides))) : null)
+                    : ManualCandidateEquipment.Prepare(state, sheet, certain);
+                if (equipped.IsSuccess && certain.Length < requestedEquipment.Length)
+                    equipped = ManualCandidateEquipment.AddOccasional(state, sheet, equipped.Value!, [.. requestedEquipment.Where(choice => choice.Percent is not null)], seed, (ulong)row.Slot);
                 if (!equipped.IsSuccess) return Fail<Prepared>(equipped.Error!);
                 loadout = equipped.Value!;
             }
             ManualVoxPlan? vox = null;
+            // Quem não foi sorteado também passa pela conferência: Vox que ele não poderia ter é recusado do mesmo jeito, e não escondido pela sorte.
             if (input.InitialVox is { } requestedVox)
             {
                 var learned = input.AssistedVoxLimit is { } maximumNew
                     ? ManualCandidateVox.PrepareAssisted(state, sheet, requestedVox, maximumNew, seed, (ulong)row.Slot, input.AssistedVoxPolicy ?? "uniform")
                     : ManualCandidateVox.Prepare(state, sheet, requestedVox);
                 if (!learned.IsSuccess) return Fail<Prepared>(learned.Error!);
-                vox = learned.Value!;
-                sheet = sheet with { VoxKnowledge = vox.Knowledge };
+                var knows = input.VoxPercent is not { } percent || ManualCandidateVox.Occurs(percent, seed, (ulong)row.Slot);
+                vox = knows ? learned.Value! : null;
+                if (knows)
+                    sheet = sheet with { VoxKnowledge = learned.Value!.Knowledge };
                 var validated = SheetRules.Validate(sheet, SheetCatalog.Masteries.Concat(state.MasteryCatalog ?? []).ToArray());
                 if (!validated.IsSuccess) return Fail<Prepared>(validated.Error!);
             }

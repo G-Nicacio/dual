@@ -6,10 +6,10 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 
 | Situação | Significado | Total |
 |---|---|---|
-| Pronta | Está no produto e há teste nomeado para o ponto central | 106 |
-| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 73 |
+| Pronta | Está no produto e há teste nomeado para o ponto central | 108 |
+| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 72 |
 | Núcleo | Há código com teste, mas o produto não chega até ele | 27 |
-| Falta | Não existe | 5 |
+| Falta | Não existe | 4 |
 | Autor | Depende de decisão do Gustavo | 0 |
 | Fora | A própria decisão ou o plano coloca em F10, F11 ou extensão futura | 13 |
 | Processo | Regra de trabalho ou arquitetura, sem teste próprio | 9 |
@@ -37,8 +37,8 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | P06 | 7 | 2 | 1 |  |  |  |  |
 | P07 | 5 | 2 | 3 | 1 |  |  |  |
 | P08 | 6 | 5 | 1 |  |  |  |  |
-| P09 | 9 | 4 | 2 |  |  |  |  |
-| P10 | 9 | 2 |  | 3 |  | 1 |  |
+| P09 | 10 | 3 | 2 |  |  |  |  |
+| P10 | 10 | 2 |  | 2 |  | 1 |  |
 | P11 | 7 | 3 | 3 |  |  |  |  |
 | P12 | 5 | 10 | 2 |  |  |  |  |
 | P13 | 9 | 6 | 1 |  |  |  |  |
@@ -148,7 +148,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-092 | P09 | Pronta | `InitialCandidateRelic`, `CandidateEquipmentGeneration` | `CandidateEquipmentGenerationTests.ExclusiveOfferCannotBeDuplicatedAndRelicNeverEntersOrdinaryLoadout` |  |
 | D09-093 | P09 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.PreviewPreservesOriginalAcquisitionsNaturalsAndHistoryAsIndependentSnapshot` | Ápice não é acessível |
 | D09-094 | P09 | Pronta | `AssistedCandidateEquipment` | `LegendaryEquipmentTests.TheChanceIsPerCandidateAndMorePositionsDoNotRaiseIt` | Só entre as peças indicadas pelo mestre; 0,2% por NPC é experimental. Ver [mega3-raros-094-123.md](mega3-raros-094-123.md) |
-| D09-095 | P09 | Parcial | `AssistedCandidateEquipment` | `ManualCandidateEquipmentTests.AssistedPoolMayLeaveAnOptionalPositionEmptyButDoesNotDropMandatoryCarriedItems` | Lista opcional nomeada pelo mestre; sem frequência |
+| D09-095 | P09 | Pronta | `ManualCandidateEquipment.AddOccasional` | `ManualCandidateEquipmentTests.OccasionalPiecesComeByChanceAndNeverHurtTheLoad` | Chance por peça da mochila, só se a carga continuar confortável. [Detalhes](mega3-ocasionais-095-108.md) |
 | D09-096 | P09 | Pronta | `CandidateEquipmentGeneration` | `CandidateEquipmentGenerationTests.UnarmedEmptyLoadoutIsValidButNeverSatisfiesAPrimaryWeaponRequirement` |  |
 | D09-097 | P10 | Pronta | `CandidateCapabilityGeneration` | `CandidateCapabilityGenerationTests.KnownVoxCanRemainInKnowledgeWhenSpeechOrRecitationIsUnavailable` |  |
 | D09-098 | P10 | Pronta | `CandidateCapabilityGeneration` | `CandidateCapabilityGenerationTests.AssimilationPreservesNativeAccessAndNoAutomaticActivation` |  |
@@ -161,7 +161,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-105 | P10 | Falta |  |  | Perfil qualitativo de técnica particular não existe |
 | D09-106 | P10 | Pronta | `CandidateCapabilityGeneration` | `CandidateCapabilityGenerationTests.GradeZeroStaleRevisionAndManualOnlyAreNeverAutomaticallySelected` |  |
 | D09-107 | P10 | Pronta | `ManualCandidateVox` | `ManualCandidateVoxTests.MissingAdapterOrResourcesIsUnknownNotZeroOrImpossible` |  |
-| D09-108 | P10 | Falta |  |  | Vox secundário ocasional não é parâmetro |
+| D09-108 | P10 | Pronta | `ManualCandidateVox.Occurs` | `GenerationDraftPersistenceTests.ConfirmWithExplicitVoxKnowledgePreservesBudgetsAndPrivacy` | Chance por NPC de saber os Vox indicados, com a mesma conferência de acesso. [Detalhes](mega3-ocasionais-095-108.md) |
 | D09-109 | P10 | Pronta | `CandidateCapabilityGeneration` | `CandidateCapabilityGenerationTests.IntelligenceAndSlotsAreEnforcedSeparatelyAndUnusedSlotsAreAllowed` |  |
 | D09-110 | P10 | Pronta | `InitialNarrativeInnate` | `CandidateIdentityTests.PureOriginIsSupernaturalWithoutInventingAMechanicalTechnique` |  |
 | D09-111 | P10 | Fora |  |  | Extensão futura, por decisão |

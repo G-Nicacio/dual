@@ -339,6 +339,13 @@ public sealed class GenerationDraftPersistenceTests
                 request with { InitialVox = [new(voxDefinition.Id, "missing")] })).Error);
             Assert.Equal("vox_learning_intelligence_insufficient", (await service.Prepare(campaign, gm, draft,
                 request with { InitialVox = [new(voxDefinition.Id, voxDefinition.Version), new(highVox.Id, highVox.Version)] })).Error);
+            // D09-108: com chance, cada NPC sabe tudo ou nada, a ficha é a mesma nos dois casos, e Vox inválido é recusado até de quem não saiu.
+            var sometimes = Enumerable.Range(1, 99).Select(percent => service.Prepare(campaign, gm, draft, request with { VoxPercent = percent }).Result.Value!).ToArray();
+            Assert.Equal([0, 1, 2], sometimes.Select(item => item.Candidates.Count(row => row.Vox is not null)).Distinct());
+            Assert.All(sometimes, item => Assert.All(item.Candidates, row => Assert.Equal(JsonSerializer.Serialize(prepared.Value!.Candidates[row.Slot] with { Vox = row.Vox }), JsonSerializer.Serialize(row))));
+            Assert.Equal("vox_definition_unavailable", (await service.Prepare(campaign, gm, draft, request with { InitialVox = [new(voxDefinition.Id, "missing")], VoxPercent = .0001m })).Error);
+            foreach (var bad in new[] { request with { VoxPercent = 0 }, request with { VoxPercent = 101 }, request with { InitialVox = null, VoxPercent = 5 } })
+                Assert.Equal("generation_vox_percent_invalid", (await service.Prepare(campaign, gm, draft, bad)).Error);
             var assistedRequest = request with
             {
                 InitialVox = [new(voxDefinition.Id, voxDefinition.Version), new(highVox.Id, highVox.Version)],

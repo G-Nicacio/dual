@@ -28,5 +28,5 @@ O campo viaja com os limites: rascunho, cópia, template, biblioteca, arquétipo
 
 ## O que não faz
 
-- Vox e equipamento secundários (D09-095 e D09-108) não entram.
+- Vox e equipamento secundários têm controles próprios, na ficha integral: [D09-095 e 108](mega3-ocasionais-095-108.md).
 - A coerência com a natureza cognitiva é a que o gerador já confere: o que o candidato não pode aprender nunca entra na lista. Não há limiar de Inteligência, porque a decisão proíbe inventar um.

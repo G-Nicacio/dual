@@ -18,6 +18,7 @@
 - [Fórmulas do gerador, com tabelas medidas](mega3-formulas-variabilidade.md).
 - [Índice de Poder por área e oponente de referência](mega3-indice-de-poder-169-170.md).
 - [Competência secundária ocasional, D09-058 e 065](mega3-competencia-secundaria-058-065.md).
+- [Peças e Vox que saem só às vezes, D09-095 e 108](mega3-ocasionais-095-108.md).
 - [Templates iniciais, D09-159: proposta](mega3-templates-iniciais-159.md).
 - [Biblioteca de templates da campanha, D09-159, D09-160 e D09-172](mega3-biblioteca-templates-159-160-172.md).
 - [Lote composto e cotas exatas, D09-010, D09-011 e D09-146](mega3-lote-composto-010-011-146.md).

@@ -53,6 +53,6 @@ export function energyReason(energy: EnergyFact): string {
 }
 export function equipmentReason(fact: EquipmentFact, pieces: Piece[]): string {
   const name = fact.modelId === undefined ? 'nada' : pieces.find(item => piece(item) === piece(fact))!.name;
-  const why = fact.origin === 2 ? `${sheetOrigins[2].title.toLowerCase()} entre as alternativas indicadas, com chance de ${chanceText(fact.chance!)}` : sheetOrigins[fact.origin].title.toLowerCase();
+  const why = fact.origin === 2 && fact.placement === 0 ? `peça ocasional, com chance de ${chanceText(fact.chance!)}` : fact.origin === 2 ? `${sheetOrigins[2].title.toLowerCase()} entre as alternativas indicadas, com chance de ${chanceText(fact.chance!)}` : sheetOrigins[fact.origin].title.toLowerCase();
   return `${equipmentPositions[fact.placement]}: ${name}, ${why}.`;
 }

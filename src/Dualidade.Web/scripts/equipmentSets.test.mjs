@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chanceText, checkSet, drawnRarities, exactNumber, integrityText, matchesAdvice, matchesChances, matchesIntegrity, parseIntegrity, parseWeights, pieceIntegrity } from '../src/equipmentSets.ts';
+import { chanceText, checkSet, drawnRarities, exactNumber, integrityText, matchesOccasional, occasionalText, matchesAdvice, matchesChances, matchesIntegrity, parseIntegrity, parseWeights, pieceIntegrity } from '../src/equipmentSets.ts';
 
 const models = [{ id: 'a', version: '1', name: 'A', rarity: 0 }, { id: 'b', version: '1', name: 'B', rarity: 4 }, { id: 'p', version: '1', name: 'P', rarity: 2 }];
 const row = (modelId, placement) => ({ modelId, version: '1', placement, quantity: 1 });
@@ -27,6 +27,14 @@ test('chances must cover every option once, add up per position and only come wh
     assert.equal(matchesChances(wrong, selection), false);
   assert.ok(matchesChances(undefined, { assisted: true, items }));
   assert.equal(matchesChances(chances, { assisted: true, items }), false);
+});
+
+test('peça ocasional só da mochila, pedida, e a lista de itens conta a mesma história', () => {
+  const asked = [row('p', 0), { ...row('a', 0), percent: 5 }], made = id => [row('p', 0), ...(id ? [row(id, 0)] : [])], drawn = (fits, percent = 5) => [{ modelId: 'a', version: '1', percent, fits }];
+  assert.ok(matchesOccasional(undefined, made(), asked)); assert.ok(matchesOccasional(drawn(true), made('a'), asked)); assert.ok(matchesOccasional(drawn(false), made(), asked));
+  assert.ok(!matchesOccasional(undefined, made('a'), asked)); assert.ok(!matchesOccasional(drawn(true), made(), asked)); assert.ok(!matchesOccasional(drawn(false), made('a'), asked));
+  assert.ok(!matchesOccasional(drawn(true, 6), made('a'), asked)); assert.ok(!matchesOccasional([...drawn(true), ...drawn(true)], made('a'), asked)); assert.ok(!matchesOccasional(drawn(true), made('a'), items));
+  assert.equal(occasionalText({}), ''); assert.equal(occasionalText({ percent: 2.5 }), ' · às vezes, 2,5% por NPC');
 });
 
 test('o peso da escolha inteligente só vale com ela ligada, em arma sorteável e dentro do teto', () => {

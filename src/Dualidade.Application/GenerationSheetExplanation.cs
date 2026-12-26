@@ -77,10 +77,13 @@ public static class GenerationSheetExplanation
 
     private static Result<GenerationSheetEquipmentFact[]> Equipment(CampaignState state, GenerationStarterRequest input, GenerationStarterRow row, SheetState sheet, Source source)
     {
-        if (row.Equipment is not { } plan || input.Equipment is not { Length: > 0 } choices)
+        if (row.Equipment is not { } plan || input.Equipment is not { Length: > 0 } requested)
             return Result<GenerationSheetEquipmentFact[]>.Success([]);
-        GenerationSheetEquipmentFact Chosen(ManualEquipmentRow item) => new(item.Placement, GenerationSheetChoiceOrigin.Master, item.ModelId, item.Version);
-        if (!input.AssistedEquipment)
+        var choices = requested.Where(choice => choice.Percent is null).ToArray();
+        GenerationSheetEquipmentFact Chosen(ManualEquipmentRow item) => item.Placement == EquipmentPlacement.Carried && plan.Occasional?.SingleOrDefault(piece => piece.Fits && piece.ModelId == item.ModelId && piece.Version == item.Version) is { } drawn
+            ? new(item.Placement, GenerationSheetChoiceOrigin.Drawn, item.ModelId, item.Version, (double)drawn.Percent / 100)
+            : new(item.Placement, GenerationSheetChoiceOrigin.Master, item.ModelId, item.Version);
+        if (!input.AssistedEquipment || choices.Length == 0)
             return Result<GenerationSheetEquipmentFact[]>.Success(plan.Items.Select(Chosen).ToArray());
         var chances = AssistedCandidateEquipment.Chances(state, sheet, choices, source.Seed, (ulong)row.Slot, input.AssistedRarityWeights, input.LegendaryEquipment, plan.Advice);
         if (!chances.IsSuccess)
