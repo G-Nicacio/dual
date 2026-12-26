@@ -50,22 +50,22 @@ public static class GenerationQuickLimitCheck
         if (GenerationQuickOdds.LevelError(request) is { } levelError)
             return Fail(levelError);
         foreach (var level in GenerationQuickOdds.Levels(request))
-        foreach (var choice in recipe?.PotentialChoices ?? [new(request.Potential, 1)])
-        {
-            // Valores fixados num candidato ficam de fora desta parte: ela é da receita, igual para todos.
-            var alone = request with
+            foreach (var choice in recipe?.PotentialChoices ?? [new(request.Potential, 1)])
             {
-                Level = level,
-                LevelChoices = null,
-                SeedOverrides = null,
-                Quantity = planned ? request.Quantity : 1,
-                Genetics = recipe?.PotentialChoices is null ? recipe : recipe with { PotentialChoices = [choice] }
-            };
-            var row = Row(state, actor, alone, limits, choice.Potential, planned);
-            if (!row.IsSuccess)
-                return Fail(row.Error!);
-            rows.Add(row.Value! with { Level = request.LevelChoices is null ? null : level });
-        }
+                // Valores fixados num candidato ficam de fora desta parte: ela é da receita, igual para todos.
+                var alone = request with
+                {
+                    Level = level,
+                    LevelChoices = null,
+                    SeedOverrides = null,
+                    Quantity = planned ? request.Quantity : 1,
+                    Genetics = recipe?.PotentialChoices is null ? recipe : recipe with { PotentialChoices = [choice] }
+                };
+                var row = Row(state, actor, alone, limits, choice.Potential, planned);
+                if (!row.IsSuccess)
+                    return Fail(row.Error!);
+                rows.Add(row.Value! with { Level = request.LevelChoices is null ? null : level });
+            }
         var pinned = new List<GenerationQuickPinRow>();
         foreach (var item in (request.SeedOverrides ?? []).Where(item => item.AttributePins is not null || item.SkillPins is not null).OrderBy(item => item.Slot))
         {

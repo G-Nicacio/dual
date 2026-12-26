@@ -87,7 +87,10 @@ public sealed class GenerationSkillOddsTests
         {
             var odds = CandidateSkillGeneration.Odds(level, new Dictionary<string, SkillPreference>
             {
-                ["athletics"] = new(4), ["stealth"] = new(1000000, 0, 7), ["insight"] = new(0), ["medicine"] = new(1, 2, 9)
+                ["athletics"] = new(4),
+                ["stealth"] = new(1000000, 0, 7),
+                ["insight"] = new(0),
+                ["medicine"] = new(1, 2, 9)
             }).Value!;
             Assert.Equal(18 + 3 * (level - 1), odds.Sum(row => row.Mean), 1e-7);
             Assert.All(odds, row => Assert.All(row.AtLeast.Zip(row.AtLeast.Skip(1)), pair => Assert.True(pair.Second <= pair.First + 1e-12)));
