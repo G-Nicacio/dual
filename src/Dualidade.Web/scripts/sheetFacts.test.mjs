@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { energyReason, equipmentReason, hpReason, matchesSheetExplanation, talentReason } from '../src/sheetFacts.ts';
+import { energyReason, equipmentReason, grantReason, hpReason, matchesSheetExplanation, spellReason, talentReason, voxReason } from '../src/sheetFacts.ts';
 
 const talent = (id, present, origin, chance, extra = {}) => ({ id, name: `Talento ${id}`, present, origin, chance, requiredBy: [], ...extra });
 const talents = [talent('A', true, 0, 1, { preference: { id: 'A', mode: 1 } }), talent('B', true, 1, 1, { requiredBy: ['A'] }), talent('C', true, 2, .25, { preference: { id: 'C', mode: 2, factor: 7 } }),
@@ -43,4 +43,23 @@ test('cada texto diz o pedido, a falta de alternativa ou o sorteio, sem inventar
   assert.equal(energyReason(energy), 'Do estoque verdadeiro de 10.000, 500 são protegidos e o personagem acessa 2.050, conforme nível, Manipulação e VON. Começa com tudo o que acessa.');
   assert.match(energyReason({ ...energy, deficit: 50, current: 2000 }), /menos 50 do déficit inicial = 2\.000\.$/);
   assert.deepEqual(equipment.map(item => equipmentReason(item, sheet.equipment.items)), ['Mochila: Mochila, pedido do mestre.', 'Mão principal: Espada, sorteado entre as alternativas indicadas, com chance de 50%.', 'Armadura: nada, sem alternativa.']);
+});
+test('Vox e concessões só valem se forem exatamente os da ficha', () => {
+  const learned = [{ pin: { id: 'fogo', version: '1' } }, { pin: { id: 'gelo', version: '1' } }];
+  const spells = [{ id: 'gelo', version: '1', name: 'Gelo', origin: 2, chance: .5 }, { id: 'fogo', version: '1', name: 'Fogo', origin: 1, chance: 1 }];
+  const mage = { ...sheet, vox: { learned } }, vox = { known: true, spells };
+  assert.ok(matches({ vox }, mage)); assert.equal(matches({ vox }), false); assert.equal(matches({}, mage), false);
+  assert.equal(matches({ vox: { known: true, spells: [spells[0]] } }, mage), false);
+  for (const part of [{ chance: 0 }, { chance: 1 }, { chance: undefined }, { origin: 0 }, { origin: 4 }]) assert.equal(matches({ vox: { known: true, spells: [{ ...spells[0], ...part }, spells[1]] } }, mage), false, JSON.stringify(part));
+  // Sem Vox na ficha, a resposta precisa dizer que era ocasional e não saiu.
+  assert.ok(matches({ vox: { known: false, spells: [], percent: 30 } })); assert.equal(matches({ vox: { known: false, spells: [] } }), false);
+  const grants = [{ kind: 0, name: 'Chama', }, { kind: 6, name: '', source: 'Ficha', attribute: 0, value: 40 }, { kind: 7, name: 'A' }, { kind: 7, name: 'B' }];
+  const special = { ...sheet, initialInnate: {}, initialNaturals: [{}], initialAcceptanceCapacities: [{}, {}] };
+  assert.ok(matches({ grants }, special)); assert.equal(matches({ grants }), false); assert.equal(matches({}, special), false); assert.equal(matches({ grants: grants.slice(1) }, special), false);
+  assert.equal(matches({ grants: [{ kind: 9, name: 'X' }] }), false);
+  // O Profano traz a própria Inata e a própria Relíquia.
+  assert.ok(matches({ grants: [0, 1, 2].map(kind => ({ kind, name: 'P' })) }, { ...sheet, initialProfane: {} }));
+  assert.equal(spellReason(spells[0]), 'Gelo: sorteado entre os Vox indicados que esta ficha poderia aprender, com chance de 50%.'); assert.equal(spellReason({ ...spells[1], origin: 0, chance: undefined }), 'Fogo: pedido do mestre.');
+  assert.equal(voxReason({ known: false, spells: [], percent: 30 }), 'Nenhum. O conhecimento inteiro era ocasional, com chance de 30%, e não saiu para este candidato.');
+  assert.equal(grantReason(grants[1]), 'Atributo natural extraordinário: FOR 40, pedido do mestre (fonte: Ficha).'); assert.equal(grantReason(grants[0]), 'Inata: Chama, pedido do mestre.');
 });

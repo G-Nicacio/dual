@@ -186,4 +186,43 @@ public sealed class GenerationSheetExplanationTests
         Assert.Equal("stale_revision", (await table.Service.Explain(table.Campaign, table.Gm, draft, input with { Selection = request with { ExpectedCampaignRevision = 0 } })).Error);
         Assert.Equal(before, await Stored());
     }
+
+    // Quatro Vox no alcance de todos e um que ninguém aprende: a chance de cada um é a parte dos elegíveis que coube na lista.
+    [PostgresFact]
+    public async Task EachVoxSaysWhetherTheMasterChoseItOrTheListWasDrawn()
+    {
+        await using var table = await Open();
+        var pins = new[] { "a", "b", "c", "d" }.Select(id => new DefinitionPin($"vox-{id}", "1")).ToArray();
+        var commands = new CampaignService(table.Store, new GenerationDraftPersistenceTests.Codec(), TimeProvider.System);
+        var definitions = pins.Select(pin => VoxLearningTests.Definition(pin.Id)).Append(VoxLearningTests.Definition("vox-high", grade: 9)).ToArray();
+        pins = [.. definitions.Select(item => new DefinitionPin(item.Id, item.Version))];
+        var imported = await commands.Execute(table.Campaign, table.Gm, new(Guid.NewGuid(), (await table.State()).Revision, CampaignAction.Assets,
+            AssetChange: new(AssetAction.ImportCatalog, Catalog: new(Manifestations: definitions), Reason: "Fixture")));
+        Assert.True(imported.IsSuccess, imported.Error);
+        var (draft, request) = await table.Draft(20, 3);
+        Assert.All((await table.Explain(draft, request)).Rows, row => Assert.Null(row.Vox));
+
+        var (_, manual) = await table.Explain(draft, request with { InitialVox = pins[..2] });
+        Assert.All(manual, row => Assert.Equal([(pins[0].Id, Master, null), (pins[1].Id, Master, null)], row.Vox!.Spells.Select(item => (item.Id, item.Origin, item.Chance))));
+
+        var (made, drawn) = await table.Explain(draft, request with { InitialVox = pins, AssistedVoxLimit = 1 });
+        Assert.All(drawn, row =>
+        {
+            Assert.Equal(made.Candidates[row.Slot].Vox!.Learned.Select(item => item.Pin.Id), row.Vox!.Spells.Select(item => item.Id));
+            var spell = Assert.Single(row.Vox.Spells);
+            Assert.Equal((Drawn, 1d / made.Candidates[row.Slot].Vox!.Assisted!.Eligible), (spell.Origin, spell.Chance));
+        });
+        Assert.All(made.Candidates, row => Assert.Equal(4, row.Vox!.Assisted!.Eligible));
+        // Em 20 fichas com chance de 1 em 4, os quatro aparecem.
+        Assert.Equal(4, drawn.Select(row => row.Vox!.Spells[0].Id).Distinct().Count());
+
+        // Cabem todos os que a ficha poderia aprender: indicados pelo mestre, mas sem alternativa no sorteio.
+        var (_, all) = await table.Explain(draft, request with { InitialVox = [.. pins[..2], pins[4]], AssistedVoxLimit = 2 });
+        Assert.All(all, row => Assert.All(row.Vox!.Spells, item => Assert.Equal((Determined, 1d), (item.Origin, item.Chance))));
+
+        var (_, some) = await table.Explain(draft, request with { InitialVox = pins[..2], VoxPercent = 50 });
+        Assert.All(some, row => Assert.Equal(50m, row.Vox!.Percent));
+        Assert.Contains(some, row => row.Vox!.Known);
+        Assert.Contains(some, row => row.Vox is { Known: false, Spells.Length: 0 });
+    }
 }

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api } from './api';
 import { chanceText } from './equipmentSets';
-import { energyReason, equipmentReason, hpReason, matchesSheetExplanation, sheetOrigins, talentReason, type ExplainedSheet, type SheetExplanation } from './sheetFacts';
+import { energyReason, equipmentReason, grantReason, hpReason, matchesSheetExplanation, sheetOrigins, spellReason, talentReason, voxReason, type ExplainedSheet, type SheetExplanation } from './sheetFacts';
 
 // Só leitura. Preparar de novo desmonta este painel, então a explicação é sempre da ficha que está na tela.
 export function SheetExplanationPanel({ path, seal, selection, sheets, disabled }: { path: string; seal: string; selection: object; sheets: ExplainedSheet[]; disabled: boolean }) {
@@ -32,6 +32,8 @@ export function SheetExplanationPanel({ path, seal, selection, sheets, disabled 
         {absent.length > 0 && <details><summary>Talentos do gerador que ficaram de fora ({absent.length})</summary>
           <ul>{absent.map(item => <li key={item.id}>{item.name}: {item.origin === 1 ? 'impossível para este candidato, com as suas escolhas' : item.origin === 0 ? 'excluído por você' : `tinha chance de ${chanceText(item.chance)}`}</li>)}</ul></details>}
         {row.equipment && <><p>Equipamento:</p><ul aria-label="Equipamento da ficha">{row.equipment.map(item => <li key={JSON.stringify([item.placement, item.modelId, item.version])}>{equipmentReason(item, sheets[index].equipment?.items ?? [])}</li>)}</ul></>}
+        {row.vox && <><p>Vox: {voxReason(row.vox)}</p>{row.vox.spells.length > 0 && <ul aria-label="Vox da ficha">{row.vox.spells.map(item => <li key={JSON.stringify([item.id, item.version])}>{spellReason(item)}</li>)}</ul>}</>}
+        {row.grants && <><p>Concessões:</p><ul aria-label="Concessões da ficha">{row.grants.map((item, position) => <li key={position}>{grantReason(item)}</li>)}</ul></>}
       </article>; })}</>}
   </section>;
 }

@@ -257,6 +257,14 @@ public sealed class GenerationDraftPersistenceTests
             return;
         }
         Assert.True(prepared.IsSuccess, prepared.Error);
+        // D09-137: cada concessão digitada aparece na explicação, com o nome dela, e nenhuma aparece sem ter sido digitada.
+        var explained = await service.Explain(campaign, gm, draft, new(prepared.Value!.Seal, request));
+        Assert.True(explained.IsSuccess, explained.Error);
+        Assert.All(explained.Value!.Candidates, row =>
+        {
+            string[] expected = [.. innate ? new[] { row.Slot == 0 ? "Inata A" : "Inata B" } : [], .. relic && row.Slot == 0 ? new[] { "Relíquia QA" } : [], .. capacities ? new[] { "QA fixa", "QA variável" } : []];
+            Assert.Equal(expected, (row.Grants ?? []).Select(item => item.Name));
+        });
         if (originPreset?.EndsWith("-unawareness", StringComparison.Ordinal) == true)
         {
             Assert.Equal("generation_vox_access_unavailable", (await service.Prepare(campaign, gm, draft,

@@ -26,9 +26,23 @@ public sealed record GenerationSheetEquipmentFact(EquipmentPlacement Placement, 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ModelId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Version = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Chance = null);
+// Chance é a de este Vox entrar na lista, contada antes do sorteio dela. Sem Chance, o mestre indicou este Vox e não houve sorteio de lista.
+public sealed record GenerationSheetSpellFact(string Id, string Version, string Name, GenerationSheetChoiceOrigin Origin,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Chance = null);
+// Percent só existe quando o conhecimento inteiro era ocasional: sai, ou não, uma vez por candidato. Known false é quem não foi sorteado.
+public sealed record GenerationSheetVoxFact(bool Known, GenerationSheetSpellFact[] Spells,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Percent = null);
+public enum GenerationSheetGrantKind { Innate, Relic, Profane, Avatar, FirstEcho, Immortality, Natural, Acceptance }
+// Concessões nunca são sorteadas: cada uma só está aqui porque o mestre a digitou para este candidato. Attribute e Value, só no atributo natural.
+public sealed record GenerationSheetGrantFact(GenerationSheetGrantKind Kind, string Name,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Source = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AttributeKind? Attribute = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Value = null);
 public sealed record GenerationSheetExplanationRow(int Slot, GenerationSheetTalentFact[] Talents, GenerationSheetHp Hp,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationSheetEnergy? Energy = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationSheetEquipmentFact[]? Equipment = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationSheetEquipmentFact[]? Equipment = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationSheetVoxFact? Vox = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationSheetGrantFact[]? Grants = null);
 public sealed record GenerationSheetExplanationRequest([property: JsonRequired] string Seal, [property: JsonRequired] GenerationStarterRequest Selection);
 public sealed record GenerationSheetExplanationResult(string Seal, GenerationSheetExplanationRow[] Candidates);
 
@@ -48,8 +62,54 @@ public static class GenerationSheetExplanation
         if (row.Energy is { } current && EnergyRules.Derive(sheet).Value is { } derived)
             energy = new(derived.Stock, derived.Protected, derived.Reserve, derived.Reserve - current, current);
         var equipment = Equipment(state, input, row, sheet, source);
-        return equipment.IsSuccess ? Result<GenerationSheetExplanationRow>.Success(new(row.Slot, talents.Value!, hp, energy, equipment.Value!.Length == 0 ? null : equipment.Value))
-            : Fail(equipment.Error!);
+        if (!equipment.IsSuccess)
+            return Fail(equipment.Error!);
+        var grants = Grants(row);
+        return Result<GenerationSheetExplanationRow>.Success(new(row.Slot, talents.Value!, hp, energy, equipment.Value!.Length == 0 ? null : equipment.Value,
+            Vox(input, row), grants.Length == 0 ? null : grants));
+    }
+
+    private static GenerationSheetVoxFact? Vox(GenerationStarterRequest input, GenerationStarterRow row)
+    {
+        if (input.InitialVox is null)
+            return null;
+        if (row.Vox is not { } plan)
+            return new(false, [], input.VoxPercent);
+        return new(true, [.. plan.Learned.Select(item =>
+        {
+            if (plan.Assisted is not { } assisted)
+                return new GenerationSheetSpellFact(item.Pin.Id, item.Pin.Version, item.Name, GenerationSheetChoiceOrigin.Master);
+            // Pesos iguais e sem repetição: a chance de um Vox é a parte do grupo dele que coube na lista. Na preferência, os pagáveis enchem a lista antes.
+            var payable = item.Payment.Status == "payable";
+            var (taken, group) = assisted.Policy switch
+            {
+                "only-payable" => (plan.Learned.Length, assisted.InitiallyPayable),
+                "prefer-payable" when payable => (Math.Min(plan.Learned.Length, assisted.InitiallyPayable), assisted.InitiallyPayable),
+                "prefer-payable" => (plan.Learned.Length - assisted.InitiallyPayable, assisted.Eligible - assisted.InitiallyPayable),
+                _ => (plan.Learned.Length, assisted.Eligible)
+            };
+            return new(item.Pin.Id, item.Pin.Version, item.Name, taken == group ? GenerationSheetChoiceOrigin.Determined : GenerationSheetChoiceOrigin.Drawn, (double)taken / group);
+        })], input.VoxPercent);
+    }
+
+    private static GenerationSheetGrantFact[] Grants(GenerationStarterRow row)
+    {
+        var grants = new List<GenerationSheetGrantFact>();
+        if ((row.InitialInnate ?? row.InitialProfane?.Choice.Innate) is { } innate)
+            grants.Add(new(GenerationSheetGrantKind.Innate, innate.Name));
+        if ((row.InitialRelic ?? row.InitialProfane?.RelicPlan ?? row.InitialFirstEcho?.RelicPlan) is { } relic)
+            grants.Add(new(GenerationSheetGrantKind.Relic, relic.Name, relic.Choice.Source));
+        if (row.InitialProfane is { } profane)
+            grants.Add(new(GenerationSheetGrantKind.Profane, "Transformação em Profano", profane.Choice.TransformationSource));
+        if (row.AvatarAcquisition is { } avatar)
+            grants.Add(new(GenerationSheetGrantKind.Avatar, avatar.Moment, avatar.Source));
+        if (row.InitialFirstEcho is { } echo)
+            grants.Add(new(GenerationSheetGrantKind.FirstEcho, echo.Choice.Moment, echo.Choice.Source));
+        if (row.Immortality is { } immortal)
+            grants.Add(new(GenerationSheetGrantKind.Immortality, immortal.Acquisition.Moment, immortal.Acquisition.Source));
+        grants.AddRange((row.InitialNaturals ?? []).Select(grant => new GenerationSheetGrantFact(GenerationSheetGrantKind.Natural, "", grant.Source, grant.Kind, grant.Value)));
+        grants.AddRange((row.InitialAcceptanceCapacities ?? []).Select(item => new GenerationSheetGrantFact(GenerationSheetGrantKind.Acceptance, item.Name, item.Source)));
+        return [.. grants];
     }
 
     private static Result<GenerationSheetTalentFact[]> Talents(CampaignState state, GenerationStarterRow row, Source source)
