@@ -43,7 +43,9 @@ public sealed record GenerationStarterRequest(long ExpectedDraftRevision, long E
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     LegendaryEquipmentRecipe? LegendaryEquipment = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    PriorInjuryRecipe? PriorInjury = null);
+    PriorInjuryRecipe? PriorInjury = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    NarrativeRecipe? Narrative = null);
 public sealed record GenerationStarterTalent(string Id, string Name, string Effect, string Version);
 public sealed record GenerationStarterRow(int Slot, string Name, string PrivateDescription, GenerationStarterTalent[] Talents,
     SheetSpent Spent, decimal? Hp, decimal? Energy, PassiveCombatBonuses Bonuses,
@@ -81,7 +83,10 @@ public sealed record GenerationStarterRow(int Slot, string Name, string PrivateD
     GenerationStarterDeficits? InitialDeficits = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     // Só quando a lesão antiga saiu no sorteio deste candidato, registrada ou não.
-    PriorInjuryOutcome? PriorInjury = null);
+    PriorInjuryOutcome? PriorInjury = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    // Só com faixas pedidas. O nome sorteado já é o Name da linha.
+    NarrativeBody? Body = null);
 public sealed record GenerationStarterDeficits(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] InitialResourceDeficit? Hp,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] InitialResourceDeficit? Energy);
@@ -208,8 +213,10 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
         // Relíquia escolhida só na confirmação: mesma recusa da receita, sem fonte para combinar as duas concessões.
         if (input.InitialRelics is { } combined && old.InitialNaturals?.Any(grant => combined.Any(choice => choice.Slot == grant.Slot)) == true)
             return Fail<Prepared>("generation_natural_plan_unsupported");
-        if (selected.Any(row => row.Name is not { } name || string.IsNullOrWhiteSpace(name) || name.Length > 100 || name != name.Trim() || name.Any(char.IsControl)))
+        // Nome digitado vale como está. Em branco só passa quando há lista para sortear.
+        if (selected.Any(row => !(string.IsNullOrWhiteSpace(row.Name) && input.Narrative?.Names is not null) && !NarrativeTraits.ValidName(row.Name)))
             return Fail<Prepared>("generation_confirmation_name_required");
+        if (input.Narrative is { } described && NarrativeTraits.Error(described) is { } narrativeError) return Fail<Prepared>(narrativeError);
         var consumed = (await tx.ConfirmedCandidates(draft, ct)).ToHashSet(StringComparer.Ordinal);
         if (selected.Any(row => consumed.Contains($"quick-{row.Slot}"))) return Fail<Prepared>("generation_candidate_already_confirmed");
         var grants = (old.InitialNaturals ?? []).Where(grant => selected.Any(row => row.Slot == grant.Slot)).Select(grant => grant.Id).ToArray();
@@ -255,6 +262,13 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
                 ? ReviewedStarterTalents.ExtendedContextVersion : policies.Any(p => p.Definition.Version == ReviewedStarterTalents.ContextVersion)
                     ? ReviewedStarterTalents.ContextVersion : policies.Any(p => p.Definition.Version == ReviewedStarterTalents.ExpansionVersion)
                         ? ReviewedStarterTalents.ExpansionVersion : ReviewedStarterTalents.Version, GenerationQuickPreview.Version);
+        IReadOnlyDictionary<int, string>? names = null;
+        if (input.Narrative?.Names is not null)
+        {
+            var drawn = NarrativeTraits.Names(input.Narrative, [.. selected.Select(row => (row.Slot, row.Name))], state.Characters.Select(character => character.Name), seed, "starter");
+            if (!drawn.IsSuccess) return Fail<Prepared>(drawn.Error!);
+            names = drawn.Value;
+        }
         var rows = new List<GenerationStarterRow>();
         var sheets = new List<SheetState>();
         var profaneAttributes = new List<CandidateAttributes?>();
@@ -328,6 +342,16 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
                 var valid = SheetRules.Validate(sheet, SheetCatalog.Masteries.Concat(state.MasteryCatalog ?? []).ToArray());
                 if (!valid.IsSuccess) return Fail<Prepared>(valid.Error!);
             }
+            NarrativeBody? body = null;
+            if (input.Narrative?.Bodies is not null)
+            {
+                var drawn = NarrativeTraits.Body(input.Narrative, prospectiveImmortal?.Choice.AgeAtAcquisition, seed, "starter", (ulong)row.Slot);
+                if (!drawn.IsSuccess) return Fail<Prepared>(drawn.Error!);
+                body = drawn.Value!;
+                sheet = sheet with { Profile = sheet.Profile with { Age = body.Age ?? sheet.Profile.Age, HeightMetres = body.HeightMetres, WeightKg = body.WeightKg } };
+                var valid = SheetRules.Validate(sheet, SheetCatalog.Masteries.Concat(state.MasteryCatalog ?? []).ToArray());
+                if (!valid.IsSuccess) return Fail<Prepared>(valid.Error!);
+            }
             InitialCandidateRelicPlan? initialRelic = prospectiveRelic ?? prospectiveAvatar?.RelicPlan ?? prospectiveEcho?.RelicPlan;
             if (!highRelic && input.InitialRelics?.SingleOrDefault(choice => choice.Slot == row.Slot) is { } relicChoice)
             {
@@ -372,9 +396,9 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             var talents = sheet.Talents.Select(t => (state.TalentCatalog ?? []).Single(d => d.Id == t.DefinitionId && d.Version == t.Version))
                 .Select(d => new GenerationStarterTalent(d.Id, d.Name, d.Description, d.Version)).ToArray();
             var naturals = old.InitialNaturals?.Where(grant => grant.Slot == row.Slot).ToArray();
-            rows.Add(new(row.Slot, row.Name!, row.Description ?? "", talents, SheetRules.Spent(sheet), sheet.CurrentHp, sheet.CurrentEnergy,
+            rows.Add(new(row.Slot, names?[row.Slot] ?? row.Name!, row.Description ?? "", talents, SheetRules.Spent(sheet), sheet.CurrentHp, sheet.CurrentEnergy,
                 ReviewedStarterTalents.Bonuses(state, sheet), old.Candidates.Single(c => c.Slot == row.Slot).Genetics, loadout, vox, input.InitialAcceptanceCapacities?.ToArray(), innate, initialRelic, prospectiveProfane, sheet.AvatarAcquisition, prospectiveEcho, sheet.Immortality, row.InitialState,
-                naturals is { Length: > 0 } ? naturals : null, old.Candidates.Single(c => c.Slot == row.Slot).Level, talentPlan, deficits, prior));
+                naturals is { Length: > 0 } ? naturals : null, old.Candidates.Single(c => c.Slot == row.Slot).Level, talentPlan, deficits, prior, body));
             sheets.Add(sheet);
             profaneAttributes.Add(prospectiveProfane is null ? null : mastery.Skills.Attributes);
             seals.Add(seal.Value!);

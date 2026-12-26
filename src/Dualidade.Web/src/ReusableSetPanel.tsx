@@ -6,9 +6,9 @@ const message = (error: unknown, fallback: string) => error instanceof Error ? e
 const key = (pin: SetPin) => `${pin.setId}:${pin.revision}`;
 const same = (left: SetPin, right: SetPin) => left.setId === right.setId && left.revision === right.revision;
 
-// Biblioteca de conjuntos do mestre, igual para equipamento e para preferências de talento. Usar só preenche a escolha da preparação.
+// Biblioteca de conjuntos do mestre, igual para equipamento, preferências de talento e nomes. Usar só preenche a escolha da preparação.
 export function ReusableSetPanel<Recipe>({ campaign, revision, disabled, library, title, heading, intro, used, recipe, check, describe, onUse }: {
-  campaign: string; revision: number; disabled: boolean; library: 'equipment-sets' | 'talent-sets'; title: string; heading: string; intro: string; used: string;
+  campaign: string; revision: number; disabled: boolean; library: 'equipment-sets' | 'talent-sets' | 'narrative-sets'; title: string; heading: string; intro: string; used: string;
   recipe: Recipe | null; check: (value: ReusableSet<Recipe>) => ReusableSet<Recipe>; describe: (recipe: Recipe) => ReactNode; onUse: (recipe: Recipe) => void;
 }) {
   const [page, setPage] = useState<SetPage<Recipe> | null>(null);

@@ -49,7 +49,8 @@ public sealed class GenerationDraftService(IGenerationDraftStore store, int sche
     public const int CurrentSchemaVersion = 1;
     public const int MaximumSnapshotBytes = 1_048_576;
     // Bibliotecas que dividem a tabela. Tudo que não é delas pertence à lista de rascunhos, inclusive formato desconhecido.
-    private static readonly int[] Libraries = [GenerationTemplates.SchemaVersion, GenerationEquipmentSets.SchemaVersion, GenerationTalentSets.SchemaVersion];
+    private static readonly int[] Libraries = [GenerationTemplates.SchemaVersion, GenerationEquipmentSets.SchemaVersion, GenerationTalentSets.SchemaVersion,
+        GenerationNarrativeSets.SchemaVersion];
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
     private static string? Hash(string? snapshot)

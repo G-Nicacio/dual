@@ -47,6 +47,18 @@ public static class CampaignEndpoints
         });
     }
 
+    private static IResult NarrativeSetResponse<T>(Result<T> result)
+    {
+        if (result.IsSuccess) return Results.Ok(result.Value);
+        var error = result.Error == "stale_generation_draft_revision" ? "stale_narrative_set_revision" : result.Error;
+        return Results.Json(new { error }, statusCode: error switch
+        {
+            "not_found" => 404,
+            "stale_revision" or "stale_narrative_set_revision" or "narrative_set_unreadable" or "generation_draft_integrity_invalid" => 409,
+            _ => 400
+        });
+    }
+
     private static IResult TemplateResponse<T>(Result<T> result)
     {
         if (result.IsSuccess) return Results.Ok(result.Value);
@@ -209,6 +221,24 @@ public static class CampaignEndpoints
         {
             http.Response.Headers.CacheControl = "no-store";
             return TalentSetResponse(await new GenerationTalentSets(store).Read(campaign, SessionIdentity.User(user), set, revision, expectedCampaignRevision, ct));
+        });
+        app.MapPost("/api/campaigns/{campaign:guid}/generation/narrative-sets", async (Guid campaign, NarrativeSetRequest request,
+            ClaimsPrincipal user, CampaignStore store, HttpContext http, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            return NarrativeSetResponse(await new GenerationNarrativeSets(store).Save(campaign, SessionIdentity.User(user), request, ct));
+        });
+        app.MapGet("/api/campaigns/{campaign:guid}/generation/narrative-sets", async (Guid campaign, Guid? after, int? limit,
+            ClaimsPrincipal user, CampaignStore store, HttpContext http, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            return NarrativeSetResponse(await new GenerationNarrativeSets(store).List(campaign, SessionIdentity.User(user), after, limit ?? 20, ct));
+        });
+        app.MapGet("/api/campaigns/{campaign:guid}/generation/narrative-sets/{set:guid}/revisions/{revision:long}", async (Guid campaign, Guid set,
+            long revision, long expectedCampaignRevision, ClaimsPrincipal user, CampaignStore store, HttpContext http, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            return NarrativeSetResponse(await new GenerationNarrativeSets(store).Read(campaign, SessionIdentity.User(user), set, revision, expectedCampaignRevision, ct));
         });
         app.MapPost("/api/campaigns/{campaign:guid}/generation/quick-preview", async (Guid campaign, GenerationQuickRequest request,
             ClaimsPrincipal user, CampaignStore store, HttpContext http, CancellationToken ct) =>

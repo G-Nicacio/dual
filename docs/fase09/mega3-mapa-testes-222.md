@@ -88,7 +88,6 @@ Isso não muda a contagem: os três grupos seguem parciais pelos outros motivos 
 - Pesos e referências do Índice de Poder (D09-169, 170, 195, 225).
 - Frequência relativa entre as quatro lesões antigas (D09-123).
 - Ligação do desgaste estrutural do Ressurgimento ao combate (D09-185).
-- Catálogo de nomes, idade, altura e peso (D09-198).
 
 **Falta ambiente ou pessoa**
 - Suíte no Windows com PostgreSQL 18 e SDK oficial, com autorização do Gustavo.

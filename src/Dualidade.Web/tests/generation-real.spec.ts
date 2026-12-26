@@ -8,6 +8,8 @@ import type { QuickPreview } from '../src/generationReview';
 test.skip(process.env.DUALIDADE_E2E !== '1', 'Exige API e PostgreSQL descartável.');
 
 test('gerador real: mestre, replay, leitura sem gravação e sigilo', async ({ browser }) => {
+  // Percurso longo: passa dos 20 segundos com a máquina livre, perto demais do limite padrão.
+  test.setTimeout(60_000);
   const gm = await browser.newContext();
   const player = await browser.newContext();
   const outsider = await browser.newContext();
@@ -4029,6 +4031,66 @@ test('gerador real: peça lendária e lesão antiga só saem com autorização, 
     await expect.poll(async () => (await view()).characters.length).toBe(3);
     const world = await view();
     for (const character of world.characters) expect(world.assets.items.filter(item => item.ownerCharacterId === character.id && item.modelId === 'qa-legend')).toHaveLength(1);
+    await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  } finally { await gm.close(); }
+});
+
+test('gerador real: nomes, idade, altura e peso saem só das listas do mestre e chegam à ficha', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    const { path, page, panel, view } = await equipmentTable(gm);
+    const { revision } = await view();
+    const draft = crypto.randomUUID();
+    expect((await post(gm.request, `${path}/generation/quick-drafts`, { draftId: draft, expectedDraftRevision: 0, recipeVersion: 'quick-human-martial-partial-v2', algorithmVersion: 1, masteryBudgetVersion: 'mastery-budget-n-plus-one-v1',
+      recipe: { expectedRevision: revision, seed: '7', quantity: 3, level: 2, potential: 1, energyStock: 10000, variability: .25, specialization: 0, primary: [], secondary: [] },
+      review: ['Capitã', '', ''].map((name, slot) => ({ slot, favorite: false, selected: true, discarded: false, name })) })).status()).toBe(200);
+    await panel.getByLabel('ID do rascunho salvo').fill(draft);
+    await panel.getByRole('button', { name: 'Reabrir rascunho', exact: true }).click();
+    const full = panel.getByRole('article', { name: /^Ficha integral/ });
+    const prepare = panel.getByRole('button', { name: 'Preparar fichas integrais N2' });
+    // Sem lista, nome em branco continua recusado.
+    await prepare.click();
+    await expect(panel.getByText('Para sortear, deixe em branco e preencha a lista de nomes.', { exact: false })).toBeVisible();
+    await panel.getByText('Nomes, idade, altura e peso (opcional)', { exact: true }).click();
+    const names = panel.getByLabel('Lista de nomes, um por linha');
+    await names.fill('Ana\nBeto\nana');
+    await expect(panel.getByText('“ana” aparece mais de uma vez na lista de nomes.')).toBeVisible();
+    await names.fill('Ana\nBeto');
+    await panel.getByLabel('Não repetir nomes sorteados, nem os que a campanha já usa').check();
+    const range = async (label: string, unit: string, least: string, most: string, band = 1) => {
+      await panel.getByLabel(`${label}, mínimo da faixa ${band} (${unit})`).fill(least);
+      await panel.getByLabel(`${label}, máximo da faixa ${band} (${unit})`).fill(most);
+    };
+    await range('Idade', 'anos', '20', '40'); await range('Altura', 'm', '1,6', '1,9'); await range('Peso', 'kg', '50', '100');
+    await prepare.click();
+    await expect(panel.getByText('altura e peso juntos pedem também a relação entre os dois', { exact: false }).first()).toBeVisible();
+    await range('Peso ÷ altura²', 'kg/m²', '100', '110');
+    const refused = page.waitForResponse(result => result.url().endsWith('/starter-preview')); await prepare.click(); expect((await refused).status()).toBe(409);
+    await expect(panel.getByText('nenhum peso permitido combina com nenhuma altura', { exact: false })).toBeVisible();
+    await range('Peso ÷ altura²', 'kg/m²', '20', '25');
+    const answered = page.waitForResponse(result => result.url().endsWith('/starter-preview')); await prepare.click(); expect((await answered).status()).toBe(200);
+    await expect(full).toHaveCount(3);
+    expect((await full.getByRole('heading', { level: 5 }).allTextContents()).sort()).toEqual(['Ana', 'Beto', 'Capitã']);
+    await expect(full.getByText(/^[234]\d anos · 1,[6-9]\d m · \d{2}(,\d)? kg$/)).toHaveCount(3);
+    const region = panel.locator('details').filter({ hasText: 'Nomes, idade, altura e peso (opcional)' }).last();
+    await region.screenshot({ path: '../../.tools/generation-narrative.png' });
+    // O conjunto guardado devolve tudo ao formulário.
+    const sets = panel.getByRole('region', { name: 'Conjuntos de nomes e características' });
+    await sets.getByLabel('Nome do conjunto').fill('Vila');
+    await sets.getByRole('button', { name: 'Salvar conjunto' }).click();
+    await expect(sets.getByText('idade de 20 a 40 anos, altura de 1,6 a 1,9 m, peso de 50 a 100 kg', { exact: false })).toBeVisible();
+    await names.fill('Outro'); await panel.getByRole('button', { name: 'Adicionar faixa de idade' }).click(); await expect(panel.getByRole('button', { name: 'Remover faixa 2' })).toBeVisible();
+    await sets.getByRole('button', { name: 'Usar “Vila”, versão 1' }).click();
+    await expect(names).toHaveValue('Ana\nBeto'); await expect(panel.getByRole('button', { name: 'Remover faixa 2' })).toHaveCount(0); await expect(panel.getByLabel('Altura, mínimo da faixa 1 (m)')).toHaveValue('1,6');
+    await expect(full).toHaveCount(0);
+    const again = page.waitForResponse(result => result.url().endsWith('/starter-preview')); await prepare.click();
+    const rows = (await (await again).json() as { candidates: { name: string; body: { age: number; heightMetres: number; weightKg: number } }[] }).candidates;
+    await expect(full).toHaveCount(3);
+    page.once('dialog', dialog => dialog.accept());
+    await panel.getByRole('button', { name: 'Confirmar NPCs privados na campanha' }).click();
+    await expect.poll(async () => (await view()).characters.length).toBe(3);
+    const world = await view() as unknown as { characters: { name: string; sheet: { profile: { age: number; heightMetres: number; weightKg: number } } }[] };
+    for (const row of rows) expect(world.characters.find(character => character.name === row.name)!.sheet.profile).toMatchObject(row.body);
     await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   } finally { await gm.close(); }
 });

@@ -6,10 +6,10 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 
 | Situação | Significado | Total |
 |---|---|---|
-| Pronta | Está no produto e há teste nomeado para o ponto central | 92 |
+| Pronta | Está no produto e há teste nomeado para o ponto central | 93 |
 | Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 64 |
 | Núcleo | Há código com teste, mas o produto não chega até ele | 35 |
-| Falta | Não existe | 20 |
+| Falta | Não existe | 19 |
 | Autor | Depende de decisão do Gustavo | 0 |
 | Fora | A própria decisão ou o plano coloca em F10, F11 ou extensão futura | 13 |
 | Processo | Regra de trabalho ou arquitetura, sem teste próprio | 9 |
@@ -44,7 +44,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | P13 | 9 | 6 | 1 |  |  |  |  |
 | P14 | 5 | 8 | 2 |  |  |  |  |
 | P15 | 2 |  | 11 |  |  |  |  |
-| P16 | 6 | 7 | 1 | 1 |  |  |  |
+| P16 | 7 | 7 | 1 |  |  |  |  |
 | P17 |  | 2 | 2 |  |  | 12 |  |
 | P18 | 3 | 4 |  | 1 |  |  | 9 |
 
@@ -58,7 +58,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-002 | P01 | Parcial | `GenerationQuickPreview` | `GenerationQuickPreviewTests.SameSeedAndRecipeReproduceExistingSlotsWhenQuantityChanges` | Automática e regeneração assistida na tela. Ápice só no núcleo |
 | D09-003 | P01 | Parcial | `GenerationQuickPreview`, `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.LocksCapsAndExtremeSpecializationArePreserved` | Tela aceita fixo, sorteio de genética e travas. Faixa por campo só no núcleo |
 | D09-004 | P01 | Parcial | `CandidateAttributeGeneration`, `CandidateUtility` | `CandidateAttributeGenerationTests.RequestedVariationWorksWithImplicitBalancedPreferencesUnlessProfileIsRigid` | Qualidade e coerência não são parâmetros do produto |
-| D09-005 | P01 | Falta |  |  | Não há arquétipo no produto; portanto nada os correlaciona a comportamento |
+| D09-005 | P01 | Falta |  |  | Os arquétipos existem (D09-028) e só preenchem preferências mecânicas. O gerador ainda não trata de comportamento, então nada os correlaciona, mas também não há teste que garanta isso |
 | D09-006 | P01 | Pronta | `GenerationQuickPreview`, `CandidateSkillGeneration` | `GenerationVariabilityTests.BlankInheritsTheGeneralAndExplicitZeroIsZero` | Lotes e variabilidade geral, com valor próprio para atributos, perícias e maestrias |
 | D09-007 | P01 | Pronta | `CandidateIdentityRules` | `CandidateIdentityTests.ProfileAndNaDoNotCreateAccessOrChangeWithLevel` |  |
 | D09-008 | P01 | Parcial | `GenerationQuickPreview`, `GenerationAdministrativeEdit` | `GenerationConfirmationTests.AdministrativeRebalanceOfConfirmedNpcPreservesIdentityAndAppendsHistoryOnce` | Persistido pronto. Prévia permite transferir pontos, não editar livremente |
@@ -152,7 +152,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-096 | P09 | Pronta | `CandidateEquipmentGeneration` | `CandidateEquipmentGenerationTests.UnarmedEmptyLoadoutIsValidButNeverSatisfiesAPrimaryWeaponRequirement` |  |
 | D09-097 | P10 | Pronta | `CandidateCapabilityGeneration` | `CandidateCapabilityGenerationTests.KnownVoxCanRemainInKnowledgeWhenSpeechOrRecitationIsUnavailable` |  |
 | D09-098 | P10 | Pronta | `CandidateCapabilityGeneration` | `CandidateCapabilityGenerationTests.AssimilationPreservesNativeAccessAndNoAutomaticActivation` |  |
-| D09-099 | P10 | Falta |  |  | Depende de arquétipos |
+| D09-099 | P10 | Falta |  |  | Os arquétipos já existem, mas nenhum orienta a especialização racial nem lê o kit |
 | D09-100 | P10 | Parcial | `CandidateIdentityRules` | `CandidateIdentityTests.AuthorizedHybridStagesReuseTheEngineWithoutStartingAForm` | Estágio respeitado; não entra em avaliação |
 | D09-101 | P10 | Parcial | `ManualCandidateVox` | `ManualCandidateVoxTests.AssistedPoliciesPreferOrRequirePayableWithoutConfusingUnknownAndBlocked` | Considera pagamento; não função nem utilidade |
 | D09-102 | P10 | Pronta | `ManualCandidateVox` | `ManualCandidateVoxTests.InvalidAccessIntelligenceDuplicatesAndExcessSlotsAreRejected` |  |
@@ -251,7 +251,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-195 | P16 | Núcleo | `CandidatePowerIndex` | `CandidatePowerIndexTests.MissingCoverageIsSeparateFromZeroAndBlocksRanking` | Sem IP na tela |
 | D09-196 | P16 | Pronta | `GenerationPlacement` | `GenerationConfirmationTests.OptionalPlacementIsAtomicAndIdempotentWithConfirmation` |  |
 | D09-197 | P16 | Pronta | `GenerationQuickDrafts` | `GenerationDraftPersistenceTests.QuickDraftListIsPrivatePagedLatestOnlyAndDoesNotChangeCampaign` |  |
-| D09-198 | P16 | Falta |  |  | Nome é digitado; não há catálogo, idade, altura ou peso |
+| D09-198 | P16 | Pronta | `NarrativeTraits`, `GenerationNarrativeSets` | `NarrativeTraitsTests.TheSheetReceivesTheTraitsAndWithoutThemNothingChanges` | Lista e faixas do mestre; não há catálogo pronto |
 | D09-199 | P16 | Pronta | `GenerationQuickDrafts` | `GenerationDraftPersistenceTests.PrivateDraftRevisionReplayConcurrencyAndStalenessDoNotMutateCampaign` |  |
 | D09-200 | P16 | Parcial | `GenerationPowerIndexDisclosures`, `GenerationPowerIndexProjection` | `GenerationPowerIndexProjectionTests.ExactGrantReleasesOnlyAllowlistedAggregate` | Permissão gravada; falta endpoint e o próprio IP |
 | D09-201 | P17 | Fora |  |  | F10 |
