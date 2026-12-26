@@ -4,6 +4,7 @@ import { Confirmation } from './components';
 import type { AcceptanceCapacity, Character, Command, Mesa, RacialIdentity, Sheet } from './mesa';
 import { ResourceEditor } from './ResourceEditor';
 import { ResurgencePeakPanel } from './ResurgencePeakPanel';
+import { RebalancePanel } from './RebalancePanel';
 import { InitialNaturalOrigin } from './InitialNaturalOrigin';
 
 const attributes = ['FOR', 'VEL', 'CON', 'PRE', 'INT', 'VON'];
@@ -233,6 +234,7 @@ export function SheetEditor({ mesa, character, busy, command }: { mesa: Mesa; ch
           {mesa.isGameMaster && mesa.revision != null && !sheet.private.resurgence && <ResurgencePeakPanel campaign={mesa.id} revision={mesa.revision} character={character.id} disabled={busy} />}
         </details>
         <details><summary>Condição de Avatar (reservada)</summary>{sheet.private.avatarAcquisition || sheet.private.secrets.access?.avatar ? <p>Condição confirmada. Aquisição irreversível.</p> : <form key={`gm-avatar-${mesa.revision}`} onSubmit={e => submit(e, d => ({ action: 16, avatarMoment: val(d, 'moment'), reason: val(d, 'reason') }))}><p>A aquisição é irreversível e exige origem mortal confirmada. Não concede níveis nem recursos.</p><label>Momento da aquisição<input name="moment" required maxLength={1000} /></label><label>Fonte / motivo<input name="reason" required maxLength={1000} /></label><button disabled={disabled}>Prévia da aquisição de Avatar</button></form>}</details>
+        {mesa.isGameMaster && mesa.revision != null && <RebalancePanel mesa={mesa} character={character} disabled={disabled} attributes={attributes} skillName={id => skillNames[sheet.skills.findIndex(item => item.id === id)] ?? id} onPrepare={change => void prepare(change)} />}
         <details><summary>Progressão por marco</summary><form key={`gm-13-${mesa.revision}`} onSubmit={e => submit(e, d => ({ action: 13, reason: val(d, 'reason') }))}><p>Nível atual: {sheet.level}. Teto: {sheet.private.levelCap ?? 'classe histórica a resolver'}.</p><label>Motivo do marco<input name="reason" required maxLength={1000} /></label><button disabled={disabled}>Prévia de subir um nível</button></form></details>
         <details><summary>Aprendizagem e treinamento narrativo</summary><p className="muted">O XP antigo está arquivado e o progresso novo começa em 0,00%. Ele será concedido pelo combate, em uma etapa futura. O mestre continua podendo conceder um rank por treinamento.</p>
           <form key={`gm-8-${mesa.revision}`} onSubmit={e => submit(e, d => ({ action: 8, masteryId: val(d, 'mastery'), rank: num(d, 'rank'), reason: val(d, 'reason') }))}><label>Grupo para concessão narrativa<select name="mastery">{groups.map((id, i) => <option key={id} value={id}>{groupNames[i]}</option>)}</select></label><label>Novo rank<input name="rank" type="number" min="1" max="5" defaultValue="1" required /></label><label>Motivo do treinamento<input name="reason" required /></label><button disabled={disabled}>Prévia da concessão narrativa</button></form></details>

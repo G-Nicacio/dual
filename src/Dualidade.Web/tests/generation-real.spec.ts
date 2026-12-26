@@ -4559,3 +4559,30 @@ test('gerador real: template leva equipamento e arquétipo guardados até a prep
     expect(await view()).toEqual(world);
   } finally { await gm.close(); }
 });
+
+// D09-171: sugestão com trava, prévia, motivo e histórico; nada muda antes da confirmação.
+test('gerador real: rebalanceamento de um NPC é sugerido, respeita a trava e só vale depois de confirmado', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const gm = await browser.newContext();
+  try {
+    const table = await equipmentTable(gm), { page, panel, view } = table;
+    const { path } = table, draft = crypto.randomUUID();
+    expect((await post(gm.request, `${path}/generation/quick-drafts`, { draftId: draft, expectedDraftRevision: 0, recipeVersion: 'quick-human-martial-partial-v2', algorithmVersion: 1, masteryBudgetVersion: 'mastery-budget-n-plus-one-v1',
+      recipe: { expectedRevision: (await view()).revision, seed: '11', quantity: 1, level: 2, potential: 1, energyStock: 10000, variability: .25, specialization: 0, primary: [], secondary: [] },
+      review: [{ slot: 0, favorite: false, selected: true, discarded: false, name: 'Guarda a rever' }] })).status()).toBe(200);
+    await panel.getByLabel('ID do rascunho salvo').fill(draft); await panel.getByRole('button', { name: 'Reabrir rascunho', exact: true }).click(); await panel.getByRole('button', { name: 'Preparar fichas integrais N2' }).click();
+    await expect(panel.getByRole('article', { name: /^Ficha integral/ })).toBeVisible(); page.once('dialog', dialog => dialog.accept()); await panel.getByRole('button', { name: 'Confirmar NPCs privados na campanha' }).click();
+    type Npc = { name: string; sheet: { investments: { kind: number; investedPoints: number }[]; history: { action: string }[] } };
+    const npc = async () => ((await view()).characters as unknown as Npc[]).find(item => item.name === 'Guarda a rever')!;
+    await expect.poll(async () => !!await npc()).toBe(true); const before = await npc();
+    await page.reload(); await page.getByRole('button', { name: 'Fichas', exact: true }).click(); await page.getByRole('button', { name: /Guarda a rever/ }).first().click();
+    await page.getByText('Rebalancear pontos do NPC', { exact: true }).click(); await page.getByText('Travar valores atuais', { exact: true }).click(); await page.getByLabel(/^Manter INT/).check();
+    await page.getByLabel('Foco do rebalanceamento em Ataque').fill('5'); await page.getByLabel('Manter a ficha parecida, em %').fill('0'); await page.getByRole('button', { name: 'Sugerir rebalanceamento' }).click();
+    const found = page.getByRole('region', { name: 'Rebalanceamento sugerido' }); await expect(found.getByRole('region', { name: 'Efeito do rebalanceamento' })).toContainText('Dano esperado por ataque');
+    expect(await npc()).toEqual(before); await expect(found.getByRole('button', { name: 'Prévia do rebalanceamento' })).toBeDisabled();
+    await found.getByLabel('Motivo do rebalanceamento').fill('Guarda mais ofensivo'); await found.getByRole('button', { name: 'Prévia do rebalanceamento' }).click(); await page.getByRole('button', { name: 'Confirmar ficha' }).click();
+    await expect.poll(async () => (await npc()).sheet.history.at(-1)?.action).toBe('AdministrativeRebalance');
+    const after = await npc(), points = (item: Npc) => item.sheet.investments.map(row => row.investedPoints), sum = (rows: number[]) => rows.reduce((total, row) => total + row, 0);
+    expect(points(after)).not.toEqual(points(before)); expect(sum(points(after))).toBe(sum(points(before))); expect(points(after)[4]).toBe(points(before)[4]);
+  } finally { await gm.close(); }
+});

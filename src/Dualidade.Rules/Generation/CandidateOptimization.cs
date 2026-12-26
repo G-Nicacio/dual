@@ -58,12 +58,20 @@ public static class CandidateOptimization
         OptimizationRecipe recipe, GenerationSeed seed, string recipeId, ulong slot)
     {
         ArgumentNullException.ThrowIfNull(candidate);
+        return Improve(candidate.Project(), attributes, skills, masteries, recipe, seed, recipeId, slot);
+    }
+
+    // D09-171: a mesma busca sobre uma ficha que já existe, contando os talentos que ela tem.
+    public static Result<OptimizedAllocation> Improve(SheetState projected, IReadOnlyDictionary<AttributeKind, OptimizationBound> attributes,
+        IReadOnlyDictionary<string, OptimizationBound> skills, IReadOnlyDictionary<string, OptimizationBound> masteries,
+        OptimizationRecipe recipe, GenerationSeed seed, string recipeId, ulong slot, PassiveCombatBonuses talents = default)
+    {
+        ArgumentNullException.ThrowIfNull(projected);
         ArgumentNullException.ThrowIfNull(attributes);
         ArgumentNullException.ThrowIfNull(skills);
         ArgumentNullException.ThrowIfNull(masteries);
         ArgumentNullException.ThrowIfNull(recipe);
         ArgumentNullException.ThrowIfNull(seed);
-        var projected = candidate.Project();
         var skillIds = projected.Skills.Select(skill => skill.Id).ToArray();
         // A ficha só lista família treinada; as outras entram com rank zero, para também poderem receber.
         var groups = masteries.Keys.Order(StringComparer.Ordinal).ToArray();
@@ -86,7 +94,7 @@ public static class CandidateOptimization
 
         try
         {
-            return Result<OptimizedAllocation>.Success(new Search(sheet, start, bounds!, recipe, seed.CreateStream(recipeId, slot, Version)).Run());
+            return Result<OptimizedAllocation>.Success(new Search(sheet, start, bounds!, recipe, seed.CreateStream(recipeId, slot, Version), bonuses: talents).Run());
         }
         catch (OverflowException)
         {

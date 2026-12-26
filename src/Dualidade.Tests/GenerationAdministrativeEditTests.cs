@@ -2,6 +2,7 @@ using System.Text.Json;
 using Dualidade.Application;
 using Dualidade.Domain;
 using Dualidade.Rules;
+using Dualidade.Rules.Generation;
 
 namespace Dualidade.Tests;
 
@@ -163,5 +164,53 @@ public sealed class GenerationAdministrativeEditTests
         }), Npc, change, true).Error);
         var state = State(before) with { Timeline = new(ActiveRestId: Guid.NewGuid()) };
         Assert.Equal("administrative_rebalance_unsafe_boundary", GenerationAdministrativeEdit.Prepare(state, Npc, change, true).Error);
+    }
+
+    // D09-164 e D09-171.
+    [Fact]
+    public void TheSuggestionKeepsWhatTheMasterLockedSpendsTheSamePointsAndFitsTheAdministrativeEdit()
+    {
+        var state = State();
+        var before = state.Characters.Single().Sheet!;
+        var frozen = JsonSerializer.Serialize(state);
+        CharacterRebalanceRequest ask = new(7, new(3, 3, 0, 1, 1), .5m, true, [AttributeKind.Will], ["manipulation"]);
+        Result<CharacterRebalanceSuggestion> Suggest(CharacterRebalanceRequest request, CampaignState? other = null, Guid? actor = null) => CharacterRebalance.Suggest(other ?? state, actor ?? Gm, Npc, request);
+        var found = Suggest(ask).Value!;
+        Assert.Equal((OptimizationStatus.Improved, 7L), (found.Outcome.Status, found.CampaignRevision));
+        Assert.Equal(20, found.Investments.Single(entry => entry.Kind == AttributeKind.Will).InvestedPoints);
+        Assert.Equal(5, found.SkillPoints.Single(entry => entry.Id == "manipulation").Points);
+        Assert.Equal((30, 5), (found.Investments.Sum(entry => entry.InvestedPoints), found.SkillPoints.Sum(entry => entry.Points)));
+        Assert.NotEqual(found.BeforeInvestments, found.Investments);
+        Assert.Equal(JsonSerializer.Serialize(found), JsonSerializer.Serialize(Suggest(ask).Value));
+        // A lista sugerida entra inteira na edição administrativa e só muda o que ela já podia mudar.
+        var applied = GenerationAdministrativeEdit.Prepare(state, Npc, new(SheetAction.AdministrativeRebalance, Reason: "Sugestão aceita", Investments: found.Investments, SkillPoints: found.SkillPoints), true);
+        Assert.True(applied.IsSuccess, applied.Error);
+        Assert.Equal(SheetRules.Spent(before), SheetRules.Spent(applied.Value!));
+        Assert.Same(before.Masteries, applied.Value!.Masteries);
+        Assert.Equal(frozen, JsonSerializer.Serialize(state));
+        // Pedir de novo sobre o resultado não volta atrás: ou nada melhor, ou melhor ainda.
+        var again = Suggest(ask, State(applied.Value)).Value!;
+        var attack = again.Outcome.Effects.Single(effect => effect.Measure == OptimizationMeasure.Attack);
+        Assert.True(attack.After >= attack.Before || again.Outcome.Status != OptimizationStatus.NothingBetter);
+
+        // Tudo travado não tem o que mover, e isso não é erro.
+        var stuck = Suggest(ask with { KeepAttributes = Enum.GetValues<AttributeKind>(), KeepSkills = SheetCatalog.Skills }).Value!;
+        Assert.Equal((OptimizationStatus.NothingBetter, 0, 0), (stuck.Outcome.Status, stuck.Investments.Length, stuck.SkillPoints.Length));
+    }
+
+    [Fact]
+    public void TheSuggestionRefusesWhatTheEditRefusesAndNeverAnswersAPlayer()
+    {
+        CharacterRebalanceRequest ask = new(7, new(), 0, false, [], []);
+        string? Error(CharacterRebalanceRequest request, CampaignState? state = null, Guid? actor = null, Guid? target = null) => CharacterRebalance.Suggest(state ?? State(), actor ?? Gm, target ?? Npc, request).Error;
+        Assert.Null(Error(ask));
+        Assert.Equal("not_found", Error(ask, actor: Player));
+        Assert.Equal("not_found", Error(ask, target: Guid.NewGuid()));
+        Assert.Equal("stale_revision", Error(ask with { ExpectedRevision = 6 }));
+        foreach (var bad in new[] { ask with { KeepAttributes = [(AttributeKind)9] }, ask with { KeepSkills = ["voar"] }, ask with { KeepSkills = ["stealth", "stealth"] }, ask with { Coherence = 2 },
+            ask with { Focus = new(0, 0, 0, 0, 0) }, ask with { Mastery = "bows" } })
+            Assert.Equal("invalid_character_rebalance", Error(bad));
+        // Mesmo sem nada para mover, ficha fora do recorte da edição não recebe um falso "já está boa".
+        Assert.Equal("administrative_rebalance_unsupported_context", Error(ask with { KeepAttributes = Enum.GetValues<AttributeKind>(), KeepSkills = SheetCatalog.Skills }, State(Sheet() with { RacialIdentity = null })));
     }
 }
