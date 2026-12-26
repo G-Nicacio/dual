@@ -71,7 +71,13 @@ public sealed record GenerationStarterRow(int Slot, string Name, string PrivateD
     int? Level = null,
     // Só com preferências: o que foi pedido e a chance real de cada talento neste candidato. Entra no selo junto da linha.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    GenerationStarterTalentPlan? TalentPlan = null);
+    GenerationStarterTalentPlan? TalentPlan = null,
+    // Só com porcentagem pedida: em quanto ela deu nesta ficha. Recurso que ficou cheio não aparece.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    GenerationStarterDeficits? InitialDeficits = null);
+public sealed record GenerationStarterDeficits(
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] InitialResourceDeficit? Hp,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] InitialResourceDeficit? Energy);
 public sealed record GenerationStarterTalentPlan(StarterTalentPreference[] Preferences, StarterTalentChance[] Chances);
 public sealed record GenerationStarterPreview(Guid DraftId, long DraftRevision, long CampaignRevision, string Seal, GenerationStarterRow[] Candidates);
 public sealed record GenerationStarterCommit(Guid CommandId, string Seal, GenerationStarterRequest Selection);
@@ -282,14 +288,21 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             var equipment = CandidateEquipmentGeneration.Build(foundation.Value!, new([]),
                 new(state, id, "starter-no-equipment", [], [], 2), seed, "starter", (ulong)row.Slot);
             if (!equipment.IsSuccess) return Fail<Prepared>(equipment.Error!);
-            var preview = CandidateBuildPreviewRules.Assemble(foundation.Value!, equipment.Value!, new(row.InitialState?.Hp, row.InitialState?.Energy), new([]),
+            var preview = CandidateBuildPreviewRules.Assemble(foundation.Value!, equipment.Value!, new(row.InitialState?.Hp, row.InitialState?.Energy,
+                HpShare: row.InitialState?.HpShare, EnergyShare: row.InitialState?.EnergyShare), new([]),
                 new(state, id, "starter-no-capabilities", [], []), seed, "starter", (ulong)row.Slot,
                 row.InitialState?.Injuries is not { } injuries ? null : new(id, "g09/initial-state", Injuries: [.. injuries.Select((injury, index) =>
                     new VerifiedInitialInjury(new(GenerationQuickInitialState.InjuryId(index), injury.Region, injury.Condition, injury.Neurological), injury.Source))]));
             if (!preview.IsSuccess) return Fail<Prepared>(preview.Error!);
             // HP 0 é estado moribundo, com regras próprias; um déficit inicial não o cria.
-            if (row.InitialState?.Hp is not null && preview.Value!.Resources.CurrentHp <= 0)
+            var resources = preview.Value!.Resources;
+            if ((row.InitialState?.Hp is not null || row.InitialState?.HpShare is not null) && resources.CurrentHp <= 0)
                 return Fail<Prepared>("initial_hp_deficit_exceeds_maximum");
+            static InitialResourceDeficit? Missing(InitialResourceDeficit? typed, InitialResourceShare? share, decimal? missing) =>
+                share is null ? typed : missing > 0 ? new(missing.Value, share.Source) : null;
+            var deficits = (row.InitialState?.HpShare ?? row.InitialState?.EnergyShare) is null ? null
+                : new GenerationStarterDeficits(Missing(row.InitialState!.Hp, row.InitialState.HpShare, resources.HpMaximum - resources.CurrentHp),
+                    Missing(row.InitialState.Energy, row.InitialState.EnergyShare, resources.Energy?.Reserve - resources.CurrentEnergy));
             var seal = CandidateReplaySeal.Capture(preview.Value!, campaign, state.Revision, id, state);
             if (!seal.IsSuccess) return Fail<Prepared>(seal.Error!);
             var innate = input.InitialInnates?.Single(choice => choice.Slot == row.Slot);
@@ -348,7 +361,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             var naturals = old.InitialNaturals?.Where(grant => grant.Slot == row.Slot).ToArray();
             rows.Add(new(row.Slot, row.Name!, row.Description ?? "", talents, SheetRules.Spent(sheet), sheet.CurrentHp, sheet.CurrentEnergy,
                 ReviewedStarterTalents.Bonuses(state, sheet), old.Candidates.Single(c => c.Slot == row.Slot).Genetics, loadout, vox, input.InitialAcceptanceCapacities?.ToArray(), innate, initialRelic, prospectiveProfane, sheet.AvatarAcquisition, prospectiveEcho, sheet.Immortality, row.InitialState,
-                naturals is { Length: > 0 } ? naturals : null, old.Candidates.Single(c => c.Slot == row.Slot).Level, talentPlan));
+                naturals is { Length: > 0 } ? naturals : null, old.Candidates.Single(c => c.Slot == row.Slot).Level, talentPlan, deficits));
             sheets.Add(sheet);
             profaneAttributes.Add(prospectiveProfane is null ? null : mastery.Skills.Attributes);
             seals.Add(seal.Value!);
@@ -518,8 +531,9 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
                 var found = value.Preview.Candidates.Select((row, i) => (row, i)).Where(item => used(item.row)).Select(item => entry(item.row, characters[item.i].Id)).ToArray();
                 return found.Length == 0 ? null : found;
             }
-            var deficits = Sourced(row => (row.InitialState?.Hp ?? row.InitialState?.Energy) is not null, (row, characterId) => new
-            { CharacterId = characterId, CandidateId = $"quick-{row.Slot}", row.InitialState!.Hp, row.InitialState.Energy });
+            static GenerationStarterDeficits Declared(GenerationStarterRow row) => row.InitialDeficits ?? new(row.InitialState?.Hp, row.InitialState?.Energy);
+            var deficits = Sourced(row => (Declared(row).Hp ?? Declared(row).Energy) is not null, (row, characterId) => new
+            { CharacterId = characterId, CandidateId = $"quick-{row.Slot}", Declared(row).Hp, Declared(row).Energy });
             var injuries = Sourced(row => row.InitialState?.Injuries is not null, (row, characterId) => new
             { CharacterId = characterId, CandidateId = $"quick-{row.Slot}", row.InitialState!.Injuries });
             var naturals = Sourced(row => row.InitialNaturals is not null, (row, characterId) => new

@@ -785,6 +785,31 @@ public sealed class GenerationDraftPersistenceTests
             Assert.Equal(error, (await starter.Prepare(campaign, gm, id, Select(++revision, review))).Error);
         }
 
+        // D09-116: a porcentagem que resta é resolvida sobre os máximos da ficha integral, sem reduzi-los.
+        foreach (var bad in new GenerationQuickInitialState[]
+        {
+            new(HpShare: new(0, "Fonte")), new(HpShare: new(101, "Fonte")), new(HpShare: new(10.001m, "Fonte")), new(HpShare: new(10, "")),
+            new(EnergyShare: new(-1, "Fonte")), new(new(1, "Fonte"), HpShare: new(50, "Fonte")), new(Energy: new(1, "Fonte"), EnergyShare: new(50, "Fonte"))
+        })
+            Assert.Equal("invalid_generation_initial_deficit", (await Save(revision, With(bad))).Error);
+        foreach (var (hpShare, energyShare) in new (decimal, decimal)[] { (65, 60), (30, 50), (10, 10), (100, 100), (33.33m, 0) })
+        {
+            var review = With(new(HpShare: new(hpShare, "Preset"), EnergyShare: new(energyShare, "Preset")));
+            Assert.True((await Save(revision, review)).IsSuccess);
+            var ready = await starter.Prepare(campaign, gm, id, Select(++revision, review));
+            Assert.True(ready.IsSuccess, ready.Error);
+            var row = ready.Value!.Candidates[0];
+            decimal Left(decimal maximum, decimal share) => decimal.Round(maximum * share / 100, 0, MidpointRounding.AwayFromZero);
+            InitialResourceDeficit? Missing(decimal maximum, decimal share) => Left(maximum, share) == maximum ? null : new(maximum - Left(maximum, share), "Preset");
+            Assert.Equal((Left(hp, hpShare), Left(energy, energyShare)), (row.Hp, row.Energy));
+            Assert.Equal(new GenerationStarterDeficits(Missing(hp, hpShare), Missing(energy, energyShare)), row.InitialDeficits);
+            Assert.Equal(full.Value.Candidates[1], ready.Value.Candidates[1] with { Talents = full.Value.Candidates[1].Talents }, (a, b) => JsonSerializer.Serialize(a) == JsonSerializer.Serialize(b));
+        }
+        // Porcentagem tão pequena que o arredondamento zeraria o HP: recusada, não corrigida para 1.
+        var nearly = With(new(HpShare: new(0.01m, "Preset")));
+        Assert.True((await Save(revision, nearly)).IsSuccess);
+        Assert.Equal("initial_hp_deficit_exceeds_maximum", (await starter.Prepare(campaign, gm, id, Select(++revision, nearly))).Error);
+
         var chosen = With(new(new(3.5m, "Emboscada na estrada, por decisão do mestre"), new(20, "Marcha forçada")));
         Assert.True((await Save(revision++, chosen)).IsSuccess);
         Assert.Equal(chosen, (await drafts.Read(campaign, gm, id)).Value!.Review);

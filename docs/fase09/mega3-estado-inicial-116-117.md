@@ -12,7 +12,7 @@
 - Rascunhos, seleções e recibos sem déficit ficam idênticos aos anteriores.
 - O teto de 1.000.000.000, as 4 casas decimais e os 300 caracteres da fonte são operacionais.
 
-**Limites desta fatia.** Não há presets "cansado" ou "ferido": faltam números aprovados. A lesão inicial digitada veio depois, em [mega3-lesao-inicial-117.md](mega3-lesao-inicial-117.md). Condições e contadores iniciais não chegaram à tela. Por isso as duas decisões ficam Parciais.
+**Limites desta fatia.** Os presets vieram depois, em [mega3-numeros-aprovados-024-116.md](mega3-numeros-aprovados-024-116.md). A lesão inicial digitada veio depois, em [mega3-lesao-inicial-117.md](mega3-lesao-inicial-117.md). Condições e contadores iniciais não chegaram à tela. Por isso D09-117 fica Parcial.
 
 ## Consulta da fonte na ficha criada (D09-117)
 

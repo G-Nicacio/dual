@@ -13,7 +13,8 @@ export const conventionalMasteries: Record<string, string> = { 'short-blades': '
   blunt: 'Contundentes', flexible: 'Flexíveis', bows: 'Arcos', crossbows: 'Bestas', firearms: 'Armas de fogo', shields: 'Escudos', 'martial-arts': 'Artes Marciais' };
 export type StageSeed = { slot: number; skillsSeed?: string | null; masteriesSeed?: string | null; attributesSeed?: string | null; attributePins?: AttributePin[];
   skillPins?: SkillPin[]; masteryPins?: MasteryPin[] };
-export type QuickGenetics = { potentialChoices?: { potential: number; weight: number }[]; stockRange?: { minimum: number; maximum: number } };
+export type QuickGenetics = { potentialChoices?: { potential: number; weight: number }[]; stockRange?: StockRange };
+export type StockRange = { minimum: number; maximum: number; mode?: number };
 // Atributo conta natural mais investido; perícia conta os ranks comprados. Vale para todos os candidatos da receita.
 export type AttributeLimit = { kind: number; minimum?: number; maximum?: number; weight?: number };
 export type SkillLimit = { id: string; minimum?: number; maximum?: number; excluded?: true; weight?: number };
@@ -193,9 +194,10 @@ export function injuryToday(recorded: InjuryFacts, now: InjuryFacts | undefined)
   if (now.region === recorded.region && now.condition === recorded.condition && !now.neurological === !recorded.neurological) return '';
   return ` (hoje, a ficha diz ${injuryText(now)}${recorded.neurological && !now.neurological ? ', sem a marca de neurológica' : ''})`;
 }
-export type InitialForm = { hp: string; hpSource: string; energy: string; energySource: string; injuries?: InitialInjury[] };
+export type InitialForm = { hp: string; hpSource: string; energy: string; energySource: string; hpPercent?: string; energyPercent?: string; injuries?: InitialInjury[] };
 export type InitialDeficit = { amount: number; source: string };
-export type InitialState = { hp?: InitialDeficit; energy?: InitialDeficit; injuries?: InitialInjury[] };
+export type InitialShare = { percent: number; source: string };
+export type InitialState = { hp?: InitialDeficit; energy?: InitialDeficit; hpShare?: InitialShare; energyShare?: InitialShare; injuries?: InitialInjury[] };
 export type DraftRow = { slot: number; favorite: boolean; selected: boolean; discarded: boolean; name?: string | null; description?: string | null; initialState?: InitialState };
 export type ReviewRow = { initial?: InitialForm; identity?: ReviewIdentity; slot: number; favorite: boolean; selected: boolean; discarded: boolean };
 export type ReviewAction = 'favorite' | 'unfavorite' | 'select' | 'unselect' | 'discard' | 'restore';
@@ -315,7 +317,7 @@ export function editInitial(rows: ReviewRow[], slot: number, change: Partial<Ini
     const { initial = emptyInitial, ...rest } = row;
     const { injuries, ...texts } = { ...initial, ...change };
     const next = { ...texts, ...(injuries?.length ? { injuries } : {}) };
-    return injuries?.length || Object.values(texts).some(text => text !== '') ? { ...rest, initial: next } : rest;
+    return injuries?.length || Object.values(texts).some(text => text) ? { ...rest, initial: next } : rest;
   });
 }
 export const maximumInjuries = 10;
@@ -326,6 +328,7 @@ function parseInjuries(rows: InitialInjury[]): InitialInjury[] | null {
     && read.every(row => row.region && row.region.length <= 100 && row.condition && row.condition.length <= 300 && row.source && row.source.length <= 300) ? read : null;
 }
 // Vazio é o máximo. Valor sem fonte, fonte sem valor, zero ou número mal escrito são recusados, sem adivinhar.
+// Cada recurso aceita o déficit em número ou a porcentagem que resta, nunca os dois. HP em 0% é estado moribundo, que este fluxo não cria.
 export function parseInitial(form: InitialForm | undefined): InitialState | null | undefined {
   const read = (amount: string, source: string): InitialDeficit | null | undefined => {
     const text = amount.trim(), origin = source.trim();
@@ -333,25 +336,35 @@ export function parseInitial(form: InitialForm | undefined): InitialState | null
     const value = Number(text.replace(',', '.'));
     return /^\d{1,10}(?:[.,]\d{1,4})?$/.test(text) && value > 0 && value <= 1000000000 && origin && origin.length <= 300 ? { amount: value, source: origin } : null;
   };
-  const hp = read(form?.hp ?? '', form?.hpSource ?? ''), energy = read(form?.energy ?? '', form?.energySource ?? '');
+  const share = (percent: string, amount: string, source: string, least: number): InitialShare | null | undefined => {
+    const text = percent.trim(), origin = source.trim();
+    if (!text) return undefined;
+    const value = Number(text.replace(',', '.'));
+    return !amount.trim() && /^\d{1,3}(?:[.,]\d{1,2})?$/.test(text) && value >= least && value <= 100 && origin && origin.length <= 300 ? { percent: value, source: origin } : null;
+  };
+  const hpShare = share(form?.hpPercent ?? '', form?.hp ?? '', form?.hpSource ?? '', .01), energyShare = share(form?.energyPercent ?? '', form?.energy ?? '', form?.energySource ?? '', 0);
+  if (hpShare === null || energyShare === null) return null;
+  const hp = hpShare ? undefined : read(form?.hp ?? '', form?.hpSource ?? ''), energy = energyShare ? undefined : read(form?.energy ?? '', form?.energySource ?? '');
   const injuries = form?.injuries?.length ? parseInjuries(form.injuries) : undefined;
   if (hp === null || energy === null || injuries === null) return null;
-  return hp || energy || injuries ? { ...(hp ? { hp } : {}), ...(energy ? { energy } : {}), ...(injuries ? { injuries } : {}) } : undefined;
+  return hp || energy || hpShare || energyShare || injuries ? { ...(hp ? { hp } : {}), ...(energy ? { energy } : {}), ...(hpShare && { hpShare }), ...(energyShare && { energyShare }), ...(injuries ? { injuries } : {}) } : undefined;
 }
 export function toDraftRows(rows: ReviewRow[]): DraftRow[] {
   return rows.map(row => {
     const initialState = parseInitial(row.initial);
-    if (initialState === null) throw new Error(`Candidato ${row.slot + 1}: confira o estado inicial. Cada déficit precisa de um número maior que zero, com até 4 casas, e da fonte. Cada lesão precisa de região, condição e fonte, sem repetir.`);
+    if (initialState === null) throw new Error(`Candidato ${row.slot + 1}: confira o estado inicial. Cada recurso aceita um déficit maior que zero, com até 4 casas, ou a porcentagem que resta, com até 2 casas, e sempre a fonte. O HP não pode ficar em 0%. Cada lesão precisa de região, condição e fonte, sem repetir.`);
     return { slot: row.slot, favorite: row.favorite, selected: row.selected, discarded: row.discarded,
       name: row.identity?.name ?? null, description: row.identity?.description ?? null, ...(initialState ? { initialState } : {}) };
   });
 }
 export function fromDraftRows(review: DraftRow[]): ReviewRow[] {
   const text = (deficit: InitialDeficit | undefined) => deficit ? String(deficit.amount).replace('.', ',') : '';
+  const percent = (share: InitialShare) => String(share.percent).replace('.', ',');
   return review.map(row => ({ slot: row.slot, favorite: row.favorite, selected: row.selected, discarded: row.discarded,
     identity: { name: row.name ?? '', description: row.description ?? '' },
-    ...(row.initialState ? { initial: { hp: text(row.initialState.hp), hpSource: row.initialState.hp?.source ?? '',
-      energy: text(row.initialState.energy), energySource: row.initialState.energy?.source ?? '',
+    ...(row.initialState ? { initial: { hp: text(row.initialState.hp), hpSource: (row.initialState.hp ?? row.initialState.hpShare)?.source ?? '',
+      energy: text(row.initialState.energy), energySource: (row.initialState.energy ?? row.initialState.energyShare)?.source ?? '',
+      ...(row.initialState.hpShare && { hpPercent: percent(row.initialState.hpShare) }), ...(row.initialState.energyShare && { energyPercent: percent(row.initialState.energyShare) }),
       ...(row.initialState.injuries ? { injuries: row.initialState.injuries.map(injury => ({ ...injury })) } : {}) } } : {}) }));
 }
 // O servidor devolve o que guardou; vazio e nulo têm o mesmo sentido no nome e na descrição.
@@ -361,6 +374,7 @@ export function sameDraftRows(a: DraftRow[], b: DraftRow[]): boolean {
 }
 export const sameInitial = (a?: InitialState, b?: InitialState) => {
   const text = (state?: InitialState) => JSON.stringify([state?.hp?.amount, state?.hp?.source, state?.energy?.amount, state?.energy?.source,
+    state?.hpShare?.percent, state?.hpShare?.source, state?.energyShare?.percent, state?.energyShare?.source,
     state?.injuries?.map(injury => [injury.region, injury.condition, injury.source, !!injury.neurological])]);
   return text(a) === text(b);
 };
@@ -533,24 +547,25 @@ export function normalizeQuickGenetics(input: unknown): QuickGenetics | null | u
   if (g.stockRange !== undefined) {
     if (!g.stockRange || typeof g.stockRange !== 'object' || Array.isArray(g.stockRange)) return null;
     const v = g.stockRange as Record<string, unknown>;
-    if (Object.keys(v).length !== 2 || !between(v.minimum, 0, 1000000000) || !between(v.maximum, 0, 1000000000)
-      || !Number.isSafeInteger(v.minimum) || !Number.isSafeInteger(v.maximum) || v.minimum > v.maximum) return null;
-    result.stockRange = { minimum: v.minimum, maximum: v.maximum };
+    if (Object.keys(v).some(k => !['minimum', 'maximum', 'mode'].includes(k)) || !between(v.minimum, 0, 1000000000) || !between(v.maximum, 0, 1000000000)
+      || !Number.isSafeInteger(v.minimum) || !Number.isSafeInteger(v.maximum) || v.minimum > v.maximum
+      || v.mode !== undefined && (!between(v.mode, v.minimum, v.maximum) || !Number.isSafeInteger(v.mode))) return null;
+    result.stockRange = { minimum: v.minimum, maximum: v.maximum, ...(v.mode !== undefined && { mode: v.mode }) };
   }
   return result.potentialChoices || result.stockRange ? result : null;
 }
 
 // One line per potential/weight pair; decimal point or comma, semicolon separates the values.
-export function parseGeneticsForm(text: string, minimum: string, maximum: string): QuickGenetics | null | undefined {
+export function parseGeneticsForm(text: string, minimum: string, maximum: string, mode = ''): QuickGenetics | null | undefined {
   const input: QuickGenetics = {};
   if (text.trim()) {
     const choices = text.trim().split(/\r?\n/).map(line => line.trim().split(';').map(v => v.trim()));
     if (choices.some(v => v.length !== 2 || !/^\d+(?:[.,]\d+)?$/.test(v[0]) || !/^\d+$/.test(v[1]))) return null;
     input.potentialChoices = choices.map(v => ({ potential: Number(v[0].replace(',', '.')), weight: Number(v[1]) }));
   }
-  if (minimum.trim() || maximum.trim()) {
-    if (!/^\d+$/.test(minimum.trim()) || !/^\d+$/.test(maximum.trim())) return null;
-    input.stockRange = { minimum: Number(minimum), maximum: Number(maximum) };
+  if (minimum.trim() || maximum.trim() || mode.trim()) {
+    if (!/^\d+$/.test(minimum.trim()) || !/^\d+$/.test(maximum.trim()) || !/^\d*$/.test(mode.trim())) return null;
+    input.stockRange = { minimum: Number(minimum), maximum: Number(maximum), ...(mode.trim() && { mode: Number(mode) }) };
   }
   return Object.keys(input).length ? normalizeQuickGenetics(input) : undefined;
 }

@@ -1,4 +1,5 @@
 import { conventionalMasteries, exportQuickTemplate, limitText, originPresets, parseQuickTemplate, type LevelChoice, type QuickGenetics, type QuickLimits, type OriginPreset, type QuickPreview, type QuickTemplate } from './generationReview.ts';
+import { stockPresetOf } from './stockPresets.ts';
 
 // Mesmos nomes do servidor: cada parte é herdada ou definida por inteiro.
 export const templateParts = { origin: 'Origem', level: 'Nível', potential: 'Potencial', energyStock: 'Estoque de Energy', variability: 'Variabilidade',
@@ -18,7 +19,7 @@ export function partValue(recipe: TemplateRecipe, part: TemplatePart): unknown {
     case 'origin': return recipe.originPreset ?? null;
     case 'level': return [recipe.level, recipe.levelChoices?.map(choice => [choice.level, choice.weight]) ?? null];
     case 'potential': return [recipe.potential, recipe.genetics?.potentialChoices?.map(choice => [choice.potential, choice.weight]) ?? null];
-    case 'energyStock': return [recipe.energyStock, recipe.genetics?.stockRange ? [recipe.genetics.stockRange.minimum, recipe.genetics.stockRange.maximum] : null];
+    case 'energyStock': return [recipe.energyStock, recipe.genetics?.stockRange ? [recipe.genetics.stockRange.minimum, recipe.genetics.stockRange.maximum, recipe.genetics.stockRange.mode ?? null] : null];
     case 'variability': return recipe.variability;
     case 'specialization': return [recipe.specialization, recipe.primary, recipe.secondary];
     case 'skillPriorities': return recipe.skillPriorities ?? null;
@@ -74,7 +75,7 @@ export function partText(recipe: TemplateRecipe, part: TemplatePart, attributes:
     case 'origin': return recipe.originPreset ? originPresets[recipe.originPreset] : 'Humano · Marcial';
     case 'level': return recipe.levelChoices ? `sorteado (${recipe.levelChoices.map(item => `N${item.level} peso ${item.weight}`).join(', ')})` : String(recipe.level);
     case 'potential': return recipe.genetics?.potentialChoices ? `sorteado (${recipe.genetics.potentialChoices.map(item => `${number(item.potential)} peso ${item.weight}`).join(', ')})` : number(recipe.potential);
-    case 'energyStock': return recipe.genetics?.stockRange ? `sorteado de ${number(recipe.genetics.stockRange.minimum)} a ${number(recipe.genetics.stockRange.maximum)}` : number(recipe.energyStock);
+    case 'energyStock': return recipe.genetics?.stockRange ? `sorteado de ${number(recipe.genetics.stockRange.minimum)} a ${number(recipe.genetics.stockRange.maximum)}${recipe.genetics.stockRange.mode === undefined ? '' : `, mais perto de ${number(recipe.genetics.stockRange.mode)}`}` : number(recipe.energyStock);
     case 'variability': return number(recipe.variability);
     case 'specialization': return recipe.specialization === 0 ? 'equilibrada' : `${recipe.specialization}%, primários ${recipe.primary.map(kind => attributes[kind]).join(' e ')}, secundários ${recipe.secondary.map(kind => attributes[kind]).join(' e ')}`;
     case 'skillPriorities': return names(recipe.skillPriorities, skills);
@@ -89,7 +90,8 @@ export function recipeFormValues(recipe: TemplateRecipe): { fields: Record<strin
   const fields: Record<string, string> = { potential: String(recipe.potential), energyStock: String(recipe.energyStock), variability: String(recipe.variability),
     levelChoices: recipe.levelChoices?.map(item => `${item.level};${item.weight}`).join('\n') ?? '',
     potentialChoices: recipe.genetics?.potentialChoices?.map(item => `${item.potential};${item.weight}`).join('\n') ?? '',
-    stockMinimum: String(recipe.genetics?.stockRange?.minimum ?? ''), stockMaximum: String(recipe.genetics?.stockRange?.maximum ?? '') };
+    stockMinimum: String(recipe.genetics?.stockRange?.minimum ?? ''), stockMaximum: String(recipe.genetics?.stockRange?.maximum ?? ''), stockMode: String(recipe.genetics?.stockRange?.mode ?? ''),
+    stockPreset: stockPresetOf(recipe.genetics?.stockRange) };
   if (recipe.specialization) Object.assign(fields, { primary1: String(recipe.primary[0]), primary2: String(recipe.primary[1]), secondary1: String(recipe.secondary[0]), secondary2: String(recipe.secondary[1]) });
   const bounds = (prefix: string, limit: { minimum?: number; maximum?: number; weight?: number }) => {
     if (limit.minimum !== undefined) fields[`${prefix}-min`] = String(limit.minimum);

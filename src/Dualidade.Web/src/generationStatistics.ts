@@ -55,12 +55,12 @@ export function pairedMetrics(preview: QuickPreview, rows: ReviewRow[], x: Quick
 export type QuickOdds = { campaignRevision: number; potentials: { potential: number; weight: number; status: 0 | 1 | 2; cause?: string }[]; stock?: StockOdds; skills: SkillOdds; levels?: LevelOdds[] };
 export type LevelOdds = { level: number; weight: number; status: 0 | 1 | 2 };
 export type SkillOdds = { status: 0 | 1 | 2; drawnPoints: number; skills: { id: string; weight: number; firstPoint: number | null; maximum: number; mean: number; atLeastOne: number; atMaximum: number }[] };
-export type StockOdds = { minimum: number; maximum: number; status: 0 | 1 | 2 };
+export type StockOdds = { minimum: number; maximum: number; status: 0 | 1 | 2; mode?: number };
 export function matchesOdds(odds: QuickOdds, genetics: QuickGenetics | undefined, revision: number, levels?: LevelChoice[]): boolean {
   if (JSON.stringify(odds.levels?.map(({ level, weight }) => ({ level, weight }))) !== JSON.stringify(levels)
     || odds.levels?.some(row => ![0, 1, 2].includes(row.status)) || levels && odds.skills?.status === 0) return false;
   const range = genetics?.stockRange, stock = odds.stock;
-  if (range ? !stock || stock.minimum !== range.minimum || stock.maximum !== range.maximum || ![0, 1, 2].includes(stock.status) : stock !== undefined) return false;
+  if (range ? !stock || stock.minimum !== range.minimum || stock.maximum !== range.maximum || stock.mode !== range.mode || ![0, 1, 2].includes(stock.status) : stock !== undefined) return false;
   const skills = odds.skills, chance = (value: number) => Number.isFinite(value) && value >= 0 && value <= 1;
   if (!skills || ![0, 1, 2].includes(skills.status) || (skills.status === 0) !== (skills.skills.length > 0)
     || !Number.isInteger(skills.drawnPoints) || skills.drawnPoints < 0
@@ -86,6 +86,12 @@ function weightedOdds<T extends { weight: number; status: 0 | 1 | 2 }>(choices: 
       observed: observed && measured ? drawn.filter(value => value === valueOf(row)).length : null })) };
 }
 
+// Chance de um sorteio triangular arredondado cair entre dois inteiros: a área exata da curva, com meia unidade de cada lado.
+function triangularShare({ minimum: a, maximum: b, mode: c }: { minimum: number; maximum: number; mode: number }, lower: number, upper: number) {
+  if (a === b) return 1;
+  const below = (x: number) => x <= a ? 0 : x >= b ? 1 : x <= c ? (x - a) ** 2 / ((b - a) * (c - a)) : 1 - (b - x) ** 2 / ((b - a) * (b - c));
+  return below(upper + .5) - below(lower - .5);
+}
 // Sorteio uniforme de inteiros: a chance de uma faixa é quantos inteiros ela tem sobre o total. Contagem exata, sem estimativa.
 export function stockOdds(stock: StockOdds, preview?: QuickPreview, bandCount = 4) {
   const values = stock.maximum - stock.minimum + 1;
@@ -94,7 +100,8 @@ export function stockOdds(stock: StockOdds, preview?: QuickPreview, bandCount = 
   const measured = drawn.filter((value): value is number => value !== null);
   return { values, generated: drawn.length, measured: measured.length, rows: Array.from({ length: bands }, (_, i) => {
     const lower = stock.minimum + i * size + Math.min(i, larger), count = size + (i < larger ? 1 : 0), upper = lower + count - 1;
-    return { lower, upper, count, requestedShare: count / values, effectiveShare: stock.status === 0 ? count / values : null,
+    const share = stock.mode === undefined ? count / values : triangularShare({ ...stock, mode: stock.mode }, lower, upper);
+    return { lower, upper, count, requestedShare: share, effectiveShare: stock.status === 0 ? share : null,
       observed: measured.length ? measured.filter(value => value >= lower && value <= upper).length : null };
   }) };
 }

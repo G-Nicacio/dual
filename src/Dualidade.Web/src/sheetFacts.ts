@@ -45,11 +45,11 @@ export function talentReason(fact: TalentFact, talents: TalentFact[]): string {
 }
 export function hpReason(hp: HpFact): string {
   return `${exactNumber(hp.fromLevel)} do nível + ${exactNumber(hp.fromConstitution)} da CON (3 vezes ${exactNumber(hp.constitution)})${hp.other ? ` + ${exactNumber(hp.other)} de outras regras` : ''} = máximo de ${exactNumber(hp.maximum)}`
-    + (hp.deficit ? `, menos ${exactNumber(hp.deficit)} do déficit que você digitou = ${exactNumber(hp.current)}.` : '. Começa cheio.');
+    + (hp.deficit ? `, menos ${exactNumber(hp.deficit)} do déficit inicial = ${exactNumber(hp.current)}.` : '. Começa cheio.');
 }
 export function energyReason(energy: EnergyFact): string {
   return `Do estoque verdadeiro de ${exactNumber(energy.stock)}, ${exactNumber(energy.protected)} são protegidos e o personagem acessa ${exactNumber(energy.reserve)}, conforme nível, Manipulação e VON`
-    + (energy.deficit ? `, menos ${exactNumber(energy.deficit)} do déficit que você digitou = ${exactNumber(energy.current)}.` : '. Começa com tudo o que acessa.');
+    + (energy.deficit ? `, menos ${exactNumber(energy.deficit)} do déficit inicial = ${exactNumber(energy.current)}.` : '. Começa com tudo o que acessa.');
 }
 export function equipmentReason(fact: EquipmentFact, pieces: Piece[]): string {
   const name = fact.modelId === undefined ? 'nada' : pieces.find(item => piece(item) === piece(fact))!.name;

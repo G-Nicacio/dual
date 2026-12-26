@@ -6,10 +6,10 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 
 | Situação | Significado | Total |
 |---|---|---|
-| Pronta | Está no produto e há teste nomeado para o ponto central | 83 |
-| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 67 |
+| Pronta | Está no produto e há teste nomeado para o ponto central | 85 |
+| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 66 |
 | Núcleo | Há código com teste, mas o produto não chega até ele | 36 |
-| Falta | Não existe | 24 |
+| Falta | Não existe | 23 |
 | Autor | Depende de decisão do Gustavo | 1 |
 | Fora | A própria decisão ou o plano coloca em F10, F11 ou extensão futura | 13 |
 | Processo | Regra de trabalho ou arquitetura, sem teste próprio | 9 |
@@ -31,7 +31,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 |---|---|---|---|---|---|---|---|
 | P01 | 1 | 6 |  | 1 |  |  |  |
 | P02 | 7 | 2 |  |  |  |  |  |
-| P03 | 6 | 2 | 1 | 1 |  |  |  |
+| P03 | 7 | 2 | 1 |  |  |  |  |
 | P04 | 1 | 3 | 1 | 5 |  |  |  |
 | P05 | 6 | 2 | 1 | 2 |  |  |  |
 | P06 | 5 | 2 | 1 | 2 |  |  |  |
@@ -39,7 +39,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | P08 | 5 | 2 | 2 | 3 |  |  |  |
 | P09 | 8 | 4 | 3 |  |  |  |  |
 | P10 | 9 | 2 |  | 3 |  | 1 |  |
-| P11 | 5 | 4 | 4 |  |  |  |  |
+| P11 | 6 | 3 | 4 |  |  |  |  |
 | P12 | 2 | 8 | 4 | 3 |  |  |  |
 | P13 | 8 | 7 | 1 |  |  |  |  |
 | P14 | 5 | 8 | 2 |  |  |  |  |
@@ -77,7 +77,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-021 | P03 | Pronta | `QuickGeneticsRules` | `GenerationQuickPreviewTests.GeneticChoicesAndIntegerStockUseIndividualBudgetsAndReplay` |  |
 | D09-022 | P03 | Núcleo | `GenerationNumericDistribution` | `GenerationNumericDistributionTests.MixtureSupportsNestedAndDegenerateComponentsWithDepthLimit` | Na tela só pesos discretos e intervalo uniforme inteiro |
 | D09-023 | P03 | Pronta | `GenerationDistribution` | `GenerationDistributionTests.ObservedFrequenciesMatchExactWeights` |  |
-| D09-024 | P03 | Falta |  |  | Presets de estoque dependem de calibração do Leo |
+| D09-024 | P03 | Pronta | `QuickGeneticsRules`, `TriangularDistribution` | `GenerationStockPresetTests.EveryApprovedRangeStaysInsideAndFollowsTheTriangle` | Seis faixas aprovadas e editáveis, com sorteio triangular. Números experimentais; calibração por jogo é futura |
 | D09-025 | P03 | Pronta | `CandidateResourceInitialization` | `CandidateResourceInitializationTests.NewCandidateStartsWithFullHpAndAccessibleEnergyOnly` |  |
 | D09-026 | P03 | Pronta | `QuickGeneticsRules` | `GenerationQuickPreviewTests.InvalidGeneticInputsFailClosedAndDoNotLeakToPlayers` |  |
 | D09-027 | P03 | Parcial | `CandidateAttributeGeneration`, `GenerationQuickNaturalGrant`, `GenerationInitialNaturals` | `GenerationQuickNaturalGrantTests.GrantSurvivesDraftAndConfirmationWithItsSourceAndWithoutExtraAccess`, `GenerationInitialNaturalOriginTests.OnlyTheGameMasterReadsItAndLaterChangesOrCorrectionsNeverRewriteIt` | O mestre atribui na prévia rápida, uma vez por NPC, e consulta a fonte na ficha. Falta combinar com Relíquia, Profano, Avatar, Primeiro Eco e Imortalidade: é limitação da implementação, não regra |
@@ -169,7 +169,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-113 | P11 | Parcial | `CandidateResourceInitialization` | `CandidateResourceInitializationTests.ManipulationPurchaseAndLegitimateBonusAffectTheRealReserve` | Efeito calculado; não orienta o investimento |
 | D09-114 | P11 | Parcial | `ManualCandidateVox` | `ManualCandidateVoxTests.InitialPaymentUsesActualControlAndDoesNotSpendOrBindPolicies` | Só Vox iniciais |
 | D09-115 | P11 | Pronta | `CandidateResourceInitialization` | `CandidateResourceInitializationTests.NewCandidateStartsWithFullHpAndAccessibleEnergyOnly` |  |
-| D09-116 | P11 | Parcial | `CandidateResourceInitialization`, `GenerationQuickInitialState` | `GenerationDraftPersistenceTests.InitialDeficitsSurviveTheDraftAndConfirmationWithoutInventingAnEvent` | Déficits de HP e Energy digitados pelo mestre; não há presets nomeados, porque os números não foram calibrados |
+| D09-116 | P11 | Pronta | `CandidateResourceInitialization`, `GenerationQuickInitialState` | `GenerationDraftPersistenceTests.InitialDeficitsSurviveTheDraftAndConfirmationWithoutInventingAnEvent` | Oito presets aprovados, porcentagem ou déficit digitados. Números experimentais |
 | D09-117 | P11 | Parcial | `CandidateResourceInitialization`, `GenerationStarterConfirmation`, `GenerationInitialDeficits`, `GenerationInitialInjuries` | `GenerationInitialInjuryTests.TheDeclaredInjuryReachesTheSheetWithoutTakingHpOrInventingAnything`, `GenerationDraftPersistenceTests.InitialDeficitsSurviveTheDraftAndConfirmationWithoutInventingAnEvent`, `GenerationInitialDeficitOriginTests.OnlyTheGameMasterReadsItAndItOutlivesTheRecentHistoryWithoutTouchingTheSheet` | Déficit e lesão digitados vão do rascunho à ficha, e o mestre consulta a fonte; recuperação inicial não está na tela |
 | D09-118 | P11 | Núcleo | `CandidateResourceInitialization` | `CandidateResourceInitializationTests.ConditionsCountersAndPassivePreferencesAreVerifiedAndRemainInactive` | Uso é da F10 |
 | D09-119 | P11 | Pronta | `CandidateCapabilityGeneration` | `CandidateCapabilityGenerationTests.AssimilationPreservesNativeAccessAndNoAutomaticActivation` |  |

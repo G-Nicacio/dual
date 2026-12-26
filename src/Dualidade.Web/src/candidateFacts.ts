@@ -16,7 +16,7 @@ export const factOrigins: Known[] = [
   { title: 'Sorteado', detail: 'havia mais de um resultado possível.' },
   { title: 'Não demonstrado', detail: 'um plano excepcional monta este valor por regras próprias, que esta consulta não descreve.' },
 ];
-const parameterNames = ['peso', 'prioritária, peso', 'especialização primária, peso', 'especialização secundária, peso', 'fora da especialização, peso', 'mínimo', 'máximo', 'excluída', 'natural convencional'];
+const parameterNames = ['peso', 'prioritária, peso', 'especialização primária, peso', 'especialização secundária, peso', 'fora da especialização, peso', 'mínimo', 'máximo', 'excluída', 'natural convencional', 'mais comum'];
 const withoutValue = 7;
 export function parameterText({ kind, value }: FactParameter, property = ''): string {
   // O limite de atributo vale para a soma, não só para o investido desta linha.

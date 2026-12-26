@@ -56,7 +56,8 @@ function StockOddsTable({ stock, preview }: { stock: StockOdds; preview?: QuickP
     {stock.status === 1 && <p role="status">A efetiva não foi calculada: os limites pedidos não deixam gerar ninguém, seja qual for o estoque.</p>}
     {stock.status === 2 && <p role="status">A efetiva não foi calculada: o resultado depende do plano ou do sorteio de cada candidato.</p>}
     {preview && generated !== measured && <p role="status">{generated - measured} de {generated} candidatos sem estoque registrado, fora da conta.</p>}
-    <p className="muted">Cada número inteiro da faixa pedida tem a mesma chance: 1 em {number(values)}. As faixas da tabela só dividem os valores para leitura; não são categorias do sistema.</p>
+    <p className="muted">{stock.mode === undefined ? `Cada número inteiro da faixa pedida tem a mesma chance: 1 em ${number(values)}.`
+      : `Sorteio triangular: valores perto de ${number(stock.mode)} saem mais, e os das pontas, menos. O sorteado é arredondado para inteiro.`} As faixas da tabela só dividem os valores para leitura; não são categorias do sistema.</p>
   </>;
 }
 

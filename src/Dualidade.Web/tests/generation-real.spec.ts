@@ -58,6 +58,7 @@ test('gerador real: mestre, replay, leitura sem gravação e sigilo', async ({ b
     const panel = page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
     await panel.getByLabel('Nível', { exact: true }).fill('4');
     await panel.getByLabel('Seed decimal').fill(recipe.seed);
+    await panel.getByLabel('Faixa de estoque').selectOption('fixed');
     await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
     await expect(panel.getByText(`3 candidatos parciais gerados. Seed ${recipe.seed}.`)).toBeVisible();
     await expect(panel.getByRole('article', { name: 'Candidato 1', exact: true })).toBeVisible();
@@ -459,7 +460,7 @@ for (const { level, origin, relic } of [{ level: 1 }, { level: 2 }, { level: 3 }
       await panel.getByText('Genética probabilística (opcional)', { exact: true }).click();
       await panel.getByLabel('Potenciais e pesos (potencial;peso por linha)').fill('2;1\n0,5;1');
       await panel.getByLabel('Estoque mínimo do sorteio').fill('500');
-      await panel.getByLabel('Estoque máximo do sorteio').fill('1500');
+      await panel.getByLabel('Estoque máximo do sorteio').fill('1500'); await panel.getByLabel('Valor mais comum do sorteio').fill('');
     }
     await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
     await expect(panel.getByRole('article', { name: 'Candidato 1', exact: true })).toBeVisible();
@@ -825,7 +826,7 @@ test('gerador real: probabilidade pedida, efetiva e observada aparece ao mestre 
     await forecast.screenshot({ path: '../../.tools/generation-odds-before.png' });
     // O estoque sorteado aparece em separado, com a contagem exata da faixa.
     await panel.getByLabel('Estoque mínimo do sorteio').fill('500');
-    await panel.getByLabel('Estoque máximo do sorteio').fill('1500');
+    await panel.getByLabel('Estoque máximo do sorteio').fill('1500'); await panel.getByLabel('Valor mais comum do sorteio').fill('');
     await panel.getByRole('button', { name: 'Conferir probabilidades sem gerar' }).click();
     const stock = forecast.getByRole('region', { name: 'Probabilidades do estoque' });
     await expect(stock.getByRole('row', { name: '500 a 750 251 · 25,07% 25,07%', exact: true })).toBeVisible();
@@ -1121,7 +1122,7 @@ test('gerador real: nível sorteado segue os pesos do mestre, da prévia à fich
     await panel.getByRole('article', { name: 'Candidato 1', exact: true }).screenshot({ path: '../../.tools/generation-level-card.png' });
     const population = panel.getByRole('region', { name: 'Probabilidades da população' });
     await population.getByRole('button', { name: 'Comparar probabilidades' }).click();
-    await expect(population.getByRole('columnheader', { name: 'Observada (de 6 sorteados)' })).toBeVisible();
+    await expect(population.getByRole('columnheader', { name: 'Observada (de 6 sorteados)' })).toHaveCount(2);
     await population.screenshot({ path: '../../.tools/generation-level-odds.png' });
 
     // Regenerar um candidato não muda o nível de ninguém.
@@ -1178,6 +1179,7 @@ test('gerador real: selecionados lado a lado separam o definido da projeção e 
     await panel.getByText('Nível sorteado (opcional)', { exact: true }).click();
     await panel.getByLabel('Níveis e pesos (nível;peso por linha)').fill('4;1\n1;2\n2;1');
     await panel.getByLabel('Quantidade', { exact: true }).fill('7');
+    await panel.getByLabel('Faixa de estoque').selectOption('fixed');
     await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
     await expect.poll(() => answers.length).toBe(1);
     const drawn = answers[0].candidates.map(row => row.level!);
@@ -3348,7 +3350,7 @@ test('gerador real: explicação da ficha diz o que foi pedido, o que não tinha
     await explanation.getByRole('button', { name: 'Explicar as fichas' }).click();
     const response = await answered; expect(response.status(), await response.text()).toBe(200);
     const first = explanation.getByRole('article', { name: 'Explicação do candidato 1', exact: true }), second = explanation.getByRole('article', { name: 'Explicação do candidato 2', exact: true });
-    await expect(first).toContainText('Arrancada: Pedido do mestre: obrigatório.'); await expect(first).toContainText('menos 7,5 do déficit que você digitou');
+    await expect(first).toContainText('Arrancada: Pedido do mestre: obrigatório.'); await expect(first).toContainText('menos 7,5 do déficit inicial');
     await expect(second).toContainText('Começa cheio.'); await expect(second).toContainText('Do estoque verdadeiro de 10.000, 500 são protegidos');
     await expect(first.getByRole('list', { name: 'Talentos da ficha' }).getByRole('listitem')).toHaveCount(8);
     await expect(first.getByRole('list', { name: 'Talentos da ficha' })).toContainText('Sorteado, com chance de');
@@ -3657,5 +3659,95 @@ test('gerador real: receita a partir de um personagem existente leva só o que o
     expect(await view()).toEqual(world);
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  } finally { await gm.close(); }
+});
+
+test('gerador real: faixa de estoque e preset de estado vão da receita à ficha criada', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    await login(gm.request);
+    const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA números ${crypto.randomUUID()}` });
+    const id = (await create.json() as { id: string }).id; const path = `/api/campaigns/${id}`;
+    const read = async () => await (await gm.request.get(path)).json() as { revision: number; characters: { id: string; name: string; sheet: { currentHp: number; currentEnergy: number } }[] };
+    const page = await gm.newPage();
+    await page.goto(`/#campaign/${id}`);
+    const open = async () => { await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click(); return page.getByRole('region', { name: 'Gerador de NPCs', exact: true }); };
+    let panel = await open();
+    const installed = (await read()).revision;
+    page.once('dialog', dialog => dialog.accept());
+    await panel.getByRole('button', { name: 'Instalar catálogo experimental N1–N6' }).click();
+    await expect.poll(async () => (await read()).revision).toBe(installed + 1);
+    await page.reload(); panel = await open();
+
+    // O padrão é a faixa Comum; escolher preenche os números, e mudar um deles deixa de ser o preset.
+    const range = panel.getByLabel('Faixa de estoque');
+    const numbers = () => Promise.all(['Estoque mínimo do sorteio', 'Valor mais comum do sorteio', 'Estoque máximo do sorteio'].map(name => panel.getByLabel(name).inputValue()));
+    await expect(range).toHaveValue('common'); expect(await numbers()).toEqual(['8000', '10000', '12000']);
+    await range.selectOption('fixed'); expect(await numbers()).toEqual(['', '', '']);
+    await range.selectOption('exceptional'); expect(await numbers()).toEqual(['40000', '50000', '100000']);
+    await panel.getByLabel('Valor mais comum do sorteio').fill('60000'); await expect(range).toHaveValue('custom');
+    await panel.getByLabel('Valor mais comum do sorteio').fill('100001');
+    await panel.getByLabel('Quantidade', { exact: true }).fill('2');
+    await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
+    await expect(panel.getByText(/Genética inválida/)).toBeVisible();
+    await panel.getByLabel('Valor mais comum do sorteio').fill('50000'); await expect(range).toHaveValue('exceptional');
+    await panel.getByRole('button', { name: 'Conferir probabilidades sem gerar' }).click();
+    const forecast = panel.getByRole('region', { name: 'Probabilidades antes de gerar' });
+    await expect(forecast.getByText(/Sorteio triangular: valores perto de 50\.000 saem mais/)).toBeVisible();
+    await forecast.screenshot({ path: '../../.tools/generation-stock-triangular.png' });
+    const generated = page.waitForResponse(answer => answer.url().endsWith('/generation/quick-preview'));
+    await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
+    const preview = await (await generated).json() as { candidates: { genetics: { energyStock: number } }[] };
+    for (const row of preview.candidates) { expect(row.genetics.energyStock).toBeGreaterThanOrEqual(40000); expect(row.genetics.energyStock).toBeLessThanOrEqual(100000); }
+
+    for (const slot of [1, 2]) {
+      const card = panel.getByRole('article', { name: `Candidato ${slot}`, exact: true });
+      await panel.getByLabel(`Selecionar candidato ${slot} para revisão`).check();
+      await card.getByText('Identidade descritiva manual', { exact: true }).click();
+      await card.getByLabel(`Nome provisório do candidato ${slot}`).fill(`NPC preset ${slot}`);
+      await card.getByText('Estado inicial (opcional)', { exact: true }).click();
+      await expect(card.getByLabel(`Preset do candidato ${slot}`)).toHaveValue('rested');
+    }
+    const card = panel.getByRole('article', { name: 'Candidato 1', exact: true });
+    await card.getByLabel('Preset do candidato 1').selectOption('badly-wounded');
+    await expect(card.getByLabel('HP que resta, em %, do candidato 1')).toHaveValue('30');
+    await expect(card.getByLabel('Energy que resta, em %, do candidato 1')).toHaveValue('50');
+    await expect(card.getByLabel('Fonte do déficit de HP do candidato 1', { exact: true })).toHaveValue('Preset Muito ferido');
+    // As duas formas juntas no mesmo recurso não têm leitura única.
+    await card.getByLabel('Déficit de HP do candidato 1', { exact: true }).fill('3');
+    await expect(card.getByLabel('Preset do candidato 1')).toHaveValue('custom');
+    await panel.getByRole('button', { name: 'Salvar rascunho privado' }).click();
+    await expect(panel.getByText(/confira o estado inicial/)).toBeVisible();
+    await card.getByLabel('Déficit de HP do candidato 1', { exact: true }).fill('');
+    await expect(card.getByLabel('Preset do candidato 1')).toHaveValue('badly-wounded');
+    await card.screenshot({ path: '../../.tools/generation-state-preset.png' });
+    const sent = page.waitForRequest(request => request.url().endsWith('/generation/quick-drafts') && request.method() === 'POST');
+    await panel.getByRole('button', { name: 'Salvar rascunho privado' }).click();
+    await expect(panel.getByText(/Rascunho salvo · revisão 1/)).toBeVisible();
+    // Por HTTP: porcentagem omitida é recusada sem criar rascunho nem revisão; zero escrito é aceito e volta como zero.
+    const body = (await sent).postDataJSON() as { draftId: string; expectedDraftRevision: number; review: { slot: number; initialState?: unknown }[] };
+    const save = (draftId: string, expectedDraftRevision: number, energyShare: unknown) => post(gm.request, `${path}/generation/quick-drafts`,
+      { ...body, draftId, expectedDraftRevision, review: body.review.map((row, index) => index ? row : { ...row, initialState: { energyShare } }) });
+    const other = crypto.randomUUID();
+    for (const bad of [{ source: 'Marcha' }, { percent: null, source: 'Marcha' }, { percent: 10 }]) {
+      expect((await save(other, 0, bad)).status()).toBe(400); expect((await save(body.draftId, 1, bad)).status()).toBe(400);
+    }
+    expect((await gm.request.get(`${path}/generation/quick-drafts/${other}`)).status()).toBe(404);
+    const kept = await (await gm.request.get(`${path}/generation/quick-drafts/${body.draftId}`)).json() as { draftRevision: number; review: unknown };
+    expect(kept.draftRevision).toBe(1); expect(kept.review).toMatchObject(body.review);
+    expect((await save(other, 0, { percent: 0, source: 'Marcha' })).status()).toBe(200);
+    expect(await (await gm.request.get(`${path}/generation/quick-drafts/${other}`)).json()).toMatchObject({ draftRevision: 1, review: [{ initialState: { energyShare: { percent: 0, source: 'Marcha' } } }, {}] });
+    const prepared = page.waitForResponse(answer => answer.url().endsWith('/starter-preview'));
+    await panel.getByRole('button', { name: /^Preparar fichas integrais/ }).click();
+    const [hurt, whole] = (await (await prepared).json() as { candidates: { hp: number; energy: number; initialDeficits?: { hp: { amount: number }; energy: { amount: number } } }[] }).candidates;
+    expect(hurt.hp).toBe(Math.round((hurt.hp + hurt.initialDeficits!.hp.amount) * .3)); expect(hurt.energy).toBe(Math.round((hurt.energy + hurt.initialDeficits!.energy.amount) * .5));
+    expect(whole.initialDeficits).toBeUndefined();
+    await expect(panel.getByText(/Déficit inicial de HP: .* abaixo do máximo \(resta 30%\) · Fonte: Preset Muito ferido/)).toBeVisible();
+    page.once('dialog', dialog => dialog.accept());
+    await panel.getByRole('button', { name: 'Confirmar NPCs privados na campanha', exact: true }).click();
+    await expect(panel.getByText('2 NPCs privados criados na campanha.')).toBeVisible();
+    const created = (await read()).characters.find(item => item.name === 'NPC preset 1')!;
+    expect([created.sheet.currentHp, created.sheet.currentEnergy]).toEqual([hurt.hp, hurt.energy]);
+    expect(await (await gm.request.get(`${path}/characters/${created.id}/initial-deficits`)).json()).toMatchObject({ record: { hp: { amount: hurt.initialDeficits!.hp.amount, source: 'Preset Muito ferido' } } });
   } finally { await gm.close(); }
 });

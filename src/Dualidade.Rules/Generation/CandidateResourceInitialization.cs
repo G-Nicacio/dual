@@ -1,12 +1,16 @@
+using System.Text.Json.Serialization;
 using Dualidade.Domain;
 
 namespace Dualidade.Rules.Generation;
 
 public sealed record InitialResourceDeficit(decimal Amount, string Source);
+// Quanto resta do máximo, em porcentagem (D09-116). O máximo e a reserva são sempre os derivados; nenhum deles é reduzido.
+// Zero é um pedido válido para Energy, então precisa vir escrito: porcentagem omitida é recusada na leitura.
+public sealed record InitialResourceShare([property: JsonRequired] decimal Percent, [property: JsonRequired] string Source);
 public sealed record VerifiedInitialInjury(InjuryRecord Injury, string Source);
 public sealed record WeightedInitialInjury(string? InjuryId, double Weight);
 public sealed record CandidateResourceRecipe(InitialResourceDeficit? HpDeficit = null, InitialResourceDeficit? EnergyDeficit = null,
-    IReadOnlyList<WeightedInitialInjury>? InjuryDraw = null);
+    IReadOnlyList<WeightedInitialInjury>? InjuryDraw = null, InitialResourceShare? HpShare = null, InitialResourceShare? EnergyShare = null);
 
 public sealed record VerifiedInitialResources(string CandidateId, string Source, int? ControlCategory = null,
     IReadOnlyList<ConditionInstance>? Conditions = null, IReadOnlyList<VerifiedInitialInjury>? Injuries = null,
@@ -56,7 +60,8 @@ public static class CandidateResourceInitialization
     {
         ArgumentNullException.ThrowIfNull(recipe);
         ArgumentNullException.ThrowIfNull(seed);
-        if (!ValidDeficit(recipe.HpDeficit) || !ValidDeficit(recipe.EnergyDeficit))
+        if (!ValidDeficit(recipe.HpDeficit) || !ValidDeficit(recipe.EnergyDeficit)
+            || !ValidShare(recipe.HpShare, recipe.HpDeficit) || !ValidShare(recipe.EnergyShare, recipe.EnergyDeficit))
             return Fail("invalid_initial_resource_deficit");
         if (evidence is not null && (evidence.CandidateId != candidateId
             || string.IsNullOrWhiteSpace(evidence.Source) || evidence.ControlCategory is < 0 or > 4))
@@ -83,7 +88,7 @@ public static class CandidateResourceInitialization
                 Resources = new(ControlLevel: evidence?.ControlCategory, Counters: counters, Passive: [])
             };
             var maximum = SheetRules.HpMaximum(sheet);
-            var hp = maximum - (recipe.HpDeficit?.Amount ?? 0);
+            var hp = Remaining(maximum, recipe.HpDeficit, recipe.HpShare);
             if (hp < 0)
                 return Fail("initial_hp_deficit_exceeds_maximum");
 
@@ -95,13 +100,13 @@ public static class CandidateResourceInitialization
                 if (!derived.IsSuccess)
                     return Fail(derived.Error!);
                 energy = derived.Value!;
-                current = energy.Reserve - (recipe.EnergyDeficit?.Amount ?? 0);
+                current = Remaining(energy.Reserve, recipe.EnergyDeficit, recipe.EnergyShare);
                 if (current < 0)
                     return Fail("initial_energy_deficit_exceeds_reserve");
                 if (passive.Sum(entry => entry.Amount) > energy.PassivePool)
                     return Fail("initial_passive_preference_exceeds_pool");
             }
-            else if (recipe.EnergyDeficit is not null || passive.Length > 0)
+            else if (recipe.EnergyDeficit is not null || recipe.EnergyShare is not null || passive.Length > 0)
             {
                 return Fail("initial_energy_stock_required");
             }
@@ -124,7 +129,7 @@ public static class CandidateResourceInitialization
                 : sheet.Secrets.Access?.FirstEcho == true ? "motor/first-echo" : "motor/conventional-control";
             return Result<CandidateResourcePreview>.Success(new(maximum, hp, energy, current, category, control,
                 controlSource, sheet.Resources!, identity.PermanentAssimilation,
-                recipe.HpDeficit?.Source ?? "motor/full-hp", recipe.EnergyDeficit?.Source
+                recipe.HpDeficit?.Source ?? recipe.HpShare?.Source ?? "motor/full-hp", recipe.EnergyDeficit?.Source ?? recipe.EnergyShare?.Source
                     ?? (energy is null ? "unknown" : "motor/full-accessible-energy"),
                 Array.AsReadOnly(conditions), Array.AsReadOnly(injuries), Array.AsReadOnly(passive)));
         }
@@ -174,6 +179,14 @@ public static class CandidateResourceInitialization
 
     private static bool ValidDeficit(InitialResourceDeficit? deficit) =>
         deficit is null || deficit.Amount >= 0 && !string.IsNullOrWhiteSpace(deficit.Source);
+
+    private static bool ValidShare(InitialResourceShare? share, InitialResourceDeficit? deficit) =>
+        share is null || deficit is null && share.Percent is >= 0 and <= 100 && !string.IsNullOrWhiteSpace(share.Source);
+
+    // Arredondamento do motor, do meio para cima. A reserva pode ter fração: 100% é o máximo exato, e arredondar nunca passa dele.
+    private static decimal Remaining(decimal maximum, InitialResourceDeficit? deficit, InitialResourceShare? share) =>
+        share is null ? maximum - (deficit?.Amount ?? 0)
+            : share.Percent == 100 ? maximum : Math.Min(maximum, Numbers.RoundAway(maximum * share.Percent / 100));
 
     private static bool ValidInjuries(IReadOnlyList<VerifiedInitialInjury> injuries) =>
         injuries.All(entry => entry?.Injury is { } injury && !string.IsNullOrWhiteSpace(entry.Source)

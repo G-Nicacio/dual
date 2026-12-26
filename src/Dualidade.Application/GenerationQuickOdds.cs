@@ -8,8 +8,9 @@ public enum GenerationQuickOddsStatus { Feasible, Excluded, Unknown }
 public sealed record GenerationQuickPotentialOdds(decimal Potential, int Weight, GenerationQuickOddsStatus Status,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Cause = null);
 public sealed record GenerationQuickLevelOdds(int Level, int Weight, GenerationQuickOddsStatus Status);
-// Faixa pedida para o estoque verdadeiro: cada inteiro dela tem o mesmo peso no sorteio.
-public sealed record GenerationQuickStockOdds(long Minimum, long Maximum, GenerationQuickOddsStatus Status);
+// Faixa pedida para o estoque verdadeiro: sem moda, cada inteiro dela tem o mesmo peso no sorteio.
+public sealed record GenerationQuickStockOdds(long Minimum, long Maximum, GenerationQuickOddsStatus Status,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Mode = null);
 // Resultado final de uma perícia, em pontos comprados. FirstPoint é só o peso dela entre as que ainda podem receber;
 // nulo quando ela não entra no sorteio, por já estar no máximo ou porque os mínimos gastam o orçamento inteiro.
 public sealed record GenerationQuickSkillChance(string Id, decimal Weight, double? FirstPoint, int Maximum, double Mean, double AtLeastOne, double AtMaximum);
@@ -98,7 +99,7 @@ public static class GenerationQuickOdds
                 row.Maximum, row.Mean, row.AtLeast.FirstOrDefault(), row.Maximum == 0 ? 1 : row.AtLeast[^1])).ToArray();
         }
         return Result<GenerationQuickOddsResult>.Success(new(state.Revision, rows,
-            recipe?.StockRange is { } asked ? new(asked.Minimum, asked.Maximum, Overall(stock)) : null, new(skillStatus, drawnPoints, skills),
+            recipe?.StockRange is { } asked ? new(asked.Minimum, asked.Maximum, Overall(stock), asked.Mode) : null, new(skillStatus, drawnPoints, skills),
             request.LevelChoices?.OrderBy(choice => choice.Level).Select((choice, row) => new GenerationQuickLevelOdds(choice.Level, choice.Weight, levelStatuses[row])).ToArray()));
 
         static GenerationQuickOddsStatus Overall(IReadOnlyCollection<GenerationQuickOddsStatus> all) => all.Contains(GenerationQuickOddsStatus.Unknown)

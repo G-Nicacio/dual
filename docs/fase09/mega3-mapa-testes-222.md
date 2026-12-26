@@ -86,7 +86,6 @@ Isso não muda a contagem: os três grupos seguem parciais pelos outros motivos 
 **Falta decisão ou número do Gustavo ou do Leo**
 - Arquétipos iniciais e seus pesos (D09-029 a 031, 035, 099). Sem eles não há perfil otimizado (D09-135) nem presets simples (D09-139, 187).
 - Variabilidade por categoria além de atributos (D09-006, 143).
-- Presets de estoque e de estado ferido (D09-024, 116).
 - Pesos e referências do Índice de Poder (D09-169, 170, 195, 225).
 - Raridade dos extremos (D09-048) e frequência de equipamento lendário (D09-094).
 - Dano estrutural do Ressurgimento (D09-185).

@@ -14,6 +14,9 @@ import { EquipmentSetPanel } from './EquipmentSetPanel';
 import { chanceText, drawnRarities, equipmentPositions, exactNumber, integrityText, matchesChances, matchesIntegrity, modelName, parseIntegrity, parseWeights, pieceIntegrity, rarityName, type EquipmentChance, type EquipmentItem, type EquipmentRecipe, type RarityWeight } from './equipmentSets';
 import { ScenarioPanel } from './ScenarioPanel';
 import { SheetExplanationPanel } from './SheetExplanationPanel';
+import { InitialDeficits } from './InitialDeficits';
+import { StockFields } from './StockFields';
+import { presetInitial, statePresetOf, statePresets, type StatePreset } from './statePresets';
 import { TalentPreferencePanel } from './TalentPreferencePanel';
 import { TalentSetPanel } from './TalentSetPanel';
 import { formOf, generatorTalents, matchesTalentPlan, parsePreferences, strandedPreferences, talentModes, unrecognized, type Authorization, type TalentForm, type TalentPlan, type TalentPreference } from './talentPreferences';
@@ -71,7 +74,7 @@ type InitialInnate = { slot: number; name: string; concept: string; description:
 type StarterRequest = { expectedDraftRevision: number; expectedCampaignRevision: number; review: DraftRow[]; equipment?: EquipmentChoice[]; assistedEquipment?: boolean; assistedRarityWeights?: RarityWeight[]; talentPreferences?: TalentPreference[]; initialVox?: VoxPin[]; assistedVoxLimit?: number; assistedVoxPolicy?: VoxPolicy; initialAcceptanceCapacities?: InitialAcceptanceCapacity[]; initialInnates?: InitialInnate[]; initialRelics?: InitialRelic[]; initialProfanes?: InitialProfane[]; initialAvatars?: InitialAvatar[]; avatarCommand?: string; initialFirstEchoes?: InitialFirstEchoChoice[]; initialImmortals?: InitialImmortal[]; immortalCommand?: string };
 type StarterPreview = { draftId: string; draftRevision: number; campaignRevision: number; seal: string;
   candidates: { slot: number; name: string; privateDescription: string; talents: { id: string; name: string; effect: string; version: string }[];
-    spent: { attributes: number; skills: number; masteries: number; talents: number }; hp: number; energy: number; genetics?: IndividualGenetics; level?: number; talentPlan?: TalentPlan; initialNaturals?: NaturalGrant[]; equipment?: EquipmentPlan; vox?: VoxPlan; initialAcceptanceCapacities?: InitialAcceptanceCapacity[]; initialInnate?: InitialInnate; initialRelic?: InitialRelicPlan; initialProfane?: InitialProfanePlan; avatarAcquisition?: AvatarAcquisition; initialFirstEcho?: PreparedFirstEcho; immortality?: PreparedImmortality; initialState?: InitialState }[] };
+    spent: { attributes: number; skills: number; masteries: number; talents: number }; hp: number; energy: number; genetics?: IndividualGenetics; level?: number; talentPlan?: TalentPlan; initialNaturals?: NaturalGrant[]; equipment?: EquipmentPlan; vox?: VoxPlan; initialAcceptanceCapacities?: InitialAcceptanceCapacity[]; initialInnate?: InitialInnate; initialRelic?: InitialRelicPlan; initialProfane?: InitialProfanePlan; avatarAcquisition?: AvatarAcquisition; initialFirstEcho?: PreparedFirstEcho; immortality?: PreparedImmortality; initialState?: InitialState; initialDeficits?: Pick<InitialState, 'hp' | 'energy'> }[] };
 type ConfirmationReadiness = { draftId: string; draftRevision: number; campaignRevision: number; canConfirm: boolean;
   pending: string[]; selected: { slot: number; talentPointsRequired: number; blockers: string[] }[]; blockers: string[];
   currentTalentDefinitions: number; talentDefinitionsWithGenerationEvidence: number };
@@ -202,9 +205,9 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
     if (specialization && new Set([...primary, ...secondary]).size !== 4) {
       setError('Escolha quatro atributos distintos para as prioridades. A revisão anterior, se existir, foi preservada.'); return;
     }
-    const genetics = parseGeneticsForm(String(data.get('potentialChoices') ?? ''), String(data.get('stockMinimum') ?? ''), String(data.get('stockMaximum') ?? ''));
+    const genetics = parseGeneticsForm(String(data.get('potentialChoices') ?? ''), String(data.get('stockMinimum') ?? ''), String(data.get('stockMaximum') ?? ''), String(data.get('stockMode') ?? ''));
     if (genetics === null) {
-      setError('Genética inválida: use potencial;peso por linha e/ou os dois limites inteiros do estoque. A prévia anterior foi preservada.'); return;
+      setError('Genética inválida: use potencial;peso por linha e, no estoque, mínimo e máximo inteiros com o valor mais comum entre eles. A prévia anterior foi preservada.'); return;
     }
     const choices: InitialRelic[] | undefined = highRelic || authoredProfane || authoredAvatar && avatarMode === 'supernatural' || echoRelic ? Array.from({ length: choiceCount }, (_, slot) => ({
       slot, relicId: String(data.get(`relic-${slot}`) ?? ''), personalizedForm: String(data.get(`form-${slot}`) ?? ''),
@@ -439,14 +442,11 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
           <p className="muted">De 1 a 4, um por linha, cada um com um peso inteiro. Os pesos são relativos, não percentuais, e nenhum vem sugerido: a proporção é decisão sua. Não vale junto de Relíquia, Profano, Avatar, Primeiro Eco, Imortalidade ou atributo extraordinário.</p>
         </details>
         <label>Potencial fixo<input name="potential" type="number" min="0.1" max="10" step="any" defaultValue="1" required /></label>
-        <label>Estoque de Energy fixo<input name="energyStock" type="number" min="0" max="1000000000" step="any" defaultValue="10000" required /></label>
+        <StockFields />
         <details><summary>Genética probabilística (opcional)</summary>
-          <p className="muted">Se preenchido, o sorteio substitui o valor fixo correspondente. Potencial e estoque são independentes; regenerar atributos, perícias ou maestrias não muda a genética.</p>
+          <p className="muted">Se preenchido, o sorteio substitui o Potencial fixo. Potencial e estoque são independentes; regenerar atributos, perícias ou maestrias não muda a genética.</p>
           <label>Potenciais e pesos (potencial;peso por linha)<textarea name="potentialChoices" maxLength={512} placeholder={'0,5;1\n1;8\n2;1'} /></label>
           <p className="muted">Exemplo: 0,5;1 / 1;8 / 2;1 em linhas distintas. Pesos relativos, não percentuais. Nenhuma distribuição universal presumida.</p>
-          <label>Estoque mínimo do sorteio<input name="stockMinimum" inputMode="numeric" pattern="[0-9]{1,10}" /></label>
-          <label>Estoque máximo do sorteio<input name="stockMaximum" inputMode="numeric" pattern="[0-9]{1,10}" /></label>
-          <p className="muted">Intervalo uniforme de inteiros, incluindo os dois limites. Deixe os dois vazios para estoque fixo.</p>
         </details>
         <label>Variabilidade de atributos (0 a 1)<input name="variability" type="number" min="0" max="1" step="any" defaultValue="0.25" required /></label>
         <label>Seed decimal<input name="seed" inputMode="numeric" pattern="[0-9]{1,20}" maxLength={20} defaultValue="1" required /></label>
@@ -1187,8 +1187,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
           {row.level !== undefined && <p>Nível {row.level}, sorteado</p>}
           {row.genetics && <p>Potencial {row.genetics.potential} · Estoque verdadeiro {row.genetics.energyStock} · Orçamento de atributos {row.genetics.attributeBudget}</p>}
           <p>HP {row.hp} · Energy {row.energy} · {row.spent.talents} pontos de talentos</p>
-          {row.initialState?.hp && <p>Déficit inicial de HP: {row.initialState.hp.amount.toLocaleString('pt-BR', { maximumFractionDigits: 4 })} abaixo do máximo · Fonte: {row.initialState.hp.source}</p>}
-          {row.initialState?.energy && <p>Déficit inicial de Energy: {row.initialState.energy.amount.toLocaleString('pt-BR', { maximumFractionDigits: 4 })} abaixo da reserva · Fonte: {row.initialState.energy.source}</p>}
+          <InitialDeficits state={row.initialState} resolved={row.initialDeficits} />
           {row.initialState?.injuries && <ul aria-label={`Lesões iniciais da ficha ${row.slot + 1}`}>{row.initialState.injuries.map(injury => <li key={JSON.stringify([injury.region, injury.condition])}>Lesão inicial em {injuryText(injury)} · Fonte: {injury.source}</li>)}</ul>}
           <NaturalGrantList grants={row.initialNaturals ?? []} names={attributes} />
           <ul>{row.talents.map(t => <li key={t.id}>{t.name}: {t.effect} ({t.version})</li>)}</ul>
@@ -1394,12 +1393,17 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
           <p className="muted">Preenchimento opcional pelo mestre, sem efeito mecânico. Preservado nesta revisão e no JSON selecionado; não cria história canônica. Nomes repetidos são permitidos.</p>
         </details>
         <details><summary>Estado inicial (opcional)</summary>
-          {([['hp', 'hpSource', 'HP'], ['energy', 'energySource', 'Energy']] as const).map(([amount, source, name]) => <div key={amount}>
+          <label>Preset do candidato {row.slot + 1}<select disabled={row.discarded} value={statePresetOf(row.initial)} onChange={e => e.target.value !== 'custom' && changeInitial(row.slot, presetInitial(e.target.value as StatePreset))}>
+            {(Object.keys(statePresets) as StatePreset[]).map(id => <option key={id} value={id}>{statePresets[id].label}: HP {statePresets[id].hp}%, Energy {statePresets[id].energy}%</option>)}
+            <option value="custom">Personalizado</option>
+          </select></label>
+          {([['hp', 'hpSource', 'HP', 'hpPercent'], ['energy', 'energySource', 'Energy', 'energyPercent']] as const).map(([amount, source, name, share]) => <div key={amount}>
+            <label>{name} que resta, em %, do candidato {row.slot + 1}<input inputMode="decimal" maxLength={6} disabled={row.discarded} value={row.initial?.[share] ?? ''} onChange={e => changeInitial(row.slot, { [share]: e.target.value })} /></label>
             <label>Déficit de {name} do candidato {row.slot + 1}<input inputMode="decimal" maxLength={15} disabled={row.discarded} value={row.initial?.[amount] ?? ''} onChange={e => changeInitial(row.slot, { [amount]: e.target.value })} /></label>
             <label>Fonte do déficit de {name} do candidato {row.slot + 1}<input maxLength={300} disabled={row.discarded} value={row.initial?.[source] ?? emptyInitial[source]} onChange={e => changeInitial(row.slot, { [source]: e.target.value })} /></label>
           </div>)}
           <InitialInjuryFields slot={row.slot} injuries={row.initial?.injuries ?? []} disabled={row.discarded} onChange={injuries => changeInitial(row.slot, { injuries })} />
-          <p className="muted">Vazio começa no máximo. O déficit é descontado do máximo da ficha integral, que pode ser maior que o desta prévia. Não registra combate, descanso nem recuperação. O HP precisa ficar acima de zero.</p>
+          <p className="muted">Vazio começa no máximo. Em cada recurso, use a porcentagem que resta ou o déficit em número, não os dois. Os presets são experimentais, só mudam HP e Energy e não aplicam condição de combate. A conta usa o máximo da ficha integral, que pode ser maior que o desta prévia, e a Energy que o personagem acessa, não o estoque. Não registra combate, descanso nem recuperação. O HP precisa ficar acima de zero.</p>
         </details>
         {!(highRelic || profane || avatar || echo || immortal || result.levelChoices) && <GenerationNaturalGrants preview={result} slot={row.slot} names={attributes}
           disabled={row.discarded || saving || blocked} onApply={plan => void applyNatural(plan)} />}

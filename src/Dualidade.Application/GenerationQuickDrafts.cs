@@ -13,22 +13,27 @@ public sealed record GenerationQuickInitialInjury([property: JsonRequired] strin
     [property: JsonRequired] string Source, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Neurological = false);
 
 // Déficit de HP ou Energy com que o NPC nasce (D09-116, D09-117), digitado pelo mestre com a fonte. Conta a partir do máximo
-// da ficha integral. Não é lesão, evento, descanso nem recuperação, e não muda a prévia. Lesão é outro campo: um não implica o outro.
+// da ficha integral, em número ou na porcentagem que resta; as duas formas não se somam no mesmo recurso. Não é lesão, evento, descanso nem recuperação, e não muda a prévia. Lesão é outro campo: um não implica o outro.
 public sealed record GenerationQuickInitialState(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] InitialResourceDeficit? Hp = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] InitialResourceDeficit? Energy = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickInitialInjury[]? Injuries = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickInitialInjury[]? Injuries = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] InitialResourceShare? HpShare = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] InitialResourceShare? EnergyShare = null)
 {
     public const int MaximumInjuries = 10;
 
     // A revisão do rascunho é comparada por valor, e uma lista só se compara por referência.
     public bool Equals(GenerationQuickInitialState? other) => other is not null && Hp == other.Hp && Energy == other.Energy
+        && HpShare == other.HpShare && EnergyShare == other.EnergyShare
         && (Injuries is null ? other.Injuries is null : other.Injuries is not null && Injuries.SequenceEqual(other.Injuries));
-    public override int GetHashCode() => HashCode.Combine(Hp, Energy, Injuries?.Length);
+    public override int GetHashCode() => HashCode.Combine(Hp, Energy, HpShare, EnergyShare, Injuries?.Length);
 
     // Teto e casas decimais são operacionais desta tela, não regra da ficha.
     internal static bool Valid(GenerationQuickInitialState? state) => state is null
-        || ((state.Hp ?? state.Energy) is not null || state.Injuries is not null) && Valid(state.Hp) && Valid(state.Energy) && ValidInjuries(state.Injuries);
+        || ((state.Hp ?? state.Energy) is not null || (state.HpShare ?? state.EnergyShare) is not null || state.Injuries is not null)
+            && Valid(state.Hp) && Valid(state.Energy) && ValidInjuries(state.Injuries)
+            && Valid(state.HpShare, state.Hp) && state.HpShare?.Percent != 0 && Valid(state.EnergyShare, state.Energy);
 
     internal static bool ValidInjuries(GenerationQuickInitialInjury[]? injuries) => injuries is null
         || injuries.Length is > 0 and <= MaximumInjuries
@@ -41,6 +46,8 @@ public sealed record GenerationQuickInitialState(
     private static bool Valid(InitialResourceDeficit? deficit) => deficit is null
         || deficit.Amount is > 0 and <= 1_000_000_000m && decimal.Round(deficit.Amount, 4) == deficit.Amount
             && Text(deficit.Source, 300);
+    private static bool Valid(InitialResourceShare? share, InitialResourceDeficit? deficit) => share is null
+        || deficit is null && share.Percent is >= 0 and <= 100 && decimal.Round(share.Percent, 2) == share.Percent && Text(share.Source, 300);
     private static bool Text(string? text, int maximum) => text is { Length: > 0 } && text.Length <= maximum && text == text.Trim() && !text.Any(char.IsControl);
 }
 public sealed record GenerationQuickReviewRow(int Slot, bool Favorite, bool Selected, bool Discarded,

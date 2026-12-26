@@ -18,7 +18,7 @@ public enum GenerationQuickFactOrigin
     Drawn,         // Sorteado, com mais de um resultado possível.
     Unknown
 }
-public enum GenerationQuickFactParameter { Weight, Priority, Primary, Secondary, Unprioritized, Minimum, Maximum, Excluded, Conventional }
+public enum GenerationQuickFactParameter { Weight, Priority, Primary, Secondary, Unprioritized, Minimum, Maximum, Excluded, Conventional, Mode }
 public sealed record GenerationQuickFactDetail(GenerationQuickFactParameter Kind,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Value = null);
 public sealed record GenerationQuickFact(string Property, decimal Value, GenerationQuickFactOrigin Origin, GenerationQuickFactDetail[] Parameters);
@@ -53,7 +53,8 @@ public static class GenerationQuickExplanation
         var range = preview.Genetics?.StockRange;
         facts.Add(new("stock", row.Genetics?.EnergyStock ?? preview.EnergyStock,
             range is null ? GenerationQuickFactOrigin.Recipe : One(range.Minimum == range.Maximum ? 1 : 2),
-            range is null ? [] : [new(GenerationQuickFactParameter.Minimum, range.Minimum), new(GenerationQuickFactParameter.Maximum, range.Maximum)]));
+            range is null ? [] : [new(GenerationQuickFactParameter.Minimum, range.Minimum), .. range.Mode is { } mode ? [new(GenerationQuickFactParameter.Mode, mode)] : Array.Empty<GenerationQuickFactDetail>(),
+                new(GenerationQuickFactParameter.Maximum, range.Maximum)]));
 
         Attributes(request, preview, row, stage, facts);
         Skills(preview, row, stage, facts);

@@ -59,6 +59,19 @@ public sealed class CandidateResourceInitializationTests
         Assert.Equal("initial_hp_deficit_exceeds_maximum", Initialize(Skills(), new(new(1000, "fixture"))).Error);
     }
 
+    [Theory]
+    [InlineData(20.5, 18.5)]
+    [InlineData(20.25, 18.25)]
+    [InlineData(20.75, 18.75)]
+    public void AFractionalReserveIsFullAtOneHundredPercentAndRoundingNeverPassesIt(decimal stock, decimal reserve)
+    {
+        CandidateResourcePreview At(decimal percent) => Value(Initialize(Skills(stock, bonus: 100), new(EnergyShare: new(percent, "recipe state"))));
+        var full = At(100);
+        Assert.Equal((reserve, reserve), (full.Energy!.Reserve, full.CurrentEnergy));
+        Assert.Equal(Math.Min(reserve, decimal.Round(reserve * .99m, 0, MidpointRounding.AwayFromZero)), At(99).CurrentEnergy);
+        Assert.Equal(0, At(0).CurrentEnergy);
+    }
+
     [Fact]
     public void ConditionsCountersAndPassivePreferencesAreVerifiedAndRemainInactive()
     {

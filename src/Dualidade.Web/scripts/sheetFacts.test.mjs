@@ -38,9 +38,9 @@ test('cada texto diz o pedido, a falta de alternativa ou o sorteio, sem inventar
   assert.equal(talentReason({ ...talents[1], requiredBy: ['A', 'C'] }, talents), 'Sem alternativa. Pré-requisito de Talento A, Talento C, que também estão na ficha.');
   assert.equal(talentReason(talents[2], talents), 'Sorteado, com chance de 25%. Seu pedido: preferido, 7 vezes.');
   assert.equal(talentReason(talent('G', true, 2, 1e-9), talents), 'Sorteado, com chance de menos de 0,01%.');
-  assert.equal(hpReason(hp), '90 do nível + 63 da CON (3 vezes 21) = máximo de 153, menos 7,5 do déficit que você digitou = 145,5.');
+  assert.equal(hpReason(hp), '90 do nível + 63 da CON (3 vezes 21) = máximo de 153, menos 7,5 do déficit inicial = 145,5.');
   assert.equal(hpReason({ ...hp, other: 4, maximum: 157, deficit: 0, current: 157 }), '90 do nível + 63 da CON (3 vezes 21) + 4 de outras regras = máximo de 157. Começa cheio.');
   assert.equal(energyReason(energy), 'Do estoque verdadeiro de 10.000, 500 são protegidos e o personagem acessa 2.050, conforme nível, Manipulação e VON. Começa com tudo o que acessa.');
-  assert.match(energyReason({ ...energy, deficit: 50, current: 2000 }), /menos 50 do déficit que você digitou = 2\.000\.$/);
+  assert.match(energyReason({ ...energy, deficit: 50, current: 2000 }), /menos 50 do déficit inicial = 2\.000\.$/);
   assert.deepEqual(equipment.map(item => equipmentReason(item, sheet.equipment.items)), ['Mochila: Mochila, pedido do mestre.', 'Mão principal: Espada, sorteado entre as alternativas indicadas, com chance de 50%.', 'Armadura: nada, sem alternativa.']);
 });

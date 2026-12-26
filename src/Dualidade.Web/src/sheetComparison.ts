@@ -12,6 +12,7 @@ export type PreparedSheet = {
   equipment?: { items: (Pin & { name: string; quantity: number; integrity: number })[]; weightKg: number; comfortableKg: number; transportKg: number; totalPrice: number | null; handsUsed: number };
   vox?: { learned: { pin: { id: string; version: string }; name: string; grade: number }[] };
   initialState?: { hp?: { amount: number } | null; energy?: { amount: number } | null; injuries?: { region: string; condition: string; neurological?: boolean }[] | null };
+  initialDeficits?: { hp?: { amount: number } | null; energy?: { amount: number } | null };
 } & Partial<Record<keyof typeof outside, unknown>>;
 export type PreparedRow = { key: string; label: string; cells: string[]; differs: boolean };
 export type PreparedComparison = { slots: number[]; sheet: PreparedRow[]; talents: PreparedRow[]; equipment: PreparedRow[] | null; vox: PreparedRow[] | null; outside: string[][] };
@@ -37,8 +38,9 @@ export function comparePrepared(all: PreparedSheet[], chosen: number[], draftLev
   const sheets = slots.map(slot => all.find(item => item.slot === slot)).filter(item => item !== undefined);
   if (slots.length < 2 || slots.length > preparedLimit || sheets.length !== slots.length) return null;
   const line = (key: string, label: string, read: (sheet: PreparedSheet) => number | null | undefined) => row(key, label, sheets.map(sheet => number(read(sheet))));
-  const deficit = (key: 'hp' | 'energy', label: string) => sheets.some(sheet => sheet.initialState?.[key])
-    ? [row(`deficit:${key}`, label, sheets.map(sheet => sheet.initialState?.[key] ? number(sheet.initialState[key].amount) : 'nenhum'))] : [];
+  const missing = (sheet: PreparedSheet, key: 'hp' | 'energy') => (sheet.initialDeficits ?? sheet.initialState)?.[key];
+  const deficit = (key: 'hp' | 'energy', label: string) => sheets.some(sheet => missing(sheet, key))
+    ? [row(`deficit:${key}`, label, sheets.map(sheet => missing(sheet, key) ? number(missing(sheet, key)!.amount) : 'nenhum'))] : [];
   const carried = sheets.map(sheet => sheet.equipment), known = sheets.map(sheet => sheet.vox);
   const load = (key: string, label: string, read: (plan: NonNullable<PreparedSheet['equipment']>) => string) => row(key, label, carried.map(plan => plan ? read(plan) : unknown));
   return {

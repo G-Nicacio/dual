@@ -16,7 +16,7 @@ test('an answer is only used when it speaks of every value of this very preview'
   const broken = change => { const copy = answer(); change(copy, copy.candidates[0].facts); return matchesExplanation(copy, preview); };
   for (const change of [copy => { copy.campaignRevision = 4; }, copy => { copy.candidates.pop(); }, copy => { copy.candidates.reverse(); },
     (_, facts) => { facts[4].value = 5; }, (_, facts) => { facts[0].value = 1; }, (_, facts) => { facts.pop(); }, (_, facts) => { facts[1] = facts[0]; },
-    (_, facts) => { facts[3].property = 'natural:4'; }, (_, facts) => { facts[0].origin = 9; }, (_, facts) => { facts[5].parameters[0].kind = 9; },
+    (_, facts) => { facts[3].property = 'natural:4'; }, (_, facts) => { facts[0].origin = 9; }, (_, facts) => { facts[5].parameters[0].kind = 10; },
     (_, facts) => { delete facts[5].parameters[0].value; }, (_, facts) => { facts[5].parameters[1].value = 1; },
     // Sem lista de maestrias, qualquer linha sobre elas seria inventada.
     copy => { copy.candidates[1].facts.push(...masteries); }]) assert.equal(broken(change), false, String(change));
