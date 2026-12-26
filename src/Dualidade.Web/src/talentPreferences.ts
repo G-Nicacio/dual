@@ -4,7 +4,9 @@ import { checkEnvelope, type ReusableSet } from './reusableSets.ts';
 // D09-078: preferência do mestre por talento, na preparação da ficha integral. Números iguais aos do servidor.
 export type TalentPreference = { id: string; mode: number; factor?: number };
 export type TalentChance = { id: string; name: string; chance: number };
-export type TalentPlan = { preferences: TalentPreference[]; chances: TalentChance[] };
+// Suggested são as preferências que vieram da escolha inteligente, não do mestre.
+export type TalentPlan = { preferences: TalentPreference[]; chances: TalentChance[]; suggested?: string[] };
+export const maximumSuggestion = 10;
 // Neutro é a ausência de preferência e não vai no pedido.
 export const talentModes = ['Automático', 'Obrigatório', 'Preferido', 'Desfavorecido', 'Excluído'];
 export const usesFactor = (mode: number) => mode === 2 || mode === 3;
@@ -38,13 +40,16 @@ export function parsePreferences(form: TalentForm, talents: Talent[]): TalentPre
 }
 
 // A resposta repete as preferências e traz uma chance por talento; juntas, somam os pontos gastos, porque cada talento custa 1.
-export function matchesTalentPlan(plan: TalentPlan | null | undefined, preferences: TalentPreference[] | undefined, talents: { id: string }[], points: number): boolean {
-  if (!preferences) return !plan;
-  if (!plan || JSON.stringify(plan.preferences.map(({ id, mode, factor }) => [id, mode, factor ?? null])) !== JSON.stringify(preferences.map(({ id, mode, factor }) => [id, mode, factor ?? null]))) return false;
+export function matchesTalentPlan(plan: TalentPlan | null | undefined, preferences: TalentPreference[] | undefined, talents: { id: string }[], points: number, smart = false): boolean {
+  if (!plan) return !preferences;
+  const suggested = plan.suggested ?? [], own = plan.preferences.filter(item => !suggested.includes(item.id));
+  if (!preferences && !suggested.length || suggested.length > 0 && !smart || new Set(suggested).size !== suggested.length || plan.preferences.length !== own.length + suggested.length
+    || plan.preferences.some(item => suggested.includes(item.id) && (item.mode !== 2 || !item.factor || item.factor > maximumSuggestion))) return false;
+  if (JSON.stringify(own.map(({ id, mode, factor }) => [id, mode, factor ?? null])) !== JSON.stringify((preferences ?? []).map(({ id, mode, factor }) => [id, mode, factor ?? null]))) return false;
   const chance = (id: string) => plan.chances.find(item => item.id === id)?.chance;
   return plan.chances.every(item => Number.isFinite(item.chance) && item.chance >= 0 && item.chance <= 1) && new Set(plan.chances.map(item => item.id)).size === plan.chances.length
     && Math.abs(plan.chances.reduce((sum, item) => sum + item.chance, 0) - points) < 1e-6 && talents.length === points && talents.every(item => (chance(item.id) ?? 0) > 0)
-    && preferences.every(item => item.mode === 1 ? chance(item.id) === 1 && talents.some(talent => talent.id === item.id) : item.mode !== 4 || chance(item.id) === 0);
+    && own.every(item => item.mode === 1 ? chance(item.id) === 1 && talents.some(talent => talent.id === item.id) : item.mode !== 4 || chance(item.id) === 0);
 }
 
 // Preferências guardadas para reusar. Trazer um conjunto troca a escolha inteira: o que ele não cita volta para automático.

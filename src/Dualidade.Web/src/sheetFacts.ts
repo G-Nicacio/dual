@@ -2,7 +2,7 @@ import { chanceText, equipmentPositions, exactNumber } from './equipmentSets.ts'
 import { talentModes, usesFactor, type TalentPreference } from './talentPreferences.ts';
 
 // D09-137 na ficha integral: de onde veio cada talento, recurso e equipamento. O servidor refaz a preparação; aqui só se confere e se dá nome.
-export type TalentFact = { id: string; name: string; present: boolean; origin: number; chance: number; requiredBy: string[]; preference?: TalentPreference };
+export type TalentFact = { id: string; name: string; present: boolean; origin: number; chance: number; requiredBy: string[]; preference?: TalentPreference; suggested?: boolean };
 export type HpFact = { fromLevel: number; constitution: number; fromConstitution: number; other: number; maximum: number; deficit: number; current: number };
 export type EnergyFact = { stock: number; protected: number; reserve: number; deficit: number; current: number };
 export type EquipmentFact = { placement: number; origin: number; modelId?: string; version?: string; chance?: number };
@@ -28,7 +28,7 @@ export function matchesSheetExplanation(answer: SheetExplanation, seal: string, 
     return slot === sheet.slot
       && same(present.map(item => item.id), sheet.talents.map(item => item.id)) && new Set(talents.map(item => item.id)).size === talents.length
       && talents.every(item => isChance(item.chance) && sheetOrigins[item.origin] !== undefined && (item.chance > 0 || !item.present) && (item.chance < 1 || item.present)
-        && item.requiredBy.every(id => present.some(other => other.id === id)))
+        && (!item.suggested || item.preference?.mode === 2) && item.requiredBy.every(id => present.some(other => other.id === id)))
       && hp.current === sheet.hp && close(hp.fromLevel + hp.fromConstitution + hp.other, hp.maximum) && close(hp.maximum - hp.deficit, hp.current)
       && (energy ? energy.current === sheet.energy && close(energy.reserve - energy.deficit, energy.current) : sheet.energy === null)
       && same((equipment ?? []).filter(item => item.modelId !== undefined).map(piece), (sheet.equipment?.items ?? []).map(piece))
@@ -37,7 +37,7 @@ export function matchesSheetExplanation(answer: SheetExplanation, seal: string, 
 }
 
 export function talentReason(fact: TalentFact, talents: TalentFact[]): string {
-  const asked = fact.preference && fact.origin !== 0 ? ` Seu pedido: ${talentModes[fact.preference.mode].toLowerCase()}${usesFactor(fact.preference.mode) ? `, ${fact.preference.factor} vezes` : ''}.` : '';
+  const asked = fact.preference && fact.origin !== 0 ? ` ${fact.suggested ? 'Escolha inteligente' : 'Seu pedido'}: ${talentModes[fact.preference.mode].toLowerCase()}${usesFactor(fact.preference.mode) ? `, ${fact.preference.factor} vezes` : ''}.` : '';
   const base = fact.origin === 0 ? `${sheetOrigins[0].title}: ${talentModes[fact.preference!.mode].toLowerCase()}.`
     : fact.origin === 1 ? `${sheetOrigins[1].title}.` : `${sheetOrigins[2].title}, com chance de ${chanceText(fact.chance)}.`;
   const needed = fact.requiredBy.length ? ` Pré-requisito de ${fact.requiredBy.map(id => talents.find(item => item.id === id)!.name).join(', ')}, que também ${fact.requiredBy.length > 1 ? 'estão' : 'está'} na ficha.` : '';

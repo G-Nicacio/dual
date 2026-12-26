@@ -50,6 +50,16 @@ test('a prévia só é aceita se repetir o pedido e as chances fecharem', () => 
   assert.ok(!matchesTalentPlan(plan, preferences, chosen.slice(0, 3), 4));
 });
 
+test('sugestão da escolha inteligente só vale com ela ligada, com teto e fora do que o mestre marcou', () => {
+  const own = [{ id: 'A', mode: 1 }], suggested = { id: 'B', mode: 2, factor: 10 }, chosen = ['A', 'B'].map(id => ({ id }));
+  const chances = [['A', 1], ['B', .75], ['C', .25]].map(([id, chance]) => ({ id, name: id, chance }));
+  const plan = (change = {}) => ({ preferences: [...own, suggested], chances, suggested: ['B'], ...change });
+  assert.ok(matchesTalentPlan(plan(), own, chosen, 2, true)); assert.ok(!matchesTalentPlan(plan(), own, chosen, 2, false));
+  assert.ok(matchesTalentPlan(plan({ preferences: [suggested], chances: [['A', .5], ['B', 1], ['C', .5]].map(([id, chance]) => ({ id, name: id, chance })) }), undefined, chosen, 2, true));
+  assert.ok(!matchesTalentPlan(plan({ suggested: undefined }), own, chosen, 2, true)); assert.ok(!matchesTalentPlan(plan({ suggested: ['A', 'B'] }), own, chosen, 2, true));
+  assert.ok(!matchesTalentPlan(plan({ suggested: ['B', 'C'] }), own, chosen, 2, true)); assert.ok(!matchesTalentPlan(plan({ preferences: own, suggested: [] }), undefined, chosen, 2, true));
+  for (const wrong of [{ mode: 3 }, { factor: 11 }, { factor: undefined }]) assert.ok(!matchesTalentPlan(plan({ preferences: [...own, { ...suggested, ...wrong }] }), own, chosen, 2, true));
+});
 test('escolha para talento que saiu da lista é nomeada e segura o pedido inteiro, sem ser descartada', () => {
   const form = { C: { mode: 1, factor: '' }, A: { mode: 2, factor: '7' }, B: { mode: 0, factor: '9' }, F: { mode: 4, factor: '' } }, catalog = [{ ...talent('C'), name: 'Arrancada' }, { ...talent('A'), name: 'Corredor' }];
   const offered = talents.filter(item => item.id !== 'C' && item.id !== 'A');

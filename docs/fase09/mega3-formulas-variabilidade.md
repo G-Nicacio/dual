@@ -66,6 +66,8 @@ As contas estão em [mega3-escolha-inteligente.md](mega3-escolha-inteligente.md)
 
 Ataque e resistência partem de valores baixos, porque o sorteio espalha maestrias e modificadores, e cada ponto de vantagem muda a chance de acertar ou de ser acertado; por isso as porcentagens são altas. A média das perícias quase não muda porque trocar pontos entre perícias de mesmo valor quase não muda a média.
 
+Nos talentos ela pesa o sorteio em vez de escolher: *peso = arredonda(1 + qualidade × maior entre 9 × ganho ÷ maior ganho e afinidade − 1)*, de 1 a 10, só para o que o mestre não marcou.
+
 ## Outros sorteios
 
 - **Nível e Potencial:** categoria com os pesos inteiros do mestre, de 1 a 1.000.000.

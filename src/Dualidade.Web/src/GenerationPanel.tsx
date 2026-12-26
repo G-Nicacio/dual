@@ -758,7 +758,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         throw new Error('Os nomes ou as características não correspondem ao que foi pedido. Nada foi criado.');
       if (report.candidates.some(row => !matchesIntegrity(row.equipment?.items ?? [], equipment)))
         throw new Error('A integridade do equipamento não corresponde ao que foi pedido. Nada foi criado.');
-      if (report.candidates.some(row => !matchesTalentPlan(row.talentPlan, talentPreferences, row.talents, row.spent.talents)))
+      if (report.candidates.some(row => !matchesTalentPlan(row.talentPlan, talentPreferences, row.talents, row.spent.talents, (result.optimization?.quality ?? 0) > 0)))
         throw new Error('Os talentos não correspondem às preferências pedidas. Nada foi criado.');
       if (profane && JSON.stringify(report.candidates.map(row => row.initialProfane?.choice)) !== JSON.stringify(profaneChoices))
         throw new Error('Planos integrais de Profanos incompatíveis com a seleção.');
@@ -1283,7 +1283,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
           <ul>{row.talents.map(t => <li key={t.id}>{t.name}: {t.effect} ({t.version})</li>)}</ul>
           {row.talentPlan && <details><summary>Chances dos talentos neste sorteio</summary>
             <ul>{[...row.talentPlan.chances].sort((a, b) => b.chance - a.chance).map(item => { const wanted = row.talentPlan!.preferences.find(preference => preference.id === item.id);
-              return <li key={item.id}>{item.name}: {chanceText(item.chance)}{wanted && ` (${talentModes[wanted.mode].toLowerCase()}${wanted.factor ? `, ${wanted.factor} vezes` : ''})`}</li>; })}</ul>
+              return <li key={item.id}>{item.name}: {chanceText(item.chance)}{wanted && ` (${talentModes[wanted.mode].toLowerCase()}${wanted.factor ? `, ${wanted.factor} vezes` : ''}${row.talentPlan!.suggested?.includes(item.id) ? ', pela escolha inteligente' : ''})`}</li>; })}</ul>
             {unrecognized(row.talentPlan, available).length > 0 && <p role="status">O servidor não reconheceu o conteúdo de: {unrecognized(row.talentPlan, available).map(item => item.name).join(', ')}. Ficaram fora do sorteio.</p>}
             <p className="muted">Chance de cada talento entrar no pacote deste candidato, com a porcentagem arredondada. 0% quer dizer impossível: excluído, dependente de um excluído, fora do que este candidato pode ter ou sem espaço nos pontos. 100% quer dizer garantido.</p></details>}
           {row.immortality && <div><h6>Imortalidade histórica privada</h6><p>{row.immortality.acquisition.moment} · {row.immortality.acquisition.source} · Idade congelada: {row.immortality.acquisition.ageAtAcquisition}</p><p>Aquisição convencional; sacrifício memorial atestado. Sem execução de combate.</p></div>}

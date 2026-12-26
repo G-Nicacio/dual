@@ -194,6 +194,40 @@ public static class ReviewedStarterTalents
             : Result<StarterTalentPreference[]>.Fail(wanted?.Any(item => item?.Id is { } id && IsGeneratorTalent(id) && policies.All(policy => policy.Definition.Id != id)) == true
                 ? StarterTalentPreferences.Withheld : StarterTalentPreferences.Invalid);
 
+    // Teto técnico do empurrão da escolha inteligente: o sorteio continua sorteio e não vira busca de combo (D09-077).
+    public const int MaximumSuggestion = 10;
+
+    // Escolha inteligente (D09-073, 074, 081, 133 e 135): pesa mais o talento que melhora esta ficha, ou o que serve à perícia que a receita prefere.
+    // Talento que o mestre já marcou fica como ele marcou. Efeito que depende da cena não tem número e só conta pela perícia ligada a ele.
+    public static Result<StarterTalentPreference[]> Suggest(CandidateMasteries mastery, IReadOnlyCollection<string> offered, IReadOnlyCollection<StarterTalentPreference> own,
+        OptimizationRecipe recipe, IReadOnlyDictionary<string, decimal> skillWeights)
+    {
+        var free = Definitions().Where(definition => offered.Contains(definition.Id, StringComparer.Ordinal) && own.All(item => item.Id != definition.Id)).ToArray();
+        var gains = CandidateOptimization.TalentGains(mastery, recipe, skillWeights, free.Select(definition =>
+        {
+            var effect = definition.Effects!.Single();
+            var value = effect.Value ?? 0;
+            return (definition.Id, new PassiveCombatBonuses(Dodge: effect.Kind == TalentEffectKind.PassiveDodge ? value : 0, Block: effect.Kind == TalentEffectKind.PassiveBlock ? value : 0,
+                    MovementBeforeConditionMultiplier: effect.Kind == TalentEffectKind.PassiveMovement ? value : 0),
+                (IReadOnlyDictionary<string, int>)(effect.Kind switch
+                {
+                    TalentEffectKind.StarterObservation => new Dictionary<string, int> { ["perception"] = (int)value, ["investigation"] = (int)value },
+                    TalentEffectKind.StarterEloquence => new Dictionary<string, int> { ["persuasion"] = (int)value, ["performance"] = (int)value },
+                    _ => []
+                }));
+        }).ToArray());
+        if (!gains.IsSuccess)
+            return Result<StarterTalentPreference[]>.Fail(gains.Error!);
+        var best = gains.Value!.Values.DefaultIfEmpty(0).Max();
+        var mean = SheetCatalog.Skills.Average(id => skillWeights.GetValueOrDefault(id, 1));
+        return Result<StarterTalentPreference[]>.Success(free.Select(definition =>
+        {
+            var gain = best > 0 ? Math.Max(0, gains.Value[definition.Id]) / best * (MaximumSuggestion - 1) : 0;
+            var affinity = mean > 0 && CheckScope(definition.Id)?.SkillId is { } skill ? Math.Min(MaximumSuggestion, skillWeights.GetValueOrDefault(skill, 1) / mean) - 1 : 0;
+            return new StarterTalentPreference(definition.Id, CandidateTalentPreference.Favored, (int)Numbers.RoundAway(1 + recipe.Quality * Math.Max(gain, affinity)));
+        }).Where(item => item.Factor >= 2).ToArray());
+    }
+
     public static Result<StarterTalentDraw> ChoosePreferred(CandidateMasteries mastery, VerifiedTalentContext context,
         StarterTalentPreference[] preferences, GenerationSeed seed, ulong slot)
     {

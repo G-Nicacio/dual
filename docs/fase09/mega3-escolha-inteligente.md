@@ -53,13 +53,24 @@ Um atalho (Desligada, Leve, Boa, Otimizada ou própria) e, recolhidos, qualidade
 
 Template, lote composto, rascunho, cópia, revalidação e confirmação levam o campo. Na biblioteca ele faz parte de "Variabilidade".
 
+## Talentos
+
+Os talentos continuam sorteados na ficha integral. Com a escolha ligada, cada talento permitido recebe um peso pelo que faz por aquela ficha:
+
+- *ganho* é a utilidade da ficha com o efeito menos a utilidade sem ele, com os mesmos focos e o mesmo espelho. Tem número para esquiva, bloqueio, movimento, Observador e Eloquência.
+- *afinidade* é o peso da perícia ligada ao talento dividido pela média dos pesos, até 10. É como contam os talentos que dependem da cena, porque inventar um número para a cena seria adivinhar.
+- *peso = arredonda(1 + qualidade × maior entre 9 × ganho ÷ maior ganho e afinidade − 1)*. Vai de 1 a 10, e peso 1 não muda nada.
+
+Regras: o que o mestre marcou fica como ele marcou, inclusive excluído e desfavorecido; nada passa a ser obrigatório; requisito e orçamento continuam valendo; o sorteio segue com chance exata para cada talento. A ficha diz "Escolha inteligente" onde o peso veio daqui e "Seu pedido" onde veio do mestre. Qualidade zero, ou a escolha desligada, reproduz a ficha de antes, com o mesmo selo.
+
 ## O que fica de fora, e aparece como falta na matriz
 
-- **Talentos e equipamento** são escolhidos depois, na ficha integral, e ainda não entram na busca.
+- **Combinação entre dois talentos** não é medida: cada um é avaliado sozinho.
+- **Equipamento** é escolhido depois, na ficha integral, e ainda não entra na conta.
 - **Planos de Relíquia, Profano, Avatar, Primeiro Eco e Imortal** são recusados com motivo: eles acrescentam poder que a conta não mede.
 - **Horizontes longos**, reservas durante a luta, técnicas e alcance não são medidos.
 - Com a escolha ligada, a tabela de chances por perícia fica "desconhecida": ela vale para o sorteio, não para o resultado depois das trocas.
 
 ## Escolhas técnicas minhas, para conferência
 
-O espelho, a forma *valor ÷ (valor + espelho)*, a temperatura, os tamanhos de troca, os limites de contas e o peso máximo de um terço para a coerência. A maestria fica fora da coerência: juntar os poucos ranks numa família é a própria ideia de uma construção.
+O teto de 10 vezes no peso dos talentos, o espelho, a forma *valor ÷ (valor + espelho)*, a temperatura, os tamanhos de troca, os limites de contas e o peso máximo de um terço para a coerência. A maestria fica fora da coerência: juntar os poucos ranks numa família é a própria ideia de uma construção.

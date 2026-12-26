@@ -14,7 +14,9 @@ public enum GenerationSheetChoiceOrigin
 }
 // RequiredBy: os talentos desta ficha que exigem este. É um fato da ficha, não a causa do sorteio.
 public sealed record GenerationSheetTalentFact(string Id, string Name, bool Present, GenerationSheetChoiceOrigin Origin, double Chance, string[] RequiredBy,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StarterTalentPreference? Preference = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StarterTalentPreference? Preference = null,
+    // A preferência é da escolha inteligente, não do mestre.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Suggested = false);
 // Maximum = FromLevel + FromConstitution + Other. Current = Maximum - Deficit.
 public sealed record GenerationSheetHp(decimal FromLevel, decimal Constitution, decimal FromConstitution, decimal Other, decimal Maximum, decimal Deficit, decimal Current);
 // Reserve é a parte do estoque verdadeiro que o personagem acessa; Protected nunca sai. Current = Reserve - Deficit.
@@ -69,7 +71,7 @@ public static class GenerationSheetExplanation
             return new GenerationSheetTalentFact(id, state.TalentCatalog!.Single(item => item.Id == id).Name, present.Contains(id),
                 preference?.Mode is CandidateTalentPreference.Required or CandidateTalentPreference.Excluded ? GenerationSheetChoiceOrigin.Master
                     : chance is 0 or 1 ? GenerationSheetChoiceOrigin.Determined : GenerationSheetChoiceOrigin.Drawn,
-                chance, present.Contains(id) ? [.. present.Where(other => other != id && needs[other].Contains(id, StringComparer.Ordinal)).Order(StringComparer.Ordinal)] : [], preference);
+                chance, present.Contains(id) ? [.. present.Where(other => other != id && needs[other].Contains(id, StringComparer.Ordinal)).Order(StringComparer.Ordinal)] : [], preference, row.TalentPlan?.Suggested?.Contains(id, StringComparer.Ordinal) == true);
         }).ToArray());
     }
 

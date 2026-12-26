@@ -3455,6 +3455,34 @@ test('gerador real: talento obrigatório, preferido e excluído pesam o sorteio 
   } finally { await gm.close(); }
 });
 
+// D09-073, 074 e 081: a escolha inteligente pesa talentos à vista, e a palavra do mestre vale mais.
+test('gerador real: a escolha inteligente pesa os talentos da ficha e não mexe no que o mestre marcou', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    const { path, page, panel, view } = await equipmentTable(gm);
+    const { revision } = await view();
+    const draft = crypto.randomUUID();
+    expect((await post(gm.request, `${path}/generation/quick-drafts`, { draftId: draft, expectedDraftRevision: 0, recipeVersion: 'quick-human-martial-partial-v2', algorithmVersion: 1, masteryBudgetVersion: 'mastery-budget-n-plus-one-v1',
+      recipe: { expectedRevision: revision, seed: '11', quantity: 1, level: 2, potential: 1, energyStock: 10000, variability: .25, specialization: 0, primary: [], secondary: [], skillPriorities: ['medicine'], variabilityOverrides: {}, optimization: { quality: 100, coherence: 50 } },
+      review: [{ slot: 0, favorite: false, selected: true, discarded: false, name: 'Batedor' }] })).status()).toBe(200);
+    await panel.getByLabel('ID do rascunho salvo').fill(draft);
+    await panel.getByRole('button', { name: 'Reabrir rascunho', exact: true }).click();
+    const full = panel.getByRole('article', { name: /^Ficha integral/ }), prepare = panel.getByRole('button', { name: 'Preparar fichas integrais N2' });
+    const asked = page.waitForRequest(request => request.url().endsWith('/starter-preview'));
+    await prepare.click(); expect((await asked).postDataJSON()).not.toHaveProperty('talentPreferences');
+    await full.getByText('Chances dos talentos neste sorteio').click();
+    await expect(full.getByText(/^Diagnóstico: .*% \(preferido, \d+ vezes, pela escolha inteligente\)$/)).toBeVisible();
+    await full.screenshot({ path: '../../.tools/generation-smart-talents.png' });
+
+    await panel.getByText('Preferências de talento (opcional)', { exact: true }).click(); await panel.getByText('Mental', { exact: true }).click();
+    await panel.getByRole('combobox', { name: 'Diagnóstico', exact: true }).selectOption({ label: 'Excluído' }); await expect(full).toHaveCount(0);
+    await prepare.click(); await full.getByText('Chances dos talentos neste sorteio').click();
+    await expect(full.getByText('Diagnóstico: 0% (excluído)', { exact: true })).toBeVisible();
+    await expect(full.getByText(/pela escolha inteligente\)$/).first()).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  } finally { await gm.close(); }
+});
+
 // D09-078: preferências guardadas na campanha, trazidas inteiras para outra preparação e recusadas à vista quando um talento sai.
 test('gerador real: preferências de talento guardadas voltam iguais, trocam a escolha inteira e não dão talento a ninguém', async ({ browser }) => {
   const gm = await browser.newContext();

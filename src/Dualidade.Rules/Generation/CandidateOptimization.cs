@@ -103,11 +103,36 @@ public static class CandidateOptimization
         try
         {
             var sheet = candidate.Project();
-            return Result<PowerReading>.Success(new Search(sheet, ReferenceSheet(reference)).Compare());
+            return Result<PowerReading>.Success(new Search(sheet, ReferenceSheet(reference), new(0, 0, false, new())).Compare());
         }
         catch (OverflowException)
         {
             return Result<PowerReading>.Fail("numeric_overflow");
+        }
+    }
+
+    // D09-073, 081 e 133: quanto cada talento, sozinho, aumenta a utilidade desta ficha pronta. Só entra efeito que o motor aplica sem depender de cena.
+    public static Result<IReadOnlyDictionary<string, decimal>> TalentGains(CandidateMasteries candidate, OptimizationRecipe recipe, IReadOnlyDictionary<string, decimal> skillWeights,
+        IReadOnlyList<(string Id, PassiveCombatBonuses Bonuses, IReadOnlyDictionary<string, int> Skills)> talents)
+    {
+        ArgumentNullException.ThrowIfNull(candidate);
+        ArgumentNullException.ThrowIfNull(skillWeights);
+        ArgumentNullException.ThrowIfNull(talents);
+        if (!Valid(recipe))
+            return Result<IReadOnlyDictionary<string, decimal>>.Fail("invalid_candidate_optimization");
+        try
+        {
+            var sheet = candidate.Project();
+            decimal Utility(PassiveCombatBonuses bonuses, IReadOnlyDictionary<string, int>? skills) => new Search(sheet with
+            {
+                Skills = sheet.Skills.Select(skill => skill with { ExternalBonus = checked(skill.ExternalBonus + (skills?.GetValueOrDefault(skill.Id) ?? 0)) }).ToArray()
+            }, null, recipe, sheet.Skills.Select(skill => skillWeights.GetValueOrDefault(skill.Id, 1)).ToArray(), bonuses).Utility();
+            var plain = Utility(default, null);
+            return Result<IReadOnlyDictionary<string, decimal>>.Success(talents.ToDictionary(talent => talent.Id, talent => Utility(talent.Bonuses, talent.Skills) - plain, StringComparer.Ordinal));
+        }
+        catch (OverflowException)
+        {
+            return Result<IReadOnlyDictionary<string, decimal>>.Fail("numeric_overflow");
         }
     }
 
@@ -158,6 +183,7 @@ public static class CandidateOptimization
         private readonly int limit;
         private readonly int attributePoints;
         private readonly int mirrorLevel;
+        private readonly PassiveCombatBonuses bonuses;
         private int operations;
         // As mesmas contas se repetem em quase toda troca; guardar o resultado não muda nenhum número. Trocar perícia ou maestria
         // conserva a mesma lista de atributos, e a chave é essa lista, não o conteúdo dela.
@@ -171,17 +197,18 @@ public static class CandidateOptimization
         private readonly decimal mirrorAttack, mirrorInitiative, mirrorSkill;
         private readonly DefenseValues mirrorDefenses;
 
-        // Só leitura: a ficha como está, contra uma referência de fora. Pesos de perícia iguais, como quem não tem preferência.
-        internal Search(SheetState sheet, SheetState opponent) : this(sheet,
+        // Só leitura: a ficha como está, contra o próprio espelho ou uma referência de fora.
+        internal Search(SheetState sheet, SheetState? opponent, OptimizationRecipe recipe, decimal[]? weights = null, PassiveCombatBonuses bonuses = default) : this(sheet,
             new(sheet.Attributes.Select(entry => entry.InvestedPoints).ToArray(), sheet.Skills.Select(skill => skill.Points).ToArray(), sheet.Masteries.Select(mastery => mastery.Rank).ToArray()),
-            [sheet.Attributes.Select(_ => new OptimizationBound(0, int.MaxValue)).ToArray(), sheet.Skills.Select(_ => new OptimizationBound(0, 10)).ToArray(),
-                sheet.Masteries.Select(_ => new OptimizationBound(0, 5)).ToArray()], new(0, 0, false, new()), null!, opponent)
+            [sheet.Attributes.Select(_ => new OptimizationBound(0, int.MaxValue)).ToArray(), sheet.Skills.Select((_, index) => new OptimizationBound(0, 10, weights?[index] ?? 1)).ToArray(),
+                sheet.Masteries.Select(_ => new OptimizationBound(0, 5)).ToArray()], recipe, null!, opponent, bonuses)
         {
         }
 
-        internal Search(SheetState sheet, Plan start, OptimizationBound[][] bounds, OptimizationRecipe recipe, GenerationRandom random, SheetState? reference = null)
+        internal Search(SheetState sheet, Plan start, OptimizationBound[][] bounds, OptimizationRecipe recipe, GenerationRandom random, SheetState? reference = null, PassiveCombatBonuses bonuses = default)
         {
             this.sheet = sheet;
+            this.bonuses = bonuses;
             this.start = start;
             this.bounds = bounds;
             this.recipe = recipe;
@@ -203,6 +230,8 @@ public static class CandidateOptimization
             mirror = Read(opponent, null);
             profile = Profile();
         }
+
+        internal decimal Utility() => Evaluate(start).Utility;
 
         internal PowerReading Compare()
         {
@@ -385,15 +414,17 @@ public static class CandidateOptimization
         private Reading Read(SheetState current, Plan? plan)
         {
             var values = new decimal[Measures.Length];
+            // Bônus de talento são do candidato medido, nunca do espelho.
+            var passive = plan is null ? default : bonuses;
             var mastery = current.Masteries.Length == 0 ? -1 : recipe.Mastery is { } anchor ? Array.FindIndex(current.Masteries, entry => entry.GroupId == anchor)
                 : Enumerable.Range(0, current.Masteries.Length).MaxBy(index => (current.Masteries[index].Rank, -index));
             var rank = mastery < 0 ? 0 : current.Masteries[mastery].Rank;
             var body = Remember(bodies, plan?.Attributes ?? [], () => new Body(SheetRules.Derive(current).Value!, SheetRules.HpMaximum(current),
-                CombatMath.Movement(current, new(new(Guid.Empty, new(0), Version, [])))));
+                CombatMath.Movement(current, new(new(Guid.Empty, new(0), Version, [])), passive)));
             var attack = weapons.Select(kind => (Kind: kind, Value: Blow(body, kind, rank, current.Level))).MaxBy(option => (option.Value, -(int)option.Kind));
             values[(int)OptimizationMeasure.Attack] = attack.Value;
             var (instinct, reflexes) = (CombatMath.Skill(current, "instinct"), CombatMath.Skill(current, "reflexes"));
-            var defenses = Remember(guards, (body, instinct, reflexes), () => CombatMath.Defense(current, ArmorKind.None));
+            var defenses = Remember(guards, (body, instinct, reflexes), () => CombatMath.Defense(current, ArmorKind.None, passiveBonuses: passive));
             values[(int)OptimizationMeasure.Endurance] = body.Hp / Suffered(defenses);
             if (Remember(energies, (body, CombatMath.Skill(current, "manipulation")), () => EnergyRules.Derive(current)) is { IsSuccess: true, Value: { } energy })
             {

@@ -209,6 +209,68 @@ public sealed class StarterTalentPreferencesTests
         Assert.Equal(JsonSerializer.Serialize(confirmed.Value), JsonSerializer.Serialize((await service.Confirm(campaign, gm, draft, commit)).Value));
     }
 
+    // Escolha inteligente nos talentos: um empurrão com teto, sempre visível, que nunca passa por cima do mestre.
+    [PostgresFact]
+    public async Task TheSmartChoiceFavorsUsefulTalentsWithoutTouchingWhatTheMasterDecided()
+    {
+        await using var db = NpgsqlDataSource.Create(Environment.GetEnvironmentVariable("DUALIDADE_TEST_DB")!);
+        await new PostgresStore(db).Migrate();
+        var store = new CampaignStore(db);
+        var gm = await GenerationDraftPersistenceTests.User(db);
+        var campaign = await store.Create(gm.Id, Guid.NewGuid(), "Smart talent fixture", default);
+        async Task<CampaignState> State() { await using var tx = await store.Begin(campaign, default); return tx.State; }
+        Assert.True((await new CampaignService(store, new GenerationDraftPersistenceTests.Codec(), TimeProvider.System)
+            .Execute(campaign, gm, new(Guid.NewGuid(), (await State()).Revision, CampaignAction.InstallReviewedStarterTalents, Reason: "Fixture"))).IsSuccess);
+        var state = await State();
+        GenerationQuickReviewRow[] review = [.. Enumerable.Range(0, 3).Select(slot => new GenerationQuickReviewRow(slot, true, true, false, $"NPC {slot}"))];
+        var service = new GenerationStarterConfirmation(store, TimeProvider.System);
+        async Task<(Guid Draft, GenerationStarterRequest Request, GenerationStarterPreview Preview)> Prepare(GenerationQuickOptimization? optimization, params StarterTalentPreference[] own)
+        {
+            var draft = Guid.NewGuid();
+            var saved = await new GenerationQuickDrafts(new GenerationDraftService(store)).Save(campaign, gm, new(draft, 0, GenerationQuickPreview.Version, GenerationSeed.CurrentAlgorithmVersion,
+                new(state.Revision, "42", 3, 2, 1, 10000, .25m, SkillPriorities: ["medicine"], VariabilityOverrides: new(), Optimization: optimization), review, SheetRules.MasteryBudgetVersion));
+            Assert.True(saved.IsSuccess, saved.Error);
+            var request = new GenerationStarterRequest(1, state.Revision, review, TalentPreferences: own.Length == 0 ? null : own);
+            var result = await service.Prepare(campaign, gm, draft, request);
+            Assert.True(result.IsSuccess, result.Error);
+            return (draft, request, result.Value!);
+        }
+
+        // Sem a escolha, ou com qualidade zero, nada é sugerido.
+        Assert.All((await Prepare(null)).Preview.Candidates.Concat((await Prepare(new(0, 50))).Preview.Candidates), row => Assert.Null(row.TalentPlan));
+        var smart = await Prepare(new(100, 50, Focus: new(1, 3, 0, 1, 1)));
+        foreach (var plan in smart.Preview.Candidates.Select(row => row.TalentPlan!))
+        {
+            Assert.Equal(plan.Suggested, plan.Preferences.Select(item => item.Id));
+            Assert.All(plan.Preferences, item => Assert.True(item is { Mode: Favored, Factor: >= 2 and <= ReviewedStarterTalents.MaximumSuggestion }));
+            // Esquiva ou movimento, conforme o que falta a cada ficha, e a cena ligada à perícia preferida ganham peso; aparo e cena sem perícia ligada, não.
+            Assert.NotEmpty(plan.Suggested!.Intersect(["DF01", "MB01"]));
+            Assert.Contains("MT14", plan.Suggested!);
+            Assert.Empty(plan.Suggested!.Intersect(["DF11", "DF16", "MB02", "MT06", "CJ15"]));
+            Assert.True(plan.Preferences.Max(item => item.Factor) == ReviewedStarterTalents.MaximumSuggestion);
+            Assert.Equal(8, plan.Chances.Sum(item => item.Chance), 9);
+        }
+        // Menos qualidade, empurrão menor.
+        var light = await Prepare(new(25, 50, Focus: new(1, 3, 0, 1, 1)));
+        Assert.All(light.Preview.Candidates, row => Assert.True(row.TalentPlan!.Preferences.Max(item => item.Factor) is 3));
+
+        // O que o mestre marcou fica como ele marcou, inclusive onde a sugestão diria o contrário.
+        var own = await Prepare(new(100, 50, Focus: new(1, 3, 0, 1, 1)), new StarterTalentPreference("MB01", Excluded), new StarterTalentPreference("MT14", Disfavored, 7));
+        Assert.All(own.Preview.Candidates, row =>
+        {
+            Assert.DoesNotContain(row.Talents, talent => talent.Id == "MB01");
+            Assert.Empty(row.TalentPlan!.Suggested!.Intersect(["MB01", "MT14"]));
+            Assert.Equal(new StarterTalentPreference("MT14", Disfavored, 7), row.TalentPlan.Preferences.Single(item => item.Id == "MT14"));
+        });
+        var told = (await service.Explain(campaign, gm, own.Draft, new(own.Preview.Seal, own.Request))).Value!;
+        Assert.All(told.Candidates, row => Assert.All(row.Talents, fact => Assert.Equal(own.Preview.Candidates[row.Slot].TalentPlan!.Suggested!.Contains(fact.Id), fact.Suggested)));
+        var confirmed = await service.Confirm(campaign, gm, own.Draft, new(Guid.NewGuid(), own.Preview.Seal, own.Request));
+        Assert.True(confirmed.IsSuccess, confirmed.Error);
+        var after = await State();
+        Assert.All(own.Preview.Candidates, row => Assert.Equal(row.Talents.Select(talent => talent.Id).Order(),
+            after.Characters.Single(character => character.Name == row.Name).Sheet!.Talents.Select(talent => talent.DefinitionId).Order()));
+    }
+
     // O mesmo caso no catálogo real: N1 gasta 4 pontos, e o pacote com MT14 pesa 1000 contra 1000^7 do pacote dos quatro preferidos.
     [PostgresFact]
     public async Task TheRealCatalogKeepsTinyChancesAndNamesAWithheldTalent()

@@ -78,8 +78,29 @@ public sealed class GenerationOptimizationTests
             var utilities = steps.Select(rows => Utility(rows[slot].Optimization!)).ToArray();
             Assert.Equal(utilities.Order(), utilities);
             Assert.True(utilities[^1] > utilities[0] + .05m);
+            // Qualidade baixa fica mesmo no caminho: ganha, mas menos que a cheia.
+            Assert.True(utilities[0] < utilities[1] && utilities[1] < utilities[^1]);
             Assert.Equal(utilities[0], Utility(steps[^1][slot].Optimization!, after: false));
         }
+    }
+
+    [Fact]
+    public void TalentGainsCompareTheSameSheetWithAndWithoutTheEffect()
+    {
+        var built = CandidateTalentEligibilityTests.Masteries();
+        var none = new Dictionary<string, int>();
+        decimal[] Gains(OptimizationFocus focus, IReadOnlyDictionary<string, decimal> weights, params (PassiveCombatBonuses, IReadOnlyDictionary<string, int>)[] effects) =>
+            [.. CandidateOptimization.TalentGains(built, new(1, 0, false, focus), weights, [.. effects.Select((effect, index) => (index.ToString(), effect.Item1, effect.Item2))]).Value!
+                .OrderBy(item => item.Key, StringComparer.Ordinal).Select(item => item.Value)];
+        var even = new Dictionary<string, decimal>();
+        // Nada, esquiva alta, movimento, e aparo, que a conta não supõe disponível.
+        var all = Gains(new(), even, (default, none), (new(Dodge: 8), none), (new(MovementBeforeConditionMultiplier: 2), none), (new(Parry: 8), none), (default, new Dictionary<string, int> { ["medicine"] = 2 }));
+        Assert.Equal((0m, 0m), (all[0], all[3]));
+        Assert.True(all[1] > 0 && all[2] > 0 && all[4] > 0, string.Join(' ', all));
+        // Foco e pesos do mestre decidem o que vale.
+        Assert.Equal(0, Gains(new(1, 1, 0, 0, 0), even, (new(MovementBeforeConditionMultiplier: 2), none))[0]);
+        Assert.Equal(0, Gains(new(), new Dictionary<string, decimal> { ["medicine"] = 0 }, (default, new Dictionary<string, int> { ["medicine"] = 2 }))[0]);
+        Assert.Equal("invalid_candidate_optimization", CandidateOptimization.TalentGains(built, new(2, 0, false, new()), even, []).Error);
     }
 
     [Fact]
