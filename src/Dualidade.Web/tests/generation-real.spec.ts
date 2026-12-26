@@ -241,6 +241,13 @@ test('gerador real: mestre, replay, leitura sem gravação e sigilo', async ({ b
     expect(pinned.candidates[0].skills.find(s => s.id === 'athletics')).toEqual(skill);
     expect(pinned.candidates[0].masteries?.find(m => m.id === 'shields')).toEqual(shield);
     expect(pinned.candidates[0].attributes).toEqual(attributePreview.candidates[0].attributes);
+    // Usar um template inicial mexe só no formulário: o que o mestre travou neste candidato continua travado.
+    const locks = panel.getByText(/^Travas aplicadas ao candidato 1: .*Escudos \(rank/); await expect(locks).toBeVisible();
+    const lockText = await locks.textContent();
+    await panel.getByText('Templates iniciais (15)', { exact: true }).click();
+    await panel.getByRole('button', { name: 'Usar Duelista no formulário', exact: true }).click();
+    await expect(panel.getByText('Formulário preenchido com o template inicial Duelista, versão 1.')).toBeVisible();
+    await expect(locks).toHaveText(lockText!);
     expect(pinned.candidates.slice(1)).toEqual(first.candidates.slice(1));
     expect(pinned.candidates[0].skills.reduce((sum, s) => sum + s.points, 0)).toBe(pinned.budget.skills);
     expect(pinned.candidates[0].masteries!.reduce((sum, m) => sum + m.purchasedPoints, 0)).toBe(pinned.budget.masteries);
@@ -3354,6 +3361,11 @@ test('gerador real: explicação da ficha diz o que foi pedido, o que não tinha
       await panel.getByRole('combobox', { name: 'Posição inicial', exact: true }).selectOption('1');
       await panel.getByRole('button', { name: 'Adicionar equipamento inicial' }).click();
     }
+    // Talento obrigatório e equipamento indicado são das fichas, não da receita: o template inicial não os alcança.
+    await panel.getByText('Templates iniciais (15)', { exact: true }).click();
+    await panel.getByRole('button', { name: 'Usar Duelista no formulário', exact: true }).click();
+    await expect(panel.getByText('Formulário preenchido com o template inicial Duelista, versão 1.')).toBeVisible();
+    await expect(panel.getByRole('combobox', { name: 'Arrancada', exact: true }).locator('option:checked')).toHaveText('Obrigatório');
     await prepare.click(); await expect(explanation).toBeVisible();
     const before = await view();
     const answered = page.waitForResponse(response => response.url().endsWith(`/quick-drafts/${draft}/starter-explanation`));
@@ -3768,6 +3780,11 @@ test('gerador real: quinze templates iniciais usam o formulário, e a cópia é 
       await expect(panel.getByText(/Continuam excluídas, como você pediu: Atletismo/)).toHaveCount(reduced ? 1 : 0);
       await expect(panel.getByText(`Preferências do arquétipo ${name}`, { exact: true })).toHaveCount(reduced || name === 'Generalista' ? 0 : 1);
     }
+    // Âncora só mede: o template troca e diz qual saiu.
+    const anchor = panel.getByRole('combobox', { name: /^Maestria do ataque/ });
+    await panel.getByText('Ajustes da escolha inteligente', { exact: false }).first().click(); await anchor.selectOption('bows');
+    await library.getByRole('button', { name: 'Usar Duelista no formulário', exact: true }).click();
+    await expect(panel.getByText('A escolha inteligente voltou ao padrão do template: saíram maestria medida Arcos.')).toBeVisible(); await expect(anchor).toHaveValue('');
     // Campo inválido: recusa e deixa tudo como está.
     await panel.getByLabel('Mínimo de FOR', { exact: true }).fill('abc');
     await library.getByRole('button', { name: 'Duplicar Tanque', exact: true }).click();

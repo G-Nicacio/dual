@@ -61,19 +61,21 @@ export function TemplateLibraryPanel({ campaign, revision, disabled, page, label
   const starter = (id: ArchetypeId) => {
     const current = read();
     if (!current) throw new Error('O formulário da receita tem um campo inválido. Corrija-o antes; nada foi mudado.');
-    const result = starterRecipe(id, current, Object.keys(labels.skills), Object.keys(conventionalMasteries));
+    const result = starterRecipe(id, current, Object.keys(labels.skills), Object.keys(conventionalMasteries), labels.attributes);
     if ('error' in result) throw new Error(result.error);
     return result;
   };
   const applyStarter = (id: ArchetypeId) => run(async () => {
-    const { recipe, kept } = starter(id);
+    const { recipe, kept, replaced } = starter(id);
     onStarter(recipe, `o template inicial ${starterName(id)}, versão ${starterVersion}. Nível, Potencial, estoque, origem e limites continuam como estavam; ajuste o que quiser.`
-      + (kept.length ? ` Continuam excluídas, como você pediu: ${kept.map(skill => labels.skills[skill]).join(', ')}.` : ''));
+      + (kept.length ? ` Continuam excluídas, como você pediu: ${kept.map(skill => labels.skills[skill]).join(', ')}.` : '')
+      + (replaced.length ? ` A escolha inteligente voltou ao padrão do template: saíram ${replaced.join(', ')}. Se quiser, marque de novo.` : ''));
   }, 'Não foi possível usar o template inicial.');
   const copyStarter = (id: ArchetypeId) => run(async () => {
     const name = `${starterName(id)} (cópia do inicial)`;
-    await saveTemplate(campaign, revision, { templateId: crypto.randomUUID(), revision: 0 }, name, [], partNames, starter(id).recipe);
-    onPage(await readTemplates(campaign, revision)); setStatus(`“${name}” salvo na campanha com o nível, o Potencial, o estoque, a origem e os limites que estão no formulário. O template inicial continua como está.`);
+    const { recipe, replaced } = starter(id);
+    await saveTemplate(campaign, revision, { templateId: crypto.randomUUID(), revision: 0 }, name, [], partNames, recipe);
+    onPage(await readTemplates(campaign, revision)); setStatus(`“${name}” salvo na campanha com o nível, o Potencial, o estoque, a origem e os limites que estão no formulário.${replaced.length ? ` Não foram para a cópia: ${replaced.join(', ')}.` : ''} O template inicial continua como está.`);
   }, 'Não foi possível duplicar o template inicial.');
   const compareBases = (item: LibraryTemplate) => run(async () => {
     setProposal(null);
@@ -107,7 +109,7 @@ export function TemplateLibraryPanel({ campaign, revision, disabled, page, label
     <p className="muted">Receitas salvas nesta campanha, só para o mestre. Salvar cria uma versão nova e guarda as anteriores: NPCs, rascunhos e templates que já existem não mudam.</p>
     <details>
       <summary>Templates iniciais ({starterIds.length})</summary>
-      <p className="muted">Um por arquétipo, iguais em toda campanha e só para leitura. Trazem preferências, variabilidade de 25% (perícias em 100%) e escolha inteligente Boa. Não trazem nível, Potencial, estoque, talento nem equipamento: isso continua vindo do formulário. Para alterar um deles, duplique.</p>
+      <p className="muted">Um por arquétipo, iguais em toda campanha e só para leitura. Trazem preferências, variabilidade de 25% (perícias em 100%) e escolha inteligente Boa. Não trazem nível, Potencial, estoque, talento nem equipamento: isso continua sendo escolha sua, e o que você já fixou não sai. Pesos, prioridades e a forma de medir da escolha inteligente são trocados. Os números são experimentais. Para alterar um deles, duplique.</p>
       {starterIds.map(id => {
         const item: Archetype = archetypes[id], names = (ids: readonly string[], known: Record<string, string>) => ids.map(value => known[value]).join(', ') || 'nenhuma';
         return <article key={id} aria-label={`Template inicial ${item.label}`}>

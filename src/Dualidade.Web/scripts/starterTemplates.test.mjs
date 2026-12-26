@@ -11,7 +11,8 @@ import { recipeFormValues, toQuickTemplate } from '../src/templateLibrary.ts';
 const skillIds = ['athletics', 'acrobatics', 'stealth', 'sleight-of-hand', 'reflexes', 'instinct', 'perception', 'investigation', 'insight', 'medicine', 'knowledge', 'manipulation', 'persuasion', 'deception', 'intimidation', 'performance'];
 const masteryIds = Object.keys(conventionalMasteries);
 const form = { level: 4, potential: 1, energyStock: 10000, variability: .25, variabilityOverrides: { skills: 1 }, specialization: 0, primary: [], secondary: [] };
-const use = (id, current = form) => starterRecipe(id, current, skillIds, masteryIds).recipe;
+const attributes = ['FOR', 'VEL', 'CON', 'PRE', 'INT', 'VON'];
+const use = (id, current = form) => starterRecipe(id, current, skillIds, masteryIds, attributes).recipe;
 
 test('D09-159: quinze iniciais, um por arquétipo, todos aceitos como template', () => {
   assert.deepEqual(starterIds.map(starterName), ['Generalista', 'Brutamontes', 'Duelista', 'Assassino', 'Tanque', 'Protetor', 'Atirador', 'Pugilista', 'Escaramuçador', 'Controlador', 'Conjurador', 'Artilheiro', 'Suporte', 'Investigador', 'Social']);
@@ -52,7 +53,15 @@ test('D09-159: nível, Potencial, estoque, sorteios, origem e limites do formul�
 });
 
 test('D09-159: formulário que não vale para template é recusado sem mudar nada', () => {
-  assert.match(starterRecipe('tank', { ...form, level: 99 }, skillIds, masteryIds).error, /não vale para um template/);
+  assert.match(starterRecipe('tank', { ...form, level: 99 }, skillIds, masteryIds, attributes).error, /não vale para um template/);
+});
+
+test('D09-159: âncora e focos só medem, são trocados e a tela diz quais', () => {
+  const asked = { ...form, optimization: { quality: 80, coherence: 10, attribute: 3, mastery: 'bows', focus: { attack: 3, endurance: 1, energy: 1, mobility: 1, skills: 1 } } };
+  const result = starterRecipe('duelist', asked, skillIds, masteryIds, attributes);
+  assert.deepEqual(result.replaced, ['ataque medido com PRE', 'maestria medida Arcos', 'focos da avaliação']);
+  assert.deepEqual(result.recipe.optimization, { quality: 60, coherence: 50 });
+  for (const current of [form, { ...form, optimization: { quality: 80, coherence: 10 } }]) assert.deepEqual(starterRecipe('duelist', current, skillIds, masteryIds, attributes).replaced, []);
 });
 
 // O motor lê este arquivo e gera com ele: a tela e o servidor provam as mesmas quinze receitas. Para refazer, rode com UPDATE_STARTERS=1.
