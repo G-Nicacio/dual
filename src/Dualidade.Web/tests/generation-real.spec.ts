@@ -2,6 +2,7 @@ import { test, expect, type BrowserContext } from '@playwright/test';
 import process from 'node:process';
 import { readFile } from 'node:fs/promises';
 import { login, post } from './helpers';
+import { matchesComposite, type CompositeRequest, type CompositeResult } from '../src/composite';
 import type { QuickPreview } from '../src/generationReview';
 
 test.skip(process.env.DUALIDADE_E2E !== '1', 'Exige API e PostgreSQL descartável.');
@@ -2703,6 +2704,72 @@ test('gerador real: salvar por cima de um template nunca perde as bases dele sem
     await article.getByLabel('Número da versão (1 a 12)').fill('1');
     await article.getByRole('button', { name: 'Abrir versão' }).click();
     await expect(article.getByRole('region', { name: 'Versão 1 de Filha' })).toContainText('vem de “Base”, versão 1');
+  } finally { await gm.close(); }
+});
+
+// D09-009 e D09-144: origem por contagem ou por peso do mestre, com a chance pedida e a que valeu.
+test('gerador real: lote composto separa origem exata de origem sorteada e mostra a chance que valeu', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    await login(gm.request);
+    const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA origem ${crypto.randomUUID()}` });
+    const id = (await create.json() as { id: string }).id; const path = `/api/campaigns/${id}`;
+    const revision = (await (await gm.request.get(path)).json() as { revision: number }).revision;
+    const recipe = { potential: 1, energyStock: 10000, variability: .25, specialization: 0, primary: [], secondary: [] };
+    const own = ['origin', 'level', 'potential', 'energyStock', 'variability', 'specialization', 'skillPriorities', 'masteryPriorities', 'limits'];
+    for (const [name, change] of [['Vila', { level: 2 }], ['Corte', { level: 5, originPreset: 'pure-demon' }]] as const)
+      expect((await post(gm.request, `${path}/generation/templates`, { templateId: crypto.randomUUID(), expectedTemplateRevision: 0, expectedCampaignRevision: revision, recipeVersion: 'quick-human-martial-partial-v2',
+        algorithmVersion: 1, name, parents: [], own, recipe: { ...recipe, ...change } })).status()).toBe(200);
+    const page = await gm.newPage();
+    await page.goto(`/#campaign/${id}`);
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
+    const lot = panel.getByRole('region', { name: 'Lote composto', exact: true });
+    const outcome = lot.getByRole('region', { name: 'Resultado do lote composto' });
+    await panel.getByRole('button', { name: 'Listar templates' }).click();
+    for (const template of ['Vila', 'Corte']) { await lot.getByRole('combobox', { name: /^Template do grupo/ }).selectOption({ label: `${template}, versão 1` }); await lot.getByRole('button', { name: 'Adicionar grupo' }).click(); }
+    await lot.getByRole('combobox', { name: /^Quantos no grupo 1/ }).selectOption('origin');
+    await lot.getByRole('combobox', { name: /^Quantos no grupo 2/ }).selectOption('originWeight');
+    const exact = lot.getByRole('group', { name: 'Quantos por origem no grupo 1' }), weights = lot.getByRole('group', { name: 'Peso por origem no grupo 2' });
+    await expect(exact.getByLabel('Profano', { exact: false })).toHaveCount(0);
+    await exact.getByLabel('Humano · Marcial').fill('2'); await exact.getByLabel('Deusa pura · Sobrenatural').fill('0');
+    await weights.getByLabel('Humano · Marcial').fill('70'); await weights.getByLabel('Demônio puro racional · Sobrenatural').fill('20'); await weights.getByLabel('Deusa pura · Sobrenatural').fill('0');
+    await lot.getByLabel('Quantidade do grupo 2').fill('6');
+    await lot.getByRole('button', { name: 'Gerar lote composto' }).click();
+    await expect(lot.getByRole('alert')).toContainText('zero não é aceito'); await expect(outcome).toHaveCount(0);
+    await exact.getByLabel('Deusa pura · Sobrenatural').fill('1');
+    await weights.getByLabel('Híbrido divino · Conflito').fill('10');
+    await lot.getByRole('button', { name: 'Gerar lote composto' }).click();
+    const village = outcome.getByRole('article', { name: 'Grupo Vila' }), court = outcome.getByRole('article', { name: 'Grupo Corte' });
+    await expect(outcome.getByRole('heading', { level: 4 })).toContainText('9 de 9 candidatos gerados');
+    await expect(village.getByRole('listitem')).toHaveCount(2); await expect(village).toContainText('Humano · Marcial: 2 de 2.'); await expect(village).toContainText('Deusa pura · Sobrenatural: 1 de 1.');
+    const draw = court.getByRole('table', { name: 'Sorteio de origem de Corte' });
+    await expect(draw.getByRole('row', { name: /^Humano/ })).toHaveText(/70%impossível neste nível0$/);
+    await expect(draw.getByRole('row', { name: /^Demônio puro/ })).toHaveText(/20%100%6$/); await expect(draw.getByRole('row', { name: /^Deusa pura/ })).toHaveText(/00%peso zero, sem chance0$/);
+    await expect(court).toContainText('foi dividida entre as origens possíveis');
+    await outcome.screenshot({ path: '../../.tools/generation-composite-origins.png' });
+    // Por HTTP: peso omitido não vira zero calado, zero escrito continua valendo, e o outro grupo não esconde a omissão.
+    const good: CompositeRequest['groups'][number] = { name: 'Corte', quantity: 3, recipe: { ...recipe, level: 2 }, originWeights: [{ origin: 'human', weight: 1 }, { origin: 'pure-goddess', weight: 0 }] };
+    const send = (groups: unknown[]) => post(gm.request, `${path}/generation/composite-preview`, { expectedRevision: revision, seed: '42', groups });
+    for (const originWeights of [[{ origin: 'human', weight: 1 }, { origin: 'pure-goddess' }], [{ origin: 'human', weight: 1 }, { weight: 0 }]])
+      expect((await send([good, { ...good, name: 'Vila', originWeights }])).status()).toBe(400);
+    const kept = await send([good]); expect(kept.status()).toBe(200);
+    const [zero] = (await kept.json() as CompositeResult).groups;
+    expect(zero.originOdds!.map(row => [row.origin, row.weight, row.effective, row.drawn])).toEqual([['human', 1, 1, 3], ['pure-goddess', 0, 0, 0]]);
+    // Nível sorteado inválido num grupo: a resposta real não traz chance para ele, e a conferência da tela concorda com ela.
+    const request: CompositeRequest = { expectedRevision: revision, seed: '42', groups: [{ ...good, name: 'Torta', recipe: { ...good.recipe, levelChoices: [{ level: 1, weight: 1 }, { level: 5, weight: 1 }] } }, good] };
+    const answer = await send(request.groups); expect(answer.status()).toBe(200);
+    const mixed = await answer.json() as CompositeResult;
+    expect(mixed.groups.map(group => group.generated)).toEqual([0, 3]); expect(mixed.groups[0].parts[0].error).toBe('invalid_generation_quick_levels');
+    expect(mixed.groups[0].originOdds!.every(row => row.effective === undefined && row.drawn === 0)).toBe(true);
+    expect(matchesComposite(mixed, request)).toBe(true);
+    // Cada origem é um rascunho comum: a revisão abre com a origem da parte, não com a do template.
+    await village.getByRole('button', { name: /Salvar e revisar Vila, Deusa pura/ }).click();
+    await expect(panel.getByText('Origem: Deusa pura · Sobrenatural')).toBeVisible();
+    const drafts = await (await gm.request.get(`${path}/generation/quick-drafts`)).json() as { items: unknown[] };
+    expect(drafts.items).toHaveLength(1);
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   } finally { await gm.close(); }
 });
 

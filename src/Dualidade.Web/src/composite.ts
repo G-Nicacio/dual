@@ -1,12 +1,18 @@
-import { matchesQuickTemplate, type QuickPreview, type DraftRow } from './generationReview.ts';
+import { matchesQuickTemplate, normalizeLevels, originLevelCap, originPresets, type OriginPreset, type QuickPreview, type DraftRow } from './generationReview.ts';
+import { chanceText } from './equipmentSets.ts';
 import { partNames, partValue, toQuickTemplate, type TemplatePart, type TemplateRecipe } from './templateLibrary.ts';
 
 // Cota exata é contagem: o lote sai com estes números ou aparece como faltando. Peso só influencia o sorteio.
-export type QuotaAxis = 'none' | 'level' | 'potential';
-export type CompositeGroup = { name: string; quantity: number; recipe: TemplateRecipe; levels?: { level: number; count: number }[]; potentials?: { potential: number; count: number }[] };
+export type QuotaAxis = 'none' | 'level' | 'potential' | 'origin' | 'originWeight';
+// Humano não tem preset na receita; aqui precisa de nome. Profano é escolha individual e fica fora.
+export type CompositeOrigin = 'human' | OriginPreset;
+export const compositeOrigins = Object.fromEntries([['human', 'Humano · Marcial'], ...Object.entries(originPresets).filter(([id]) => id !== 'profane-authored')]) as Record<CompositeOrigin, string>;
+export type OriginOdds = { origin: CompositeOrigin; weight: number; requested: number; effective?: number; drawn: number };
+export type CompositeGroup = { name: string; quantity: number; recipe: TemplateRecipe; levels?: { level: number; count: number }[]; potentials?: { potential: number; count: number }[];
+  origins?: { origin: CompositeOrigin; count: number }[]; originWeights?: { origin: CompositeOrigin; weight: number }[] };
 export type CompositeRequest = { expectedRevision: number; seed: string; groups: CompositeGroup[] };
-export type CompositePart = { level?: number; potential?: number; requested: number; seed: string; preview?: QuickPreview; error?: string };
-export type CompositeGroupResult = { name: string; requested: number; generated: number; parts: CompositePart[] };
+export type CompositePart = { level?: number; potential?: number; origin?: CompositeOrigin; requested: number; seed: string; preview?: QuickPreview; error?: string };
+export type CompositeGroupResult = { name: string; requested: number; generated: number; parts: CompositePart[]; originOdds?: OriginOdds[] };
 export type CompositeResult = { campaignRevision: number; seed: string; recipeVersion: string; algorithmVersion: number; requested: number; generated: number; groups: CompositeGroupResult[] };
 
 export const maximumGroups = 8, maximumCandidates = 20;
@@ -22,6 +28,14 @@ export function parseCounts(text: string, axis: 'level' | 'potential'): { value:
   return rows as { value: number; count: number }[];
 }
 
+// Campo vazio deixa a origem fora. Peso zero é escolha: a origem fica na lista, sem chance. Contagem zero, fração e percentual são recusados em vez de ajustados.
+export function parseOrigins(texts: Partial<Record<CompositeOrigin, string>>, axis: 'origin' | 'originWeight'): { origin: CompositeOrigin; value: number }[] | null {
+  const rows = (Object.keys(compositeOrigins) as CompositeOrigin[]).map(origin => ({ origin, text: texts[origin]?.trim() ?? '' })).filter(row => row.text !== '');
+  const [pattern, maximum] = axis === 'origin' ? [/^[1-9]\d?$/, maximumCandidates] as const : [/^(0|[1-9]\d{0,6})$/, 1_000_000] as const;
+  if (rows.some(row => !pattern.test(row.text) || Number(row.text) > maximum) || !rows.some(row => Number(row.text) > 0)) return null;
+  return rows.map(row => ({ origin: row.origin, value: Number(row.text) }));
+}
+
 export function compositeRequest(groups: CompositeGroup[], seed: string, revision: number): CompositeRequest | string {
   if (!/^\d{1,20}$/.test(seed) || BigInt(seed) > 18446744073709551615n) return 'A seed do lote composto precisa ser um número inteiro de 64 bits.';
   if (groups.length === 0) return 'Adicione ao menos um grupo.';
@@ -34,7 +48,40 @@ export function compositeRequest(groups: CompositeGroup[], seed: string, revisio
   return { expectedRevision: revision, seed: BigInt(seed).toString(), groups: clean };
 }
 
+const fixedLevelFits = (group: CompositeGroup, origin: CompositeOrigin) => group.recipe.level <= originLevelCap(origin === 'human' ? undefined : origin);
+// Com nível sorteado, de N1 a N4, o nível fixo da receita não é usado e não torna origem nenhuma impossível.
+const originFits = (group: CompositeGroup, origin: CompositeOrigin) => !!group.recipe.levelChoices || fixedLevelFits(group, origin);
+const byOrigin = (left: { origin: string }, right: { origin: string }) => left.origin < right.origin ? -1 : left.origin > right.origin ? 1 : 0;
+// A tela refaz a conta: chance pedida pelos pesos, chance que valeu só entre as origens possíveis, e nenhum sorteado fora delas.
+function matchesOdds(odds: OriginOdds[] | undefined, group: CompositeGroup): boolean {
+  if (!group.originWeights) return odds === undefined;
+  const asked = [...group.originWeights].sort(byOrigin), total = asked.reduce((sum, item) => sum + item.weight, 0);
+  // Nível sorteado malformado não gera ninguém: o servidor não calcula chance, e a tela também não aceita uma.
+  const possible = normalizeLevels(group.recipe.levelChoices) === null ? 0 : asked.reduce((sum, item) => sum + (originFits(group, item.origin) ? item.weight : 0), 0);
+  const close = (value: number | undefined, expected: number) => value !== undefined && Math.abs(value - expected) < 1e-9;
+  return odds?.length === asked.length && odds.every((row, index) => {
+    const item = asked[index], effective = originFits(group, item.origin) ? item.weight / possible : 0;
+    return row.origin === item.origin && row.weight === item.weight && close(row.requested, item.weight / total)
+      && (possible ? close(row.effective, effective) : row.effective === undefined) && Number.isInteger(row.drawn) && row.drawn >= 0 && (effective > 0 || row.drawn === 0);
+  }) && odds.reduce((sum, row) => sum + row.drawn, 0) === (possible ? group.quantity : 0);
+}
+
+// Peso zero numa origem possível é escolha do mestre, não impossibilidade.
+export const originChance = (group: CompositeGroup, row: OriginOdds) => !originFits(group, row.origin) ? 'impossível neste nível'
+  : row.weight === 0 ? 'peso zero, sem chance' : row.effective === undefined ? 'nada foi sorteado' : chanceText(row.effective);
+// O que aconteceu com a chance das origens impossíveis. Vazio quando todas são possíveis.
+export function impossibleText(group: CompositeGroup, odds: OriginOdds[]): string {
+  const out = odds.filter(row => !originFits(group, row.origin));
+  if (!out.length) return '';
+  return `Humano e híbrido a partir do nível 5 precisam de uma Relíquia escolhida, que o lote composto não oferece.${
+    out.length === odds.length ? ' Nenhuma origem escolhida é possível neste nível, então nada foi sorteado.'
+      : !odds.some(row => row.effective) ? ' As origens possíveis têm peso zero, então nada foi sorteado.'
+        : out.some(row => row.weight > 0) ? ' A chance deles foi dividida entre as origens possíveis, na proporção dos pesos.' : ''}`;
+}
+
 function partRecipe(group: CompositeGroup, part: CompositePart): TemplateRecipe {
+  if (part.origin) return { ...group.recipe, originPreset: part.origin === 'human' ? undefined : part.origin,
+    ...(group.recipe.levelChoices && !fixedLevelFits(group, part.origin) && { level: Math.min(...group.recipe.levelChoices.map(item => item.level)) }) };
   if (group.levels) return { ...group.recipe, level: part.level!, levelChoices: undefined };
   if (group.potentials) return { ...group.recipe, potential: part.potential!, genetics: group.recipe.genetics?.stockRange ? { stockRange: group.recipe.genetics.stockRange } : undefined };
   return group.recipe;
@@ -44,12 +91,16 @@ export function matchesComposite(result: CompositeResult, request: CompositeRequ
   if (result.campaignRevision !== request.expectedRevision || result.seed !== request.seed || result.groups.length !== request.groups.length) return false;
   const whole = result.groups.every((group, index) => {
     const asked = request.groups[index];
-    const counts = asked.levels?.map(item => [item.level, item.count]) ?? asked.potentials?.map(item => [item.potential, item.count]) ?? [[0, asked.quantity]];
+    if (!matchesOdds(group.originOdds, asked)) return false;
+    // Sorteio sem nenhuma origem possível vira uma parte só, sem origem e com o motivo.
+    const origins = asked.origins ? [...asked.origins].sort(byOrigin) : asked.originWeights && group.originOdds!.filter(row => row.drawn > 0).map(row => ({ origin: row.origin, count: row.drawn }));
+    const counts = origins?.length ? origins.map((item, slot) => [slot, item.count]) : asked.levels?.map(item => [item.level, item.count]) ?? asked.potentials?.map(item => [item.potential, item.count]) ?? [[0, asked.quantity]];
     const expected = counts.sort((left, right) => left[0] - right[0]);
     return group.name === asked.name && group.requested === asked.quantity && group.parts.length === expected.length
       && group.generated === group.parts.reduce((sum, part) => sum + (part.preview?.candidates.length ?? 0), 0)
       && group.parts.every((part, slot) => {
-        if ((part.level ?? part.potential ?? 0) !== expected[slot][0] || part.requested !== expected[slot][1]
+        if (part.origin !== origins?.[slot]?.origin) return false;
+        if ((origins?.length ? slot : part.level ?? part.potential ?? 0) !== expected[slot][0] || part.requested !== expected[slot][1]
           || (part.level !== undefined) !== (asked.levels !== undefined) || (part.potential !== undefined) !== (asked.potentials !== undefined)
           || (part.preview === undefined) === (part.error === undefined)) return false;
         const template = toQuickTemplate(partRecipe(asked, part));
@@ -62,7 +113,7 @@ export function matchesComposite(result: CompositeResult, request: CompositeRequ
 // Só o que muda entre as receitas pedidas; a cota aparece no lugar do valor que ela substitui.
 export function recipeDifferences(groups: CompositeGroup[]): TemplatePart[] {
   const value = (group: CompositeGroup, part: TemplatePart) => JSON.stringify(part === 'level' && group.levels ? group.levels
-    : part === 'potential' && group.potentials ? group.potentials : partValue(group.recipe, part));
+    : part === 'potential' && group.potentials ? group.potentials : part === 'origin' && (group.origins || group.originWeights) ? group.origins ?? group.originWeights : partValue(group.recipe, part));
   return partNames.filter(part => groups.some(group => value(group, part) !== value(groups[0], part)));
 }
 

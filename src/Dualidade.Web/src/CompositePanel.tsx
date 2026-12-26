@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { api, ApiError, refusal } from './api';
-import { compositeRequest, draftRecipe, draftRows, matchesComposite, maximumGroups, parseCounts, partKey, recipeDifferences, samePopulation, type CompositeGroup, type CompositeGroupResult, type CompositePart, type CompositeRequest, type CompositeResult, type QuotaAxis } from './composite';
+import { compositeOrigins, compositeRequest, draftRecipe, draftRows, impossibleText, matchesComposite, maximumGroups, originChance, parseCounts, parseOrigins, partKey, recipeDifferences, samePopulation, type CompositeGroup, type CompositeGroupResult, type CompositeOrigin, type CompositePart, type CompositeRequest, type CompositeResult, type QuotaAxis } from './composite';
 import { sameDraftRows, type DraftRow, type QuickPreview } from './generationReview';
+import { chanceText } from './equipmentSets';
 import { partText, templateParts, type LibraryTemplate, type TemplatePage } from './templateLibrary';
 
 type Labels = { attributes: string[]; skills: Record<string, string> };
-type Row = { id: string; name: string; template: LibraryTemplate; axis: QuotaAxis; quantity: string; counts: string };
+type Row = { id: string; name: string; template: LibraryTemplate; axis: QuotaAxis; quantity: string; counts: string; origins: Partial<Record<CompositeOrigin, string>> };
 type QuickDraft = { draftId: string; draftRevision: number; preview: QuickPreview; review: DraftRow[] };
 // O ID é da parte, não do lote: sobrevive a gerar de novo e a uma resposta perdida. Só a página recarregada o perde.
 type Saved = Record<string, { id: string; done: boolean; revision: number }>;
@@ -15,6 +16,12 @@ const templateKey = (item: LibraryTemplate) => `${item.templateId}:${item.revisi
 function toGroup(row: Row): CompositeGroup | string {
   const recipe = row.template.recipe!;
   if (row.axis === 'none') return { name: row.name, quantity: Number(row.quantity), recipe };
+  if (row.axis === 'origin' || row.axis === 'originWeight') {
+    const exact = row.axis === 'origin', values = parseOrigins(row.origins, row.axis);
+    if (!values) return `“${row.name || 'Grupo sem nome'}”: ${exact ? 'escreva quantos de cada origem, em número inteiro. Origem vazia fica fora; zero não é aceito.' : 'escreva o peso de cada origem, em número inteiro de 0 a 1.000.000, com ao menos um acima de zero. Origem vazia fica fora.'}`;
+    return exact ? { name: row.name, quantity: values.reduce((sum, item) => sum + item.value, 0), recipe, origins: values.map(item => ({ origin: item.origin, count: item.value })) }
+      : { name: row.name, quantity: Number(row.quantity), recipe, originWeights: values.map(item => ({ origin: item.origin, weight: item.value })) };
+  }
   const counts = parseCounts(row.counts, row.axis);
   if (!counts) return `“${row.name || 'Grupo sem nome'}”: escreva as cotas como ${row.axis === 'level' ? '1;3' : '0,5;3'}, uma por linha, sem repetir valor.`;
   const quantity = counts.reduce((sum, item) => sum + item.count, 0);
@@ -92,10 +99,11 @@ export function CompositePanel({ campaign, revision, disabled, page, labels, onD
     await run(async () => { id = await savePart(item); }, 'Não foi possível salvar o rascunho.');
     if (id) onDraft(id);
   };
-  const partName = (part: CompositePart) => part.level !== undefined ? `Nível ${part.level}` : part.potential !== undefined ? `Potencial ${number(part.potential)}` : 'Grupo inteiro';
-  const groupText = (group: CompositeGroup, part: ReturnType<typeof recipeDifferences>[number]) => part === 'level' && group.levels ? `exato: ${group.levels.map(item => `${item.count} de N${item.level}`).join(', ')}, no lugar de ${partText(group.recipe, part, labels.attributes, labels.skills)}`
+  const partName = (part: CompositePart) => part.origin ? compositeOrigins[part.origin] : part.level !== undefined ? `Nível ${part.level}` : part.potential !== undefined ? `Potencial ${number(part.potential)}` : 'Grupo inteiro';
+  const groupText = (group: CompositeGroup, part: ReturnType<typeof recipeDifferences>[number]) => part === 'origin' && (group.origins || group.originWeights)
+    ? `${group.origins ? `exato: ${group.origins.map(item => `${item.count} de ${compositeOrigins[item.origin]}`).join(', ')}` : `por peso: ${group.originWeights!.map(item => `${compositeOrigins[item.origin]} ${number(item.weight)}`).join(', ')}`}, no lugar de ${partText(group.recipe, part, labels.attributes, labels.skills)}` : part === 'level' && group.levels ? `exato: ${group.levels.map(item => `${item.count} de N${item.level}`).join(', ')}, no lugar de ${partText(group.recipe, part, labels.attributes, labels.skills)}`
     : part === 'potential' && group.potentials ? `exato: ${group.potentials.map(item => `${item.count} de ${number(item.potential)}`).join(', ')}, no lugar de ${partText(group.recipe, part, labels.attributes, labels.skills)}` : partText(group.recipe, part, labels.attributes, labels.skills);
-  const drawn = (group: CompositeGroup) => [group.recipe.levelChoices && !group.levels && 'nível', group.recipe.genetics?.potentialChoices && !group.potentials && 'Potencial'].filter(Boolean).join(' e ');
+  const drawn = (group: CompositeGroup) => [group.recipe.levelChoices && !group.levels && 'nível', group.recipe.genetics?.potentialChoices && !group.potentials && 'Potencial', group.originWeights && 'origem'].filter(Boolean).join(' e ');
   const showPart = (group: CompositeGroupResult, part: CompositePart) => {
     const key = partKey(group.name, part), draft = saved[key];
     return <li key={partName(part)}>{partName(part)}: {part.preview?.candidates.length ?? 0} de {part.requested}.{part.preview ? <>
@@ -112,14 +120,18 @@ export function CompositePanel({ campaign, revision, disabled, page, labels, onD
       <label>Template do grupo<select value={chosen ? templateKey(chosen) : ''} disabled={off} onChange={e => setChoice(e.target.value)}>
         {usable.map(item => <option key={templateKey(item)} value={templateKey(item)}>{item.name}, versão {item.revision}</option>)}</select></label>
       <button type="button" disabled={off || !chosen || rows.length >= maximumGroups} onClick={() => setRows(old => [...old, { id: crypto.randomUUID(), name: old.some(row => row.name === chosen!.name!.slice(0, 60)) ? '' : chosen!.name!.slice(0, 60),
-        template: chosen!, axis: 'none', quantity: '3', counts: '' }])}>Adicionar grupo</button></div>}
+        template: chosen!, axis: 'none', quantity: '3', counts: '', origins: {} }])}>Adicionar grupo</button></div>}
     {rows.length > 0 && <form aria-label="Montar lote composto" onSubmit={e => { e.preventDefault(); void generate(); }}>
       {rows.map((row, index) => <fieldset key={row.id} disabled={off}><legend>Grupo {index + 1} · {row.template.name}, versão {row.template.revision}</legend>
         <label>Nome do grupo {index + 1}<input value={row.name} maxLength={60} required onChange={e => change(row.id, { name: e.target.value })} /></label>
-        <label>Quantos no grupo {index + 1}<select value={row.axis} onChange={e => change(row.id, { axis: e.target.value as QuotaAxis, counts: '' })}>
-          <option value="none">Só a quantidade</option><option value="level">Cota exata por nível</option><option value="potential">Cota exata por Potencial</option></select></label>
-        {row.axis === 'none' ? <label>Quantidade do grupo {index + 1}<input type="number" min="1" max="20" required value={row.quantity} onChange={e => change(row.id, { quantity: e.target.value })} /></label>
-          : <label>{row.axis === 'level' ? 'Níveis' : 'Potenciais'} do grupo {index + 1} (valor;quantidade por linha)<textarea rows={3} required value={row.counts} onChange={e => change(row.id, { counts: e.target.value })} /></label>}
+        <label>Quantos no grupo {index + 1}<select value={row.axis} onChange={e => change(row.id, { axis: e.target.value as QuotaAxis, counts: '', origins: {} })}>
+          <option value="none">Só a quantidade</option><option value="level">Cota exata por nível</option><option value="potential">Cota exata por Potencial</option><option value="origin">Cota exata por origem</option><option value="originWeight">Origem sorteada por peso</option></select></label>
+        {row.axis === 'none' || row.axis === 'originWeight' ? <label>Quantidade do grupo {index + 1}<input type="number" min="1" max="20" required value={row.quantity} onChange={e => change(row.id, { quantity: e.target.value })} /></label>
+          : row.axis !== 'origin' && <label>{row.axis === 'level' ? 'Níveis' : 'Potenciais'} do grupo {index + 1} (valor;quantidade por linha)<textarea rows={3} required value={row.counts} onChange={e => change(row.id, { counts: e.target.value })} /></label>}
+        {(row.axis === 'origin' || row.axis === 'originWeight') && <fieldset><legend>{row.axis === 'origin' ? 'Quantos' : 'Peso'} por origem no grupo {index + 1}</legend>
+          <p className="muted">{row.axis === 'origin' ? 'Contagem exata de cada origem.' : 'Peso é influência, não contagem: peso 3 contra peso 1 dá 75% e 25% de chance por candidato. Peso zero mantém a origem na lista, sem chance.'} Vazio deixa a origem fora. Não há valor sugerido.</p>
+          {(Object.keys(compositeOrigins) as CompositeOrigin[]).map(origin => <label key={origin}>{compositeOrigins[origin]}<input inputMode="numeric" maxLength={7} value={row.origins[origin] ?? ''}
+            onChange={e => change(row.id, { origins: { ...row.origins, [origin]: e.target.value } })} /></label>)}</fieldset>}
         <button type="button" onClick={() => setRows(old => old.filter(item => item.id !== row.id))}>Remover grupo {index + 1}</button></fieldset>)}
       <label>Seed do lote composto<input inputMode="numeric" maxLength={20} required disabled={off} value={seed} onChange={e => setSeed(e.target.value)} /></label>
       <p className="muted">O nome faz parte da seed do grupo. Mudar a ordem, tirar ou acrescentar outro grupo não muda os candidatos dele; mudar o nome muda.</p>
@@ -133,6 +145,11 @@ export function CompositePanel({ campaign, revision, disabled, page, labels, onD
       {made.result.groups.map((group, index) => <article key={group.name} aria-label={`Grupo ${group.name}`}>
         <h5>{group.name} · {group.generated} de {group.requested}</h5>
         {(made.request.groups[index].levels || made.request.groups[index].potentials) && <p className="muted">Cota escolhida por você: substitui {made.request.groups[index].levels ? 'o nível' : 'o Potencial'} do template, mesmo com valores que ele não previa. O template não muda.</p>}
+        {(made.request.groups[index].origins || group.originOdds) && <p className="muted">Origem escolhida por você neste lote: substitui a do template, que não muda.</p>}
+        {group.originOdds && <><div className="table-review"><table aria-label={`Sorteio de origem de ${group.name}`}><thead><tr><th scope="col">Origem</th><th scope="col">Peso</th><th scope="col">Chance pedida</th><th scope="col">Chance que valeu</th><th scope="col">Sorteados</th></tr></thead>
+          <tbody>{group.originOdds.map(row => <tr key={row.origin}><th scope="row">{compositeOrigins[row.origin]}</th><td>{number(row.weight)}</td><td>{chanceText(row.requested)}</td>
+            <td>{originChance(made.request.groups[index], row)}</td><td>{row.drawn}</td></tr>)}</tbody></table></div>
+          {impossibleText(made.request.groups[index], group.originOdds) && <p role="status">{impossibleText(made.request.groups[index], group.originOdds)}</p>}</>}
         {drawn(made.request.groups[index]) && <p className="muted">Sorteado por peso: {drawn(made.request.groups[index])}. A contagem de cada valor pode variar.</p>}
         <ul>{group.parts.map(part => showPart(group, part))}</ul></article>)}
       {made.request.groups.length > 1 && <details><summary>O que muda entre as receitas</summary>

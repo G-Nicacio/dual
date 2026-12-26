@@ -1,4 +1,4 @@
-# D09-010, D09-011 e D09-146: lote composto e cotas exatas
+# D09-009, D09-010, D09-011, D09-144 e D09-146: lote composto, cotas exatas e origem sorteada
 
 O mestre monta um lote com vários grupos. Cada grupo tem um nome, um template da biblioteca e uma quantidade, com cota exata se ele quiser.
 
@@ -8,9 +8,23 @@ O mestre monta um lote com vários grupos. Cada grupo tem um nome, um template d
 |---|---|
 | Só a quantidade, com valor fixo na receita | Todos com aquele valor |
 | Só a quantidade, com pesos na receita | A quantidade total. A contagem de cada valor varia com a seed, e a tela avisa |
-| Cota exata por nível ou por Potencial | Aquela contagem de cada valor, ou a parte aparece como faltando |
+| Cota exata por nível, por Potencial ou por origem | Aquela contagem de cada valor, ou a parte aparece como faltando |
+| Origem sorteada por peso | A quantidade total. Cada candidato sorteia a própria origem com os pesos digitados |
 
-A cota **substitui** o nível ou o Potencial do template, inclusive com valores que ele não previa. É escolha explícita do mestre, a tela mostra o que foi substituído, e o template não muda. O resto da receita continua como estava. Percentual não é aceito, porque nem todo percentual vira contagem inteira. Cota de nível e de Potencial no mesmo grupo também não: alguém teria de decidir qual nível fica com qual Potencial, e isso é do mestre, com um grupo por combinação.
+A cota **substitui** o nível, o Potencial ou a origem do template, inclusive com valores que ele não previa. É escolha explícita do mestre, a tela mostra o que foi substituído, e o template não muda. O resto da receita continua como estava. Percentual não é aceito, porque nem todo percentual vira contagem inteira. Duas divisões no mesmo grupo também não: alguém teria de decidir qual nível fica com qual Potencial ou origem, e isso é do mestre, com um grupo por combinação.
+
+## Origem
+
+O mestre preenche as origens que quer, com contagem ou com peso. Campo vazio deixa a origem fora. No pedido, origem listada sem o peso é recusada, e nunca lida como zero. Peso zero mantém a origem na lista, sem chance: a tela diz "peso zero, sem chance", e não que ela é impossível. Ao menos um peso precisa passar de zero, e na cota exata zero não é aceito. **Não há peso padrão nem sugerido**, porque a frequência de cada origem no mundo é decisão do autor.
+
+- **Origem impossível sai antes do sorteio, à vista.** Humano e híbrido a partir do nível 5 precisam de uma Relíquia escolhida, que o lote composto não oferece. As origens restantes dividem a chance na proporção dos pesos. A regra é a do contrato, em [02-contratos.md](02-contratos.md): eliminar combinação inválida, renormalizar e mostrar o efeito. O exemplo de lá, QA-01, é com classe fixa; aqui ela vale para o nível, com a mesma conferência que a prévia comum já faz. Nenhuma regra de elegibilidade mudou. A tela mostra o peso, a chance pedida, a chance que valeu e quantos saíram.
+- **Nível sorteado não torna origem impossível.** O sorteio de nível vai de N1 a N4, que toda origem daqui alcança. Como nenhum par de nível e origem é inválido, sortear os dois separados dá o mesmo que sortear o conjunto. **O condicionamento conjunto de pesos não é oferecido aqui**: se o sorteio de nível passar a aceitar N5, ele terá de ser conjunto, e um teste cai para avisar. Hoje, um sorteio de nível inválido é recusado antes do sorteio de origem: o grupo fica vazio com o motivo, sem chance que valeu e sem sorteados, e os outros grupos seguem. O nível fixo do template não é usado nesse caso; se ele estiver acima do teto da origem, a parte leva o menor nível do sorteio no lugar.
+- **Na cota exata nada é redistribuído.** A origem impossível fica com zero candidatos e o motivo.
+- **Sem nenhuma origem possível, nada é sorteado.** O grupo fica vazio com o motivo. O mesmo vale quando as origens possíveis têm todas peso zero, com um motivo próprio.
+- **Pedir mais candidatos só acrescenta.** A origem dos que já existiam não muda.
+- **Profano, Avatar, Imortal e primeiro Eco ficam fora**, conforme D09-017: são escolha individual do mestre.
+- **Demônio puro e deusa pura** seguem o caminho que já existe e pedem a Inata narrativa de cada um na confirmação.
+- **Cada origem vira uma parte comum**, com o próprio rascunho. Rascunho, ficha integral e confirmação não mudaram.
 
 ## O que não muda sozinho
 
@@ -38,5 +52,7 @@ Rota nova, só do mestre e só de leitura: `POST /api/campaigns/{campanha}/gener
 - Só receitas da biblioteca. Relíquia, Inata, aquisição e atributo extraordinário não têm campo aqui, então o lote composto não reserva nada exclusivo.
 - O rascunho não guarda de qual lote ou template veio. O nome provisório de cada candidato leva o nome do grupo.
 - O lote montado na tela não é gravado. Recarregar a página perde o lote e o vínculo com os rascunhos, que continuam na lista. Montar e salvar o mesmo lote depois disso cria outros rascunhos; a tela avisa.
-- É um recorte simples: um eixo de cota por grupo. Cota conjunta em vários eixos, com combinação automática, segue só no núcleo.
-- A cota do produto não usa `CandidateBatch` nem `ExactComposition`. O núcleo resolve cotas conjuntas com incompatibilidades entre eixos; aqui há um eixo por grupo, e a contagem exata não precisa de busca.
+- É um recorte simples: uma divisão por grupo. Cota conjunta em vários eixos, com combinação automática, segue só no núcleo.
+- A cota do produto não usa `CandidateBatch` nem `ExactComposition`. O núcleo resolve cotas conjuntas com incompatibilidades entre eixos; aqui há uma divisão por grupo, e a contagem exata não precisa de busca. O sorteio de origem usa `FiniteConditioning`.
+- A origem sorteada só existe no lote composto. A tela comum continua com origem escolhida, e um template guarda uma origem só.
+- Classe não é sorteada nem fixada à parte: ela decorre da origem.

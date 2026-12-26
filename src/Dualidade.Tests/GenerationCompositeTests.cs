@@ -51,6 +51,159 @@ public sealed class GenerationCompositeTests
         Assert.All(potentials.Groups[0].Parts, part => Assert.Equal((null, new GenerationQuickStockRange(500, 1500)), (part.Preview!.Genetics!.PotentialChoices, part.Preview.Genetics.StockRange)));
     }
 
+    private static readonly GenerationCompositeOriginWeight[] ThreeOrigins = [new("pure-demon", 1), new("human", 3), new("hybrid-divine-conflict", 1)];
+
+    [Fact]
+    public void ExactOriginsHoldWhileWeightedOriginsFollowTheTypedWeights()
+    {
+        var exact = Build(new GenerationCompositeGroup("Vila", 5, Base with { OriginPreset = "pure-goddess" }, Origins: [new("pure-demon", 1), new("human", 4)])).Groups[0];
+        Assert.Null(exact.OriginOdds);
+        // A origem do template é trocada pela da parte, inclusive quando a parte é humana.
+        Assert.Equal([("human", 4, null), ("pure-demon", 1, "pure-demon")], exact.Parts.Select(part => (part.Origin!, part.Preview!.Candidates.Length, part.Preview.OriginPreset)));
+        Assert.All(exact.Parts, part => Assert.Equal(Text(part.Preview), Text(GenerationQuickPreview.Build(State(), Master, Ordinary(part.Preview!)).Value)));
+
+        // Cada parte tem a própria sequência: nenhuma repete os candidatos da outra.
+        Assert.Equal(2, exact.Parts.Select(part => part.Preview!.Seed).Distinct().Count());
+
+        var (humans, uniform) = (0, 0);
+        const int seeds = 300;
+        for (var seed = 0; seed < seeds; seed++)
+        {
+            var group = GenerationComposites.Build(State(), Master, new(7, seed.ToString(), [new("Vila", 5, Base, OriginWeights: ThreeOrigins)])).Value!.Groups[0];
+            Assert.Equal((5, 5), (group.Requested, group.Generated));
+            Assert.Equal([("human", 3, .6, .6), ("hybrid-divine-conflict", 1, .2, .2), ("pure-demon", 1, .2, .2)], group.OriginOdds!.Select(row => (row.Origin, row.Weight, row.Requested, row.Effective!.Value)));
+            Assert.Equal(group.OriginOdds!.Where(row => row.Drawn > 0).Select(row => (row.Origin, row.Drawn)), group.Parts.Select(part => (part.Origin!, part.Preview!.Candidates.Length)));
+            humans += group.OriginOdds![0].Drawn;
+            uniform += group.Parts.Length == 1 ? 1 : 0;
+        }
+        // 1500 sorteios a 60%: cinco desvios são cerca de 95.
+        Assert.InRange(humans, 805, 995);
+        // Cada candidato sorteia a sua: cinco iguais saem em 7,8% dos lotes, cerca de 24 em 300, e não em todos.
+        Assert.InRange(uniform, 1, 48);
+    }
+
+    [Fact]
+    public void AnImpossibleOriginLeavesTheDrawInTheOpenAndIsNeverSwappedInAnExactCount()
+    {
+        var high = Base with { Level = 5 };
+        var group = Build(new GenerationCompositeGroup("Corte", 6, high, OriginWeights: [new("human", 70), new("pure-demon", 20), new("pure-goddess", 10)])).Groups[0];
+        Assert.Equal((6, 6), (group.Requested, group.Generated));
+        Assert.Equal([("human", .7, 0d), ("pure-demon", .2, 2d / 3), ("pure-goddess", .1, 1d / 3)], group.OriginOdds!.Select(row => (row.Origin, row.Requested, row.Effective!.Value)));
+        Assert.Equal((0, 6), (group.OriginOdds![0].Drawn, group.OriginOdds.Sum(row => row.Drawn)));
+        Assert.DoesNotContain(group.Parts, part => part.Origin == "human");
+
+        // Na cota exata nada é redistribuído: a parte impossível fica vazia, com o motivo.
+        var exact = Build(new GenerationCompositeGroup("Corte", 3, high, Origins: [new("human", 2), new("pure-demon", 1)])).Groups[0];
+        Assert.Equal((3, 1), (exact.Requested, exact.Generated));
+        Assert.Equal([("human", 2, GenerationComposites.OriginLevel), ("pure-demon", 1, null)], exact.Parts.Select(part => (part.Origin!, part.Requested, part.Error)));
+
+        var none = Build(new GenerationCompositeGroup("Corte", 3, high, OriginWeights: [new("human", 1), new("hybrid-divine-conflict", 1)])).Groups[0];
+        Assert.Equal((3, 0), (none.Requested, none.Generated));
+        var empty = Assert.Single(none.Parts);
+        Assert.Equal((null, 3, GenerationComposites.OriginLevel, true), (empty.Origin, empty.Requested, empty.Error, empty.Preview is null));
+        Assert.All(none.OriginOdds!, row => Assert.Equal((.5, null, 0), (row.Requested, row.Effective, row.Drawn)));
+    }
+
+    [Theory]
+    [InlineData(2)]
+    // O nível fixo de um template de demônio puro pode ser 5. Com nível sorteado ninguém o usa, e ele não torna humano impossível.
+    [InlineData(5)]
+    public void DrawnLevelAndDrawnOriginKeepTheirOwnWeightsInTheSameGroup(int unusedLevel)
+    {
+        var recipe = Base with { Level = unusedLevel, OriginPreset = "pure-demon", LevelChoices = [new(4, 1), new(1, 3)] };
+        var seen = new Dictionary<(string Origin, int Level), int>();
+        const int seeds = 300, quantity = 5;
+        for (var seed = 0; seed < seeds; seed++)
+        {
+            var group = GenerationComposites.Build(State(), Master, new(7, seed.ToString(), [new("Vila", quantity, recipe, OriginWeights: [new("human", 3), new("pure-demon", 1)])])).Value!.Groups[0];
+            Assert.Equal((quantity, quantity, quantity), (group.Requested, group.Generated, group.OriginOdds!.Sum(row => row.Drawn)));
+            Assert.Equal([.75, .25], group.OriginOdds!.Select(row => row.Effective!.Value));
+            foreach (var part in group.Parts)
+            {
+                Assert.Equal(Text(recipe.LevelChoices.OrderBy(item => item.Level)), Text(part.Preview!.LevelChoices));
+                foreach (var row in part.Preview.Candidates)
+                    seen[(part.Origin!, row.Level!.Value)] = seen.GetValueOrDefault((part.Origin!, row.Level.Value)) + 1;
+            }
+        }
+        // Chance conjunta é o produto das duas: nenhuma combinação foi tirada nem favorecida. Cinco desvios de folga.
+        foreach (var (key, chance) in new Dictionary<(string, int), double> { [("human", 1)] = 9 / 16d, [("human", 4)] = 3 / 16d, [("pure-demon", 1)] = 3 / 16d, [("pure-demon", 4)] = 1 / 16d })
+            Assert.InRange(seen[key], seeds * quantity * chance - 5 * Math.Sqrt(seeds * quantity * chance * (1 - chance)), seeds * quantity * chance + 5 * Math.Sqrt(seeds * quantity * chance * (1 - chance)));
+        Assert.Equal(4, seen.Count);
+        var exact = Build(new GenerationCompositeGroup("Vila", 3, recipe, Origins: [new("human", 2), new("pure-demon", 1)])).Groups[0];
+        Assert.Equal((3, 3), (exact.Requested, exact.Generated));
+    }
+
+    // Condicionar origem depois de sortear nível daria marginais erradas se um par fosse inválido. Hoje nenhum é: o sorteio de nível para no N4.
+    // Se um dia ele aceitar N5, este teste cai e o sorteio precisa passar a ser conjunto antes disso.
+    [Fact]
+    public void ADrawnLevelThatSomeOriginCannotReachIsRefusedInsteadOfConditionedOnlyByOrigin()
+    {
+        var recipe = Base with { LevelChoices = [new(1, 1), new(5, 1)] };
+        var group = Build(new GenerationCompositeGroup("Corte", 12, recipe, OriginWeights: [new("human", 1), new("pure-demon", 1)])).Groups[0];
+        // Nada foi sorteado: nem candidato, nem origem, nem chance que valeu. O outro grupo do mesmo lote sai inteiro.
+        void Undrawn(GenerationCompositeGroupResult result)
+        {
+            Assert.Equal((12, 0), (result.Requested, result.Generated));
+            var empty = Assert.Single(result.Parts);
+            Assert.Equal((null, 12, "invalid_generation_quick_levels", true), (empty.Origin, empty.Requested, empty.Error, empty.Preview is null));
+            Assert.All(result.OriginOdds!, row => Assert.Equal((.5, null, 0), (row.Requested, row.Effective, row.Drawn)));
+        }
+        Undrawn(group);
+        foreach (var levels in new GenerationQuickLevelChoice[][] { [], [null!], [new(1, 0)], [new(1, 1), new(1, 1)], [new(0, 1)] })
+            Undrawn(Build(new GenerationCompositeGroup("Corte", 12, Base with { LevelChoices = levels }, OriginWeights: [new("human", 1), new("pure-demon", 1)])).Groups[0]);
+        GenerationCompositeGroup village = new("Vila", 3, Base, OriginWeights: ThreeOrigins);
+        var both = Build(new GenerationCompositeGroup("Corte", 12, recipe, OriginWeights: [new("human", 1), new("pure-demon", 1)]), village);
+        Undrawn(both.Groups[0]);
+        Assert.Equal(Text(Build(village).Groups[0]), Text(both.Groups[1]));
+        Assert.Equal((15, 3), (both.Requested, both.Generated));
+        string[] origins = ["human", "pure-demon", "pure-goddess", "hybrid-demonic-unawareness", "hybrid-divine-unawareness", "hybrid-demonic-conflict", "hybrid-divine-conflict",
+            "hybrid-demonic-coexistence", "hybrid-divine-coexistence", "hybrid-demonic-acceptance-empty", "hybrid-divine-acceptance-empty", "hybrid-demonic-assimilation-empty", "hybrid-divine-assimilation-empty"];
+        foreach (var origin in origins)
+            for (var level = 1; level <= 4; level++)
+                Assert.True(GenerationComposites.Build(State(), Master, Request(new GenerationCompositeGroup("Vila", 1, Base with { Level = level, LevelChoices = [new(level, 1)] },
+                    Origins: [new(origin, 1)]))).Value!.Generated == 1, $"{origin} N{level}");
+    }
+
+    // Contrato, seção 2: peso é finito e não negativo, com soma positiva. Zero é exclusão escolhida, e não impossibilidade.
+    [Fact]
+    public void AZeroWeightIsAChoiceAndNotAnImpossibleOrigin()
+    {
+        var zero = Build(new GenerationCompositeGroup("Vila", 12, Base, OriginWeights: [.. ThreeOrigins, new("pure-goddess", 0)])).Groups[0];
+        var without = Build(new GenerationCompositeGroup("Vila", 12, Base, OriginWeights: ThreeOrigins)).Groups[0];
+        Assert.Equal(("pure-goddess", 0, 0d, 0d, 0), zero.OriginOdds!.Where(row => row.Weight == 0).Select(row => (row.Origin, row.Weight, row.Requested, row.Effective!.Value, row.Drawn)).Single());
+        // Deixar de citar ou citar com zero dá os mesmos candidatos.
+        Assert.Equal(Text(without.Parts), Text(zero.Parts));
+
+        var high = Base with { Level = 5 };
+        var mixed = Build(new GenerationCompositeGroup("Corte", 4, high, OriginWeights: [new("human", 3), new("hybrid-divine-conflict", 0), new("pure-demon", 1), new("pure-goddess", 0)])).Groups[0];
+        Assert.Equal([("human", .75, 0d, 0), ("hybrid-divine-conflict", 0d, 0d, 0), ("pure-demon", .25, 1d, 4), ("pure-goddess", 0d, 0d, 0)],
+            mixed.OriginOdds!.Select(row => (row.Origin, row.Requested, row.Effective!.Value, row.Drawn)));
+        Assert.Equal((4, 4, "pure-demon"), (mixed.Requested, mixed.Generated, Assert.Single(mixed.Parts).Origin));
+
+        // Só a impossível tem peso: há origem possível, mas ela foi excluída. O motivo não é o nível.
+        var nothing = Build(new GenerationCompositeGroup("Corte", 4, high, OriginWeights: [new("human", 1), new("pure-demon", 0)])).Groups[0];
+        var empty = Assert.Single(nothing.Parts);
+        Assert.Equal((4, 0, GenerationComposites.OriginWeightless, null), (nothing.Requested, nothing.Generated, empty.Error, empty.Origin));
+        Assert.All(nothing.OriginOdds!, row => Assert.Equal((null, 0), (row.Effective, row.Drawn)));
+        // Com nível sorteado, o mesmo pedido tem o que sortear.
+        Assert.Equal("human", Assert.Single(Build(new GenerationCompositeGroup("Corte", 4, high with { LevelChoices = [new(2, 1)] }, OriginWeights: [new("human", 1), new("pure-demon", 0)])).Groups[0].Parts).Origin);
+    }
+
+    [Fact]
+    public void WeightedOriginsNeverDependOnOrderOtherGroupsOrLaterCandidates()
+    {
+        GenerationCompositeGroup Village(int quantity) => new("Vila", quantity, Base, OriginWeights: ThreeOrigins);
+        string Of(GenerationCompositeResult result) => Text(result.Groups.Single(group => group.Name == "Vila"));
+        var alone = Build(Village(6));
+        Assert.Equal(Of(alone), Of(Build(new("Outro", 3, Base), Village(6) with { OriginWeights = [.. ThreeOrigins.Reverse()] })));
+        // Pedir mais só acrescenta: cada origem mantém os candidatos que já tinha.
+        var more = Build(Village(12)).Groups[0];
+        Assert.All(alone.Groups[0].Parts, part => Assert.Equal(part.Preview!.Candidates.Select(Text),
+            more.Parts.Single(item => item.Origin == part.Origin).Preview!.Candidates.Take(part.Requested).Select(Text)));
+        // Sem origem no grupo, a resposta é a de antes, sem campo novo.
+        Assert.DoesNotContain("rigin", Text(Build(new GenerationCompositeGroup("Vila", 3, Base, [new(1, 3)])).Groups[0] with { Parts = [] }));
+    }
+
     [Fact]
     public void EveryPartIsAnOrdinaryBatchThatReplaysAlone()
     {
@@ -124,6 +277,19 @@ public sealed class GenerationCompositeTests
         foreach (var levels in new GenerationCompositeLevelCount[][] { [], [null!], [new(1, 0), new(2, 3)], [new(1, -1), new(2, 4)], [new(1, 1), new(1, 2)] })
             Refused("invalid_generation_composite_quota", Request(ok with { Levels = levels }));
         Refused("invalid_generation_composite_quota", Request(ok with { Potentials = [new(1, 1), new(1.0m, 2)] }));
+        Refused("generation_composite_quota_mismatch", Request(ok with { Origins = [new("human", 2)] }));
+        Refused("generation_composite_quota_axes", Request(ok with { Origins = [new("human", 3)], OriginWeights = [new("human", 1)] }));
+        Refused("generation_composite_quota_axes", Request(ok with { Levels = [new(1, 3)], OriginWeights = [new("human", 1)] }));
+        Refused("invalid_generation_composite_quota", Request(ok with { Origins = [new("human", 1), new("human", 2)] }));
+        Refused("invalid_generation_composite_quota", Request(ok with { Origins = [] }));
+        // Profano é escolha individual do mestre (D09-017) e nunca sai de um sorteio nem de uma cota.
+        foreach (var origin in new[] { null!, "", "Human", "elfo", "profane-authored" })
+        {
+            Refused("invalid_generation_composite_origin", Request(ok with { Origins = [new(origin, 3)] }));
+            Refused("invalid_generation_composite_origin", Request(ok with { OriginWeights = [new(origin, 1)] }));
+        }
+        foreach (var weights in new GenerationCompositeOriginWeight[][] { [], [null!], [new("human", 0)], [new("human", 0), new("pure-demon", 0)], [new("human", -1), new("pure-demon", 2)], [new("human", 1_000_001)], [new("human", 1), new("human", 1)] })
+            Refused("invalid_generation_composite_origin", Request(ok with { OriginWeights = weights }));
         // Plano de um indivíduo não tem campo: Relíquia, Inata e aquisição nunca entram num lote composto.
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
         foreach (var field in new[] { "initialRelics", "initialImmortals", "seedOverrides" })
