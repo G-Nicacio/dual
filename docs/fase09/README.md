@@ -14,6 +14,10 @@
 - [Alternativas do mesmo candidato, D09-141 e D09-192](mega3-alternativas-192.md).
 - [Selecionados e fichas integrais lado a lado, D09-150](mega3-comparacao-150.md).
 - [Como cada valor foi definido, D09-137](mega3-explicacao-137.md).
+- [Escolha inteligente](mega3-escolha-inteligente.md).
+- [Fórmulas do gerador, com tabelas medidas](mega3-formulas-variabilidade.md).
+- [Índice de Poder por área e oponente de referência](mega3-indice-de-poder-169-170.md).
+- [Templates iniciais, D09-159: proposta](mega3-templates-iniciais-159.md).
 - [Biblioteca de templates da campanha, D09-159, D09-160 e D09-172](mega3-biblioteca-templates-159-160-172.md).
 - [Lote composto e cotas exatas, D09-010, D09-011 e D09-146](mega3-lote-composto-010-011-146.md).
 - [Raridade com pesos do mestre e conjunto de equipamento, D09-082, 083, 086 e parte da 094](mega3-equipamento-082-083-086-094.md).

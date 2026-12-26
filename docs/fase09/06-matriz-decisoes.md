@@ -7,8 +7,8 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | Situação | Significado | Total |
 |---|---|---|
 | Pronta | Está no produto e há teste nomeado para o ponto central | 103 |
-| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 67 |
-| Núcleo | Há código com teste, mas o produto não chega até ele | 32 |
+| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 70 |
+| Núcleo | Há código com teste, mas o produto não chega até ele | 29 |
 | Falta | Não existe | 9 |
 | Autor | Depende de decisão do Gustavo | 0 |
 | Fora | A própria decisão ou o plano coloca em F10, F11 ou extensão futura | 13 |
@@ -21,7 +21,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 ## O que isso mostra
 
 - **A base está sólida:** identidade, orçamentos, exceções, rascunhos, confirmação e sigilo.
-- **Muita coisa testada não chega ao mestre:** índice de poder e comparação existem só no núcleo; da avaliação mecânica, o mestre lê um golpe por vez (D09-128); do ápice, o mestre só lê a prévia (D09-180).
+- **Muita coisa testada não chega ao mestre:** o índice de poder aparece por área, sem talentos nem equipamento; comparação agregada existe só no núcleo; da avaliação mecânica, o mestre lê um golpe por vez (D09-128); do ápice, o mestre só lê a prévia (D09-180).
 - **A escolha inteligente chegou à prévia:** atributos, perícias e maestrias são trocados por ganho real, com qualidade, coerência, focos e âncoras. Talentos e equipamento ainda são escolhidos sem ela.
 - **A revisão visual e de usabilidade (D09-232)** precisa acontecer antes do aceite. A repaginação forte do site fica para depois da F09.
 
@@ -42,9 +42,9 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | P11 | 7 | 3 | 3 |  |  |  |  |
 | P12 | 5 | 10 | 2 |  |  |  |  |
 | P13 | 9 | 6 | 1 |  |  |  |  |
-| P14 | 5 | 8 | 2 |  |  |  |  |
+| P14 | 5 | 10 |  |  |  |  |  |
 | P15 | 2 |  | 11 |  |  |  |  |
-| P16 | 7 | 7 | 1 |  |  |  |  |
+| P16 | 7 | 8 |  |  |  |  |  |
 | P17 |  | 2 | 2 |  |  | 12 |  |
 | P18 | 3 | 4 |  | 1 |  |  | 9 |
 
@@ -73,7 +73,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-017 | P02 | Pronta | `CandidateIdentityRules` | `CandidateIdentityTests.ExceptionalStatesAreUnavailableToOrdinarySelectionEvenWithEvidence` |  |
 | D09-018 | P03 | Pronta | `QuickGeneticsRules` | `GenerationQuickPreviewTests.GeneticsAreIndependentOfStageSeedsAndEachOther` |  |
 | D09-019 | P03 | Pronta | `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.LowerNaturalFundsAnotherAttributeAndBothLocksAreMet` |  |
-| D09-020 | P03 | Parcial | `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.ReducedPotentialUsesConventionalNaturalsWithoutFreeGrants` | Naturais entram no orçamento; não há escolha por utilidade marginal |
+| D09-020 | P03 | Parcial | `CandidateOptimization` | `GenerationOptimizationTests.ExtremeEventAndMasterGrantsAreRespected` | Naturais entram no orçamento e no valor que a escolha inteligente mede; falta caso próprio que mostre a escolha mudando |
 | D09-021 | P03 | Pronta | `QuickGeneticsRules` | `GenerationQuickPreviewTests.GeneticChoicesAndIntegerStockUseIndividualBudgetsAndReplay` |  |
 | D09-022 | P03 | Núcleo | `GenerationNumericDistribution` | `GenerationNumericDistributionTests.MixtureSupportsNestedAndDegenerateComponentsWithDepthLimit` | Na tela só pesos discretos e intervalo uniforme inteiro |
 | D09-023 | P03 | Pronta | `GenerationDistribution` | `GenerationDistributionTests.ObservedFrequenciesMatchExactWeights` |  |
@@ -182,7 +182,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-126 | P12 | Parcial | `ScenarioReading` | `ScenarioReadingTests.EachWeaponKeepsItsOwnAttributesAndUnknownIsNeverZero` | Medidas separadas de um golpe, sem nota única; utilidade e outras dimensões só no núcleo |
 | D09-127 | P12 | Núcleo | `CandidateUtility` | `CandidateUtilityTests.VersionedProfilesPreferTheirOwnDimensionsAndRejectAnotherScenario` | O produto não usa avaliação |
 | D09-128 | P12 | Parcial | `ScenarioReading`, `CandidateMechanicalEvaluation` | `ScenarioReadingTests.HitAndDamageMatchEveryFaceAndEveryDiceSumCountedByHand` | Armas equipadas na ficha integral; armadura, escudo, Vox e técnicas sem conta |
-| D09-129 | P12 | Parcial | `ScenarioReading` | `ScenarioReadingTests.OnlyTypedNumbersInsideTheTechnicalRangeAreRead` | Cenário digitado pelo mestre; nenhum pronto nem calibrado |
+| D09-129 | P12 | Parcial | `ScenarioReading`, `CandidateOptimization` | `GenerationPowerReadingTests.TheReferenceOpponentIsAnEvenlySpentSheetAndNothingElse` | Cenário digitado ou a partir de um oponente de referência por nível e Potencial; calibração é da F11. [Detalhes](mega3-indice-de-poder-169-170.md) |
 | D09-130 | P12 | Parcial | `CandidateMechanicalEvaluation` | `CandidateMechanicalEvaluationTests.StaticPolicyUsesActualOverloadAndDoesNotChangeCandidateBalance` | Só custo e sobrecarga, no núcleo; faltam horizontes |
 | D09-131 | P12 | Pronta | `CandidateUtility`, `CandidateOptimization` | `CandidateUtilityTests.CounterfactualShowsIndirectDamageGainWithoutCountingPrecisionTwice` | Cada troca é comparada refazendo a ficha inteira |
 | D09-132 | P12 | Parcial | `CandidateUtility`, `CandidateOptimization` | `CandidateUtilityTests.UnknownMetricLowersCoverageWhereasMeasuredZeroIsARealValue` | Medidas normalizadas pelo espelho e em uso; calibração é da F11 |
@@ -222,8 +222,8 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-166 | P14 | Pronta | `generationReview.ts` | `GenerationDraftPersistenceTests.HistoricalRevisionCopyRebuildsWithoutWritingAndPreservesOriginalHistory` |  |
 | D09-167 | P14 | Parcial | `characterRecipe.ts`, `CharacterRecipePanel.tsx` | `characterRecipe.test.mjs`, `generation-real.spec.ts` "receita a partir de um personagem existente" | O mestre leva da ficha para o formulário o que escolher e salva pela biblioteca. Maestria só vira preferência; talentos, equipamento e estado inicial não vão. [Detalhes](mega3-receita-da-ficha-167.md) |
 | D09-168 | P14 | Parcial | `CandidateTemplates`, `GenerationQuickDrafts` | `GenerationDraftPersistenceTests.HistoricalRevisionCopyRebuildsWithoutWritingAndPreservesOriginalHistory` | Falta geração semelhante |
-| D09-169 | P14 | Núcleo | `CandidatePowerIndex` | `CandidatePowerIndexTests.ScoreIsParametricAndCanCompareOnlyTheSameExperimentalMechanism` | O produto não calcula IP |
-| D09-170 | P14 | Núcleo | `CandidatePowerIndex` | `CandidatePowerIndexTests.ExtensionAllowsRuleAuthorityWithoutInventingAnUnknownScore` | O produto não calcula IP |
+| D09-169 | P14 | Parcial | `GenerationPowerReading`, `PowerReadingPanel.tsx` | `GenerationPowerReadingTests.EveryDimensionStaysApartWithItsReferenceAndTheCoverageIsDeclared` | Calculado na prévia, por área e separado do nível narrativo; talentos, equipamento e capacidades ainda não entram. [Detalhes](mega3-indice-de-poder-169-170.md) |
+| D09-170 | P14 | Parcial | `GenerationPowerReading`, `CandidatePowerIndex` | `GenerationPowerReadingTests.EveryDimensionStaysApartWithItsReferenceAndTheCoverageIsDeclared` | Várias dimensões, versão e cobertura na tela; as 11 áreas sem conta, inclusive autoridades, aparecem como não medidas. [Detalhes](mega3-indice-de-poder-169-170.md) |
 | D09-171 | P14 | Parcial | `GenerationAdministrativeEdit` | `GenerationAdministrativeEditTests.ReallocationPreservesAcquisitionsHistoryAndSpentResources` | Realocação manual; sem rebalanceamento automático |
 | D09-172 | P14 | Pronta | `TemplateInheritance`, `GenerationTemplates` | `GenerationTemplateLibraryTests.CyclesMissingRevisionsAndTemplatesFromAnotherCampaignAreRefusedWithoutWriting` | Base nova só entra quando o mestre aceita |
 | D09-173 | P15 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.EligibilityAndHistoryFailClosedWithoutConsumingOpportunity` | Ativação espera a F10 |
@@ -248,7 +248,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-192 | P16 | Parcial | `GenerationAlternatives.tsx`, `generationAlternatives.ts` | `generation-alternatives.test.mjs`, `generation-real.spec.ts` | Alternativas do mesmo indivíduo só na prévia rápida e sem salvar a comparação; talentos e equipamento delas não são comparados |
 | D09-193 | P16 | Parcial | `GenerationStatisticsPanel.tsx`, `GenerationOddsTable.tsx` | `GenerationQuickOddsTests.ExclusionMatchesExactlyWhatTheRealDrawRefuses` | Pedida, efetiva e observada para o Potencial, o estoque e as perícias; atributos com variabilidade e maestrias regeneradas não |
 | D09-194 | P16 | Pronta | `generationReview.ts` | `CandidateBatchReviewTests.ExportUsesRestrictedProjectionAndEscapesFormulaAndCsvDelimiters` | CSV e JSON na tela; a versão da tela tem testes em Node e Chromium |
-| D09-195 | P16 | Núcleo | `CandidatePowerIndex` | `CandidatePowerIndexTests.MissingCoverageIsSeparateFromZeroAndBlocksRanking` | Sem IP na tela |
+| D09-195 | P16 | Parcial | `PowerReadingPanel.tsx` | `generation-real.spec.ts` "índice de poder por área" | Dimensões, referência e cobertura na tela; resumo agregado espera calibração |
 | D09-196 | P16 | Pronta | `GenerationPlacement` | `GenerationConfirmationTests.OptionalPlacementIsAtomicAndIdempotentWithConfirmation` |  |
 | D09-197 | P16 | Pronta | `GenerationQuickDrafts` | `GenerationDraftPersistenceTests.QuickDraftListIsPrivatePagedLatestOnlyAndDoesNotChangeCampaign` |  |
 | D09-198 | P16 | Pronta | `NarrativeTraits`, `GenerationNarrativeSets`, `nameSuggestions.ts` | `NarrativeTraitsTests.TheSheetReceivesTheTraitsAndWithoutThemNothingChanges`, `name-suggestions.test.mjs` | Lista, faixas e sugestão local por som. Catálogo do cenário e inspiração cultural são conteúdo opcional do autor. [Detalhes](mega3-nomes-idade-altura-peso-198.md) |
