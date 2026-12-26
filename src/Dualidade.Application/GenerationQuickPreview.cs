@@ -202,9 +202,6 @@ public static class GenerationQuickPreview
         if (!ValidLimits(request.Limits, skillPriorities, masteryPriorities, request.Specialization))
             return Fail("invalid_generation_quick_limits");
         var limits = CanonicalLimits(request.Limits);
-        // Os seis pesos escritos e iguais são o perfil explicitamente equilibrado (D09-048). Receita sem pesos não declara perfil e pode autorizar o evento.
-        if (request.ExtremeChance is not null && limits?.Attributes is { Length: 6 } six && six.All(limit => limit.Weight is not null && limit.Weight == six[0].Weight))
-            return Fail("generation_extreme_balanced");
         var naturals = request.InitialNaturals is { Length: > 0 } granted ? granted : null;
         if (naturals is not null)
         {

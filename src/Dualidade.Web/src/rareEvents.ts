@@ -14,10 +14,13 @@ export const legendaryProblems = [
   'nenhuma das peças indicadas cabe nas mãos, na carga ou nos pesos deste NPC',
   'as que caberiam passam do teto de preço ou não têm preço conhecido',
 ];
-export const injuryKinds = ['Cicatriz antiga', 'Dedo perdido', 'Olho cego', 'Perna comprometida'];
+export const injuryKinds = ['Cicatriz antiga', 'Dedo perdido', 'Olho cego', 'Perna comprometida', 'Surdez de um ouvido', 'Mão perdida', 'Braço perdido', 'Perna perdida', 'Cegueira dos dois olhos', 'Surdez dos dois ouvidos'];
+// Pesos do parecer de 26/12/2026, na ordem de cima. Somam 100 e são só o ponto de partida: o mestre muda.
+export const defaultInjuryWeights = [70, 10, 4, 7, 3, 2, 1, 1, 1, 1];
 export const injuryProblems = [
-  'o organismo dele se regenera, e nada na receita justifica uma marca permanente',
+  'o corpo dele se reconstrói, e nada registrado explica uma marca permanente',
   'a ficha já tem essa lesão ou o máximo de lesões iniciais',
+  'a natureza dele não está definida, então não dá para conferir se a marca é possível',
 ];
 // Em branco é sem teto. Preço negativo ou texto é recusado.
 export function parsePriceLimit(text: string): number | undefined | null {
@@ -45,6 +48,19 @@ export function matchesInjury(outcome: InjuryOutcome | undefined, asked: InjuryR
   return !!asked?.weights.some(item => item.kind === outcome.kind && item.weight > 0) && injuryKinds[outcome.kind] !== undefined
     && !!outcome.region && !!outcome.condition && (outcome.problem === undefined || injuryProblems[outcome.problem] !== undefined);
 }
+// Chance nominal de cada condição, em porcentagem por NPC: a do evento, dividida pelos pesos.
+export function injuryShares(percent: number, weights: InjuryRecipe['weights']): number[] {
+  const total = weights.reduce((sum, item) => sum + item.weight, 0);
+  return weights.map(item => percent * item.weight / total);
+}
+// A efetiva cai a zero em quem não pode carregar a marca. O servidor diz quem é, tenha o evento saído ou não.
+export function injuryEffective(rows: { priorInjury?: InjuryOutcome; priorInjuryUnavailable?: number }[]): { able: number; blocked: number } {
+  const blocked = rows.filter(row => row.priorInjuryUnavailable !== undefined).length;
+  return { able: rows.length - blocked, blocked };
+}
+export const matchesUnavailable = (row: { priorInjury?: InjuryOutcome; priorInjuryUnavailable?: number }, asked: InjuryRecipe | undefined): boolean => row.priorInjuryUnavailable === undefined
+  ? row.priorInjury?.problem === undefined || row.priorInjury.problem === 1
+  : !!asked && row.priorInjuryUnavailable !== 1 && injuryProblems[row.priorInjuryUnavailable] !== undefined && (row.priorInjury === undefined || row.priorInjury.problem === row.priorInjuryUnavailable);
 export const legendaryText = (outcome: LegendaryOutcome, name: (item: LegendaryOutcome) => string): string => outcome.problem === undefined
   ? `Peça lendária, pelo sorteio raro: ${name(outcome)}.` : `O sorteio de peça lendária saiu, mas não foi cumprido: ${legendaryProblems[outcome.problem]}. O NPC segue com o sorteio comum.`;
 export const injuryText = (outcome: InjuryOutcome): string => outcome.problem === undefined

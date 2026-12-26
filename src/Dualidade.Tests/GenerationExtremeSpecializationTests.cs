@@ -242,21 +242,23 @@ public sealed class GenerationExtremeSpecializationTests
         Assert.Null(granted.Extreme!.Problem);
     }
 
-    // Seis pesos escritos e iguais declaram equilíbrio. Sem pesos, ou com um deles diferente ou ausente, a autorização do mestre vale.
+    // Pesos iguais são preferência, não trava: o evento autorizado acontece, e limite de verdade continua valendo mais.
     [Fact]
-    public void AnExplicitlyBalancedRecipeRefusesTheEventAndTheDefaultDoesNot()
+    public void EqualWeightsPreferBalanceWithoutBlockingAnAuthorizedEvent()
     {
         var state = State();
-        GenerationQuickRequest With(decimal? chance, params int?[] weights) => Request(state, chance) with
-        { Limits = new([.. weights.Select((weight, kind) => new GenerationQuickAttributeLimit((AttributeKind)kind, Minimum: 1, Weight: weight))]) };
-        foreach (var weight in new[] { 1, 7 })
+        GenerationQuickRequest With(decimal? chance, int? maximum, params int?[] weights) => Request(state, chance) with
+        { Limits = new([.. weights.Select((weight, kind) => new GenerationQuickAttributeLimit((AttributeKind)kind, Minimum: 1, Maximum: maximum, Weight: weight))]) };
+        foreach (var weights in new int?[][] { [1, 1, 1, 1, 1, 1], [7, 7, 7, 7, 7, 7], [1, 1, 1, 1, 1, 2], [1, 1, 1, 1, 1, null], [1, 1, 1, 1, 1] })
         {
-            var balanced = With(.5m, weight, weight, weight, weight, weight, weight);
-            Assert.Equal("generation_extreme_balanced", GenerationQuickPreview.Build(state, Master, balanced).Error);
-            Assert.Equal("generation_extreme_balanced", GenerationQuickOdds.Build(state, Master, balanced).Error);
+            var rows = Built(state, With(100, null, weights)).Candidates;
+            Assert.All(rows, row => Assert.True(row.Extreme is { Problem: null } extreme && extreme.Points >= extreme.Free * .9 && extreme.Points <= extreme.Free * .98));
+            // Sem autorização, nunca acontece.
+            Assert.All(Built(state, With(null, null, weights)).Candidates, row => Assert.Null(row.Extreme));
         }
-        foreach (var weights in new int?[][] { [1, 1, 1, 1, 1, 2], [1, 1, 1, 1, 1, null], [1, 1, 1, 1, 1] })
-            Assert.All(Built(state, With(100, weights)).Candidates, row => Assert.Null(row.Extreme!.Problem));
+        Assert.True(GenerationQuickOdds.Build(state, Master, With(.5m, null, 1, 1, 1, 1, 1, 1)).IsSuccess);
+        // Máximo digitado é restrição: o evento sai, não cabe, e a ficha diz que não foi cumprido.
+        Assert.All(Built(state, With(100, Built(state, Request(state)).Candidates[0].Extreme!.Free / 2, 1, 1, 1, 1, 1, 1)).Candidates, row => Assert.NotNull(row.Extreme!.Problem));
         // Escrever o equilíbrio não muda os números de quem não pediu o evento.
         var plain = Built(state, Request(state, null) with { Limits = new([.. Enumerable.Range(0, 6).Select(kind => new GenerationQuickAttributeLimit((AttributeKind)kind, Weight: 1))]) });
         Assert.Equal(Built(state, Request(state, null)).Candidates.Select(Invested), plain.Candidates.Select(Invested));

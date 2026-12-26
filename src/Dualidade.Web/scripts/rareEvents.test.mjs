@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { checkSet } from '../src/equipmentSets.ts';
-import { injuryKinds, injuryText, legendaryText, matchesInjury, matchesLegendary, parseInjuryWeights, parsePriceLimit, rareCount } from '../src/rareEvents.ts';
+import { defaultInjuryWeights, injuryEffective, injuryKinds, injuryShares, matchesUnavailable, injuryText, legendaryText, matchesInjury, matchesLegendary, parseInjuryWeights, parsePriceLimit, rareCount } from '../src/rareEvents.ts';
 
 const item = (modelId, placement = 1) => ({ modelId, version: '1', placement, quantity: 1 });
 const rarityOf = ({ modelId }) => modelId.startsWith('legend') ? 4 : 0;
@@ -13,9 +13,20 @@ test('teto de preço em branco é sem teto, e número errado não é corrigido',
   for (const text of ['-1', '1,234', 'x', '1e3', '1234567890']) assert.equal(parsePriceLimit(text), null, text);
 });
 test('cada condição precisa de peso, e ao menos uma acima de zero', () => {
-  assert.equal(injuryKinds.length, 4);
-  assert.deepEqual(parseInjuryWeights(['1', '0', ' 2 ', '1000000']), [1, 0, 2, 1_000_000].map((weight, kind) => ({ kind, weight })));
-  for (const wrong of [['1', '1', '1'], ['1', '1', '1', ''], ['0', '0', '0', '0'], ['1', '1', '1', '1000001'], ['1', '1', '1', '-1'], ['1', '1', '1', '1,5']]) assert.equal(parseInjuryWeights(wrong), null, String(wrong));
+  assert.equal(injuryKinds.length, 10); assert.equal(defaultInjuryWeights.length, 10); assert.equal(defaultInjuryWeights.reduce((a, b) => a + b), 100);
+  const ones = Array(10).fill('1'), at = (index, text) => ones.map((value, i) => i === index ? text : value);
+  assert.deepEqual(parseInjuryWeights(['1', '0', ' 2 ', '1000000', ...ones.slice(4)]), [1, 0, 2, 1_000_000, 1, 1, 1, 1, 1, 1].map((weight, kind) => ({ kind, weight })));
+  for (const wrong of [ones.slice(1), at(9, ''), ones.map(() => '0'), at(4, '1000001'), at(4, '-1'), at(4, '1,5')]) assert.equal(parseInjuryWeights(wrong), null, String(wrong));
+});
+test('a chance nominal divide o evento pelos pesos, e a efetiva é zero em quem não pode carregar a marca', () => {
+  const weights = parseInjuryWeights(defaultInjuryWeights.map(String));
+  injuryShares(.5, weights).forEach((share, kind) => assert.ok(Math.abs(share - [.35, .05, .02, .035, .015, .01, .005, .005, .005, .005][kind]) < 1e-12));
+  assert.deepEqual(injuryEffective([{}, { priorInjuryUnavailable: 0 }, { priorInjuryUnavailable: 2 }]), { able: 1, blocked: 2 });
+  const asked = { percent: 1, weights }, got = { kind: 0, region: 'r', condition: 'c' };
+  for (const [row, recipe, ok] of [[{}, asked, true], [{ priorInjury: got }, asked, true], [{ priorInjury: { ...got, problem: 1 } }, asked, true], [{ priorInjury: { ...got, problem: 0 } }, asked, false],
+    [{ priorInjuryUnavailable: 0 }, asked, true], [{ priorInjuryUnavailable: 0 }, undefined, false], [{ priorInjuryUnavailable: 1 }, asked, false], [{ priorInjuryUnavailable: 3 }, asked, false],
+    [{ priorInjuryUnavailable: 0, priorInjury: got }, asked, false], [{ priorInjuryUnavailable: 0, priorInjury: { ...got, problem: 0 } }, asked, true], [{ priorInjuryUnavailable: 2, priorInjury: { ...got, problem: 0 } }, asked, false]])
+    assert.equal(matchesUnavailable(row, recipe), ok, JSON.stringify(row));
 });
 test('a peça relatada precisa ser a única lendária da ficha e estar entre as indicadas', () => {
   const outcome = { modelId: 'legend', version: '1' };
@@ -36,14 +47,14 @@ test('a peça relatada precisa ser a única lendária da ficha e estar entre as 
 test('a lesão só vale quando foi pedida, com peso acima de zero', () => {
   const recipe = { percent: 1, weights: [{ kind: 0, weight: 1 }, { kind: 1, weight: 0 }, { kind: 2, weight: 1 }, { kind: 3, weight: 1 }] }, got = { kind: 0, region: 'Corpo', condition: 'Cicatriz antiga' };
   assert.equal(matchesInjury(got, recipe), true); assert.equal(matchesInjury(got, undefined), false); assert.equal(matchesInjury({ ...got, kind: 1 }, recipe), false);
-  assert.equal(matchesInjury({ ...got, problem: 1 }, recipe), true); assert.equal(matchesInjury({ ...got, problem: 2 }, recipe), false); assert.equal(matchesInjury({ ...got, region: '' }, recipe), false);
+  assert.equal(matchesInjury({ ...got, problem: 1 }, recipe), true); assert.equal(matchesInjury({ ...got, problem: 3 }, recipe), false); assert.equal(matchesInjury({ ...got, region: '' }, recipe), false);
   assert.equal(matchesInjury(undefined, undefined), true); assert.equal(matchesInjury(undefined, recipe), true); assert.equal(matchesInjury(undefined, { ...recipe, percent: 100 }), false);
 });
 test('os textos dizem o que saiu, o que não foi cumprido e que a lesão é só descrição', () => {
   assert.equal(legendaryText({ modelId: 'legend', version: '1' }, () => 'Espada'), 'Peça lendária, pelo sorteio raro: Espada.');
   assert.match(legendaryText({ problem: 0 }, () => ''), /não foi cumprido: nenhuma peça lendária foi indicada/);
   assert.match(injuryText({ kind: 2, region: 'Olho, lado a definir pelo mestre', condition: 'Cegueira de um olho' }), /É só descrição: o sistema não aplica penalidade/);
-  assert.match(injuryText({ kind: 2, region: 'r', condition: 'c', problem: 0 }), /\(olho cego\), mas não foi registrado: o organismo dele se regenera/);
+  assert.match(injuryText({ kind: 2, region: 'r', condition: 'c', problem: 0 }), /\(olho cego\), mas não foi registrado: o corpo dele se reconstrói/);
   assert.equal(rareCount([undefined, { problem: 1 }, {}]), 'saiu em 2 de 3, cumprido em 1');
 });
 test('o conjunto guardado só leva a chance quando é sorteio por NPC', () => {

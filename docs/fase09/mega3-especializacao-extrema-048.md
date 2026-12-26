@@ -5,14 +5,13 @@
 - **Só com autorização.** A receita guarda a chance por candidato, em porcentagem. Em branco, o evento não existe e a prévia sai igual à de antes, com o mesmo formato. A tela sugere 0,5, o valor experimental aprovado, mas começa vazia.
 - **O que acontece.** Um único atributo recebe de 90% a 98% dos pontos livres. O resto é dividido entre os outros cinco, pelos pesos.
 - **Pontos livres** são os investidos que sobram depois dos mínimos e das travas. Naturais, com ou sem concessão do mestre, não entram nem mudam.
-- **Não contradiz perfil explicitamente equilibrado.** A receita declara equilíbrio quando os seis atributos têm peso escrito e igual. É o que o arquétipo Generalista, usado sozinho, passa a escrever. Nesse caso a tela apaga a chance ao aplicar o arquétipo, e o servidor recusa a receita que traga as duas coisas. Receita sem pesos não declara perfil nenhum, então continua podendo autorizar o evento.
+- **Equilíbrio é preferência, não trava.** O Generalista e qualquer receita com os seis pesos iguais tendem ao equilíbrio, mas aceitam o evento quando a receita o autoriza. É a correção do parecer de 26/12/2026, §5.2, que substitui a leitura anterior de que pesos iguais impediam o evento.
 - **Limite e trava valem mais.** Se o evento não couber, o candidato segue comum e a ficha diz o motivo: poucos pontos, limites da receita ou valores fixados nele. Nada é afrouxado.
 
 ## Escolhas técnicas, para conferência
 
 O parecer pediu que estas fossem declaradas:
 
-- **O que conta como equilíbrio explícito:** a receita não guardava essa informação, só a falta de preferência. Usei os seis pesos iguais, que já existiam no formato, em vez de criar um campo.
 - **Qual atributo:** sorteado pelos pesos da receita, só entre os que podem receber a parte. Peso zero nunca é favorecido. É assim que o arquétipo influencia. A variação aleatória dos pesos não entra, para o favorecido não mudar quando os atributos são regenerados.
 - **Qual parte:** cada número inteiro de pontos entre 90% e 98% tem a mesma chance. Se os outros atributos não comportam a sobra, ou se o favorecido tem máximo, só valem os números que cabem.
 - **Orçamento pequeno:** com menos de 10 pontos livres nenhum inteiro cai na faixa, e o evento não acontece.

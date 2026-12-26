@@ -26,7 +26,7 @@ import { ArchetypePanel } from './ArchetypePanel';
 import { archetypeOf } from './archetypes';
 import { bodyText, emptyNarrative, matchesNarrative, parseNarrative, type NarrativeBody, type NarrativeRecipe } from './narrative';
 import { NarrativePanel } from './NarrativePanel';
-import { injuryKinds, injuryText as priorInjuryText, legendaryText, matchesInjury, matchesLegendary, parseInjuryWeights, parsePercent, parsePriceLimit, rareCount, type InjuryOutcome, type InjuryRecipe, type LegendaryOutcome, type LegendaryRecipe } from './rareEvents';
+import { defaultInjuryWeights, injuryEffective, injuryKinds, injuryShares, matchesUnavailable, injuryText as priorInjuryText, legendaryText, matchesInjury, matchesLegendary, parseInjuryWeights, parsePercent, parsePriceLimit, rareCount, type InjuryOutcome, type InjuryRecipe, type LegendaryOutcome, type LegendaryRecipe } from './rareEvents';
 import { atLeastOne, extremeCount, extremeText, parseExtremeChance, respectsExtreme } from './extreme';
 import { canReroll, parseVariabilityForm, variabilityNames, variabilityText, type VariabilityCategory } from './variability';
 import { readRecipeForm } from './characterRecipe';
@@ -82,7 +82,7 @@ type InitialInnate = { slot: number; name: string; concept: string; description:
 type StarterRequest = { expectedDraftRevision: number; expectedCampaignRevision: number; review: DraftRow[]; equipment?: EquipmentChoice[]; assistedEquipment?: boolean; assistedRarityWeights?: RarityWeight[]; legendaryEquipment?: LegendaryRecipe; priorInjury?: InjuryRecipe; narrative?: NarrativeRecipe; talentPreferences?: TalentPreference[]; initialVox?: VoxPin[]; assistedVoxLimit?: number; assistedVoxPolicy?: VoxPolicy; initialAcceptanceCapacities?: InitialAcceptanceCapacity[]; initialInnates?: InitialInnate[]; initialRelics?: InitialRelic[]; initialProfanes?: InitialProfane[]; initialAvatars?: InitialAvatar[]; avatarCommand?: string; initialFirstEchoes?: InitialFirstEchoChoice[]; initialImmortals?: InitialImmortal[]; immortalCommand?: string };
 type StarterPreview = { draftId: string; draftRevision: number; campaignRevision: number; seal: string;
   candidates: { slot: number; name: string; privateDescription: string; talents: { id: string; name: string; effect: string; version: string }[];
-    spent: { attributes: number; skills: number; masteries: number; talents: number }; hp: number; energy: number; genetics?: IndividualGenetics; level?: number; priorInjury?: InjuryOutcome; body?: NarrativeBody; talentPlan?: TalentPlan; initialNaturals?: NaturalGrant[]; equipment?: EquipmentPlan; vox?: VoxPlan; initialAcceptanceCapacities?: InitialAcceptanceCapacity[]; initialInnate?: InitialInnate; initialRelic?: InitialRelicPlan; initialProfane?: InitialProfanePlan; avatarAcquisition?: AvatarAcquisition; initialFirstEcho?: PreparedFirstEcho; immortality?: PreparedImmortality; initialState?: InitialState; initialDeficits?: Pick<InitialState, 'hp' | 'energy'> }[] };
+    spent: { attributes: number; skills: number; masteries: number; talents: number }; hp: number; energy: number; genetics?: IndividualGenetics; level?: number; priorInjury?: InjuryOutcome; priorInjuryUnavailable?: number; body?: NarrativeBody; talentPlan?: TalentPlan; initialNaturals?: NaturalGrant[]; equipment?: EquipmentPlan; vox?: VoxPlan; initialAcceptanceCapacities?: InitialAcceptanceCapacity[]; initialInnate?: InitialInnate; initialRelic?: InitialRelicPlan; initialProfane?: InitialProfanePlan; avatarAcquisition?: AvatarAcquisition; initialFirstEcho?: PreparedFirstEcho; immortality?: PreparedImmortality; initialState?: InitialState; initialDeficits?: Pick<InitialState, 'hp' | 'energy'> }[] };
 type ConfirmationReadiness = { draftId: string; draftRevision: number; campaignRevision: number; canConfirm: boolean;
   pending: string[]; selected: { slot: number; talentPointsRequired: number; blockers: string[] }[]; blockers: string[];
   currentTalentDefinitions: number; talentDefinitionsWithGenerationEvidence: number };
@@ -663,7 +663,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
   const legendaryInvalid = legendaryPercent === null || legendaryPercent !== undefined && legendaryLimit === null;
   const legendary: LegendaryRecipe | undefined = legendaryPercent && legendaryLimit !== null ? { percent: legendaryPercent, ...(legendaryLimit !== undefined && { maximumPrice: legendaryLimit }) } : undefined;
   const [injuryChance, setInjuryChance] = useState('');
-  const [injuryWeights, setInjuryWeights] = useState(injuryKinds.map(() => '1'));
+  const [injuryWeights, setInjuryWeights] = useState(defaultInjuryWeights.map(String));
   const injuryPercent = parsePercent(injuryChance), parsedInjuryWeights = parseInjuryWeights(injuryWeights);
   const injuryInvalid = injuryPercent === null || injuryPercent !== undefined && parsedInjuryWeights === null;
   const priorInjury: InjuryRecipe | undefined = injuryPercent && parsedInjuryWeights ? { percent: injuryPercent, weights: parsedInjuryWeights } : undefined;
@@ -703,7 +703,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
     if (missingWeights) { setSaveError('Digite o peso de cada raridade indicada, de 0 a 1.000.000. Nenhum peso é suposto.'); return; }
     if (strandedTalents.length > 0) { setSaveError(`Retire a preferência de ${new Intl.ListFormat('pt-BR').format(strandedTalents.map(item => item.name))} antes de preparar: o talento não está mais autorizado no catálogo. Nada foi enviado.`); return; }
     if (legendaryInvalid) { setSaveError('Confira a chance de peça lendária: acima de 0 e até 100, com até quatro casas, ou em branco para não autorizar. O teto de preço é opcional e não pode ser negativo.'); return; }
-    if (injuryInvalid) { setSaveError('Confira a lesão antiga: chance acima de 0 e até 100, e um peso inteiro de 0 a 1.000.000 para cada uma das quatro condições, com ao menos um acima de zero.'); return; }
+    if (injuryInvalid) { setSaveError('Confira a lesão antiga: chance acima de 0 e até 100, e um peso inteiro de 0 a 1.000.000 para cada uma das dez condições, com ao menos um acima de zero.'); return; }
     if (narrativeProblem) { setSaveError(`${narrativeProblem} Nada foi enviado.`); return; }
     if (talentPreferences === null) { setSaveError('Digite quantas vezes, de 2 a 1.000, em cada talento preferido ou desfavorecido. Nenhum número é suposto.'); return; }
     if (savingRef.current || blocked || invalidRelics || !draftId || draftRevision < 1 || result.level < 1 || result.level > 6 || !canConfirmOrigin(result.originPreset)) return;
@@ -739,7 +739,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         throw new Error('As chances de equipamento não correspondem ao que foi pedido. Nada foi criado.');
       if (report.candidates.some(row => !matchesLegendary(row.equipment, equipment.length ? legendary : undefined, equipment, item => availableModels.find(m => m.id === item.modelId && m.version === item.version)?.rarity)))
         throw new Error('A peça lendária devolvida não corresponde ao que foi autorizado. Nada foi criado.');
-      if (report.candidates.some(row => !matchesInjury(row.priorInjury, priorInjury)))
+      if (report.candidates.some(row => !matchesInjury(row.priorInjury, priorInjury) || !matchesUnavailable(row, priorInjury)))
         throw new Error('A lesão antiga devolvida não corresponde ao que foi autorizado. Nada foi criado.');
       if (!matchesNarrative(report.candidates, report.candidates.map(row => review.find(item => item.slot === row.slot)?.name), narrative))
         throw new Error('Os nomes ou as características não correspondem ao que foi pedido. Nada foi criado.');
@@ -1242,20 +1242,21 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         </p>)}
       </details>}
       <details><summary>Lesão antiga sorteada (opcional)</summary>
-        <p className="muted">Em branco, nunca acontece. Quando sai, o NPC ganha uma marca antiga, sem batalha inventada, com lado e lugar para você definir. É só descrição: o sistema não tem penalidade para ela. Quem se regenera não recebe. O valor experimental aprovado é 0,5.</p>
+        <p className="muted">Em branco, nunca acontece. Quando sai, o NPC ganha uma marca antiga, sem batalha inventada, com lado e lugar para você definir. É só descrição: o sistema não tem penalidade para ela. Quem reconstrói o próprio corpo não recebe. O valor experimental aprovado é 0,5.</p>
         <fieldset disabled={saving || blocked}>
           <label>Chance de lesão antiga, em % por NPC<input inputMode="decimal" maxLength={8} placeholder="0,5" value={injuryChance} onChange={e => { setInjuryChance(e.target.value); setStarter(null); }} /></label>
           {injuryKinds.map((name, kind) => <label key={name}>Peso de {name.toLowerCase()}<input inputMode="numeric" maxLength={7} value={injuryWeights[kind]}
             onChange={e => { setInjuryWeights(old => old.map((text, index) => index === kind ? e.target.value : text)); setStarter(null); }} /></label>)}
         </fieldset>
-        <p className="muted">Os quatro pesos começam iguais porque a frequência entre elas ainda não foi decidida. Mude como quiser; zero tira a condição.</p>
+        <p className="muted">Os pesos dividem o evento que já saiu e começam nos valores experimentais aprovados, que somam 100. Mude como quiser; zero tira a condição.</p>
+        {priorInjury && <p>Chance nominal por NPC: {injuryShares(priorInjury.percent, priorInjury.weights).map((share, kind) => `${injuryKinds[kind].toLowerCase()} ${share.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}%`).join(' · ')}. A efetiva aparece depois de preparar, porque depende do corpo de cada NPC.</p>}
       </details>
       <NarrativePanel campaign={campaign} revision={result.campaignRevision} disabled={saving || blocked} form={narrativeText} problem={narrativeProblem} recipe={narrative ?? null}
         onChange={form => { setNarrativeText(form); setStarter(null); }} />
       <button type="button" disabled={!draftId || draftRevision < 1 || saving || blocked || invalidRelics || pureOrigin && (!selected.length || selected.some(row => !innateFor(row.slot).name.trim() || !innateFor(row.slot).concept.trim()))} onClick={() => void prepareStarter()}>Preparar fichas integrais{result.levelChoices ? '' : ` N${result.level}`}</button>
       {starter?.snapshot === history.current && <div>
         {starter.selection.legendaryEquipment && <p>Peça lendária, {starter.selection.legendaryEquipment.percent.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}% por NPC: {rareCount(starter.report.candidates.map(row => row.equipment?.legendary))}. Chance de sair ao menos uma vez neste lote: {atLeastOne(starter.selection.legendaryEquipment.percent, starter.report.candidates.length)}.</p>}
-        {starter.selection.priorInjury && <p>Lesão antiga, {starter.selection.priorInjury.percent.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}% por NPC: {rareCount(starter.report.candidates.map(row => row.priorInjury))}. Chance de sair ao menos uma vez neste lote: {atLeastOne(starter.selection.priorInjury.percent, starter.report.candidates.length)}.</p>}
+        {starter.selection.priorInjury && <p>Lesão antiga, {starter.selection.priorInjury.percent.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}% por NPC: {rareCount(starter.report.candidates.map(row => row.priorInjury))}. Chance de sair ao menos uma vez neste lote: {atLeastOne(starter.selection.priorInjury.percent, injuryEffective(starter.report.candidates).able)}. Chance efetiva: {injuryEffective(starter.report.candidates).blocked === 0 ? 'igual à pedida em todos' : `igual à pedida em ${injuryEffective(starter.report.candidates).able} e zero em ${injuryEffective(starter.report.candidates).blocked}, que não podem carregar a marca`}.</p>}
         {starter.report.candidates.map(row => <article key={row.slot} aria-label={`Ficha integral ${row.slot + 1}`}>
           <h5>{row.name}</h5><p>{row.privateDescription}</p>
           {row.body && <p>{bodyText(row.body)}</p>}

@@ -3939,15 +3939,12 @@ test('gerador real: a especialização extrema só acontece com autorização, c
       expect(row.extreme!.points! / row.extreme!.free).toBeGreaterThanOrEqual(.9); expect(row.extreme!.points! / row.extreme!.free).toBeLessThanOrEqual(.98);
       expect(row.attributes.map(item => item.natural)).toEqual(plain.candidates[row.slot].attributes.map(item => item.natural));
     }
-    // Generalista é escolha de equilíbrio: apaga a chance, e digitá-la de novo é recusado com o motivo.
+    // Generalista tende ao equilíbrio, sem apagar nem recusar a chance que o mestre autorizou.
     await panel.getByText('Arquétipo (opcional)', { exact: true }).click();
     const box = panel.getByRole('group', { name: 'Arquétipos da receita' });
     const archetype = async (id: string) => { await box.getByRole('combobox', { name: /^Arquétipo 1/ }).selectOption(id); await box.getByRole('button', { name: 'Usar o arquétipo na receita' }).click(); };
-    await archetype('generalist');
-    await expect(chance).toHaveValue(''); await expect(panel.getByText('A chance de especialização extrema foi apagada', { exact: false })).toBeVisible();
-    await chance.fill('100');
-    await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
-    await expect(panel.getByText('Isso é um perfil equilibrado, e a especialização extrema o contradiz.', { exact: false })).toBeVisible();
+    await archetype('generalist'); await expect(chance).toHaveValue('100');
+    expect((await generate()).candidates.every(row => row.extreme?.problem === undefined && row.extreme?.points)).toBe(true);
     await archetype('tank'); await expect(chance).toHaveValue('100');
     expect((await generate()).candidates.every(row => row.extreme?.problem === undefined && row.extreme?.points)).toBe(true);
     await panel.getByRole('combobox', { name: /^Especialização/ }).selectOption('0'); await chance.fill('100');
@@ -3998,7 +3995,8 @@ test('gerador real: peça lendária e lesão antiga só saem com autorização, 
     const legendary = panel.getByLabel('Chance de peça lendária, em % por NPC');
     await panel.getByText('Lesão antiga sorteada (opcional)', { exact: true }).click();
     const injury = panel.getByLabel('Chance de lesão antiga, em % por NPC');
-    await expect(legendary).toHaveValue(''); await expect(injury).toHaveValue('');
+    await expect(legendary).toHaveValue(''); await expect(injury).toHaveValue(''); await expect(panel.getByLabel('Peso de cicatriz antiga')).toHaveValue('70');
+    await injury.fill('0,5'); await expect(panel.getByText('Chance nominal por NPC: cicatriz antiga 0,35% · dedo perdido 0,05%', { exact: false })).toBeVisible(); await injury.fill('');
     const run = async () => { const response = page.waitForResponse(result => result.url().endsWith('/starter-preview')); await prepare.click(); expect((await response).status()).toBe(200); await expect(full).toHaveCount(3); };
     await run();
     await expect(full.getByRole('note')).toHaveCount(0);
@@ -4009,12 +4007,13 @@ test('gerador real: peça lendária e lesão antiga só saem com autorização, 
     await injury.fill('100'); await panel.getByLabel('Peso de olho cego').fill('');
     await prepare.click();
     await expect(panel.getByText('Confira a lesão antiga', { exact: false })).toBeVisible();
-    for (const name of ['cicatriz antiga', 'dedo perdido', 'perna comprometida']) await panel.getByLabel(`Peso de ${name}`).fill('0');
+    for (const name of ['cicatriz antiga', 'dedo perdido', 'perna comprometida', 'surdez de um ouvido', 'mão perdida', 'braço perdido', 'perna perdida', 'cegueira dos dois olhos', 'surdez dos dois ouvidos']) await panel.getByLabel(`Peso de ${name}`).fill('0');
     await panel.getByLabel('Peso de olho cego').fill('1');
     await run();
     await expect(panel.getByText('Peça lendária, 100% por NPC: saiu em 3 de 3, cumprido em 3.', { exact: false })).toBeVisible();
     await expect(full.getByRole('note').filter({ hasText: 'Peça lendária, pelo sorteio raro: Espada lendária QA.' })).toHaveCount(3);
     await expect(full.getByRole('note').filter({ hasText: 'Lesão antiga, pelo sorteio raro: Cegueira de um olho. Olho, lado a definir pelo mestre. É só descrição' })).toHaveCount(3);
+    await expect(panel.getByText('Lesão antiga, 100% por NPC: saiu em 3 de 3, cumprido em 3.', { exact: false })).toContainText('Chance efetiva: igual à pedida em todos.');
     await full.first().screenshot({ path: '../../.tools/generation-rare-events.png' });
     // O conjunto guardado leva a chance e a devolve.
     await panel.getByLabel('Teto de preço, só para o conjunto com a lendária (opcional)').fill('5000,5');

@@ -84,6 +84,9 @@ public sealed record GenerationStarterRow(int Slot, string Name, string PrivateD
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     // Só quando a lesão antiga saiu no sorteio deste candidato, registrada ou não.
     PriorInjuryOutcome? PriorInjury = null,
+    // Só com a chance autorizada: por que ela é zero neste candidato, mesmo que o evento não tenha saído.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    PriorInjuryProblem? PriorInjuryUnavailable = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     // Só com faixas pedidas. O nome sorteado já é o Name da linha.
     NarrativeBody? Body = null);
@@ -398,7 +401,8 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             var naturals = old.InitialNaturals?.Where(grant => grant.Slot == row.Slot).ToArray();
             rows.Add(new(row.Slot, names?[row.Slot] ?? row.Name!, row.Description ?? "", talents, SheetRules.Spent(sheet), sheet.CurrentHp, sheet.CurrentEnergy,
                 ReviewedStarterTalents.Bonuses(state, sheet), old.Candidates.Single(c => c.Slot == row.Slot).Genetics, loadout, vox, input.InitialAcceptanceCapacities?.ToArray(), innate, initialRelic, prospectiveProfane, sheet.AvatarAcquisition, prospectiveEcho, sheet.Immortality, row.InitialState,
-                naturals is { Length: > 0 } ? naturals : null, old.Candidates.Single(c => c.Slot == row.Slot).Level, talentPlan, deficits, prior, body));
+                naturals is { Length: > 0 } ? naturals : null, old.Candidates.Single(c => c.Slot == row.Slot).Level, talentPlan, deficits, prior,
+                input.PriorInjury is null ? null : PriorInjury.Unavailable(mastery.Skills.Attributes), body));
             sheets.Add(sheet);
             profaneAttributes.Add(prospectiveProfane is null ? null : mastery.Skills.Attributes);
             seals.Add(seal.Value!);

@@ -10,7 +10,7 @@ namespace Dualidade.Tests;
 public sealed class PriorInjuryTests
 {
     private static readonly GenerationSeed Seed = new(42, 1, "rules", "catalog", "template");
-    private static PriorInjuryRecipe Recipe(decimal percent, params int[] weights) => new(percent, [.. Enum.GetValues<PriorInjuryKind>().Select((kind, index) => new PriorInjuryWeight(kind, weights.Length == 0 ? 1 : weights[index]))]);
+    private static PriorInjuryRecipe Recipe(decimal percent, params int[] weights) => new(percent, [.. Enum.GetValues<PriorInjuryKind>().Select((kind, index) => new PriorInjuryWeight(kind, weights.Length == 0 ? 1 : index < weights.Length ? weights[index] : 0))]);
     private static CandidateAttributes Candidate(RacialOrigin origin = RacialOrigin.Human, RacialEnergyNature? nature = null, HybridStage? stage = null)
     {
         const string Source = "Fixture";
@@ -35,8 +35,26 @@ public sealed class PriorInjuryTests
         Assert.InRange(kinds.Count(item => item.Kind == PriorInjuryKind.OldScar), 1_800, 2_200);
         Assert.Equal(0, kinds.Count(item => item.Kind == PriorInjuryKind.LostFinger));
         Assert.InRange(kinds.Count(item => item.Kind == PriorInjuryKind.BlindEye), 3_780, 4_220);
-        Assert.Equal(4, Enumerable.Range(0, 100).Select(slot => Draw(human, Recipe(100), slot)!).Select(item => (item.Region, item.Condition)).Distinct().Count());
+        Assert.Equal(10, Enumerable.Range(0, 200).Select(slot => Draw(human, Recipe(100), slot)!).Select(item => (item.Region, item.Condition)).Distinct().Count());
         Assert.Equal(Draw(human, Recipe(100), 3), Draw(human, Recipe(100), 3));
+    }
+
+    // Tabela do parecer de 26/12/2026: 0,5% por NPC, dividido pelos pesos. Medido só entre os que tiveram o evento.
+    [Fact]
+    public void TheApprovedWeightsSplitOneEventIntoTenConditions()
+    {
+        Assert.Equal((10, 100), (PriorInjury.DefaultWeights.Length, PriorInjury.DefaultWeights.Sum(item => item.Weight)));
+        Assert.Equal([(PriorInjuryKind.OldScar, 70), (PriorInjuryKind.LostFinger, 10), (PriorInjuryKind.BlindEye, 4), (PriorInjuryKind.ImpairedLeg, 7), (PriorInjuryKind.DeafEar, 3), (PriorInjuryKind.LostHand, 2),
+            (PriorInjuryKind.LostArm, 1), (PriorInjuryKind.LostLeg, 1), (PriorInjuryKind.BlindBothEyes, 1), (PriorInjuryKind.DeafBothEars, 1)], PriorInjury.DefaultWeights.Select(item => (item.Kind, item.Weight)));
+        var human = Candidate(); var approved = new PriorInjuryRecipe(100, PriorInjury.DefaultWeights);
+        const int Slots = 40_000;
+        var drawn = Enumerable.Range(0, Slots).Select(slot => Draw(human, approved, slot)!).GroupBy(item => item.Kind).ToDictionary(group => group.Key, group => group.Count());
+        // Cinco desvios-padrão da binomial de cada condição.
+        foreach (var (kind, weight) in PriorInjury.DefaultWeights.Select(item => (item.Kind, item.Weight / 100.0)))
+            Assert.InRange(drawn[kind], Slots * weight - 5 * Math.Sqrt(Slots * weight * (1 - weight)), Slots * weight + 5 * Math.Sqrt(Slots * weight * (1 - weight)));
+        // Mudar os pesos não muda quem recebe o evento, só qual condição sai.
+        int[] Who(PriorInjuryRecipe recipe) => [.. Enumerable.Range(0, 20_000).Where(slot => Draw(human, recipe, slot) is not null)];
+        Assert.Equal(Who(new(.5m, PriorInjury.DefaultWeights)), Who(Recipe(.5m, 0, 1)));
     }
 
     [Theory]
@@ -45,11 +63,16 @@ public sealed class PriorInjuryTests
     [InlineData(RacialOrigin.Hybrid, RacialEnergyNature.Divine, HybridStage.Coexistence, false)]
     [InlineData(RacialOrigin.Hybrid, RacialEnergyNature.Divine, HybridStage.Assimilation, false)]
     [InlineData(RacialOrigin.PureDemon, RacialEnergyNature.Demonic, null, true)]
-    [InlineData(RacialOrigin.Hybrid, RacialEnergyNature.Demonic, HybridStage.Coexistence, true)]
-    public void WhoRegeneratesDoesNotGetAPermanentMark(RacialOrigin origin, RacialEnergyNature? nature, HybridStage? stage, bool regenerates)
+    [InlineData(RacialOrigin.Hybrid, RacialEnergyNature.Demonic, HybridStage.Assimilation, true)]
+    [InlineData(RacialOrigin.Hybrid, RacialEnergyNature.Demonic, HybridStage.Unawareness, false)]
+    [InlineData(RacialOrigin.Hybrid, RacialEnergyNature.Demonic, HybridStage.Conflict, false)]
+    [InlineData(RacialOrigin.Hybrid, RacialEnergyNature.Demonic, HybridStage.Coexistence, false)]
+    [InlineData(RacialOrigin.Hybrid, RacialEnergyNature.Demonic, HybridStage.Acceptance, false)]
+    public void TheBodyDecidesNotTheRace(RacialOrigin origin, RacialEnergyNature? nature, HybridStage? stage, bool regenerates)
     {
         var candidate = Candidate(origin, nature, stage);
         Assert.All(Enumerable.Range(0, 50), slot => Assert.Equal(regenerates ? PriorInjuryProblem.Regeneration : null, Draw(candidate, Recipe(100), slot)!.Problem));
+        Assert.Equal(regenerates ? PriorInjuryProblem.Regeneration : null, PriorInjury.Unavailable(candidate));
     }
 
     [Fact]
@@ -66,10 +89,10 @@ public sealed class PriorInjuryTests
     public void AMissingWeightIsRefusedInsteadOfAssumed()
     {
         Assert.True(PriorInjury.Valid(Recipe(.5m)));
-        Assert.True(PriorInjury.Valid(Recipe(100, 0, 0, 0, 1_000_000)));
+        Assert.True(PriorInjury.Valid(new(100, [.. Recipe(1).Weights.Select(item => item with { Weight = item.Kind == PriorInjuryKind.DeafBothEars ? 1_000_000 : 0 })])));
         var full = Recipe(1).Weights;
-        foreach (var wrong in new PriorInjuryRecipe[] { Recipe(0), Recipe(100.5m), Recipe(1, 0, 0, 0, 0), Recipe(1, -1, 1, 1, 1), Recipe(1, 1_000_001, 1, 1, 1), new(1, full[..3]), new(1, [.. full, full[0]]),
-            new(1, [.. full[..3], full[0]]), new(1, null!), new(1, [.. full[..3], null!]), new(1, [.. full[..3], new((PriorInjuryKind)9, 1)]) })
+        foreach (var wrong in new PriorInjuryRecipe[] { Recipe(0), Recipe(100.5m), new(1, [.. Recipe(1).Weights.Select(item => item with { Weight = 0 })]), Recipe(1, -1, 1, 1, 1), Recipe(1, 1_000_001, 1, 1, 1), new(1, full[..3]), new(1, [.. full, full[0]]),
+            new(1, [.. full[..9], full[0]]), new(1, full[..4]), new(1, null!), new(1, [.. full[..9], null!]), new(1, [.. full[..9], new((PriorInjuryKind)10, 1)]) })
         {
             Assert.False(PriorInjury.Valid(wrong));
             Assert.Throws<ArgumentException>(() => Draw(Candidate(), wrong, 0));
@@ -93,7 +116,7 @@ public sealed class PriorInjuryTests
         var asked = selection with { PriorInjury = Recipe(100) };
         var hurt = (await table.Starter.Prepare(table.Campaign, table.Gm, draft, asked)).Value!;
         Assert.NotEqual(plain.Seal, hurt.Seal);
-        Assert.All(hurt.Candidates, row => Assert.Null(row.PriorInjury!.Problem));
+        Assert.All(hurt.Candidates, row => Assert.Equal((null, null), (row.PriorInjury!.Problem, row.PriorInjuryUnavailable)));
         // Nenhuma penalidade: HP, Energy, talentos e bônus são os da mesma ficha sem o evento.
         string Numbers(GenerationStarterPreview preview) => JsonSerializer.Serialize(preview.Candidates.Select(row => row with { PriorInjury = null }));
         Assert.Equal(Numbers(plain), Numbers(hurt));
@@ -149,7 +172,7 @@ public sealed class PriorInjuryTests
         var asked = new GenerationStarterRequest(1, revision, review, InitialInnates: innates, InitialImmortals: immortals, ImmortalCommand: command, PriorInjury: Recipe(100));
         var prepared = await table.Starter.Prepare(table.Campaign, table.Gm, draft, asked);
         Assert.True(prepared.IsSuccess, prepared.Error);
-        Assert.All(prepared.Value!.Candidates, row => Assert.Equal(PriorInjuryProblem.Regeneration, row.PriorInjury!.Problem));
+        Assert.All(prepared.Value!.Candidates, row => Assert.Equal((PriorInjuryProblem.Regeneration, PriorInjuryProblem.Regeneration), (row.PriorInjury!.Problem!.Value, row.PriorInjuryUnavailable!.Value)));
         var confirmed = await table.Starter.Confirm(table.Campaign, table.Gm, draft, new(command, prepared.Value.Seal, asked));
         Assert.True(confirmed.IsSuccess, confirmed.Error);
         var characters = (await table.State()).Characters;

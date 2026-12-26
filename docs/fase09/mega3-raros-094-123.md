@@ -15,24 +15,28 @@ As duas ficam na preparação das fichas, começam em branco e só acontecem se 
 
 ## Lesão antiga
 
-| Condição | O que vai para a ficha |
-|---|---|
-| Cicatriz antiga | Descrição |
-| Dedo perdido | Descrição |
-| Olho cego | Descrição |
-| Perna comprometida | Descrição |
+Um evento de 0,5% por NPC, quando a receita autoriza, dividido por dez pesos condicionais (parecer de 26/12/2026, §3). Os pesos são editáveis e começam nestes valores.
 
-- **As quatro são só descrição.** O motor guarda lesão com região e condição, mas não tem penalidade anatômica nem sensorial ligada a ela. A ficha avisa isso, e nenhuma penalidade foi criada.
+| Condição | Peso | Chance nominal por NPC |
+|---|---|---|
+| Cicatriz antiga | 70 | 0,350% |
+| Dedo perdido | 10 | 0,050% |
+| Perna comprometida | 7 | 0,035% |
+| Olho cego | 4 | 0,020% |
+| Surdez de um ouvido | 3 | 0,015% |
+| Mão perdida | 2 | 0,010% |
+| Braço perdido | 1 | 0,005% |
+| Perna perdida | 1 | 0,005% |
+| Cegueira dos dois olhos | 1 | 0,005% |
+| Surdez dos dois ouvidos | 1 | 0,005% |
+
+- **Todas são só descrição.** O motor guarda lesão com região e condição, mas não tem penalidade ligada a ela. A condição "Cego" existe no combate e é o mestre que a aplica no encontro: nada a liga à ficha sozinho. A ficha avisa isso, e nenhuma penalidade foi criada.
 - **Lado, dedo e lugar ficam para o mestre.** O sorteio não os inventa, nem inventa batalha. A fonte registrada diz que foi sorteio autorizado, sem acontecimento.
 - **Imortal convencional não recebe a marca**, seja qual for a raça: ele regenera por aquisição. A lesão que o mestre digitar continua valendo.
-- **Regeneração racial.** Quem tem natureza demoníaca, a que o motor exige para regenerar, ou identidade desconhecida, não recebe a marca. O evento aparece como não registrado. Inclui o híbrido demoníaco em forma humana: é a leitura mais cuidadosa, para conferência.
+- **O corpo decide, não a raça.** Não recebem a marca: demônio puro e Assimilado demoníaco, porque o motor reconstrói a anatomia de quem tem energia demoníaca acessível, e o sorteio não conhece origem que impeça isso. Origem solar, por exemplo, impediria; só o mestre pode dizer que foi essa. O híbrido demoníaco em Desconhecimento, Conflito, Coexistência ou Aceitação começa em forma humana, sem esse acesso, e pode receber. Natureza não definida não recebe, e a ficha diz que não deu para conferir.
 - **As lesões digitadas pelo mestre ficam** como estão, na frente. Repetida, ou acima do máximo de dez, a sorteada não entra.
 - HP, Energy, talentos e bônus não mudam.
 
-## Em aberto
-
-**Frequência entre as quatro condições.** O parecer diz que ela não foi fixada. A tela mostra quatro pesos, iguais e editáveis, e o servidor recusa pedido sem algum deles. Os pesos iguais são ponto de partida técnico, não decisão do autor.
-
 ## Probabilidade
 
-A tela mostra a chance pedida, em quantos NPCs saiu, em quantos foi cumprida e a chance de sair ao menos uma vez no lote. A 0,2%, um lote de 20 tem 3,92%; a 0,5%, 9,54%. Não são cotas. A chance efetiva não é calculada antes: depende da carga, das mãos e da origem de cada NPC.
+A tela mostra a chance pedida, em quantos NPCs saiu, em quantos foi cumprida e a chance de sair ao menos uma vez no lote. A 0,2%, um lote de 20 tem 3,92%; a 0,5%, 9,54%. Não são cotas. A efetiva da lendária não é calculada antes: depende da carga e das mãos de cada NPC. Na lesão, a tela mostra a nominal de cada condição ao digitar e, depois de preparar, em quantos NPCs a efetiva é igual à pedida e em quantos é zero. O evento que cai em quem não pode carregar a marca não é sorteado de novo nem passado a outro.

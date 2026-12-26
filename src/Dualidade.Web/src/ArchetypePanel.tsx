@@ -18,7 +18,6 @@ export function ArchetypePanel({ disabled, labels, read, onForm }: { disabled: b
     if ('error' in result) { setError(result.error); return; }
     setError('');
     onForm(result.recipe, `${mixed ? 'a mistura' : 'o arquétipo'} ${parts.map(part => `${archetypes[part.id].label}${mixed ? ` (peso ${part.weight})` : ''}`).join(' com ')}. Só as preferências mudaram; ajuste o que quiser.`
-      + (result.extremeDropped ? ' A chance de especialização extrema foi apagada: ela contradiz um perfil equilibrado.' : '')
       + (result.kept.length ? ` Continuam excluídas, como você pediu: ${names(result.kept, labels.skills)}.` : ''));
   }
   return <details>
@@ -31,7 +30,7 @@ export function ArchetypePanel({ disabled, labels, read, onForm }: { disabled: b
           <label>Arquétipo {index + 1}<select value={part.id} onChange={e => change(index, { id: e.target.value as ArchetypeId })}>
             {(Object.keys(archetypes) as ArchetypeId[]).map(id => <option key={id} value={id}>{archetypes[id].label}</option>)}</select></label>
           {mixed && <label>Peso do arquétipo {index + 1}<input inputMode="numeric" maxLength={3} value={part.weight} onChange={e => change(index, { weight: e.target.value })} /></label>}
-          <p className="muted">{item.strength === 0 ? 'Sem preferência: os seis atributos têm o mesmo peso, escrito na receita. Não aceita especialização extrema.' : `Força ${item.strength}% · principais ${item.primary.map(kind => labels.attributes[kind]).join(' e ')} · secundários ${item.secondary.map(kind => labels.attributes[kind]).join(' e ')} · perícias: ${names([...item.skills, ...(item.lesserSkills ?? [])], labels.skills)} · maestrias: ${names([...item.masteries, ...(item.lesserMasteries ?? [])], conventionalMasteries)}.`}{item.note && ` ${item.note}`}</p>
+          <p className="muted">{item.strength === 0 ? 'Sem preferência: os seis atributos têm o mesmo peso, escrito na receita. É uma tendência ao equilíbrio, não uma trava.' : `Força ${item.strength}% · principais ${item.primary.map(kind => labels.attributes[kind]).join(' e ')} · secundários ${item.secondary.map(kind => labels.attributes[kind]).join(' e ')} · perícias: ${names([...item.skills, ...(item.lesserSkills ?? [])], labels.skills)} · maestrias: ${names([...item.masteries, ...(item.lesserMasteries ?? [])], conventionalMasteries)}.`}{item.note && ` ${item.note}`}</p>
           {mixed && <button type="button" onClick={() => { setError(''); setParts(old => old.filter((_, i) => i !== index)); }}>Tirar arquétipo {index + 1}</button>}
         </div>;
       })}
