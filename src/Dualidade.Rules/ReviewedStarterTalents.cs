@@ -99,6 +99,11 @@ public static class ReviewedStarterTalents
             Effect(acquired, TalentEffectKind.PassiveParry), Effect(acquired, TalentEffectKind.PassiveMovement));
     }
 
+    // Talentos cujo efeito inteiro já está nos bônus acima e nas perícias. Os outros existem na ficha, mas dependem de cena.
+    internal static HashSet<string> CountedInCombatMath(CampaignState state, SheetState sheet) => [.. Acquired(state, sheet)
+        .Where(definition => definition.Effects!.Single().Kind is TalentEffectKind.PassiveDodge or TalentEffectKind.PassiveBlock or TalentEffectKind.PassiveMovement
+            or TalentEffectKind.StarterObservation or TalentEffectKind.StarterEloquence).Select(definition => definition.Id)];
+
     public static decimal DashGrant(CampaignState state, SheetState sheet) =>
         Math.Max(1, Effect(Acquired(state, sheet), TalentEffectKind.StarterDash) - 1);
 

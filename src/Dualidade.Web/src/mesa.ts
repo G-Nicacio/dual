@@ -9,7 +9,8 @@ export type Mesa = { talentRevisionHistory?: Talent[] | null; talentExecutorAuth
 export type Mastery = { id: string; name: string; conventional: boolean; shared: boolean; source: string; public: boolean };
 export type Command = { action: number; talentPin?: { id: string; version: string }; targetId?: string; userId?: string; name?: string; publicNotes?: string; playerNotes?: string;
   gmNotes?: string; campaignVisible?: boolean; shortcutId?: string; email?: string; inviteCode?: string; surface?: number; body?: string; clearShortcut?: boolean;
-  sheetChange?: Record<string, unknown>; talentCatalog?: Talent[]; masteryRankCosts?: number[]; reason?: string; masteryCatalog?: Mastery[]; resourceChange?: Record<string, unknown>; assetChange?: Record<string, unknown>; combatChange?: Record<string, unknown>; arenaChange?: Record<string, unknown>; tableChange?: Record<string, unknown> };
+  sheetChange?: Record<string, unknown>; talentCatalog?: Talent[]; masteryRankCosts?: number[]; reason?: string; masteryCatalog?: Mastery[]; resourceChange?: Record<string, unknown>; assetChange?: Record<string, unknown>; combatChange?: Record<string, unknown>; arenaChange?: Record<string, unknown>; tableChange?: Record<string, unknown>;
+  powerIndexDisclosure?: { profileFingerprint: string; enabled: boolean } };
 export const surfaces = ['Catálogo', 'Mapa', 'Histórico', 'Dados', 'Ajuda', 'Relatórios'];
 export type TalentRequirement = { kind: number; sourceText: string; source: string; requiredClass?: number | null; capabilityName?: string | null };
 export type Talent = { id: string; name: string; category: string; cost: number; minimumLevel: number; prerequisites: string[]; description: string; source: string; version: string; verified: boolean; public: boolean; maxUses?: number | null; restRecharge?: number; effects?: { kind: number; description: string; value: number | null }[] | null; typedPrerequisites?: TalentRequirement[] | null };

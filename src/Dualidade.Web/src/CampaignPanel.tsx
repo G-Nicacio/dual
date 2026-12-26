@@ -9,6 +9,7 @@ import { TablePanel, PersistentReaction } from './TablePanel';
 const SheetEditor = lazy(() => import('./SheetEditor').then(module => ({ default: module.SheetEditor })));
 const SheetCatalogEditor = lazy(() => import('./SheetCatalogEditor').then(module => ({ default: module.SheetCatalogEditor })));
 const GenerationPanel = lazy(() => import('./GenerationPanel').then(module => ({ default: module.GenerationPanel })));
+const CharacterPowerPanel = lazy(() => import('./SheetPowerPanel').then(module => ({ default: module.CharacterPowerPanel })));
 const AssetPanel = lazy(() => import('./AssetPanel').then(module => ({ default: module.AssetPanel })));
 function form(event: FormEvent<HTMLFormElement>) { event.preventDefault(); return new FormData(event.currentTarget); }
 function val(data: FormData, name: string) { return String(data.get(name) ?? ''); }
@@ -35,6 +36,7 @@ export function CampaignPanel({ mesa, busy, command, inviteLink, initialCharacte
           <button onClick={() => setSelected('')}>Voltar às fichas</button><h2>{character.name}</h2><p className="multiline">{character.publicNotes}</p>
           {character.shortcutId && <button onClick={() => setSelected(character.shortcutId!)}>Abrir ficha vinculada</button>}
           {character.canControl && <DeferredPanel key={character.id} label="ficha"><SheetEditor key={character.id} mesa={mesa} character={character} busy={busy} command={command} /></DeferredPanel>}
+          {character.canControl && character.sheet && <DeferredPanel key={`power:${character.id}`} label="índice de poder"><CharacterPowerPanel mesa={mesa} character={character} busy={busy} command={command} /></DeferredPanel>}
           {character.canControl && <form key={`${character.id}:${mesa.isGameMaster ? mesa.revision : character.revision}`} onSubmit={e => {
             const data = form(e); const input: Command = { action: 1, targetId: character.id, playerNotes: val(data, 'playerNotes') };
             if (mesa.isGameMaster) Object.assign(input, { name: val(data, 'name'), publicNotes: val(data, 'publicNotes'), gmNotes: val(data, 'gmNotes'), shortcutId: val(data, 'shortcutId') || undefined, clearShortcut: !val(data, 'shortcutId'), campaignVisible: data.has('visible') });

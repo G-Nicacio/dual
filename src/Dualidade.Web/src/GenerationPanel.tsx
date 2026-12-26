@@ -14,6 +14,7 @@ import { EquipmentSetPanel } from './EquipmentSetPanel';
 import { armorKinds, canAddCopy, chanceText, drawnRarities, equipmentPositions, exactNumber, integrityText, matchesAdvice, matchesChances, matchesIntegrity, matchesOccasional, modelName, occasionalText, parseIntegrity, parseProfile, parseWeights, pieceIntegrity, profileText, rarityName, type EquipmentAdvice, type EquipmentChance, type EquipmentItem, type EquipmentRecipe, type OccasionalPiece, type RarityWeight } from './equipmentSets';
 import { PowerReadingPanel } from './PowerReadingPanel';
 import { ScenarioPanel } from './ScenarioPanel';
+import { StarterPowerPanel } from './SheetPowerPanel';
 import { SheetExplanationPanel } from './SheetExplanationPanel';
 import { InitialDeficits } from './InitialDeficits';
 import { StockFields } from './StockFields';
@@ -1402,6 +1403,8 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         <SheetExplanationPanel path={`/api/campaigns/${campaign}/generation/quick-drafts/${encodeURIComponent(draftId)}`} seal={starter.report.seal} selection={starter.selection}
           sheets={starter.report.candidates} disabled={saving || blocked || outdated} />
         <ScenarioPanel key={starter.report.seal} path={`/api/campaigns/${campaign}/generation/quick-drafts/${encodeURIComponent(draftId)}`} seal={starter.report.seal} selection={starter.selection}
+          candidates={starter.report.candidates} disabled={saving || blocked || outdated} />
+        <StarterPowerPanel key={`power:${starter.report.seal}`} path={`/api/campaigns/${campaign}/generation/quick-drafts/${encodeURIComponent(draftId)}`} seal={starter.report.seal} selection={starter.selection}
           candidates={starter.report.candidates} disabled={saving || blocked || outdated} />
         <button type="button" disabled={saving || blocked} onClick={() => void confirmStarter()}>Confirmar NPCs privados na campanha</button>
       </div>}

@@ -509,15 +509,44 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             var (preview, sheets, _, _) = prepared.Value!;
             if (preview.Seal != input.Seal) return Fail<GenerationStarterScenario>("starter_confirmation_preview_changed");
             var models = tx.State.Assets?.Catalog?.Items ?? [];
-            // O perfil digitado na peça que esta ficha recebeu.
-            EquipmentDefenseProfile? Profile(GenerationStarterRow row, EquipmentPlacement placement) => row.Equipment?.Items.SingleOrDefault(item => item.Placement == placement) is { } item
-                ? input.Selection.Equipment?.SingleOrDefault(choice => choice.Placement == placement && choice.ModelId == item.ModelId && choice.Version == item.Version)?.Profile : null;
             return Result<GenerationStarterScenario>.Success(new(preview.Seal, ScenarioReading.Version, input.Scenario, preview.Candidates.Select((row, index) =>
                 new GenerationStarterScenarioRow(row.Slot, row.Name, ScenarioReading.Read(sheets[index],
                     (row.Equipment?.Items ?? []).Select(item => (item.Placement, models.Single(model => model.Id == item.ModelId && model.Version == item.Version))).ToArray(),
-                    row.Bonuses, input.Scenario, Profile(row, EquipmentPlacement.WornArmor), Profile(row, EquipmentPlacement.ShieldHand)))).ToArray()));
+                    row.Bonuses, input.Scenario, Typed(input.Selection, row, EquipmentPlacement.WornArmor), Typed(input.Selection, row, EquipmentPlacement.ShieldHand)))).ToArray()));
         }
         catch (KeyNotFoundException) { return Fail<GenerationStarterScenario>("not_found"); }
+    }
+
+    // O perfil digitado na peça que esta ficha recebeu.
+    private static EquipmentDefenseProfile? Typed(GenerationStarterRequest selection, GenerationStarterRow row, EquipmentPlacement placement) =>
+        row.Equipment?.Items.SingleOrDefault(item => item.Placement == placement) is { } item
+            ? selection.Equipment?.SingleOrDefault(choice => choice.Placement == placement && choice.ModelId == item.ModelId && choice.Version == item.Version)?.Profile : null;
+
+    // D09-169, 170 e 195. Como Evaluate: refaz, confere o selo e só lê.
+    public async Task<Result<GenerationStarterPower>> Power(Guid campaign, UserIdentity actor, Guid draft, GenerationStarterPowerRequest input, CancellationToken ct = default)
+    {
+        try
+        {
+            await using var tx = await store.BeginConfirmation(campaign, ct);
+            if (!AccessPolicy.IsGameMaster(tx.State, actor.Id)) return Fail<GenerationStarterPower>("not_found");
+            if (!CandidateOptimization.Valid(input.Reference)) return Fail<GenerationStarterPower>("invalid_power_reference");
+            var prepared = await PrepareLocked(tx, campaign, actor, draft, input.Selection, ct);
+            if (!prepared.IsSuccess) return Fail<GenerationStarterPower>(prepared.Error!);
+            var (preview, sheets, _, _) = prepared.Value!;
+            if (preview.Seal != input.Seal) return Fail<GenerationStarterPower>("starter_confirmation_preview_changed");
+            var rows = new List<GenerationStarterPowerRow>();
+            foreach (var (row, index) in preview.Candidates.Select((row, index) => (row, index)))
+            {
+                bool Has(EquipmentPlacement placement) => row.Equipment?.Items.Any(item => item.Placement == placement) == true;
+                var (armor, shield) = (Typed(input.Selection, row, EquipmentPlacement.WornArmor), Typed(input.Selection, row, EquipmentPlacement.ShieldHand));
+                var read = SheetPowerReading.Read(tx.State, sheets[index], input.Reference, new(armor, shield, Has(EquipmentPlacement.WornArmor) && armor is null,
+                    Has(EquipmentPlacement.ShieldHand) && shield is null), Has(EquipmentPlacement.PrimaryHand) || Has(EquipmentPlacement.SecondaryHand));
+                if (!read.IsSuccess) return Fail<GenerationStarterPower>(read.Error!);
+                rows.Add(new(row.Slot, row.Name, read.Value!));
+            }
+            return Result<GenerationStarterPower>.Success(new(preview.Seal, SheetPowerReading.Version, input.Reference, [.. rows]));
+        }
+        catch (KeyNotFoundException) { return Fail<GenerationStarterPower>("not_found"); }
     }
 
     // D09-137. Como Evaluate: refaz, confere o selo e só lê.

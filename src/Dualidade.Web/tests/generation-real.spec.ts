@@ -4407,3 +4407,64 @@ test('gerador real: os atalhos levam o foco à receita, às fichas integrais e a
     }
   } finally { await gm.close(); }
 });
+
+// D09-169, 170, 195 e 200: a ficha inteira, com a parte de cada fonte; depois o mesmo personagem, e o jogador só vê o próprio índice liberado.
+test('gerador real: índice da ficha completa separa as fontes, e o jogador só vê o próprio depois da liberação', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const gm = await browser.newContext(); const player = await browser.newContext();
+  try {
+    const actor = await login(player.request, 'a@dualidade.test');
+    const { path, page, panel, view } = await equipmentTable(gm);
+    const command = async (data: object) => { const sent = await post(gm.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: (await view()).revision, ...data }); expect(sent.status(), await sent.text()).toBe(200); return sent.json() as Promise<{ inviteCode?: string }>; };
+    const { inviteCode } = await command({ action: 9, email: actor.email });
+    expect((await post(player.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: 0, action: 10, inviteCode })).status()).toBe(200);
+    const draft = crypto.randomUUID();
+    expect((await post(gm.request, `${path}/generation/quick-drafts`, { draftId: draft, expectedDraftRevision: 0, recipeVersion: 'quick-human-martial-partial-v2', algorithmVersion: 1, masteryBudgetVersion: 'mastery-budget-n-plus-one-v1',
+      recipe: { expectedRevision: (await view()).revision, seed: '5', quantity: 1, level: 2, potential: 1, energyStock: 10000, variability: .25, specialization: 0, primary: [], secondary: [] },
+      review: [{ slot: 0, favorite: false, selected: true, discarded: false, name: 'Vigia medido' }] })).status()).toBe(200);
+    await page.reload(); await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    await panel.getByLabel('ID do rascunho salvo').fill(draft);
+    await panel.getByRole('button', { name: 'Reabrir rascunho', exact: true }).click();
+    await panel.getByRole('button', { name: 'Preparar fichas integrais N2' }).click();
+    const power = panel.getByRole('region', { name: 'Índice de Poder das fichas completas' });
+    await power.getByRole('button', { name: 'Ler o poder das fichas' }).click();
+    await expect(power.getByRole('alert')).toContainText('Preencha nível, Potencial e estoque');
+    await power.getByLabel('Nível da ficha de referência').fill('2');
+    await power.getByRole('button', { name: 'Ler o poder das fichas' }).click();
+    const prepared = power.getByRole('region', { name: 'Poder das fichas completas' });
+    await expect(prepared.getByRole('row', { name: /Vigia medido/ })).toContainText('ficha ');
+    const shown = await prepared.getByRole('row', { name: /Vigia medido/ }).getByRole('cell').allInnerTexts(); expect(shown).toHaveLength(7);
+    await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true); await page.setViewportSize({ width: 1280, height: 720 });
+    page.once('dialog', dialog => dialog.accept());
+    await panel.getByRole('button', { name: 'Confirmar NPCs privados na campanha' }).click();
+    await expect.poll(async () => (await view()).characters.length).toBeGreaterThan(0);
+    const created = ((await view()).characters as { id: string; name: string }[]).find(item => item.name === 'Vigia medido')!;
+    await command({ action: 2, targetId: created.id, userId: actor.id });
+
+    // Jogador que controla a ficha, sem liberação: não vê nada, e a leitura do mestre é negada.
+    const own = `${path}/characters/${created.id}/own-power`;
+    expect(await (await player.request.get(own)).json()).toEqual([]);
+    expect((await post(player.request, `${path}/characters/${created.id}/power`, { level: 2, potential: 1, energyStock: 10000 })).status()).toBe(404);
+    const theirs = await player.newPage(); await theirs.goto(`/#${path.replace('/api/campaigns/', 'campaign/')}`);
+    await theirs.getByRole('button', { name: 'Fichas', exact: true }).click(); await theirs.getByRole('button', { name: /Vigia medido/ }).click();
+    const mine = theirs.getByRole('region', { name: 'Índice liberado pelo mestre' });
+    await expect(theirs.getByRole('heading', { name: 'Vigia medido' })).toBeVisible(); await expect(mine).toHaveCount(0);
+
+    await page.reload(); await page.getByRole('button', { name: 'Fichas', exact: true }).click(); await page.getByRole('button', { name: /Vigia medido/ }).click();
+    await page.getByText('Índice de Poder por área (experimental)', { exact: true }).click();
+    await page.getByLabel('Nível da ficha de referência').fill('2'); await page.getByRole('button', { name: 'Ler o poder desta ficha' }).click();
+    const table = page.getByRole('region', { name: 'Poder de Vigia medido' });
+    // A ficha criada lê igual à preparada.
+    await expect.poll(async () => table.getByRole('row', { name: /Vigia medido/ }).getByRole('cell').allInnerTexts()).toEqual(shown);
+    await page.getByLabel('Jogador que verá o índice').selectOption(actor.id); await page.getByRole('button', { name: 'Liberar o índice' }).click();
+    await expect(table).toHaveCount(0);
+    await theirs.reload(); await theirs.getByRole('button', { name: 'Fichas', exact: true }).click(); await theirs.getByRole('button', { name: /Vigia medido/ }).click();
+    await expect(mine.getByRole('row', { name: /Nível 2/ }).getByRole('cell')).toHaveText(shown.map(text => text.split('\n')[0]));
+    await expect(mine).not.toContainText('ficha ');
+    expect(JSON.stringify(await (await player.request.get(own)).json())).not.toMatch(/value|gap|talents/i);
+
+    await page.getByRole('button', { name: 'Ler o poder desta ficha' }).click(); await page.getByLabel('Jogador que verá o índice').selectOption(actor.id);
+    await page.getByRole('button', { name: 'Recolher o índice' }).click(); await expect(table).toHaveCount(0);
+    expect(await (await player.request.get(own)).json()).toEqual([]);
+  } finally { await player.close(); await gm.close(); }
+});

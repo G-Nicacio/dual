@@ -103,6 +103,38 @@ public static class CampaignEndpoints
             var result = await new GenerationStarterConfirmation(store, clock).Evaluate(campaign, SessionIdentity.User(user), draft, request, ct);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Json(new { error = result.Error }, statusCode: result.Error == "not_found" ? 404 : result.Error == "invalid_generation_scenario" ? 400 : 409);
         });
+        app.MapPost("/api/campaigns/{campaign:guid}/generation/quick-drafts/{draft:guid}/starter-power", async (Guid campaign, Guid draft,
+            GenerationStarterPowerRequest request, ClaimsPrincipal user, CampaignStore store, TimeProvider clock, HttpContext http, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            var result = await new GenerationStarterConfirmation(store, clock).Power(campaign, SessionIdentity.User(user), draft, request, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : Results.Json(new { error = result.Error }, statusCode: result.Error == "not_found" ? 404 : result.Error == "invalid_power_reference" ? 400 : 409);
+        });
+        // Índice de Poder de um personagem da campanha: completo para o mestre, só o índice próprio para o jogador liberado.
+        app.MapPost("/api/campaigns/{campaign:guid}/characters/{character:guid}/power", async (Guid campaign, Guid character, PowerReference reference,
+            ClaimsPrincipal user, CampaignStore store, HttpContext http, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            try
+            {
+                await using var tx = await store.Begin(campaign, ct);
+                var result = SheetPower.Master(tx.State, SessionIdentity.User(user).Id, character, reference);
+                return result.IsSuccess ? Results.Ok(result.Value) : Results.Json(new { error = result.Error }, statusCode: result.Error == "not_found" ? 404 : 400);
+            }
+            catch (KeyNotFoundException) { return Missing(); }
+        });
+        app.MapGet("/api/campaigns/{campaign:guid}/characters/{character:guid}/own-power", async (Guid campaign, Guid character,
+            ClaimsPrincipal user, CampaignStore store, HttpContext http, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            try
+            {
+                await using var tx = await store.Begin(campaign, ct);
+                var result = SheetPower.Own(tx.State, SessionIdentity.User(user).Id, character);
+                return result.IsSuccess ? Results.Ok(result.Value) : Missing();
+            }
+            catch (KeyNotFoundException) { return Missing(); }
+        });
         app.MapPost("/api/campaigns/{campaign:guid}/generation/quick-drafts/{draft:guid}/starter-explanation", async (Guid campaign, Guid draft,
             GenerationSheetExplanationRequest request, ClaimsPrincipal user, CampaignStore store, TimeProvider clock, HttpContext http, CancellationToken ct) =>
         {

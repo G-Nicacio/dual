@@ -8,6 +8,8 @@ const errors: Record<string, string> = {
   starter_catalog_unsafe_boundary: 'Encerre o combate ou resolva a janela pendente antes de instalar o catálogo.',
   starter_requires_level_one: 'Esta versão da confirmação experimental está limitada ao nível 1.',
   starter_requires_supported_level: 'A confirmação experimental está limitada ao cap convencional da origem (N4 Marcial, N6 com acesso Sobrenatural).',
+  invalid_power_reference: 'A referência vai do nível 1 ao 10, com Potencial de 0,1 a 10 e estoque de até 1.000.000.000.',
+  invalid_power_index_disclosure_subject: 'Só quem controla esta ficha pode receber o próprio índice.',
   invalid_generation_template: 'Confira o template: nome de 1 a 80 caracteres, sem espaço nas pontas, e até 8 bases diferentes.',
   template_inheritance_conflict: 'As bases divergem num valor que o template não define. Escolha o valor antes de salvar.',
   template_inheritance_cycle: 'Esta base já deriva do próprio template. Herança em círculo não é aceita; nada foi salvo.',

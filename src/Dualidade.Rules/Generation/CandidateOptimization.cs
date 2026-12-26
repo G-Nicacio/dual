@@ -111,6 +111,28 @@ public static class CandidateOptimization
         }
     }
 
+    // D09-126, 128, 169, 170 e 195: a mesma régua para uma ficha inteira. Cada camada soma o que a anterior não tinha: ficha, talentos, proteção.
+    internal static Result<PowerReading[]> Read(SheetState sheet, PowerReference reference, PassiveCombatBonuses talents, IReadOnlyDictionary<string, int>? talentSkills, EquipmentDefenseProfile? protection)
+    {
+        ArgumentNullException.ThrowIfNull(sheet);
+        if (!Valid(reference))
+            return Result<PowerReading[]>.Fail("invalid_power_reference");
+        try
+        {
+            var opponent = ReferenceSheet(reference);
+            var trained = sheet with
+            {
+                Skills = [.. sheet.Skills.Select(skill => skill with { ExternalBonus = checked(skill.ExternalBonus + (talentSkills?.GetValueOrDefault(skill.Id) ?? 0)) })]
+            };
+            PowerReading Layer(SheetState current, PassiveCombatBonuses bonuses, EquipmentDefenseProfile? worn) => new Search(current, opponent, new(0, 0, false, new()), null, bonuses, worn).Compare();
+            return Result<PowerReading[]>.Success([Layer(sheet, default, null), Layer(trained, talents, null), Layer(trained, talents, protection)]);
+        }
+        catch (OverflowException)
+        {
+            return Result<PowerReading[]>.Fail("numeric_overflow");
+        }
+    }
+
     // D09-073, 081 e 133: quanto cada talento, sozinho, aumenta a utilidade desta ficha pronta. Só entra efeito que o motor aplica sem depender de cena.
     public static Result<IReadOnlyDictionary<string, decimal>> TalentGains(CandidateMasteries candidate, OptimizationRecipe recipe, IReadOnlyDictionary<string, decimal> skillWeights,
         IReadOnlyList<(string Id, PassiveCombatBonuses Bonuses, IReadOnlyDictionary<string, int> Skills)> talents)
@@ -214,6 +236,7 @@ public static class CandidateOptimization
         private readonly int attributePoints;
         private readonly int mirrorLevel;
         private readonly PassiveCombatBonuses bonuses;
+        private readonly EquipmentDefenseProfile? protection;
         private int operations;
         // As mesmas contas se repetem em quase toda troca; guardar o resultado não muda nenhum número. Trocar perícia ou maestria
         // conserva a mesma lista de atributos, e a chave é essa lista, não o conteúdo dela.
@@ -228,17 +251,20 @@ public static class CandidateOptimization
         private readonly DefenseValues mirrorDefenses;
 
         // Só leitura: a ficha como está, contra o próprio espelho ou uma referência de fora.
-        internal Search(SheetState sheet, SheetState? opponent, OptimizationRecipe recipe, decimal[]? weights = null, PassiveCombatBonuses bonuses = default) : this(sheet,
+        internal Search(SheetState sheet, SheetState? opponent, OptimizationRecipe recipe, decimal[]? weights = null, PassiveCombatBonuses bonuses = default,
+            EquipmentDefenseProfile? protection = null) : this(sheet,
             new(sheet.Attributes.Select(entry => entry.InvestedPoints).ToArray(), sheet.Skills.Select(skill => skill.Points).ToArray(), sheet.Masteries.Select(mastery => mastery.Rank).ToArray()),
             [sheet.Attributes.Select(_ => new OptimizationBound(0, int.MaxValue)).ToArray(), sheet.Skills.Select((_, index) => new OptimizationBound(0, 10, weights?[index] ?? 1)).ToArray(),
-                sheet.Masteries.Select(_ => new OptimizationBound(0, 5)).ToArray()], recipe, null!, opponent, bonuses)
+                sheet.Masteries.Select(_ => new OptimizationBound(0, 5)).ToArray()], recipe, null!, opponent, bonuses, protection)
         {
         }
 
-        internal Search(SheetState sheet, Plan start, OptimizationBound[][] bounds, OptimizationRecipe recipe, GenerationRandom random, SheetState? reference = null, PassiveCombatBonuses bonuses = default)
+        internal Search(SheetState sheet, Plan start, OptimizationBound[][] bounds, OptimizationRecipe recipe, GenerationRandom random, SheetState? reference = null, PassiveCombatBonuses bonuses = default,
+            EquipmentDefenseProfile? protection = null)
         {
             this.sheet = sheet;
             this.bonuses = bonuses;
+            this.protection = protection;
             this.start = start;
             this.bounds = bounds;
             this.recipe = recipe;
@@ -467,7 +493,8 @@ public static class CandidateOptimization
             var attack = weapons.Select(kind => (Kind: kind, Value: Blow(body, kind, rank, current.Level))).MaxBy(option => (option.Value, -(int)option.Kind));
             values[(int)OptimizationMeasure.Attack] = attack.Value;
             var (instinct, reflexes) = (CombatMath.Skill(current, "instinct"), CombatMath.Skill(current, "reflexes"));
-            var defenses = Remember(guards, (body, instinct, reflexes), () => CombatMath.Defense(current, ArmorKind.None, passiveBonuses: passive));
+            var defenses = Remember(guards, (body, instinct, reflexes), () => plan is null || protection is not { } worn ? CombatMath.Defense(current, ArmorKind.None, passiveBonuses: passive)
+                : CombatMath.Defense(current, worn.Armor, worn.DefenseBonus, worn.BlockBonus, passiveBonuses: passive));
             values[(int)OptimizationMeasure.Endurance] = body.Hp / Suffered(defenses);
             if (Remember(energies, (body, CombatMath.Skill(current, "manipulation")), () => EnergyRules.Derive(current)) is { IsSuccess: true, Value: { } energy })
             {
