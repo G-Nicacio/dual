@@ -21,7 +21,7 @@ import { VariabilityFields } from './VariabilityFields';
 import { presetInitial, statePresetOf, statePresets, type StatePreset } from './statePresets';
 import { TalentPreferencePanel } from './TalentPreferencePanel';
 import { TalentSetPanel } from './TalentSetPanel';
-import { formOf, generatorTalents, matchesTalentPlan, parsePreferences, strandedPreferences, talentModes, unrecognized, type Authorization, type TalentForm, type TalentPlan, type TalentPreference } from './talentPreferences';
+import { depthText, formOf, generatorTalents, matchesTalentPlan, parsePreferences, strandedPreferences, talentModes, unrecognized, type Authorization, type TalentForm, type TalentPlan, type TalentPreference } from './talentPreferences';
 import { CharacterRecipePanel } from './CharacterRecipePanel';
 import { ArchetypePanel } from './ArchetypePanel';
 import { archetypeOf } from './archetypes';
@@ -83,7 +83,7 @@ type VoxPolicy = 'uniform' | 'prefer-payable' | 'only-payable';
 type VoxPlan = { learningSlots: number; learned: { pin: VoxPin; name: string; grade: number; learningIntelligence: number; hasActionAdapter: boolean; hasReactionAdapter: boolean; payment?: VoxPayment }[]; assisted?: { maximumNew: number; eligible: number; intelligenceExcluded: VoxPin[]; policy?: VoxPolicy; initiallyPayable?: number; paymentBlocked?: number; paymentUnknown?: number } };
 type InitialAcceptanceCapacity = { name: string; source: string; fixedReferenceCost: number | null; variableReference: boolean };
 type InitialInnate = { slot: number; name: string; concept: string; description: string; limitations: string };
-type StarterRequest = { expectedDraftRevision: number; expectedCampaignRevision: number; review: DraftRow[]; equipment?: EquipmentChoice[]; assistedEquipment?: boolean; assistedRarityWeights?: RarityWeight[]; legendaryEquipment?: LegendaryRecipe; priorInjury?: InjuryRecipe; narrative?: NarrativeRecipe; talentPreferences?: TalentPreference[]; initialVox?: VoxPin[]; assistedVoxLimit?: number; assistedVoxPolicy?: VoxPolicy; initialAcceptanceCapacities?: InitialAcceptanceCapacity[]; initialInnates?: InitialInnate[]; initialRelics?: InitialRelic[]; initialProfanes?: InitialProfane[]; initialAvatars?: InitialAvatar[]; avatarCommand?: string; initialFirstEchoes?: InitialFirstEchoChoice[]; initialImmortals?: InitialImmortal[]; immortalCommand?: string };
+type StarterRequest = { expectedDraftRevision: number; expectedCampaignRevision: number; review: DraftRow[]; equipment?: EquipmentChoice[]; assistedEquipment?: boolean; assistedRarityWeights?: RarityWeight[]; legendaryEquipment?: LegendaryRecipe; priorInjury?: InjuryRecipe; narrative?: NarrativeRecipe; talentDepth?: number; talentPreferences?: TalentPreference[]; initialVox?: VoxPin[]; assistedVoxLimit?: number; assistedVoxPolicy?: VoxPolicy; initialAcceptanceCapacities?: InitialAcceptanceCapacity[]; initialInnates?: InitialInnate[]; initialRelics?: InitialRelic[]; initialProfanes?: InitialProfane[]; initialAvatars?: InitialAvatar[]; avatarCommand?: string; initialFirstEchoes?: InitialFirstEchoChoice[]; initialImmortals?: InitialImmortal[]; immortalCommand?: string };
 type StarterPreview = { draftId: string; draftRevision: number; campaignRevision: number; seal: string;
   candidates: { slot: number; name: string; privateDescription: string; talents: { id: string; name: string; effect: string; version: string }[];
     spent: { attributes: number; skills: number; masteries: number; talents: number }; hp: number; energy: number; genetics?: IndividualGenetics; level?: number; priorInjury?: InjuryOutcome; priorInjuryUnavailable?: number; body?: NarrativeBody; talentPlan?: TalentPlan; initialNaturals?: NaturalGrant[]; equipment?: EquipmentPlan; vox?: VoxPlan; initialAcceptanceCapacities?: InitialAcceptanceCapacity[]; initialInnate?: InitialInnate; initialRelic?: InitialRelicPlan; initialProfane?: InitialProfanePlan; avatarAcquisition?: AvatarAcquisition; initialFirstEcho?: PreparedFirstEcho; immortality?: PreparedImmortality; initialState?: InitialState; initialDeficits?: Pick<InitialState, 'hp' | 'energy'> }[] };
@@ -694,6 +694,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
   const [narrativeText, setNarrativeText] = useState(emptyNarrative);
   const { recipe: narrative, problem: narrativeProblem } = parseNarrative(narrativeText);
   const [talentForm, setTalentForm] = useState<TalentForm>({});
+  const [talentDepth, setTalentDepth] = useState(0);
   const { offered: available, withheld } = generatorTalents(talents, authorizations);
   const talentPreferences = parsePreferences(talentForm, available);
   const strandedTalents = strandedPreferences(talentForm, available, talents);
@@ -738,7 +739,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
     const selection: StarterRequest = { expectedDraftRevision: draftRevision, expectedCampaignRevision: result.campaignRevision,
       review,
       ...(equipment.length ? { equipment: equipment.map(item => ({ ...item })), ...(assistedEquipment ? { assistedEquipment: true, ...(rarityWeights && { assistedRarityWeights: rarityWeights }), ...(legendary && { legendaryEquipment: legendary }) } : {}) } : {}),
-      ...(talentPreferences && { talentPreferences }), ...(priorInjury && { priorInjury }), ...(narrative && { narrative }),
+      ...(talentPreferences && { talentPreferences }), ...(talentDepth !== 0 && { talentDepth }), ...(priorInjury && { priorInjury }), ...(narrative && { narrative }),
       ...(!avatar && !echo && !immortal && supportsInitialVox(result.originPreset) && initialVox.length ? { initialVox: initialVox.map(pin => ({ ...pin })), ...(assistedVox ? { assistedVoxLimit: voxLimit, assistedVoxPolicy: voxPolicy } : {}) } : {}),
       ...(supportsAcceptance && acceptanceChoices.length ? { initialAcceptanceCapacities: acceptanceChoices.map(choice => ({ ...choice })) } : {}),
       ...(immortalChoices ? { initialImmortals: immortalChoices, immortalCommand: commandId } : {}),
@@ -770,7 +771,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         throw new Error('Os nomes ou as características não correspondem ao que foi pedido. Nada foi criado.');
       if (report.candidates.some(row => !matchesIntegrity(row.equipment?.items ?? [], equipment)))
         throw new Error('A integridade do equipamento não corresponde ao que foi pedido. Nada foi criado.');
-      if (report.candidates.some(row => !matchesTalentPlan(row.talentPlan, talentPreferences, row.talents, row.spent.talents, (result.optimization?.quality ?? 0) > 0)))
+      if (report.candidates.some(row => !matchesTalentPlan(row.talentPlan, talentPreferences, row.talents, row.spent.talents, (result.optimization?.quality ?? 0) > 0, talentDepth || undefined)))
         throw new Error('Os talentos não correspondem às preferências pedidas. Nada foi criado.');
       if (profane && JSON.stringify(report.candidates.map(row => row.initialProfane?.choice)) !== JSON.stringify(profaneChoices))
         throw new Error('Planos integrais de Profanos incompatíveis com a seleção.');
@@ -1199,7 +1200,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         })}
         {invalidRelics && <p role="status">Cada Relíquia precisa de um único portador, forma e consentimento com fonte.</p>}
       </details>}
-      <TalentPreferencePanel talents={available} withheld={withheld} stranded={strandedTalents} form={talentForm} disabled={saving || blocked} missing={talentPreferences === null && strandedTalents.length === 0} onChange={next => { setTalentForm(next); setStarter(null); }}
+      <TalentPreferencePanel depth={talentDepth} onDepth={next => { setTalentDepth(next); setStarter(null); }} talents={available} withheld={withheld} stranded={strandedTalents} form={talentForm} disabled={saving || blocked} missing={talentPreferences === null && strandedTalents.length === 0} onChange={next => { setTalentForm(next); setStarter(null); }}
         library={<TalentSetPanel campaign={campaign} revision={revision} disabled={saving || blocked || outdated} catalog={talents} recipe={talentPreferences ? { preferences: talentPreferences } : null}
           onUse={recipe => { setTalentForm(formOf(recipe)); setStarter(null); }} />} />
       <details><summary>Equipamento inicial (opcional)</summary>
@@ -1294,6 +1295,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
           <NaturalGrantList grants={row.initialNaturals ?? []} names={attributes} />
           <ul>{row.talents.map(t => <li key={t.id}>{t.name}: {t.effect} ({t.version})</li>)}</ul>
           {row.talentPlan && <details><summary>Chances dos talentos neste sorteio</summary>
+            {row.talentPlan.depth !== undefined && <p>{depthText(row.talentPlan.depth)}</p>}
             <ul>{[...row.talentPlan.chances].sort((a, b) => b.chance - a.chance).map(item => { const wanted = row.talentPlan!.preferences.find(preference => preference.id === item.id);
               return <li key={item.id}>{item.name}: {chanceText(item.chance)}{wanted && ` (${talentModes[wanted.mode].toLowerCase()}${wanted.factor ? `, ${wanted.factor} vezes` : ''}${row.talentPlan!.suggested?.includes(item.id) ? ', pela escolha inteligente' : ''})`}</li>; })}</ul>
             {unrecognized(row.talentPlan, available).length > 0 && <p role="status">O servidor não reconheceu o conteúdo de: {unrecognized(row.talentPlan, available).map(item => item.name).join(', ')}. Ficaram fora do sorteio.</p>}

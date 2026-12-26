@@ -229,7 +229,7 @@ public static class ReviewedStarterTalents
     }
 
     public static Result<StarterTalentDraw> ChoosePreferred(CandidateMasteries mastery, VerifiedTalentContext context,
-        StarterTalentPreference[] preferences, GenerationSeed seed, ulong slot)
+        StarterTalentPreference[] preferences, GenerationSeed seed, ulong slot, int? depth = null)
     {
         var inspected = CandidateTalentEligibility.Inspect(mastery, new(), context);
         if (!inspected.IsSuccess)
@@ -238,7 +238,7 @@ public static class ReviewedStarterTalents
             return Result<StarterTalentDraw>.Fail("starter_catalog_not_ready");
         var sheet = mastery.Project();
         return StarterTalentPreferences.Draw(inspected.Value!.Talents.Where(t => t.Eligible && Fingerprints.ContainsKey(t.Pin.Id))
-            .OrderBy(t => t.Pin.Id, StringComparer.Ordinal).ToArray(), preferences, SheetRules.Budget(sheet.Level, SheetRules.Potential(sheet)).Talents, seed, slot);
+            .OrderBy(t => t.Pin.Id, StringComparer.Ordinal).ToArray(), preferences, SheetRules.Budget(sheet.Level, SheetRules.Potential(sheet)).Talents, seed, slot, depth);
     }
 
     // Bounded bitmask enumeration, no per-mask allocations. Preserve the original

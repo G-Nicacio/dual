@@ -3480,6 +3480,12 @@ test('gerador real: a escolha inteligente pesa os talentos e as armas da ficha e
     await expect(full.getByText('Diagnóstico: 0% (excluído)', { exact: true })).toBeVisible();
     await expect(full.getByText(/pela escolha inteligente\)$/).first()).toBeVisible();
 
+    // Profundidade é peso à parte: aparece dito na ficha e some ao voltar para automático.
+    await panel.getByLabel('Profundidade ou amplitude').selectOption({ label: 'Bem mais fundo' }); await expect(full).toHaveCount(0);
+    await prepare.click(); await full.getByText('Chances dos talentos neste sorteio').click();
+    await expect(full.getByText('Mais profundidade: talentos que continuam outros pesam 10 vezes mais.', { exact: true })).toBeVisible();
+    await panel.getByLabel('Profundidade ou amplitude').selectOption({ label: 'Automático' });
+
     // Entre as armas indicadas, a de maior dano nas mãos deste NPC pesa mais; a mão pode continuar vazia.
     await panel.getByText('Equipamento inicial (opcional)', { exact: true }).click();
     await panel.getByRole('checkbox', { name: 'Propor equipamento individual (alternativas indicadas pelo mestre)' }).check();

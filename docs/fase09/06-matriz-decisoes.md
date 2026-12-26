@@ -6,10 +6,10 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 
 | Situação | Significado | Total |
 |---|---|---|
-| Pronta | Está no produto e há teste nomeado para o ponto central | 105 |
+| Pronta | Está no produto e há teste nomeado para o ponto central | 106 |
 | Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 73 |
 | Núcleo | Há código com teste, mas o produto não chega até ele | 27 |
-| Falta | Não existe | 6 |
+| Falta | Não existe | 5 |
 | Autor | Depende de decisão do Gustavo | 0 |
 | Fora | A própria decisão ou o plano coloca em F10, F11 ou extensão futura | 13 |
 | Processo | Regra de trabalho ou arquitetura, sem teste próprio | 9 |
@@ -36,7 +36,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | P05 | 9 | 2 |  |  |  |  |  |
 | P06 | 7 | 2 | 1 |  |  |  |  |
 | P07 | 5 | 2 | 3 | 1 |  |  |  |
-| P08 | 5 | 5 | 1 | 1 |  |  |  |
+| P08 | 6 | 5 | 1 |  |  |  |  |
 | P09 | 9 | 4 | 2 |  |  |  |  |
 | P10 | 9 | 2 |  | 3 |  | 1 |  |
 | P11 | 7 | 3 | 3 |  |  |  |  |
@@ -125,7 +125,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-069 | P07 | Pronta | `SheetRules` | `MasteryArchiveTests.NoCommandAwardsProgressBeforeTheCombatIntegration` | Regra nova do progresso fica em D, E e F |
 | D09-070 | P08 | Pronta | `CandidateTalentEligibility` | `CandidateTalentEligibilityTests.EveryGateSeparatelyBlocksAutomaticSelection` |  |
 | D09-071 | P08 | Pronta | `CandidateTalentGeneration` | `CandidateTalentGenerationTests.SharedTransitivePrerequisiteIsPurchasedOnceAndExactBudgetIsFilled` |  |
-| D09-072 | P08 | Falta |  |  | Profundidade e amplitude não são parâmetros |
+| D09-072 | P08 | Pronta | `StarterTalentPreferences.Draw`, `TalentPreferencePanel.tsx` | `StarterTalentPreferencesTests.DepthWeighsTalentsThatContinueOthersAndBreadthTheLooseOnes` | Peso de -100 a 100 na ficha integral, sem cota; vale para os talentos que o gerador distribui. [Detalhes](mega3-preferencia-de-talento-078.md) |
 | D09-073 | P08 | Parcial | `CandidateOptimization.TalentGains`, `ReviewedStarterTalents.Suggest` | `StarterTalentPreferencesTests.TheSmartChoiceFavorsUsefulTalentsWithoutTouchingWhatTheMasterDecided` | O ganho de cada talento em cada ficha pesa o sorteio; efeito de cena conta só pela perícia ligada, sem número próprio. [Detalhes](mega3-escolha-inteligente.md) |
 | D09-074 | P08 | Parcial | `CandidateOptimization.TalentGains` | `GenerationOptimizationTests.TalentGainsCompareTheSameSheetWithAndWithoutTheEffect` | O mesmo talento vale mais ou menos conforme a ficha; combinação entre dois talentos ainda não é medida. [Detalhes](mega3-escolha-inteligente.md) |
 | D09-075 | P08 | Pronta | `CandidateTalentEligibility` | `CandidateTalentEligibilityTests.TrueConflictBlocksATransitivePackageButDisfavorDoesNot` |  |

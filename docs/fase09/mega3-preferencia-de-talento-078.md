@@ -58,3 +58,12 @@ Os outros talentos do catálogo continuam fora do gerador até terem revisão pr
 - `generation-real.spec.ts`, "talento obrigatório, preferido e excluído": tela, recusa, chances e fichas criadas.
 - `GenerationTalentSetTests`: versões, isolamento entre bibliotecas e campanhas, recusas, conteúdo estragado, autorização retirada e a mesma prévia da escolha digitada.
 - `generation-real.spec.ts`, "preferências de talento guardadas": guardar, recarregar, usar, versão nova e talento sem autorização.
+
+## Profundidade ou amplitude (D09-072)
+
+Um único controle na mesma seção, de -100 a 100. Para cima, talentos que têm pré-requisito pesam mais: poucas linhas, levadas longe. Para baixo, pesam mais os que não têm: várias linhas, começadas.
+
+- *peso = arredonda(1 + 9 × |valor| ÷ 100)*, de 1 a 10 vezes por talento. A tela oferece 100, 50, -50 e -100.
+- Soma-se ao que cada preferência já pesa: um talento preferido 2 vezes e empurrado 10 pesa 20.
+- **Não é cota.** Nenhum pacote passa a ser obrigatório ou proibido por isto. Orçamento, requisitos, obrigatórios e excluídos continuam valendo, e a chance exata de cada talento aparece na ficha.
+- Automático não vai no pedido e reproduz a ficha de antes. Zero escrito é recusado, para não haver dois jeitos de dizer a mesma coisa.

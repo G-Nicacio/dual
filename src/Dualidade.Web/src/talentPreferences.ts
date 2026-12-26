@@ -5,8 +5,12 @@ import { checkEnvelope, type ReusableSet } from './reusableSets.ts';
 export type TalentPreference = { id: string; mode: number; factor?: number };
 export type TalentChance = { id: string; name: string; chance: number };
 // Suggested são as preferências que vieram da escolha inteligente, não do mestre.
-export type TalentPlan = { preferences: TalentPreference[]; chances: TalentChance[]; suggested?: string[] };
+export type TalentPlan = { preferences: TalentPreference[]; chances: TalentChance[]; suggested?: string[]; depth?: number };
 export const maximumSuggestion = 10;
+// D09-072: pesa quem continua outro talento (positivo) ou os soltos (negativo). Automático não vai no pedido.
+export const talentDepths: [number, string][] = [[0, 'Automático'], [100, 'Bem mais fundo'], [50, 'Um pouco mais fundo'], [-50, 'Um pouco mais amplo'], [-100, 'Bem mais amplo']];
+export const depthText = (depth: number) => { const factor = Math.floor(1 + 9 * Math.abs(depth) / 100 + .5);
+  return depth > 0 ? `Mais profundidade: talentos que continuam outros pesam ${factor} vezes mais.` : `Mais amplitude: talentos sem pré-requisito pesam ${factor} vezes mais.`; };
 // Neutro é a ausência de preferência e não vai no pedido.
 export const talentModes = ['Automático', 'Obrigatório', 'Preferido', 'Desfavorecido', 'Excluído'];
 export const usesFactor = (mode: number) => mode === 2 || mode === 3;
@@ -40,10 +44,11 @@ export function parsePreferences(form: TalentForm, talents: Talent[]): TalentPre
 }
 
 // A resposta repete as preferências e traz uma chance por talento; juntas, somam os pontos gastos, porque cada talento custa 1.
-export function matchesTalentPlan(plan: TalentPlan | null | undefined, preferences: TalentPreference[] | undefined, talents: { id: string }[], points: number, smart = false): boolean {
-  if (!plan) return !preferences;
+export function matchesTalentPlan(plan: TalentPlan | null | undefined, preferences: TalentPreference[] | undefined, talents: { id: string }[], points: number, smart = false, depth?: number): boolean {
+  if (!plan) return !preferences && depth === undefined;
+  if (plan.depth !== depth) return false;
   const suggested = plan.suggested ?? [], own = plan.preferences.filter(item => !suggested.includes(item.id));
-  if (!preferences && !suggested.length || suggested.length > 0 && !smart || new Set(suggested).size !== suggested.length || plan.preferences.length !== own.length + suggested.length
+  if (!preferences && !suggested.length && depth === undefined || suggested.length > 0 && !smart || new Set(suggested).size !== suggested.length || plan.preferences.length !== own.length + suggested.length
     || plan.preferences.some(item => suggested.includes(item.id) && (item.mode !== 2 || !item.factor || item.factor > maximumSuggestion))) return false;
   if (JSON.stringify(own.map(({ id, mode, factor }) => [id, mode, factor ?? null])) !== JSON.stringify((preferences ?? []).map(({ id, mode, factor }) => [id, mode, factor ?? null]))) return false;
   const chance = (id: string) => plan.chances.find(item => item.id === id)?.chance;

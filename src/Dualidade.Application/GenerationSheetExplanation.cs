@@ -56,7 +56,7 @@ public static class GenerationSheetExplanation
     {
         var preferences = row.TalentPlan?.Preferences ?? [];
         // Sem preferência a ficha vem de ChooseRecipe, que sorteia com igual chance entre os mesmos pacotes contados aqui.
-        var counted = ReviewedStarterTalents.ChoosePreferred(source.Mastery, source.Authority, preferences, source.Seed, (ulong)row.Slot);
+        var counted = ReviewedStarterTalents.ChoosePreferred(source.Mastery, source.Authority, preferences, source.Seed, (ulong)row.Slot, row.TalentPlan?.Depth);
         if (!counted.IsSuccess)
             return Result<GenerationSheetTalentFact[]>.Fail(counted.Error!);
         var inspected = CandidateTalentEligibility.Inspect(source.Mastery, new(), source.Authority);

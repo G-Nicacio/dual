@@ -45,7 +45,9 @@ public sealed record GenerationStarterRequest(long ExpectedDraftRevision, long E
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     PriorInjuryRecipe? PriorInjury = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    NarrativeRecipe? Narrative = null);
+    NarrativeRecipe? Narrative = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? TalentDepth = null);
 public sealed record GenerationStarterTalent(string Id, string Name, string Effect, string Version);
 public sealed record GenerationStarterRow(int Slot, string Name, string PrivateDescription, GenerationStarterTalent[] Talents,
     SheetSpent Spent, decimal? Hp, decimal? Energy, PassiveCombatBonuses Bonuses,
@@ -95,7 +97,8 @@ public sealed record GenerationStarterDeficits(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] InitialResourceDeficit? Energy);
 // Suggested diz quais preferências vieram da escolha inteligente, e não do mestre.
 public sealed record GenerationStarterTalentPlan(StarterTalentPreference[] Preferences, StarterTalentChance[] Chances,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string[]? Suggested = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string[]? Suggested = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? Depth = null);
 public sealed record GenerationStarterPreview(Guid DraftId, long DraftRevision, long CampaignRevision, string Seal, GenerationStarterRow[] Candidates);
 public sealed record GenerationStarterCommit(Guid CommandId, string Seal, GenerationStarterRequest Selection);
 public sealed record GenerationStarterScenarioRequest([property: System.Text.Json.Serialization.JsonRequired] string Seal,
@@ -244,6 +247,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
         var highest = selected.Max(row => old.Candidates.Single(candidate => candidate.Slot == row.Slot).Level ?? old.Level);
         if (policies.Length < highest * 4) return Fail<Prepared>("starter_catalog_not_ready");
         StarterTalentPreference[]? preferences = null;
+        if (!StarterTalentPreferences.ValidDepth(input.TalentDepth)) return Fail<Prepared>(StarterTalentPreferences.InvalidDepth);
         if (input.TalentPreferences is { } wanted)
         {
             var allowed = ReviewedStarterTalents.CheckPreferences(wanted, policies);
@@ -310,17 +314,19 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
                 if (suggested.Length > 0)
                     picks = [.. (preferences ?? []).Concat(suggested).OrderBy(item => item.Id, StringComparer.Ordinal)];
             }
+            if (input.TalentDepth is not null)
+                picks ??= [];
             if (picks is null)
                 talentRecipe = ReviewedStarterTalents.ChooseRecipe(mastery, authority.Value!, seed, (ulong)row.Slot);
             else
             {
-                var drawn = ReviewedStarterTalents.ChoosePreferred(mastery, authority.Value!, picks, seed, (ulong)row.Slot);
+                var drawn = ReviewedStarterTalents.ChoosePreferred(mastery, authority.Value!, picks, seed, (ulong)row.Slot, input.TalentDepth);
                 if (!drawn.IsSuccess) return Fail<Prepared>(drawn.Error!);
                 talentRecipe = Result<CandidateTalentRecipe>.Success(drawn.Value!.Recipe);
                 // Talento que este candidato não pode ter aparece com chance zero, em vez de sumir da lista.
                 talentPlan = new(picks, policies.Select(policy => policy.Definition.Id).Order(StringComparer.Ordinal)
                     .Select(talentId => new StarterTalentChance(talentId, state.TalentCatalog!.Single(d => d.Id == talentId).Name, drawn.Value!.Chances.GetValueOrDefault(talentId))).ToArray(),
-                    suggested.Length == 0 ? null : [.. suggested.Select(item => item.Id).Order(StringComparer.Ordinal)]);
+                    suggested.Length == 0 ? null : [.. suggested.Select(item => item.Id).Order(StringComparer.Ordinal)], input.TalentDepth);
             }
             if (!talentRecipe.IsSuccess) return Fail<Prepared>(talentRecipe.Error!);
             var talent = CandidateTalentGeneration.Build(mastery, talentRecipe.Value!, authority.Value!);

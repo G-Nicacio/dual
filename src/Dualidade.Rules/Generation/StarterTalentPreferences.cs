@@ -21,6 +21,12 @@ public static class StarterTalentPreferences
     public const string Infeasible = "starter_talent_preferences_infeasible";
     // Teto técnico do fator, não regra de RPG.
     public const int MaximumFactor = 1000;
+    // D09-072: de -100, muitos talentos soltos, a 100, talentos que continuam outros. Não é cota: só pesa os pacotes. Zero é a ausência do campo.
+    public const int MaximumDepth = 100;
+    public const string InvalidDepth = "starter_talent_depth_invalid";
+    public static bool ValidDepth(int? depth) => depth is null or >= -MaximumDepth and <= MaximumDepth and not 0;
+    // No máximo 10 vezes por talento, o mesmo teto da escolha inteligente.
+    public static int DepthFactor(int? depth) => (int)Numbers.RoundAway(1 + 9m * Math.Abs(depth ?? 0) / MaximumDepth);
 
     public static StarterTalentPreference[]? Canonical(IReadOnlyCollection<StarterTalentPreference>? preferences, IReadOnlyCollection<string> known) =>
         preferences is null or { Count: 0 } || preferences.Count > known.Count
@@ -33,8 +39,10 @@ public static class StarterTalentPreferences
             ? null : preferences.OrderBy(item => item.Id, StringComparer.Ordinal).ToArray();
 
     public static Result<StarterTalentDraw> Draw(IReadOnlyList<CandidateTalentAvailability> options, StarterTalentPreference[] preferences,
-        int budget, GenerationSeed seed, ulong slot)
+        int budget, GenerationSeed seed, ulong slot, int? depth = null)
     {
+        if (!ValidDepth(depth))
+            return Fail(InvalidDepth);
         if (options.Count > 63)
             return Fail("starter_catalog_not_ready");
         if (budget < 1 || budget > options.Count)
@@ -51,6 +59,9 @@ public static class StarterTalentPreferences
         var disfavored = Factors(CandidateTalentPreference.Disfavored);
         (ulong Bit, int Factor)[] Factors(CandidateTalentPreference mode) => preferences.Where(item => item.Mode == mode && index.ContainsKey(item.Id))
             .Select(item => (1UL << index[item.Id], item.Factor!.Value)).ToArray();
+        // Quem o mestre obrigou ou excluiu já está decidido; nos outros, a profundidade se soma ao que cada preferência já pesa.
+        if (depth is { } shape && DepthFactor(shape) is > 1 and var push)
+            favored = [.. favored, .. options.Where(option => shape > 0 == option.PrerequisitePackage.Any(id => id != option.Pin.Id)).Select(option => (1UL << index[option.Pin.Id], push))];
         // Pré-requisito fora das opções vira um bit que nenhum pacote tem.
         var requirements = options.Select(option => option.PrerequisitePackage.Aggregate(0UL,
             (mask, id) => mask | (index.TryGetValue(id, out var position) ? 1UL << position : 1UL << 63))).ToArray();

@@ -209,6 +209,30 @@ public sealed class StarterTalentPreferencesTests
         Assert.Equal(JsonSerializer.Serialize(confirmed.Value), JsonSerializer.Serialize((await service.Confirm(campaign, gm, draft, commit)).Value));
     }
 
+    // D09-072: profundidade e amplitude pesam os pacotes, sem cota. Conferido contando todos os pacotes por fora.
+    [Theory]
+    [InlineData(100, 10)]
+    [InlineData(-100, 10)]
+    [InlineData(50, 6)]
+    [InlineData(-3, 1)]
+    public void DepthWeighsTalentsThatContinueOthersAndBreadthTheLooseOnes(int depth, int factor)
+    {
+        Assert.Equal(factor, StarterTalentPreferences.DepthFactor(depth));
+        // Uma corrente de três e três soltos; quatro pontos.
+        CandidateTalentAvailability[] options = [Node("A"), Node("B", "A"), Node("C", "A", "B"), Node("X"), Node("Y"), Node("Z")];
+        string[][] needs = [[], ["A"], ["A", "B"], [], [], []];
+        var packages = Enumerable.Range(0, 64).Where(mask => int.PopCount(mask) == 4 && options.Select((option, at) => (at, option)).All(item => (mask >> item.at & 1) == 0
+            || needs[item.at].All(id => (mask >> Array.FindIndex(options, other => other.Pin.Id == id) & 1) == 1))).ToArray();
+        StarterTalentPreference[] own = [new("X", Favored, 2)];
+        double Weight(int mask) => options.Select((_, at) => (mask >> at & 1) == 0 ? 1d : ((needs[at].Length > 0) == (depth > 0) ? factor : 1) * (at == 3 ? 2d : 1)).Aggregate((a, b) => a * b);
+        var drawn = StarterTalentPreferences.Draw(options, own, 4, new(7, 1, "rules", "catalog", "recipe"), 0, depth);
+        Assert.True(drawn.IsSuccess, drawn.Error);
+        for (var at = 0; at < options.Length; at++)
+            Assert.Equal(packages.Where(mask => (mask >> at & 1) == 1).Sum(Weight) / packages.Sum(Weight), drawn.Value!.Chances[options[at].Pin.Id], 9);
+        foreach (var bad in new[] { 0, 101, -101 })
+            Assert.Equal(StarterTalentPreferences.InvalidDepth, StarterTalentPreferences.Draw(options, own, 4, new(7, 1, "rules", "catalog", "recipe"), 0, bad).Error);
+    }
+
     // Escolha inteligente nos talentos: um empurrão com teto, sempre visível, que nunca passa por cima do mestre.
     [PostgresFact]
     public async Task TheSmartChoiceFavorsUsefulTalentsWithoutTouchingWhatTheMasterDecided()

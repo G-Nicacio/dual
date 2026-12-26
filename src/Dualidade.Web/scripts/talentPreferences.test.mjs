@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkTalentSet, formOf, generatorTalents, matchesTalentPlan, parsePreferences, preferenceText, strandedPreferences, unrecognized, withoutPreference } from '../src/talentPreferences.ts';
+import { checkTalentSet, depthText, formOf, generatorTalents, matchesTalentPlan, parsePreferences, preferenceText, strandedPreferences, unrecognized, withoutPreference } from '../src/talentPreferences.ts';
 
 const talent = (id, version = 'g09-starter-1') => ({ id, version });
 const talents = ['A', 'B', 'C', 'D', 'E', 'F'].map(id => talent(id));
@@ -88,4 +88,10 @@ test('conjunto de preferências com motivo continua visível, e resposta malform
   for (const change of [{ setId: 1 }, { recipe: undefined }, { name: undefined }, { revision: 0 }, { revision: 1.5 }, { latestRevision: 0 }]) assert.throws(() => checkTalentSet({ ...set, ...change }), undefined, JSON.stringify(change));
   for (const wrong of [undefined, [], [{ id: 'A', mode: 0 }], [{ id: 'A', mode: 5 }], [{ id: 'A', mode: 1.5 }], [{ mode: 1 }], [{ id: 'A', mode: 2 }], [{ id: 'A', mode: 3, factor: 1 }], [{ id: 'A', mode: 2, factor: 1001 }],
     [{ id: 'A', mode: 2, factor: 2.5 }], [{ id: 'A', mode: 1, factor: 2 }], [{ id: 'A', mode: 1 }, { id: 'A', mode: 4 }]]) assert.throws(() => checkTalentSet({ ...set, recipe: { preferences: wrong } }), undefined, JSON.stringify(wrong));
+});
+test('profundidade só vale se foi pedida, e a tela diz o mesmo peso do servidor', () => {
+  const plan = { preferences: [], chances: [{ id: 'A', name: 'A', chance: 1 }], depth: 50 };
+  assert.ok(matchesTalentPlan(plan, undefined, [{ id: 'A' }], 1, false, 50)); assert.ok(!matchesTalentPlan(plan, undefined, [{ id: 'A' }], 1, false, 100));
+  assert.ok(!matchesTalentPlan(plan, undefined, [{ id: 'A' }], 1)); assert.ok(!matchesTalentPlan(undefined, undefined, [{ id: 'A' }], 1, false, 50));
+  assert.match(depthText(50), /continuam outros pesam 6 vezes/); assert.match(depthText(-100), /sem pré-requisito pesam 10 vezes/);
 });
