@@ -87,10 +87,20 @@ No modo de propostas individuais, as armas que o mestre indicou são comparadas 
 
 O peso entra **depois** de mãos, carga, carga confortável e lendária: primeiro ficam só os conjuntos possíveis, depois a preferência redistribui a chance entre conjuntos com as mesmas raridades nas mesmas posições. Assim a chance real de cada raridade é a mesma com ou sem a escolha. Antes a conta vinha antes dos filtros e podia mudá-la (dot-0051).
 
+## Armadura e escudo
+
+O combate lê a defesa no perfil que o mestre preenche, não no item. Então, ao indicar uma armadura ou um escudo, o mestre pode digitar **os números que vai usar no perfil**: tipo da armadura, bônus de defesa e bônus de bloqueio. São opcionais e não preenchem o perfil por ele.
+
+- Com os números, as peças da mesma raridade e posição são comparadas por quanto do golpe do espelho passa pela melhor reação daquela ficha, com o corpo, as perícias e os talentos dela. A fração de dano da armadura conta, como no combate.
+- Por isso a mesma dupla tem vencedora diferente: a pesada protege mais um corpo lento, e a leve protege mais um corpo muito veloz.
+- *peso = arredonda(1 + qualidade × 9 × (proteção − pior) ÷ (melhor − pior))*, de 1 a 10, com as mesmas regras das armas: raridade e posição vazia mantêm a chance.
+- Uma peça sem números no grupo, foco zero em resistência ou qualidade zero: ninguém recebe peso.
+- As contas de combate da ficha passam a incluir a peça com números. Sem eles, continuam dizendo que não há conta.
+
 ## O que fica de fora, e aparece como falta na matriz
 
 - **Talento com arma, armadura ou escudo** não forma par, porque o equipamento é escolhido depois dos talentos.
-- **Armadura e escudo** não entram: o combate lê os números deles no perfil que o mestre preenche, e a prévia não tem esse perfil.
+- **Armadura ou escudo sem os números do perfil** não entram na comparação.
 - **Planos de Relíquia, Profano, Avatar, Primeiro Eco e Imortal** são recusados com motivo: eles acrescentam poder que a conta não mede.
 - **Horizontes longos**, reservas durante a luta, técnicas e alcance não são medidos.
 - Com a escolha ligada, a tabela de chances por perícia fica "desconhecida": ela vale para o sorteio, não para o resultado depois das trocas.

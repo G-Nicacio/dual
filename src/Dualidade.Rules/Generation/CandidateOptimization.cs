@@ -179,6 +179,10 @@ public static class CandidateOptimization
         return (int)Math.Max(0, Numbers.RoundAway(Math.Max(defenses.Passive, defenses.Dodge)));
     }
 
+    // Fração do golpe do espelho que passa pela melhor reação desta ficha com a peça vestida ou empunhada.
+    internal static decimal BlowShare(SheetState sheet, OptimizationRecipe recipe, EquipmentDefenseProfile profile, PassiveCombatBonuses talents) =>
+        new Search(sheet, null, recipe).Share(CombatMath.Defense(sheet, profile.Armor, profile.DefenseBonus, profile.BlockBonus, passiveBonuses: talents));
+
     public static bool Valid(PowerReference reference) => reference is { Level: >= 1 and <= 10, Potential: >= .1m and <= 10, EnergyStock: >= 0 and <= 1_000_000_000 };
 
     public static bool Valid(OptimizationRecipe recipe) => recipe is { Quality: >= 0 and <= 1, Coherence: >= 0 and <= 1, Variability: >= 0 and <= 1, Focus: { } focus }
@@ -256,6 +260,8 @@ public static class CandidateOptimization
             mirror = Read(opponent, null);
             profile = Profile();
         }
+
+        internal decimal Share(DefenseValues defenses) => Suffered(defenses);
 
         internal decimal Utility() => Evaluate(start)!.Utility;
 
@@ -561,7 +567,7 @@ public static class CandidateOptimization
     // Vantagem de ataque de quem dividiu os pontos por igual: o melhor atributo físico e a maior maestria.
     private static decimal BestAttack(SheetState opponent, AttributeKind[]? weapons = null) =>
         CombatMath.Mod(opponent, (weapons ?? [AttributeKind.Strength, AttributeKind.Speed, AttributeKind.Precision]).MaxBy(kind => CombatMath.Attribute(opponent, kind)))
-        + opponent.Masteries.Max(mastery => mastery.Rank);
+        + opponent.Masteries.Select(mastery => mastery.Rank).DefaultIfEmpty(0).Max();
 
     // Humano convencional com os números que o mestre digitou e tudo dividido por igual, inclusive entre as famílias de maestria.
     private static SheetState ReferenceSheet(PowerReference reference)

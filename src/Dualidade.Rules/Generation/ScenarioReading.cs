@@ -27,16 +27,16 @@ public static class ScenarioReading
         && input.IncomingAttack is not (< -MaximumNumber or > MaximumNumber);
 
     public static ScenarioReport Read(SheetState sheet, IReadOnlyList<(EquipmentPlacement Placement, ItemModel Model)> equipped,
-        PassiveCombatBonuses bonuses, ScenarioInput input)
+        PassiveCombatBonuses bonuses, ScenarioInput input, EquipmentDefenseProfile? armor = null, EquipmentDefenseProfile? shield = null)
     {
         var movement = CombatMath.Movement(sheet, new(new(Guid.Empty, new(0), Version, [])), bonuses);
         var armored = equipped.Any(item => item.Placement == EquipmentPlacement.WornArmor);
         return new(SheetRules.HpMaximum(sheet), movement,
             input.Target is not { } target ? null : equipped.Where(item => item.Placement is EquipmentPlacement.PrimaryHand or EquipmentPlacement.SecondaryHand && item.Model.Weapon is not null)
                 .OrderBy(item => item.Placement).SelectMany(item => item.Model.Weapon!.AllowedAttributes.Distinct().Order().Select(attribute => Weapon(sheet, item.Placement, item.Model, attribute, target))).ToArray(),
-            // O combate lê o tipo da armadura no perfil que o mestre preenche, não no item. Sem ele, qualquer número seria chute.
-            armored ? null : Defenses(sheet, equipped.Any(item => item.Placement == EquipmentPlacement.ShieldHand), bonuses, input.IncomingAttack),
-            armored ? ArmorUnknown : null);
+            // O combate lê o tipo da armadura no perfil que o mestre preenche, não no item. Sem ele digitado na peça, qualquer número seria chute.
+            armored && armor is null ? null : Defenses(sheet, equipped.Any(item => item.Placement == EquipmentPlacement.ShieldHand), bonuses, input.IncomingAttack, armored ? armor : null, shield),
+            armored && armor is null ? ArmorUnknown : null);
     }
 
     private static ScenarioWeapon Weapon(SheetState sheet, EquipmentPlacement placement, ItemModel model, AttributeKind attribute, ScenarioTarget target)
@@ -52,13 +52,14 @@ public static class ScenarioReading
             CombatEquipmentRules.RequiresAmmunition(model.Weapon!), Find("attack.expected") is { Value: null } missing ? missing.Limitation : null);
     }
 
-    private static ScenarioDefenses Defenses(SheetState sheet, bool shield, PassiveCombatBonuses bonuses, int? incoming)
+    private static ScenarioDefenses Defenses(SheetState sheet, bool shield, PassiveCombatBonuses bonuses, int? incoming, EquipmentDefenseProfile? armor, EquipmentDefenseProfile? own)
     {
-        var values = CombatMath.Defense(sheet, ArmorKind.None, passiveBonuses: bonuses);
+        var values = CombatMath.Defense(sheet, armor?.Armor ?? ArmorKind.None, (armor?.DefenseBonus ?? 0) + (shield ? own?.DefenseBonus ?? 0 : 0),
+            (armor?.BlockBonus ?? 0) + (shield ? own?.BlockBonus ?? 0 : 0), passiveBonuses: bonuses);
         decimal Evade(int attack, DefenseChoice choice) =>
             Enumerable.Range(1, 20).Count(face => !CombatMath.AttackOutcome(face, face + attack, values, choice, false).Hit) / 20m;
         // O bônus do escudo também mora no perfil: sem ele, o bloqueio fica desconhecido, não menor.
-        return new(values.Passive, values.Dodge, shield ? null : values.Block, values.Parry,
+        return new(values.Passive, values.Dodge, shield && own is null ? null : values.Block, values.Parry,
             incoming is not { } attack ? null : new(Evade(attack, DefenseChoice.None), Evade(attack, DefenseChoice.Dodge), Evade(attack, DefenseChoice.Parry)));
     }
 }

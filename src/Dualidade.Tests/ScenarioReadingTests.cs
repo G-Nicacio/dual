@@ -91,6 +91,15 @@ public sealed class ScenarioReadingTests
         Assert.Equal(bare.Defenses.Dodge, guarded.Defenses.Dodge);
         var armored = Read(3, (EquipmentPlacement.WornArmor, Armor));
         Assert.Equal((null, ScenarioReading.ArmorUnknown), (armored.Defenses, armored.DefensesUnavailable));
+        // D09-128: com os números do perfil digitados na peça, a conta é a do combate. O de uma peça não preenche o da outra.
+        var (plate, wood) = (new EquipmentDefenseProfile(ArmorKind.Heavy, 1, 0), new EquipmentDefenseProfile(ArmorKind.None, 2, 5));
+        (EquipmentPlacement, ItemModel)[] both = [(EquipmentPlacement.WornArmor, Armor), (EquipmentPlacement.ShieldHand, Shield)];
+        var full = ScenarioReading.Read(sheet, both, bonuses, new(IncomingAttack: 3), plate, wood).Defenses!;
+        var real = CombatMath.Defense(sheet, ArmorKind.Heavy, 3, 5, passiveBonuses: bonuses);
+        Assert.Equal((real.Passive, real.Dodge, real.Block, real.Parry), (full.Passive, full.Dodge, full.Block!.Value, full.Parry));
+        Assert.Null(ScenarioReading.Read(sheet, both, bonuses, new(IncomingAttack: 3), plate).Defenses!.Block);
+        Assert.Null(ScenarioReading.Read(sheet, both, bonuses, new(IncomingAttack: 3), shield: wood).Defenses);
+        Assert.Equal(bare.Defenses, ScenarioReading.Read(sheet, [], bonuses, new(IncomingAttack: 3), plate, wood).Defenses);
         // Armadura guardada não veste.
         Assert.Equal(bare.Defenses, Read(3, (EquipmentPlacement.Carried, Armor)).Defenses);
     }

@@ -3,7 +3,9 @@ import { validExtremeChance } from './extreme.ts';
 import type { LegendaryRecipe } from './rareEvents.ts';
 import { checkEnvelope, type ReusableSet } from './reusableSets.ts';
 
-export type EquipmentItem = { modelId: string; version: string; placement: number; quantity: number; integrity?: number; percent?: number };
+export type EquipmentItem = { modelId: string; version: string; placement: number; quantity: number; integrity?: number; percent?: number; profile?: DefenseProfile };
+// Números que o mestre vai usar no perfil de combate com esta peça: o combate lê o perfil, não o item.
+export type DefenseProfile = { armor: number; defenseBonus: number; blockBonus: number };
 export type RarityWeight = { rarity: number; weight: number };
 export type EquipmentChance = { placement: number; modelId?: string | null; version?: string | null; chance: number };
 export type EquipmentRecipe = { assisted: boolean; items: EquipmentItem[]; rarityWeights?: RarityWeight[]; legendary?: LegendaryRecipe };
@@ -44,9 +46,24 @@ export const pieceIntegrity = (item: { integrity: number; maximumIntegrity?: num
 export const integrityText = (item: { integrity?: number }) => item.integrity === undefined ? '' : ` · Integridade inicial ${exactNumber(item.integrity)}`;
 // Cada peça da ficha precisa ter a integridade pedida; sem pedido, a ficha não pode dizer que ela começa gasta.
 export const matchesIntegrity = (made: { modelId: string; version: string; placement: number; integrity: number; maximumIntegrity?: number | null }[], asked: EquipmentItem[]) => made.every(item => {
-  const wanted = asked.find(row => row.modelId === item.modelId && row.version === item.version && row.placement === item.placement)?.integrity;
-  return wanted === undefined ? item.maximumIntegrity == null : item.integrity === wanted && (item.maximumIntegrity == null || item.maximumIntegrity > wanted);
+  // Na mochila pode haver mais de uma cópia do mesmo modelo, cada uma com a sua integridade.
+  const copies = asked.filter(row => row.modelId === item.modelId && row.version === item.version && row.placement === item.placement);
+  return (copies.length ? copies : [undefined]).some(row => row?.integrity === undefined ? item.maximumIntegrity == null : item.integrity === row.integrity && (item.maximumIntegrity == null || item.maximumIntegrity > row.integrity));
 });
+export const armorKinds = ['Sem armadura', 'Leve', 'Média', 'Pesada'];
+// Armadura precisa do tipo; escudo não tem tipo. Vazio é "não informado"; número malformado segura a adição.
+export function parseProfile(placement: number, kind: string, defense: string, block: string): { profile?: DefenseProfile } | null {
+  const texts = [defense, block].map(text => text.trim());
+  if (placement !== 3 && placement !== 4 || !kind && texts.every(text => !text)) return {};
+  if (texts.some(text => !/^\d{1,4}$/.test(text) || Number(text) > 1000) || (placement === 4 ? !['1', '2', '3'].includes(kind) : kind !== '')) return null;
+  return { profile: { armor: Number(kind || 0), defenseBonus: Number(texts[0]), blockBonus: Number(texts[1]) } };
+}
+export const profileText = ({ profile }: { profile?: DefenseProfile }) => !profile ? '' : ` · No combate: ${profile.armor ? `${armorKinds[profile.armor].toLowerCase()}, ` : ''}defesa +${profile.defenseBonus}, bloqueio +${profile.blockBonus}`;
+export const canAddCopy = (items: EquipmentItem[], next: Pick<EquipmentItem, 'modelId' | 'version' | 'placement' | 'percent' | 'integrity'>, stacks = false) => {
+  const copies = items.filter(item => item.modelId === next.modelId && item.version === next.version && item.placement === next.placement);
+  // O que empilha usa a quantidade em vez de repetir a linha igual.
+  return !copies.length || next.placement === 0 && next.percent === undefined && copies.every(item => item.percent === undefined && (!stacks || item.integrity !== next.integrity));
+};
 
 export function chanceText(chance: number): string {
   if (chance === 0) return '0%';
@@ -81,10 +98,11 @@ export type EquipmentAdvice = { placement: number; modelId: string; version: str
 export const matchesAdvice = (advice: EquipmentAdvice[] | null | undefined, selection: { assisted: boolean; items: EquipmentItem[] }, smart: boolean) => !advice
   || smart && selection.assisted && advice.length > 0 && new Set(advice.map(item => JSON.stringify([item.placement, item.modelId, item.version]))).size === advice.length
     && advice.every(item => Number.isInteger(item.factor) && item.factor >= 2 && item.factor <= 10
-      && selection.items.some(choice => (item.placement === 1 || item.placement === 2) && choice.placement === item.placement && choice.modelId === item.modelId && choice.version === item.version));
+      && selection.items.some(choice => (item.placement === 1 || item.placement === 2 || (item.placement === 3 || item.placement === 4) && !!choice.profile) && choice.placement === item.placement && choice.modelId === item.modelId && choice.version === item.version));
 
 export const checkSet = (value: ReusableSet<EquipmentRecipe>) => checkEnvelope(value, recipe => typeof recipe.assisted === 'boolean' && Array.isArray(recipe.items) && recipe.items.length >= 1 && recipe.items.length <= 12
   && recipe.items.every(item => typeof item.modelId === 'string' && typeof item.version === 'string' && !!equipmentPositions[item.placement] && Number.isInteger(item.quantity) && item.quantity >= 1
-    && (item.integrity === undefined || Number.isFinite(item.integrity) && item.integrity > 0) && (item.percent === undefined || item.placement === 0 && validExtremeChance(item.percent)))
+    && (item.integrity === undefined || Number.isFinite(item.integrity) && item.integrity > 0) && (item.percent === undefined || item.placement === 0 && validExtremeChance(item.percent))
+    && (item.profile === undefined || (item.placement === 4 ? [1, 2, 3].includes(item.profile.armor) : item.placement === 3 && item.profile.armor === 0) && [item.profile.defenseBonus, item.profile.blockBonus].every(value => Number.isInteger(value) && value >= 0 && value <= 1000)))
   && !recipe.rarityWeights?.some(item => !Number.isInteger(item.rarity) || !Number.isInteger(item.weight) || item.weight < 0)
   && (recipe.legendary === undefined || recipe.assisted && validExtremeChance(recipe.legendary.percent) && (recipe.legendary.maximumPrice === undefined || recipe.legendary.maximumPrice >= 0)), 'equipamento');

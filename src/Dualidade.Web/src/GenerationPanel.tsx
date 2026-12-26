@@ -11,7 +11,7 @@ import { MetricOptions } from './MetricOptions';
 import { alternativePlan, compareAlternatives } from './generationAlternatives';
 import { CompositePanel } from './CompositePanel';
 import { EquipmentSetPanel } from './EquipmentSetPanel';
-import { chanceText, drawnRarities, equipmentPositions, exactNumber, integrityText, matchesAdvice, matchesChances, matchesIntegrity, matchesOccasional, modelName, occasionalText, parseIntegrity, parseWeights, pieceIntegrity, rarityName, type EquipmentAdvice, type EquipmentChance, type EquipmentItem, type EquipmentRecipe, type OccasionalPiece, type RarityWeight } from './equipmentSets';
+import { armorKinds, canAddCopy, chanceText, drawnRarities, equipmentPositions, exactNumber, integrityText, matchesAdvice, matchesChances, matchesIntegrity, matchesOccasional, modelName, occasionalText, parseIntegrity, parseProfile, parseWeights, pieceIntegrity, profileText, rarityName, type EquipmentAdvice, type EquipmentChance, type EquipmentItem, type EquipmentRecipe, type OccasionalPiece, type RarityWeight } from './equipmentSets';
 import { PowerReadingPanel } from './PowerReadingPanel';
 import { ScenarioPanel } from './ScenarioPanel';
 import { SheetExplanationPanel } from './SheetExplanationPanel';
@@ -711,6 +711,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
   const [equipmentQuantity, setEquipmentQuantity] = useState(1);
   const [equipmentIntegrity, setEquipmentIntegrity] = useState('');
   const [equipmentPercent, setEquipmentPercent] = useState('');
+  const [pieceProfile, setPieceProfile] = useState({ kind: '', defense: '', block: '' });
   const [voxChance, setVoxChance] = useState('');
   const availableModels = models.filter(m => m.verified && m.weightKg !== null && m.weightKg >= 0 && m.maximumIntegrity > 0);
   const rarities = assistedEquipment ? drawnRarities(equipment, availableModels) : [];
@@ -745,13 +746,15 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
   const positions = chosenModel?.kind === 0 ? [0, 1, 2] : chosenModel?.kind === 1 ? [0, 3] : chosenModel?.kind === 2 ? [0, 4] : [0];
   const occasional = { value: parseExtremeChance(equipmentPlacement === 0 ? equipmentPercent : '') }, voxPercent = { value: parseExtremeChance(voxChance) };
   const initialIntegrity = parseIntegrity(equipmentIntegrity, chosenModel?.maximumIntegrity ?? 0);
+  const defenseProfile = parseProfile(equipmentPlacement, pieceProfile.kind, pieceProfile.defense, pieceProfile.block);
   const canAddEquipment = chosenModel && initialIntegrity && positions.includes(equipmentPlacement) && Number.isInteger(equipmentQuantity)
     && equipmentQuantity >= 1 && equipmentQuantity <= (stackable ? 100 : 1) && equipment.length < 12
-    && !equipment.some(item => item.modelId === chosenModel.id && item.version === chosenModel.version && item.placement === equipmentPlacement
-      || !assistedEquipment && item.placement !== 0 && item.placement === equipmentPlacement);
+    && defenseProfile && canAddCopy(equipment, { modelId: chosenModel.id, version: chosenModel.version, placement: equipmentPlacement, ...initialIntegrity, ...(occasional.value && { percent: occasional.value }) }, stackable)
+    && !equipment.some(item => !assistedEquipment && item.placement !== 0 && item.placement === equipmentPlacement);
   function addEquipment() {
     if (!canAddEquipment || !chosenModel || savingRef.current || blocked) return;
-    setEquipment(old => [...old, { modelId: chosenModel.id, version: chosenModel.version, placement: equipmentPlacement, quantity: equipmentQuantity, ...initialIntegrity, ...(equipmentPlacement === 0 && occasional.value && { percent: occasional.value }) }]);
+    setEquipment(old => [...old, { modelId: chosenModel.id, version: chosenModel.version, placement: equipmentPlacement, quantity: equipmentQuantity, ...initialIntegrity, ...(equipmentPlacement === 0 && occasional.value && { percent: occasional.value }), ...defenseProfile }]);
+    setPieceProfile({ kind: '', defense: '', block: '' });
     setEquipmentIntegrity(''); setEquipmentPercent(''); setStarter(null);
   }
   function reviewForServer(): DraftRow[] | null {
@@ -1247,11 +1250,11 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
           <legend>Conjunto convencional para a seleção</legend>
           <label><input type="checkbox" checked={assistedEquipment} onChange={e => { setAssistedEquipment(e.target.checked); setEquipment([]); setWeighRarity(false); setStarter(null); }} /> Propor equipamento individual (alternativas indicadas pelo mestre)</label>
           <p className="muted">Alternar o modo limpa as escolhas anteriores.</p>
-          <label>Modelo inicial<select value={equipmentModel} onChange={e => { setEquipmentModel(e.target.value); setEquipmentPlacement(0); setEquipmentQuantity(1); setEquipmentIntegrity(''); }}>
+          <label>Modelo inicial<select value={equipmentModel} onChange={e => { setEquipmentModel(e.target.value); setEquipmentPlacement(0); setEquipmentQuantity(1); setEquipmentIntegrity(''); setPieceProfile({ kind: '', defense: '', block: '' }); }}>
             <option value="">Escolha um modelo</option>
             {availableModels.map(m => <option key={JSON.stringify([m.id, m.version])} value={JSON.stringify([m.id, m.version])}>{m.name} ({m.version}) · {m.weightKg} kg</option>)}
           </select></label>
-          <label>Posição inicial<select value={equipmentPlacement} onChange={e => setEquipmentPlacement(Number(e.target.value))}>
+          <label>Posição inicial<select value={equipmentPlacement} onChange={e => { setEquipmentPlacement(Number(e.target.value)); setPieceProfile({ kind: '', defense: '', block: '' }); }}>
             {positions.map(pos => <option key={pos} value={pos}>{equipmentPositions[pos]}</option>)}
           </select></label>
           <label>Quantidade por NPC<input type="number" min="1" max={stackable ? 100 : 1} value={equipmentQuantity} onChange={e => setEquipmentQuantity(Number(e.target.value))} /></label>
@@ -1261,10 +1264,16 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
           {chosenModel && equipmentPlacement === 0 && <><label>Só às vezes, em % por NPC (opcional)<input inputMode="decimal" maxLength={8} value={equipmentPercent} onChange={e => setEquipmentPercent(e.target.value)} /></label>
             {occasional.value === null && <p role="status">Digite uma chance acima de 0 e até 100%.</p>}
             <p className="muted">Em branco, todos levam. Com a chance, cada NPC é sorteado, e quem passaria da carga confortável fica sem a peça.</p></>}
+          {chosenModel && equipmentPlacement >= 3 && <fieldset><legend>Números no combate (opcional)</legend>
+            {equipmentPlacement === 4 && <label>Tipo da armadura no combate<select value={pieceProfile.kind} onChange={e => setPieceProfile(old => ({ ...old, kind: e.target.value }))}><option value="">Não informar</option>{armorKinds.slice(1).map((name, index) => <option key={name} value={index + 1}>{name}</option>)}</select></label>}
+            <label>Bônus de defesa no combate<input inputMode="numeric" maxLength={4} value={pieceProfile.defense} onChange={e => setPieceProfile(old => ({ ...old, defense: e.target.value }))} /></label>
+            <label>Bônus de bloqueio no combate<input inputMode="numeric" maxLength={4} value={pieceProfile.block} onChange={e => setPieceProfile(old => ({ ...old, block: e.target.value }))} /></label>
+            {!defenseProfile && <p role="status">Preencha {equipmentPlacement === 4 ? 'o tipo e os dois bônus' : 'os dois bônus'} com números de 0 a 1.000, ou deixe tudo em branco.</p>}
+            <p className="muted">São os números que você vai pôr no perfil de combate, porque é ele que o combate lê. Com eles, a escolha inteligente compara as peças da mesma raridade e as contas de defesa da ficha incluem a peça. Não preenchem o perfil por você.</p></fieldset>}
           <button type="button" disabled={!canAddEquipment || occasional.value === null} onClick={addEquipment}>Adicionar equipamento inicial</button>
         </fieldset>}
-        {equipment.map((item, index) => <p key={JSON.stringify([item.modelId, item.version, item.placement])}>
-          {availableModels.find(m => m.id === item.modelId && m.version === item.version)?.name ?? item.modelId} · {equipmentPositions[item.placement]} · {item.quantity} un.{integrityText(item)}{occasionalText(item)}
+        {equipment.map((item, index) => <p key={JSON.stringify([index, item.modelId, item.version, item.placement])}>
+          {availableModels.find(m => m.id === item.modelId && m.version === item.version)?.name ?? item.modelId} · {equipmentPositions[item.placement]} · {item.quantity} un.{integrityText(item)}{occasionalText(item)}{profileText(item)}
           <button type="button" disabled={saving || blocked} onClick={() => { setEquipment(old => old.filter((_, i) => i !== index)); setStarter(null); }}>Remover equipamento {index + 1}</button>
         </p>)}
         {rarities.length > 0 && <fieldset disabled={saving || blocked}><legend>Raridade no sorteio</legend>
@@ -1381,7 +1390,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
             {row.equipment.legendary && <p role="note">{legendaryText(row.equipment.legendary, item => modelName(item, models))}</p>}
             {row.equipment.occasional?.some(item => !item.fits) && <p role="note">Saiu no sorteio, mas passaria da carga confortável e ficou de fora: {row.equipment.occasional.filter(item => !item.fits).map(item => modelName(item, models)).join(', ')}.</p>}
             {row.equipment.items.length === 0 && <p>Nenhum equipamento proposto.</p>}
-            {row.equipment.items.map(item => <p key={JSON.stringify([item.modelId, item.version, item.placement])}>{item.name} · {item.quantity} un. · {equipmentPositions[item.placement]} · {pieceIntegrity(item)}</p>)}
+            {row.equipment.items.map((item, index) => <p key={JSON.stringify([index, item.modelId, item.version, item.placement])}>{item.name} · {item.quantity} un. · {equipmentPositions[item.placement]} · {pieceIntegrity(item)}</p>)}
             <p>Carga {row.equipment.weightKg} / {row.equipment.transportKg} kg · {row.equipment.weightKg > row.equipment.comfortableKg ? 'Acima da carga confortável' : 'Confortável'} · Mãos ocupadas {row.equipment.handsUsed}/2</p>
             <p>Preço de referência: {row.equipment.totalPrice ?? 'Indisponível'} (sem débito ou compra)</p>
             {row.equipment.chances && <details><summary>Chances deste sorteio</summary>

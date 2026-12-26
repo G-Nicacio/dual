@@ -7,11 +7,15 @@ using Dualidade.Domain;
 namespace Dualidade.Rules.Generation;
 
 // Explicit master-selected ordinary inventory. This does not confer automatic-generation gates.
+// D09-084 e 085: os números de defesa que o mestre vai usar no perfil de combate com esta peça. O combate lê o perfil, não o item, então só ele pode dizer.
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record EquipmentDefenseProfile([property: JsonRequired] ArmorKind Armor, [property: JsonRequired] int DefenseBonus, [property: JsonRequired] int BlockBonus);
 public sealed record ManualEquipmentChoice(string ModelId, string Version, EquipmentPlacement Placement, int Quantity = 1,
     // Só vem quando o mestre digitou a integridade inicial. Ausente é a máxima do modelo.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Integrity = null,
     // D09-095: peça ocasional da mochila, em porcentagem por candidato. Ausente é sempre.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Percent = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Percent = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EquipmentDefenseProfile? Profile = null);
 // Só as que saíram no sorteio. Sem Fits, a peça passaria da carga confortável e ficou de fora.
 public sealed record OccasionalEquipment(string ModelId, string Version, decimal Percent, bool Fits);
 public sealed record ManualEquipmentRow(string ModelId, string Version, string Name, EquipmentPlacement Placement,
@@ -30,6 +34,17 @@ public static class ManualCandidateEquipment
 {
     public const string InvalidIntegrity = "generation_equipment_integrity_invalid";
     public const string InvalidPercent = "generation_equipment_percent_invalid";
+    public const string InvalidProfile = "generation_equipment_defense_profile_invalid";
+
+    // D09-091: na mochila, cada linha é uma cópia própria, com a integridade dela. A peça que às vezes não vem continua única por modelo, porque é por ele que sai no sorteio.
+    internal static bool Repeats(CampaignState state, ManualEquipmentChoice[] choices) => choices.GroupBy(c => (c.ModelId, c.Version, c.Placement))
+        .Any(copies => copies.Count() > 1 && (copies.Key.Placement != EquipmentPlacement.Carried || copies.Any(copy => copy.Percent is not null)
+            // O que empilha usa a quantidade: duas linhas iguais seriam o mesmo pedido escrito duas vezes.
+            || copies.GroupBy(copy => copy.Integrity).Any(same => same.Count() > 1) && state.Assets?.Catalog?.Items?.Any(m => m.Id == copies.Key.ModelId && m.Version == copies.Key.Version && !InventoryRules.CanStack(m.Kind)) != true));
+
+    // Armadura sem tipo e escudo com tipo de armadura não têm leitura. O teto é técnico, não regra.
+    private static bool Fits(EquipmentDefenseProfile profile, EquipmentPlacement placement) => Enum.IsDefined(profile.Armor) && profile.DefenseBonus is >= 0 and <= 1000 && profile.BlockBonus is >= 0 and <= 1000
+        && (placement == EquipmentPlacement.WornArmor && profile.Armor != ArmorKind.None || placement == EquipmentPlacement.ShieldHand && profile.Armor == ArmorKind.None);
 
     // Limite técnico do número digitado, não regra de RPG: até aqui um double guarda o valor sem trocar nenhum algarismo.
     private const int MaximumDigits = 15;
@@ -50,7 +65,7 @@ public static class ManualCandidateEquipment
         static Result<(ManualEquipmentRow[], int)> Fail(string code) => Result<(ManualEquipmentRow[], int)>.Fail(code);
         if (choices is null || choices.Length > 12 || choices.Any(c => c is null || !AssetCatalogRules.Text(c.ModelId, 100)
             || !AssetCatalogRules.Text(c.Version, 100) || !Enum.IsDefined(c.Placement) || c.Quantity is < 1 or > 100)
-            || choices.Select(c => (c.ModelId, c.Version, c.Placement)).Distinct().Count() != choices.Length
+            || Repeats(state, choices)
             || choices.Where(c => c.Placement != EquipmentPlacement.Carried).GroupBy(c => c.Placement).Any(g => g.Count() > 1))
             return Fail("generation_equipment_invalid_plan");
         var models = state.Assets?.Catalog?.Items ?? [];
@@ -71,6 +86,8 @@ public static class ManualCandidateEquipment
             // O que vai na mão ou no corpo define a construção; só a mochila aceita peça que às vezes não vem.
             if (choice.Percent is { } percent && (choice.Placement != EquipmentPlacement.Carried || !RareEvent.ValidPercent(percent)))
                 return Fail(InvalidPercent);
+            if (choice.Profile is { } profile && !Fits(profile, choice.Placement))
+                return Fail(InvalidProfile);
             switch (choice.Placement)
             {
                 case EquipmentPlacement.PrimaryHand:

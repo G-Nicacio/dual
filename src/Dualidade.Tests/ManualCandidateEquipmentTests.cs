@@ -280,6 +280,55 @@ public sealed class ManualCandidateEquipmentTests
         Assert.Equal((.5, 0d, 0d, .5), (Of(typed, null), Of(typed, "knife"), Of(typed, "maul"), Of(typed, "legend")));
     }
 
+    // D09-084 e 085: nem a mais cara nem a de maior número. A mesma dupla de armaduras tem vencedora diferente conforme o corpo de quem veste.
+    [Fact]
+    public void ArmorAndShieldAreWeighedByWhatTheySaveInThisBodyAndOnlyWithTypedNumbers()
+    {
+        static ItemModel Plate(string id, decimal mitigation = 0, int rarity = 0) => Sword with { Id = id, Kind = ItemKind.Armor, Weapon = null, Rarity = rarity, Defense = new("armor", 0, 0, 0, mitigation) };
+        var state = State(Plate("light"), Plate("heavy"), Plate("thick", .5m), Plate("rare", rarity: 3), Shield, Shield with { Id = "wall" });
+        SheetState Body(int speed) { var sheet = SheetRules.Create(); return sheet with { Attributes = [.. sheet.Attributes.Select(item => item with { InvestedPoints = item.Kind == AttributeKind.Speed ? speed : item.Kind == AttributeKind.Strength ? 60 : 0 })] }; }
+        ManualEquipmentChoice Worn(string id, ArmorKind? kind) => new(id, "1", EquipmentPlacement.WornArmor, Profile: kind is { } known ? new(known, 0, 0) : null);
+        ManualEquipmentChoice[] pair = [Worn("light", ArmorKind.Light), Worn("heavy", ArmorKind.Heavy)];
+        var recipe = new OptimizationRecipe(1, 0, false, new());
+        EquipmentAdvice[] Advice(SheetState sheet, OptimizationRecipe asked, params ManualEquipmentChoice[] choices) => AssistedCandidateEquipment.Advise(state, sheet, choices, asked);
+        Assert.Equal([new(EquipmentPlacement.WornArmor, "heavy", "1", 10)], Advice(Body(0), recipe, pair));
+        Assert.Equal([new(EquipmentPlacement.WornArmor, "light", "1", 10)], Advice(Body(10_000), recipe, pair));
+        // A fração de dano da armadura conta como no combate.
+        Assert.Equal([new(EquipmentPlacement.WornArmor, "thick", "1", 10)], Advice(Body(0), recipe, Worn("light", ArmorKind.Light), Worn("thick", ArmorKind.Light)));
+        // Sem os números de uma delas, sem foco em resistência ou com qualidade zero, nada muda. Raridade diferente não se compara.
+        Assert.Empty(Advice(Body(0), recipe, pair[0], Worn("heavy", null)));
+        Assert.Empty(Advice(Body(0), recipe with { Focus = new(1, 0, 1, 1, 1) }, pair));
+        Assert.Empty(Advice(Body(0), recipe with { Quality = 0 }, pair));
+        Assert.Empty(Advice(Body(0), recipe, pair[0], Worn("rare", ArmorKind.Heavy)));
+        ManualEquipmentChoice Held(string id, int block) => new(id, "1", EquipmentPlacement.ShieldHand, Profile: new(ArmorKind.None, 0, block));
+        Assert.Equal([new(EquipmentPlacement.ShieldHand, "wall", "1", 10)], Advice(Body(0), recipe, Held("shield", 1), Held("wall", 40)));
+        // O número não muda a peça nem o sorteio sem a escolha inteligente.
+        Assert.Equal(JsonSerializer.Serialize(AssistedCandidateEquipment.Prepare(state, Body(0), [.. pair.Select(item => item with { Profile = null })], Draw, 0).Value), JsonSerializer.Serialize(AssistedCandidateEquipment.Prepare(state, Body(0), pair, Draw, 0).Value));
+        foreach (var bad in new[] { Worn("light", ArmorKind.None), Held("shield", -1), Held("shield", 1) with { Profile = new(ArmorKind.Light, 0, 0) }, Hand("light") with { Placement = EquipmentPlacement.Carried, Profile = new(ArmorKind.Light, 0, 0) } })
+            Assert.Equal(ManualCandidateEquipment.InvalidProfile, ManualCandidateEquipment.Check(state, [bad]).Error);
+    }
+
+    // D09-091: duas cópias do mesmo modelo na mochila são dois objetos, cada um com o seu desgaste.
+    [Fact]
+    public void CopiesInTheBackpackAreIndependentPieces()
+    {
+        var state = State(Sword, Shield, Pack);
+        ManualEquipmentChoice Spare(decimal? integrity = null, decimal? percent = null) => new("sword", "1", EquipmentPlacement.Carried, 1, integrity, percent);
+        foreach (var assisted in new[] { false, true })
+        {
+            ManualEquipmentChoice[] choices = [Hand("sword"), Spare(), Spare(7), Spare(7)];
+            var plan = (assisted ? AssistedCandidateEquipment.Prepare(state, SheetRules.Create(), choices, Draw, 0) : ManualCandidateEquipment.Prepare(state, SheetRules.Create(), choices)).Value!;
+            var spares = plan.Items.Where(item => item.Placement == EquipmentPlacement.Carried).ToArray();
+            Assert.Equal([100m, 7m, 7m], spares.Select(item => item.Integrity));
+            var made = spares.Select((item, index) => ManualCandidateEquipment.Instance(item, Guid.NewGuid(), $"copy-{index}", "Fixture")).ToArray();
+            Assert.Equal(3, made.Select(item => item.Id).Distinct().Count());
+            Assert.Equal([100m, 7m, 7m], made.Select(item => item.Integrity));
+        }
+        // Na mão continua uma só, e a ocasional é única por modelo.
+        Assert.Equal("generation_equipment_invalid_plan", ManualCandidateEquipment.Check(state, [Hand("sword"), Hand("sword") with { Integrity = 7 }]).Error);
+        Assert.Equal("generation_equipment_invalid_plan", ManualCandidateEquipment.Check(state, [Spare(), Spare(7, 50)]).Error);
+    }
+
     // Várias posições, arma de duas mãos, peso que não cabe e raridades: a escolha inteligente muda qual peça sai, nunca a chance de cada raridade nem da posição vazia.
     [Fact]
     public void TheSmartChoiceKeepsTheOddsOfEachRarityAndEmptyPositionAfterTheFilters()

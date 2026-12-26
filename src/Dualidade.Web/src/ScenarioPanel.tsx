@@ -73,7 +73,7 @@ export function ScenarioPanel({ path, seal, selection, candidates, disabled }: {
           <li>Parado: {number(report.defenses.passive)}{report.defenses.evasion && `, escapa de ${percent(report.defenses.evasion.passive)} dos golpes`}</li>
           <li>Esquiva: {number(report.defenses.dodge)}{report.defenses.evasion && `, escapa de ${percent(report.defenses.evasion.dodge)}`}</li>
           <li>Aparo: {number(report.defenses.parry)}{report.defenses.evasion && `, escapa de ${percent(report.defenses.evasion.parry)}`}. Exige postura e contra-ataque definido</li>
-          <li>Bloqueio: {report.defenses.block === null ? 'sem conta, porque o bônus do escudo vem do perfil de combate' : number(report.defenses.block)}. Bloquear reduz o dano, não evita o golpe</li>
+          <li>Bloqueio: {report.defenses.block === null ? 'sem conta, porque o bônus do escudo no combate não foi informado na peça' : number(report.defenses.block)}. Bloquear reduz o dano, não evita o golpe</li>
         </ul> : <p>{reason(report.defensesUnavailable ?? '')}</p>}
       </article>)}
       <p className="muted">Um golpe com crítico comum, sem Crimson, alvo ao alcance, sem condição, Eco, Vox, resistência, armadura do alvo, cobertura ou bônus do perfil de combate. A média não prevê um combate inteiro.</p>

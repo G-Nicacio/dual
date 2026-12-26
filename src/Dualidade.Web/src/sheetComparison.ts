@@ -30,7 +30,7 @@ const row = (key: string, label: string, cells: string[]): PreparedRow => ({ key
 function owned<T>(sheets: T[][], key: (item: T) => string, label: (item: T) => string, cell: (item: T) => string): PreparedRow[] {
   const known = new Map<string, string>();
   for (const items of sheets) for (const item of items) if (!known.has(key(item))) known.set(key(item), label(item));
-  return [...known].map(([id, text]) => row(id, text, sheets.map(items => { const found = items.find(item => key(item) === id); return found ? cell(found) : absent; })));
+  return [...known].map(([id, text]) => row(id, text, sheets.map(items => { const found = items.filter(item => key(item) === id); return found.length ? found.map(cell).join('; ') : absent; })));
 }
 
 export function comparePrepared(all: PreparedSheet[], chosen: number[], draftLevel: number): PreparedComparison | null {

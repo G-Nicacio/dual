@@ -25,3 +25,11 @@ O valor inicial digitado tem no máximo 15 algarismos. É limite técnico, não 
 - `GenerationEquipmentSetTests.TypedIntegrityReachesEveryCopyAndItsAbsenceChangesNothing`
 - `equipmentSets.test.mjs` e, em `generation-real.spec.ts`, "integridade inicial digitada" e "integridade minúscula".
 - `sheetComparison.test.mjs`: diferença mínima entre duas fichas.
+
+## Cópias independentes na mochila
+
+A mochila aceita mais de uma linha do mesmo modelo. Cada linha é uma peça própria, com a sua integridade, e vira um objeto separado na criação. Duas espadas reservas, uma inteira e outra gasta, são duas linhas.
+
+- Mão, escudo e armadura continuam com uma peça só por posição.
+- O que empilha usa a quantidade; duas linhas iguais são recusadas.
+- Peça que "às vezes" vem continua única por modelo, porque o sorteio dela é pelo modelo.

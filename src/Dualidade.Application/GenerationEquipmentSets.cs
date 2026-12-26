@@ -13,7 +13,8 @@ namespace Dualidade.Application;
 public sealed record EquipmentSetItem([property: JsonRequired] string ModelId, [property: JsonRequired] string Version,
     [property: JsonRequired] EquipmentPlacement Placement, int Quantity = 1,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Integrity = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Percent = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Percent = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EquipmentDefenseProfile? Profile = null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record EquipmentSetRecipe([property: JsonRequired] bool Assisted, [property: JsonRequired] EquipmentSetItem[] Items,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EquipmentRarityWeight[]? RarityWeights = null,
@@ -53,7 +54,7 @@ public sealed class GenerationEquipmentSets(IGenerationDraftStore store)
     {
         if (recipe.Items is not { Length: > 0 } items || items.Any(item => item is null))
             return "generation_equipment_invalid_plan";
-        var choices = items.Select(item => new ManualEquipmentChoice(item.ModelId, item.Version, item.Placement, item.Quantity, item.Integrity, item.Percent)).ToArray();
+        var choices = items.Select(item => new ManualEquipmentChoice(item.ModelId, item.Version, item.Placement, item.Quantity, item.Integrity, item.Percent, item.Profile)).ToArray();
         return recipe.Assisted ? AssistedCandidateEquipment.Error(state, choices, recipe.RarityWeights, recipe.Legendary)
             : recipe.Legendary is not null ? "generation_legendary_invalid" : recipe.RarityWeights is not null ? "generation_equipment_rarity_weights_invalid" : ManualCandidateEquipment.Check(state, choices).Error;
     }

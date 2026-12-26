@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { canAddCopy, matchesAdvice as advised, matchesIntegrity as whole, parseProfile, profileText } from '../src/equipmentSets.ts';
 import assert from 'node:assert/strict';
 import { chanceText, checkSet, drawnRarities, exactNumber, integrityText, matchesOccasional, occasionalText, matchesAdvice, matchesChances, matchesIntegrity, parseIntegrity, parseWeights, pieceIntegrity } from '../src/equipmentSets.ts';
 
@@ -79,4 +80,21 @@ test('conjunto com integridade impossível é recusado', () => {
   const set = integrity => ({ setId: 'x', revision: 1, latestRevision: 1, name: 'Gasto', recipe: { assisted: false, items: [{ ...row('a', 1), integrity }] } });
   assert.ok(checkSet(set(.5))); assert.ok(checkSet(set(undefined)));
   for (const integrity of [0, -1, NaN, '5', null]) assert.throws(() => checkSet(set(integrity)), String(integrity));
+});
+
+test('números no combate: armadura pede tipo, escudo não tem, e pela metade segura a adição', () => {
+  assert.deepEqual(parseProfile(4, '3', '1', '0'), { profile: { armor: 3, defenseBonus: 1, blockBonus: 0 } });
+  assert.deepEqual(parseProfile(3, '', '0', '5'), { profile: { armor: 0, defenseBonus: 0, blockBonus: 5 } });
+  assert.deepEqual([parseProfile(4, '', '', ''), parseProfile(1, '3', '1', '1')], [{}, {}]);
+  for (const bad of [[4, '', '1', '1'], [4, '3', '', '1'], [3, '1', '1', '1'], [3, '', '-1', '0'], [3, '', '1001', '0']]) assert.equal(parseProfile(...bad), null);
+  assert.match(profileText({ profile: { armor: 3, defenseBonus: 1, blockBonus: 0 } }), /pesada, defesa \+1, bloqueio \+0/);
+  const armor = { modelId: 'a', version: '1', placement: 4, quantity: 1 }, advice = [{ placement: 4, modelId: 'a', version: '1', factor: 10 }];
+  assert.equal(advised(advice, { assisted: true, items: [armor] }, true), false);
+  assert.equal(advised(advice, { assisted: true, items: [{ ...armor, profile: { armor: 1, defenseBonus: 0, blockBonus: 0 } }] }, true), true);
+});
+test('cópias da mochila são peças separadas; mão e ocasional continuam únicas', () => {
+  const spare = { modelId: 'a', version: '1', placement: 0, quantity: 1 }, made = integrity => ({ ...spare, integrity, maximumIntegrity: integrity === 9 ? null : 9 });
+  assert.ok(canAddCopy([spare], spare)); assert.ok(!canAddCopy([spare], spare, true)); assert.ok(canAddCopy([spare], { ...spare, integrity: 4 }, true)); assert.ok(!canAddCopy([spare], { ...spare, percent: 5 })); assert.ok(!canAddCopy([{ ...spare, percent: 5 }], spare));
+  assert.ok(!canAddCopy([{ ...spare, placement: 1 }], { ...spare, placement: 1 }));
+  assert.ok(whole([made(9), made(4)], [spare, { ...spare, integrity: 4 }])); assert.ok(!whole([made(5)], [spare, { ...spare, integrity: 4 }]));
 });

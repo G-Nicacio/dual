@@ -44,7 +44,7 @@ public static class AssistedCandidateEquipment
         if (legendary is not null && (!RareEvent.ValidPercent(legendary.Percent) || legendary.MaximumPrice is < 0))
             return "generation_legendary_invalid";
         if (choices is null || choices.Length is < 1 or > 12 || choices.Any(c => c is null)
-            || choices.Select(c => (c.ModelId, c.Version, c.Placement)).Distinct().Count() != choices.Length)
+            || ManualCandidateEquipment.Repeats(state, choices))
             return "generation_equipment_invalid_plan";
         foreach (var choice in choices.OrderBy(c => c.Placement).ThenBy(c => c.ModelId, StringComparer.Ordinal).ThenBy(c => c.Version, StringComparer.Ordinal))
             if (ManualCandidateEquipment.Check(state, [choice]) is { IsSuccess: false } invalid)
@@ -66,24 +66,31 @@ public static class AssistedCandidateEquipment
         Prepare(state, sheet, choices, seed, slot, rarityWeights, legendary, explained: rarityWeights is not null || advice is { Length: > 0 }, advice);
 
     // Escolha inteligente (D09-084 e 085): entre as armas indicadas, pesa mais a que causa mais dano esperado nas mãos deste candidato, contra o espelho dele.
-    // Armadura e escudo ficam de fora: o combate lê os números deles no perfil do mestre, e a prévia não tem esse perfil.
-    public static EquipmentAdvice[] Advise(CampaignState state, SheetState sheet, ManualEquipmentChoice[] choices, OptimizationRecipe recipe)
+    // Armadura e escudo entram quando o mestre digita os números que o perfil de combate vai usar: pesa mais a peça que deixa passar menos do golpe do espelho,
+    // com o corpo, as perícias e os talentos deste candidato e a melhor reação dele. Peça leve pode ganhar da pesada numa ficha ágil.
+    public static EquipmentAdvice[] Advise(CampaignState state, SheetState sheet, ManualEquipmentChoice[] choices, OptimizationRecipe recipe,
+        PassiveCombatBonuses talents = default)
     {
-        if (!CandidateOptimization.Valid(recipe) || recipe.Quality == 0 || recipe.Focus.Attack == 0 || Error(state, choices, null) is not null)
+        if (!CandidateOptimization.Valid(recipe) || recipe.Quality == 0 || Error(state, choices, null) is not null)
             return [];
         var defense = CandidateOptimization.MirrorDefense(sheet);
         // A comparação é entre armas da mesma posição e da mesma raridade: ser melhor não torna uma peça rara mais comum (D09-094).
-        return choices.Where(c => c.Placement is EquipmentPlacement.PrimaryHand or EquipmentPlacement.SecondaryHand)
-            .Select(c => (c.Placement, Model: state.Assets!.Catalog!.Items!.Single(m => m.Id == c.ModelId && m.Version == c.Version)))
+        return choices.Where(c => c.Placement is EquipmentPlacement.PrimaryHand or EquipmentPlacement.SecondaryHand ? recipe.Focus.Attack > 0
+                : c.Placement is EquipmentPlacement.WornArmor or EquipmentPlacement.ShieldHand && recipe.Focus.Endurance > 0)
+            .Select(c => (c.Placement, c.Profile, Model: state.Assets!.Catalog!.Items!.Single(m => m.Id == c.ModelId && m.Version == c.Version)))
             .GroupBy(option => (option.Placement, option.Model.Rarity)).SelectMany(peers =>
             {
-                var weapons = peers.Select(option => (option.Placement, option.Model, Damage: Damage(sheet, option.Placement, option.Model, defense, recipe.Attribute))).ToArray();
-                // Arma sem conta não é arma ruim: com uma desconhecida, comparar as outras seria punir a que o gerador não sabe medir.
-                if (weapons.Any(weapon => weapon.Damage is null))
+                var pieces = peers.Select(option => (option.Placement, option.Model, Value: option.Placement is EquipmentPlacement.PrimaryHand or EquipmentPlacement.SecondaryHand
+                    ? Damage(sheet, option.Placement, option.Model, defense, recipe.Attribute)
+                    : option.Profile is not { } profile ? null : -CandidateOptimization.BlowShare(sheet, recipe, profile, talents)
+                        // Só a armadura vestida reduz o dano pela fração do modelo, como no combate.
+                        * (option.Placement == EquipmentPlacement.WornArmor ? 1 - option.Model.Defense!.MitigationFraction : 1))).ToArray();
+                // Peça sem conta não é peça ruim: com uma desconhecida, comparar as outras seria punir a que o gerador não sabe medir.
+                if (pieces.Any(piece => piece.Value is null))
                     return [];
-                var (least, most) = (weapons.Min(weapon => weapon.Damage!.Value), weapons.Max(weapon => weapon.Damage!.Value));
-                return most == least ? [] : weapons.Select(weapon => new EquipmentAdvice(weapon.Placement, weapon.Model.Id, weapon.Model.Version,
-                    (int)Numbers.RoundAway(1 + recipe.Quality * (ReviewedStarterTalents.MaximumSuggestion - 1) * (weapon.Damage!.Value - least) / (most - least))));
+                var (least, most) = (pieces.Min(piece => piece.Value!.Value), pieces.Max(piece => piece.Value!.Value));
+                return most == least ? [] : pieces.Select(piece => new EquipmentAdvice(piece.Placement, piece.Model.Id, piece.Model.Version,
+                    (int)Numbers.RoundAway(1 + recipe.Quality * (ReviewedStarterTalents.MaximumSuggestion - 1) * (piece.Value!.Value - least) / (most - least))));
             }).Where(item => item.Factor >= 2).OrderBy(item => item.Placement).ThenBy(item => item.ModelId, StringComparer.Ordinal).ThenBy(item => item.Version, StringComparer.Ordinal).ToArray();
     }
 

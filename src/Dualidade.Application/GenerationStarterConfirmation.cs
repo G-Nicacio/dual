@@ -425,7 +425,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
                 var certain = requestedEquipment.Where(choice => choice?.Percent is null).ToArray();
                 var equipped = input.AssistedEquipment && certain.Length > 0
                     ? AssistedCandidateEquipment.Prepare(state, sheet, certain, seed, (ulong)row.Slot, input.AssistedRarityWeights, input.LegendaryEquipment,
-                        old.Optimization is { Quality: > 0 } fitted ? AssistedCandidateEquipment.Advise(state, sheet, certain, fitted.Recipe(GenerationQuickVariability.ForAttributes(old.Variability, old.VariabilityOverrides))) : null)
+                        old.Optimization is { Quality: > 0 } fitted ? AssistedCandidateEquipment.Advise(state, sheet, certain, fitted.Recipe(GenerationQuickVariability.ForAttributes(old.Variability, old.VariabilityOverrides)), ReviewedStarterTalents.Bonuses(state, sheet)) : null)
                     : ManualCandidateEquipment.Prepare(state, sheet, certain);
                 if (equipped.IsSuccess && certain.Length < requestedEquipment.Length)
                     equipped = ManualCandidateEquipment.AddOccasional(state, sheet, equipped.Value!, [.. requestedEquipment.Where(choice => choice.Percent is not null)], seed, (ulong)row.Slot);
@@ -509,10 +509,13 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             var (preview, sheets, _, _) = prepared.Value!;
             if (preview.Seal != input.Seal) return Fail<GenerationStarterScenario>("starter_confirmation_preview_changed");
             var models = tx.State.Assets?.Catalog?.Items ?? [];
+            // O perfil digitado na peça que esta ficha recebeu.
+            EquipmentDefenseProfile? Profile(GenerationStarterRow row, EquipmentPlacement placement) => row.Equipment?.Items.SingleOrDefault(item => item.Placement == placement) is { } item
+                ? input.Selection.Equipment?.SingleOrDefault(choice => choice.Placement == placement && choice.ModelId == item.ModelId && choice.Version == item.Version)?.Profile : null;
             return Result<GenerationStarterScenario>.Success(new(preview.Seal, ScenarioReading.Version, input.Scenario, preview.Candidates.Select((row, index) =>
                 new GenerationStarterScenarioRow(row.Slot, row.Name, ScenarioReading.Read(sheets[index],
                     (row.Equipment?.Items ?? []).Select(item => (item.Placement, models.Single(model => model.Id == item.ModelId && model.Version == item.Version))).ToArray(),
-                    row.Bonuses, input.Scenario))).ToArray()));
+                    row.Bonuses, input.Scenario, Profile(row, EquipmentPlacement.WornArmor), Profile(row, EquipmentPlacement.ShieldHand)))).ToArray()));
         }
         catch (KeyNotFoundException) { return Fail<GenerationStarterScenario>("not_found"); }
     }

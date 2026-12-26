@@ -86,6 +86,7 @@ const errors: Record<string, string> = {
   starter_talent_preference_withheld: 'Um dos talentos marcados está no catálogo com conteúdo alterado ou sem autorização de uso, e por isso o gerador não o distribui. Volte-o para automático ou revise o catálogo.',
   starter_talent_required_unavailable: 'Pelo menos um dos candidatos selecionados não pode ter um dos talentos obrigatórios. Nada foi trocado por conta própria.',
   generation_vox_percent_invalid: 'A chance de saber Vox vai de mais de 0 a 100% e precisa de pelo menos um Vox indicado.',
+  generation_equipment_defense_profile_invalid: 'Confira os números no combate: a armadura precisa do tipo, o escudo não tem tipo, e os bônus vão de 0 a 1.000.',
   generation_equipment_percent_invalid: 'A chance de uma peça ocasional vai de mais de 0 a 100% e só vale para o que vai na mochila.',
   starter_talent_depth_invalid: 'A profundidade dos talentos vai de -100 a 100, sem o zero, que é o automático.',
   starter_talent_preferences_infeasible: 'Nenhum pacote gasta todos os pontos de talento de um dos candidatos respeitando essas preferências. Nada foi relaxado.',

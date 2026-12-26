@@ -6,8 +6,8 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 
 | Situação | Significado | Total |
 |---|---|---|
-| Pronta | Está no produto e há teste nomeado para o ponto central | 119 |
-| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 66 |
+| Pronta | Está no produto e há teste nomeado para o ponto central | 124 |
+| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 61 |
 | Núcleo | Há código com teste, mas o produto não chega até ele | 24 |
 | Falta | Não existe | 2 |
 | Autor | Depende de decisão do Gustavo | 0 |
@@ -22,7 +22,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 
 - **A base está sólida:** identidade, orçamentos, exceções, rascunhos, confirmação e sigilo.
 - **Muita coisa testada não chega ao mestre:** o índice de poder aparece por área, sem talentos nem equipamento; comparação agregada existe só no núcleo; da avaliação mecânica, o mestre lê um golpe por vez (D09-128); do ápice, o mestre só lê a prévia (D09-180).
-- **A escolha inteligente chegou à prévia:** atributos, perícias e maestrias são trocados por ganho real, com qualidade, coerência, focos e âncoras. Talentos, pares de talentos e armas são pesados pelo ganho em cada ficha; armadura e escudo ainda não.
+- **A escolha inteligente chegou à prévia:** atributos, perícias e maestrias são trocados por ganho real, com qualidade, coerência, focos e âncoras. Talentos, pares de talentos, armas, armaduras e escudos são pesados pelo ganho em cada ficha.
 - **A revisão visual e de usabilidade (D09-232)** foi medida e corrigida, e a tela específica teve aceite visual do Gustavo em 26/12. A repaginação forte do site fica para depois da F09.
 
 ## Por bloco
@@ -37,10 +37,10 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | P06 | 10 | 0 | 0 | 0 | 0 | 0 | 0 |
 | P07 | 7 | 3 | 1 | 0 | 0 | 0 | 0 |
 | P08 | 7 | 4 | 1 | 0 | 0 | 0 | 0 |
-| P09 | 10 | 3 | 2 | 0 | 0 | 0 | 0 |
+| P09 | 13 | 0 | 2 | 0 | 0 | 0 | 0 |
 | P10 | 10 | 2 | 0 | 2 | 0 | 1 | 0 |
 | P11 | 8 | 2 | 3 | 0 | 0 | 0 | 0 |
-| P12 | 5 | 10 | 2 | 0 | 0 | 0 | 0 |
+| P12 | 7 | 8 | 2 | 0 | 0 | 0 | 0 |
 | P13 | 9 | 6 | 1 | 0 | 0 | 0 | 0 |
 | P14 | 6 | 9 | 0 | 0 | 0 | 0 | 0 |
 | P15 | 2 | 0 | 11 | 0 | 0 | 0 | 0 |
@@ -137,14 +137,14 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-081 | P08 | Parcial | `ReviewedStarterTalents.Suggest` | `StarterTalentPreferencesTests.TheSmartChoiceFavorsUsefulTalentsWithoutTouchingWhatTheMasterDecided` | A escolha inteligente só pesa o sorteio, com teto de 10 vezes, então talento secundário ainda aparece; a frequência não é um parâmetro próprio. [Detalhes](mega3-escolha-inteligente.md) |
 | D09-082 | P09 | Pronta | `AssistedCandidateEquipment` | `ManualCandidateEquipmentTests.ChancesDoNotDependOnLevelOrPotentialOnlyOnTheTypedWeightsAndTheRelevantMastery` | Sem dependência direta de nível, Potencial, NA ou riqueza; a chance varia por candidato com a maestria e a carga dele |
 | D09-083 | P09 | Pronta | `AssistedCandidateEquipment` | `ManualCandidateEquipmentTests.TypedRarityWeightsReplaceTheDefaultReductionAndTheReportedChancesMatchTheDraw` | Pesos só os digitados; nenhum preset |
-| D09-084 | P09 | Parcial | `CandidateEquipmentGeneration`, `AssistedCandidateEquipment.Advise` | `ManualCandidateEquipmentTests.TheSmartChoiceMovesWeightBetweenWeaponsAndLeavesTheEmptyHandAlone` | Confere requisitos e, com a escolha inteligente, pesa armas da mesma raridade pelo dano nas mãos de cada ficha; não avalia o conjunto com armadura e escudo. [Detalhes](mega3-escolha-inteligente.md) |
-| D09-085 | P09 | Parcial | `CandidateMechanicalEvaluation`, `AssistedCandidateEquipment.Advise` | `ManualCandidateEquipmentTests.TheSmartChoiceMovesWeightBetweenWeaponsAndLeavesTheEmptyHandAlone` | O dano real da arma orienta a proposta; armadura e escudo não, porque os números deles estão no perfil do mestre. [Detalhes](mega3-escolha-inteligente.md) |
+| D09-084 | P09 | Pronta | `CandidateEquipmentGeneration`, `AssistedCandidateEquipment.Advise` | `ManualCandidateEquipmentTests.TheSmartChoiceMovesWeightBetweenWeaponsAndLeavesTheEmptyHandAlone`, `ManualCandidateEquipmentTests.ArmorAndShieldAreWeighedByWhatTheySaveInThisBodyAndOnlyWithTypedNumbers` | Arma, armadura e escudo pesam pelo efeito nas mãos e no corpo de cada ficha, com atributos, perícias, maestrias e talentos dela; cada peça é comparada com as da mesma posição e raridade. [Detalhes](mega3-escolha-inteligente.md) |
+| D09-085 | P09 | Pronta | `CandidateMechanicalEvaluation`, `AssistedCandidateEquipment.Advise` | `ManualCandidateEquipmentTests.ArmorAndShieldAreWeighedByWhatTheySaveInThisBodyAndOnlyWithTypedNumbers` | A mesma dupla de armaduras tem vencedora diferente conforme o corpo. Depende dos números do perfil, digitados pelo mestre na peça. [Detalhes](mega3-escolha-inteligente.md) |
 | D09-086 | P09 | Pronta | `GenerationEquipmentSets` | `GenerationEquipmentSetTests.ASetKeepsEveryRevisionAndNeverTouchesTheCampaign` | A ficha não registra de qual conjunto veio |
 | D09-087 | P09 | Pronta | `CandidateEquipmentGeneration` | `CandidateEquipmentGenerationTests.UnarmedEmptyLoadoutIsValidButNeverSatisfiesAPrimaryWeaponRequirement` |  |
 | D09-088 | P09 | Pronta | `ManualCandidateEquipment` | `ManualCandidateEquipmentTests.DistinguishesComfortableFromImpossibleLoadAndKeepsModelFingerprint` |  |
 | D09-089 | P09 | Pronta | `CandidateEquipmentGeneration` | `CandidateEquipmentGenerationTests.AmmunitionAndConsumablesAreBoundToCatalogPinsAndCanStack` |  |
 | D09-090 | P09 | Núcleo | `CandidateEquipmentGeneration` | `CandidateEquipmentGenerationTests.UnknownPriceIsRetainedAndCannotSatisfyAnEconomicBudget` | Opcional pela própria decisão |
-| D09-091 | P09 | Parcial | `ManualCandidateEquipment`, `CandidateEquipmentGeneration` | `GenerationEquipmentSetTests.TypedIntegrityReachesEveryCopyAndItsAbsenceChangesNothing` | Integridade digitada por linha, igual para todos os candidatos; falta diferenciar cópias da mesma peça |
+| D09-091 | P09 | Pronta | `ManualCandidateEquipment`, `CandidateEquipmentGeneration` | `ManualCandidateEquipmentTests.CopiesInTheBackpackAreIndependentPieces` | Integridade digitada por linha, e cada linha da mochila é uma peça própria. [Detalhes](mega3-integridade-inicial-091.md) |
 | D09-092 | P09 | Pronta | `InitialCandidateRelic`, `CandidateEquipmentGeneration` | `CandidateEquipmentGenerationTests.ExclusiveOfferCannotBeDuplicatedAndRelicNeverEntersOrdinaryLoadout` |  |
 | D09-093 | P09 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.PreviewPreservesOriginalAcquisitionsNaturalsAndHistoryAsIndependentSnapshot` | Ápice não é acessível |
 | D09-094 | P09 | Pronta | `AssistedCandidateEquipment` | `LegendaryEquipmentTests.TheChanceIsPerCandidateAndMorePositionsDoNotRaiseIt` | Só entre as peças indicadas pelo mestre; 0,2% por NPC é experimental. Ver [mega3-raros-094-123.md](mega3-raros-094-123.md) |
@@ -181,14 +181,14 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-125 | P12 | Pronta | `CandidateTalentEligibility`, `CandidateIdentityRules` | `CandidateIdentityTests.IdentityConditioningNeverRepairsAnInvalidLockAndPropagatesTheLimit` |  |
 | D09-126 | P12 | Parcial | `ScenarioReading` | `ScenarioReadingTests.EachWeaponKeepsItsOwnAttributesAndUnknownIsNeverZero` | Medidas separadas de um golpe, sem nota única; utilidade e outras dimensões só no núcleo |
 | D09-127 | P12 | Núcleo | `CandidateUtility` | `CandidateUtilityTests.VersionedProfilesPreferTheirOwnDimensionsAndRejectAnotherScenario` | O produto não usa avaliação |
-| D09-128 | P12 | Parcial | `ScenarioReading`, `CandidateMechanicalEvaluation` | `ScenarioReadingTests.HitAndDamageMatchEveryFaceAndEveryDiceSumCountedByHand` | Armas equipadas na ficha integral; armadura, escudo, Vox e técnicas sem conta |
+| D09-128 | P12 | Parcial | `ScenarioReading`, `CandidateMechanicalEvaluation` | `ScenarioReadingTests.HitAndDamageMatchEveryFaceAndEveryDiceSumCountedByHand` | Armas equipadas, armadura e escudo com os números do perfil digitados; Vox e técnicas sem conta |
 | D09-129 | P12 | Parcial | `ScenarioReading`, `CandidateOptimization` | `GenerationPowerReadingTests.TheReferenceOpponentIsAnEvenlySpentSheetAndNothingElse` | Cenário digitado ou a partir de um oponente de referência por nível e Potencial; calibração é da F11. [Detalhes](mega3-indice-de-poder-169-170.md) |
 | D09-130 | P12 | Parcial | `CandidateMechanicalEvaluation` | `CandidateMechanicalEvaluationTests.StaticPolicyUsesActualOverloadAndDoesNotChangeCandidateBalance` | Só custo e sobrecarga, no núcleo; faltam horizontes |
 | D09-131 | P12 | Pronta | `CandidateUtility`, `CandidateOptimization` | `CandidateUtilityTests.CounterfactualShowsIndirectDamageGainWithoutCountingPrecisionTwice` | Cada troca é comparada refazendo a ficha inteira |
 | D09-132 | P12 | Parcial | `CandidateUtility`, `CandidateOptimization` | `CandidateUtilityTests.UnknownMetricLowersCoverageWhereasMeasuredZeroIsARealValue` | Medidas normalizadas pelo espelho e em uso; calibração é da F11 |
-| D09-133 | P12 | Parcial | `CandidateOptimization` | `GenerationOptimizationTests.CarefulSearchIsEffortAndNeverEndsWorse` | Retorno marginal e pares entre categorias em atributos, perícias e maestrias; talentos, pares de talentos e armas pesam depois, pelo ganho em cada ficha; armadura e escudo não |
+| D09-133 | P12 | Pronta | `CandidateOptimization` | `GenerationOptimizationTests.CarefulSearchIsEffortAndNeverEndsWorse` | Retorno marginal e pares entre categorias em atributos, perícias e maestrias; talentos, pares, armas, armaduras e escudos pesam depois, pelo ganho em cada ficha |
 | D09-134 | P12 | Parcial | `CandidateOptimization`, `CandidateTalentGeneration` | `GenerationOptimizationTests.CarefulSearchIsEffortAndNeverEndsWorse` | Proporcional, probabilístico, pares e busca local na prévia; talentos e armas só pesam o sorteio, fora da busca |
-| D09-135 | P12 | Parcial | `CandidateOptimization`, `OptimizationFields.tsx` | `GenerationOptimizationTests.EveryPointIsSpentOnceAndTheSameSeedGivesTheSamePeople` | Perfil Otimizado na tela, sem bônus e sem promessa de ótimo; combinação com armadura e escudo não |
+| D09-135 | P12 | Pronta | `CandidateOptimization`, `OptimizationFields.tsx` | `GenerationOptimizationTests.EveryPointIsSpentOnceAndTheSameSeedGivesTheSamePeople` | Perfil Otimizado na tela, sem bônus e sem promessa de ótimo: soma busca, pares de talentos e equipamento, e o sorteio continua tendo voz |
 | D09-136 | P12 | Pronta | `GenerationRandom`, `GenerationSeed` | `GenerationRandomTests.EachAddressAndVersionFieldChangesTheStream` |  |
 | D09-137 | P12 | Parcial | `GenerationQuickExplanation`, `candidateFacts.ts`, `GenerationSheetExplanation`, `sheetFacts.ts` | `GenerationQuickExplanationTests.WhatIsCalledDefinedNeverVariesAndWhatIsCalledDrawnReallyDoes`, `GenerationSheetExplanationTests.TalentChancesAreThoseOfTheDrawThatMadeTheSheet` | Prévia rápida e, na ficha integral, talentos, HP, Energy e equipamento; Vox e concessões especiais não |
 | D09-138 | P12 | Núcleo | `CandidateMechanicalEvaluation` | `CandidateMechanicalEvaluationTests.DistanceAndActionConstraintsAreDistinctFromZeroDamage` | Reuso é da F10 e F11 |
