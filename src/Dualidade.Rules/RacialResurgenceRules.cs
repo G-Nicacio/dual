@@ -125,7 +125,7 @@ public static class RacialResurgenceRules
         var remaining = use.RemainingIntegrity - Math.Min(amount, use.RemainingIntegrity);
         // Destruir a forma devolve controle e exige despertar, com a mesma regra de retorno de um golpe. Nenhum recurso é restaurado de novo.
         var worn = sheet with { Resurgence = use with { RemainingIntegrity = remaining, AwaitingAwakening = remaining == 0 } };
-        return ValidCandidate(remaining == 0 && sheet.Resources?.Health is { Life: LifeState.Alive or LifeState.Dying } ? ResurgenceIntegrityRules.Return(worn, time) : worn, definitions);
+        return ValidCandidate(remaining == 0 && sheet.Resources?.Health is { Life: LifeState.Alive or LifeState.Dying } health ? ResurgenceIntegrityRules.Return(worn, time, health.Journal?.Length ?? 0) : worn, definitions);
     }
 
     // Resultado de dado produzido pelo motor no fim do turno; não gera RNG aqui.

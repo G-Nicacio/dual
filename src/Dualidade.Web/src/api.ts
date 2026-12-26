@@ -315,6 +315,7 @@ const errors: Record<string, string> = {
   invalid_timed_effect: 'Confira duração, política de manutenção e modificador temporário.',
   ledger_policy_pending: 'A origem ou reconciliação das parcelas depende de decisão explícita do mestre (P06).',
   healing_allocation_required: 'Nenhuma parcela de dano pode receber esta cura. Regeneração e drenagem exigem escolher as parcelas.',
+  healing_deficit_without_origin: 'O HP que falta não tem ferida registrada. O mestre precisa atribuir a origem dele em “Parcelas de dano e recuperação” antes da cura. Nada foi alterado.',
   healing_oldest_first_required: 'A cura comum começa sempre pela ferida mais antiga. Deixe a lista de parcelas em branco.',
   resurgence_reference_missing: 'Falta o HP máximo registrado na ativação do Ressurgimento.',
   invalid_survival_policy: 'Escolha a categoria ou a exceção deste personagem e informe o motivo.',

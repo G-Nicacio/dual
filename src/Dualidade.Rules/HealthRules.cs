@@ -137,6 +137,9 @@ public static class HealthRules
                 // Cura comum: da ferida mais antiga para a mais nova, pulando o que ela não alcança. Escolha explícita não fura essa ordem.
                 var oldest = command is { Method: HealingMethod.Cure, OwnAllocation: false } ? OldestFirst(health) : null;
                 var order = oldest is not null && command.ParcelIds is not { Length: > 0 } ? oldest : command.ParcelIds;
+                // HP que falta sem ferida registrada: o mestre atribui a origem antes, porque só ela diz o que pode curar.
+                if (sheet.CurrentHp is not null && command.Amount > 0 && oldest is { Length: 0 } && command.ParcelIds is not { Length: > 0 } && health.UnattributedDeficit > 0)
+                    return Result<SheetState>.Fail("healing_deficit_without_origin");
                 if (sheet.CurrentHp is null || command.Amount <= 0 || !Enum.IsDefined(command.Method) || order is not { Length: > 0 } || order.Distinct().Count() != order.Length)
                     return Result<SheetState>.Fail("healing_allocation_required");
                 var budget = Math.Min(Numbers.Floor(command.Amount), SheetRules.HpMaximum(sheet) - sheet.CurrentHp.Value);

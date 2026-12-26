@@ -139,6 +139,54 @@ public sealed class ResurgenceImpactTests
     }
 
     [Fact]
+    public void ABreakNeverRewritesWhatWasAlreadyRecorded()
+    {
+        static string[] Text(SheetState sheet) => [.. (sheet.Resources!.Health!.Journal ?? []).Select(fact => JsonSerializer.Serialize(fact))];
+        // Caiu num golpe; a estrutura só quebra depois. A queda aconteceu e fica igual, com autor e contagem.
+        var fallen = Hit(Active(integrity: 600), 100_000, id: "fall"); var past = Text(fallen);
+        Assert.Equal((0m, LifeState.Dying), (fallen.CurrentHp!.Value, fallen.Resources!.Health!.Life)); Assert.Equal(LifeState.Dying, fallen.Resources.Health.Journal![^1].Life);
+        var separate = RacialResurgenceRules.DamageIntegrity(fallen, "encounter", 600, time: 7).Value!;
+        var structure = Hit(fallen, 0, 40_000, id: "halo"); var body = Hit(fallen, 10, 40_000, id: "both");
+        foreach (var back in new[] { separate, structure, body })
+        {
+            Assert.Equal((1m, LifeState.Alive, true), (back.CurrentHp!.Value, back.Resources!.Health!.Life, back.Resurgence!.AwaitingAwakening));
+            Assert.Equal(past, Text(back)[..past.Length]);
+            Assert.Equal(("resurgence-break", VitalCause.Resurgence, -1m, LifeState.Alive), (back.Resources.Health.Journal![^1].Id, back.Resources.Health.Journal[^1].Cause, back.Resources.Health.Journal[^1].Change, back.Resources.Health.Journal[^1].Life));
+        }
+        Assert.Equal(past.Length + 1, Text(separate).Length); Assert.Equal(past.Length + 1, Text(structure).Length); Assert.Equal(past.Length + 2, Text(body).Length);
+        // No mesmo golpe a quebra vem antes da queda: só o fato dele muda, e o que já havia continua.
+        var hurt = Hit(Active(integrity: 600), 100, id: "old"); past = Text(hurt);
+        var same = Hit(hurt, 200_000, 40_000, id: "same"); var facts = same.Resources!.Health!.Journal!;
+        Assert.Equal(past, Text(same)[..past.Length]); Assert.Equal(past.Length + 2, facts.Length);
+        Assert.Equal(("same", LifeState.Alive, (Guid?)B), (facts[^2].Id, facts[^2].Life, facts[^2].Shares![0].AuthorId));
+        // Sem registro anterior também vale.
+        Assert.Single(RacialResurgenceRules.DamageIntegrity(Active(hp: 0), "encounter", 600).Value!.Resources!.Health!.Journal!);
+    }
+
+    [Fact]
+    public void TheHpMissingAfterTheReturnCanBeCuredOnceTheMasterNamesItsOrigin()
+    {
+        CampaignState Mesa(SheetState sheet) { var s = Setup(); return s with { Encounters = [], Characters = s.Characters.Select(c => c.Id == A ? c with { Sheet = sheet } : c).ToList() }; }
+        Result<CampaignState> Change(CampaignState s, HealthCommand health) => ResourceEngine.Apply(s, Guid.NewGuid(), A, new(ResourceAction.Health, Health: health, Reason: "Mestre"));
+        CampaignState Done(CampaignState s, HealthCommand health) { var done = Change(s, health); Assert.True(done.IsSuccess, done.Error); return done.Value!; }
+        // Trwanie quebrado: falta quase todo o HP e não há ferida. A cura diz o que falta, sem gravar.
+        var returned = Mesa(Hit(TrwanieRules.Begin(Active(), "Fixture", 0).Value!, 5_000, 40_000)); var missing = Reference - 1;
+        Assert.Equal((1m, missing), (Character(returned, A).CurrentHp!.Value, Character(returned, A).Resources!.Health!.UnattributedDeficit));
+        Assert.Equal("healing_deficit_without_origin", Change(returned, new(HealthAction.Heal, 500)).Error);
+        // O mestre nomeia só uma parte; a cura alcança essa parte e para nela.
+        var part = Done(Done(returned, new(HealthAction.RegisterPriorWound, 300, Origin: "Retorno do Ressurgimento")), new(HealthAction.Heal, 500));
+        Assert.Equal((301m, missing - 300), (Character(part, A).CurrentHp!.Value, Character(part, A).Resources!.Health!.UnattributedDeficit));
+        // Nomeado o resto, a pessoa volta ao máximo: ninguém fica preso em 1 HP.
+        var full = Done(Done(part, new(HealthAction.RegisterPriorWound, missing - 300, Origin: "Retorno do Ressurgimento")), new(HealthAction.Heal, Reference));
+        Assert.Equal((Reference, 0m), (Character(full, A).CurrentHp!.Value, Character(full, A).Resources!.Health!.UnattributedDeficit));
+        // Se todas as feridas estão registradas, sobra 1 a mais do que falta: o mestre reconcilia e a cura comum segue.
+        var fallen = Mesa(Hit(Hit(Active(), 100_000, id: "fall"), 0, 40_000, id: "halo")); var wound = Assert.Single(Character(fallen, A).Resources!.Health!.Parcels!);
+        Assert.Equal("ledger_policy_pending", Change(fallen, new(HealthAction.Heal, 500)).Error);
+        var healed = Done(Done(fallen, new(HealthAction.ReconcileLedger, ParcelIds: [wound.Id], Allocations: [missing], UnattributedDeficit: 0)), new(HealthAction.Heal, Reference));
+        Assert.Equal(Reference, Character(healed, A).CurrentHp);
+    }
+
+    [Fact]
     public void AnArbitratedBreakFollowsTheSameReturn()
     {
         SheetState Broken(SheetState sheet) { var broken = RacialResurgenceRules.DamageIntegrity(sheet, "encounter", 600, time: 7); Assert.True(broken.IsSuccess, broken.Error); return broken.Value!; }

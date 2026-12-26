@@ -71,12 +71,13 @@ public static class ResurgenceIntegrityRules
             return Result<SheetState>.Success(after);
         // Dano adiado conta inteiro no recebimento; o pagamento não passa por aqui.
         var worn = Damage(after, use.EncounterId, body, structure, prior.Frozen ? body : before.CurrentHp ?? 0);
-        return !worn.IsSuccess || !worn.Value!.Resurgence!.AwaitingAwakening ? worn : Result<SheetState>.Success(Return(worn.Value, time));
+        return !worn.IsSuccess || !worn.Value!.Resurgence!.AwaitingAwakening ? worn : Result<SheetState>.Success(Return(worn.Value, time, prior.Journal?.Length ?? 0));
     }
 
     // Parecer 03, 3.2 e 3.3: a quebra devolve a pessoa viva e inconsciente. Com HP restante e sem Trwanie, ela fica com o que tem.
     // Se o golpe a deixou sem HP, morta ou não, ou se Trwanie estava ativo, fica com exatamente 1. Quem morreu antes do golpe não chega aqui.
-    internal static SheetState Return(SheetState broken, decimal time)
+    // recorded é quantos fatos já existiam antes deste golpe. Eles são história e nunca mudam; quem quebra sem golpe passa todos.
+    internal static SheetState Return(SheetState broken, decimal time, int recorded)
     {
         var health = broken.Resources!.Health!;
         if (!health.Frozen && broken.CurrentHp > 0) return broken;
@@ -94,9 +95,11 @@ public static class ResurgenceIntegrityRules
             };
         }
         // O HP que falta para o máximo e não tem ferida registrada fica sem origem: nenhuma parcela é inventada.
-        var recorded = (health.Parcels ?? []).Sum(p => p.Remaining) + health.UnattributedDeficit;
+        var owed = (health.Parcels ?? []).Sum(p => p.Remaining) + health.UnattributedDeficit;
         var missing = SheetRules.HpMaximum(broken) - 1;
-        var journal = health.Journal is { Length: > 0 } facts ? [.. facts[..^1], facts[^1] with { Life = LifeState.Alive }] : health.Journal;
+        // Só o fato deste mesmo golpe deixa de contar como queda, porque a quebra veio antes dela. Queda de golpe anterior aconteceu e fica.
+        var journal = health.Journal?.Select((fact, index) => index >= recorded && fact.Life is (LifeState.Dying or LifeState.Dead)
+            ? fact with { Life = LifeState.Alive } : fact).ToArray();
         return VitalJournal.Add(broken with
         {
             CurrentHp = 1,
@@ -106,8 +109,8 @@ public static class ResurgenceIntegrityRules
                 {
                     Life = LifeState.Alive,
                     DeathFailures = 0,
-                    UnattributedDeficit = health.UnattributedDeficit + Math.Max(0, missing - recorded),
-                    RequiresArbitration = health.RequiresArbitration || recorded > missing,
+                    UnattributedDeficit = health.UnattributedDeficit + Math.Max(0, missing - owed),
+                    RequiresArbitration = health.RequiresArbitration || owed > missing,
                     Journal = journal
                 }
             }

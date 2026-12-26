@@ -289,7 +289,8 @@ public static class CandidateOptimization
         // Um passo: retorno marginal de cada entrada e cada saída, avaliação exata das melhores trocas e sorteio entre as que melhoram.
         private Point? Step(Point current, out bool exhausted)
         {
-            // Sem conta sobrando, o passo não termina e o caminho fica no melhor ponto já medido.
+            // Sem conta sobrando, o passo não termina: as trocas medidas só nele são descartadas e vale o último passo concluído.
+            // Escolher entre metade das trocas faria o resultado depender da ordem em que elas são medidas.
             exhausted = true;
             var tried = new List<(Move Move, Point Point)>();
             if (Candidates(current) is not { } moves)
