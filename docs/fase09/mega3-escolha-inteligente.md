@@ -45,7 +45,7 @@ As reações consideradas são nenhuma, esquiva e bloqueio. Aparo fica fora porq
 
 **Qualidade** é até que parte do ganho o caminho é seguido: para no primeiro passo com *utilidade inicial + qualidade × ganho total*. Com a mesma semente, mais qualidade nunca dá utilidade menor. Zero não muda nada.
 
-**Esforço** é só o limite de contas: 2.000 no rápido e 6.000 no cuidadoso. O limite é conferido **antes de cada conta**, também dentro da lista de melhores entradas e saídas, então nunca é ultrapassado; parada no meio, fica o melhor caminho já achado. (Correção após auditoria da Dot, dot-0051.) A tela avisa quando a busca parou no limite.
+**Esforço** é só o limite de contas: 2.000 no rápido e 6.000 no cuidadoso. O limite é conferido **antes de cada conta**, também dentro da lista de melhores entradas e saídas, então nunca é ultrapassado; parada no meio de um passo, vale o último passo concluído, e as trocas medidas só naquele passo são descartadas. Não é "a melhor ficha já medida". (Correção após auditoria da Dot, dot-0051.) A tela avisa quando a busca parou no limite.
 
 ## Na tela
 

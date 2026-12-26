@@ -49,7 +49,18 @@ Parecer CCO/CEO nº 03, 26/12/2026, §3, com a ambiguidade do §3.3 respondida p
 - Ferimentos anatômicos que o Trwanie tinha adiado somem com a dívida.
 - O vínculo do Trwanie com o encontro é solto na mesma operação, inclusive quando a quebra vem de comando do mestre.
 - O despertar continua d20 + modificador de VON, CD 30.
-- **Leituras minhas, para conferência:** quem já estava caído a 0 HP, mas vivo, e tem a estrutura quebrada volta com 1 HP; quem já estava morto antes não volta.
+- Quem já estava caído a 0 HP, mas vivo, e tem a estrutura quebrada volta com 1 HP; quem já estava morto antes não volta. Leitura aceita pela Dot (dot-0054) e pelo CCO em 26/12.
+- **O histórico não é reescrito.** Queda de um golpe anterior continua registrada como aconteceu, e o retorno entra como fato novo. Só quando a queda e a quebra são do **mesmo golpe** o fato dele deixa de contar como queda, porque a quebra vem antes.
+- Lesões anteriores ao Trwanie continuam. Some apenas o que ele tinha adiado.
+
+### Como recuperar o HP depois do retorno
+
+O HP que falta sem ferida registrada fica como "sem origem": nenhuma ferida é inventada. **A pessoa não fica presa em 1 HP**, mas há um passo do mestre, igual ao que já existia para o déficit inicial (ADR 0004):
+
+1. o mestre atribui a origem de parte ou de todo o HP que falta, em "Parcelas de dano e recuperação";
+2. a cura comum passa a alcançar essa parte, em ordem de chegada.
+
+Curar antes disso é recusado com `healing_deficit_without_origin`, que diz o que fazer, em vez do erro genérico de antes. Quando todas as feridas estão registradas, elas somam 1 a mais do que falta, por causa do 1 HP; o mestre reconcilia e a cura segue. Descanso não cura HP, por regra anterior a esta fase, e isso não mudou.
 
 Código: `ResurgenceIntegrityRules.Settle` e `Return`, `CombatResurgenceRules.ReleaseTrwanie`. Testes: `ResurgenceImpactTests` e `SurvivalRulesTests`.
 
@@ -57,7 +68,7 @@ A tabela 2.5 do parecer está em `ResurgenceImpactTests`.
 
 Detalhes de leitura, para conferência:
 
-- **"Finalizaria" inclui cair a 0 HP.** Se valesse só para a morte definitiva, quem fosse morrer voltaria com 1 HP e quem só fosse cair ficaria pior, com 0. Quem já estava caído antes do golpe só é salvo se o golpe completasse a morte.
+- **"Finalizaria" inclui cair a 0 HP.** Se valesse só para a morte definitiva, quem fosse morrer voltaria com 1 HP e quem só fosse cair ficaria pior, com 0. Vale para o golpe que derruba e para quem **já estava caído, mas vivo**: se a estrutura quebra depois, a pessoa também volta com 1 HP. (Este trecho dizia o contrário até a auditoria de 26/12, dot-0054.) Quem já estava morto não volta.
 - **O dano corporal comum continua limitado ao HP disponível.** O adiado por Trwanie não tem esse teto. Nada mudou no overkill.
 - **Dano refletido conta como recebido.** O que a própria pessoa causa a si não conta.
 - Sem o HP de referência registrado, o desgaste é recusado em vez de usar o máximo atual.
