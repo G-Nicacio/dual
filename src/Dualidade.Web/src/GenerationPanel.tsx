@@ -12,6 +12,7 @@ import { alternativePlan, compareAlternatives } from './generationAlternatives';
 import { CompositePanel } from './CompositePanel';
 import { EquipmentSetPanel } from './EquipmentSetPanel';
 import { chanceText, drawnRarities, equipmentPositions, exactNumber, integrityText, matchesChances, matchesIntegrity, modelName, parseIntegrity, parseWeights, pieceIntegrity, rarityName, type EquipmentChance, type EquipmentItem, type EquipmentRecipe, type RarityWeight } from './equipmentSets';
+import { PowerReadingPanel } from './PowerReadingPanel';
 import { ScenarioPanel } from './ScenarioPanel';
 import { SheetExplanationPanel } from './SheetExplanationPanel';
 import { InitialDeficits } from './InitialDeficits';
@@ -1453,6 +1454,9 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
       <h3>Pedida, efetiva e observada</h3>
       {odds?.result === result ? <GenerationOddsTable odds={odds.value} preview={result} skillNames={skillNames} />
         : <button type="button" disabled={saving || blocked} onClick={() => void compareOdds()}>Comparar probabilidades</button>}
+    </section>
+    <section className="panel" aria-label="Poder por área">
+      <PowerReadingPanel campaign={campaign} preview={result} recipe={() => ({ ...recipe(), seedOverrides: result.seedOverrides })} attributes={attributes} disabled={saving || blocked || outdated} />
     </section>
     <section className="panel" aria-label="Como cada valor foi definido">
       <h3>Como cada valor foi definido</h3>

@@ -130,7 +130,8 @@ public sealed class GenerationOptimizationTests
         var state = State();
         decimal Kept(int coherence) => Built(state, Request(state, new(100, coherence))).Candidates.Zip(Built(state, Request(state, null)).Candidates)
             .Average(pair => (decimal)pair.First.Attributes.Zip(pair.Second.Attributes).Sum(item => Math.Abs(item.First.Invested - item.Second.Invested)));
-        Assert.True(Kept(100) < Kept(0) / 2);
+        var (free, half, full) = (Kept(0), Kept(50), Kept(100));
+        Assert.True(full < half && half < free, $"{free} {half} {full}");
         Assert.DoesNotContain(Built(state, Request(state, new(100, 0))).Candidates[0].Optimization!.Effects, effect => effect.Measure == OptimizationMeasure.Coherence);
     }
 

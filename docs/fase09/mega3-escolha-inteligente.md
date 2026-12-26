@@ -26,7 +26,7 @@ Tudo sai das regras do motor. O oponente é um espelho: mesmo nível e Potencial
 | Perícias | média, pelos pesos da receita, da chance de vencer um teste oposto contra a perícia média do espelho | 0 a 1 |
 | Coerência | 1 − média das distâncias entre as participações do sorteio e as atuais, em atributos e perícias | 0 a 1 |
 
-Do bloqueio conta só a metade certa, porque o desconto fixo depende do dano da arma. Sem âncora, o ataque é o melhor entre FOR, VEL e PRE com a maior maestria.
+As reações consideradas são nenhuma, esquiva e bloqueio. Aparo fica fora porque exige postura ativa e contra-ataque definido no perfil. Do bloqueio conta só a metade certa, porque o desconto fixo depende do dano da arma. Sem âncora, o ataque é o melhor entre FOR, VEL e PRE com a maior maestria.
 
 ## Como as medidas viram uma decisão
 

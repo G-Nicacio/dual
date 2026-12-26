@@ -3082,6 +3082,14 @@ test('gerador real: contas de combate leem a ficha preparada sem rolar, gravar n
     await prepare.click(); await expect(scenario).toBeVisible();
     const calculate = scenario.getByRole('button', { name: 'Fazer as contas' });
     await calculate.click(); await expect(scenario.getByRole('alert')).toContainText('Digite a defesa do alvo');
+    // O oponente de referência só preenche os campos; quem calcula e ajusta é o mestre.
+    const fill = scenario.getByRole('button', { name: 'Preencher os campos' });
+    await fill.click(); await expect(scenario.getByRole('alert')).toContainText('do nível 1 ao 10');
+    await scenario.getByLabel('Nível do oponente').fill('2'); await fill.click();
+    await expect(scenario.getByText('Preenchido com um oponente de nível 2 e Potencial 1: parado 19, esquiva 20', { exact: false })).toBeVisible();
+    await expect(scenario.getByLabel('Defesa do alvo')).toHaveValue('20'); await expect(scenario.getByLabel('HP atual do alvo (opcional)')).toHaveValue('180');
+    await expect(scenario.getByLabel('Bônus total de quem ataca o NPC')).toHaveValue('7'); await expect(scenario.getByRole('group', { name: 'Resultado das contas' })).toHaveCount(0);
+    await scenario.getByLabel('HP atual do alvo (opcional)').fill(''); await scenario.getByLabel('Bônus total de quem ataca o NPC').fill('');
     await scenario.getByLabel('Defesa do alvo').fill('14,5'); await calculate.click();
     await expect(scenario.getByRole('alert')).toContainText('Use números inteiros');
     await scenario.getByLabel('Defesa do alvo').fill('14'); await calculate.click();
@@ -4040,6 +4048,41 @@ test('gerador real: a escolha inteligente rearruma os mesmos pontos, explica o g
   } finally { await gm.close(); }
 });
 
+test('gerador real: índice de poder por área compara com uma referência, sem nota somada, e some quando a prévia muda', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    await login(gm.request);
+    const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA poder ${crypto.randomUUID()}` });
+    const page = await gm.newPage();
+    await page.goto(`/#campaign/${(await create.json() as { id: string }).id}`);
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
+    await panel.getByLabel('Nível', { exact: true }).fill('3'); await panel.getByLabel('Quantidade', { exact: true }).fill('2');
+    await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
+    await panel.getByText('Índice de Poder por área (experimental)', { exact: true }).click();
+    const table = panel.getByRole('region', { name: 'Índice de Poder por área' });
+    const measure = async () => {
+      const waiting = page.waitForResponse(item => item.url().endsWith('/generation/power-reading'));
+      await panel.getByRole('button', { name: 'Ler o poder por área' }).click();
+      const response = await waiting; expect(response.status(), await response.text()).toBe(200);
+      await expect(table.getByRole('row')).toHaveCount(3);
+      return await response.json() as { reference: { level: number }; candidates: { reading: { dimensions: { index: number }[] } }[] };
+    };
+    const own = await measure(); expect(own.reference.level).toBe(3);
+    await expect(table.getByRole('columnheader')).toHaveText(['NPC', 'Dano por ataque', 'Resistência', 'Reserva de Energy', 'Limite de Energy', 'Deslocamento', 'Agir primeiro', 'Perícias']);
+    await expect(panel.getByText('Medido em 6 de 17 áreas.', { exact: false })).toBeVisible();
+    // Referência mais forte, índice menor. Preencher pela metade é recusado.
+    await panel.getByLabel('Nível da referência').fill('8'); await expect(table).toHaveCount(0);
+    await panel.getByRole('button', { name: 'Ler o poder por área' }).click(); await expect(panel.getByText('Preencha nível, Potencial e estoque da referência', { exact: false })).toBeVisible();
+    await panel.getByLabel('Potencial da referência').fill('1'); await panel.getByLabel('Estoque da referência').fill('10000');
+    const strong = await measure(); expect(strong.reference.level).toBe(8);
+    for (const [slot, row] of strong.candidates.entries()) for (const at of [0, 1, 2, 3, 4]) expect(row.reading.dimensions[at].index).toBeLessThan(own.candidates[slot].reading.dimensions[at].index);
+    await table.scrollIntoViewIfNeeded(); await page.screenshot({ path: '../../.tools/generation-power.png' });
+    await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click(); await expect(table).toHaveCount(0);
+  } finally { await gm.close(); }
+});
+
 test('gerador real: peça lendária e lesão antiga só saem com autorização, uma vez por NPC, e chegam à ficha', async ({ browser }) => {
   const gm = await browser.newContext();
   try {
@@ -4123,7 +4166,7 @@ test('gerador real: nomes, idade, altura e peso saem só das listas do mestre e 
     const names = panel.getByLabel('Lista de nomes, um por linha');
     // Sugestão local: entra depois do que foi digitado, a mesma semente repete e nada sai do navegador.
     const outside: string[] = []; const listen = (request: { url: () => string }) => { outside.push(request.url()); }; page.on('request', listen);
-    await names.fill('Ana'); await panel.getByLabel('Som', { exact: true }).selectOption({ label: 'Firme' });
+    await names.fill('Ana'); await panel.getByRole('combobox', { name: 'Som', exact: true }).selectOption({ label: 'Firme' });
     await panel.getByLabel('Quantos nomes').fill('0'); await panel.getByRole('button', { name: 'Acrescentar à lista' }).click();
     await expect(panel.getByText('Peça de 1 a 100 nomes por vez.')).toBeVisible(); await expect(names).toHaveValue('Ana');
     await panel.getByLabel('Quantos nomes').fill('3'); await panel.getByLabel('Semente dos nomes').fill('42');

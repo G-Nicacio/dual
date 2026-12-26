@@ -56,10 +56,10 @@ public sealed class GenerationVariabilityReferenceTests
     // Ganho médio de cada medida, em porcentagem do valor que a receita dava sem escolha.
     [Theory]
     [InlineData(0, "0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0")]
-    [InlineData(25, "59.0 | 6.4 | 0.0 | 1.1 | 3.1 | 3.4 | 0.0")]
-    [InlineData(50, "102.5 | 32.4 | 0.0 | 6.2 | 5.7 | 5.9 | 0.0")]
-    [InlineData(75, "151.0 | 48.9 | 0.0 | 9.8 | 6.2 | 6.4 | 0.0")]
-    [InlineData(100, "244.2 | 62.7 | 0.1 | 12.9 | 6.2 | 6.4 | 0.0")]
+    [InlineData(25, "51.5 | 93.1 | -0.4 | -0.4 | 7.7 | 12.5 | 0.0")]
+    [InlineData(50, "60.8 | 142.7 | -0.4 | -0.4 | 9.8 | 14.9 | 0.0")]
+    [InlineData(75, "77.1 | 166.7 | -0.4 | -0.4 | 11.8 | 16.8 | 0.0")]
+    [InlineData(100, "106.1 | 214.5 | 0.1 | 5.3 | 13.9 | 17.3 | -0.1")]
     public void ObservedGainOfEachQualityIsTheDocumentedOne(int quality, string gains)
     {
         var rows = Built("1", 10, .25m, new(quality, 50)).Candidates.Select(row => row.Optimization!.Effects).ToArray();

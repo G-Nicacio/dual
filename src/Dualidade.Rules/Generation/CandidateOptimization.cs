@@ -20,6 +20,13 @@ public sealed record OptimizationRecipe(decimal Quality, decimal Coherence, bool
 public sealed record OptimizationEffect(OptimizationMeasure Measure, decimal Before, decimal After, decimal Mirror);
 public sealed record OptimizationOutcome(OptimizationStatus Status, int Operations, AttributeKind Attribute,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Mastery, OptimizationEffect[] Effects);
+// Leitura contra uma referência fixa. Index é 100 vezes valor sobre referência; sem referência positiva, não há índice.
+public sealed record PowerReference(int Level, decimal Potential, decimal EnergyStock);
+public sealed record PowerDimension(OptimizationMeasure Measure, decimal Value, decimal Reference,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Index);
+public sealed record PowerReading(AttributeKind Attribute, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Mastery, PowerDimension[] Dimensions);
+// O que a referência traz para uma luta, sem equipamento.
+public sealed record ReferenceOpponent(int Level, decimal Potential, decimal Hp, decimal Attack, decimal Passive, decimal Dodge, decimal Block, decimal Parry);
 public sealed record OptimizationBound(int Minimum, int Maximum, decimal Weight = 1);
 public sealed record OptimizedAllocation(IReadOnlyDictionary<AttributeKind, int> Attributes, IReadOnlyDictionary<string, int> Skills,
     IReadOnlyDictionary<string, int> Masteries, OptimizationOutcome Outcome);
@@ -87,6 +94,42 @@ public static class CandidateOptimization
         }
     }
 
+    // D09-129, 169 e 170: as mesmas medidas da busca contra uma referência que não depende do candidato. Dimensões separadas, sem nota somada.
+    public static Result<PowerReading> Read(CandidateMasteries candidate, PowerReference reference)
+    {
+        ArgumentNullException.ThrowIfNull(candidate);
+        if (!Valid(reference))
+            return Result<PowerReading>.Fail("invalid_power_reference");
+        try
+        {
+            var sheet = candidate.Project();
+            return Result<PowerReading>.Success(new Search(sheet, ReferenceSheet(reference)).Compare());
+        }
+        catch (OverflowException)
+        {
+            return Result<PowerReading>.Fail("numeric_overflow");
+        }
+    }
+
+    public static Result<ReferenceOpponent> Opponent(PowerReference reference)
+    {
+        if (!Valid(reference))
+            return Result<ReferenceOpponent>.Fail("invalid_power_reference");
+        try
+        {
+            var sheet = ReferenceSheet(reference);
+            var defenses = CombatMath.Defense(sheet, ArmorKind.None);
+            return Result<ReferenceOpponent>.Success(new(reference.Level, reference.Potential, SheetRules.HpMaximum(sheet), BestAttack(sheet),
+                defenses.Passive, defenses.Dodge, defenses.Block, defenses.Parry));
+        }
+        catch (OverflowException)
+        {
+            return Result<ReferenceOpponent>.Fail("numeric_overflow");
+        }
+    }
+
+    public static bool Valid(PowerReference reference) => reference is { Level: >= 1 and <= 10, Potential: >= .1m and <= 10, EnergyStock: >= 0 and <= 1_000_000_000 };
+
     public static bool Valid(OptimizationRecipe recipe) => recipe is { Quality: >= 0 and <= 1, Coherence: >= 0 and <= 1, Variability: >= 0 and <= 1, Focus: { } focus }
         && new[] { focus.Attack, focus.Endurance, focus.Energy, focus.Mobility, focus.Skills } is var weights
         && weights.All(weight => weight is >= 0 and <= 10) && weights.Any(weight => weight > 0)
@@ -114,20 +157,29 @@ public static class CandidateOptimization
         private readonly CandidateUtilityProfile profile;
         private readonly int limit;
         private readonly int attributePoints;
+        private readonly int mirrorLevel;
         private int operations;
         // As mesmas contas se repetem em quase toda troca; guardar o resultado não muda nenhum número. Trocar perícia ou maestria
         // conserva a mesma lista de atributos, e a chave é essa lista, não o conteúdo dela.
         private readonly Dictionary<int[], Body> bodies = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<(Body, decimal, decimal), DefenseValues> guards = [];
         private readonly Dictionary<(Body, decimal), Result<EnergyDerived>> energies = [];
-        private readonly Dictionary<(decimal, DefenseValues, DefenseChoice), decimal> blows = [];
+        private readonly Dictionary<(decimal, DefenseValues, DefenseChoice, int), decimal> blows = [];
         private readonly Dictionary<decimal, decimal> contests = [];
 
         // O que o espelho faz contra o candidato.
         private readonly decimal mirrorAttack, mirrorInitiative, mirrorSkill;
         private readonly DefenseValues mirrorDefenses;
 
-        internal Search(SheetState sheet, Plan start, OptimizationBound[][] bounds, OptimizationRecipe recipe, GenerationRandom random)
+        // Só leitura: a ficha como está, contra uma referência de fora. Pesos de perícia iguais, como quem não tem preferência.
+        internal Search(SheetState sheet, SheetState opponent) : this(sheet,
+            new(sheet.Attributes.Select(entry => entry.InvestedPoints).ToArray(), sheet.Skills.Select(skill => skill.Points).ToArray(), sheet.Masteries.Select(mastery => mastery.Rank).ToArray()),
+            [sheet.Attributes.Select(_ => new OptimizationBound(0, int.MaxValue)).ToArray(), sheet.Skills.Select(_ => new OptimizationBound(0, 10)).ToArray(),
+                sheet.Masteries.Select(_ => new OptimizationBound(0, 5)).ToArray()], new(0, 0, false, new()), null!, opponent)
+        {
+        }
+
+        internal Search(SheetState sheet, Plan start, OptimizationBound[][] bounds, OptimizationRecipe recipe, GenerationRandom random, SheetState? reference = null)
         {
             this.sheet = sheet;
             this.start = start;
@@ -142,15 +194,28 @@ public static class CandidateOptimization
             // Sem âncora vale o melhor ataque físico. Constituição e atributos mentais só entram quando o mestre diz que é com eles.
             weapons = recipe.Attribute is { } chosen ? [chosen] : [AttributeKind.Strength, AttributeKind.Speed, AttributeKind.Precision];
 
-            var opponent = Mirror(sheet);
-            var best = weapons.MaxBy(kind => CombatMath.Attribute(opponent, kind));
-            mirrorAttack = CombatMath.Mod(opponent, best) + opponent.Masteries.Max(mastery => mastery.Rank);
+            var opponent = reference ?? Mirror(sheet);
+            mirrorLevel = opponent.Level;
+            mirrorAttack = BestAttack(opponent, weapons);
             mirrorDefenses = CombatMath.Defense(opponent, ArmorKind.None);
             mirrorInitiative = Initiative(CombatMath.Mod(opponent, AttributeKind.Speed), CombatMath.Skill(opponent, "instinct"), CombatMath.Skill(opponent, "reflexes"));
             mirrorSkill = (decimal)opponent.Skills.Sum(skill => skill.Points) / opponent.Skills.Length;
             mirror = Read(opponent, null);
             profile = Profile();
         }
+
+        internal PowerReading Compare()
+        {
+            var reading = Read(sheet, start);
+            return new(reading.Attribute, reading.Mastery < 0 ? null : sheet.Masteries[reading.Mastery].GroupId,
+                Measures.Where(measure => measure != OptimizationMeasure.Coherence).Select(measure =>
+                {
+                    var (value, reference) = (Shown(reading, measure), Shown(mirror, measure));
+                    return new PowerDimension(measure, value, reference, reference > 0 ? decimal.Round(100 * value / reference, 1, MidpointRounding.AwayFromZero) : null);
+                }).ToArray());
+        }
+
+        private static decimal Shown(Reading reading, OptimizationMeasure measure) => decimal.Round(reading.Values[(int)measure], 4, MidpointRounding.AwayFromZero);
 
         internal OptimizedAllocation Run()
         {
@@ -183,8 +248,6 @@ public static class CandidateOptimization
                 new ReadOnlyDictionary<string, int>(sheet.Masteries.Select((entry, index) => (entry.GroupId, Rank: chosen.Plan.Masteries[index]))
                     .ToDictionary(entry => entry.GroupId, entry => entry.Rank, StringComparer.Ordinal)),
                 new(status, operations, chosen.Reading.Attribute, mastery < 0 ? null : sheet.Masteries[mastery].GroupId, effects));
-
-            static decimal Shown(Reading reading, OptimizationMeasure measure) => decimal.Round(reading.Values[(int)measure], 4, MidpointRounding.AwayFromZero);
         }
 
         // Um passo: retorno marginal de cada entrada e cada saída, avaliação exata das melhores trocas e sorteio entre as que melhoram.
@@ -322,7 +385,7 @@ public static class CandidateOptimization
         private Reading Read(SheetState current, Plan? plan)
         {
             var values = new decimal[Measures.Length];
-            var mastery = recipe.Mastery is { } anchor ? Array.FindIndex(current.Masteries, entry => entry.GroupId == anchor)
+            var mastery = current.Masteries.Length == 0 ? -1 : recipe.Mastery is { } anchor ? Array.FindIndex(current.Masteries, entry => entry.GroupId == anchor)
                 : Enumerable.Range(0, current.Masteries.Length).MaxBy(index => (current.Masteries[index].Rank, -index));
             var rank = mastery < 0 ? 0 : current.Masteries[mastery].Rank;
             var body = Remember(bodies, plan?.Attributes ?? [], () => new Body(SheetRules.Derive(current).Value!, SheetRules.HpMaximum(current),
@@ -331,7 +394,7 @@ public static class CandidateOptimization
             values[(int)OptimizationMeasure.Attack] = attack.Value;
             var (instinct, reflexes) = (CombatMath.Skill(current, "instinct"), CombatMath.Skill(current, "reflexes"));
             var defenses = Remember(guards, (body, instinct, reflexes), () => CombatMath.Defense(current, ArmorKind.None));
-            values[(int)OptimizationMeasure.Endurance] = body.Hp / Suffered(defenses, current.Level);
+            values[(int)OptimizationMeasure.Endurance] = body.Hp / Suffered(defenses);
             if (Remember(energies, (body, CombatMath.Skill(current, "manipulation")), () => EnergyRules.Derive(current)) is { IsSuccess: true, Value: { } energy })
             {
                 values[(int)OptimizationMeasure.EnergyReserve] = energy.Reserve;
@@ -358,13 +421,14 @@ public static class CandidateOptimization
             : Reactions.Min(reaction => Expected(body.Of(kind).Modifier + rank, mirrorDefenses, reaction, level)) * body.Of(kind).Effective / 100;
 
         // Fração do golpe do espelho que passa pela melhor reação do candidato.
-        private decimal Suffered(DefenseValues defenses, int level) => Reactions.Min(reaction => Expected(mirrorAttack, defenses, reaction, level));
+        private decimal Suffered(DefenseValues defenses) => Reactions.Min(reaction => Expected(mirrorAttack, defenses, reaction, mirrorLevel));
 
-        private static readonly DefenseChoice[] Reactions = [DefenseChoice.None, DefenseChoice.Dodge, DefenseChoice.Parry, DefenseChoice.Block];
+        // Aparo fica fora: ele exige postura ativa e contra-ataque definido no perfil, e a prévia não tem nenhum dos dois.
+        private static readonly DefenseChoice[] Reactions = [DefenseChoice.None, DefenseChoice.Dodge, DefenseChoice.Block];
 
         // Média das vinte faces. Do bloqueio conta só a metade certa: o desconto fixo dele depende do dano da arma, que aqui não existe.
         private decimal Expected(decimal attack, DefenseValues defenses, DefenseChoice reaction, int level) =>
-            Remember(blows, (attack, defenses, reaction), () => Enumerable.Range(1, 20).Sum(face =>
+            Remember(blows, (attack, defenses, reaction, level), () => Enumerable.Range(1, 20).Sum(face =>
             {
                 var total = CombatMath.AttackTotal(face, attack, 0, 0, 0, 0, 0, 0, 0);
                 var (hit, critical) = CombatMath.AttackOutcome(face, total, defenses, reaction, false);
@@ -423,6 +487,25 @@ public static class CandidateOptimization
             OptimizationMeasure.Skills => EvaluationDimension.Versatility,
             _ => EvaluationDimension.Reliability
         };
+    }
+
+    // Vantagem de ataque de quem dividiu os pontos por igual: o melhor atributo físico e a maior maestria.
+    private static decimal BestAttack(SheetState opponent, AttributeKind[]? weapons = null) =>
+        CombatMath.Mod(opponent, (weapons ?? [AttributeKind.Strength, AttributeKind.Speed, AttributeKind.Precision]).MaxBy(kind => CombatMath.Attribute(opponent, kind)))
+        + opponent.Masteries.Max(mastery => mastery.Rank);
+
+    // Humano convencional com os números que o mestre digitou e tudo dividido por igual, inclusive entre as famílias de maestria.
+    private static SheetState ReferenceSheet(PowerReference reference)
+    {
+        var blank = SheetRules.Create();
+        return Mirror(blank with
+        {
+            Level = reference.Level,
+            Secrets = blank.Secrets with { Potential = reference.Potential, EnergyStock = reference.EnergyStock },
+            // Na mesma ordem da ficha gerada, para a sobra da divisão cair nas mesmas perícias.
+            Skills = blank.Skills.OrderBy(skill => skill.Id, StringComparer.Ordinal).ToArray(),
+            Masteries = SheetCatalog.Masteries.Where(group => group.Conventional).Select(group => group.Id).Order(StringComparer.Ordinal).Select(id => new MasteryProgress(id, 0, 0)).ToArray()
+        });
     }
 
     private static SheetState Mirror(SheetState sheet)

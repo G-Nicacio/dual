@@ -139,6 +139,42 @@ test('Ascensão: confirmação reservada da forma inativa sem inventar orçament
   } finally { await f.close(); }
 });
 
+test('ficha: o mestre decide quem cai e quem morre a 0 HP, e o jogador não vê a decisão', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    expect((await f.change({ action: 0 })).status()).toBe(200);
+    const before = JSON.stringify(await f.sheet(f.player.request));
+    expect((await f.change({ action: 26, survival: { category: 5 }, reason: 'x' }, f.player.request)).status()).toBe(403);
+    const page = await f.gm.newPage(); await page.goto(`/#campaign/${f.id}/character/${f.character}`);
+    const panel = page.getByRole('region', { name: 'Ficha mecânica', exact: true });
+    const section = panel.locator('details').filter({ has: page.getByText('Ao chegar a 0 HP', { exact: true }) });
+    const open = () => section.getByText('Ao chegar a 0 HP', { exact: true }).click();
+    const now = (text: string) => expect(section.getByText('Hoje este personagem', { exact: false })).toContainText(text);
+    const save = async () => {
+      await section.getByLabel('Motivo da classificação').fill('SURVIVAL_PRIVATE_REASON');
+      await section.getByRole('button', { name: 'Prévia da classificação' }).click();
+      await page.getByRole('button', { name: 'Confirmar ficha', exact: true }).click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    };
+    // Tem jogador, então sobrevive sem ninguém classificar.
+    await open(); await now('cai e testa sobrevivência');
+    await section.getByRole('combobox', { name: 'Categoria', exact: true }).selectOption('4'); await save();
+    await now('morre ao chegar a 0 HP');
+    // A exceção individual vence a categoria e sobrevive ao recarregar.
+    await section.getByRole('combobox', { name: 'Exceção só para este personagem' }).selectOption('yes'); await save();
+    await now('cai e testa sobrevivência');
+    await page.reload(); await open(); await now('cai e testa sobrevivência');
+    await expect(section.getByRole('combobox', { name: 'Categoria', exact: true })).toHaveValue('4');
+    await expect(section.getByRole('combobox', { name: 'Exceção só para este personagem' })).toHaveValue('yes');
+    expect((await f.sheet()).sheet!.private).toMatchObject({ survival: { category: 4, override: true }, survivesAtZero: true });
+    // Voltar tudo ao automático apaga o registro.
+    await section.getByRole('combobox', { name: 'Categoria', exact: true }).selectOption(''); await section.getByRole('combobox', { name: 'Exceção só para este personagem' }).selectOption(''); await save();
+    await expect.poll(async () => (await f.sheet()).sheet!.private).not.toHaveProperty('survival');
+    expect(JSON.stringify(await f.sheet(f.player.request))).toBe(before);
+    expect(await (await f.player.request.get(`${f.path}/export`)).text()).not.toMatch(/SURVIVAL_PRIVATE_REASON|survivesAtZero/);
+  } finally { await f.close(); }
+});
+
 test('Ascensão: registro inicial reservado de uso, sem recarga ou ativação', async ({ browser }) => {
   const f = await fixture(browser);
   try {

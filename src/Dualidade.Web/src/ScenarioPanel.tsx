@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from './api';
 import { equipmentPositions } from './equipmentSets';
+import { opponentScenario, validOpponent, type ReferenceOpponent } from './powerReading';
 import { matchesScenario, parseScenario, scenarioReasons, type Scenario, type ScenarioForm, type ScenarioWeapon } from './scenarioReading';
 
 const attributes = ['FOR', 'VEL', 'CON', 'PRE', 'INT', 'VON'];
@@ -19,6 +20,22 @@ export function ScenarioPanel({ path, seal, selection, candidates, disabled }: {
   const [error, setError] = useState('');
   const [reading, setReading] = useState<Scenario | null>(null);
   const change = (part: Partial<ScenarioForm>) => { setReading(null); setError(''); setForm(old => ({ ...old, ...part })); };
+  const [level, setLevel] = useState(''), [potential, setPotential] = useState('1'), [filled, setFilled] = useState('');
+  // Oponente de referência (D09-129): quem gasta os pontos do nível por igual, sem equipamento. Só preenche os campos, que continuam editáveis.
+  async function fill() {
+    if (busy || disabled) return;
+    setFilled(''); setError('');
+    const asked = { level: Number(level), potential: Number(potential.replace(',', '.')), energyStock: 0 };
+    if (!/^\d{1,2}$/.test(level.trim()) || asked.level < 1 || asked.level > 10 || !(asked.potential >= .1 && asked.potential <= 10)) { setError('O oponente de referência vai do nível 1 ao 10, com Potencial de 0,1 a 10.'); return; }
+    setBusy(true);
+    try {
+      const value = await api<ReferenceOpponent>('/api/generation/reference-opponent', asked);
+      if (value.level !== asked.level || value.potential !== asked.potential || !validOpponent(value)) throw new Error('A resposta não corresponde ao oponente pedido. Nada foi preenchido.');
+      change(opponentScenario(value));
+      setFilled(`Preenchido com um oponente de nível ${value.level} e Potencial ${number(value.potential)}: parado ${number(value.passive)}, esquiva ${number(value.dodge)}, bloqueio ${number(value.block)}. A defesa usada é a maior entre parado e esquiva.`);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Não foi possível preencher.'); }
+    finally { setBusy(false); }
+  }
   async function read() {
     if (busy || disabled) return;
     const scenario = parseScenario(form); setReading(null);
@@ -32,7 +49,13 @@ export function ScenarioPanel({ path, seal, selection, candidates, disabled }: {
     finally { setBusy(false); }
   }
   return <section aria-label="Contas de combate"><h5>Contas de combate (opcional)</h5>
-    <p className="muted">Mostra como estas fichas se sairiam em um golpe, com as mesmas contas do combate. É só leitura: não rola dado, não dá nota, não ordena ninguém e não muda o que será criado. Todos os números são seus; nenhum é suposto.</p>
+    <p className="muted">Mostra como estas fichas se sairiam em um golpe, com as mesmas contas do combate. É só leitura: não rola dado, não dá nota, não ordena ninguém e não muda o que será criado. Digite os números, ou parta de um oponente de referência e ajuste.</p>
+    <fieldset disabled={busy || disabled}><legend>Partir de um oponente de referência (opcional)</legend><div className="actions">
+      <label>Nível do oponente<input inputMode="numeric" maxLength={2} value={level} onChange={e => setLevel(e.target.value)} /></label>
+      <label>Potencial do oponente<input inputMode="decimal" maxLength={5} value={potential} onChange={e => setPotential(e.target.value)} /></label>
+      <button type="button" onClick={() => void fill()}>Preencher os campos</button></div>
+      <p className="muted">É uma ficha do nível pedido com os pontos divididos por igual, sem equipamento. Serve de régua, não de inimigo típico.</p>
+      <p className="muted" role="status">{filled}</p></fieldset>
     <form onSubmit={e => { e.preventDefault(); void read(); }}><fieldset disabled={busy || disabled}><legend>Contra o quê</legend>
       <label>Defesa do alvo<input inputMode="numeric" maxLength={7} value={form.defense} onChange={e => change({ defense: e.target.value })} /></label>
       <label>HP atual do alvo (opcional)<input inputMode="numeric" maxLength={7} value={form.hp} onChange={e => change({ hp: e.target.value })} /></label>

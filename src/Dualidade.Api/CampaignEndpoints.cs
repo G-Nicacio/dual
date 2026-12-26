@@ -3,6 +3,7 @@ using System.Text.Json;
 using Dualidade.Application;
 using Dualidade.Domain;
 using Dualidade.Infrastructure;
+using Dualidade.Rules.Generation;
 
 namespace Dualidade.Api;
 
@@ -291,6 +292,26 @@ public static class CampaignEndpoints
             }
             catch (KeyNotFoundException) { return Missing(); }
         });
+        app.MapPost("/api/campaigns/{campaign:guid}/generation/power-reading", async (Guid campaign, GenerationPowerRequest request,
+            ClaimsPrincipal user, CampaignStore store, HttpContext http, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            try
+            {
+                await using var tx = await store.Begin(campaign, ct);
+                var result = GenerationPowerReading.Build(tx.State, SessionIdentity.User(user).Id, request);
+                return result.IsSuccess ? Results.Ok(result.Value) : Results.Json(new { error = result.Error }, statusCode: result.Error switch
+                {
+                    "not_found" => 404,
+                    "stale_revision" => 409,
+                    _ => 400
+                });
+            }
+            catch (KeyNotFoundException) { return Missing(); }
+        });
+        // Só regras públicas do jogo e os números enviados: não lê campanha nenhuma.
+        app.MapPost("/api/generation/reference-opponent", (PowerReference reference) => CandidateOptimization.Opponent(reference) is { IsSuccess: true } found
+            ? Results.Ok(found.Value) : Results.Json(new { error = "invalid_power_reference" }, statusCode: 400));
         app.MapPost("/api/campaigns/{campaign:guid}/generation/quick-explanation", async (Guid campaign, GenerationQuickRequest request,
             ClaimsPrincipal user, CampaignStore store, HttpContext http, CancellationToken ct) =>
         {
