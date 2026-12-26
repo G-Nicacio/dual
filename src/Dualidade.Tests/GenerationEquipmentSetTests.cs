@@ -82,6 +82,10 @@ public sealed class GenerationEquipmentSetTests
         Assert.Equal("equipment_set_unchanged", (await table.Sets.Save(table.Campaign, table.Gm, await Request(table, first.SetId, 2,
             changed with { Items = [.. Patrol.Items.Reverse()], RarityWeights = [new(4, 0), new(0, 1)] }, "Patrulha pobre"))).Error);
         Assert.Equal("stale_generation_draft_revision", (await table.Sets.Save(table.Campaign, table.Gm, await Request(table, first.SetId, 1, Patrol, "Outra"))).Error);
+        // A chance de peça lendária viaja no conjunto, e o que foi salvo sem ela continua sem.
+        Assert.Null(old.Recipe.Legendary);
+        var rare = await Save(table, Guid.NewGuid(), 0, Patrol with { Legendary = new(.2m, 500) }, "Rara");
+        Assert.Equal(new LegendaryEquipmentRecipe(.2m, 500), (await Read(table, rare)).Recipe!.Legendary);
         // Repetir depois de perder a resposta devolve a mesma versão.
         Assert.Equal(second, await Save(table, first.SetId, 1, changed, "Patrulha pobre"));
         Assert.Equal(before, await table.Fingerprint(false));
@@ -144,6 +148,8 @@ public sealed class GenerationEquipmentSetTests
         await Refused("equipment_requires_individual_copy", new(false, [Hand("common") with { Quantity = 2 }]));
         await Refused("equipment_hands_occupied", new(false, [Hand("common"), Hand("legendary") with { Placement = EquipmentPlacement.SecondaryHand }, new("shield", "1", EquipmentPlacement.ShieldHand)]));
         await Refused("generation_equipment_rarity_weights_invalid", new(false, [Hand("common")], [new(0, 1)]));
+        await Refused("generation_legendary_invalid", Patrol with { Legendary = new(0) });
+        await Refused("generation_legendary_invalid", Patrol with { Assisted = false, RarityWeights = null, Legendary = new(1) });
         await Refused("generation_equipment_rarity_weight_missing", Patrol with { RarityWeights = [new(0, 1)] });
         foreach (var name in new[] { "", " Patrulha", "a\nb", new string('a', 81) })
             await Refused("invalid_equipment_set", Patrol, name);

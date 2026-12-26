@@ -15,7 +15,8 @@ public sealed record EquipmentSetItem([property: JsonRequired] string ModelId, [
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Integrity = null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record EquipmentSetRecipe([property: JsonRequired] bool Assisted, [property: JsonRequired] EquipmentSetItem[] Items,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EquipmentRarityWeight[]? RarityWeights = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EquipmentRarityWeight[]? RarityWeights = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LegendaryEquipmentRecipe? Legendary = null);
 public sealed record EquipmentSetPin(Guid SetId, long Revision);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record EquipmentSetRequest([property: JsonRequired] Guid SetId, [property: JsonRequired] long ExpectedSetRevision,
@@ -52,8 +53,8 @@ public sealed class GenerationEquipmentSets(IGenerationDraftStore store)
         if (recipe.Items is not { Length: > 0 } items || items.Any(item => item is null))
             return "generation_equipment_invalid_plan";
         var choices = items.Select(item => new ManualEquipmentChoice(item.ModelId, item.Version, item.Placement, item.Quantity, item.Integrity)).ToArray();
-        return recipe.Assisted ? AssistedCandidateEquipment.Error(state, choices, recipe.RarityWeights)
-            : recipe.RarityWeights is not null ? "generation_equipment_rarity_weights_invalid" : ManualCandidateEquipment.Check(state, choices).Error;
+        return recipe.Assisted ? AssistedCandidateEquipment.Error(state, choices, recipe.RarityWeights, recipe.Legendary)
+            : recipe.Legendary is not null ? "generation_legendary_invalid" : recipe.RarityWeights is not null ? "generation_equipment_rarity_weights_invalid" : ManualCandidateEquipment.Check(state, choices).Error;
     }
 
     private static EquipmentSetRecipe Canonical(EquipmentSetRecipe recipe) => recipe with

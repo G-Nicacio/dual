@@ -11,14 +11,35 @@ public sealed record EquipmentRarityWeight([property: JsonRequired] int Rarity, 
 // Sem ModelId é a posição vazia. Chance zero: peso zero, ou a peça não cabe com o resto nas mãos ou na carga deste candidato.
 public sealed record EquipmentChance(EquipmentPlacement Placement, string? ModelId, string? Version, double Chance);
 
+// D09-094: chance por candidato, em porcentagem, de o sorteio usar uma das peças lendárias indicadas. Uma só, seja qual for o número de posições.
+// MaximumPrice é o teto de preço do conjunto, quando o mestre digita um: sem preço conhecido, o conjunto não cabe nele.
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record LegendaryEquipmentRecipe([property: JsonRequired] decimal Percent,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? MaximumPrice = null);
+public enum LegendaryEquipmentProblem
+{
+    NotNominated, // Nenhuma peça lendária entre as alternativas de posição.
+    Unavailable,  // Há peça indicada, mas nenhuma cabe nas mãos, na carga e nos pesos deste candidato.
+    Price         // Caberia, mas passa do teto de preço digitado ou não tem preço conhecido.
+}
+// Só quando o evento saiu. Com Problem, o candidato segue com o sorteio comum, sem peça lendária.
+public sealed record LegendaryEquipmentOutcome(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ModelId,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Version,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LegendaryEquipmentProblem? Problem = null);
+
 // Explicitly nominated alternatives, not blanket automatic-generation authorization.
 public static class AssistedCandidateEquipment
 {
     public const int MaximumRarityWeight = 1_000_000;
+    public const int LegendaryRarity = 4;
 
     // Alternativas e pesos conferidos sem ficha, para o conjunto reutilizável e para a preparação recusarem a mesma coisa.
-    public static string? Error(CampaignState state, ManualEquipmentChoice[] choices, EquipmentRarityWeight[]? rarityWeights)
+    public static string? Error(CampaignState state, ManualEquipmentChoice[] choices, EquipmentRarityWeight[]? rarityWeights,
+        LegendaryEquipmentRecipe? legendary = null)
     {
+        if (legendary is not null && (!RareEvent.ValidPercent(legendary.Percent) || legendary.MaximumPrice is < 0))
+            return "generation_legendary_invalid";
         if (choices is null || choices.Length is < 1 or > 12 || choices.Any(c => c is null)
             || choices.Select(c => (c.ModelId, c.Version, c.Placement)).Distinct().Count() != choices.Length)
             return "generation_equipment_invalid_plan";
@@ -37,21 +58,23 @@ public static class AssistedCandidateEquipment
     }
 
     public static Result<ManualEquipmentPlan> Prepare(CampaignState state, SheetState sheet,
-        ManualEquipmentChoice[] choices, GenerationSeed seed, ulong slot, EquipmentRarityWeight[]? rarityWeights = null) =>
-        Prepare(state, sheet, choices, seed, slot, rarityWeights, explained: rarityWeights is not null);
+        ManualEquipmentChoice[] choices, GenerationSeed seed, ulong slot, EquipmentRarityWeight[]? rarityWeights = null,
+        LegendaryEquipmentRecipe? legendary = null) =>
+        Prepare(state, sheet, choices, seed, slot, rarityWeights, legendary, explained: rarityWeights is not null);
 
     // O mesmo sorteio, com as chances mesmo quando o mestre não digitou pesos. Só para explicar: a ficha preparada não as traz.
     public static Result<EquipmentChance[]> Chances(CampaignState state, SheetState sheet, ManualEquipmentChoice[] choices, GenerationSeed seed, ulong slot,
-        EquipmentRarityWeight[]? rarityWeights = null)
+        EquipmentRarityWeight[]? rarityWeights = null, LegendaryEquipmentRecipe? legendary = null)
     {
-        var plan = Prepare(state, sheet, choices, seed, slot, rarityWeights, explained: true);
+        var plan = Prepare(state, sheet, choices, seed, slot, rarityWeights, legendary, explained: true);
         return plan.IsSuccess ? Result<EquipmentChance[]>.Success(plan.Value!.Chances!) : Result<EquipmentChance[]>.Fail(plan.Error!);
     }
 
     private static Result<ManualEquipmentPlan> Prepare(CampaignState state, SheetState sheet,
-        ManualEquipmentChoice[] choices, GenerationSeed seed, ulong slot, EquipmentRarityWeight[]? rarityWeights, bool explained)
+        ManualEquipmentChoice[] choices, GenerationSeed seed, ulong slot, EquipmentRarityWeight[]? rarityWeights,
+        LegendaryEquipmentRecipe? legendary, bool explained)
     {
-        if (Error(state, choices, rarityWeights) is { } invalid)
+        if (Error(state, choices, rarityWeights, legendary) is { } invalid)
             return Result<ManualEquipmentPlan>.Fail(invalid);
         var ordered = choices.OrderBy(c => c.Placement).ThenBy(c => c.ModelId, StringComparer.Ordinal)
             .ThenBy(c => c.Version, StringComparer.Ordinal).ToArray();
@@ -97,6 +120,24 @@ public static class AssistedCandidateEquipment
         Visit(0, 1);
         if (failure is not null)
             return Result<ManualEquipmentPlan>.Fail(failure);
+        LegendaryEquipmentOutcome? outcome = null;
+        if (legendary is not null)
+        {
+            // Sem o evento, a lendária indicada fica fora do sorteio. Com ele, só entram conjuntos com exatamente uma.
+            var counted = plans.Select(p => (Entry: p, Pieces: p.Plan.Items.Count(item => item.Placement != EquipmentPlacement.Carried
+                && models[(item.ModelId, item.Version)].Rarity == LegendaryRarity))).ToArray();
+            plans = counted.Where(p => p.Pieces == 0).Select(p => p.Entry).ToList();
+            if (RareEvent.Occurs(legendary.Percent, seed, "starter", slot, "legendary-equipment-v1/occurs"))
+            {
+                var fitting = counted.Where(p => p is { Pieces: 1, Entry.Weight: > 0 }).Select(p => p.Entry).ToList();
+                var payable = fitting.Where(p => legendary.MaximumPrice is not { } ceiling || p.Plan.TotalPrice <= ceiling).ToList();
+                outcome = payable.Count > 0 ? new(null, null) : new(null, null, fitting.Count > 0 ? LegendaryEquipmentProblem.Price
+                    : groups.Any(group => group.Any(choice => models[(choice.ModelId, choice.Version)].Rarity == LegendaryRarity))
+                        ? LegendaryEquipmentProblem.Unavailable : LegendaryEquipmentProblem.NotNominated);
+                if (payable.Count > 0)
+                    plans = payable;
+            }
+        }
         // Prefer comfortable load; mandatory carried items may already exceed that threshold.
         var comfortable = plans.Where(p => p.Plan.WeightKg <= p.Plan.ComfortableKg).ToArray();
         var pool = comfortable.Length > 0 ? comfortable : plans.ToArray();
@@ -105,6 +146,12 @@ public static class AssistedCandidateEquipment
         var distribution = new CategoricalDistribution(pool.Select((p, i) => new WeightedCategory(i.ToString(CultureInfo.InvariantCulture), p.Weight)));
         var index = int.Parse(distribution.Sample(seed.CreateStream("starter", slot, "assisted-equipment-v1")), CultureInfo.InvariantCulture);
         var drawn = pool[index].Plan;
+        if (outcome is not null)
+        {
+            var piece = outcome.Problem is not null ? null : drawn.Items.Single(item => item.Placement != EquipmentPlacement.Carried
+                && models[(item.ModelId, item.Version)].Rarity == LegendaryRarity);
+            drawn = drawn with { Legendary = outcome with { ModelId = piece?.ModelId, Version = piece?.Version } };
+        }
         if (!explained)
             return Result<ManualEquipmentPlan>.Success(drawn);
         var total = pool.Sum(p => p.Weight);

@@ -17,7 +17,8 @@ public sealed record ManualEquipmentRow(string ModelId, string Version, string N
 public sealed record ManualEquipmentPlan(ManualEquipmentRow[] Items, decimal WeightKg, decimal ComfortableKg, decimal TransportKg,
     decimal? TotalPrice, int HandsUsed,
     // Só vem quando o mestre digitou pesos por raridade: a chance real de cada alternativa para este candidato.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EquipmentChance[]? Chances = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EquipmentChance[]? Chances = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LegendaryEquipmentOutcome? Legendary = null);
 
 public static class ManualCandidateEquipment
 {

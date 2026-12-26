@@ -24,6 +24,7 @@ import { formOf, generatorTalents, matchesTalentPlan, parsePreferences, stranded
 import { CharacterRecipePanel } from './CharacterRecipePanel';
 import { ArchetypePanel } from './ArchetypePanel';
 import { archetypeOf } from './archetypes';
+import { injuryKinds, injuryText as priorInjuryText, legendaryText, matchesInjury, matchesLegendary, parseInjuryWeights, parsePercent, parsePriceLimit, rareCount, type InjuryOutcome, type InjuryRecipe, type LegendaryOutcome, type LegendaryRecipe } from './rareEvents';
 import { atLeastOne, extremeCount, extremeText, parseExtremeChance, respectsExtreme } from './extreme';
 import { canReroll, parseVariabilityForm, variabilityNames, variabilityText, type VariabilityCategory } from './variability';
 import { readRecipeForm } from './characterRecipe';
@@ -69,17 +70,17 @@ type QuickDraft = { draftId: string; draftRevision: number; currentCampaignRevis
   staleReason?: string | null; preview: QuickPreview; review: DraftRow[] };
 type EquipmentChoice = EquipmentItem;
 type EquipmentPlan = { items: { modelId: string; version: string; name: string; placement: number; quantity: number; integrity: number; maximumIntegrity?: number | null; weightKg: number }[];
-  weightKg: number; comfortableKg: number; transportKg: number; totalPrice: number | null; handsUsed: number; chances?: EquipmentChance[] };
+  weightKg: number; comfortableKg: number; transportKg: number; totalPrice: number | null; handsUsed: number; chances?: EquipmentChance[]; legendary?: LegendaryOutcome };
 type VoxPin = { id: string; version: string };
 type VoxPayment = { status: 'payable' | 'blocked' | 'unknown'; cost: number | null; limit: number | null; balance: number | null; diagnostic: string | null };
 type VoxPolicy = 'uniform' | 'prefer-payable' | 'only-payable';
 type VoxPlan = { learningSlots: number; learned: { pin: VoxPin; name: string; grade: number; learningIntelligence: number; hasActionAdapter: boolean; hasReactionAdapter: boolean; payment?: VoxPayment }[]; assisted?: { maximumNew: number; eligible: number; intelligenceExcluded: VoxPin[]; policy?: VoxPolicy; initiallyPayable?: number; paymentBlocked?: number; paymentUnknown?: number } };
 type InitialAcceptanceCapacity = { name: string; source: string; fixedReferenceCost: number | null; variableReference: boolean };
 type InitialInnate = { slot: number; name: string; concept: string; description: string; limitations: string };
-type StarterRequest = { expectedDraftRevision: number; expectedCampaignRevision: number; review: DraftRow[]; equipment?: EquipmentChoice[]; assistedEquipment?: boolean; assistedRarityWeights?: RarityWeight[]; talentPreferences?: TalentPreference[]; initialVox?: VoxPin[]; assistedVoxLimit?: number; assistedVoxPolicy?: VoxPolicy; initialAcceptanceCapacities?: InitialAcceptanceCapacity[]; initialInnates?: InitialInnate[]; initialRelics?: InitialRelic[]; initialProfanes?: InitialProfane[]; initialAvatars?: InitialAvatar[]; avatarCommand?: string; initialFirstEchoes?: InitialFirstEchoChoice[]; initialImmortals?: InitialImmortal[]; immortalCommand?: string };
+type StarterRequest = { expectedDraftRevision: number; expectedCampaignRevision: number; review: DraftRow[]; equipment?: EquipmentChoice[]; assistedEquipment?: boolean; assistedRarityWeights?: RarityWeight[]; legendaryEquipment?: LegendaryRecipe; priorInjury?: InjuryRecipe; talentPreferences?: TalentPreference[]; initialVox?: VoxPin[]; assistedVoxLimit?: number; assistedVoxPolicy?: VoxPolicy; initialAcceptanceCapacities?: InitialAcceptanceCapacity[]; initialInnates?: InitialInnate[]; initialRelics?: InitialRelic[]; initialProfanes?: InitialProfane[]; initialAvatars?: InitialAvatar[]; avatarCommand?: string; initialFirstEchoes?: InitialFirstEchoChoice[]; initialImmortals?: InitialImmortal[]; immortalCommand?: string };
 type StarterPreview = { draftId: string; draftRevision: number; campaignRevision: number; seal: string;
   candidates: { slot: number; name: string; privateDescription: string; talents: { id: string; name: string; effect: string; version: string }[];
-    spent: { attributes: number; skills: number; masteries: number; talents: number }; hp: number; energy: number; genetics?: IndividualGenetics; level?: number; talentPlan?: TalentPlan; initialNaturals?: NaturalGrant[]; equipment?: EquipmentPlan; vox?: VoxPlan; initialAcceptanceCapacities?: InitialAcceptanceCapacity[]; initialInnate?: InitialInnate; initialRelic?: InitialRelicPlan; initialProfane?: InitialProfanePlan; avatarAcquisition?: AvatarAcquisition; initialFirstEcho?: PreparedFirstEcho; immortality?: PreparedImmortality; initialState?: InitialState; initialDeficits?: Pick<InitialState, 'hp' | 'energy'> }[] };
+    spent: { attributes: number; skills: number; masteries: number; talents: number }; hp: number; energy: number; genetics?: IndividualGenetics; level?: number; priorInjury?: InjuryOutcome; talentPlan?: TalentPlan; initialNaturals?: NaturalGrant[]; equipment?: EquipmentPlan; vox?: VoxPlan; initialAcceptanceCapacities?: InitialAcceptanceCapacity[]; initialInnate?: InitialInnate; initialRelic?: InitialRelicPlan; initialProfane?: InitialProfanePlan; avatarAcquisition?: AvatarAcquisition; initialFirstEcho?: PreparedFirstEcho; immortality?: PreparedImmortality; initialState?: InitialState; initialDeficits?: Pick<InitialState, 'hp' | 'energy'> }[] };
 type ConfirmationReadiness = { draftId: string; draftRevision: number; campaignRevision: number; canConfirm: boolean;
   pending: string[]; selected: { slot: number; talentPointsRequired: number; blockers: string[] }[]; blockers: string[];
   currentTalentDefinitions: number; talentDefinitionsWithGenerationEvidence: number };
@@ -654,16 +655,27 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
   const availableModels = models.filter(m => m.verified && m.weightKg !== null && m.weightKg >= 0 && m.maximumIntegrity > 0);
   const rarities = assistedEquipment ? drawnRarities(equipment, availableModels) : [];
   const rarityWeights = weighRarity && rarities.length ? parseWeights(rarityText, rarities) : null;
+  const [legendaryChance, setLegendaryChance] = useState('');
+  const [legendaryPrice, setLegendaryPrice] = useState('');
+  const legendaryPercent = assistedEquipment ? parsePercent(legendaryChance) : undefined, legendaryLimit = parsePriceLimit(legendaryPrice);
+  const legendaryInvalid = legendaryPercent === null || legendaryPercent !== undefined && legendaryLimit === null;
+  const legendary: LegendaryRecipe | undefined = legendaryPercent && legendaryLimit !== null ? { percent: legendaryPercent, ...(legendaryLimit !== undefined && { maximumPrice: legendaryLimit }) } : undefined;
+  const [injuryChance, setInjuryChance] = useState('');
+  const [injuryWeights, setInjuryWeights] = useState(injuryKinds.map(() => '1'));
+  const injuryPercent = parsePercent(injuryChance), parsedInjuryWeights = parseInjuryWeights(injuryWeights);
+  const injuryInvalid = injuryPercent === null || injuryPercent !== undefined && parsedInjuryWeights === null;
+  const priorInjury: InjuryRecipe | undefined = injuryPercent && parsedInjuryWeights ? { percent: injuryPercent, weights: parsedInjuryWeights } : undefined;
   const [talentForm, setTalentForm] = useState<TalentForm>({});
   const { offered: available, withheld } = generatorTalents(talents, authorizations);
   const talentPreferences = parsePreferences(talentForm, available);
   const strandedTalents = strandedPreferences(talentForm, available, talents);
   const missingWeights = weighRarity && rarities.length > 0 && !rarityWeights;
-  const equipmentRecipe: EquipmentRecipe | null = equipment.length && !missingWeights
-    ? { assisted: assistedEquipment, items: equipment.map(item => ({ ...item })), ...(rarityWeights && { rarityWeights }) } : null;
+  const equipmentRecipe: EquipmentRecipe | null = equipment.length && !missingWeights && !legendaryInvalid
+    ? { assisted: assistedEquipment, items: equipment.map(item => ({ ...item })), ...(rarityWeights && { rarityWeights }), ...(legendary && { legendary }) } : null;
   function takeEquipment(recipe: EquipmentRecipe) {
     setAssistedEquipment(recipe.assisted); setEquipment(recipe.items.map(item => ({ ...item }))); setWeighRarity(!!recipe.rarityWeights);
-    setRarityText(Object.fromEntries((recipe.rarityWeights ?? []).map(row => [row.rarity, String(row.weight)]))); setStarter(null);
+    setRarityText(Object.fromEntries((recipe.rarityWeights ?? []).map(row => [row.rarity, String(row.weight)])));
+    setLegendaryChance(String(recipe.legendary?.percent ?? '').replace('.', ',')); setLegendaryPrice(String(recipe.legendary?.maximumPrice ?? '').replace('.', ',')); setStarter(null);
   }
   const chosenModel = availableModels.find(m => JSON.stringify([m.id, m.version]) === equipmentModel);
   const stackable = chosenModel?.kind === 3 || chosenModel?.kind === 4;
@@ -686,6 +698,8 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
     if (outdated) { setSaveError(outdatedMessage); return; }
     if (missingWeights) { setSaveError('Digite o peso de cada raridade indicada, de 0 a 1.000.000. Nenhum peso é suposto.'); return; }
     if (strandedTalents.length > 0) { setSaveError(`Retire a preferência de ${new Intl.ListFormat('pt-BR').format(strandedTalents.map(item => item.name))} antes de preparar: o talento não está mais autorizado no catálogo. Nada foi enviado.`); return; }
+    if (legendaryInvalid) { setSaveError('Confira a chance de peça lendária: acima de 0 e até 100, com até quatro casas, ou em branco para não autorizar. O teto de preço é opcional e não pode ser negativo.'); return; }
+    if (injuryInvalid) { setSaveError('Confira a lesão antiga: chance acima de 0 e até 100, e um peso inteiro de 0 a 1.000.000 para cada uma das quatro condições, com ao menos um acima de zero.'); return; }
     if (talentPreferences === null) { setSaveError('Digite quantas vezes, de 2 a 1.000, em cada talento preferido ou desfavorecido. Nenhum número é suposto.'); return; }
     if (savingRef.current || blocked || invalidRelics || !draftId || draftRevision < 1 || result.level < 1 || result.level > 6 || !canConfirmOrigin(result.originPreset)) return;
     const review = reviewForServer(); if (!review) return;
@@ -694,8 +708,8 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
     const initialOf = (slot: number) => review.find(row => row.slot === slot)?.initialState;
     const selection: StarterRequest = { expectedDraftRevision: draftRevision, expectedCampaignRevision: result.campaignRevision,
       review,
-      ...(equipment.length ? { equipment: equipment.map(item => ({ ...item })), ...(assistedEquipment ? { assistedEquipment: true, ...(rarityWeights && { assistedRarityWeights: rarityWeights }) } : {}) } : {}),
-      ...(talentPreferences && { talentPreferences }),
+      ...(equipment.length ? { equipment: equipment.map(item => ({ ...item })), ...(assistedEquipment ? { assistedEquipment: true, ...(rarityWeights && { assistedRarityWeights: rarityWeights }), ...(legendary && { legendaryEquipment: legendary }) } : {}) } : {}),
+      ...(talentPreferences && { talentPreferences }), ...(priorInjury && { priorInjury }),
       ...(!avatar && !echo && !immortal && supportsInitialVox(result.originPreset) && initialVox.length ? { initialVox: initialVox.map(pin => ({ ...pin })), ...(assistedVox ? { assistedVoxLimit: voxLimit, assistedVoxPolicy: voxPolicy } : {}) } : {}),
       ...(supportsAcceptance && acceptanceChoices.length ? { initialAcceptanceCapacities: acceptanceChoices.map(choice => ({ ...choice })) } : {}),
       ...(immortalChoices ? { initialImmortals: immortalChoices, immortalCommand: commandId } : {}),
@@ -718,6 +732,10 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         throw new Error('Atributos extraordinários incompatíveis com a revisão. Reabra o rascunho.');
       if (equipmentRecipe && report.candidates.some(row => !matchesChances(row.equipment?.chances, equipmentRecipe)))
         throw new Error('As chances de equipamento não correspondem ao que foi pedido. Nada foi criado.');
+      if (report.candidates.some(row => !matchesLegendary(row.equipment, equipment.length ? legendary : undefined, equipment, item => availableModels.find(m => m.id === item.modelId && m.version === item.version)?.rarity)))
+        throw new Error('A peça lendária devolvida não corresponde ao que foi autorizado. Nada foi criado.');
+      if (report.candidates.some(row => !matchesInjury(row.priorInjury, priorInjury)))
+        throw new Error('A lesão antiga devolvida não corresponde ao que foi autorizado. Nada foi criado.');
       if (report.candidates.some(row => !matchesIntegrity(row.equipment?.items ?? [], equipment)))
         throw new Error('A integridade do equipamento não corresponde ao que foi pedido. Nada foi criado.');
       if (report.candidates.some(row => !matchesTalentPlan(row.talentPlan, talentPreferences, row.talents, row.spent.talents)))
@@ -1184,6 +1202,11 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
             {missingWeights && <p role="status">Digite um número inteiro de 0 a 1.000.000 para cada raridade. Nenhum peso é suposto.</p>}
           </> : <p className="muted">Sem pesos digitados vale a redução experimental padrão: quanto maior a raridade, menor a chance.</p>}
         </fieldset>}
+        {assistedEquipment && equipment.length > 0 && <fieldset disabled={saving || blocked}><legend>Peça lendária rara</legend>
+          <label>Chance de peça lendária, em % por NPC<input inputMode="decimal" maxLength={8} placeholder="0,2" value={legendaryChance} onChange={e => { setLegendaryChance(e.target.value); setStarter(null); }} /></label>
+          <label>Teto de preço, só para o conjunto com a lendária (opcional)<input inputMode="decimal" maxLength={12} value={legendaryPrice} onChange={e => { setLegendaryPrice(e.target.value); setStarter(null); }} /></label>
+          <p className="muted">Em branco, vale o sorteio de cima. Com a chance digitada, é um sorteio por NPC, não por posição: quando sai, ele recebe uma das lendárias que você indicou; quando não sai, nenhuma. O valor experimental aprovado é 0,2. Relíquia nunca entra. Nada é cobrado: o teto só vale quando a lendária sai, e tira dela os conjuntos que passam dele ou não têm preço. Se nenhum couber, o NPC segue com o sorteio comum, que não tem teto.</p>
+        </fieldset>}
         <EquipmentSetPanel campaign={campaign} revision={revision} disabled={saving || blocked || outdated} models={models} recipe={equipmentRecipe} onUse={takeEquipment} />
       </details>
       {!avatar && !echo && !immortal && supportsInitialVox(result.originPreset) && <details>
@@ -1211,8 +1234,19 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
           <button type="button" disabled={saving || blocked} onClick={() => { setInitialVox(old => old.filter(p => p.id !== pin.id)); setStarter(null); }}>Remover Vox {pin.id}</button>
         </p>)}
       </details>}
+      <details><summary>Lesão antiga sorteada (opcional)</summary>
+        <p className="muted">Em branco, nunca acontece. Quando sai, o NPC ganha uma marca antiga, sem batalha inventada, com lado e lugar para você definir. É só descrição: o sistema não tem penalidade para ela. Quem se regenera não recebe. O valor experimental aprovado é 0,5.</p>
+        <fieldset disabled={saving || blocked}>
+          <label>Chance de lesão antiga, em % por NPC<input inputMode="decimal" maxLength={8} placeholder="0,5" value={injuryChance} onChange={e => { setInjuryChance(e.target.value); setStarter(null); }} /></label>
+          {injuryKinds.map((name, kind) => <label key={name}>Peso de {name.toLowerCase()}<input inputMode="numeric" maxLength={7} value={injuryWeights[kind]}
+            onChange={e => { setInjuryWeights(old => old.map((text, index) => index === kind ? e.target.value : text)); setStarter(null); }} /></label>)}
+        </fieldset>
+        <p className="muted">Os quatro pesos começam iguais porque a frequência entre elas ainda não foi decidida. Mude como quiser; zero tira a condição.</p>
+      </details>
       <button type="button" disabled={!draftId || draftRevision < 1 || saving || blocked || invalidRelics || pureOrigin && (!selected.length || selected.some(row => !innateFor(row.slot).name.trim() || !innateFor(row.slot).concept.trim()))} onClick={() => void prepareStarter()}>Preparar fichas integrais{result.levelChoices ? '' : ` N${result.level}`}</button>
       {starter?.snapshot === history.current && <div>
+        {starter.selection.legendaryEquipment && <p>Peça lendária, {starter.selection.legendaryEquipment.percent.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}% por NPC: {rareCount(starter.report.candidates.map(row => row.equipment?.legendary))}. Chance de sair ao menos uma vez neste lote: {atLeastOne(starter.selection.legendaryEquipment.percent, starter.report.candidates.length)}.</p>}
+        {starter.selection.priorInjury && <p>Lesão antiga, {starter.selection.priorInjury.percent.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}% por NPC: {rareCount(starter.report.candidates.map(row => row.priorInjury))}. Chance de sair ao menos uma vez neste lote: {atLeastOne(starter.selection.priorInjury.percent, starter.report.candidates.length)}.</p>}
         {starter.report.candidates.map(row => <article key={row.slot} aria-label={`Ficha integral ${row.slot + 1}`}>
           <h5>{row.name}</h5><p>{row.privateDescription}</p>
           {row.level !== undefined && <p>Nível {row.level}, sorteado</p>}
@@ -1220,6 +1254,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
           <p>HP {row.hp} · Energy {row.energy} · {row.spent.talents} pontos de talentos</p>
           <InitialDeficits state={row.initialState} resolved={row.initialDeficits} />
           {row.initialState?.injuries && <ul aria-label={`Lesões iniciais da ficha ${row.slot + 1}`}>{row.initialState.injuries.map(injury => <li key={JSON.stringify([injury.region, injury.condition])}>Lesão inicial em {injuryText(injury)} · Fonte: {injury.source}</li>)}</ul>}
+          {row.priorInjury && <p role="note">{priorInjuryText(row.priorInjury)}</p>}
           <NaturalGrantList grants={row.initialNaturals ?? []} names={attributes} />
           <ul>{row.talents.map(t => <li key={t.id}>{t.name}: {t.effect} ({t.version})</li>)}</ul>
           {row.talentPlan && <details><summary>Chances dos talentos neste sorteio</summary>
@@ -1259,6 +1294,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
           </div>}
           {row.equipment && <div>
             <h6>Equipamento inicial</h6>
+            {row.equipment.legendary && <p role="note">{legendaryText(row.equipment.legendary, item => modelName(item, models))}</p>}
             {row.equipment.items.length === 0 && <p>Nenhum equipamento proposto.</p>}
             {row.equipment.items.map(item => <p key={JSON.stringify([item.modelId, item.version, item.placement])}>{item.name} · {item.quantity} un. · {equipmentPositions[item.placement]} · {pieceIntegrity(item)}</p>)}
             <p>Carga {row.equipment.weightKg} / {row.equipment.transportKg} kg · {row.equipment.weightKg > row.equipment.comfortableKg ? 'Acima da carga confortável' : 'Confortável'} · Mãos ocupadas {row.equipment.handsUsed}/2</p>

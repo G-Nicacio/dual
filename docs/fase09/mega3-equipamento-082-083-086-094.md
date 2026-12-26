@@ -12,7 +12,7 @@ No modo de propostas individuais, o mestre pode digitar um peso inteiro, de 0 a 
 - Zero tira a raridade do sorteio. Se tudo for zero, a posição fica vazia.
 - Nível, Potencial e riqueza não entram na conta (D09-082). A dependência que existe é indireta: a maestria que a peça usa, as mãos e a carga daquele candidato mudam a chance dele, e elas podem acompanhar o nível.
 - Só entram modelos e versões que o mestre indicou e que estão verificados no catálogo. Nada é criado para preencher uma raridade (D09-083).
-- Uma peça lendária só pode sair se o mestre indicar o modelo e, ao digitar pesos, der a ela peso maior que zero (D09-094). **D09-094 segue parcial:** "muito raro" ainda não tem frequência definida. Hoje quem controla é o mestre, com a chance à vista. A redução experimental padrão, sem pesos, não mudou, e nenhum teto foi inventado.
+- Uma peça lendária só pode sair se o mestre indicar o modelo e, ao digitar pesos, der a ela peso maior que zero (D09-094). A frequência rara por NPC foi aprovada depois e está em [mega3-raros-094-123.md](mega3-raros-094-123.md); sem ela, a redução experimental padrão não mudou.
 - A mochila é obrigatória e não usa peso.
 
 Mãos, carga, munição, requisitos e restrições continuam conferidos do mesmo jeito. Peça que não cabe com o resto tem chance zero, por maior que seja o peso. Carga confortável continua tendo preferência. Preço desconhecido continua desconhecido.

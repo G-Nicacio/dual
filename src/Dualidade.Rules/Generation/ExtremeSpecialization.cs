@@ -23,12 +23,8 @@ public static class ExtremeSpecialization
     private const decimal Least = .90m, Most = .98m;
 
     // Sempre pela seed da receita: regenerar uma etapa não cria nem desfaz o evento.
-    public static bool Occurs(decimal percent, GenerationSeed seed, string recipeId, ulong slot)
-    {
-        if (percent is <= 0 or > 100)
-            throw new ArgumentOutOfRangeException(nameof(percent));
-        return (decimal)(seed.CreateStream(recipeId, slot, "extreme-specialization-v1/occurs").NextUInt64() >> 12) / 4503599627370496m * 100 < percent;
-    }
+    public static bool Occurs(decimal percent, GenerationSeed seed, string recipeId, ulong slot) =>
+        RareEvent.Occurs(percent, seed, recipeId, slot, "extreme-specialization-v1/occurs");
 
     // Preferences são as da receita, sem a variação dos pesos, para o favorecido não mudar quando os atributos são regenerados.
     // Pins são os investimentos já fixados no candidato; eles valem mais que o evento.

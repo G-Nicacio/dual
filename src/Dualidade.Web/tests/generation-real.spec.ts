@@ -3971,3 +3971,64 @@ test('gerador real: a especialização extrema só acontece com autorização, c
     await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   } finally { await gm.close(); }
 });
+
+test('gerador real: peça lendária e lesão antiga só saem com autorização, uma vez por NPC, e chegam à ficha', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    const { path, page, panel, view, sets } = await equipmentTable(gm);
+    const { revision } = await view();
+    const draft = crypto.randomUUID();
+    expect((await post(gm.request, `${path}/generation/quick-drafts`, { draftId: draft, expectedDraftRevision: 0, recipeVersion: 'quick-human-martial-partial-v2', algorithmVersion: 1, masteryBudgetVersion: 'mastery-budget-n-plus-one-v1',
+      recipe: { expectedRevision: revision, seed: '7', quantity: 3, level: 2, potential: 1, energyStock: 10000, variability: .25, specialization: 0, primary: [], secondary: [] },
+      review: [0, 1, 2].map(slot => ({ slot, favorite: false, selected: true, discarded: false, name: `Patrulheiro ${slot}` })) })).status()).toBe(200);
+    await panel.getByLabel('ID do rascunho salvo').fill(draft);
+    await panel.getByRole('button', { name: 'Reabrir rascunho', exact: true }).click();
+    await panel.getByText('Equipamento inicial (opcional)', { exact: true }).click();
+    const full = panel.getByRole('article', { name: /^Ficha integral/ });
+    const prepare = panel.getByRole('button', { name: 'Preparar fichas integrais N2' });
+    await panel.getByRole('checkbox', { name: 'Propor equipamento individual (alternativas indicadas pelo mestre)' }).check();
+    const add = async (key: string, place: string) => {
+      await panel.getByRole('combobox', { name: 'Modelo inicial', exact: true }).selectOption(JSON.stringify([key, '1']));
+      await panel.getByRole('combobox', { name: 'Posição inicial', exact: true }).selectOption(place);
+      await panel.getByRole('button', { name: 'Adicionar equipamento inicial' }).click();
+    };
+    await add('qa-common', '1'); await add('qa-anvil', '1');
+    const legendary = panel.getByLabel('Chance de peça lendária, em % por NPC');
+    await panel.getByText('Lesão antiga sorteada (opcional)', { exact: true }).click();
+    const injury = panel.getByLabel('Chance de lesão antiga, em % por NPC');
+    await expect(legendary).toHaveValue(''); await expect(injury).toHaveValue('');
+    const run = async () => { const response = page.waitForResponse(result => result.url().endsWith('/starter-preview')); await prepare.click(); expect((await response).status()).toBe(200); await expect(full).toHaveCount(3); };
+    await run();
+    await expect(full.getByRole('note')).toHaveCount(0);
+    // Nenhuma lendária indicada: o evento sai, não é cumprido, e ninguém recebe peça que o mestre não escolheu.
+    await legendary.fill('100'); await run();
+    await expect(full.getByRole('note').filter({ hasText: 'mas não foi cumprido: nenhuma peça lendária foi indicada' })).toHaveCount(3);
+    await add('qa-legend', '1'); await add('qa-legend', '2');
+    await injury.fill('100'); await panel.getByLabel('Peso de olho cego').fill('');
+    await prepare.click();
+    await expect(panel.getByText('Confira a lesão antiga', { exact: false })).toBeVisible();
+    for (const name of ['cicatriz antiga', 'dedo perdido', 'perna comprometida']) await panel.getByLabel(`Peso de ${name}`).fill('0');
+    await panel.getByLabel('Peso de olho cego').fill('1');
+    await run();
+    await expect(panel.getByText('Peça lendária, 100% por NPC: saiu em 3 de 3, cumprido em 3.', { exact: false })).toBeVisible();
+    await expect(full.getByRole('note').filter({ hasText: 'Peça lendária, pelo sorteio raro: Espada lendária QA.' })).toHaveCount(3);
+    await expect(full.getByRole('note').filter({ hasText: 'Lesão antiga, pelo sorteio raro: Cegueira de um olho. Olho, lado a definir pelo mestre. É só descrição' })).toHaveCount(3);
+    await full.first().screenshot({ path: '../../.tools/generation-rare-events.png' });
+    // O conjunto guardado leva a chance e a devolve.
+    await panel.getByLabel('Teto de preço, só para o conjunto com a lendária (opcional)').fill('5000,5');
+    await sets.getByLabel('Nome do conjunto').fill('Raros');
+    await sets.getByRole('button', { name: 'Salvar conjunto' }).click();
+    await expect(sets.getByText('Peça lendária: 100% por NPC, com o conjunto da lendária até 5.000,5', { exact: false })).toBeVisible();
+    await legendary.fill('1'); await panel.getByLabel('Teto de preço, só para o conjunto com a lendária (opcional)').fill('');
+    await sets.getByRole('button', { name: 'Usar “Raros”, versão 1' }).click();
+    await expect(legendary).toHaveValue('100'); await expect(panel.getByLabel('Teto de preço, só para o conjunto com a lendária (opcional)')).toHaveValue('5000,5');
+    await panel.getByLabel('Teto de preço, só para o conjunto com a lendária (opcional)').fill('');
+    await run();
+    page.once('dialog', dialog => dialog.accept());
+    await panel.getByRole('button', { name: 'Confirmar NPCs privados na campanha' }).click();
+    await expect.poll(async () => (await view()).characters.length).toBe(3);
+    const world = await view();
+    for (const character of world.characters) expect(world.assets.items.filter(item => item.ownerCharacterId === character.id && item.modelId === 'qa-legend')).toHaveLength(1);
+    await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  } finally { await gm.close(); }
+});

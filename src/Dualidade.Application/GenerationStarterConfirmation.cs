@@ -39,7 +39,11 @@ public sealed record GenerationStarterRequest(long ExpectedDraftRevision, long E
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     EquipmentRarityWeight[]? AssistedRarityWeights = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    StarterTalentPreference[]? TalentPreferences = null);
+    StarterTalentPreference[]? TalentPreferences = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    LegendaryEquipmentRecipe? LegendaryEquipment = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    PriorInjuryRecipe? PriorInjury = null);
 public sealed record GenerationStarterTalent(string Id, string Name, string Effect, string Version);
 public sealed record GenerationStarterRow(int Slot, string Name, string PrivateDescription, GenerationStarterTalent[] Talents,
     SheetSpent Spent, decimal? Hp, decimal? Energy, PassiveCombatBonuses Bonuses,
@@ -74,7 +78,10 @@ public sealed record GenerationStarterRow(int Slot, string Name, string PrivateD
     GenerationStarterTalentPlan? TalentPlan = null,
     // Só com porcentagem pedida: em quanto ela deu nesta ficha. Recurso que ficou cheio não aparece.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    GenerationStarterDeficits? InitialDeficits = null);
+    GenerationStarterDeficits? InitialDeficits = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    // Só quando a lesão antiga saiu no sorteio deste candidato, registrada ou não.
+    PriorInjuryOutcome? PriorInjury = null);
 public sealed record GenerationStarterDeficits(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] InitialResourceDeficit? Hp,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] InitialResourceDeficit? Energy);
@@ -209,6 +216,8 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
         if (grants.Length > 0 && (await tx.UsedNaturalGrants(grants, ct)).Length > 0) return Fail<Prepared>("generation_natural_already_used");
         if (input.AssistedEquipment && input.Equipment is not { Length: > 0 }) return Fail<Prepared>("generation_equipment_invalid_plan");
         if (input.AssistedRarityWeights is not null && !input.AssistedEquipment) return Fail<Prepared>("generation_equipment_rarity_weights_invalid");
+        if (input.LegendaryEquipment is not null && !input.AssistedEquipment) return Fail<Prepared>("generation_legendary_invalid");
+        if (input.PriorInjury is { } asked && !PriorInjury.Valid(asked)) return Fail<Prepared>("generation_prior_injury_invalid");
         if (input.AssistedVoxLimit is not null && (input.AssistedVoxLimit is < 1 or > 28 || input.InitialVox is not { Length: > 0 }))
             return Fail<Prepared>("generation_vox_invalid_plan");
         if (input.AssistedVoxPolicy is not null && (input.AssistedVoxLimit is null
@@ -288,10 +297,14 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             var equipment = CandidateEquipmentGeneration.Build(foundation.Value!, new([]),
                 new(state, id, "starter-no-equipment", [], [], 2), seed, "starter", (ulong)row.Slot);
             if (!equipment.IsSuccess) return Fail<Prepared>(equipment.Error!);
+            var typed = row.InitialState?.Injuries ?? [];
+            var prior = input.PriorInjury is { } rare ? PriorInjury.Draw(mastery.Skills.Attributes, rare, [.. typed.Select(injury => (injury.Region, injury.Condition))],
+                GenerationQuickInitialState.MaximumInjuries, seed, "starter", (ulong)row.Slot) : null;
+            var injuries = Injuries(row.InitialState, prior);
             var preview = CandidateBuildPreviewRules.Assemble(foundation.Value!, equipment.Value!, new(row.InitialState?.Hp, row.InitialState?.Energy,
                 HpShare: row.InitialState?.HpShare, EnergyShare: row.InitialState?.EnergyShare), new([]),
                 new(state, id, "starter-no-capabilities", [], []), seed, "starter", (ulong)row.Slot,
-                row.InitialState?.Injuries is not { } injuries ? null : new(id, "g09/initial-state", Injuries: [.. injuries.Select((injury, index) =>
+                injuries is null ? null : new(id, "g09/initial-state", Injuries: [.. injuries.Select((injury, index) =>
                     new VerifiedInitialInjury(new(GenerationQuickInitialState.InjuryId(index), injury.Region, injury.Condition, injury.Neurological), injury.Source))]));
             if (!preview.IsSuccess) return Fail<Prepared>(preview.Error!);
             // HP 0 é estado moribundo, com regras próprias; um déficit inicial não o cria.
@@ -339,7 +352,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             if (input.Equipment is { Length: > 0 } requestedEquipment)
             {
                 var equipped = input.AssistedEquipment
-                    ? AssistedCandidateEquipment.Prepare(state, sheet, requestedEquipment, seed, (ulong)row.Slot, input.AssistedRarityWeights)
+                    ? AssistedCandidateEquipment.Prepare(state, sheet, requestedEquipment, seed, (ulong)row.Slot, input.AssistedRarityWeights, input.LegendaryEquipment)
                     : ManualCandidateEquipment.Prepare(state, sheet, requestedEquipment);
                 if (!equipped.IsSuccess) return Fail<Prepared>(equipped.Error!);
                 loadout = equipped.Value!;
@@ -361,7 +374,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             var naturals = old.InitialNaturals?.Where(grant => grant.Slot == row.Slot).ToArray();
             rows.Add(new(row.Slot, row.Name!, row.Description ?? "", talents, SheetRules.Spent(sheet), sheet.CurrentHp, sheet.CurrentEnergy,
                 ReviewedStarterTalents.Bonuses(state, sheet), old.Candidates.Single(c => c.Slot == row.Slot).Genetics, loadout, vox, input.InitialAcceptanceCapacities?.ToArray(), innate, initialRelic, prospectiveProfane, sheet.AvatarAcquisition, prospectiveEcho, sheet.Immortality, row.InitialState,
-                naturals is { Length: > 0 } ? naturals : null, old.Candidates.Single(c => c.Slot == row.Slot).Level, talentPlan, deficits));
+                naturals is { Length: > 0 } ? naturals : null, old.Candidates.Single(c => c.Slot == row.Slot).Level, talentPlan, deficits, prior));
             sheets.Add(sheet);
             profaneAttributes.Add(prospectiveProfane is null ? null : mastery.Skills.Attributes);
             seals.Add(seal.Value!);
@@ -386,6 +399,11 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
         });
         return Result<Prepared>.Success(new(new(draft, doc.Revision, state.Revision, fingerprint, rows.ToArray()), sheets.ToArray(), profaneAttributes.ToArray(), sources.ToArray()));
     }
+
+    // As digitadas pelo mestre primeiro, na ordem dele. A sorteada só entra quando pôde ser registrada.
+    private static GenerationQuickInitialInjury[]? Injuries(GenerationQuickInitialState? initial, PriorInjuryOutcome? prior) =>
+        prior is not { Problem: null } ? initial?.Injuries
+            : [.. initial?.Injuries ?? [], new(prior.Region, prior.Condition, PriorInjury.Source)];
 
     public async Task<Result<GenerationStarterPreview>> Prepare(Guid campaign, UserIdentity actor, Guid draft, GenerationStarterRequest input, CancellationToken ct = default)
     {
@@ -534,8 +552,8 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             static GenerationStarterDeficits Declared(GenerationStarterRow row) => row.InitialDeficits ?? new(row.InitialState?.Hp, row.InitialState?.Energy);
             var deficits = Sourced(row => (Declared(row).Hp ?? Declared(row).Energy) is not null, (row, characterId) => new
             { CharacterId = characterId, CandidateId = $"quick-{row.Slot}", Declared(row).Hp, Declared(row).Energy });
-            var injuries = Sourced(row => row.InitialState?.Injuries is not null, (row, characterId) => new
-            { CharacterId = characterId, CandidateId = $"quick-{row.Slot}", row.InitialState!.Injuries });
+            var injuries = Sourced(row => Injuries(row.InitialState, row.PriorInjury) is not null, (row, characterId) => new
+            { CharacterId = characterId, CandidateId = $"quick-{row.Slot}", Injuries = Injuries(row.InitialState, row.PriorInjury) });
             var naturals = Sourced(row => row.InitialNaturals is not null, (row, characterId) => new
             {
                 CharacterId = characterId,

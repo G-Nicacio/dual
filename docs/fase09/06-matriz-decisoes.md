@@ -6,9 +6,9 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 
 | Situação | Significado | Total |
 |---|---|---|
-| Pronta | Está no produto e há teste nomeado para o ponto central | 91 |
+| Pronta | Está no produto e há teste nomeado para o ponto central | 92 |
 | Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 64 |
-| Núcleo | Há código com teste, mas o produto não chega até ele | 35 |
+| Núcleo | Há código com teste, mas o produto não chega até ele | 34 |
 | Falta | Não existe | 20 |
 | Autor | Depende de decisão do Gustavo | 1 |
 | Fora | A própria decisão ou o plano coloca em F10, F11 ou extensão futura | 13 |
@@ -37,9 +37,9 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | P06 | 5 | 2 | 1 | 2 |  |  |  |
 | P07 | 4 | 2 | 3 | 2 |  |  |  |
 | P08 | 5 | 2 | 2 | 3 |  |  |  |
-| P09 | 8 | 4 | 3 |  |  |  |  |
+| P09 | 9 | 3 | 3 |  |  |  |  |
 | P10 | 9 | 2 |  | 3 |  | 1 |  |
-| P11 | 6 | 3 | 4 |  |  |  |  |
+| P11 | 6 | 4 | 3 |  |  |  |  |
 | P12 | 2 | 8 | 4 | 3 |  |  |  |
 | P13 | 9 | 6 | 1 |  |  |  |  |
 | P14 | 5 | 8 | 2 |  |  |  |  |
@@ -147,7 +147,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-091 | P09 | Parcial | `ManualCandidateEquipment`, `CandidateEquipmentGeneration` | `GenerationEquipmentSetTests.TypedIntegrityReachesEveryCopyAndItsAbsenceChangesNothing` | Integridade digitada por linha, igual para todos os candidatos; falta diferenciar cópias da mesma peça |
 | D09-092 | P09 | Pronta | `InitialCandidateRelic`, `CandidateEquipmentGeneration` | `CandidateEquipmentGenerationTests.ExclusiveOfferCannotBeDuplicatedAndRelicNeverEntersOrdinaryLoadout` |  |
 | D09-093 | P09 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.PreviewPreservesOriginalAcquisitionsNaturalsAndHistoryAsIndependentSnapshot` | Ápice não é acessível |
-| D09-094 | P09 | Parcial | `AssistedCandidateEquipment` | `ManualCandidateEquipmentTests.ZeroWeightNeverDrawsTheRarityAndDoesNotTouchMandatoryItems` | Só sai se o mestre indicar a peça e, ao digitar pesos, der peso a ela. Falta definir a frequência "muito raro"; hoje quem a controla é o mestre, com a chance à vista |
+| D09-094 | P09 | Pronta | `AssistedCandidateEquipment` | `LegendaryEquipmentTests.TheChanceIsPerCandidateAndMorePositionsDoNotRaiseIt` | Só entre as peças indicadas pelo mestre; 0,2% por NPC é experimental. Ver [mega3-raros-094-123.md](mega3-raros-094-123.md) |
 | D09-095 | P09 | Parcial | `AssistedCandidateEquipment` | `ManualCandidateEquipmentTests.AssistedPoolMayLeaveAnOptionalPositionEmptyButDoesNotDropMandatoryCarriedItems` | Lista opcional nomeada pelo mestre; sem frequência |
 | D09-096 | P09 | Pronta | `CandidateEquipmentGeneration` | `CandidateEquipmentGenerationTests.UnarmedEmptyLoadoutIsValidButNeverSatisfiesAPrimaryWeaponRequirement` |  |
 | D09-097 | P10 | Pronta | `CandidateCapabilityGeneration` | `CandidateCapabilityGenerationTests.KnownVoxCanRemainInKnowledgeWhenSpeechOrRecitationIsUnavailable` |  |
@@ -176,7 +176,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-120 | P11 | Núcleo | `CandidateResourceInitialization` | `CandidateResourceInitializationTests.ConditionsCountersAndPassivePreferencesAreVerifiedAndRemainInactive` | Conferir na confirmação real |
 | D09-121 | P11 | Pronta | `GenerationPlacement` | `GenerationPlacementTests.PlacementPreservesEncounterHistoryResourcesAndDynamicMap` |  |
 | D09-122 | P11 | Núcleo | `CandidateResourceInitialization` | `CandidateResourceInitializationTests.ConditionsCountersAndPassivePreferencesAreVerifiedAndRemainInactive` | Preferência não está na tela |
-| D09-123 | P11 | Núcleo | `CandidateResourceInitialization` | `CandidateResourceInitializationTests.InjuryDrawRequiresAnAuthorizedPoolAndAnExplicitRecipe` | A lesão digitada já existe (D09-117); o sorteio espera frequência e lista do autor |
+| D09-123 | P11 | Parcial | `PriorInjury` | `PriorInjuryTests.TheDrawnInjuryIsDescriptionInTheSheetAndKeepsItsSource` | No produto, com autorização. Falta o autor dizer a frequência entre as quatro condições; hoje o mestre dá os pesos |
 | D09-124 | P11 | Pronta | `CandidateResourceInitialization` | `CandidateResourceInitializationTests.LegitimateAssimilationStaysPermanentWithoutCreatingAscensionOrEffects` |  |
 | D09-125 | P12 | Pronta | `CandidateTalentEligibility`, `CandidateIdentityRules` | `CandidateIdentityTests.IdentityConditioningNeverRepairsAnInvalidLockAndPropagatesTheLimit` |  |
 | D09-126 | P12 | Parcial | `ScenarioReading` | `ScenarioReadingTests.EachWeaponKeepsItsOwnAttributesAndUnknownIsNeverZero` | Medidas separadas de um golpe, sem nota única; utilidade e outras dimensões só no núcleo |

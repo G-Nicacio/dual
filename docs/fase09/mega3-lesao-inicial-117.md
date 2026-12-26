@@ -19,7 +19,7 @@ Sem lesão, rascunho, pedido, selo e registro são os mesmos de antes. Não há 
 
 ## Limites
 
-D09-117 fica **parcial**. D09-123, a lesão sorteada, continua só no núcleo: falta o autor dizer a frequência e quais lesões podem sair. Recuperação, condições e contadores iniciais não chegaram à tela. Os tetos de 10 lesões, 100 e 300 caracteres são da tela.
+D09-117 fica **parcial**. D09-123, a lesão sorteada, foi autorizada depois e está em [mega3-raros-094-123.md](mega3-raros-094-123.md). Recuperação, condições e contadores iniciais não chegaram à tela. Os tetos de 10 lesões, 100 e 300 caracteres são da tela.
 
 ## Testes
 

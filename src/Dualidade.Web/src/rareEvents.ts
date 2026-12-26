@@ -1,0 +1,56 @@
+import { parseExtremeChance as parsePercent, validExtremeChance as validPercent } from './extreme.ts';
+import type { EquipmentItem } from './equipmentSets.ts';
+
+// D09-094 e D09-123: eventos raros da preparação das fichas, um sorteio por NPC e só com autorização do mestre.
+export { parsePercent, validPercent };
+export type LegendaryRecipe = { percent: number; maximumPrice?: number };
+export type LegendaryOutcome = { modelId?: string; version?: string; problem?: number };
+export type InjuryRecipe = { percent: number; weights: { kind: number; weight: number }[] };
+export type InjuryOutcome = { kind: number; region: string; condition: string; problem?: number };
+
+export const legendaryRarity = 4;
+export const legendaryProblems = [
+  'nenhuma peça lendária foi indicada para mão, escudo ou armadura',
+  'nenhuma das peças indicadas cabe nas mãos, na carga ou nos pesos deste NPC',
+  'as que caberiam passam do teto de preço ou não têm preço conhecido',
+];
+export const injuryKinds = ['Cicatriz antiga', 'Dedo perdido', 'Olho cego', 'Perna comprometida'];
+export const injuryProblems = [
+  'o organismo dele se regenera, e nada na receita justifica uma marca permanente',
+  'a ficha já tem essa lesão ou o máximo de lesões iniciais',
+];
+// Em branco é sem teto. Preço negativo ou texto é recusado.
+export function parsePriceLimit(text: string): number | undefined | null {
+  const clean = text.trim().replace(',', '.');
+  return clean === '' ? undefined : /^\d{1,9}(\.\d{1,2})?$/.test(clean) ? Number(clean) : null;
+}
+export function parseInjuryWeights(texts: string[]): InjuryRecipe['weights'] | null {
+  const weights = injuryKinds.map((_, kind) => ({ kind, text: (texts[kind] ?? '').trim() }));
+  return weights.every(({ text }) => /^\d{1,7}$/.test(text) && Number(text) <= 1_000_000) && weights.some(({ text }) => Number(text) > 0)
+    ? weights.map(({ kind, text }) => ({ kind, weight: Number(text) })) : null;
+}
+// O resultado só vale se a peça relatada estiver na ficha, for uma das lendárias indicadas e for a única.
+export function matchesLegendary(plan: { items: { modelId: string; version: string; placement: number }[]; legendary?: LegendaryOutcome } | undefined, asked: LegendaryRecipe | undefined,
+  items: EquipmentItem[], rarityOf: (item: { modelId: string; version: string }) => number | undefined): boolean {
+  const outcome = plan?.legendary;
+  if (!asked) return outcome === undefined;
+  if (outcome === undefined && asked.percent === 100) return false;
+  const pieces = (plan?.items ?? []).filter(item => item.placement !== 0 && rarityOf(item) === legendaryRarity);
+  if (outcome === undefined || outcome.problem !== undefined) return pieces.length === 0 && (outcome === undefined || legendaryProblems[outcome.problem!] !== undefined && outcome.modelId === undefined);
+  return pieces.length === 1 && pieces[0].modelId === outcome.modelId && pieces[0].version === outcome.version
+    && items.some(item => item.placement !== 0 && item.modelId === outcome.modelId && item.version === outcome.version);
+}
+export function matchesInjury(outcome: InjuryOutcome | undefined, asked: InjuryRecipe | undefined): boolean {
+  if (outcome === undefined) return asked?.percent !== 100;
+  return !!asked?.weights.some(item => item.kind === outcome.kind && item.weight > 0) && injuryKinds[outcome.kind] !== undefined
+    && !!outcome.region && !!outcome.condition && (outcome.problem === undefined || injuryProblems[outcome.problem] !== undefined);
+}
+export const legendaryText = (outcome: LegendaryOutcome, name: (item: LegendaryOutcome) => string): string => outcome.problem === undefined
+  ? `Peça lendária, pelo sorteio raro: ${name(outcome)}.` : `O sorteio de peça lendária saiu, mas não foi cumprido: ${legendaryProblems[outcome.problem]}. O NPC segue com o sorteio comum.`;
+export const injuryText = (outcome: InjuryOutcome): string => outcome.problem === undefined
+  ? `Lesão antiga, pelo sorteio raro: ${outcome.condition}. ${outcome.region}. É só descrição: o sistema não aplica penalidade por ela.`
+  : `O sorteio de lesão antiga saiu (${injuryKinds[outcome.kind].toLowerCase()}), mas não foi registrado: ${injuryProblems[outcome.problem]}.`;
+export function rareCount(outcomes: ({ problem?: number } | undefined)[]): string {
+  const drawn = outcomes.filter(item => item !== undefined);
+  return `saiu em ${drawn.length} de ${outcomes.length}, cumprido em ${drawn.filter(item => item!.problem === undefined).length}`;
+}

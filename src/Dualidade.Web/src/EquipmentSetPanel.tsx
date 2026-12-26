@@ -11,5 +11,6 @@ export function EquipmentSetPanel({ models, ...rest }: {
     used="Nada foi entregue: prepare as fichas e confirme."
     describe={recipe => <><p>{recipe.assisted ? 'Alternativas para sortear por NPC; a mochila vai para todos.' : 'O mesmo conjunto para todos.'}</p>
       <ul>{recipe.items.map(row => <li key={JSON.stringify([row.modelId, row.version, row.placement])}>{modelName(row, models)} · {equipmentPositions[row.placement]} · {row.quantity} un.{integrityText(row)}</li>)}</ul>
-      {recipe.rarityWeights && <p className="muted">Pesos digitados: {recipe.rarityWeights.map(row => `${rarityName(row.rarity)} peso ${row.weight}`).join(', ')}</p>}</>} />;
+      {recipe.rarityWeights && <p className="muted">Pesos digitados: {recipe.rarityWeights.map(row => `${rarityName(row.rarity)} peso ${row.weight}`).join(', ')}</p>}
+      {recipe.legendary && <p className="muted">Peça lendária: {recipe.legendary.percent.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}% por NPC{recipe.legendary.maximumPrice === undefined ? '' : `, com o conjunto da lendária até ${recipe.legendary.maximumPrice.toLocaleString('pt-BR')}`}</p>}</>} />;
 }
