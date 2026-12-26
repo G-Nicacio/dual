@@ -78,7 +78,9 @@ public sealed record GenerationQuickRequest(long ExpectedRevision, string Seed, 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickLimits? Limits = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickNaturalGrant[]? InitialNaturals = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickLevelChoice[]? LevelChoices = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickVariability? VariabilityOverrides = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickVariability? VariabilityOverrides = null,
+    // D09-048: chance em porcentagem, por candidato. Ausente, a receita não autoriza o evento.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? ExtremeChance = null);
 public sealed record GenerationQuickAttribute(AttributeKind Kind, decimal Natural, int Cost, int Invested, decimal Base, decimal Modifier);
 public sealed record GenerationQuickSkill(string Id, int Points);
 public sealed record GenerationQuickMastery(string Id, string Name, int Rank, int PurchasedPoints, long Experience);
@@ -89,7 +91,9 @@ public sealed record GenerationQuickRow(int Slot, GenerationQuickAttribute[] Att
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickIndividualGenetics? Genetics = null,
     // Só quando o nível foi sorteado: o nível e o orçamento deste candidato, não os da receita.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Level = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SheetBudget? Budget = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SheetBudget? Budget = null,
+    // Só quando a especialização extrema saiu no sorteio deste candidato, cumprida ou não.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ExtremeSpecializationOutcome? Extreme = null);
 public sealed record GenerationQuickRelicFailure(int Slot, string Error);
 public sealed record GenerationQuickResult(long CampaignRevision, string Seed, string RecipeVersion, int AlgorithmVersion,
     int Level, decimal Potential, decimal EnergyStock, decimal Variability, SheetBudget Budget, GenerationQuickRow[] Candidates,
@@ -109,7 +113,9 @@ public sealed record GenerationQuickResult(long CampaignRevision, string Seed, s
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickLimits? Limits = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickNaturalGrant[]? InitialNaturals = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickLevelChoice[]? LevelChoices = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickVariability? VariabilityOverrides = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickVariability? VariabilityOverrides = null,
+    // D09-048: chance em porcentagem, por candidato. Ausente, a receita não autoriza o evento.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? ExtremeChance = null);
 
 public static class GenerationQuickPreview
 {
@@ -178,8 +184,12 @@ public static class GenerationQuickPreview
             || !ulong.TryParse(request.Seed, NumberStyles.None, CultureInfo.InvariantCulture, out var rawSeed)
             || request.Quantity is < 1 or > 20 || !ValidLevel(request, origin)
             || request.Potential is < 0.1m or > 10m || request.EnergyStock is < 0 or > 1_000_000_000m
-            || request.Variability is < 0 or > 1 || !GenerationQuickVariability.Valid(request.VariabilityOverrides))
+            || request.Variability is < 0 or > 1 || !GenerationQuickVariability.Valid(request.VariabilityOverrides)
+            || request.ExtremeChance is <= 0 or > 100)
             return Fail("invalid_generation_quick_request");
+        // Plano excepcional monta os atributos por regras próprias, e não há fonte dizendo como o evento entraria neles.
+        if (request.ExtremeChance is not null && (highRelic || profane || avatar || firstEcho || immortal))
+            return Fail("generation_extreme_plan_unsupported");
         var genetics = QuickGeneticsRules.Normalize(request.Genetics);
         if (!genetics.IsSuccess)
             return Fail(genetics.Error!);
@@ -192,6 +202,9 @@ public static class GenerationQuickPreview
         if (!ValidLimits(request.Limits, skillPriorities, masteryPriorities, request.Specialization))
             return Fail("invalid_generation_quick_limits");
         var limits = CanonicalLimits(request.Limits);
+        // Os seis pesos escritos e iguais são o perfil explicitamente equilibrado (D09-048). Receita sem pesos não declara perfil e pode autorizar o evento.
+        if (request.ExtremeChance is not null && limits?.Attributes is { Length: 6 } six && six.All(limit => limit.Weight is not null && limit.Weight == six[0].Weight))
+            return Fail("generation_extreme_balanced");
         var naturals = request.InitialNaturals is { Length: > 0 } granted ? granted : null;
         if (naturals is not null)
         {
@@ -500,9 +513,19 @@ public static class GenerationQuickPreview
                 var error = LimitError(limits, attributes.Error!);
                 return Fail(error == LimitsInfeasible && naturals?.Any(grant => grant.Slot == slot) == true ? NaturalLimitsInfeasible : error);
             }
-            if (selected?.AttributePins is { } pins)
+            var pins = selected?.AttributePins?.ToDictionary(pin => pin.Kind, pin => pin.Invested);
+            ExtremeSpecializationOutcome? extreme = null;
+            if (request.ExtremeChance is { } chance && ExtremeSpecialization.Occurs(chance, seed, Version, (ulong)slot))
             {
-                attributes = CandidateAttributeGeneration.PinInvestments(attributes.Value!, pins.ToDictionary(pin => pin.Kind, pin => pin.Invested));
+                var concentrated = ExtremeSpecialization.Apply(attributes.Value!, preferences, pins, seed, Version, (ulong)slot);
+                if (!concentrated.IsSuccess)
+                    return Fail(LimitError(limits, concentrated.Error!));
+                attributes = Result<CandidateAttributes>.Success(concentrated.Value.Attributes);
+                extreme = concentrated.Value.Outcome;
+            }
+            else if (pins is not null)
+            {
+                attributes = CandidateAttributeGeneration.PinInvestments(attributes.Value!, pins);
                 if (!attributes.IsSuccess)
                     return Fail(LimitError(limits, attributes.Error!));
             }
@@ -573,7 +596,7 @@ public static class GenerationQuickPreview
                 new(resource.HpMaximum, resource.CurrentHp, energy.Reserve, currentEnergy, energy.Protected, energy.Limit,
                     energy.Control, energy.PassivePool), genetics.Value!.Recipe is null ? null :
                 new(traits.Potential, traits.EnergyStock, attributes.Value!.Budget),
-                drawnLevel, drawnLevel is { } drawn ? SheetRules.Budget(drawn, traits.Potential) : null));
+                drawnLevel, drawnLevel is { } drawn ? SheetRules.Budget(drawn, traits.Potential) : null, extreme));
         }
         if (relicFailures.Count > 0 && validRelicSlots == 0)
             return Fail(relicFailures[0].Error);
@@ -599,7 +622,7 @@ public static class GenerationQuickPreview
             overrides.Count == 0 ? null : overrides.Values.OrderBy(item => item.Slot).ToArray(), skillPriorities, masteryPriorities, genetics.Value!.Recipe, request.OriginPreset,
             highRelic ? relicPlans.ToArray() : null, relicFailures.Count == 0 ? null : relicFailures.ToArray(),
             profane ? profanePlans.ToArray() : null, avatar ? avatarPlans.ToArray() : null, firstEcho ? echoPlans.ToArray() : null,
-            immortal ? immortalPlans.ToArray() : null, SheetRules.MasteryBudgetVersion, limits, naturals, levels, request.VariabilityOverrides));
+            immortal ? immortalPlans.ToArray() : null, SheetRules.MasteryBudgetVersion, limits, naturals, levels, request.VariabilityOverrides, request.ExtremeChance));
     }
 
     // O nível fixo da receita, com o teto da origem ou do plano. Vale também quando o nível é sorteado, como o Potencial fixo.

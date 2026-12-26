@@ -102,6 +102,10 @@ public sealed class GenerationTemplateLibraryTests
         var varied = (await Read(table, await Save(table, Guid.NewGuid(), 0, recipe with { VariabilityOverrides = new(Skills: .50m, Masteries: 0) }))).Recipe!;
         Assert.Equal(Text(expected with { VariabilityOverrides = new(Skills: .5m, Masteries: 0) }), Text(varied));
         Assert.Equal(new GenerationQuickVariability(), (await Read(table, await Save(table, Guid.NewGuid(), 0, recipe with { VariabilityOverrides = new() }))).Recipe!.VariabilityOverrides);
+        // A chance da especialização extrema viaja na parte da especialização, com ou sem ela.
+        Assert.Null(view.Recipe!.ExtremeChance);
+        var rare = (await Read(table, await Save(table, Guid.NewGuid(), 0, recipe with { ExtremeChance = .50m }))).Recipe!;
+        Assert.Equal(Text(expected with { ExtremeChance = .5m }), Text(rare));
         Assert.Equal((75, "1,0", "3,2"), (other.Specialization, string.Join(',', other.Primary.Select(k => (int)k)), string.Join(',', other.Secondary.Select(k => (int)k))));
     }
 

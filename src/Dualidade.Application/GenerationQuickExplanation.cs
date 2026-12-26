@@ -16,7 +16,8 @@ public enum GenerationQuickFactOrigin
     Determined,    // Com o que já está definido para o candidato, só este resultado é possível.
     WeightsDrawn,  // Os pesos foram sorteados e a divisão foi calculada. Outro sorteio pode dar o mesmo resultado.
     Drawn,         // Sorteado, com mais de um resultado possível.
-    Unknown
+    Unknown,
+    ExtremeEvent   // Especialização extrema sorteada: o atributo e a parte dele vieram do evento.
 }
 public enum GenerationQuickFactParameter { Weight, Priority, Primary, Secondary, Unprioritized, Minimum, Maximum, Excluded, Conventional, Mode }
 public sealed record GenerationQuickFactDetail(GenerationQuickFactParameter Kind,
@@ -77,6 +78,8 @@ public static class GenerationQuickExplanation
             var limit = Limit(item.Kind);
             if (Pin(item.Kind) is { } pin)
                 return new Room(pin.Invested, pin.Invested);
+            if (Extreme(item.Kind))
+                return new Room(item.Invested, item.Invested);
             var minimum = (int)decimal.Max(0, decimal.Ceiling((limit?.Minimum ?? item.Natural) - item.Natural));
             return new Room(minimum, limit?.Maximum is { } maximum ? (int)decimal.Min(pool, decimal.Floor(maximum - item.Natural)) : pool);
         }).ToArray();
@@ -97,10 +100,11 @@ public static class GenerationQuickExplanation
                     ? GenerationQuickFactParameter.Secondary : GenerationQuickFactParameter.Unprioritized, weights[item.Kind].Weight));
             Bounds(details, limit?.Minimum, limit?.Maximum);
             facts.Add(new($"attribute:{(int)item.Kind}", item.Invested, Pin(item.Kind) is { } pin ? Pinned(pin.Origin)
-                : planned ? GenerationQuickFactOrigin.Unknown
+                : planned ? GenerationQuickFactOrigin.Unknown : Extreme(item.Kind) ? GenerationQuickFactOrigin.ExtremeEvent
                 : open.Contains(index) ? GenerationQuickFactOrigin.WeightsDrawn : GenerationQuickFactOrigin.Determined, [.. details]));
         }
 
+        bool Extreme(AttributeKind kind) => row.Extreme is { Problem: null } extreme && extreme.Kind == kind;
         GenerationQuickAttributePin? Pin(AttributeKind kind) => stage?.AttributePins?.SingleOrDefault(item => item.Kind == kind);
         GenerationQuickAttributeLimit? Limit(AttributeKind kind) => preview.Limits?.Attributes?.SingleOrDefault(item => item.Kind == kind);
     }

@@ -37,7 +37,7 @@ test('D09-029: usar um arquétipo troca só as preferências e respeita o que o 
   assert.deepEqual(recipe.limits, { attributes: [{ kind: 0, minimum: 12 }], skills: [{ id: 'athletics', excluded: true }, { id: 'medicine', maximum: 3 }], masteries: [{ id: 'blunt', weight: 2 }] });
   assert.deepEqual(recipe.genetics, { stockRange: { minimum: 1, maximum: 2 } });
   const plain = one('generalist');
-  assert.deepEqual([plain.specialization, plain.primary, plain.skillPriorities, plain.masteryPriorities, plain.limits], [0, [], undefined, undefined, undefined]);
+  assert.deepEqual([plain.specialization, plain.primary, plain.skillPriorities, plain.masteryPriorities, plain.limits], [0, [], undefined, undefined, { attributes: [0, 1, 2, 3, 4, 5].map(kind => ({ kind, weight: 1 })) }]);
   assert.equal(recipeFormValues(one('tank')).fields['limit-mastery-blunt-weight'], '2');
 });
 
@@ -45,6 +45,19 @@ test('D09-029: cada arquétipo é reconhecido, e ajuste à mão perde o nome', (
   for (const [id, item] of Object.entries(archetypes)) assert.equal(archetypeOf(one(id)), item.strength ? item.label : undefined);
   const tank = one('tank');
   for (const change of [{ specialization: 50 }, { masteryPriorities: ['shields', 'bows'] }, { skillPriorities: [] }, { limits: undefined }, { primary: [2, 4] }]) assert.equal(archetypeOf({ ...tank, ...change }), undefined);
+});
+
+test('D09-048: Generalista sozinho declara o equilíbrio e apaga a chance de especialização extrema', () => {
+  const daring = { ...base, extremeChance: 5 }, use = (current, parts) => applyArchetypes(current, parts, skillIds, masteryIds);
+  const plain = use(daring, [{ id: 'generalist', weight: 1 }]);
+  assert.equal(plain.extremeDropped, true); assert.equal(plain.recipe.extremeChance, undefined);
+  assert.equal(use(base, [{ id: 'generalist', weight: 1 }]).extremeDropped, false);
+  // Outro arquétipo, ou mistura desigual, não é equilíbrio: a autorização do mestre fica, e os pesos do Generalista saem.
+  for (const parts of [[{ id: 'tank', weight: 1 }], [{ id: 'generalist', weight: 1 }, { id: 'tank', weight: 1 }]]) {
+    const other = use({ ...plain.recipe, extremeChance: 5 }, parts);
+    assert.equal(other.extremeDropped, false); assert.equal(other.recipe.extremeChance, 5);
+    assert.notEqual(new Set((other.recipe.limits.attributes ?? [{ weight: 1 }, { weight: 2 }]).map(item => item.weight)).size, 1);
+  }
 });
 
 test('D09-030: a mistura soma preferências em um orçamento só', () => {

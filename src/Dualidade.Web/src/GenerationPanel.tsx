@@ -24,6 +24,7 @@ import { formOf, generatorTalents, matchesTalentPlan, parsePreferences, stranded
 import { CharacterRecipePanel } from './CharacterRecipePanel';
 import { ArchetypePanel } from './ArchetypePanel';
 import { archetypeOf } from './archetypes';
+import { atLeastOne, extremeCount, extremeText, parseExtremeChance, respectsExtreme } from './extreme';
 import { canReroll, parseVariabilityForm, variabilityNames, variabilityText, type VariabilityCategory } from './variability';
 import { readRecipeForm } from './characterRecipe';
 import type { Character, Talent } from './mesa';
@@ -269,10 +270,17 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
     if (variabilityOverrides === null) {
       setError('Confira a variabilidade por categoria: cada valor vai de 0 a 1, ou fica em branco para usar a geral.'); return;
     }
+    const extremeChance = parseExtremeChance(String(data.get('extremeChance') ?? ''));
+    if (extremeChance === null) {
+      setError('Confira a chance de especialização extrema: acima de 0 e até 100, com até quatro casas, ou em branco para não autorizar.'); return;
+    }
+    if (extremeChance !== undefined && (highRelic || profanes || avatars || echoes || immortals)) {
+      setError('A especialização extrema não pode ser sorteada junto de Relíquia, Profano, Avatar, Primeiro Eco ou Imortalidade planejados. Deixe a chance em branco.'); return;
+    }
     const request = {
       expectedRevision: revision, seed: String(data.get('seed')), quantity: Number(data.get('quantity')),
       level: Number(data.get('level')), potential: Number(data.get('potential')), energyStock: Number(data.get('energyStock')),
-      variability: Number(data.get('variability')), variabilityOverrides, specialization, primary, secondary,
+      variability: Number(data.get('variability')), variabilityOverrides, extremeChance, specialization, primary, secondary,
       skillPriorities: data.getAll('skillPriority').map(String), masteryPriorities: data.getAll('masteryPriority').map(String), genetics, limits, levelChoices, originPreset, initialRelics: highRelic ? choices : undefined, initialProfanes: profanes, initialAvatars: avatars, initialFirstEchoes: echoes, initialImmortals: immortals,
     };
     // Conferir não gera nada: a prévia aberta continua como está.
@@ -292,7 +300,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
       inFlight.current = true; setPending(true); setError(''); setFormOdds(null);
       try {
         const odds = await api<QuickOdds>(`/api/campaigns/${campaign}/generation/quick-odds`, request);
-        if (!matchesOdds(odds, genetics, revision, levelChoices)) throw new Error('Resposta incompatível com o sorteio pedido.');
+        if (!matchesOdds(odds, genetics, revision, levelChoices, extremeChance)) throw new Error('Resposta incompatível com o sorteio pedido.');
         setFormOdds(odds);
       } catch (e) { setError(e instanceof Error ? e.message : 'Não foi possível conferir as probabilidades.'); }
       finally { inFlight.current = false; setPending(false); }
@@ -308,6 +316,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
       if (JSON.stringify(next.immortalPlans?.map(plan => plan.choice)) !== JSON.stringify(immortals)) throw new Error('Planos de Imortalidade incompatíveis com a solicitação.');
       if (JSON.stringify(next.firstEchoPlans?.map(plan => plan.choice)) !== JSON.stringify(echoes) || echoes && next.candidates.some(row => row.provisionalResources.control < 0.8)) throw new Error('Planos de Primeiro Eco incompatíveis com a solicitação.');
       if (JSON.stringify(next.avatarPlans?.map(plan => plan.choice)) !== JSON.stringify(avatars)) throw new Error('Planos de Avatar incompatíveis com a solicitação.');
+      if (next.extremeChance !== extremeChance || !respectsExtreme(next.candidates, extremeChance)) throw new Error('A especialização extrema devolvida não corresponde ao pedido. Nada foi aproveitado.');
       if (!respectsLevels(next, levelChoices)) throw new Error('Níveis incompatíveis com o sorteio pedido. Nada foi aproveitado.');
       if (!respectsLimits(next, limits)) throw new Error('Resposta fora dos limites pedidos. Nada foi aproveitado.');
       setLoadedDraft(null); setResult(next); setEpoch(old => old + 1);
@@ -474,6 +483,8 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
               </label>)}
             <p className="muted">Os dois atributos restantes formam a terceira prioridade. A intensidade define pesos, não valores fixos.</p>
           </>}
+          <label>Chance de especialização extrema, em % por candidato<input name="extremeChance" inputMode="decimal" maxLength={8} placeholder="0,5" /></label>
+          <p className="muted">Em branco, nunca acontece. Quando sai, um único atributo recebe de 90% a 98% dos pontos livres, e os pesos da receita influenciam qual. Mínimos, máximos e travas valem mais: se não couber, o candidato segue comum e a ficha diz por quê. O valor experimental aprovado é 0,5.</p>
         </details>
         <details>
           <summary>Prioridades de perícias e maestrias</summary>
@@ -524,6 +535,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
       <p role="status">{result.candidates.length} candidatos parciais gerados. Seed {result.seed}.</p>
       {result.originPreset && <p>Origem: {originPresets[result.originPreset]}</p>}
       <p>Nível {levelLabel(result)}{result.levelChoices && ` (${levelWeights(result.levelChoices)})`} · Potencial {result.genetics?.potentialChoices ? 'sorteado' : result.potential} · Estoque {result.genetics?.stockRange ? 'sorteado' : result.energyStock} · Variabilidade {variabilityText(result)}</p>
+      {result.extremeChance !== undefined && <p>Especialização extrema autorizada: {result.extremeChance.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}% por candidato. Saiu em {extremeCount(result.candidates).drawn} de {result.candidates.length} e foi cumprida em {extremeCount(result.candidates).met}. Chance de sair ao menos uma vez neste lote: {atLeastOne(result.extremeChance, result.candidates.length)}.</p>}
       <p className="muted">{result.recipeVersion} · Algoritmo {result.algorithmVersion} · Orçamento de maestria {result.masteryBudgetVersion ?? 'histórico/desconhecido'} · Revisão {result.campaignRevision}</p>
       {loadedDraft?.staleReason === 'mastery_budget_version_changed' && <p role="alert">Este rascunho usa uma versão antiga do orçamento de maestrias. O conteúdo permanece disponível somente para leitura. Não é possível revalidar, copiar, salvar, regenerar ou confirmar; inicie uma nova prévia. Nomes, favoritos e pins históricos não serão transferidos automaticamente.</p>}
       {loadedDraft?.requiresRevalidation && loadedDraft.staleReason !== 'mastery_budget_version_changed' && <p role="status">Rascunho histórico em modo somente leitura até revalidação explícita.</p>}
@@ -744,7 +756,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
   // A receita desta prévia, para as consultas que o servidor responde refazendo a conta.
   const recipe = () => ({
     expectedRevision: result.campaignRevision, seed: result.seed, quantity: result.candidates.length, level: result.level,
-    potential: result.potential, energyStock: result.energyStock, variability: result.variability, variabilityOverrides: result.variabilityOverrides, genetics: result.genetics, originPreset: result.originPreset,
+    potential: result.potential, energyStock: result.energyStock, variability: result.variability, variabilityOverrides: result.variabilityOverrides, extremeChance: result.extremeChance, genetics: result.genetics, originPreset: result.originPreset,
     specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, limits: result.limits, levelChoices: result.levelChoices, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals, initialNaturals: result.initialNaturals,
   });
   const [explanation, setExplanation] = useState<{ result: QuickPreview; value: Explanation } | null>(null);
@@ -765,7 +777,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
     savingRef.current = true; setSaving(true); onBusy(true); setSaveError('');
     try {
       const value = await api<QuickOdds>(`/api/campaigns/${campaign}/generation/quick-odds`, recipe());
-      if (!matchesOdds(value, result.genetics, result.campaignRevision, result.levelChoices)) throw new Error('Resposta incompatível com o sorteio pedido.');
+      if (!matchesOdds(value, result.genetics, result.campaignRevision, result.levelChoices, result.extremeChance)) throw new Error('Resposta incompatível com o sorteio pedido.');
       setOdds({ result, value });
     } catch (e) { setSaveError(e instanceof Error ? e.message : 'Não foi possível comparar as probabilidades.'); }
     finally { savingRef.current = false; setSaving(false); onBusy(false); }
@@ -773,7 +785,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
   // A mesma receita, mudando só as seeds e travas individuais.
   const recipeWith = (seedOverrides: StageSeed[]) => ({
     expectedRevision: result.campaignRevision, seed: result.seed, quantity: result.candidates.length, level: result.level,
-    potential: result.potential, energyStock: result.energyStock, variability: result.variability, variabilityOverrides: result.variabilityOverrides, genetics: result.genetics, originPreset: result.originPreset,
+    potential: result.potential, energyStock: result.energyStock, variability: result.variability, variabilityOverrides: result.variabilityOverrides, extremeChance: result.extremeChance, genetics: result.genetics, originPreset: result.originPreset,
     specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, limits: result.limits, levelChoices: result.levelChoices, seedOverrides, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals, initialNaturals: result.initialNaturals,
   });
   async function applyNatural(plan: NaturalPlan) {
@@ -848,7 +860,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         next = draft.preview; saved = draft.draftRevision;
       } else next = await api<QuickPreview>(`/api/campaigns/${campaign}/generation/quick-preview`, {
         expectedRevision: target, seed: result.seed, quantity: result.candidates.length, level: result.level,
-        potential: result.potential, energyStock: result.energyStock, variability: result.variability, variabilityOverrides: result.variabilityOverrides, genetics: result.genetics, originPreset: result.originPreset,
+        potential: result.potential, energyStock: result.energyStock, variability: result.variability, variabilityOverrides: result.variabilityOverrides, extremeChance: result.extremeChance, genetics: result.genetics, originPreset: result.originPreset,
         specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, limits: result.limits, levelChoices: result.levelChoices, seedOverrides: result.seedOverrides, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals, initialNaturals: result.initialNaturals,
       });
       if (next.campaignRevision !== target || !samePopulation(next, result))
@@ -874,7 +886,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
       const saved = await api<QuickDraft>(`/api/campaigns/${campaign}/generation/quick-drafts`, {
         draftId: id, expectedDraftRevision: draftRevision, recipeVersion: result.recipeVersion, algorithmVersion: result.algorithmVersion,
         masteryBudgetVersion: result.masteryBudgetVersion, recipe: { expectedRevision: result.campaignRevision, seed: result.seed, quantity: result.candidates.length, level: result.level,
-          potential: result.potential, energyStock: result.energyStock, variability: result.variability, variabilityOverrides: result.variabilityOverrides, genetics: result.genetics, originPreset: result.originPreset,
+          potential: result.potential, energyStock: result.energyStock, variability: result.variability, variabilityOverrides: result.variabilityOverrides, extremeChance: result.extremeChance, genetics: result.genetics, originPreset: result.originPreset,
           specialization: result.specialization, primary: result.primary, secondary: result.secondary, skillPriorities: result.skillPriorities, masteryPriorities: result.masteryPriorities, limits: result.limits, levelChoices: result.levelChoices, seedOverrides: result.seedOverrides, initialRelics: recipeRelics, initialProfanes: recipeProfanes, initialAvatars: recipeAvatars, initialFirstEchoes: recipeEchoes, initialImmortals: recipeImmortals, initialNaturals: result.initialNaturals },
         review,
       });
@@ -1401,6 +1413,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         {result.relicFailures?.filter(failure => failure.slot === row.slot).map(failure => <p role="status" key={failure.slot}>Histórico inválido para confirmação: {readinessLabels[failure.error] ?? failure.error}</p>)}
         {candidate.budget && <p>Nível {candidate.level} (sorteado) · Orçamento: {candidate.budget.attributes} atributos, {candidate.budget.skills} perícias, {candidate.budget.masteries} maestrias, {candidate.budget.talents} talentos (derivado)</p>}
         {candidate.genetics && <p>Potencial {candidate.genetics.potential} ({result.genetics?.potentialChoices ? 'automática' : 'manual'}) · Estoque verdadeiro {candidate.genetics.energyStock} ({result.genetics?.stockRange ? 'automática' : 'manual'}) · Orçamento de atributos {candidate.genetics.attributeBudget} (derivada)</p>}
+        {candidate.extreme && <p role="note">{extremeText(candidate.extreme, attributes)}</p>}
         <div className="actions">
           <button type="button" disabled={row.discarded} aria-pressed={row.favorite} aria-label={`${row.favorite ? 'Remover favorito' : 'Favoritar'} candidato ${row.slot + 1}`} onClick={() => change(row.favorite ? 'unfavorite' : 'favorite', [row.slot])}>{row.favorite ? 'Remover favorito' : 'Favoritar'}</button>
           <label className="checkbox"><input type="checkbox" disabled={row.discarded} checked={row.selected} onChange={e => change(e.target.checked ? 'select' : 'unselect', [row.slot])} />Selecionar candidato {row.slot + 1} para revisão</label>

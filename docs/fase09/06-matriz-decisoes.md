@@ -6,8 +6,8 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 
 | Situação | Significado | Total |
 |---|---|---|
-| Pronta | Está no produto e há teste nomeado para o ponto central | 90 |
-| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 65 |
+| Pronta | Está no produto e há teste nomeado para o ponto central | 91 |
+| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 64 |
 | Núcleo | Há código com teste, mas o produto não chega até ele | 35 |
 | Falta | Não existe | 20 |
 | Autor | Depende de decisão do Gustavo | 1 |
@@ -33,7 +33,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | P02 | 7 | 2 |  |  |  |  |  |
 | P03 | 7 | 2 | 1 |  |  |  |  |
 | P04 | 4 | 4 |  | 2 |  |  |  |
-| P05 | 6 | 2 | 1 | 2 |  |  |  |
+| P05 | 7 | 1 | 1 | 2 |  |  |  |
 | P06 | 5 | 2 | 1 | 2 |  |  |  |
 | P07 | 4 | 2 | 3 | 2 |  |  |  |
 | P08 | 5 | 2 | 2 | 3 |  |  |  |
@@ -101,7 +101,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-045 | P05 | Parcial | `CandidateAttributeGeneration`, `CandidateRefinement` | `CandidateRefinementTests.LimitedSearchFindsLegitimateAlternativeAndReplaysWithCanonicalMoveOrder` | Distribuição exata pronta; refinamento só no núcleo |
 | D09-046 | P05 | Pronta | `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.RequestedVariationWorksWithImplicitBalancedPreferencesUnlessProfileIsRigid` |  |
 | D09-047 | P05 | Pronta | `CandidateAttributeGeneration`, `GenerationQuickPreview` | `GenerationQuickPreviewTests.LimitsBoundEveryCandidateSpendTheWholeBudgetAndKeepTheOldShape` | Opcionais e recolhidos na tela; valem para a população inteira |
-| D09-048 | P05 | Parcial | `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.LocksCapsAndExtremeSpecializationArePreserved` | Extremo é possível; frequência rara não foi calibrada |
+| D09-048 | P05 | Pronta | `ExtremeSpecialization`, `GenerationQuickPreview` | `GenerationExtremeSpecializationTests.TheFavoredAttributeReceivesNinetyToNinetyEightPercentAndTheBudgetIsKept` | Só com autorização na receita; 0,5% por candidato é experimental. Ver [mega3-especializacao-extrema-048.md](mega3-especializacao-extrema-048.md) |
 | D09-049 | P06 | Núcleo | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.GroupsGuidePurchasesWithoutCreatingBonusesAndReplayInAnyInputOrder` | Tela usa prioridade por perícia, não grupos |
 | D09-050 | P06 | Pronta | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.BalancedBuysSpendExactlyTheBudgetUsingRealSkills` |  |
 | D09-051 | P06 | Falta |  |  | O gerador não avalia o uso mecânico de cada perícia |

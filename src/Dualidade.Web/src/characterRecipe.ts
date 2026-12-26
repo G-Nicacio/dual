@@ -1,6 +1,7 @@
 import type { Sheet } from './mesa';
 import { conventionalMasteries, type AttributeLimit, type SkillLimit, originLevelCap, originPresets, parseGeneticsForm, parseLevelsForm, parseLimitsForm, weighsAttributes, type OriginPreset } from './generationReview.ts';
 import { fromQuickTemplate, toQuickTemplate, type TemplateRecipe } from './templateLibrary.ts';
+import { parseExtremeChance } from './extreme.ts';
 import { parseVariabilityForm } from './variability.ts';
 
 // D09-167: receita a partir de um personagem que já existe. Só monta a receita; quem grava é a biblioteca, quando o mestre salvar.
@@ -64,11 +65,12 @@ export function readRecipeForm(data: FormData, level: number, specialization: nu
   const priorities = data.getAll('skillPriority').map(String), masteries = data.getAll('masteryPriority').map(String);
   const genetics = parseGeneticsForm(text('potentialChoices'), text('stockMinimum'), text('stockMaximum'), text('stockMode'));
   const limits = parseLimitsForm(text, priorities, masteries), levelChoices = parseLevelsForm(text('levelChoices')), variabilityOverrides = parseVariabilityForm(text);
-  if (genetics === null || limits === null || levelChoices === null || variabilityOverrides === null || [text('potential'), text('energyStock'), text('variability')].some(value => value.trim() === '')) return null;
+  const extremeChance = parseExtremeChance(text('extremeChance'));
+  if (genetics === null || limits === null || levelChoices === null || variabilityOverrides === null || extremeChance === null || [text('potential'), text('energyStock'), text('variability')].some(value => value.trim() === '')) return null;
   const kinds = (names: string[]) => specialization ? names.map(name => Number(text(name))) : [];
   return { level, potential: Number(text('potential')), energyStock: Number(text('energyStock')), variability: Number(text('variability')), variabilityOverrides, specialization,
     primary: kinds(['primary1', 'primary2']), secondary: kinds(['secondary1', 'secondary2']), ...(priorities.length && { skillPriorities: priorities }), ...(masteries.length && { masteryPriorities: masteries }),
-    ...(genetics && { genetics }), ...(limits && { limits }), ...(levelChoices && { levelChoices }), ...(originPreset && { originPreset }) };
+    ...(genetics && { genetics }), ...(limits && { limits }), ...(levelChoices && { levelChoices }), ...(originPreset && { originPreset }), ...(extremeChance !== undefined && { extremeChance }) };
 }
 
 export function applyCharacter(current: TemplateRecipe, sheet: Sheet, choices: Record<string, Choice>, skillLabels: Record<string, string>): { recipe: TemplateRecipe } | { error: string } {

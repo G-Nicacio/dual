@@ -54,7 +54,7 @@ const itemWeights = (parts: ArchetypeShare[], ids: string[], main: (item: Archet
   return ids.map((id, index) => ({ id, weight: values[index] }));
 };
 
-export type ArchetypeResult = { recipe: TemplateRecipe; kept: string[] } | { error: string };
+export type ArchetypeResult = { recipe: TemplateRecipe; kept: string[]; extremeDropped: boolean } | { error: string };
 // Troca só as preferências: atributos, perícias e maestrias. Mínimos, máximos, exclusões e o resto da receita ficam como estão.
 export function applyArchetypes(current: TemplateRecipe, parts: ArchetypeShare[], skillIds: string[], masteryIds: string[]): ArchetypeResult {
   if (parts.length < 1 || parts.length > maximumArchetypes || new Set(parts.map(part => part.id)).size !== parts.length)
@@ -69,7 +69,8 @@ export function applyArchetypes(current: TemplateRecipe, parts: ArchetypeShare[]
   const priorities = (items: { id: string; weight: number }[]) => single ? items.filter(item => item.weight === preferred).map(item => item.id) : [];
   const attributes = Array.from({ length: 6 }, (_, kind) => {
     const { minimum, maximum } = (current.limits?.attributes ?? []).find(limit => limit.kind === kind) ?? {};
-    const weight = single ? undefined : attributeWeights(parts)[kind];
+    // Generalista sozinho escreve os seis pesos iguais: é assim que a receita declara o equilíbrio, em vez de só não ter preferência.
+    const weight = single && single.strength !== 0 ? undefined : attributeWeights(parts)[kind];
     return { kind, ...(minimum !== undefined && { minimum }), ...(maximum !== undefined && { maximum }), ...(weight !== undefined && { weight }) };
   }).filter(limit => Object.keys(limit).length > 1);
   const skills = skillIds.map(id => {
@@ -81,7 +82,9 @@ export function applyArchetypes(current: TemplateRecipe, parts: ArchetypeShare[]
   if (limits === null) return { error: 'Os limites do formulário não combinam com o arquétipo. Confira-os; nada foi mudado.' };
   const recipe: TemplateRecipe = { ...current, specialization: single?.strength ?? 0, primary: [...(single?.primary ?? [])], secondary: [...(single?.secondary ?? [])],
     skillPriorities: skillPriorities.length ? skillPriorities : undefined, masteryPriorities: masteryPriorities.length ? masteryPriorities : undefined, limits };
-  return { recipe, kept: [...excluded].filter(id => parts.some(part => [...archetypes[part.id].skills, ...((archetypes[part.id] as Archetype).lesserSkills ?? [])].includes(id))) };
+  const extremeDropped = single?.strength === 0 && recipe.extremeChance !== undefined;
+  if (extremeDropped) recipe.extremeChance = undefined;
+  return { extremeDropped, recipe, kept: [...excluded].filter(id => parts.some(part => [...archetypes[part.id].skills, ...((archetypes[part.id] as Archetype).lesserSkills ?? [])].includes(id))) };
 }
 
 // Reconhece um arquétipo inteiro pelas preferências da receita. Mistura e ajuste à mão não recebem nome.

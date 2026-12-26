@@ -16,14 +16,23 @@ test('an answer is only used when it speaks of every value of this very preview'
   const broken = change => { const copy = answer(); change(copy, copy.candidates[0].facts); return matchesExplanation(copy, preview); };
   for (const change of [copy => { copy.campaignRevision = 4; }, copy => { copy.candidates.pop(); }, copy => { copy.candidates.reverse(); },
     (_, facts) => { facts[4].value = 5; }, (_, facts) => { facts[0].value = 1; }, (_, facts) => { facts.pop(); }, (_, facts) => { facts[1] = facts[0]; },
-    (_, facts) => { facts[3].property = 'natural:4'; }, (_, facts) => { facts[0].origin = 9; }, (_, facts) => { facts[5].parameters[0].kind = 10; },
+    (_, facts) => { facts[3].property = 'natural:4'; }, (_, facts) => { facts[0].origin = 10; }, (_, facts) => { facts[5].parameters[0].kind = 10; },
     (_, facts) => { delete facts[5].parameters[0].value; }, (_, facts) => { facts[5].parameters[1].value = 1; },
+    // O evento só explica o atributo favorecido de quem o teve.
+    (_, facts) => { facts[4].origin = 9; }, (_, facts) => { facts[0].origin = 9; },
     // Sem lista de maestrias, qualquer linha sobre elas seria inventada.
     copy => { copy.candidates[1].facts.push(...masteries); }]) assert.equal(broken(change), false, String(change));
 });
+test('the rare event is accepted only on the favored attribute of who had it', () => {
+  const copy = answer(); copy.candidates[0].facts[4].origin = 9;
+  const having = extreme => ({ ...preview, candidates: [{ ...candidate(0), extreme }, candidate(1, null)] });
+  assert.equal(matchesExplanation(copy, having({ kind: 5, free: 4, points: 4 })), true);
+  assert.equal(matchesExplanation(copy, having({ kind: 4, free: 4, points: 4 })), false);
+  assert.equal(matchesExplanation(copy, having({ kind: 5, free: 4, problem: 2 })), false);
+});
 test('the names never claim a cause or a chance, and drawn is not used for what was calculated', () => {
-  assert.equal(factOrigins.length, 9);
-  assert.equal(new Set(factOrigins.map(item => item.title)).size, 9);
+  assert.equal(factOrigins.length, 10);
+  assert.equal(new Set(factOrigins.map(item => item.title)).size, 10);
   assert.doesNotMatch(JSON.stringify(factOrigins), /porque|graças|por causa|chance|%/i);
   assert.deepEqual(factOrigins.filter(item => /^Sorteado/.test(item.title)).map(item => factOrigins.indexOf(item)), [7]);
 });

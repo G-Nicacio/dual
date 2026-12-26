@@ -1,3 +1,4 @@
+import type { ExtremeOdds } from './extreme.ts';
 import { candidateLevel, metricValue, type LevelChoice, type StageSeed, type QuickGenetics, type QuickLimits, type QuickMetric, type QuickPreview, type ReviewRow } from './generationReview.ts';
 
 // The screen is bounded to 20 candidates and finite, bounded engine values.
@@ -52,11 +53,12 @@ export function pairedMetrics(preview: QuickPreview, rows: ReviewRow[], x: Quick
 
 // QA-01: o que foi pedido, o que cabe na receita e o que saiu são três coisas diferentes.
 // Status: 0 cabe, 1 excluído pelos limites, 2 não dá para saber. Excluído e desconhecido nunca viram 0%.
-export type QuickOdds = { campaignRevision: number; potentials: { potential: number; weight: number; status: 0 | 1 | 2; cause?: string }[]; stock?: StockOdds; skills: SkillOdds; levels?: LevelOdds[] };
+export type QuickOdds = { campaignRevision: number; potentials: { potential: number; weight: number; status: 0 | 1 | 2; cause?: string }[]; stock?: StockOdds; skills: SkillOdds; levels?: LevelOdds[]; extreme?: ExtremeOdds };
 export type LevelOdds = { level: number; weight: number; status: 0 | 1 | 2 };
 export type SkillOdds = { status: 0 | 1 | 2; drawnPoints: number; skills: { id: string; weight: number; firstPoint: number | null; maximum: number; mean: number; atLeastOne: number; atMaximum: number }[] };
 export type StockOdds = { minimum: number; maximum: number; status: 0 | 1 | 2; mode?: number };
-export function matchesOdds(odds: QuickOdds, genetics: QuickGenetics | undefined, revision: number, levels?: LevelChoice[]): boolean {
+export function matchesOdds(odds: QuickOdds, genetics: QuickGenetics | undefined, revision: number, levels?: LevelChoice[], extremeChance?: number): boolean {
+  if (odds.extreme?.percent !== extremeChance || odds.extreme && ![0, 1, 2].includes(odds.extreme.status)) return false;
   if (JSON.stringify(odds.levels?.map(({ level, weight }) => ({ level, weight }))) !== JSON.stringify(levels)
     || odds.levels?.some(row => ![0, 1, 2].includes(row.status)) || levels && odds.skills?.status === 0) return false;
   const range = genetics?.stockRange, stock = odds.stock;

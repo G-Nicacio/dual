@@ -3903,3 +3903,71 @@ test('gerador real: a variabilidade de uma categoria não mexe nas outras, e zer
     await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   } finally { await gm.close(); }
 });
+
+test('gerador real: a especialização extrema só acontece com autorização, cede aos limites e tem chance conferida', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    await login(gm.request);
+    const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA extrema ${crypto.randomUUID()}` });
+    const page = await gm.newPage();
+    await page.goto(`/#campaign/${(await create.json() as { id: string }).id}`);
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
+    await panel.getByLabel('Nível', { exact: true }).fill('4'); await panel.getByLabel('Quantidade', { exact: true }).fill('5');
+    await panel.getByText('Opções avançadas de atributos', { exact: true }).click();
+    const chance = panel.getByLabel('Chance de especialização extrema, em % por candidato');
+    await expect(chance).toHaveValue('');
+    const answer = async (click: () => Promise<void>) => {
+      const waiting = page.waitForResponse(item => item.url().endsWith('/generation/quick-preview'));
+      await click();
+      const response = await waiting; expect(response.status(), await response.text()).toBe(200);
+      return await response.json() as QuickPreview;
+    };
+    const generate = () => answer(() => panel.getByRole('button', { name: 'Gerar prévia parcial' }).click());
+    const plain = await generate();
+    expect(plain.candidates.every(row => row.extreme === undefined)).toBe(true);
+    await expect(panel.getByText('Especialização extrema autorizada', { exact: false })).toHaveCount(0);
+    await chance.fill('0');
+    await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
+    await expect(panel.getByText('Confira a chance de especialização extrema', { exact: false })).toBeVisible();
+    await chance.fill('100');
+    const rare = await generate();
+    await expect(panel.getByText('Especialização extrema autorizada: 100% por candidato. Saiu em 5 de 5 e foi cumprida em 5.', { exact: false })).toBeVisible();
+    for (const row of rare.candidates) {
+      expect(row.extreme!.points! / row.extreme!.free).toBeGreaterThanOrEqual(.9); expect(row.extreme!.points! / row.extreme!.free).toBeLessThanOrEqual(.98);
+      expect(row.attributes.map(item => item.natural)).toEqual(plain.candidates[row.slot].attributes.map(item => item.natural));
+    }
+    // Generalista é escolha de equilíbrio: apaga a chance, e digitá-la de novo é recusado com o motivo.
+    await panel.getByText('Arquétipo (opcional)', { exact: true }).click();
+    const box = panel.getByRole('group', { name: 'Arquétipos da receita' });
+    const archetype = async (id: string) => { await box.getByRole('combobox', { name: /^Arquétipo 1/ }).selectOption(id); await box.getByRole('button', { name: 'Usar o arquétipo na receita' }).click(); };
+    await archetype('generalist');
+    await expect(chance).toHaveValue(''); await expect(panel.getByText('A chance de especialização extrema foi apagada', { exact: false })).toBeVisible();
+    await chance.fill('100');
+    await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
+    await expect(panel.getByText('Isso é um perfil equilibrado, e a especialização extrema o contradiz.', { exact: false })).toBeVisible();
+    await archetype('tank'); await expect(chance).toHaveValue('100');
+    expect((await generate()).candidates.every(row => row.extreme?.problem === undefined && row.extreme?.points)).toBe(true);
+    await panel.getByRole('combobox', { name: /^Especialização/ }).selectOption('0'); await chance.fill('100');
+    await generate();
+    await expect(panel.getByRole('note').filter({ hasText: /^Especialização extrema: .* pontos livres/ })).toHaveCount(5);
+    await panel.getByText('Especialização extrema autorizada', { exact: false }).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: '../../.tools/generation-extreme.png' });
+    // A chance efetiva vem do servidor; um mínimo que gasta quase tudo tira o evento sem recusar ninguém.
+    const odds = async () => {
+      const waiting = page.waitForResponse(item => item.url().endsWith('/generation/quick-odds'));
+      await panel.getByRole('button', { name: 'Conferir probabilidades sem gerar' }).click(); await waiting;
+      return panel.getByRole('region', { name: 'Probabilidades antes de gerar' });
+    };
+    await chance.fill('0,5');
+    await expect((await odds()).getByText('Pedida: 0,5% por candidato. Efetiva: 0,5%, igual à pedida: o evento cabe na receita, sem contar travas de um candidato.')).toBeVisible();
+    await panel.getByText('Limites por atributo e perícia (opcional)', { exact: true }).click();
+    const budget = rare.candidates[0].attributes.reduce((sum, item) => sum + item.invested, 0);
+    await panel.locator('[name="limit-attribute-0-min"]').fill(String(10 + budget - 4));
+    await expect((await odds()).getByText('Efetiva: nenhuma: se o evento sair', { exact: false })).toBeVisible();
+    await chance.fill('100');
+    expect((await generate()).candidates.map(row => [row.extreme!.problem, row.extreme!.free])).toEqual(Array(5).fill([0, 4]));
+    await expect(panel.getByRole('note').filter({ hasText: 'mas não cumprida: sobraram poucos pontos livres' })).toHaveCount(5);
+    await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  } finally { await gm.close(); }
+});

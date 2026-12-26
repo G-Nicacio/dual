@@ -11,13 +11,17 @@ public sealed record GenerationQuickLevelOdds(int Level, int Weight, GenerationQ
 // Faixa pedida para o estoque verdadeiro: sem moda, cada inteiro dela tem o mesmo peso no sorteio.
 public sealed record GenerationQuickStockOdds(long Minimum, long Maximum, GenerationQuickOddsStatus Status,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Mode = null);
+// Chance pedida para a especialização extrema, em porcentagem. Status diz se o evento, saindo, cabe na receita: em todo nível e
+// Potencial possíveis, em nenhum, ou depende de qual sair. Trava posta depois num candidato não entra nesta conta.
+public sealed record GenerationQuickExtremeOdds(decimal Percent, GenerationQuickOddsStatus Status);
 // Resultado final de uma perícia, em pontos comprados. FirstPoint é só o peso dela entre as que ainda podem receber;
 // nulo quando ela não entra no sorteio, por já estar no máximo ou porque os mínimos gastam o orçamento inteiro.
 public sealed record GenerationQuickSkillChance(string Id, decimal Weight, double? FirstPoint, int Maximum, double Mean, double AtLeastOne, double AtMaximum);
 public sealed record GenerationQuickSkillOdds(GenerationQuickOddsStatus Status, int DrawnPoints, GenerationQuickSkillChance[] Skills);
 public sealed record GenerationQuickOddsResult(long CampaignRevision, GenerationQuickPotentialOdds[] Potentials,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickStockOdds? Stock, GenerationQuickSkillOdds Skills,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickLevelOdds[]? Levels = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickLevelOdds[]? Levels = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickExtremeOdds? Extreme = null);
 
 // Quais Potenciais pedidos cabem na receita (D09-188, D09-193, QA-01). Consulta privada, só leitura: não sorteia por fora,
 // não muda o sorteio nem entra na prévia ou no rascunho. Cada valor é testado sozinho pelo próprio motor.
@@ -47,6 +51,7 @@ public static class GenerationQuickOdds
         var statuses = new GenerationQuickOddsStatus[levels.Length, potentials.Length];
         var causes = new string?[potentials.Length];
         var stock = new List<GenerationQuickOddsStatus>();
+        var extreme = new List<GenerationQuickOddsStatus>();
         GenerationQuickResult? built = null;
         for (var row = 0; row < levels.Length; row++)
             for (var column = 0; column < potentials.Length; column++)
@@ -66,6 +71,8 @@ public static class GenerationQuickOdds
                 statuses[row, column] = status;
                 causes[column] ??= probe.Error;
                 built ??= probe.Value;
+                if (request.ExtremeChance is not null && probe.IsSuccess)
+                    extreme.AddRange(probe.Value!.Candidates.Select(row => row.Extreme is { Problem: null } ? GenerationQuickOddsStatus.Feasible : GenerationQuickOddsStatus.Excluded));
                 // O estoque só entra nos recursos, depois de atributos e perícias prontos, e nenhum limite desta receita o restringe.
                 // Os dois extremos da faixa são montados pelo motor; se um deles não couber, a chance efetiva fica desconhecida.
                 // Isso vale só enquanto limite, custo e escolha não dependerem do estoque; conferir extremos não é prova universal.
@@ -101,7 +108,13 @@ public static class GenerationQuickOdds
         }
         return Result<GenerationQuickOddsResult>.Success(new(state.Revision, rows,
             recipe?.StockRange is { } asked ? new(asked.Minimum, asked.Maximum, Overall(stock), asked.Mode) : null, new(skillStatus, drawnPoints, skills),
-            request.LevelChoices?.OrderBy(choice => choice.Level).Select((choice, row) => new GenerationQuickLevelOdds(choice.Level, choice.Weight, levelStatuses[row])).ToArray()));
+            request.LevelChoices?.OrderBy(choice => choice.Level).Select((choice, row) => new GenerationQuickLevelOdds(choice.Level, choice.Weight, levelStatuses[row])).ToArray(),
+            request.ExtremeChance is { } percent ? new(percent, extreme.Distinct().Count() switch
+            {
+                0 => overall,
+                1 when overall != GenerationQuickOddsStatus.Unknown => extreme[0],
+                _ => GenerationQuickOddsStatus.Unknown
+            }) : null));
 
         static GenerationQuickOddsStatus Overall(IReadOnlyCollection<GenerationQuickOddsStatus> all) => all.Contains(GenerationQuickOddsStatus.Unknown)
             ? GenerationQuickOddsStatus.Unknown : all.Contains(GenerationQuickOddsStatus.Feasible)
@@ -112,6 +125,8 @@ public static class GenerationQuickOdds
             Level = level,
             LevelChoices = null,
             SeedOverrides = null,
+            // Evento sempre presente no teste: mostra se ele cabe, e ele nunca recusa a ficha.
+            ExtremeChance = request.ExtremeChance is null ? null : 100,
             Quantity = planned ? request.Quantity : 1,
             Genetics = drawn
         });

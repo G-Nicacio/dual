@@ -59,6 +59,8 @@ const errors: Record<string, string> = {
   invalid_generation_quick_genetics: 'Configuração genética inválida. Revise os potenciais, pesos e limites do estoque.',
   invalid_generation_quick_limits: 'Confira os limites: mínimo não pode passar do máximo, perícia vai de 0 a 10, e uma perícia excluída não pode ser prioritária nem ter limite, e peso não se soma à prioridade nem à especialização.',
   invalid_generation_quick_levels: 'Confira o sorteio de nível: de 1 a 4 níveis distintos, de N1 a N4, cada um com peso inteiro de 1 a 1.000.000.',
+  generation_extreme_balanced: 'A receita dá o mesmo peso, escrito, aos seis atributos. Isso é um perfil equilibrado, e a especialização extrema o contradiz. Tire a chance do evento ou mude algum peso.',
+  generation_extreme_plan_unsupported: 'A especialização extrema não pode ser sorteada junto de Relíquia, Profano, Avatar, Primeiro Eco ou Imortalidade: ainda não há decisão sobre essa combinação. Tire a autorização do evento.',
   generation_level_plan_unsupported: 'O nível não pode ser sorteado junto de Relíquia, Profano, Avatar, Primeiro Eco, Imortalidade ou atributo extraordinário: ainda não há decisão sobre essa combinação. Use o nível fixo.',
   generation_quick_limits_nothing_set: 'Nenhum limite preenchido: não há o que conferir.',
   generation_quick_limits_infeasible: 'Os limites pedidos não fecham com o orçamento ou contradizem um valor fixado. Nada foi gerado; os limites não foram afrouxados. No formulário, “Conferir limites sem gerar” mostra quais não cabem.',

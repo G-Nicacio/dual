@@ -1,3 +1,4 @@
+import { extremeCount, extremeStatusText } from './extreme';
 import type { QuickPreview } from './generationReview';
 import { chanceText, levelOdds, potentialOdds, skillOdds, stockOdds, type LevelOdds, type QuickOdds, type SkillOdds, type StockOdds } from './generationStatistics';
 
@@ -11,6 +12,9 @@ export function GenerationOddsTable({ odds, preview, skillNames }: { odds: Quick
     {odds.potentials.length > 0 && <><h4>Potencial</h4><PotentialOddsTable odds={odds} preview={preview} /></>}
     {odds.stock && <><h4>Estoque verdadeiro</h4><StockOddsTable stock={odds.stock} preview={preview} /></>}
     <h4>Perícias</h4><SkillOddsTable odds={odds.skills} drawnLevel={!!odds.levels} preview={preview} names={skillNames} />
+    {odds.extreme && <><h4>Especialização extrema</h4>
+      <p>Pedida: {number(odds.extreme.percent)}% por candidato. Efetiva: {extremeStatusText(odds.extreme)}</p>
+      {preview && <p>Observada neste lote: saiu em {extremeCount(preview.candidates).drawn} de {preview.candidates.length}, cumprida em {extremeCount(preview.candidates).met}. Trava posta depois em um candidato pode impedir o evento nele, e isso não entra na efetiva.</p>}</>}
     <h4>Atributos e maestrias</h4>
     <p>Não há chance calculada para os atributos. Com variabilidade zero nada é sorteado: a mesma receita, o mesmo nível e o mesmo Potencial dão a mesma divisão. Acima de zero, os seis pesos variam juntos e os pontos são arredondados em conjunto, sem conta exata disponível aqui.</p>
     <p>As maestrias também não são sorteadas na primeira geração. A prioridade muda a divisão, não uma chance.</p>
