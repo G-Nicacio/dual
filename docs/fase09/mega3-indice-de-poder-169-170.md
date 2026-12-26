@@ -9,6 +9,7 @@ Na prévia, uma tabela com sete medidas por NPC: dano por ataque, resistência, 
 - **Não há nota final.** O servidor não calcula nem devolve soma, média ou posição.
 - **Não é nível de ameaça.** O nível narrativo do personagem não muda nem é sugerido.
 - **A cobertura aparece.** São 6 de 17 áreas. Controle, suporte, autoridade sobre regras e as outras aparecem escritas como "sem conta", não como zero.
+- **Sete medidas, seis áreas.** Não é erro de conta: reserva e limite de Energy são duas medidas da mesma área. Dano por ataque é Ofensiva; resistência, Defesa; reserva e limite, Sustentação; deslocamento, Movimento; agir primeiro, Economia de ações; perícias, Versatilidade. As outras 11 áreas ficam desconhecidas.
 - **Quem tem condição especial é marcado.** Natureza não convencional, Relíquia, Profano, Avatar, Primeiro Eco ou Imortalidade recebem um aviso de que o poder real pode ser maior.
 - **Só leitura e só do mestre.** Não entra na prévia, no rascunho nem na ficha.
 

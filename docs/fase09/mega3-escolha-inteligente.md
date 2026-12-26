@@ -45,7 +45,7 @@ As reações consideradas são nenhuma, esquiva e bloqueio. Aparo fica fora porq
 
 **Qualidade** é até que parte do ganho o caminho é seguido: para no primeiro passo com *utilidade inicial + qualidade × ganho total*. Com a mesma semente, mais qualidade nunca dá utilidade menor. Zero não muda nada.
 
-**Esforço** é só o limite de contas: 2.000 no rápido e 6.000 no cuidadoso. A tela avisa quando a busca parou no limite.
+**Esforço** é só o limite de contas: 2.000 no rápido e 6.000 no cuidadoso. O limite é conferido **antes de cada conta**, também dentro da lista de melhores entradas e saídas, então nunca é ultrapassado; parada no meio, fica o melhor caminho já achado. (Correção após auditoria da Dot, dot-0051.) A tela avisa quando a busca parou no limite.
 
 ## Na tela
 
@@ -73,7 +73,7 @@ No modo de propostas individuais, as armas que o mestre indicou são comparadas 
 - Foco zero em ataque desliga esta parte. Peso por raridade digitado pelo mestre continua valendo, e zero continua impossível.
 - As chances aparecem na ficha preparada, com o peso ao lado.
 
-Mãos, carga e carga confortável são conferidas depois, no conjunto; por isso uma arma pesada demais continua com chance zero.
+O peso entra **depois** de mãos, carga, carga confortável e lendária: primeiro ficam só os conjuntos possíveis, depois a preferência redistribui a chance entre conjuntos com as mesmas raridades nas mesmas posições. Assim a chance real de cada raridade é a mesma com ou sem a escolha. Antes a conta vinha antes dos filtros e podia mudá-la (dot-0051).
 
 ## O que fica de fora, e aparece como falta na matriz
 

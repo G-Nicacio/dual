@@ -1,6 +1,6 @@
 # Usabilidade do gerador
 
-Decisão D09-232. 26/12/2026. Aguarda auditoria da Dot. **Falta a revisão visual de uma pessoa antes do aceite**, como pede a entrega G09-11c. A repaginação visual do site fica para depois da fase, por decisão do Gustavo.
+Decisão D09-232. 26/12/2026. Aguarda auditoria da Dot. **Aceite visual da tela específica dado pelo Gustavo** no parecer CCO/CEO nº 03, §4. É aceite qualitativo daquela tela, não homologação do site nem da fase. A versão que ele tinha para ver era a demonstração `130f54eb`; as mudanças posteriores, como os templates iniciais, ele ainda não viu. A repaginação visual do site fica para depois da fase, por decisão do Gustavo.
 
 ## Como foi medido
 

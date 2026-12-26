@@ -64,6 +64,8 @@ As contas estão em [mega3-escolha-inteligente.md](mega3-escolha-inteligente.md)
 | 75% | 114,5% | 166,7% | -0,4% | -0,4% | 9,8% | 16,3% | 0,1% |
 | 100% | 179,0% | 211,0% | 0,3% | 5,4% | 10,8% | 16,9% | 0,1% |
 
+São 10 Duelistas de nível 4: é evidência exploratória, não calibração, prova de melhor ficha possível nem garantia de vitória.
+
 Ataque e resistência partem de valores baixos, porque o sorteio espalha maestrias e modificadores, e cada ponto de vantagem muda a chance de acertar ou de ser acertado; por isso as porcentagens são altas. A média das perícias quase não muda porque trocar pontos entre perícias de mesmo valor quase não muda a média.
 
 Nos talentos ela pesa o sorteio em vez de escolher: *peso = arredonda(1 + qualidade × maior entre 9 × ganho ÷ maior ganho e afinidade − 1)*, de 1 a 10, só para o que o mestre não marcou. Nas armas, entre iguais em raridade e posição: *peso = arredonda(1 + qualidade × 9 × (dano esperado − pior) ÷ (melhor − pior))*. Na profundidade dos talentos: *peso = arredonda(1 + 9 × |valor| ÷ 100)*, para quem tem pré-requisito (valor positivo) ou para quem não tem (negativo).
@@ -73,8 +75,8 @@ Nos talentos ela pesa o sorteio em vez de escolher: *peso = arredonda(1 + qualid
 - **Nível e Potencial:** categoria com os pesos inteiros do mestre, de 1 a 1.000.000.
 - **Estoque verdadeiro:** inteiro uniforme na faixa. Com moda, triangular entre mínimo, moda e máximo, arredondado.
 - **Especialização extrema:** só com autorização; sugestão de 0,5% por NPC. O atributo sai pelos pesos da receita e recebe de 90% a 98% dos pontos livres, inteiro uniforme na faixa. Limite ou trava que impeça deixa a ficha comum e registra o motivo.
-- **Lesão antiga:** só com autorização. A chance é um evento só; os pesos (70, 10, 4, 7, 3, 2, 1, 1, 1, 1) dividem o evento que já saiu. A tela separa a chance pedida da que vale depois das restrições de anatomia e regeneração.
+- **Lesão antiga:** só com autorização; sugestão de 0,5% por NPC. A chance é um evento só; os pesos (70, 10, 4, 7, 3, 2, 1, 1, 1, 1) dividem o evento que já saiu. A tela separa a chance pedida da que vale depois das restrições de anatomia e regeneração.
 - **Talentos:** sorteio entre todos os pacotes legais do orçamento. Peso do pacote = produto dos fatores dos favorecidos presentes e dos desfavorecidos ausentes, de 2 a 1.000. A chance mostrada é a contagem exata.
 - **Equipamento:** peso do conjunto = produto dos pesos de cada peça. Sem pesos do mestre, (1 + rank) ÷ (1 + raridade)². Com eles, (1 + rank) × peso da raridade. Mão vazia vale 1 + rank de Artes Marciais. Conjuntos dentro da carga confortável têm preferência.
-- **Peça lendária:** só com autorização, no máximo uma por NPC.
+- **Peça lendária:** só com autorização, no máximo uma por NPC; sugestão de 0,2% por NPC elegível.
 - **Nome, idade, altura e peso:** chance igual entre os nomes livres, os anos, as alturas e os pesos permitidos. A sugestão de nomes está em [mega3-nomes-idade-altura-peso-198.md](mega3-nomes-idade-altura-peso-198.md).

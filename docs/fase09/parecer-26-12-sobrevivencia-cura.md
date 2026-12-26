@@ -28,6 +28,8 @@ Antes, sangramento e regeneração no mesmo fim de turno paravam o combate à es
 
 Sem parcela escolhida, começa pela mais antiga e segue. O que ela não pode curar fica como está. No mesmo instante, vale a ordem em que os danos foram registrados. Exemplo do parecer: feridas de 400, 200 e 300, cura de 500, sobram 0, 100 e 300.
 
-Regeneração e drenagem de Strahl mantêm a própria escolha. A lista explícita continua aceita para capacidades com prioridade própria.
+**Correção após auditoria da Dot (dot-0050):** a cura comum aceitava uma lista de parcelas que furava essa ordem. Agora a lista só passa se der o mesmo resultado da ordem; do contrário, `healing_oldest_first_required`, sem gravar nada. Vale na API e na tela, que não oferece mais o campo para cura comum.
+
+Regeneração, drenagem de Strahl e a recuperação de Carmim mantêm a própria escolha. Quem marca isso é o motor (`OwnAllocation`); um pedido de fora não consegue marcar.
 
 Testes: `SurvivalRulesTests`.

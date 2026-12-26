@@ -18,7 +18,7 @@ Chance sem nenhuma quantidade, ou quantidade sem chance, é recusada. Não há v
 2. A perícia sai com a mesma chance entre as que **não são prioridade**, não estão excluídas, têm máximo suficiente e cabem junto dos outros mínimos. A maestria sai entre as convencionais que não são prioridade e que o candidato pode ter.
 3. A quantidade vira um **mínimo** daquele candidato. Os pontos saem do mesmo orçamento; nada é concedido.
 4. A escolha inteligente respeita esse mínimo e não o desfaz.
-5. Trava do mestre no candidato vale mais. Se a competência não couber ao lado das travas, ou se nenhuma opção servir, o candidato segue comum e a prévia diz isso.
+5. Trava do mestre no candidato vale mais, e os mínimos das outras perícias também: travas e mínimos são somados uma vez antes de aceitar a competência (dot-0052). Se a competência não couber ao lado das travas, ou se nenhuma opção servir, o candidato segue comum e a prévia diz isso.
 
 Quem não foi sorteado sai exatamente igual ao que sairia sem o pedido. Sem o pedido, nada muda no texto guardado, no selo nem nos números.
 

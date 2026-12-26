@@ -1,23 +1,25 @@
 # D09-159: templates iniciais
 
-26/12/2026. Esclarecimento pedido na seção 8 do parecer CCO/CEO de 26/12/2026. **Nada daqui foi implementado: é proposta.**
+26/12/2026. **Aprovados pelo Gustavo no parecer CCO/CEO nº 03, seção 2.** Implementados em cópia isolada; aguardam auditoria da Dot. A proposta anterior, sem implementação, está no histórico do Git deste arquivo.
 
-**a) Texto e situação.** "Templates iniciais e personalizados, duplicáveis/editáveis." Parcial na matriz. Os personalizados estão prontos; os iniciais não existem.
+Na biblioteca de templates do gerador, "Templates iniciais (15)": um por arquétipo aprovado, iguais em toda campanha e só para leitura.
 
-**b) O que um template guarda.** Nível, Potencial, estoque, preferências e limites de atributos, perícias e maestrias, variabilidade, escolha inteligente, sorteios autorizados e origem. Não guarda nome, talento, equipamento, Relíquia nem outra condição especial.
+| Vem do template | Vem do formulário, sem mudança |
+| --- | --- |
+| Preferências aprovadas do arquétipo: atributos, perícias, maestrias e força da especialização | Nível, fixo ou sorteado |
+| Variabilidade geral de 25% e perícias em 100% | Potencial, fixo ou sorteado |
+| Escolha inteligente em 60%, coerência 50%, esforço rápido, focos iguais, sem âncora | Estoque, fixo, por faixa ou triangular |
+| | Origem, especialização extrema autorizada, mínimos, máximos, exclusões e competência secundária |
 
-**c) O que já existe.** Salvar, usar, ajustar, versionar, duplicar, juntar bases e resolver conflitos. Existem também os 15 arquétipos aprovados, que preenchem só preferências.
+- **Usar** preenche o formulário; nada é gerado nem gravado. O resultado é igual ao de aplicar o arquétipo à mão com os mesmos valores.
+- **Duplicar** grava um template comum da campanha, editável e versionado. Um template da campanha precisa estar completo, então a cópia guarda também o que está no formulário naquele momento. A tela diz isso.
+- O que o mestre digitou como peso, prioridade ou âncora é preferência, e é trocado. O que ele limitou continua. Perícia excluída continua excluída, e a tela avisa.
+- Não há talento, equipamento, exceção racial nem ataque obrigatório em nenhum deles.
+- Mistura de arquétipos continua no bloco próprio.
+- Os iniciais têm versão, hoje 1. Eles vivem no código da tela; fichas, rascunhos e cópias guardam os próprios valores, então mudar um inicial no futuro não altera nada que já existe.
 
-**d) O que falta decidir.** Se os templates iniciais são só os arquétipos em forma de template, ou se também trazem nível, Potencial e estoque de cenário. Esses três números são canônicos e eu não os invento.
+## Testes
 
-**Proposta.** Quinze templates iniciais, um por arquétipo:
-
-- as preferências já aprovadas do arquétipo, sem número novo;
-- variabilidade geral de 25% e perícias em 100%, que é o padrão atual da tela;
-- escolha inteligente em 60%, coerência 50%, esforço rápido, focos iguais e nenhuma âncora;
-- nível, Potencial e estoque **não definidos**: ao usar, valem os que já estão no formulário;
-- só leitura; duplicar cria uma cópia da campanha, editável.
-
-**e) Pronto quando:** os 15 aparecem em qualquer campanha, usar um não muda nível, Potencial nem estoque, duplicar e editar não altera o original, e o resultado é igual ao de aplicar o arquétipo à mão com os mesmos valores.
-
-**Bloqueia a fase?** Não bloqueia nenhum outro trabalho. Para fechar a D09-159 como pronta, falta o aceite desta proposta.
+- `scripts/starterTemplates.test.mjs`: os 15, a igualdade com o arquétipo à mão, os campos preservados e a recusa.
+- `StarterTemplateTests`, no servidor, lê o mesmo arquivo que o teste acima confere (`starter-templates.json`): orçamento legal, campos do mestre obedecidos e cópia editada sem mudar a versão anterior nem a campanha.
+- `generation-real.spec.ts`, "quinze templates iniciais": os 15 usados pela tela real, com nível, Potencial, faixa de estoque, mínimo e exclusão digitados, e a cópia.

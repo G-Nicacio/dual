@@ -34,6 +34,25 @@ Os vetores e cenários da seção 10.3 estão em `ResurgenceIntegrityTests`.
 | Trwanie | Desgasta quando o dano é recebido, inteiro, com o HP congelado. O pagamento não cobra de novo | `ResurgenceIntegrityRules.Settle` |
 | Quebra e morte no mesmo golpe | A quebra vem antes: vivo, inconsciente, 1 HP, CD 30 | `ResurgenceIntegrityRules.Settle` |
 
+## O que o parecer nº 03 decidiu
+
+Parecer CCO/CEO nº 03, 26/12/2026, §3, com a ambiguidade do §3.3 respondida pelo Gustavo: "1 HP só em queda, morte ou Trwanie". Vale sobre a leitura anterior deste documento nos pontos abaixo.
+
+| Quando a estrutura quebra | HP ao voltar |
+| --- | --- |
+| O golpe não derruba e não há Trwanie | Conserva o HP que sobrou, limitado ao máximo da forma original |
+| O golpe derrubaria a 0 HP | Exatamente 1 |
+| O golpe mataria | Exatamente 1, vivo |
+| Trwanie ativo, com qualquer HP congelado | Exatamente 1. O Trwanie termina |
+
+- A dívida daquele Trwanie é **cancelada**, não paga nem transferida. Fica no registro como descartada (`TrwanieSettlement.Discarded`), e não desgasta a estrutura outra vez.
+- Ferimentos anatômicos que o Trwanie tinha adiado somem com a dívida.
+- O vínculo do Trwanie com o encontro é solto na mesma operação, inclusive quando a quebra vem de comando do mestre.
+- O despertar continua d20 + modificador de VON, CD 30.
+- **Leituras minhas, para conferência:** quem já estava caído a 0 HP, mas vivo, e tem a estrutura quebrada volta com 1 HP; quem já estava morto antes não volta.
+
+Código: `ResurgenceIntegrityRules.Settle` e `Return`, `CombatResurgenceRules.ReleaseTrwanie`. Testes: `ResurgenceImpactTests` e `SurvivalRulesTests`.
+
 A tabela 2.5 do parecer está em `ResurgenceImpactTests`.
 
 Detalhes de leitura, para conferência:
@@ -45,7 +64,7 @@ Detalhes de leitura, para conferência:
 
 ## O que ainda falta decidir ou ligar
 
-1. **Auréola que quebra com dívida de Trwanie pendente.** O parecer pede para não inventar o destino da dívida. Hoje o golpe é recusado inteiro com `resurgence_break_under_trwanie_requires_decision`, sem gravar nada. Falta o autor dizer se a dívida é paga na hora, acompanha a forma normal ou some.
-2. **Trwanie durante o Ressurgimento divino** é recusado hoje pelo comando de combate, e a mesma trava vale para Strahl na forma demoníaca. O parecer pressupõe Trwanie nessa forma. A liberação depende do ápice e do controle pela IA, que são da ativação.
+1. **Auréola que quebra com dívida de Trwanie pendente:** respondido no parecer nº 03, acima. A recusa `resurgence_break_under_trwanie_requires_decision` deixou de existir.
+2. **Trwanie durante o Ressurgimento divino:** aceito pela regra desde o parecer nº 03. A forma continua sem poder ser ativada em jogo. Strahl na forma demoníaca segue recusado.
 3. **Declarar um golpe contra a Máscara ou a Auréola** ainda não existe como ação de combate. A resolução aceita a parte direcionada, e o mestre tem o comando de dano à integridade.
 4. **Retorno à forma normal**: a reconciliação de HP e Energy do ápice para a ficha original existe em prévia (`ResurgencePeakReturn`) e será ligada junto com a ativação.

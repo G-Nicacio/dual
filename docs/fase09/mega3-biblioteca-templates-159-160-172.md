@@ -54,7 +54,7 @@ Rotas, todas do mestre: `POST` e `GET /api/campaigns/{campanha}/generation/templ
 
 ## Limites
 
-- Não há templates iniciais: conteúdo e pesos são decisão do autor. A D09-159 continua parcial por isso.
+- Os 15 templates iniciais foram aprovados depois, no parecer nº 03, e estão em [mega3-templates-iniciais-159.md](mega3-templates-iniciais-159.md).
 - Arquétipo e conjunto de equipamento não existem como definição, então a D09-158 também continua parcial. A herança do núcleo (`CandidateTemplateLibrary`) e a da biblioteca usam o mesmo resolvedor.
 - O rascunho guarda a receita inteira, mas não de qual template ela veio.
 - Não há arquivar nem apagar, como nos rascunhos.

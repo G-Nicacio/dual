@@ -6,8 +6,8 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 
 | Situação | Significado | Total |
 |---|---|---|
-| Pronta | Está no produto e há teste nomeado para o ponto central | 108 |
-| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 74 |
+| Pronta | Está no produto e há teste nomeado para o ponto central | 109 |
+| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 73 |
 | Núcleo | Há código com teste, mas o produto não chega até ele | 27 |
 | Falta | Não existe | 2 |
 | Autor | Depende de decisão do Gustavo | 0 |
@@ -23,7 +23,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 - **A base está sólida:** identidade, orçamentos, exceções, rascunhos, confirmação e sigilo.
 - **Muita coisa testada não chega ao mestre:** o índice de poder aparece por área, sem talentos nem equipamento; comparação agregada existe só no núcleo; da avaliação mecânica, o mestre lê um golpe por vez (D09-128); do ápice, o mestre só lê a prévia (D09-180).
 - **A escolha inteligente chegou à prévia:** atributos, perícias e maestrias são trocados por ganho real, com qualidade, coerência, focos e âncoras. Talentos e armas são pesados pelo ganho em cada ficha; combinação entre talentos, armadura e escudo ainda não.
-- **A revisão visual e de usabilidade (D09-232)** foi medida e corrigida, e ainda precisa do olhar de uma pessoa antes do aceite. A repaginação forte do site fica para depois da F09.
+- **A revisão visual e de usabilidade (D09-232)** foi medida e corrigida, e a tela específica teve aceite visual do Gustavo em 26/12. A repaginação forte do site fica para depois da F09.
 
 ## Por bloco
 
@@ -42,7 +42,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | P11 | 7 | 3 | 3 |  |  |  |  |
 | P12 | 5 | 10 | 2 |  |  |  |  |
 | P13 | 9 | 6 | 1 |  |  |  |  |
-| P14 | 5 | 10 |  |  |  |  |  |
+| P14 | 6 | 9 |  |  |  |  |  |
 | P15 | 2 |  | 11 |  |  |  |  |
 | P16 | 7 | 8 |  |  |  |  |  |
 | P17 |  | 2 | 2 |  |  | 12 |  |
@@ -212,7 +212,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-156 | P13 | Núcleo | `CandidateBatchStatistics` | `CandidateBatchStatisticsTests.TopNPreservesUnselectedAndDoesNotRankPartialValues` | Falta eficiência por função |
 | D09-157 | P13 | Parcial | `CandidateBatch` | `CandidateBatchTests.TenThousandLogicalSlotsDoNotDropOrDuplicateAddresses` | Prévia não grava; população grande só no núcleo |
 | D09-158 | P14 | Parcial | `CandidateTemplates`, `generationReview.ts` | `CandidateTemplateTests.LibrarySnapshotsInputsAndDuplicateOnlyCopiesDefinitionReferences` | A tela exporta a receita-base; sem arquétipo ou loadout |
-| D09-159 | P14 | Parcial | `GenerationTemplates`, `TemplateLibraryPanel.tsx` | `GenerationTemplateLibraryTests.EveryFieldOfTheRecipeSurvivesTheDatabaseAndTheResolvedRecipeGeneratesTheSamePeople` | Salvar, usar, ajustar, publicar versão e duplicar na tela. Faltam os templates iniciais: [proposta](mega3-templates-iniciais-159.md) à espera do autor. [Detalhes](mega3-biblioteca-templates-159-160-172.md) |
+| D09-159 | P14 | Pronta | `GenerationTemplates`, `starterTemplates.ts`, `TemplateLibraryPanel.tsx` | `StarterTemplateTests`, `GenerationTemplateLibraryTests.EveryFieldOfTheRecipeSurvivesTheDatabaseAndTheResolvedRecipeGeneratesTheSamePeople` | Aceite autoral no parecer nº 03, §2: [15 iniciais](mega3-templates-iniciais-159.md). Personalizados: [detalhes](mega3-biblioteca-templates-159-160-172.md) |
 | D09-160 | P14 | Pronta | `GenerationTemplates` | `GenerationTemplateLibraryTests.PublishingANewRevisionNeverReachesOldRevisionsChildrenDraftsOrCharacters` | Versão de receita que o gerador não tem mais fica na lista com o motivo e não é usada |
 | D09-161 | P14 | Parcial | `generationReview.ts` |  | Só transferência de pontos e identidade; sem concessão autoral na prévia |
 | D09-162 | P14 | Parcial | `GenerationQuickPreview` | `GenerationQuickPreviewTests.StageSeedsPreserveOtherSlotsAndLockedAttributesAndReplay` | Trava atributo, perícia e maestria; talento por obrigatório ou excluído (078); falta arma |
@@ -238,7 +238,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-182 | P15 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.VoluntaryWindowRequiresExplicitExceptionOwnTurnAndFullMovementAction` | Ativação espera a F10; restauração integral precisa de teste próprio |
 | D09-183 | P15 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.LivingEligibleHybridCanBePreviewedButNotGrantedAnActivation` | Ativação espera a F10 |
 | D09-184 | P15 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.VoluntaryWindowDoesNotResetActionsOrAuthorizeActivation` | Uso pelo bot é da F10 |
-| D09-185 | P15 | Núcleo | `ResurgenceIntegrityRules`, `CombatImpactRules` | `ResurgenceImpactTests.TheBreakPrevailsOverTheSameBlowsDeathOnlyOnce`, `ResurgenceIntegrityTests` | O combate já desgasta quem tem a forma ativa, com as respostas de 26/12; a ativação continua bloqueada até a F10. Ver [mega3-mascara-aureola-185.md](mega3-mascara-aureola-185.md) |
+| D09-185 | P15 | Núcleo | `ResurgenceIntegrityRules`, `CombatImpactRules` | `ResurgenceImpactTests.TheBreakPrevailsOverTheSameBlowsDeathOnlyOnce`, `ResurgenceIntegrityTests` | O combate já desgasta quem tem a forma ativa, com as respostas de 26/12 e do parecer nº 03; a ativação continua bloqueada até a F10. Ver [mega3-mascara-aureola-185.md](mega3-mascara-aureola-185.md) |
 | D09-186 | P16 | Pronta | `GenerationPanel.tsx` | `GenerationQuickPreviewTests.AuthorizationPrecedesRevisionAndRecipeDiagnostics` |  |
 | D09-187 | P16 | Parcial | `GenerationPanel.tsx` |  | Opções avançadas recolhidas; faltam presets |
 | D09-188 | P16 | Parcial | `GenerationQuickPreview`, `GenerationQuickOdds`, `GenerationQuickLimitCheck` | `GenerationQuickLimitCheckTests.NamesOnlyTheLimitsWhoseRemovalReallyMakesThePreviewPass` | Efetiva do Potencial, do estoque e das perícias, exclusões e o limite que não coube aparecem antes de gerar; o conflito com valor fixado aparece na transferência recusada; atributos com variabilidade e maestrias regeneradas não têm chance calculada |
@@ -285,5 +285,5 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-229 | P18 | Processo |  |  | Catálogo real continua insuficiente e bloqueado |
 | D09-230 | P18 | Processo |  |  | F10 e F11 não iniciadas |
 | D09-231 | P18 | Parcial | `CatalogGateTests` |  | Infraestrutura pronta; homologação dos 195 talentos e 107 Vox não concluída |
-| D09-232 | P18 | Parcial | `GenerationPanel.tsx` | `generation-real.spec.ts` "os atalhos levam o foco" | Medida com axe, teclado e 390 e 320 px, e corrigida; falta a revisão visual de uma pessoa. A repaginação fica para depois da F09. [Detalhes](mega3-usabilidade-232.md) |
+| D09-232 | P18 | Parcial | `GenerationPanel.tsx` | `generation-real.spec.ts` "os atalhos levam o foco" | Medida com axe, teclado e 390 e 320 px, e corrigida; a tela específica teve aceite visual do Gustavo no parecer nº 03, §4, que não é homologação da F09. A repaginação fica para depois da F09. [Detalhes](mega3-usabilidade-232.md) |
 | D09-233 | P18 | Processo |  |  | Planejamento aprovado em 21/12/2026 |
