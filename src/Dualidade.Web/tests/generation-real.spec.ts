@@ -3725,6 +3725,68 @@ test('gerador real: receita a partir de um personagem existente leva só o que o
   } finally { await gm.close(); }
 });
 
+test('gerador real: quinze templates iniciais usam o formulário, e a cópia é da campanha', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const gm = await browser.newContext();
+  try {
+    await login(gm.request);
+    const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA iniciais ${crypto.randomUUID()}` });
+    const path = `/api/campaigns/${(await create.json() as { id: string }).id}`;
+    const world = async () => await (await gm.request.get(path)).json() as unknown;
+    const before = await world();
+    const page = await gm.newPage();
+    await page.goto(`/#campaign/${path.split('/').pop()}`);
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
+    const library = panel.getByRole('region', { name: 'Biblioteca de templates', exact: true });
+    await library.getByText('Templates iniciais (15)', { exact: true }).click();
+    const starters = library.getByRole('article', { name: /^Template inicial / });
+    await expect(starters).toHaveCount(15);
+    // O que é do formulário: nível, Potencial, faixa de estoque sorteada, mínimo e exclusão.
+    await panel.getByLabel('Nível', { exact: true }).fill('3'); await panel.getByLabel('Potencial fixo').fill('2'); await panel.getByLabel('Quantidade', { exact: true }).fill('2');
+    await panel.getByLabel('Faixa de estoque').selectOption('high');
+    await panel.getByText('Limites por atributo e perícia (opcional)', { exact: true }).click();
+    await panel.getByLabel('Mínimo de FOR', { exact: true }).fill('20'); await panel.getByLabel('Excluir perícia Atletismo', { exact: true }).check();
+    const names = (await starters.getByRole('heading').allTextContents()).map(text => text.split(' · ')[0]);
+    for (const name of names) {
+      await library.getByRole('button', { name: `Usar ${name} no formulário`, exact: true }).click();
+      await expect(panel.getByText(`Formulário preenchido com o template inicial ${name}, versão 1.`)).toBeVisible();
+      await expect(panel.getByLabel('Nível', { exact: true })).toHaveValue('3'); await expect(panel.getByLabel('Potencial fixo')).toHaveValue('2');
+      await expect(panel.getByLabel('Faixa de estoque')).toHaveValue('high');
+      const answer = page.waitForResponse(item => item.url().endsWith('/generation/quick-preview'));
+      await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
+      const response = await answer; expect(response.status(), await response.text()).toBe(200);
+      const preview = await response.json() as QuickPreview;
+      expect([preview.level, preview.potential, preview.optimization?.quality]).toEqual([3, 2, 60]);
+      for (const row of preview.candidates) {
+        expect(row.genetics!.energyStock).toBeGreaterThanOrEqual(12000); expect(row.genetics!.energyStock).toBeLessThanOrEqual(20000);
+        expect(row.attributes[0].base).toBeGreaterThanOrEqual(20); expect(row.skills.find(item => item.id === 'athletics')?.points ?? 0).toBe(0);
+        expect(row.skills.reduce((sum, item) => sum + item.points, 0)).toBe(preview.budget.skills);
+      }
+      // Sem o Atletismo que o mestre excluiu, a receita já não é o arquétipo inteiro e não leva o nome dele.
+      const reduced = ['Brutamontes', 'Tanque', 'Pugilista'].includes(name);
+      await expect(panel.getByText(/Continuam excluídas, como você pediu: Atletismo/)).toHaveCount(reduced ? 1 : 0);
+      await expect(panel.getByText(`Preferências do arquétipo ${name}`, { exact: true })).toHaveCount(reduced || name === 'Generalista' ? 0 : 1);
+    }
+    // Campo inválido: recusa e deixa tudo como está.
+    await panel.getByLabel('Mínimo de FOR', { exact: true }).fill('abc');
+    await library.getByRole('button', { name: 'Duplicar Tanque', exact: true }).click();
+    await expect(library.getByRole('alert')).toHaveText('O formulário da receita tem um campo inválido. Corrija-o antes; nada foi mudado.');
+    await panel.getByLabel('Mínimo de FOR', { exact: true }).fill('20');
+    await library.getByRole('button', { name: 'Duplicar Tanque', exact: true }).click();
+    const copy = library.getByRole('article', { name: 'Template Tanque (cópia do inicial)', exact: true });
+    await expect(copy.getByRole('heading')).toHaveText('Tanque (cópia do inicial) · versão 1');
+    await expect(starters).toHaveCount(15);
+    await copy.getByRole('button', { name: 'Levar para o formulário' }).click();
+    await expect(panel.getByLabel('Nível', { exact: true })).toHaveValue('3');
+    await library.screenshot({ path: '../../.tools/generation-starter-templates.png' });
+    // Usar e duplicar não mexem na campanha: a cópia é um registro privado do mestre.
+    expect(await world()).toEqual(before);
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  } finally { await gm.close(); }
+});
+
 test('gerador real: faixa de estoque e preset de estado vão da receita à ficha criada', async ({ browser }) => {
   const gm = await browser.newContext();
   try {

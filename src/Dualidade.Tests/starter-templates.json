@@ -1,0 +1,534 @@
+[
+  {
+    "id": "generalist",
+    "name": "Generalista",
+    "recipe": {
+      "level": 4,
+      "potential": 1,
+      "energyStock": 10000,
+      "variability": 0.25,
+      "variabilityOverrides": {
+        "skills": 1
+      },
+      "specialization": 0,
+      "primary": [],
+      "secondary": [],
+      "limits": {
+        "attributes": [
+          {
+            "kind": 0,
+            "weight": 1
+          },
+          {
+            "kind": 1,
+            "weight": 1
+          },
+          {
+            "kind": 2,
+            "weight": 1
+          },
+          {
+            "kind": 3,
+            "weight": 1
+          },
+          {
+            "kind": 4,
+            "weight": 1
+          },
+          {
+            "kind": 5,
+            "weight": 1
+          }
+        ]
+      },
+      "optimization": {
+        "quality": 60,
+        "coherence": 50
+      }
+    }
+  },
+  {
+    "id": "brute",
+    "name": "Brutamontes",
+    "recipe": {
+      "level": 4,
+      "potential": 1,
+      "energyStock": 10000,
+      "variability": 0.25,
+      "variabilityOverrides": {
+        "skills": 1
+      },
+      "specialization": 75,
+      "primary": [
+        0,
+        2
+      ],
+      "secondary": [
+        1,
+        5
+      ],
+      "skillPriorities": [
+        "athletics",
+        "instinct",
+        "intimidation"
+      ],
+      "masteryPriorities": [
+        "polearms",
+        "blunt"
+      ],
+      "optimization": {
+        "quality": 60,
+        "coherence": 50
+      }
+    }
+  },
+  {
+    "id": "duelist",
+    "name": "Duelista",
+    "recipe": {
+      "level": 4,
+      "potential": 1,
+      "energyStock": 10000,
+      "variability": 0.25,
+      "variabilityOverrides": {
+        "skills": 1
+      },
+      "specialization": 50,
+      "primary": [
+        1,
+        3
+      ],
+      "secondary": [
+        0,
+        2
+      ],
+      "skillPriorities": [
+        "acrobatics",
+        "reflexes",
+        "perception"
+      ],
+      "masteryPriorities": [
+        "short-blades",
+        "long-blades"
+      ],
+      "optimization": {
+        "quality": 60,
+        "coherence": 50
+      }
+    }
+  },
+  {
+    "id": "assassin",
+    "name": "Assassino",
+    "recipe": {
+      "level": 4,
+      "potential": 1,
+      "energyStock": 10000,
+      "variability": 0.25,
+      "variabilityOverrides": {
+        "skills": 1
+      },
+      "specialization": 75,
+      "primary": [
+        1,
+        3
+      ],
+      "secondary": [
+        0,
+        4
+      ],
+      "skillPriorities": [
+        "stealth",
+        "sleight-of-hand",
+        "perception"
+      ],
+      "masteryPriorities": [
+        "short-blades",
+        "crossbows"
+      ],
+      "optimization": {
+        "quality": 60,
+        "coherence": 50
+      }
+    }
+  },
+  {
+    "id": "tank",
+    "name": "Tanque",
+    "recipe": {
+      "level": 4,
+      "potential": 1,
+      "energyStock": 10000,
+      "variability": 0.25,
+      "variabilityOverrides": {
+        "skills": 1
+      },
+      "specialization": 75,
+      "primary": [
+        2,
+        5
+      ],
+      "secondary": [
+        0,
+        3
+      ],
+      "skillPriorities": [
+        "athletics",
+        "instinct",
+        "intimidation"
+      ],
+      "masteryPriorities": [
+        "shields"
+      ],
+      "limits": {
+        "masteries": [
+          {
+            "id": "blunt",
+            "weight": 2
+          }
+        ]
+      },
+      "optimization": {
+        "quality": 60,
+        "coherence": 50
+      }
+    }
+  },
+  {
+    "id": "protector",
+    "name": "Protetor",
+    "recipe": {
+      "level": 4,
+      "potential": 1,
+      "energyStock": 10000,
+      "variability": 0.25,
+      "variabilityOverrides": {
+        "skills": 1
+      },
+      "specialization": 50,
+      "primary": [
+        2,
+        3
+      ],
+      "secondary": [
+        0,
+        5
+      ],
+      "skillPriorities": [
+        "reflexes",
+        "perception"
+      ],
+      "masteryPriorities": [
+        "polearms",
+        "shields"
+      ],
+      "limits": {
+        "skills": [
+          {
+            "id": "medicine",
+            "weight": 2
+          }
+        ]
+      },
+      "optimization": {
+        "quality": 60,
+        "coherence": 50
+      }
+    }
+  },
+  {
+    "id": "marksman",
+    "name": "Atirador",
+    "recipe": {
+      "level": 4,
+      "potential": 1,
+      "energyStock": 10000,
+      "variability": 0.25,
+      "variabilityOverrides": {
+        "skills": 1
+      },
+      "specialization": 75,
+      "primary": [
+        3,
+        1
+      ],
+      "secondary": [
+        4,
+        2
+      ],
+      "skillPriorities": [
+        "stealth",
+        "reflexes",
+        "perception"
+      ],
+      "masteryPriorities": [
+        "bows",
+        "crossbows",
+        "firearms"
+      ],
+      "optimization": {
+        "quality": 60,
+        "coherence": 50
+      }
+    }
+  },
+  {
+    "id": "brawler",
+    "name": "Pugilista",
+    "recipe": {
+      "level": 4,
+      "potential": 1,
+      "energyStock": 10000,
+      "variability": 0.25,
+      "variabilityOverrides": {
+        "skills": 1
+      },
+      "specialization": 50,
+      "primary": [
+        0,
+        1
+      ],
+      "secondary": [
+        2,
+        3
+      ],
+      "skillPriorities": [
+        "athletics",
+        "acrobatics",
+        "reflexes"
+      ],
+      "masteryPriorities": [
+        "martial-arts"
+      ],
+      "optimization": {
+        "quality": 60,
+        "coherence": 50
+      }
+    }
+  },
+  {
+    "id": "skirmisher",
+    "name": "Escaramuçador",
+    "recipe": {
+      "level": 4,
+      "potential": 1,
+      "energyStock": 10000,
+      "variability": 0.25,
+      "variabilityOverrides": {
+        "skills": 1
+      },
+      "specialization": 50,
+      "primary": [
+        1,
+        2
+      ],
+      "secondary": [
+        3,
+        0
+      ],
+      "skillPriorities": [
+        "acrobatics",
+        "stealth",
+        "reflexes"
+      ],
+      "masteryPriorities": [
+        "short-blades",
+        "bows"
+      ],
+      "optimization": {
+        "quality": 60,
+        "coherence": 50
+      }
+    }
+  },
+  {
+    "id": "controller",
+    "name": "Controlador",
+    "recipe": {
+      "level": 4,
+      "potential": 1,
+      "energyStock": 10000,
+      "variability": 0.25,
+      "variabilityOverrides": {
+        "skills": 1
+      },
+      "specialization": 50,
+      "primary": [
+        4,
+        5
+      ],
+      "secondary": [
+        3,
+        1
+      ],
+      "skillPriorities": [
+        "insight",
+        "knowledge",
+        "manipulation"
+      ],
+      "optimization": {
+        "quality": 60,
+        "coherence": 50
+      }
+    }
+  },
+  {
+    "id": "caster",
+    "name": "Conjurador",
+    "recipe": {
+      "level": 4,
+      "potential": 1,
+      "energyStock": 10000,
+      "variability": 0.25,
+      "variabilityOverrides": {
+        "skills": 1
+      },
+      "specialization": 75,
+      "primary": [
+        5,
+        4
+      ],
+      "secondary": [
+        2,
+        3
+      ],
+      "skillPriorities": [
+        "instinct",
+        "knowledge",
+        "manipulation"
+      ],
+      "optimization": {
+        "quality": 60,
+        "coherence": 50
+      }
+    }
+  },
+  {
+    "id": "artillery",
+    "name": "Artilheiro",
+    "recipe": {
+      "level": 4,
+      "potential": 1,
+      "energyStock": 10000,
+      "variability": 0.25,
+      "variabilityOverrides": {
+        "skills": 1
+      },
+      "specialization": 50,
+      "primary": [
+        4,
+        3
+      ],
+      "secondary": [
+        5,
+        2
+      ],
+      "skillPriorities": [
+        "perception",
+        "knowledge",
+        "manipulation"
+      ],
+      "masteryPriorities": [
+        "crossbows",
+        "firearms"
+      ],
+      "optimization": {
+        "quality": 60,
+        "coherence": 50
+      }
+    }
+  },
+  {
+    "id": "support",
+    "name": "Suporte",
+    "recipe": {
+      "level": 4,
+      "potential": 1,
+      "energyStock": 10000,
+      "variability": 0.25,
+      "variabilityOverrides": {
+        "skills": 1
+      },
+      "specialization": 50,
+      "primary": [
+        4,
+        5
+      ],
+      "secondary": [
+        2,
+        3
+      ],
+      "skillPriorities": [
+        "insight",
+        "medicine",
+        "persuasion"
+      ],
+      "optimization": {
+        "quality": 60,
+        "coherence": 50
+      }
+    }
+  },
+  {
+    "id": "investigator",
+    "name": "Investigador",
+    "recipe": {
+      "level": 4,
+      "potential": 1,
+      "energyStock": 10000,
+      "variability": 0.25,
+      "variabilityOverrides": {
+        "skills": 1
+      },
+      "specialization": 50,
+      "primary": [
+        4,
+        3
+      ],
+      "secondary": [
+        1,
+        5
+      ],
+      "skillPriorities": [
+        "perception",
+        "investigation",
+        "insight"
+      ],
+      "optimization": {
+        "quality": 60,
+        "coherence": 50
+      }
+    }
+  },
+  {
+    "id": "social",
+    "name": "Social",
+    "recipe": {
+      "level": 4,
+      "potential": 1,
+      "energyStock": 10000,
+      "variability": 0.25,
+      "variabilityOverrides": {
+        "skills": 1
+      },
+      "specialization": 75,
+      "primary": [
+        4,
+        5
+      ],
+      "secondary": [
+        3,
+        1
+      ],
+      "skillPriorities": [
+        "persuasion",
+        "deception",
+        "performance"
+      ],
+      "optimization": {
+        "quality": 60,
+        "coherence": 50
+      }
+    }
+  }
+]

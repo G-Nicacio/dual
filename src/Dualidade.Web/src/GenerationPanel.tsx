@@ -149,6 +149,11 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
     setOriginPreset(recipe.originPreset); setAvatarMode('none'); setLevel(String(recipe.level)); setSpecialization(recipe.specialization);
     setFormOdds(null); setLimitCheck(null); setError(''); setPrefill({ recipe, note });
   }
+  // Arquétipo e template inicial só trocam preferências: origem, nível e condição excepcional da tela ficam como estão.
+  function fillPreferences(recipe: TemplateRecipe, note: string) {
+    setSpecialization(recipe.specialization); setFormOdds(null); setLimitCheck(null); setError(''); setPrefill({ recipe, note });
+  }
+  const readForm = () => recipeForm.current && readRecipeForm(new FormData(recipeForm.current), Number(level), specialization, originPreset);
   async function generateFromTemplate(template = importedTemplate, seed = templateSeed, quantity = Number(templateQuantity)) {
     if (inFlight.current || draftBusy || !template) return;
     const request = quickTemplateRequest(template, seed, quantity, revision);
@@ -414,10 +419,10 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
       <button type="submit" disabled={pending || loadingDraft || draftBusy}>Reabrir rascunho</button>
     </form>
     <div data-jump="library"><TemplateLibraryPanel campaign={campaign} revision={revision} disabled={pending || loadingDraft || draftBusy} page={library} labels={templateLabels}
-      onPage={setLibrary} onForm={openInForm} onGenerate={(recipe, seed, count) => void generateFromTemplate(toQuickTemplate(recipe), seed, Number(count))} /></div>
+      read={readForm} onStarter={fillPreferences} onPage={setLibrary} onForm={openInForm} onGenerate={(recipe, seed, count) => void generateFromTemplate(toQuickTemplate(recipe), seed, Number(count))} /></div>
     <CompositePanel campaign={campaign} revision={revision} disabled={pending || loadingDraft || draftBusy} page={library} labels={templateLabels} onDraft={id => void reopenDraft(id)} />
     <CharacterRecipePanel characters={characters} disabled={pending || loadingDraft || draftBusy} labels={templateLabels}
-      read={() => recipeForm.current && readRecipeForm(new FormData(recipeForm.current), Number(level), specialization, originPreset)}
+      read={readForm}
       onForm={(recipe, name) => fillForm(recipe, `a ficha de “${name}”. Ajuste, gere a prévia e salve na biblioteca se quiser. A ficha continua como está.`)} />
     <details>
       <summary>Templates portáteis de receita</summary>
@@ -434,8 +439,8 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
     </details>
     {prefill && <p role="status">Formulário preenchido com {prefill.note}</p>}
     <ArchetypePanel disabled={pending || loadingDraft || draftBusy} labels={templateLabels}
-      read={() => recipeForm.current && readRecipeForm(new FormData(recipeForm.current), Number(level), specialization, originPreset)}
-      onForm={(recipe, note) => { setSpecialization(recipe.specialization); setFormOdds(null); setLimitCheck(null); setError(''); setPrefill({ recipe, note }); }} />
+      read={readForm}
+      onForm={fillPreferences} />
     <form ref={recipeForm} data-jump="recipe" onSubmit={e => void preview(e)} onChange={() => { setFormOdds(null); setLimitCheck(null); }} aria-label="Gerar prévia de NPCs" aria-busy={pending}>
       <fieldset disabled={pending || loadingDraft || draftBusy}>
         <legend>Receita da prévia</legend>

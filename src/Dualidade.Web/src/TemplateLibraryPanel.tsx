@@ -1,5 +1,8 @@
 import { useState } from 'react';
 import { api } from './api';
+import { archetypes, type Archetype, type ArchetypeId } from './archetypes';
+import { conventionalMasteries } from './generationReview';
+import { starterIds, starterName, starterRecipe, starterVersion } from './starterTemplates';
 import { checkTemplate, partNames, partText, planParts, rebase, templateParts, type LibraryTemplate, type TemplatePage, type TemplatePart, type TemplatePin, type TemplateRecipe } from './templateLibrary';
 
 type Labels = { attributes: string[]; skills: Record<string, string> };
@@ -30,9 +33,10 @@ async function saveTemplate(campaign: string, revision: number, target: Template
   return saved;
 }
 
-export function TemplateLibraryPanel({ campaign, revision, disabled, page, labels, onPage, onGenerate, onForm }: {
+export function TemplateLibraryPanel({ campaign, revision, disabled, page, labels, read, onPage, onGenerate, onForm, onStarter }: {
   campaign: string; revision: number; disabled: boolean; page: TemplatePage | null; labels: Labels; onPage: (page: TemplatePage | null) => void;
   onGenerate: (recipe: TemplateRecipe, seed: string, quantity: string) => void; onForm: (item: LibraryTemplate) => void;
+  read: () => TemplateRecipe | null; onStarter: (recipe: TemplateRecipe, note: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -53,6 +57,24 @@ export function TemplateLibraryPanel({ campaign, revision, disabled, page, label
     await saveTemplate(campaign, revision, { templateId: crypto.randomUUID(), revision: 0 }, name, [], partNames, item.recipe!);
     onPage(await readTemplates(campaign, revision)); setStatus(`“${name}” salvo. É independente: mudanças no original ou nas bases dele não chegam aqui.`);
   }, 'Não foi possível duplicar.');
+  // O inicial não tem nível, Potencial nem estoque: quem os define é o formulário, tanto ao usar quanto ao duplicar.
+  const starter = (id: ArchetypeId) => {
+    const current = read();
+    if (!current) throw new Error('O formulário da receita tem um campo inválido. Corrija-o antes; nada foi mudado.');
+    const result = starterRecipe(id, current, Object.keys(labels.skills), Object.keys(conventionalMasteries));
+    if ('error' in result) throw new Error(result.error);
+    return result;
+  };
+  const applyStarter = (id: ArchetypeId) => run(async () => {
+    const { recipe, kept } = starter(id);
+    onStarter(recipe, `o template inicial ${starterName(id)}, versão ${starterVersion}. Nível, Potencial, estoque, origem e limites continuam como estavam; ajuste o que quiser.`
+      + (kept.length ? ` Continuam excluídas, como você pediu: ${kept.map(skill => labels.skills[skill]).join(', ')}.` : ''));
+  }, 'Não foi possível usar o template inicial.');
+  const copyStarter = (id: ArchetypeId) => run(async () => {
+    const name = `${starterName(id)} (cópia do inicial)`;
+    await saveTemplate(campaign, revision, { templateId: crypto.randomUUID(), revision: 0 }, name, [], partNames, starter(id).recipe);
+    onPage(await readTemplates(campaign, revision)); setStatus(`“${name}” salvo na campanha com o nível, o Potencial, o estoque, a origem e os limites que estão no formulário. O template inicial continua como está.`);
+  }, 'Não foi possível duplicar o template inicial.');
   const compareBases = (item: LibraryTemplate) => run(async () => {
     setProposal(null);
     const parents = await Promise.all(item.parents.map(parent => readTemplate(campaign, revision, { templateId: parent.templateId, revision: parent.latestRevision })));
@@ -83,6 +105,20 @@ export function TemplateLibraryPanel({ campaign, revision, disabled, page, label
   return <section aria-label="Biblioteca de templates">
     <h3>Biblioteca de templates</h3>
     <p className="muted">Receitas salvas nesta campanha, só para o mestre. Salvar cria uma versão nova e guarda as anteriores: NPCs, rascunhos e templates que já existem não mudam.</p>
+    <details>
+      <summary>Templates iniciais ({starterIds.length})</summary>
+      <p className="muted">Um por arquétipo, iguais em toda campanha e só para leitura. Trazem preferências, variabilidade de 25% (perícias em 100%) e escolha inteligente Boa. Não trazem nível, Potencial, estoque, talento nem equipamento: isso continua vindo do formulário. Para alterar um deles, duplique.</p>
+      {starterIds.map(id => {
+        const item: Archetype = archetypes[id], names = (ids: readonly string[], known: Record<string, string>) => ids.map(value => known[value]).join(', ') || 'nenhuma';
+        return <article key={id} aria-label={`Template inicial ${item.label}`}>
+          <h4>{item.label} · inicial, versão {starterVersion}</h4>
+          <p className="muted">{item.strength === 0 ? 'Tendência ao equilíbrio entre os seis atributos' : `Força ${item.strength}% · principais ${item.primary.map(kind => labels.attributes[kind]).join(' e ')} · secundários ${item.secondary.map(kind => labels.attributes[kind]).join(' e ')}`} · perícias: {names([...item.skills, ...(item.lesserSkills ?? [])], labels.skills)} · maestrias: {names([...item.masteries, ...(item.lesserMasteries ?? [])], conventionalMasteries)}.{item.note && ` ${item.note}`}</p>
+          <div className="actions">
+            <button type="button" disabled={off} onClick={() => void applyStarter(id)}>Usar {item.label} no formulário</button>
+            <button type="button" disabled={off} onClick={() => void copyStarter(id)}>Duplicar {item.label}</button>
+          </div></article>;
+      })}
+    </details>
     <button type="button" disabled={off} onClick={() => void list()}>Listar templates</button>
     {error && <p className="error" role="alert">{error}</p>}
     {status && <p role="status">{status}</p>}
