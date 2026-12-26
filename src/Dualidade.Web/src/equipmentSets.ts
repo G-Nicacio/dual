@@ -77,11 +77,11 @@ export function matchesOccasional(drawn: OccasionalPiece[] | null | undefined, m
 }
 
 // Peso que a escolha inteligente deu a armas indicadas: só com ela ligada, só em arma sorteável, de 2 a 10 vezes.
-export type EquipmentAdvice = { modelId: string; version: string; factor: number };
+export type EquipmentAdvice = { placement: number; modelId: string; version: string; factor: number };
 export const matchesAdvice = (advice: EquipmentAdvice[] | null | undefined, selection: { assisted: boolean; items: EquipmentItem[] }, smart: boolean) => !advice
-  || smart && selection.assisted && advice.length > 0 && new Set(advice.map(item => JSON.stringify([item.modelId, item.version]))).size === advice.length
+  || smart && selection.assisted && advice.length > 0 && new Set(advice.map(item => JSON.stringify([item.placement, item.modelId, item.version]))).size === advice.length
     && advice.every(item => Number.isInteger(item.factor) && item.factor >= 2 && item.factor <= 10
-      && selection.items.some(choice => (choice.placement === 1 || choice.placement === 2) && choice.modelId === item.modelId && choice.version === item.version));
+      && selection.items.some(choice => (item.placement === 1 || item.placement === 2) && choice.placement === item.placement && choice.modelId === item.modelId && choice.version === item.version));
 
 export const checkSet = (value: ReusableSet<EquipmentRecipe>) => checkEnvelope(value, recipe => typeof recipe.assisted === 'boolean' && Array.isArray(recipe.items) && recipe.items.length >= 1 && recipe.items.length <= 12
   && recipe.items.every(item => typeof item.modelId === 'string' && typeof item.version === 'string' && !!equipmentPositions[item.placement] && Number.isInteger(item.quantity) && item.quantity >= 1

@@ -4206,7 +4206,7 @@ test('gerador real: peça lendária e lesão antiga só saem com autorização, 
     await expect(panel.getByText('Peça lendária, 100% por NPC: saiu em 3 de 3, cumprido em 3.', { exact: false })).toBeVisible();
     await expect(full.getByRole('note').filter({ hasText: 'Peça lendária, pelo sorteio raro: Espada lendária QA.' })).toHaveCount(3);
     await expect(full.getByRole('note').filter({ hasText: 'Lesão antiga, pelo sorteio raro: Cegueira de um olho. Olho, lado a definir pelo mestre. É só descrição' })).toHaveCount(3);
-    await expect(panel.getByText('Lesão antiga, 100% por NPC: saiu em 3 de 3, cumprido em 3.', { exact: false })).toContainText('Chance efetiva: igual à pedida em todos.');
+    await expect(panel.getByText('Lesão antiga, 100% por NPC: saiu em 3 de 3, cumprido em 3.', { exact: false })).toContainText('Chance efetiva por NPC: igual à pedida em todos.');
     await full.first().screenshot({ path: '../../.tools/generation-rare-events.png' });
     // O conjunto guardado leva a chance e a devolve.
     await panel.getByLabel('Teto de preço, só para o conjunto com a lendária (opcional)').fill('5000,5');

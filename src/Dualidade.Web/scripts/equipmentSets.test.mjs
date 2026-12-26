@@ -38,10 +38,10 @@ test('peça ocasional só da mochila, pedida, e a lista de itens conta a mesma h
 });
 
 test('o peso da escolha inteligente só vale com ela ligada, em arma sorteável e dentro do teto', () => {
-  const selection = { assisted: true, items }, advice = [{ modelId: 'b', version: '1', factor: 10 }];
+  const selection = { assisted: true, items }, advice = [{ placement: 1, modelId: 'b', version: '1', factor: 10 }];
   assert.ok(matchesAdvice(undefined, selection, false)); assert.ok(matchesAdvice(advice, selection, true)); assert.ok(!matchesAdvice(advice, selection, false));
   assert.ok(!matchesAdvice(advice, { ...selection, assisted: false }, true)); assert.ok(!matchesAdvice([], selection, true)); assert.ok(!matchesAdvice([...advice, ...advice], selection, true));
-  for (const wrong of [{ factor: 1 }, { factor: 11 }, { factor: 2.5 }, { modelId: 'p' }, { version: '2' }]) assert.ok(!matchesAdvice([{ ...advice[0], ...wrong }], selection, true));
+  for (const wrong of [{ factor: 1 }, { factor: 11 }, { factor: 2.5 }, { modelId: 'p' }, { version: '2' }, { placement: 2 }, { placement: 0 }]) assert.ok(!matchesAdvice([{ ...advice[0], ...wrong }], selection, true));
   const chances = [{ placement: 1, modelId: 'a', version: '1', chance: .25 }, { placement: 1, modelId: 'b', version: '1', chance: .5 }, { placement: 1, modelId: null, version: null, chance: .25 }];
   assert.ok(matchesChances(chances, selection, true)); assert.ok(!matchesChances(undefined, selection, true));
 });

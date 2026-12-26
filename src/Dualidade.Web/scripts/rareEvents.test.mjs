@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { checkSet } from '../src/equipmentSets.ts';
-import { defaultInjuryWeights, injuryEffective, injuryKinds, injuryShares, matchesUnavailable, injuryText, legendaryText, matchesInjury, matchesLegendary, parseInjuryWeights, parsePriceLimit, rareCount } from '../src/rareEvents.ts';
+import { defaultInjuryWeights, injuryAtLeastOne, injuryEffectiveText, injuryKinds, injuryShares, matchesUnavailable, injuryText, legendaryText, matchesInjury, matchesLegendary, parseInjuryWeights, parsePriceLimit, rareCount } from '../src/rareEvents.ts';
 
 const item = (modelId, placement = 1) => ({ modelId, version: '1', placement, quantity: 1 });
 const rarityOf = ({ modelId }) => modelId.startsWith('legend') ? 4 : 0;
@@ -21,11 +21,16 @@ test('cada condição precisa de peso, e ao menos uma acima de zero', () => {
 test('a chance nominal divide o evento pelos pesos, e a efetiva é zero em quem não pode carregar a marca', () => {
   const weights = parseInjuryWeights(defaultInjuryWeights.map(String));
   injuryShares(.5, weights).forEach((share, kind) => assert.ok(Math.abs(share - [.35, .05, .02, .035, .015, .01, .005, .005, .005, .005][kind]) < 1e-12));
-  assert.deepEqual(injuryEffective([{}, { priorInjuryUnavailable: 0 }, { priorInjuryUnavailable: 2 }]), { able: 1, blocked: 2 });
+  const chance = value => ({ priorInjuryEffective: value });
+  assert.equal(injuryEffectiveText([chance(.5), chance(.5)], .5), 'igual à pedida em todos');
+  assert.equal(injuryEffectiveText([chance(.5), chance(.15), chance(0), chance(0)], .5), 'igual à pedida em 1; menor em 1 (0,15%), que já tem parte dessas lesões; zero em 2, que não podem receber a marca');
+  assert.equal(injuryEffectiveText([chance(.2), chance(.15)], .5), 'menor em 2 (de 0,15% a 0,2%), que já têm parte dessas lesões');
+  assert.equal(injuryAtLeastOne([chance(50), chance(50), chance(0)]), injuryAtLeastOne([chance(75)])); assert.notEqual(injuryAtLeastOne([chance(50)]), injuryAtLeastOne([chance(0)]));
   const asked = { percent: 1, weights }, got = { kind: 0, region: 'r', condition: 'c' };
-  for (const [row, recipe, ok] of [[{}, asked, true], [{ priorInjury: got }, asked, true], [{ priorInjury: { ...got, problem: 1 } }, asked, true], [{ priorInjury: { ...got, problem: 0 } }, asked, false],
-    [{ priorInjuryUnavailable: 0 }, asked, true], [{ priorInjuryUnavailable: 0 }, undefined, false], [{ priorInjuryUnavailable: 1 }, asked, false], [{ priorInjuryUnavailable: 3 }, asked, false],
-    [{ priorInjuryUnavailable: 0, priorInjury: got }, asked, false], [{ priorInjuryUnavailable: 0, priorInjury: { ...got, problem: 0 } }, asked, true], [{ priorInjuryUnavailable: 2, priorInjury: { ...got, problem: 0 } }, asked, false]])
+  for (const [row, recipe, ok] of [[{}, asked, false], [chance(1), undefined, false], [{}, undefined, true], [chance(1.1), asked, false], [{ ...chance(.3), priorInjuryUnavailable: 0 }, asked, false], [{ ...chance(0), priorInjury: got }, asked, false],
+    [chance(1), asked, true], [chance(.3), asked, true], [{ ...chance(1), priorInjury: got }, asked, true], [{ ...chance(0), priorInjury: { ...got, problem: 1 } }, asked, true], [{ ...chance(1), priorInjury: { ...got, problem: 0 } }, asked, false],
+    [{ ...chance(0), priorInjuryUnavailable: 0 }, asked, true], [{ priorInjuryUnavailable: 0 }, undefined, false], [{ ...chance(0), priorInjuryUnavailable: 1 }, asked, false], [{ ...chance(0), priorInjuryUnavailable: 3 }, asked, false],
+    [{ priorInjuryUnavailable: 0, priorInjury: got }, asked, false], [{ ...chance(0), priorInjuryUnavailable: 0, priorInjury: { ...got, problem: 0 } }, asked, true], [{ priorInjuryUnavailable: 2, priorInjury: { ...got, problem: 0 } }, asked, false]])
     assert.equal(matchesUnavailable(row, recipe), ok, JSON.stringify(row));
 });
 test('a peça relatada precisa ser a única lendária da ficha e estar entre as indicadas', () => {

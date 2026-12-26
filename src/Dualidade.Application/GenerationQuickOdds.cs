@@ -42,6 +42,9 @@ public static class GenerationQuickOdds
 
         if (LevelError(request) is { } levelError)
             return Fail(levelError);
+        var unsearched = GenerationQuickOptimization.Unsearched(request.Optimization);
+        if (!unsearched.IsSuccess)
+            return Fail(unsearched.Error!);
 
         // Sem plano por candidato, todos seguem a mesma receita e um basta. Com plano, cada um tem o próprio, e só vale "cabe" se couber em todos.
         var planned = HasPlans(request);
@@ -129,7 +132,7 @@ public static class GenerationQuickOdds
             LevelChoices = null,
             SeedOverrides = null,
             // Ela só troca pontos dentro dos mesmos limites: não muda o que cabe, e o teste fica mais barato sem ela.
-            Optimization = null,
+            Optimization = unsearched.Value,
             // Evento sempre presente no teste: mostra se ele cabe, e ele nunca recusa a ficha.
             ExtremeChance = request.ExtremeChance is null ? null : 100,
             Quantity = planned ? request.Quantity : 1,

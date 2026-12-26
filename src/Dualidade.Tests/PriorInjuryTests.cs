@@ -92,13 +92,39 @@ public sealed class PriorInjuryTests
         Assert.True(PriorInjury.Valid(new(100, [.. Recipe(1).Weights.Select(item => item with { Weight = item.Kind == PriorInjuryKind.DeafBothEars ? 1_000_000 : 0 })])));
         var full = Recipe(1).Weights;
         foreach (var wrong in new PriorInjuryRecipe[] { Recipe(0), Recipe(100.5m), new(1, [.. Recipe(1).Weights.Select(item => item with { Weight = 0 })]), Recipe(1, -1, 1, 1, 1), Recipe(1, 1_000_001, 1, 1, 1), new(1, full[..3]), new(1, [.. full, full[0]]),
-            new(1, [.. full[..9], full[0]]), new(1, full[..4]), new(1, null!), new(1, [.. full[..9], null!]), new(1, [.. full[..9], new((PriorInjuryKind)10, 1)]) })
+            new(1, [.. full[..9], full[0]]), new(1, full[..5]), new(1, full[1..5]), new(1, null!), new(1, [.. full[..9], null!]), new(1, [.. full[..9], new((PriorInjuryKind)10, 1)]) })
         {
             Assert.False(PriorInjury.Valid(wrong));
             Assert.Throws<ArgumentException>(() => Draw(Candidate(), wrong, 0));
         }
         foreach (var json in new[] { "{}", """{"Percent":1}""", """{"Percent":1,"Weights":[{"Kind":0}]}""", """{"Percent":1,"Weights":[],"Hp":3}""" })
             Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<PriorInjuryRecipe>(json));
+    }
+
+    // Receita guardada antes do catálogo de dez continua dando o que dava: as seis novas entram com zero.
+    [Fact]
+    public void ARecipeFromTheFourKindCatalogKeepsItsOwnDraw()
+    {
+        PriorInjuryRecipe old = new(40, [.. Recipe(1, 3, 1, 2, 1).Weights.Take(4)]), now = Recipe(40, 3, 1, 2, 1, 0, 0, 0, 0, 0, 0);
+        Assert.True(PriorInjury.Valid(old));
+        Assert.All(Enumerable.Range(0, 500), slot => Assert.Equal(Draw(Candidate(), now, slot), Draw(Candidate(), old, slot)));
+    }
+
+    // A chance de sair e a de entrar na ficha são coisas diferentes.
+    [Fact]
+    public void TheEffectiveChanceDropsOnlyTheBlockedPart()
+    {
+        var human = Candidate(); var recipe = new PriorInjuryRecipe(.5m, PriorInjury.DefaultWeights);
+        decimal Chance(PriorInjuryRecipe asked, params (string, string)[] existing) => PriorInjury.Effective(human, asked, existing, 10);
+        var scar = ("Corpo, lugar a definir pelo mestre", "Cicatriz antiga"); var eyes = ("Os dois olhos", "Cegueira dos dois olhos");
+        Assert.Equal((.5m, .5m), (Chance(recipe), Chance(recipe, ("Corpo", "Cicatriz antiga"))));
+        Assert.Equal((.15m, .145m), (Chance(recipe, scar), Chance(recipe, scar, eyes)));
+        // Dez lesões digitadas: não há onde registrar outra. E a única condição com peso já está lá.
+        Assert.Equal(0, Chance(recipe, [.. Enumerable.Range(0, 10).Select(index => ($"r{index}", "c"))]));
+        Assert.Equal(0, Chance(Recipe(100, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), scar));
+        // A conta é a do sorteio de verdade.
+        var always = recipe with { Percent = 100 };
+        Assert.InRange(Enumerable.Range(0, 20_000).Count(slot => Draw(human, always, slot, scar)!.Problem is null) / 200m, 28.5m, 31.5m);
     }
 
     [PostgresFact]
@@ -116,9 +142,9 @@ public sealed class PriorInjuryTests
         var asked = selection with { PriorInjury = Recipe(100) };
         var hurt = (await table.Starter.Prepare(table.Campaign, table.Gm, draft, asked)).Value!;
         Assert.NotEqual(plain.Seal, hurt.Seal);
-        Assert.All(hurt.Candidates, row => Assert.Equal((null, null), (row.PriorInjury!.Problem, row.PriorInjuryUnavailable)));
+        Assert.All(hurt.Candidates, row => Assert.Equal((null, null, 100m), (row.PriorInjury!.Problem, row.PriorInjuryUnavailable, row.PriorInjuryEffective)));
         // Nenhuma penalidade: HP, Energy, talentos e bônus são os da mesma ficha sem o evento.
-        string Numbers(GenerationStarterPreview preview) => JsonSerializer.Serialize(preview.Candidates.Select(row => row with { PriorInjury = null }));
+        string Numbers(GenerationStarterPreview preview) => JsonSerializer.Serialize(preview.Candidates.Select(row => row with { PriorInjury = null, PriorInjuryEffective = null }));
         Assert.Equal(Numbers(plain), Numbers(hurt));
         Assert.Equal("starter_confirmation_preview_changed", (await table.Starter.Confirm(table.Campaign, table.Gm, draft, new(Guid.NewGuid(), plain.Seal, asked))).Error);
         var confirmed = await table.Starter.Confirm(table.Campaign, table.Gm, draft, new(Guid.NewGuid(), hurt.Seal, asked));
@@ -172,7 +198,7 @@ public sealed class PriorInjuryTests
         var asked = new GenerationStarterRequest(1, revision, review, InitialInnates: innates, InitialImmortals: immortals, ImmortalCommand: command, PriorInjury: Recipe(100));
         var prepared = await table.Starter.Prepare(table.Campaign, table.Gm, draft, asked);
         Assert.True(prepared.IsSuccess, prepared.Error);
-        Assert.All(prepared.Value!.Candidates, row => Assert.Equal((PriorInjuryProblem.Regeneration, PriorInjuryProblem.Regeneration), (row.PriorInjury!.Problem!.Value, row.PriorInjuryUnavailable!.Value)));
+        Assert.All(prepared.Value!.Candidates, row => Assert.Equal((PriorInjuryProblem.Regeneration, PriorInjuryProblem.Regeneration, 0m), (row.PriorInjury!.Problem!.Value, row.PriorInjuryUnavailable!.Value, row.PriorInjuryEffective!.Value)));
         var confirmed = await table.Starter.Confirm(table.Campaign, table.Gm, draft, new(command, prepared.Value.Seal, asked));
         Assert.True(confirmed.IsSuccess, confirmed.Error);
         var characters = (await table.State()).Characters;

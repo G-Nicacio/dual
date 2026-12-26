@@ -253,14 +253,14 @@ public sealed class ManualCandidateEquipmentTests
         EquipmentAdvice[] Advice(OptimizationRecipe recipe, params ManualEquipmentChoice[] choices) => AssistedCandidateEquipment.Advise(state, sheet, choices, recipe);
         double Of(ManualEquipmentPlan plan, string? id) => plan.Chances!.Single(chance => chance.ModelId == id).Chance;
 
-        Assert.Equal([new("maul", "1", 10)], Advice(new(1, 0, false, new()), pair));
-        Assert.Equal([new("maul", "1", 3)], Advice(new(.25m, 0, false, new()), pair));
+        Assert.Equal([new(EquipmentPlacement.PrimaryHand, "maul", "1", 10)], Advice(new(1, 0, false, new()), pair));
+        Assert.Equal([new(EquipmentPlacement.PrimaryHand, "maul", "1", 3)], Advice(new(.25m, 0, false, new()), pair));
         // Desligada, sem foco em ataque, ou sem duas armas para comparar: nada muda.
         Assert.Empty(Advice(new(0, 0, false, new()), pair));
         Assert.Empty(Advice(new(1, 0, false, new(0, 1, 1, 1, 1)), pair));
         Assert.Empty(Advice(new(1, 0, false, new()), pair[0]));
         // Âncora de atributo do mestre vale: só a arma que aceita Precisão serve.
-        Assert.Equal([new("odd", "1", 10)], Advice(new(1, 0, false, new(), AttributeKind.Precision), Hand("knife"), Hand("odd")));
+        Assert.Equal([new(EquipmentPlacement.PrimaryHand, "odd", "1", 10)], Advice(new(1, 0, false, new(), AttributeKind.Precision), Hand("knife"), Hand("odd")));
 
         var advice = Advice(new(1, 0, false, new()), pair);
         var plain = AssistedCandidateEquipment.Prepare(state, sheet, pair, Draw, 0).Value!;
@@ -278,6 +278,38 @@ public sealed class ManualCandidateEquipmentTests
         Assert.Equal(before, Of(AssistedCandidateEquipment.Prepare(state, sheet, rare, Draw, 0, advice: advice).Value!, "legend"), 12);
         var typed = AssistedCandidateEquipment.Prepare(state, sheet, rare, Draw, 0, [new(0, 0), new(4, 1)], advice: advice).Value!;
         Assert.Equal((.5, 0d, 0d, .5), (Of(typed, null), Of(typed, "knife"), Of(typed, "maul"), Of(typed, "legend")));
+    }
+
+    // Várias posições, arma de duas mãos, peso que não cabe e raridades: a escolha inteligente muda qual peça sai, nunca a chance de cada raridade nem da posição vazia.
+    [Fact]
+    public void TheSmartChoiceKeepsTheOddsOfEachRarityAndEmptyPositionAfterTheFilters()
+    {
+        static ItemModel Arm(string id, int sides, int rarity = 0, int hands = 1, decimal kg = 1) => Rare(id, rarity, kg) with
+        { Weapon = Rare(id, rarity).Weapon! with { Dice = [new(1, sides)], AllowedAttributes = [AttributeKind.Strength], Hands = hands } };
+        var state = State(Arm("knife", 4), Arm("maul", 12, hands: 2), Arm("heavy", 10, kg: 30), Arm("club", 6), Arm("rare-a", 4, 2), Arm("rare-b", 12, 2, kg: 25), Arm("legend", 8, 4), Arm("legend-b", 12, 4), Shield);
+        var sheet = SheetRules.Create(); sheet = sheet with { Attributes = [.. sheet.Attributes.Select(item => item with { InvestedPoints = item.Kind == AttributeKind.Strength ? 60 : 0 })] };
+        ManualEquipmentChoice At(string id, EquipmentPlacement placement) => new(id, "1", placement);
+        ManualEquipmentChoice[] choices = [.. new[] { "knife", "maul", "heavy", "rare-a", "rare-b", "legend", "legend-b" }.Select(id => At(id, EquipmentPlacement.PrimaryHand)),
+            .. new[] { "knife", "club", "heavy", "rare-a" }.Select(id => At(id, EquipmentPlacement.SecondaryHand)), At("shield", EquipmentPlacement.ShieldHand)];
+        var advice = AssistedCandidateEquipment.Advise(state, sheet, choices, new(1, 0, false, new()));
+        // Cada posição compara só as próprias armas: a de duas mãos vale 10 na principal e não aparece na outra, onde o topo é outro.
+        int? Factor(string id, EquipmentPlacement placement) => advice.SingleOrDefault(item => item.ModelId == id && item.Placement == placement)?.Factor;
+        Assert.Equal((10, null, 10, 4), (Factor("maul", EquipmentPlacement.PrimaryHand), Factor("maul", EquipmentPlacement.SecondaryHand), Factor("heavy", EquipmentPlacement.SecondaryHand), Factor("club", EquipmentPlacement.SecondaryHand)));
+        Assert.Null(Factor("rare-a", EquipmentPlacement.SecondaryHand));
+        var rarity = state.Assets!.Catalog!.Items!.ToDictionary(item => item.Id, item => item.Rarity);
+        EquipmentRarityWeight[] typed = [new(0, 7), new(2, 3), new(4, 1)];
+        foreach (var weights in new[] { null, typed })
+            foreach (var legendary in new LegendaryEquipmentRecipe?[] { null, new(100) })
+            {
+                Dictionary<(EquipmentPlacement, int), double> Odds(EquipmentAdvice[]? pushed) => AssistedCandidateEquipment.Chances(state, sheet, choices, Draw, 0, weights, legendary, pushed).Value!
+                    .GroupBy(item => (item.Placement, item.ModelId is null ? -1 : rarity[item.ModelId])).ToDictionary(group => group.Key, group => group.Sum(item => item.Chance));
+                var (plain, smart) = (Odds(null), Odds(advice));
+                Assert.Equal(plain.Keys, smart.Keys);
+                Assert.All(plain, pair => Assert.Equal(pair.Value, smart[pair.Key], 12));
+                // E mudou mesmo a peça, dentro da mesma raridade.
+                double Of(EquipmentAdvice[]? pushed, string id) => AssistedCandidateEquipment.Chances(state, sheet, choices, Draw, 0, weights, legendary, pushed).Value!.Single(item => item.ModelId == id && item.Placement == EquipmentPlacement.PrimaryHand).Chance;
+                Assert.True(legendary is null ? Of(advice, "maul") > Of(null, "maul") && Of(advice, "knife") < Of(null, "knife") : Of(advice, "legend-b") > Of(null, "legend-b"));
+            }
     }
 
     [Fact]

@@ -75,6 +75,20 @@ public sealed class SecondaryTrainingTests
         var crowded = Built(asked with { Optimization = null, SeedOverrides = [new(0, "7", SkillPins: held)] }).Candidates[0];
         Assert.Null(crowded.Secondary!.SkillId);
         Assert.All(held, pin => Assert.Equal(pin.Points, Points(crowded, pin.Id)));
+        // Mínimos e travas juntos (27 pontos): 10 + 10 de mínimo e 7 travados já fecham o orçamento, e 1 ponto a mais não cabe.
+        string[] free = [.. SheetCatalog.Skills.Where(item => item != "athletics").Take(3)];
+        GenerationQuickRequest Tight(int third, int asked, GenerationQuickSkillLimit? extra = null) => Request(new(Skills: [new(free[0], Minimum: 10), new(free[1], Minimum: 10), .. extra is null ? [] : new[] { extra }],
+            Secondary: new(100, asked)), 1) with
+        { SeedOverrides = [new(0, "7", SkillPins: [new(free[2], third)])] };
+        foreach (var smart in new GenerationQuickOptimization?[] { null, new(100, 0) })
+        {
+            var held27 = Built(Tight(7, 1) with { Optimization = smart }).Candidates[0];
+            Assert.Equal(new SecondaryTrainingOutcome(null, null), held27.Secondary);
+            Assert.Equal((10, 10, 7), (Points(held27, free[0]), Points(held27, free[1]), Points(held27, free[2])));
+            // Com um ponto livre, entra. A perícia travada que também tem mínimo conta uma vez só.
+            var fits = Built(Tight(6, 1, new(free[2], Minimum: 5)) with { Optimization = smart }).Candidates[0];
+            Assert.Equal((1, 27), (Points(fits, fits.Secondary!.SkillId!), fits.Skills.Sum(item => item.Points)));
+        }
         // Nova semente da etapa não troca a competência.
         Assert.Equal(first.Secondary, Built(asked with { Optimization = null, SeedOverrides = [new(0, "7", "8")] }).Candidates[0].Secondary);
     }

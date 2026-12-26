@@ -75,6 +75,10 @@ public sealed record GenerationQuickOptimization([property: JsonRequired] int Qu
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AttributeKind? Attribute = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Mastery = null)
 {
+    // Para conferir o que cabe sem pagar a busca: qualidade zero não troca ponto nenhum, e a receita continua passando por todas as recusas dela.
+    internal static Result<GenerationQuickOptimization?> Unsearched(GenerationQuickOptimization? asked) => asked is not null && !CandidateOptimization.Valid(asked.Recipe(0))
+        ? Result<GenerationQuickOptimization?>.Fail("invalid_generation_optimization") : Result<GenerationQuickOptimization?>.Success(asked is null ? null : asked with { Quality = 0 });
+
     internal OptimizationRecipe Recipe(decimal variability) =>
         new(Quality / 100m, Coherence / 100m, Careful, Focus ?? new(), Attribute, Mastery, variability);
 }
@@ -566,13 +570,16 @@ public static class GenerationQuickPreview
                 secondary = new(side.SkillPoints is { } points ? SecondaryTraining.Skill(points, available.Skills, skillPreferences, skillPriorities ?? [], seed, Version, (ulong)slot) : null,
                     side.MasteryRank is { } rank && masteryStatus == "conventional_only"
                         ? SecondaryTraining.Mastery(rank, available.Masteries, groups, masteryPriorities ?? [], seed, Version, (ulong)slot) : null);
-                // O que o mestre fixou neste candidato vale mais: sem lugar ao lado das travas, a competência não entra.
-                static bool Fits(string? id, int amount, int budget, IEnumerable<(string Id, int Amount)>? pinned) => id is not null
-                    && (pinned ?? []).Aggregate((Sum: amount, Free: true), (state, pin) => pin.Id == id ? (state.Sum, pin.Amount >= amount) : (state.Sum + pin.Amount, state.Free)) is { Free: true } held
-                    && held.Sum <= budget;
-                if (!Fits(secondary.SkillId, side.SkillPoints ?? 0, available.Skills, selected?.SkillPins?.Select(pin => (pin.Id, pin.Points))))
+                // O que o mestre fixou neste candidato vale mais: sem lugar ao lado das travas e dos mínimos das outras, a competência não entra.
+                // Cada uma das outras conta uma vez só: o valor travado, ou o mínimo dela quando não há trava.
+                static bool Fits(string? id, int amount, int budget, IReadOnlyDictionary<string, int> pins, IReadOnlyDictionary<string, int> minimums) => id is not null
+                    && pins.GetValueOrDefault(id, amount) >= amount
+                    && pins.GetValueOrDefault(id, amount) + pins.Where(pin => pin.Key != id).Sum(pin => pin.Value)
+                        + minimums.Where(item => item.Key != id && !pins.ContainsKey(item.Key)).Sum(item => item.Value) <= budget;
+                if (!Fits(secondary.SkillId, side.SkillPoints ?? 0, available.Skills, selected?.SkillPins?.ToDictionary(pin => pin.Id, pin => pin.Points) ?? [],
+                    skillPreferences?.ToDictionary(pair => pair.Key, pair => pair.Value.Minimum) ?? []))
                     secondary = secondary with { SkillId = null };
-                if (!Fits(secondary.MasteryId, side.MasteryRank ?? 0, available.Masteries, selected?.MasteryPins?.Select(pin => (pin.Id, pin.Rank))))
+                if (!Fits(secondary.MasteryId, side.MasteryRank ?? 0, available.Masteries, selected?.MasteryPins?.ToDictionary(pin => pin.Id, pin => pin.Rank) ?? [], new Dictionary<string, int>()))
                     secondary = secondary with { MasteryId = null };
                 if (secondary.SkillId is { } known)
                 {

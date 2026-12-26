@@ -113,7 +113,33 @@ public sealed class GenerationOptimizationTests
         var careful = Built(state, request with { Optimization = new(100, 0, true) }).Candidates[0].Optimization!;
         Assert.True(careful.Operations > quick.Operations);
         Assert.True(Utility(careful) >= Utility(quick));
-        Assert.InRange(quick.Operations, 1, CandidateOptimization.QuickOperations + 200);
+        // O limite vale para toda conta, inclusive as que só escolhem quais trocas tentar.
+        Assert.Equal((OptimizationStatus.OperationLimit, CandidateOptimization.QuickOperations), (quick.Status, quick.Operations));
+        var wide = Request(state, new(100, 0), 20, 4);
+        foreach (var (effort, limit) in new[] { (false, CandidateOptimization.QuickOperations), (true, CandidateOptimization.CarefulOperations) })
+        {
+            var rows = Built(state, wide with { Optimization = new(100, 0, effort) }).Candidates;
+            Assert.All(rows, row => Assert.InRange(row.Optimization!.Operations, 1, limit));
+            Assert.All(rows, row => Assert.Equal(row.Optimization!.Status == OptimizationStatus.OperationLimit, row.Optimization.Operations == limit));
+        }
+    }
+
+    // As conferências rápidas não pagam a busca, mas recusam a mesma receita que a prévia recusaria.
+    [Fact]
+    public void QuickChecksRefuseTheSameSearchThePreviewRefuses()
+    {
+        var state = State(); var limits = new GenerationQuickLimits(Skills: [new("medicine", Minimum: 3)]); var master = state.Members.Single(member => member.Role == CampaignRole.GameMaster).UserId;
+        void Same(CampaignState campaign, GenerationQuickRequest request, string error)
+        {
+            Assert.Equal(error, GenerationQuickPreview.Build(campaign, master, request).Error);
+            Assert.Equal(error, GenerationQuickLimitCheck.Build(campaign, master, request).Error);
+            Assert.Equal(error, GenerationQuickOdds.Build(campaign, master, request).Error);
+        }
+        var fine = Request(state, new(100, 50), 2) with { Limits = limits };
+        Assert.True(GenerationQuickLimitCheck.Build(state, master, fine).IsSuccess); Assert.True(GenerationQuickOdds.Build(state, master, fine).IsSuccess);
+        foreach (var bad in new GenerationQuickOptimization[] { new(101, 0), new(-1, 0), new(100, 101), new(100, 0, Focus: new(0, 0, 0, 0, 0)), new(0, 0, Focus: new(11)), new(100, 0, Attribute: (AttributeKind)99), new(100, 0, Mastery: "vox") })
+            Same(state, fine with { Optimization = bad }, "invalid_generation_optimization");
+        Same(state with { MasteryRankCosts = [0, 1, 2, 3, 4, 5] }, fine, "generation_optimization_masteries_unavailable");
     }
 
     [Fact]

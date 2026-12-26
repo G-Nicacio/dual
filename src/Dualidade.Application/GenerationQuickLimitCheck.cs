@@ -44,7 +44,10 @@ public static class GenerationQuickLimitCheck
             return Fail("invalid_generation_stage_seed");
 
         // A escolha inteligente só troca pontos dentro dos limites: não muda o que cabe, e a conferência monta muitas prévias.
-        request = request with { Optimization = null };
+        var unsearched = GenerationQuickOptimization.Unsearched(request.Optimization);
+        if (!unsearched.IsSuccess)
+            return Fail(unsearched.Error!);
+        request = request with { Optimization = unsearched.Value };
         var planned = GenerationQuickOdds.HasPlans(request);
         var recipe = genetics.Value!.Recipe;
         var rows = new List<GenerationQuickLimitRow>();

@@ -279,7 +279,7 @@ public sealed class StarterTalentPreferencesTests
             Assert.True(plan.Preferences.Max(item => item.Factor) == ReviewedStarterTalents.MaximumSuggestion);
             Assert.Equal(8, plan.Chances.Sum(item => item.Chance), 9);
         }
-        Assert.All(smart.Preview.Candidates, row => Assert.Equal([new("maul", "1", 10)], row.Equipment!.Advice!));
+        Assert.All(smart.Preview.Candidates, row => Assert.Equal([new(EquipmentPlacement.PrimaryHand, "maul", "1", 10)], row.Equipment!.Advice!));
         // Menos qualidade, empurrão menor.
         var light = await Prepare(new(25, 50, Focus: new(1, 3, 0, 1, 1)));
         Assert.All(light.Preview.Candidates, row => Assert.True(row.TalentPlan!.Preferences.Max(item => item.Factor) is 3));

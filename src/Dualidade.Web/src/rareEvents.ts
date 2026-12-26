@@ -1,5 +1,5 @@
 import { parseExtremeChance as parsePercent, validExtremeChance as validPercent } from './extreme.ts';
-import type { EquipmentItem } from './equipmentSets.ts';
+import { chanceText, type EquipmentItem } from './equipmentSets.ts';
 
 // D09-094 e D09-123: eventos raros da preparação das fichas, um sorteio por NPC e só com autorização do mestre.
 export { parsePercent, validPercent };
@@ -53,14 +53,24 @@ export function injuryShares(percent: number, weights: InjuryRecipe['weights']):
   const total = weights.reduce((sum, item) => sum + item.weight, 0);
   return weights.map(item => percent * item.weight / total);
 }
-// A efetiva cai a zero em quem não pode carregar a marca. O servidor diz quem é, tenha o evento saído ou não.
-export function injuryEffective(rows: { priorInjury?: InjuryOutcome; priorInjuryUnavailable?: number }[]): { able: number; blocked: number } {
-  const blocked = rows.filter(row => row.priorInjuryUnavailable !== undefined).length;
-  return { able: rows.length - blocked, blocked };
+// A efetiva é a de a marca entrar na ficha. Cai a zero em quem não pode carregá-la ou não tem mais lugar, e em parte quando a ficha já tem alguma das condições.
+// O servidor diz a de cada NPC, tenha o evento saído ou não.
+type InjuryRow = { priorInjury?: InjuryOutcome; priorInjuryUnavailable?: number; priorInjuryEffective?: number };
+export function injuryEffectiveText(rows: InjuryRow[], percent: number): string {
+  const values = rows.map(row => row.priorInjuryEffective!), full = values.filter(value => value === percent).length;
+  const none = values.filter(value => value === 0).length, partial = values.filter(value => value > 0 && value < percent);
+  if (full === rows.length) return 'igual à pedida em todos';
+  const show = (value: number) => `${value.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}%`, [least, most] = [Math.min(...partial), Math.max(...partial)];
+  return [full > 0 && `igual à pedida em ${full}`,
+    partial.length > 0 && `menor em ${partial.length} (${least === most ? show(least) : `de ${show(least)} a ${show(most)}`}), que já ${partial.length === 1 ? 'tem' : 'têm'} parte dessas lesões`,
+    none > 0 && `zero em ${none}, que não ${none === 1 ? 'pode' : 'podem'} receber a marca`].filter(Boolean).join('; ');
 }
-export const matchesUnavailable = (row: { priorInjury?: InjuryOutcome; priorInjuryUnavailable?: number }, asked: InjuryRecipe | undefined): boolean => row.priorInjuryUnavailable === undefined
+export const injuryAtLeastOne = (rows: InjuryRow[]): string => chanceText(1 - rows.reduce((none, row) => none * (1 - row.priorInjuryEffective! / 100), 1));
+export const matchesUnavailable = (row: InjuryRow, asked: InjuryRecipe | undefined): boolean => (asked === undefined ? row.priorInjuryEffective === undefined
+  : row.priorInjuryEffective !== undefined && row.priorInjuryEffective >= 0 && row.priorInjuryEffective <= asked.percent && (row.priorInjuryUnavailable === undefined || row.priorInjuryEffective === 0)
+    && (row.priorInjury?.problem !== undefined || !row.priorInjury || row.priorInjuryEffective > 0)) && (row.priorInjuryUnavailable === undefined
   ? row.priorInjury?.problem === undefined || row.priorInjury.problem === 1
-  : !!asked && row.priorInjuryUnavailable !== 1 && injuryProblems[row.priorInjuryUnavailable] !== undefined && (row.priorInjury === undefined || row.priorInjury.problem === row.priorInjuryUnavailable);
+  : !!asked && row.priorInjuryUnavailable !== 1 && injuryProblems[row.priorInjuryUnavailable] !== undefined && (row.priorInjury === undefined || row.priorInjury.problem === row.priorInjuryUnavailable));
 export const legendaryText = (outcome: LegendaryOutcome, name: (item: LegendaryOutcome) => string): string => outcome.problem === undefined
   ? `Peça lendária, pelo sorteio raro: ${name(outcome)}.` : `O sorteio de peça lendária saiu, mas não foi cumprido: ${legendaryProblems[outcome.problem]}. O NPC segue com o sorteio comum.`;
 export const injuryText = (outcome: InjuryOutcome): string => outcome.problem === undefined

@@ -238,7 +238,7 @@ public static class CandidateOptimization
             profile = Profile();
         }
 
-        internal decimal Utility() => Evaluate(start).Utility;
+        internal decimal Utility() => Evaluate(start)!.Utility;
 
         internal PowerReading Compare()
         {
@@ -255,7 +255,7 @@ public static class CandidateOptimization
 
         internal OptimizedAllocation Run()
         {
-            var first = Evaluate(start);
+            var first = Evaluate(start)!;
             var path = new List<Point> { first };
             var status = OptimizationStatus.NothingBetter;
             if (recipe.Quality > 0)
@@ -289,16 +289,16 @@ public static class CandidateOptimization
         // Um passo: retorno marginal de cada entrada e cada saída, avaliação exata das melhores trocas e sorteio entre as que melhoram.
         private Point? Step(Point current, out bool exhausted)
         {
-            exhausted = false;
+            // Sem conta sobrando, o passo não termina e o caminho fica no melhor ponto já medido.
+            exhausted = true;
             var tried = new List<(Move Move, Point Point)>();
-            foreach (var move in Candidates(current))
+            if (Candidates(current) is not { } moves)
+                return null;
+            foreach (var move in moves)
             {
-                if (operations >= limit)
-                {
-                    exhausted = true;
+                if (Evaluate(Apply(current.Plan, move)) is not { } point)
                     return null;
-                }
-                tried.Add((move, Evaluate(Apply(current.Plan, move))));
+                tried.Add((move, point));
             }
             var better = tried.Where(option => option.Point.Utility > current.Utility).Select(option => option.Point).ToArray();
             // Pacote (D09-133): duas trocas que sozinhas não compensam podem compensar juntas, inclusive entre categorias.
@@ -312,15 +312,13 @@ public static class CandidateOptimization
                         var plan = Apply(current.Plan, promising[left].Move);
                         if (!Fits(plan, promising[right].Move))
                             continue;
-                        if (operations >= limit)
-                        {
-                            exhausted = true;
+                        if (Evaluate(Apply(plan, promising[right].Move)) is not { } package)
                             return null;
-                        }
-                        packages.Add(Evaluate(Apply(plan, promising[right].Move)));
+                        packages.Add(package);
                     }
                 better = packages.Where(point => point.Utility > current.Utility).ToArray();
             }
+            exhausted = false;
             if (better.Length == 0)
                 return null;
             // A diferença entre candidatos vem da variabilidade da receita; com zero, vale sempre a melhor troca.
@@ -328,7 +326,7 @@ public static class CandidateOptimization
             return better[CandidateUtility.SelectIndex(better.Select(point => point.Utility).ToArray(), (double)(recipe.Variability * gain) / 2, random)];
         }
 
-        private IEnumerable<Move> Candidates(Point current)
+        private HashSet<Move>? Candidates(Point current)
         {
             var moves = new HashSet<Move>();
             for (var category = 0; category < 3; category++)
@@ -336,8 +334,8 @@ public static class CandidateOptimization
                 var amounts = Amounts(current.Plan, category);
                 foreach (var amount in category switch { 0 => Sizes(current.Plan), 1 => [1, 3], _ => [1] })
                 {
-                    var gains = Rank(category, amount, amounts, current);
-                    var losses = Rank(category, -amount, amounts, current);
+                    if (Rank(category, amount, amounts, current) is not { } gains || Rank(category, -amount, amounts, current) is not { } losses)
+                        return null;
                     foreach (var to in gains)
                         foreach (var from in losses)
                             if (from != to)
@@ -348,14 +346,21 @@ public static class CandidateOptimization
         }
 
         // Quem mais ganha com a entrada, ou quem menos perde com a saída, medido um de cada vez.
-        private int[] Rank(int category, int amount, int[] amounts, Point current) => Enumerable.Range(0, amounts.Length)
-            .Where(index => amount > 0 ? amounts[index] + amount <= bounds[category][index].Maximum : amounts[index] + amount >= bounds[category][index].Minimum)
-            .Select(index =>
+        private int[]? Rank(int category, int amount, int[] amounts, Point current)
+        {
+            var options = new List<(int Index, decimal Utility)>();
+            for (var index = 0; index < amounts.Length; index++)
             {
+                if (amount > 0 ? amounts[index] + amount > bounds[category][index].Maximum : amounts[index] + amount < bounds[category][index].Minimum)
+                    continue;
                 var changed = amounts.ToArray();
                 changed[index] += amount;
-                return (Index: index, Evaluate(Replace(current.Plan, category, changed)).Utility);
-            }).OrderByDescending(option => option.Utility).ThenBy(option => option.Index).Take(Shortlist).Select(option => option.Index).ToArray();
+                if (Evaluate(Replace(current.Plan, category, changed)) is not { } point)
+                    return null;
+                options.Add((index, point.Utility));
+            }
+            return [.. options.OrderByDescending(option => option.Utility).ThenBy(option => option.Index).Take(Shortlist).Select(option => option.Index)];
+        }
 
         // Pontos até o próximo aumento de modificador (D09-043) e três tamanhos proporcionais ao orçamento.
         private int[] Sizes(Plan plan)
@@ -401,8 +406,11 @@ public static class CandidateOptimization
             _ => plan with { Masteries = amounts }
         };
 
-        private Point Evaluate(Plan plan)
+        // Toda conta passa por aqui, e aqui o limite vale: nulo quer dizer que ele acabou, não que o plano é ruim.
+        private Point? Evaluate(Plan plan)
         {
+            if (operations >= limit)
+                return null;
             operations++;
             var reading = Read(Build(plan), plan);
             var metrics = Measures.Where(Applies).Select(measure => new DimensionMetric(Dimension(measure),

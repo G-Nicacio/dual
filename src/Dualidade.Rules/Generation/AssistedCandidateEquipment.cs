@@ -11,8 +11,8 @@ public sealed record EquipmentRarityWeight([property: JsonRequired] int Rarity, 
 // Sem ModelId é a posição vazia. Chance zero: peso zero, ou a peça não cabe com o resto nas mãos ou na carga deste candidato.
 public sealed record EquipmentChance(EquipmentPlacement Placement, string? ModelId, string? Version, double Chance);
 
-// Quantas vezes a escolha inteligente pesou esta arma para este candidato. Só aparece acima de 1.
-public sealed record EquipmentAdvice(string ModelId, string Version, int Factor);
+// Quantas vezes a escolha inteligente pesou esta arma, nesta posição, para este candidato. Só aparece acima de 1.
+public sealed record EquipmentAdvice(EquipmentPlacement Placement, string ModelId, string Version, int Factor);
 
 // D09-094: chance por candidato, em porcentagem, de o sorteio usar uma das peças lendárias indicadas. Uma só, seja qual for o número de posições.
 // MaximumPrice é o teto de preço do conjunto, quando o mestre digita um: sem preço conhecido, o conjunto não cabe nele.
@@ -72,24 +72,24 @@ public static class AssistedCandidateEquipment
         if (!CandidateOptimization.Valid(recipe) || recipe.Quality == 0 || recipe.Focus.Attack == 0 || Error(state, choices, null) is not null)
             return [];
         var defense = CandidateOptimization.MirrorDefense(sheet);
-        // A comparação é entre armas da mesma raridade: ser melhor não torna uma peça rara mais comum (D09-094).
-        return choices.Where(c => c.Placement is EquipmentPlacement.PrimaryHand or EquipmentPlacement.SecondaryHand).Select(c => (c.ModelId, c.Version)).Distinct()
-            .Select(pin => state.Assets!.Catalog!.Items!.Single(m => m.Id == pin.ModelId && m.Version == pin.Version))
-            .GroupBy(model => model.Rarity).SelectMany(peers =>
+        // A comparação é entre armas da mesma posição e da mesma raridade: ser melhor não torna uma peça rara mais comum (D09-094).
+        return choices.Where(c => c.Placement is EquipmentPlacement.PrimaryHand or EquipmentPlacement.SecondaryHand)
+            .Select(c => (c.Placement, Model: state.Assets!.Catalog!.Items!.Single(m => m.Id == c.ModelId && m.Version == c.Version)))
+            .GroupBy(option => (option.Placement, option.Model.Rarity)).SelectMany(peers =>
             {
-                var weapons = peers.Select(model => (Model: model, Damage: Damage(sheet, model, defense, recipe.Attribute))).ToArray();
+                var weapons = peers.Select(option => (option.Placement, option.Model, Damage: Damage(sheet, option.Placement, option.Model, defense, recipe.Attribute))).ToArray();
                 // Arma sem conta não é arma ruim: com uma desconhecida, comparar as outras seria punir a que o gerador não sabe medir.
                 if (weapons.Any(weapon => weapon.Damage is null))
                     return [];
                 var (least, most) = (weapons.Min(weapon => weapon.Damage!.Value), weapons.Max(weapon => weapon.Damage!.Value));
-                return most == least ? [] : weapons.Select(weapon => new EquipmentAdvice(weapon.Model.Id, weapon.Model.Version,
+                return most == least ? [] : weapons.Select(weapon => new EquipmentAdvice(weapon.Placement, weapon.Model.Id, weapon.Model.Version,
                     (int)Numbers.RoundAway(1 + recipe.Quality * (ReviewedStarterTalents.MaximumSuggestion - 1) * (weapon.Damage!.Value - least) / (most - least))));
-            }).Where(item => item.Factor >= 2).OrderBy(item => item.ModelId, StringComparer.Ordinal).ThenBy(item => item.Version, StringComparer.Ordinal).ToArray();
+            }).Where(item => item.Factor >= 2).OrderBy(item => item.Placement).ThenBy(item => item.ModelId, StringComparer.Ordinal).ThenBy(item => item.Version, StringComparer.Ordinal).ToArray();
     }
 
-    private static decimal? Damage(SheetState sheet, ItemModel model, int defense, AttributeKind? anchor)
+    private static decimal? Damage(SheetState sheet, EquipmentPlacement placement, ItemModel model, int defense, AttributeKind? anchor)
     {
-        var read = ScenarioReading.Read(sheet, [(EquipmentPlacement.PrimaryHand, model)], default, new(new(defense))).Weapons!;
+        var read = ScenarioReading.Read(sheet, [(placement, model)], default, new(new(defense))).Weapons!;
         var usable = read.Where(item => anchor is null || item.Attribute == anchor).ToArray();
         // Com atributo fixado pelo mestre, arma que não o aceita vale zero para esta construção.
         return usable.Length == 0 ? anchor is null ? null : 0 : usable.Any(item => item.Expected is null) ? null : usable.Max(item => item.Expected);
@@ -125,18 +125,17 @@ public static class AssistedCandidateEquipment
         int Rank(ManualEquipmentChoice choice) => Model(choice) is { Weapon: { } weapon } ? CombatMath.Mastery(sheet, weapon.Family)
             : Model(choice).Kind == ItemKind.Shield ? CombatMath.Mastery(sheet, "shields") : 0;
         int Typed(ManualEquipmentChoice choice) => rarityWeights!.Single(w => w.Rarity == Model(choice).Rarity).Weight;
-        // A escolha inteligente só redistribui entre peças da mesma posição e raridade: o peso da mão vazia e o de cada raridade continuam os mesmos.
-        Dictionary<ManualEquipmentChoice, double> Push(IEnumerable<ManualEquipmentChoice> group)
-        {
-            var plain = group.Select(choice => (Choice: choice, Weight: (1 + Rank(choice)) * (rarityWeights is null ? 1 / Math.Pow(1.0 + Model(choice).Rarity, 2) : Typed(choice)),
-                Factor: advice!.SingleOrDefault(pin => pin.ModelId == choice.ModelId && pin.Version == choice.Version)?.Factor ?? 1)).ToArray();
-            return plain.GroupBy(item => Model(item.Choice).Rarity).SelectMany(peers =>
+        // A escolha inteligente só redistribui entre conjuntos que cabem e que têm, em cada posição, a mesma raridade ou a mesma mão vazia.
+        // Feito depois de mãos, carga, conforto e evento lendário: a chance de cada raridade e de cada mão vazia continua exatamente a de antes.
+        (ManualEquipmentPlan Plan, double Weight)[] Push((ManualEquipmentPlan Plan, double Weight)[] legal) => legal.GroupBy(entry =>
+                string.Join('|', groups.Select(group => entry.Plan.Items.SingleOrDefault(item => item.Placement == group.Key) is { } item ? models[(item.ModelId, item.Version)].Rarity : -1)))
+            .SelectMany(peers =>
             {
-                var pushed = peers.Sum(item => item.Weight * item.Factor);
-                return peers.Select(item => (item.Choice, Scale: pushed == 0 ? 1 : item.Factor * peers.Sum(entry => entry.Weight) / pushed));
-            }).ToDictionary(item => item.Choice, item => item.Scale);
-        }
-        var pushes = advice is { Length: > 0 } ? groups.Select(Push).ToArray() : null;
+                var pushed = peers.Select(entry => (entry.Plan, entry.Weight, Value: advice!.Where(pin => entry.Plan.Items.Any(item => item.Placement == pin.Placement
+                    && item.ModelId == pin.ModelId && item.Version == pin.Version)).Aggregate(entry.Weight, (value, pin) => value * pin.Factor))).ToArray();
+                var (before, after) = (pushed.Sum(entry => entry.Weight), pushed.Sum(entry => entry.Value));
+                return pushed.Select(entry => (entry.Plan, after == 0 ? entry.Weight : entry.Value * (before / after)));
+            }).ToArray();
         void Visit(int depth, double weight)
         {
             if (depth == groups.Length)
@@ -158,7 +157,7 @@ public static class AssistedCandidateEquipment
                 var (rank, rarity) = (Rank(choice), 1.0 + Model(choice).Rarity);
                 var affinity = rarityWeights is null ? weight * (1 + rank) / (rarity * rarity) : weight * (1 + rank) * Typed(choice);
                 selected.Add(choice);
-                Visit(depth + 1, pushes is null ? affinity : affinity * pushes[depth][choice]);
+                Visit(depth + 1, affinity);
                 selected.RemoveAt(selected.Count - 1);
             }
         }
@@ -188,6 +187,8 @@ public static class AssistedCandidateEquipment
         var pool = comfortable.Length > 0 ? comfortable : plans.ToArray();
         if (pool.Length == 0)
             return Result<ManualEquipmentPlan>.Fail("equipment_load_limit");
+        if (advice is { Length: > 0 })
+            pool = Push(pool);
         var distribution = new CategoricalDistribution(pool.Select((p, i) => new WeightedCategory(i.ToString(CultureInfo.InvariantCulture), p.Weight)));
         var index = int.Parse(distribution.Sample(seed.CreateStream("starter", slot, "assisted-equipment-v1")), CultureInfo.InvariantCulture);
         var drawn = pool[index].Plan;

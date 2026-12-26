@@ -88,9 +88,12 @@ public sealed record GenerationStarterRow(int Slot, string Name, string PrivateD
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     // Só quando a lesão antiga saiu no sorteio deste candidato, registrada ou não.
     PriorInjuryOutcome? PriorInjury = null,
-    // Só com a chance autorizada: por que ela é zero neste candidato, mesmo que o evento não tenha saído.
+    // Só com a chance autorizada: por que o corpo deste candidato não aceita a marca, mesmo que o evento não tenha saído.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     PriorInjuryProblem? PriorInjuryUnavailable = null,
+    // Só com a chance autorizada: a chance real, em porcentagem, de a marca entrar nesta ficha. Conta o corpo dele e as lesões já digitadas.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    decimal? PriorInjuryEffective = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     // Só com faixas pedidas. O nome sorteado já é o Name da linha.
     NarrativeBody? Body = null);
@@ -341,7 +344,8 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
                 new(state, id, "starter-no-equipment", [], [], 2), seed, "starter", (ulong)row.Slot);
             if (!equipment.IsSuccess) return Fail<Prepared>(equipment.Error!);
             var typed = row.InitialState?.Injuries ?? [];
-            var prior = input.PriorInjury is { } rare ? PriorInjury.Draw(mastery.Skills.Attributes, rare, [.. typed.Select(injury => (injury.Region, injury.Condition))],
+            (string, string)[] known = [.. typed.Select(injury => (injury.Region, injury.Condition))];
+            var prior = input.PriorInjury is { } rare ? PriorInjury.Draw(mastery.Skills.Attributes, rare, known,
                 GenerationQuickInitialState.MaximumInjuries, seed, "starter", (ulong)row.Slot) : null;
             var injuries = Injuries(row.InitialState, prior);
             var preview = CandidateBuildPreviewRules.Assemble(foundation.Value!, equipment.Value!, new(row.InitialState?.Hp, row.InitialState?.Energy,
@@ -439,7 +443,8 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             rows.Add(new(row.Slot, names?[row.Slot] ?? row.Name!, row.Description ?? "", talents, SheetRules.Spent(sheet), sheet.CurrentHp, sheet.CurrentEnergy,
                 ReviewedStarterTalents.Bonuses(state, sheet), old.Candidates.Single(c => c.Slot == row.Slot).Genetics, loadout, vox, input.InitialAcceptanceCapacities?.ToArray(), innate, initialRelic, prospectiveProfane, sheet.AvatarAcquisition, prospectiveEcho, sheet.Immortality, row.InitialState,
                 naturals is { Length: > 0 } ? naturals : null, old.Candidates.Single(c => c.Slot == row.Slot).Level, talentPlan, deficits, prior,
-                input.PriorInjury is null ? null : PriorInjury.Unavailable(mastery.Skills.Attributes), body));
+                input.PriorInjury is null ? null : PriorInjury.Unavailable(mastery.Skills.Attributes),
+                input.PriorInjury is null ? null : PriorInjury.Effective(mastery.Skills.Attributes, input.PriorInjury, known, GenerationQuickInitialState.MaximumInjuries), body));
             sheets.Add(sheet);
             profaneAttributes.Add(prospectiveProfane is null ? null : mastery.Skills.Attributes);
             seals.Add(seal.Value!);
