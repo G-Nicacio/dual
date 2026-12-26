@@ -49,7 +49,7 @@ export function compositeRequest(groups: CompositeGroup[], seed: string, revisio
 }
 
 const fixedLevelFits = (group: CompositeGroup, origin: CompositeOrigin) => group.recipe.level <= originLevelCap(origin === 'human' ? undefined : origin);
-// Com nível sorteado, de N1 a N4, o nível fixo da receita não é usado e não torna origem nenhuma impossível.
+// Com nível sorteado, o nível fixo da receita não é usado e não torna origem nenhuma impossível.
 const originFits = (group: CompositeGroup, origin: CompositeOrigin) => !!group.recipe.levelChoices || fixedLevelFits(group, origin);
 const byOrigin = (left: { origin: string }, right: { origin: string }) => left.origin < right.origin ? -1 : left.origin > right.origin ? 1 : 0;
 // A tela refaz a conta: chance pedida pelos pesos, chance que valeu só entre as origens possíveis, e nenhum sorteado fora delas.
@@ -57,7 +57,7 @@ function matchesOdds(odds: OriginOdds[] | undefined, group: CompositeGroup): boo
   if (!group.originWeights) return odds === undefined;
   const asked = [...group.originWeights].sort(byOrigin), total = asked.reduce((sum, item) => sum + item.weight, 0);
   // Nível sorteado malformado não gera ninguém: o servidor não calcula chance, e a tela também não aceita uma.
-  const possible = normalizeLevels(group.recipe.levelChoices) === null ? 0 : asked.reduce((sum, item) => sum + (originFits(group, item.origin) ? item.weight : 0), 0);
+  const possible = normalizeLevels(group.recipe.levelChoices, Math.min(...asked.filter(item => item.weight > 0).map(item => originLevelCap(item.origin === 'human' ? undefined : item.origin)))) === null ? 0 : asked.reduce((sum, item) => sum + (originFits(group, item.origin) ? item.weight : 0), 0);
   const close = (value: number | undefined, expected: number) => value !== undefined && Math.abs(value - expected) < 1e-9;
   return odds?.length === asked.length && odds.every((row, index) => {
     const item = asked[index], effective = originFits(group, item.origin) ? item.weight / possible : 0;

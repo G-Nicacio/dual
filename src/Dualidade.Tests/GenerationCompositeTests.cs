@@ -133,8 +133,8 @@ public sealed class GenerationCompositeTests
         Assert.Equal((3, 3), (exact.Requested, exact.Generated));
     }
 
-    // Condicionar origem depois de sortear nível daria marginais erradas se um par fosse inválido. Hoje nenhum é: o sorteio de nível para no N4.
-    // Se um dia ele aceitar N5, este teste cai e o sorteio precisa passar a ser conjunto antes disso.
+    // Condicionar origem depois de sortear nível daria marginais erradas se um par fosse inválido. Por isso o lote só sorteia os dois juntos quando
+    // toda origem com peso alcança todo nível pedido: N5 e N6 valem entre puros, e são recusados se humano ou híbrido puder sair.
     [Fact]
     public void ADrawnLevelThatSomeOriginCannotReachIsRefusedInsteadOfConditionedOnlyByOrigin()
     {
@@ -158,8 +158,15 @@ public sealed class GenerationCompositeTests
         Assert.Equal((15, 3), (both.Requested, both.Generated));
         string[] origins = ["human", "pure-demon", "pure-goddess", "hybrid-demonic-unawareness", "hybrid-divine-unawareness", "hybrid-demonic-conflict", "hybrid-divine-conflict",
             "hybrid-demonic-coexistence", "hybrid-divine-coexistence", "hybrid-demonic-acceptance-empty", "hybrid-divine-acceptance-empty", "hybrid-demonic-assimilation-empty", "hybrid-divine-assimilation-empty"];
+        // Humano com peso zero não pode sair, então não segura o nível dos puros. Na cota exata, só a parte do humano fica vazia.
+        var pure = Build(new GenerationCompositeGroup("Corte", 12, recipe, OriginWeights: [new("human", 0), new("pure-demon", 1), new("pure-goddess", 1)])).Groups[0];
+        Assert.Equal((12, 12, 12), (pure.Requested, pure.Generated, pure.OriginOdds!.Sum(row => row.Drawn)));
+        Assert.Equal([1, 5], pure.Parts.SelectMany(part => part.Preview!.Candidates).Select(row => row.Level!.Value).Distinct().Order());
+        var quota = Build(new GenerationCompositeGroup("Corte", 5, recipe, Origins: [new("human", 2), new("pure-demon", 3)])).Groups[0];
+        Assert.Equal([("human", "invalid_generation_quick_levels"), ("pure-demon", null)], quota.Parts.Select(part => (part.Origin!, part.Error)));
+        Assert.Equal(3, quota.Generated);
         foreach (var origin in origins)
-            for (var level = 1; level <= 4; level++)
+            for (var level = 1; level <= (origin.StartsWith("pure", StringComparison.Ordinal) ? 6 : 4); level++)
                 Assert.True(GenerationComposites.Build(State(), Master, Request(new GenerationCompositeGroup("Vila", 1, Base with { Level = level, LevelChoices = [new(level, 1)] },
                     Origins: [new(origin, 1)]))).Value!.Generated == 1, $"{origin} N{level}");
     }

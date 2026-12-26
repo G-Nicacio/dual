@@ -574,23 +574,23 @@ export function parseGeneticsForm(text: string, minimum: string, maximum: string
   if (range) input.stockRange = range;
   return Object.keys(input).length ? normalizeQuickGenetics(input) : undefined;
 }
-// Mesmas recusas do servidor: um a quatro níveis distintos, de N1 a N4, com peso inteiro. Vazio é nível fixo.
-export function normalizeLevels(input: unknown): LevelChoice[] | null | undefined {
+// Mesmas recusas do servidor: níveis distintos, até o teto da origem, com peso inteiro. Vazio é nível fixo.
+export function normalizeLevels(input: unknown, cap = 4): LevelChoice[] | null | undefined {
   if (input === undefined) return undefined;
-  if (!Array.isArray(input) || input.length < 1 || input.length > 4) return null;
+  if (!Array.isArray(input) || input.length < 1 || input.length > cap) return null;
   const choices: LevelChoice[] = [];
   for (const item of input) {
     if (!item || typeof item !== 'object' || Array.isArray(item) || Object.keys(item).length !== 2
-      || !between(item.level, 1, 4) || !Number.isInteger(item.level) || !between(item.weight, 1, 1000000) || !Number.isInteger(item.weight)) return null;
+      || !between(item.level, 1, cap) || !Number.isInteger(item.level) || !between(item.weight, 1, 1000000) || !Number.isInteger(item.weight)) return null;
     choices.push({ level: item.level, weight: item.weight });
   }
   return new Set(choices.map(item => item.level)).size === choices.length ? choices.sort((a, b) => a.level - b.level) : null;
 }
-export function parseLevelsForm(text: string): LevelChoice[] | null | undefined {
+export function parseLevelsForm(text: string, cap = 4): LevelChoice[] | null | undefined {
   if (!text.trim()) return undefined;
   const lines = text.trim().split(/\r?\n/).map(line => line.trim().split(';').map(value => value.trim()));
   if (lines.some(parts => parts.length !== 2 || parts.some(part => !/^\d{1,7}$/.test(part)))) return null;
-  return normalizeLevels(lines.map(([level, weight]) => ({ level: Number(level), weight: Number(weight) })));
+  return normalizeLevels(lines.map(([level, weight]) => ({ level: Number(level), weight: Number(weight) })), cap);
 }
 // A resposta repete os pesos pedidos e traz nível e orçamento em cada candidato, ou em nenhum.
 export function respectsLevels(preview: QuickPreview, levels: LevelChoice[] | undefined): boolean {
@@ -708,7 +708,7 @@ export function parseQuickTemplate(text: string): QuickTemplate | null {
   if (genetics === null) return null;
   const limits = normalizeQuickLimits(t.limits, t.skillPriorities, t.masteryPriorities);
   if (limits === null || (t.specialization !== 0 && weighsAttributes(limits))) return null;
-  const levelChoices = normalizeLevels(t.levelChoices);
+  const levelChoices = normalizeLevels(t.levelChoices, originLevelCap(t.originPreset as OriginPreset | undefined));
   if (levelChoices === null) return null;
   const variabilityOverrides = normalizeVariability(t.variabilityOverrides);
   if (variabilityOverrides === null) return null;

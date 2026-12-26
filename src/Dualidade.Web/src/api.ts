@@ -60,7 +60,7 @@ const errors: Record<string, string> = {
   generation_composite_candidate_limit: 'O lote composto vai até 20 candidatos no total.',
   invalid_generation_quick_genetics: 'Configuração genética inválida. Revise os potenciais, pesos e limites do estoque.',
   invalid_generation_quick_limits: 'Confira os limites: mínimo não pode passar do máximo, perícia vai de 0 a 10, e uma perícia excluída não pode ser prioritária nem ter limite, e peso não se soma à prioridade nem à especialização.',
-  invalid_generation_quick_levels: 'Confira o sorteio de nível: de 1 a 4 níveis distintos, de N1 a N4, cada um com peso inteiro de 1 a 1.000.000.',
+  invalid_generation_quick_levels: 'Confira o sorteio de nível: níveis distintos, de N1 até o teto da origem (N4 para humano e híbrido, N6 para demônio e deusa puros), cada um com peso inteiro de 1 a 1.000.000.',
   generation_extreme_plan_unsupported: 'A especialização extrema não pode ser sorteada junto de Relíquia, Profano, Avatar, Primeiro Eco ou Imortalidade: ainda não há decisão sobre essa combinação. Tire a autorização do evento.',
   generation_legendary_invalid: 'Confira a peça lendária: chance acima de 0 e até 100, só com equipamento proposto por NPC, e teto de preço que não seja negativo.',
   generation_prior_injury_invalid: 'Confira a lesão antiga: chance acima de 0 e até 100 e um peso para cada uma das quatro condições, com ao menos um acima de zero.',

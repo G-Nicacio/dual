@@ -160,7 +160,7 @@ public static class GenerationQuickOdds
     internal static string? LevelError(GenerationQuickRequest request) => request.LevelChoices is null ? null
         : QuickOriginRules.Resolve(request.OriginPreset) is { } origin && !GenerationQuickPreview.ValidLevel(request, origin) ? "invalid_generation_quick_request"
         : HasPlans(request) ? "generation_level_plan_unsupported"
-        : GenerationQuickPreview.ValidLevels(request.LevelChoices) ? null : "invalid_generation_quick_levels";
+        : QuickOriginRules.Resolve(request.OriginPreset) is not { } known || GenerationQuickPreview.ValidLevels(request.LevelChoices, GenerationQuickPreview.DrawnLevelCap(known)) ? null : "invalid_generation_quick_levels";
 
     internal static int[] Levels(GenerationQuickRequest request) => request.LevelChoices is null ? [request.Level]
         : request.LevelChoices.Select(choice => choice.Level).Order().ToArray();

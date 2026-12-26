@@ -102,7 +102,7 @@ public sealed class GenerationQuickDrafts(GenerationDraftService drafts)
                 || preview.LevelChoices is { } levels && (preview.InitialNaturals is not null
                     || preview.RelicPlans is not null || preview.ProfanePlans is not null || preview.AvatarPlans is not null
                     || preview.FirstEchoPlans is not null || preview.ImmortalPlans is not null
-                    || !GenerationQuickPreview.ValidLevels(levels)
+                    || QuickOriginRules.Resolve(preview.OriginPreset) is not { } origin || !GenerationQuickPreview.ValidLevels(levels, GenerationQuickPreview.DrawnLevelCap(origin))
                     || preview.Candidates.Any(row => !levels.Any(choice => choice.Level == row.Level)))
                 || preview.Pending.Contains("immortal_materialization") != (preview.ImmortalPlans is not null)
                 || preview.ImmortalPlans is { } immortals && (preview.Level is < 1 or > 6

@@ -759,9 +759,12 @@ public static class GenerationQuickPreview
             : request.InitialAvatars is { } avatars ? avatars.FirstOrDefault()?.Relic is not null ? 10 : 6
             : origin.Class == CharacterClass.Martial && request.InitialRelics is null ? 4 : 6);
 
-    // N1 a N4: a faixa que toda origem desta tela gera e confirma sem Relíquia nem outro plano. O teto do peso é operacional.
-    internal static bool ValidLevels(GenerationQuickLevelChoice[] choices) =>
-        choices.Length is >= 1 and <= 4 && choices.All(choice => choice is { Level: >= 1 and <= 4, Weight: >= 1 and <= 1_000_000 })
+    // D09-014: o teto é o da própria origem, sem Relíquia nem outro plano: N4 para humano e híbrido, N6 para demônio e deusa puros.
+    internal static int DrawnLevelCap(QuickOriginRules.Preset origin) => origin.Class == CharacterClass.Martial ? 4 : 6;
+
+    // O teto do peso é operacional.
+    internal static bool ValidLevels(GenerationQuickLevelChoice[] choices, int cap) =>
+        choices.Length >= 1 && choices.Length <= cap && choices.All(choice => choice is { Level: >= 1, Weight: >= 1 and <= 1_000_000 } && choice.Level <= cap)
         && choices.DistinctBy(choice => choice.Level).Count() == choices.Length;
 
     internal static int? SampleLevel(GenerationQuickLevelChoice[]? choices, GenerationSeed seed, ulong slot) => choices is null ? null

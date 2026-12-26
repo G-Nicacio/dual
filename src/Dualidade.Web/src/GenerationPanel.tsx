@@ -285,9 +285,9 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
     if (specialization && weighsAttributes(limits)) {
       setError('A especialização já define o peso dos seis atributos. Use a especialização ou os pesos por atributo.'); return;
     }
-    const levelChoices = parseLevelsForm(String(data.get('levelChoices') ?? ''));
+    const levelChoices = parseLevelsForm(String(data.get('levelChoices') ?? ''), originLevelCap(originPreset));
     if (levelChoices === null) {
-      setError('Confira o sorteio de nível: uma linha por nível, de 1 a 4, sem repetir, com peso inteiro de 1 a 1.000.000.'); return;
+      setError(`Confira o sorteio de nível: uma linha por nível, de 1 a ${originLevelCap(originPreset)}, sem repetir, com peso inteiro de 1 a 1.000.000.`); return;
     }
     if (levelChoices && (highRelic || profanes || avatars || echoes || immortals)) {
       setError('O nível não pode ser sorteado junto de Relíquia, Profano, Avatar, Primeiro Eco ou Imortalidade planejados. Use o nível fixo.'); return;
@@ -507,7 +507,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
         <details><summary>Nível sorteado (opcional)</summary>
           <p className="muted">Se preenchido, cada candidato recebe um destes níveis no lugar do Nível acima, com o orçamento dele. Regenerar atributos, perícias ou maestrias não muda o nível.</p>
           <label>Níveis e pesos (nível;peso por linha)<textarea name="levelChoices" maxLength={64} /></label>
-          <p className="muted">De 1 a 4, um por linha, cada um com um peso inteiro. Os pesos são relativos, não percentuais, e nenhum vem sugerido: a proporção é decisão sua. Não vale junto de Relíquia, Profano, Avatar, Primeiro Eco, Imortalidade ou atributo extraordinário.</p>
+          <p className="muted">De 1 a {originLevelCap(originPreset || undefined)}, um por linha, cada um com um peso inteiro. Os pesos são relativos, não percentuais, e nenhum vem sugerido: a proporção é decisão sua. Não vale junto de Relíquia, Profano, Avatar, Primeiro Eco, Imortalidade ou atributo extraordinário.</p>
         </details>
         <label>Potencial fixo<input name="potential" type="number" min="0.1" max="10" step="any" defaultValue="1" required /></label>
         <StockFields />

@@ -103,8 +103,11 @@ public static class GenerationComposites
         new(0, "0", 1, recipe.Level, recipe.Potential, recipe.EnergyStock, recipe.Variability), QuickOriginRules.Resolve(Preset(origin))!);
 
     // Com nível sorteado, o nível fixo da receita não é usado por candidato nenhum e não pode tornar uma origem impossível.
-    // Os níveis do sorteio vão de N1 a N4, que toda origem daqui alcança. Fora disso, a distribuição é recusada antes de qualquer sorteio.
+    // Um nível do sorteio que alguma origem com peso não alcança é recusado antes de qualquer sorteio: condicionar só a origem mudaria a chance do nível.
     private static bool Fits(GenerationTemplateRecipe recipe, string origin) => recipe.LevelChoices is not null || FixedLevelFits(recipe, origin);
+
+    private static bool DrawnLevelsFit(GenerationQuickLevelChoice[] levels, GenerationCompositeOriginWeight[] weights) => GenerationQuickPreview.ValidLevels(levels,
+        weights.Where(item => item.Weight > 0).Min(item => GenerationQuickPreview.DrawnLevelCap(QuickOriginRules.Resolve(Preset(item.Origin))!)));
 
     private static string? Preset(string origin) => origin == Human ? null : origin;
 
@@ -126,7 +129,7 @@ public static class GenerationComposites
         var domain = FiniteConditioning.Build([new("origin", weights.Select(item => new WeightedCategory(item.Origin, item.Weight)).ToArray())],
             [new(OriginLevel, choices => Fits(group.Recipe, choices["origin"]))]);
         // Nível sorteado que a prévia recusaria não pode condicionar origem nenhuma: sem sorteio, sem chance que valeu, só o motivo.
-        var reason = group.Recipe.LevelChoices is { } levels && !GenerationQuickPreview.ValidLevels(levels) ? "invalid_generation_quick_levels"
+        var reason = group.Recipe.LevelChoices is { } levels && !DrawnLevelsFit(levels, weights) ? "invalid_generation_quick_levels"
             : domain.Status == FiniteSearchStatus.ValidDomain ? null
             : weights.Any(item => Fits(group.Recipe, item.Origin)) ? OriginWeightless : OriginLevel;
         // Cada candidato tem a própria sequência: pedir mais candidatos não muda a origem dos que já existiam.

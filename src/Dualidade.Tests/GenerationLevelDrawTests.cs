@@ -101,9 +101,18 @@ public sealed class GenerationLevelDrawTests
             Assert.Equal("invalid_generation_quick_levels", GenerationQuickOdds.Build(state, Master, Request(state, levels)).Error);
         }
         Assert.Null(Error(state, Request(state, new(1, 1), new(4, 1_000_000))));
-        // A faixa é a mesma mesmo onde o nível fixo iria até N6.
+        // O teto do sorteio é o da origem: puro vai até N6, humano e híbrido continuam no N4.
         Assert.Null(Error(state, Request(state, null) with { OriginPreset = "pure-demon", Level = 5 }));
-        Assert.Equal("invalid_generation_quick_levels", Error(state, Request(state, new GenerationQuickLevelChoice(5, 1)) with { OriginPreset = "pure-demon" }));
+        var six = Enumerable.Range(1, 6).Select(level => new GenerationQuickLevelChoice(level, 1)).ToArray();
+        foreach (var pure in new[] { "pure-demon", "pure-goddess" })
+        {
+            var high = Built(state, Request(state, six) with { OriginPreset = pure });
+            Assert.Contains(high.Candidates, row => row.Level is 5 or 6);
+            Assert.All(high.Candidates, row => Assert.Equal(Json(Built(state, Request(state, null) with { OriginPreset = pure, Level = row.Level!.Value }).Candidates[row.Slot]),
+                Json(row with { Level = null, Budget = null })));
+            Assert.Equal("invalid_generation_quick_levels", Error(state, Request(state, new GenerationQuickLevelChoice(7, 1)) with { OriginPreset = pure }));
+        }
+        Assert.Equal("invalid_generation_quick_levels", Error(state, Request(state, six) with { OriginPreset = "hybrid-demonic-conflict" }));
 
         var one = Request(state, null) with { Quantity = 1 };
         GenerationQuickRequest[] planned =
