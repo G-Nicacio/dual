@@ -6,10 +6,10 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 
 | Situação | Significado | Total |
 |---|---|---|
-| Pronta | Está no produto e há teste nomeado para o ponto central | 103 |
-| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 74 |
+| Pronta | Está no produto e há teste nomeado para o ponto central | 105 |
+| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 73 |
 | Núcleo | Há código com teste, mas o produto não chega até ele | 27 |
-| Falta | Não existe | 7 |
+| Falta | Não existe | 6 |
 | Autor | Depende de decisão do Gustavo | 0 |
 | Fora | A própria decisão ou o plano coloca em F10, F11 ou extensão futura | 13 |
 | Processo | Regra de trabalho ou arquitetura, sem teste próprio | 9 |
@@ -34,8 +34,8 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | P03 | 7 | 2 | 1 |  |  |  |  |
 | P04 | 5 | 5 |  |  |  |  |  |
 | P05 | 9 | 2 |  |  |  |  |  |
-| P06 | 6 | 3 | 1 |  |  |  |  |
-| P07 | 4 | 2 | 3 | 2 |  |  |  |
+| P06 | 7 | 2 | 1 |  |  |  |  |
+| P07 | 5 | 2 | 3 | 1 |  |  |  |
 | P08 | 5 | 5 | 1 | 1 |  |  |  |
 | P09 | 9 | 4 | 2 |  |  |  |  |
 | P10 | 9 | 2 |  | 3 |  | 1 |  |
@@ -111,14 +111,14 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-055 | P06 | Pronta | `CandidateSkillGeneration`, `GenerationQuickPreview` | `GenerationQuickPreviewTests.SkillWeightGuidesTheDrawWithoutGuaranteeingRanksOrBreakingLimits` | Peso, valor exato, mínimo, máximo e exclusão, todos opcionais |
 | D09-056 | P06 | Pronta | `CandidateSkillGeneration`, `CandidateOptimization` | `GenerationOptimizationTests.EveryPointIsSpentOnceAndTheSameSeedGivesTheSamePeople` | Compra incremental e refinamento conjunto com atributos e maestrias |
 | D09-057 | P06 | Pronta | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.LegalExtremeAllowsInstinctTenAndReflexesEightAndAllOtherSkillsZero` |  |
-| D09-058 | P06 | Parcial | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.CognitivelyIneligibleSkillCannotBeBoughtAndCannotHideARequiredPurchase` | O bloqueio existe; competência secundária ocasional não é parâmetro |
+| D09-058 | P06 | Pronta | `SecondaryTraining`, `CandidateSkillGeneration` | `SecondaryTrainingTests.TheDrawnCompetenceIsOutsideTheFocusAndSpendsTheSameBudget` | Chance e quantidade digitadas; sem limiar de Inteligência, como a decisão pede. [Detalhes](mega3-competencia-secundaria-058-065.md) |
 | D09-059 | P07 | Pronta | `CandidateMasteryGeneration` | `CandidateMasteryGenerationTests.BuysRankPackagesAtUnitCostAndKeepsArchivedXp` | C2 mantém o XP antigo arquivado em vez de zerar |
 | D09-060 | P07 | Pronta | `CandidateMasteryGeneration` | `GenerationQuickPreviewTests.ConventionalMasteriesExcludeVoxAndCustomFamilies` |  |
 | D09-061 | P07 | Parcial | `CandidateMasteryGeneration` | `CandidateMasteryGenerationTests.CanBuyASingleRankAndEarmarkRemainingPointsForAnotherGroup` | A geração da tela só compra maestrias convencionais |
 | D09-062 | P07 | Falta |  |  | Sem avaliação dos benefícios de Expert e Mestre na escolha |
 | D09-063 | P07 | Núcleo | `CandidateMasteryGeneration` | `CandidateMasteryGenerationTests.BuysRankPackagesAtUnitCostAndKeepsArchivedXp` | Pacotes comprados, não comparados por valor |
 | D09-064 | P07 | Parcial | `CandidateEquipmentGeneration` | `CandidateEquipmentGenerationTests.MasteryAndAttributesAreCheckedAgainstTheActualStartingBuild` | Confere a compatibilidade; não distribui em conjunto |
-| D09-065 | P07 | Falta |  |  | Maestria secundária ocasional não é parâmetro |
+| D09-065 | P07 | Pronta | `SecondaryTraining`, `CandidateMasteryGeneration` | `SecondaryTrainingTests.TheDrawnCompetenceIsOutsideTheFocusAndSpendsTheSameBudget` | Só maestrias convencionais que o candidato pode ter. [Detalhes](mega3-competencia-secundaria-058-065.md) |
 | D09-066 | P07 | Pronta | `CandidateMasteryGeneration` | `CandidateMasteryGenerationTests.ApprovedTrainingIsIndependentOfPurchasesAndHasCanonicalReplay` |  |
 | D09-067 | P07 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.PreviewPreservesOriginalAcquisitionsNaturalsAndHistoryAsIndependentSnapshot` | Ápice não é acessível |
 | D09-068 | P07 | Núcleo | `CandidateMasteryGeneration` | `CandidateMasteryGenerationTests.ApprovedTrainingIsIndependentOfPurchasesAndHasCanonicalReplay` | Treino sorteado não está na tela |

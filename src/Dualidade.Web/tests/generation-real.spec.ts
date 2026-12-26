@@ -4088,6 +4088,34 @@ test('gerador real: a escolha inteligente rearruma os mesmos pontos, explica o g
   } finally { await gm.close(); }
 });
 
+// D09-058 e 065: competência secundária só quando pedida e à vista.
+test('gerador real: competência secundária ocasional sai fora do foco, com os mesmos pontos e o motivo à vista', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    await login(gm.request);
+    const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA secundária ${crypto.randomUUID()}` });
+    const page = await gm.newPage();
+    await page.goto(`/#campaign/${(await create.json() as { id: string }).id}`);
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
+    await panel.getByLabel('Nível', { exact: true }).fill('3'); await panel.getByLabel('Quantidade', { exact: true }).fill('3');
+    await panel.getByText('Prioridades de perícias e maestrias', { exact: true }).click();
+    await panel.getByRole('checkbox', { name: 'Priorizar perícia Medicina' }).check();
+    await panel.getByLabel('Chance por candidato, em %', { exact: true }).fill('100');
+    const generate = panel.getByRole('button', { name: 'Gerar prévia parcial' });
+    await generate.click(); await expect(panel.getByText('Confira a competência secundária', { exact: false })).toBeVisible();
+    await panel.getByLabel('Pontos na perícia, de 1 a 10').fill('4'); await panel.getByLabel('Posto na maestria, de 1 a 5').fill('1');
+    const waiting = page.waitForResponse(item => item.url().endsWith('/generation/quick-preview'));
+    await generate.click();
+    const answer = await (await waiting).json() as { candidates: { secondary: { skillId: string; masteryId: string }; skills: { id: string; points: number }[] }[] };
+    for (const row of answer.candidates) { expect(row.secondary.skillId).not.toBe('medicine'); expect(row.skills.find(item => item.id === row.secondary.skillId)!.points).toBeGreaterThanOrEqual(4); }
+    await expect(panel.getByText(/^Competência secundária: .+ e .+\.$/)).toHaveCount(3);
+    await expect(panel.getByText('competência secundária em 100% dos sorteios, com pelo menos 4 em uma perícia e posto 1 em uma maestria', { exact: false })).toBeVisible();
+    await panel.getByText(/^Competência secundária: .+ e .+\.$/).first().scrollIntoViewIfNeeded(); await page.screenshot({ path: '../../.tools/generation-secondary.png' });
+    await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  } finally { await gm.close(); }
+});
+
 test('gerador real: índice de poder por área compara com uma referência, sem nota somada, e some quando a prévia muda', async ({ browser }) => {
   const gm = await browser.newContext();
   try {

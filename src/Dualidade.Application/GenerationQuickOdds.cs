@@ -90,8 +90,10 @@ public static class GenerationQuickOdds
         // perícias depende só do nível, não do Potencial. Com plano por candidato isso não foi demonstrado: fica desconhecido.
         // Com nível sorteado seria preciso misturar um orçamento por nível, conta que ainda não existe aqui: também desconhecido.
         // A escolha inteligente troca pontos depois do sorteio, e a chance do resultado final não tem conta fechada.
+        // Com competência secundária, os mínimos mudam de candidato para candidato.
         var skillStatus = overall == GenerationQuickOddsStatus.Excluded ? overall
-            : planned || request.LevelChoices is not null || request.Optimization is { Quality: > 0 } ? GenerationQuickOddsStatus.Unknown : overall;
+            : planned || request.LevelChoices is not null || request.Optimization is { Quality: > 0 }
+            || request.Limits?.Secondary?.SkillPoints is not null ? GenerationQuickOddsStatus.Unknown : overall;
         var drawnPoints = 0;
         GenerationQuickSkillChance[] skills = [];
         if (skillStatus == GenerationQuickOddsStatus.Feasible)

@@ -31,6 +31,7 @@ import { defaultInjuryWeights, injuryEffective, injuryKinds, injuryShares, match
 import { effectRow, optimizationText, outcomeText, parseOptimizationForm, respectsOptimization } from './optimization';
 import { OptimizationFields } from './OptimizationFields';
 import { atLeastOne, extremeCount, extremeText, parseExtremeChance, respectsExtreme } from './extreme';
+import { parseSecondaryForm, secondaryOutcomeText, secondaryText } from './secondaryTraining';
 import { canReroll, parseVariabilityForm, variabilityNames, variabilityText, type VariabilityCategory } from './variability';
 import { readRecipeForm } from './characterRecipe';
 import type { Character, Talent } from './mesa';
@@ -257,6 +258,9 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
     })) : undefined;
     if (immortals && (!validImmortalChoices(immortals, Number(quantity), originPreset) || Number(level) < 1 || Number(level) > 6)) {
       setError('Declare momento, fonte, idade de aquisição e sacrifício memorial de cada Imortal. Neste adaptador, N1–N6.'); return;
+    }
+    if (parseSecondaryForm(name => String(data.get(name) ?? '')) === null) {
+      setError('Confira a competência secundária: chance acima de 0 e até 100%, com pontos de perícia de 1 a 10, posto de maestria de 1 a 5, ou os dois.'); return;
     }
     const limits = parseLimitsForm(name => String(data.get(name) ?? ''), data.getAll('skillPriority').map(String), data.getAll('masteryPriority').map(String));
     if (limits === null) {
@@ -510,6 +514,12 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
           <fieldset><legend>Maestrias prioritárias</legend>
             {Object.entries(conventionalMasteries).map(([id, name]) => <label key={id}><input type="checkbox" name="masteryPriority" value={id} />Priorizar maestria {name}</label>)}
           </fieldset>
+          <fieldset><legend>Competência secundária, ocasional</legend>
+            <p className="muted">Em branco, nunca acontece. Quando sai, o NPC sabe também algo fora das prioridades, gastando os mesmos pontos. Excluída não entra; mínimos, máximos e travas valem mais.</p>
+            <label>Chance por candidato, em %<input name="secondaryChance" inputMode="decimal" maxLength={8} /></label>
+            <label>Pontos na perícia, de 1 a 10<input name="secondarySkill" inputMode="numeric" maxLength={2} /></label>
+            <label>Posto na maestria, de 1 a 5<input name="secondaryMastery" inputMode="numeric" maxLength={1} /></label>
+          </fieldset>
         </details>
         <details>
           <summary>Limites por atributo e perícia (opcional)</summary>
@@ -560,7 +570,8 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
       {(result.masteryPriorities?.length ?? 0) > 0 && <p>Maestrias prioritárias: {result.masteryPriorities?.map(id => conventionalMasteries[id] ?? id).join(', ')}</p>}
       {result.limits && <p>Limites pedidos: {[...(result.limits.attributes ?? []).map(limit => `${attributes[limit.kind]} ${limitText(limit)}`),
         ...(result.limits.skills ?? []).map(limit => `${skillNames[limit.id] ?? limit.id} ${limitText(limit)}`),
-        ...(result.limits.masteries ?? []).map(limit => `${conventionalMasteries[limit.id] ?? limit.id} ${limitText(limit)}`)].join(' · ')}</p>}
+        ...(result.limits.masteries ?? []).map(limit => `${conventionalMasteries[limit.id] ?? limit.id} ${limitText(limit)}`),
+        ...(result.limits.secondary ? [secondaryText(result.limits.secondary)] : [])].join(' · ')}</p>}
       {archetypeOf(result) && <p>Preferências do arquétipo {archetypeOf(result)}</p>}
       <p>Orçamentos preenchidos: {result.levelChoices ? 'conforme o nível de cada candidato, mostrado na ficha dele.' : <>{result.genetics ? 'atributos conforme orçamento individual' : `${result.budget.attributes} atributos`} e {result.budget.skills} perícias{result.masteryStatus === 'conventional_only' && ` e ${result.budget.masteries} maestrias`}. Talentos pendentes: {result.budget.talents}.</>}</p>
       {result.masteryStatus === 'policy_conflict' ? <p role="status">Maestrias pendentes: a política de custos da campanha diverge da política unitária do gerador.</p> : <p className="muted">Maestrias limitadas às famílias convencionais do catálogo-base; Vox e grupos personalizados não são sorteados neste recorte.</p>}
@@ -1477,6 +1488,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         {result.relicFailures?.filter(failure => failure.slot === row.slot).map(failure => <p role="status" key={failure.slot}>Histórico inválido para confirmação: {readinessLabels[failure.error] ?? failure.error}</p>)}
         {candidate.budget && <p>Nível {candidate.level} (sorteado) · Orçamento: {candidate.budget.attributes} atributos, {candidate.budget.skills} perícias, {candidate.budget.masteries} maestrias, {candidate.budget.talents} talentos (derivado)</p>}
         {candidate.genetics && <p>Potencial {candidate.genetics.potential} ({result.genetics?.potentialChoices ? 'automática' : 'manual'}) · Estoque verdadeiro {candidate.genetics.energyStock} ({result.genetics?.stockRange ? 'automática' : 'manual'}) · Orçamento de atributos {candidate.genetics.attributeBudget} (derivada)</p>}
+        {candidate.secondary && result.limits?.secondary && <p role="note">{secondaryOutcomeText(candidate.secondary, result.limits.secondary, skillNames, conventionalMasteries)}</p>}
         {candidate.extreme && <p role="note">{extremeText(candidate.extreme, attributes)}</p>}
         {candidate.optimization && <details><summary>O que a escolha inteligente mudou</summary>
           <div className="table-review generation-comparison" tabIndex={0} role="region" aria-label={`Escolha inteligente do candidato ${candidate.slot + 1}`}><table>

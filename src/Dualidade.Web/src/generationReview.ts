@@ -1,3 +1,4 @@
+import { normalizeSecondary, parseSecondaryForm, respectsSecondary, type SecondaryOutcome, type SecondaryTraining } from './secondaryTraining.ts';
 import { respectsExtreme, validExtremeChance, type ExtremeOutcome } from './extreme.ts';
 import { holdOthers, normalizeOptimization, type Optimization, type OptimizationOutcome } from './optimization.ts';
 import { canReroll, normalizeVariability, type VariabilityOverrides } from './variability.ts';
@@ -23,7 +24,7 @@ export type StockRange = { minimum: number; maximum: number; mode?: number };
 export type AttributeLimit = { kind: number; minimum?: number; maximum?: number; weight?: number };
 export type SkillLimit = { id: string; minimum?: number; maximum?: number; excluded?: true; weight?: number };
 export type MasteryLimit = { id: string; weight: number };
-export type QuickLimits = { attributes?: AttributeLimit[]; skills?: SkillLimit[]; masteries?: MasteryLimit[] };
+export type QuickLimits = { attributes?: AttributeLimit[]; skills?: SkillLimit[]; masteries?: MasteryLimit[]; secondary?: SecondaryTraining };
 export const originPresets = {
   'hybrid-demonic-unawareness': 'Híbrido demoníaco · Desconhecimento',
   'hybrid-divine-unawareness': 'Híbrido divino · Desconhecimento',
@@ -180,7 +181,7 @@ type QuickBudget = { attributes: number; skills: number; masteries: number; tale
 export type IndividualGenetics = { potential: number; energyStock: number; attributeBudget: number };
 export type QuickPreview = { campaignRevision: number; seed: string; recipeVersion: string; algorithmVersion: number; masteryBudgetVersion?: string | null; level: number;
   potential: number; energyStock: number; variability: number; budget: QuickBudget;
-  candidates: { slot: number; attributes: QuickAttribute[]; skills: QuickSkill[]; masteries: QuickMastery[] | null; provisionalResources: QuickResources; genetics?: IndividualGenetics; level?: number; budget?: QuickBudget; extreme?: ExtremeOutcome; optimization?: OptimizationOutcome }[]; pending: string[];
+  candidates: { slot: number; attributes: QuickAttribute[]; skills: QuickSkill[]; masteries: QuickMastery[] | null; provisionalResources: QuickResources; genetics?: IndividualGenetics; level?: number; budget?: QuickBudget; extreme?: ExtremeOutcome; optimization?: OptimizationOutcome; secondary?: SecondaryOutcome }[]; pending: string[];
   specialization: number; primary: number[]; secondary: number[]; masteryStatus: string; seedOverrides?: StageSeed[] | null; skillPriorities?: string[]; masteryPriorities?: string[]; genetics?: QuickGenetics; limits?: QuickLimits; originPreset?: OriginPreset; relicPlans?: InitialRelicPlan[]; profanePlans?: InitialProfanePlan[]; avatarPlans?: InitialAvatarPlan[]; firstEchoPlans?: FirstEchoPlan[]; immortalPlans?: InitialImmortalPlan[]; initialNaturals?: NaturalGrant[]; levelChoices?: LevelChoice[]; variabilityOverrides?: VariabilityOverrides; extremeChance?: number; optimization?: Optimization; relicFailures?: { slot: number; error: string }[] };
 // Nível sorteado que faltar na resposta é desconhecido, nunca o nível fixo da receita.
 export const candidateLevel = (preview: QuickPreview, row: QuickPreview['candidates'][number]): number | null => preview.levelChoices ? row.level ?? null : preview.level;
@@ -603,7 +604,7 @@ export function normalizeQuickLimits(input: unknown, priorities: string[] = [], 
   if (input === undefined) return undefined;
   const record = (value: unknown, keys: string[]): value is Record<string, unknown> => !!value && typeof value === 'object'
     && !Array.isArray(value) && Object.keys(value).every(key => keys.includes(key));
-  if (!record(input, ['attributes', 'skills', 'masteries'])) return null;
+  if (!record(input, ['attributes', 'skills', 'masteries', 'secondary'])) return null;
   const { attributes = [], skills = [], masteries = [] } = input;
   if (!Array.isArray(attributes) || !Array.isArray(skills) || !Array.isArray(masteries)) return null;
   const range = (item: Record<string, unknown>, low: number, high: number) => {
@@ -643,10 +644,12 @@ export function normalizeQuickLimits(input: unknown, priorities: string[] = [], 
   }
   if (new Set(groups.map(item => item.id)).size !== groups.length) return null;
   if (new Set(kinds.map(item => item.kind)).size !== kinds.length || new Set(ids.map(item => item.id)).size !== ids.length) return null;
-  if (!kinds.length && !ids.length && !groups.length) return undefined;
+  const secondary = normalizeSecondary(input.secondary);
+  if (secondary === null) return null;
+  if (!kinds.length && !ids.length && !groups.length && !secondary) return undefined;
   return { ...(kinds.length ? { attributes: kinds.sort((a, b) => a.kind - b.kind) } : {}),
     ...(ids.length ? { skills: ids.sort((a, b) => a.id < b.id ? -1 : 1) } : {}),
-    ...(groups.length ? { masteries: groups.sort((a, b) => a.id < b.id ? -1 : 1) } : {}) };
+    ...(groups.length ? { masteries: groups.sort((a, b) => a.id < b.id ? -1 : 1) } : {}), ...(secondary && { secondary }) };
 }
 // Campo vazio é "sem limite". Qualquer coisa que não seja inteiro escrito por extenso é recusada, sem adivinhar.
 export function parseLimitsForm(value: (name: string) => string, priorities: string[] = [], masteryPriorities: string[] = []): QuickLimits | null | undefined {
@@ -665,7 +668,8 @@ export function parseLimitsForm(value: (name: string) => string, priorities: str
   const skills = skillPriorityIds.map(id => ({ id, ...bounds(`limit-skill-${id}`), ...weight(`limit-skill-${id}-weight`), ...(value(`limit-skill-${id}-excluded`) ? { excluded: true } : {}) }))
     .filter(item => Object.keys(item).length > 1);
   const masteries = Object.keys(conventionalMasteries).map(id => ({ id, ...weight(`limit-mastery-${id}-weight`) })).filter(item => Object.keys(item).length > 1);
-  return valid ? normalizeQuickLimits({ attributes, skills, masteries }, priorities, masteryPriorities) : null;
+  const secondary = parseSecondaryForm(value);
+  return valid && secondary !== null ? normalizeQuickLimits({ attributes, skills, masteries, ...(secondary && { secondary }) }, priorities, masteryPriorities) : null;
 }
 // A especialização já define os seis pesos: junto dela, peso próprio de atributo é recusado.
 export const weighsAttributes = (limits: QuickLimits | undefined) => (limits?.attributes ?? []).some(limit => limit.weight !== undefined);
@@ -681,6 +685,7 @@ export function respectsLimits(preview: QuickPreview, limits: QuickLimits | unde
     && value >= (limit.minimum ?? 0) && value <= ('excluded' in limit && limit.excluded ? 0 : limit.maximum ?? Infinity);
   const actual = normalizeQuickLimits(preview.limits, preview.skillPriorities, preview.masteryPriorities);
   return actual !== null && JSON.stringify(actual) === JSON.stringify(limits)
+    && respectsSecondary(preview.candidates, limits?.secondary, preview.skillPriorities, preview.masteryPriorities)
     && preview.candidates.every(row => (limits?.attributes ?? []).every(limit => inside(row.attributes.find(item => item.kind === limit.kind)?.base, limit))
       && (limits?.skills ?? []).every(limit => inside(row.skills.find(item => item.id === limit.id)?.points ?? 0, limit)));
 }

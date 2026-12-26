@@ -39,7 +39,9 @@ public sealed record GenerationQuickMasteryLimit(string Id, int Weight);
 public sealed record GenerationQuickLimits(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickAttributeLimit[]? Attributes = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickSkillLimit[]? Skills = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickMasteryLimit[]? Masteries = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickMasteryLimit[]? Masteries = null,
+    // Competência fora do foco, ocasional (D09-058 e 065).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SecondaryTrainingRecipe? Secondary = null);
 // Atributo natural extraordinário (D09-027): concessão individual do mestre, com valor, custo no orçamento e fonte digitados por ele.
 // Nunca é sorteada, não vai para template e não dá acesso, classe, raça, talento nem Potencial.
 // Id é o ato de conceder: cada um vale para no máximo um NPC criado, por qualquer rascunho que a prévia passe.
@@ -107,7 +109,9 @@ public sealed record GenerationQuickRow(int Slot, GenerationQuickAttribute[] Att
     // Só quando a especialização extrema saiu no sorteio deste candidato, cumprida ou não.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ExtremeSpecializationOutcome? Extreme = null,
     // Só quando a receita pede escolha inteligente: o que mudou em cada medida, contra o espelho de mesmo nível.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] OptimizationOutcome? Optimization = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] OptimizationOutcome? Optimization = null,
+    // Só quando a competência secundária saiu no sorteio deste candidato.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SecondaryTrainingOutcome? Secondary = null);
 public sealed record GenerationQuickRelicFailure(int Slot, string Error);
 public sealed record GenerationQuickResult(long CampaignRevision, string Seed, string RecipeVersion, int AlgorithmVersion,
     int Level, decimal Potential, decimal EnergyStock, decimal Variability, SheetBudget Budget, GenerationQuickRow[] Candidates,
@@ -555,6 +559,27 @@ public static class GenerationQuickPreview
             var skillsSeed = StageSeed(seed, selected?.SkillsSeed);
             var masteriesSeed = StageSeed(seed, selected?.MasteriesSeed);
             var skillPreferences = SkillPreferences(skillPriorities, limits);
+            SecondaryTrainingOutcome? secondary = null;
+            if (limits?.Secondary is { } side && SecondaryTraining.Occurs(side, seed, Version, (ulong)slot))
+            {
+                var available = SheetRules.Budget(drawnLevel ?? request.Level, traits.Potential);
+                secondary = new(side.SkillPoints is { } points ? SecondaryTraining.Skill(points, available.Skills, skillPreferences, skillPriorities ?? [], seed, Version, (ulong)slot) : null,
+                    side.MasteryRank is { } rank && masteryStatus == "conventional_only"
+                        ? SecondaryTraining.Mastery(rank, available.Masteries, groups, masteryPriorities ?? [], seed, Version, (ulong)slot) : null);
+                // O que o mestre fixou neste candidato vale mais: sem lugar ao lado das travas, a competência não entra.
+                static bool Fits(string? id, int amount, int budget, IEnumerable<(string Id, int Amount)>? pinned) => id is not null
+                    && (pinned ?? []).Aggregate((Sum: amount, Free: true), (state, pin) => pin.Id == id ? (state.Sum, pin.Amount >= amount) : (state.Sum + pin.Amount, state.Free)) is { Free: true } held
+                    && held.Sum <= budget;
+                if (!Fits(secondary.SkillId, side.SkillPoints ?? 0, available.Skills, selected?.SkillPins?.Select(pin => (pin.Id, pin.Points))))
+                    secondary = secondary with { SkillId = null };
+                if (!Fits(secondary.MasteryId, side.MasteryRank ?? 0, available.Masteries, selected?.MasteryPins?.Select(pin => (pin.Id, pin.Rank))))
+                    secondary = secondary with { MasteryId = null };
+                if (secondary.SkillId is { } known)
+                {
+                    skillPreferences ??= new(StringComparer.Ordinal);
+                    skillPreferences[known] = (skillPreferences.GetValueOrDefault(known) ?? new()) with { Minimum = side.SkillPoints!.Value };
+                }
+            }
             if (selected?.SkillPins is { } skillPins)
             {
                 skillPreferences ??= new(StringComparer.Ordinal);
@@ -589,6 +614,13 @@ public static class GenerationQuickPreview
                         weighted[limit.Id] = weighted[limit.Id] with { Weight = weighted[limit.Id].Weight * limit.Weight };
                     masteryRecipe = masteryRecipe with { Groups = weighted };
                 }
+                if (secondary?.MasteryId is { } family)
+                {
+                    var trained = masteryRecipe.Groups?.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)
+                        ?? groups.ToDictionary(group => group.Definition.Id, _ => new MasteryRankPreference(), StringComparer.Ordinal);
+                    trained[family] = trained[family] with { Minimum = limits!.Secondary!.MasteryRank!.Value };
+                    masteryRecipe = masteryRecipe with { Groups = trained };
+                }
                 if (selected?.MasteryPins is { } masteryPins)
                 {
                     var masteryPreferences = masteryRecipe.Groups!.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
@@ -601,7 +633,7 @@ public static class GenerationQuickPreview
                     return Fail(build.Error!);
                 if (request.Optimization is { } smart)
                 {
-                    var improved = Optimize(build.Value!, skillPreferences, selected?.MasteryPins, smart.Recipe(attributeVariability), groups, seed, slot);
+                    var improved = Optimize(build.Value!, skillPreferences, selected?.MasteryPins, secondary?.MasteryId is { } kept ? (kept, limits!.Secondary!.MasteryRank!.Value) : null, smart.Recipe(attributeVariability), groups, seed, slot);
                     if (!improved.IsSuccess)
                         return Fail(improved.Error!);
                     build = Result<CandidateMasteries>.Success(improved.Value.Masteries);
@@ -630,7 +662,7 @@ public static class GenerationQuickPreview
                 new(resource.HpMaximum, resource.CurrentHp, energy.Reserve, currentEnergy, energy.Protected, energy.Limit,
                     energy.Control, energy.PassivePool), genetics.Value!.Recipe is null ? null :
                 new(traits.Potential, traits.EnergyStock, attributes.Value!.Budget),
-                drawnLevel, drawnLevel is { } drawn ? SheetRules.Budget(drawn, traits.Potential) : null, extreme, optimized));
+                drawnLevel, drawnLevel is { } drawn ? SheetRules.Budget(drawn, traits.Potential) : null, extreme, optimized, secondary));
         }
         if (relicFailures.Count > 0 && validRelicSlots == 0)
             return Fail(relicFailures[0].Error);
@@ -662,7 +694,7 @@ public static class GenerationQuickPreview
     // Procura uma divisão melhor dos mesmos pontos e refaz as três etapas pelos geradores de sempre, que conferem orçamento e limites de novo.
     // Sempre pela seed da receita, para regenerar uma etapa não trocar as escolhas da busca por outro motivo que não o ponto de partida.
     private static Result<(CandidateMasteries Masteries, OptimizationOutcome Outcome)> Optimize(CandidateMasteries candidate,
-        Dictionary<string, SkillPreference>? skillPreferences, GenerationQuickMasteryPin[]? pins, OptimizationRecipe recipe,
+        Dictionary<string, SkillPreference>? skillPreferences, GenerationQuickMasteryPin[]? pins, (string Id, int Rank)? kept, OptimizationRecipe recipe,
         VerifiedMasteryGroup[] groups, GenerationSeed seed, int slot)
     {
         var skills = SheetCatalog.Skills.ToDictionary(id => id, id =>
@@ -672,7 +704,7 @@ public static class GenerationQuickPreview
                 : preference.Excluded ? new OptimizationBound(0, 0, 0) : new(preference.Minimum, preference.Maximum, preference.Weight);
         }, StringComparer.Ordinal);
         var masteries = groups.ToDictionary(group => group.Definition.Id, group =>
-            pins?.FirstOrDefault(pin => pin.Id == group.Definition.Id) is { } pin ? new OptimizationBound(pin.Rank, pin.Rank) : new(0, 5), StringComparer.Ordinal);
+            pins?.FirstOrDefault(pin => pin.Id == group.Definition.Id) is { } pin ? new OptimizationBound(pin.Rank, pin.Rank) : new(kept is { } own && own.Id == group.Definition.Id ? own.Rank : 0, 5), StringComparer.Ordinal);
         var improved = CandidateOptimization.Improve(candidate, CandidateAttributeGeneration.InvestmentBounds(candidate.Skills.Attributes), skills, masteries,
             recipe, seed, Version, (ulong)slot);
         if (!improved.IsSuccess)
@@ -752,7 +784,7 @@ public static class GenerationQuickPreview
         var skills = limits.Skills ?? [];
         var masteries = limits.Masteries ?? [];
         // Limite vazio, excluir e limitar ao mesmo tempo ou excluir o que é prioritário não têm leitura única: recusa.
-        return attributes.Length <= 6 && skills.Length <= SheetCatalog.Skills.Length
+        return (limits.Secondary is null || SecondaryTraining.Valid(limits.Secondary)) && attributes.Length <= 6 && skills.Length <= SheetCatalog.Skills.Length
             && attributes.All(limit => limit is not null && Enum.IsDefined(limit.Kind)
                 && (limit.Minimum ?? limit.Maximum ?? limit.Weight) is not null && limit.Minimum is not < 1 && limit.Maximum is not < 1
                 && !(limit.Minimum > limit.Maximum) && limit.Weight is not (< 1 or > 1_000_000)
@@ -777,7 +809,7 @@ public static class GenerationQuickPreview
         var attributes = limits?.Attributes is { Length: > 0 } kinds ? kinds.OrderBy(limit => limit.Kind).ToArray() : null;
         var skills = limits?.Skills is { Length: > 0 } ids ? ids.OrderBy(limit => limit.Id, StringComparer.Ordinal).ToArray() : null;
         var masteries = limits?.Masteries is { Length: > 0 } groups ? groups.OrderBy(limit => limit.Id, StringComparer.Ordinal).ToArray() : null;
-        return attributes is null && skills is null && masteries is null ? null : new(attributes, skills, masteries);
+        return attributes is null && skills is null && masteries is null && limits?.Secondary is null ? null : new(attributes, skills, masteries, limits?.Secondary);
     }
 
     // Só traduz falhas que os limites do mestre podem causar. Qualquer outra segue com o próprio nome.

@@ -99,7 +99,7 @@ export function applyCharacter(current: TemplateRecipe, sheet: Sheet, choices: R
     return choice === 'fix' ? [{ id, minimum: amount, maximum: amount }] : choice === 'prefer' ? [{ id, weight: amount }] : [];
   })].sort((a, b) => a.id < b.id ? -1 : 1);
   const groups = chosen('masteries') === 'keep' ? current.limits?.masteries : undefined;
-  next.limits = attributes.length || skills.length || groups ? { ...(attributes.length && { attributes }), ...(skills.length && { skills }), ...(groups && { masteries: groups }) } : undefined;
+  next.limits = attributes.length || skills.length || groups || current.limits?.secondary ? { ...(attributes.length && { attributes }), ...(skills.length && { skills }), ...(groups && { masteries: groups }), ...(current.limits?.secondary && { secondary: current.limits.secondary }) } : undefined;
   const priorities = current.skillPriorities?.filter(id => chosen(`skill-${id}`) === 'keep');
   next.skillPriorities = priorities?.length ? priorities : undefined;
 
