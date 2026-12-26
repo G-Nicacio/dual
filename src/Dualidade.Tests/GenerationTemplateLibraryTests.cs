@@ -67,7 +67,8 @@ public sealed class GenerationTemplateLibraryTests
         var recipe = new GenerationTemplateRecipe(3, 1.50m, 12000.0m, .30m, 0, [], [], ["stealth", "athletics"], ["polearms"],
             new([new(2, 1), new(.5m, 3)], new(500, 1500)),
             new([new(AttributeKind.Speed, Maximum: 30), new(AttributeKind.Strength, Minimum: 12, Weight: 3)], [new("medicine", Excluded: true)]),
-            [new(4, 1), new(2, 5)], "hybrid-demonic-unawareness");
+            [new(4, 1), new(2, 5)], "hybrid-demonic-unawareness",
+            Optimization: new(80, 40, true, new(2, 1, 0, 1, 3), AttributeKind.Precision, "bows"));
         var pin = await Save(table, Guid.NewGuid(), 0, recipe);
         var view = await Read(table, pin);
         Assert.Null(view.Problem);
@@ -89,7 +90,7 @@ public sealed class GenerationTemplateLibraryTests
         {
             var built = GenerationQuickPreview.Build(state, table.Gm.Id, new(state.Revision, "77", 6, from.Level, from.Potential, from.EnergyStock, from.Variability,
                 from.Specialization, from.Primary, from.Secondary, null, from.SkillPriorities, from.MasteryPriorities, from.Genetics, from.OriginPreset,
-                Limits: from.Limits, LevelChoices: from.LevelChoices));
+                Limits: from.Limits, LevelChoices: from.LevelChoices, Optimization: from.Optimization));
             Assert.True(built.IsSuccess, built.Error);
             return built.Value!;
         }

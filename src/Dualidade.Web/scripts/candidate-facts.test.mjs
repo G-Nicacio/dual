@@ -31,8 +31,8 @@ test('the rare event is accepted only on the favored attribute of who had it', (
   assert.equal(matchesExplanation(copy, having({ kind: 5, free: 4, problem: 2 })), false);
 });
 test('the names never claim a cause or a chance, and drawn is not used for what was calculated', () => {
-  assert.equal(factOrigins.length, 10);
-  assert.equal(new Set(factOrigins.map(item => item.title)).size, 10);
+  assert.equal(factOrigins.length, 11);
+  assert.equal(new Set(factOrigins.map(item => item.title)).size, 11);
   assert.doesNotMatch(JSON.stringify(factOrigins), /porque|graças|por causa|chance|%/i);
   assert.deepEqual(factOrigins.filter(item => /^Sorteado/.test(item.title)).map(item => factOrigins.indexOf(item)), [7]);
 });

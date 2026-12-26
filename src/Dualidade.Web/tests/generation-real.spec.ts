@@ -3971,6 +3971,75 @@ test('gerador real: a especialização extrema só acontece com autorização, c
   } finally { await gm.close(); }
 });
 
+// D09-034, D09-135, D09-140: a tela pede, mostra o antes e depois, e uma edição posterior não desfaz o resto da busca.
+test('gerador real: a escolha inteligente rearruma os mesmos pontos, explica o ganho e respeita o que foi mexido depois', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    await login(gm.request);
+    const create = await post(gm.request, '/api/campaigns', { commandId: crypto.randomUUID(), name: `QA inteligente ${crypto.randomUUID()}` });
+    const page = await gm.newPage();
+    await page.goto(`/#campaign/${(await create.json() as { id: string }).id}`);
+    await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Gerador de NPCs', exact: true });
+    await panel.getByLabel('Nível', { exact: true }).fill('4'); await panel.getByLabel('Quantidade', { exact: true }).fill('3');
+    const answer = async (click: () => Promise<void>) => {
+      const waiting = page.waitForResponse(item => item.url().endsWith('/generation/quick-preview'));
+      await click();
+      const response = await waiting; expect(response.status(), await response.text()).toBe(200);
+      return await response.json() as QuickPreview;
+    };
+    const generate = () => answer(() => panel.getByRole('button', { name: 'Gerar prévia parcial' }).click());
+    const invested = (row: QuickPreview['candidates'][number]) => row.attributes.map(item => item.invested);
+    const plain = await generate();
+    expect(plain.optimization).toBeUndefined();
+    await expect(panel.getByText('O que a escolha inteligente mudou')).toHaveCount(0);
+
+    // O atalho preenche o número, e o número devolve o atalho certo.
+    const preset = panel.getByLabel('Montar a ficha para funcionar bem');
+    await preset.selectOption('100');
+    await panel.getByText('Ajustes da escolha inteligente', { exact: true }).click();
+    const quality = panel.getByLabel('Qualidade, em %');
+    await expect(quality).toHaveValue('100');
+    await quality.fill('37'); await expect(preset).toHaveValue('own');
+    await quality.fill('60'); await expect(preset).toHaveValue('60');
+    await preset.selectOption('100');
+    for (const name of ['Ataque', 'Resistência', 'Energy', 'Mobilidade e iniciativa', 'Perícias']) await panel.getByLabel(`Foco em ${name}`, { exact: true }).fill('0');
+    await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
+    await expect(panel.getByText('Confira a escolha inteligente', { exact: false })).toBeVisible();
+    await panel.getByLabel('Foco em Ataque', { exact: true }).fill('2'); await panel.getByLabel('Foco em Resistência', { exact: true }).fill('1');
+    await panel.getByLabel('Atributo do ataque').selectOption({ label: 'Precisão' }); await panel.getByLabel('Maestria do ataque').selectOption({ label: 'Arcos' });
+
+    const smart = await generate();
+    await expect(panel.getByText('Escolha inteligente: qualidade 100%, coerência 50%, busca rápida, focos: ataque 2, resistência 1', { exact: false })).toBeVisible();
+    for (const row of smart.candidates) {
+      const before = plain.candidates[row.slot];
+      expect(invested(row).reduce((a, b) => a + b)).toBe(invested(before).reduce((a, b) => a + b));
+      expect(row.skills.reduce((sum, item) => sum + item.points, 0)).toBe(before.skills.reduce((sum, item) => sum + item.points, 0));
+      expect(row.optimization!.mastery).toBe('bows'); expect(row.optimization!.attribute).toBe(3);
+      const attack = row.optimization!.effects.find(effect => effect.measure === 0)!;
+      expect(attack.after).toBeGreaterThan(attack.before);
+    }
+    await panel.getByText('O que a escolha inteligente mudou').first().click();
+    const table = panel.getByRole('region', { name: 'Escolha inteligente do candidato 1' });
+    await expect(table.getByRole('row', { name: /^Dano esperado por ataque .*1×$/ })).toBeVisible();
+    await expect(panel.getByText('Ataque medido com Precisão e Arcos, sem equipamento.', { exact: false }).first()).toBeVisible();
+    await table.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: '../../.tools/generation-smart.png' });
+
+    // Mover um ponto de atributo não pode fazer a busca trocar perícia ou maestria por conta própria.
+    await panel.getByText('Transferência manual de pontos', { exact: true }).click();
+    await panel.getByLabel('Candidato para edição manual').selectOption('0'); await panel.getByLabel('Categoria da transferência').selectOption('attribute');
+    const [from, to] = [3, 5];
+    await panel.getByLabel('Retirar pontos de').selectOption(String(from)); await panel.getByLabel('Transferir pontos para').selectOption(String(to));
+    const moved = await answer(() => panel.getByRole('button', { name: 'Aplicar transferência em nova prévia' }).click());
+    await expect(panel.getByText('Transferência manual aplicada em nova prévia local.', { exact: false })).toBeVisible();
+    expect(invested(moved.candidates[0])).toEqual(invested(smart.candidates[0]).map((value, kind) => value + (kind === to ? 1 : kind === from ? -1 : 0)));
+    expect([moved.candidates[0].skills, moved.candidates[0].masteries]).toEqual([smart.candidates[0].skills, smart.candidates[0].masteries]);
+    expect(moved.candidates.slice(1)).toEqual(smart.candidates.slice(1));
+    await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  } finally { await gm.close(); }
+});
+
 test('gerador real: peça lendária e lesão antiga só saem com autorização, uma vez por NPC, e chegam à ficha', async ({ browser }) => {
   const gm = await browser.newContext();
   try {

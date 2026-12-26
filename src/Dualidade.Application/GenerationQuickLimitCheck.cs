@@ -43,6 +43,8 @@ public static class GenerationQuickLimitCheck
         if (request.SeedOverrides is { } overrides && (overrides.Any(item => item is null) || overrides.DistinctBy(item => item.Slot).Count() != overrides.Length))
             return Fail("invalid_generation_stage_seed");
 
+        // A escolha inteligente só troca pontos dentro dos limites: não muda o que cabe, e a conferência monta muitas prévias.
+        request = request with { Optimization = null };
         var planned = GenerationQuickOdds.HasPlans(request);
         var recipe = genetics.Value!.Recipe;
         var rows = new List<GenerationQuickLimitRow>();

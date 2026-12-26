@@ -65,6 +65,17 @@ public sealed record GenerationQuickVariability(
     // Nulo é a receita antiga, que não tinha variabilidade de maestria.
     internal static decimal? ForMasteries(decimal general, GenerationQuickVariability? own) => own is null ? null : own.Masteries ?? general;
 }
+// Escolha inteligente (D09-033, D09-034, D09-135 e D09-140), em porcentagem. Ausente, nada é redistribuído e o sorteio de antes vale inteiro.
+// Coherence é quanto manter a divisão de atributos que a receita sorteou. Careful gasta mais contas, não dá mais qualidade por si.
+public sealed record GenerationQuickOptimization([property: JsonRequired] int Quality, [property: JsonRequired] int Coherence,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Careful = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] OptimizationFocus? Focus = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AttributeKind? Attribute = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Mastery = null)
+{
+    internal OptimizationRecipe Recipe(decimal variability) =>
+        new(Quality / 100m, Coherence / 100m, Careful, Focus ?? new(), Attribute, Mastery, variability);
+}
 public sealed record GenerationQuickRequest(long ExpectedRevision, string Seed, int Quantity, int Level,
     decimal Potential, decimal EnergyStock, decimal Variability, int Specialization = 0,
     AttributeKind[]? Primary = null, AttributeKind[]? Secondary = null, GenerationQuickStageSeed[]? SeedOverrides = null,
@@ -80,7 +91,8 @@ public sealed record GenerationQuickRequest(long ExpectedRevision, string Seed, 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickLevelChoice[]? LevelChoices = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickVariability? VariabilityOverrides = null,
     // D09-048: chance em porcentagem, por candidato. Ausente, a receita não autoriza o evento.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? ExtremeChance = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? ExtremeChance = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickOptimization? Optimization = null);
 public sealed record GenerationQuickAttribute(AttributeKind Kind, decimal Natural, int Cost, int Invested, decimal Base, decimal Modifier);
 public sealed record GenerationQuickSkill(string Id, int Points);
 public sealed record GenerationQuickMastery(string Id, string Name, int Rank, int PurchasedPoints, long Experience);
@@ -93,7 +105,9 @@ public sealed record GenerationQuickRow(int Slot, GenerationQuickAttribute[] Att
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Level = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SheetBudget? Budget = null,
     // Só quando a especialização extrema saiu no sorteio deste candidato, cumprida ou não.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ExtremeSpecializationOutcome? Extreme = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ExtremeSpecializationOutcome? Extreme = null,
+    // Só quando a receita pede escolha inteligente: o que mudou em cada medida, contra o espelho de mesmo nível.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] OptimizationOutcome? Optimization = null);
 public sealed record GenerationQuickRelicFailure(int Slot, string Error);
 public sealed record GenerationQuickResult(long CampaignRevision, string Seed, string RecipeVersion, int AlgorithmVersion,
     int Level, decimal Potential, decimal EnergyStock, decimal Variability, SheetBudget Budget, GenerationQuickRow[] Candidates,
@@ -115,7 +129,8 @@ public sealed record GenerationQuickResult(long CampaignRevision, string Seed, s
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickLevelChoice[]? LevelChoices = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickVariability? VariabilityOverrides = null,
     // D09-048: chance em porcentagem, por candidato. Ausente, a receita não autoriza o evento.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? ExtremeChance = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? ExtremeChance = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickOptimization? Optimization = null);
 
 public static class GenerationQuickPreview
 {
@@ -190,6 +205,15 @@ public static class GenerationQuickPreview
         // Plano excepcional monta os atributos por regras próprias, e não há fonte dizendo como o evento entraria neles.
         if (request.ExtremeChance is not null && (highRelic || profane || avatar || firstEcho || immortal))
             return Fail("generation_extreme_plan_unsupported");
+        if (request.Optimization is { } optimization)
+        {
+            if (!CandidateOptimization.Valid(optimization.Recipe(0)) || optimization.Mastery is { } family
+                && !SheetCatalog.Masteries.Any(group => group.Conventional && group.Id == family))
+                return Fail("invalid_generation_optimization");
+            // Plano excepcional tem mínimos próprios de atributo e de controle; a busca ainda não os conhece.
+            if (highRelic || profane || avatar || firstEcho || immortal)
+                return Fail("generation_optimization_plan_unsupported");
+        }
         var genetics = QuickGeneticsRules.Normalize(request.Genetics);
         if (!genetics.IsSuccess)
             return Fail(genetics.Error!);
@@ -283,6 +307,8 @@ public static class GenerationQuickPreview
             ? "policy_conflict" : "conventional_only";
         if (masteryStatus == "policy_conflict" && (masteryPriorities is not null || limits?.Masteries is not null || overrides.Values.Any(item => item.MasteriesSeed is not null)))
             return Fail("generation_stage_masteries_unavailable");
+        if (masteryStatus == "policy_conflict" && request.Optimization is not null)
+            return Fail("generation_optimization_masteries_unavailable");
         var groups = SheetCatalog.Masteries.Where(m => m.Conventional)
             .Select(m => new VerifiedMasteryGroup(m, m.Source, true, true)).ToArray();
         var seed = new GenerationSeed(rawSeed, GenerationSeed.CurrentAlgorithmVersion, SheetRules.GenerationSeedVersion, "not-used", Version);
@@ -539,6 +565,7 @@ public static class GenerationQuickPreview
             if (!skills.IsSuccess)
                 return Fail(LimitError(limits, skills.Error!));
             GenerationQuickMastery[]? masteries = null;
+            OptimizationOutcome? optimized = null;
             if (masteryStatus == "conventional_only")
             {
                 // The legacy balanced recipe is deterministic regardless of seed. Explicit rerolls
@@ -572,6 +599,16 @@ public static class GenerationQuickPreview
                 var build = CandidateMasteryGeneration.Build(skills.Value!, masteryRecipe, new($"quick-{slot}", groups), masteriesSeed, Version, (ulong)slot);
                 if (!build.IsSuccess)
                     return Fail(build.Error!);
+                if (request.Optimization is { } smart)
+                {
+                    var improved = Optimize(build.Value!, skillPreferences, selected?.MasteryPins, smart.Recipe(attributeVariability), groups, seed, slot);
+                    if (!improved.IsSuccess)
+                        return Fail(improved.Error!);
+                    build = Result<CandidateMasteries>.Success(improved.Value.Masteries);
+                    skills = Result<CandidateSkills>.Success(build.Value!.Skills);
+                    attributes = Result<CandidateAttributes>.Success(skills.Value!.Attributes);
+                    optimized = improved.Value.Outcome;
+                }
                 capture?.Invoke(slot, build.Value!);
                 masteries = build.Value!.Masteries.Select(m => new GenerationQuickMastery(m.Progress.GroupId,
                     groups.Single(g => g.Definition.Id == m.Progress.GroupId).Definition.Name, m.Progress.Rank,
@@ -593,7 +630,7 @@ public static class GenerationQuickPreview
                 new(resource.HpMaximum, resource.CurrentHp, energy.Reserve, currentEnergy, energy.Protected, energy.Limit,
                     energy.Control, energy.PassivePool), genetics.Value!.Recipe is null ? null :
                 new(traits.Potential, traits.EnergyStock, attributes.Value!.Budget),
-                drawnLevel, drawnLevel is { } drawn ? SheetRules.Budget(drawn, traits.Potential) : null, extreme));
+                drawnLevel, drawnLevel is { } drawn ? SheetRules.Budget(drawn, traits.Potential) : null, extreme, optimized));
         }
         if (relicFailures.Count > 0 && validRelicSlots == 0)
             return Fail(relicFailures[0].Error);
@@ -619,7 +656,40 @@ public static class GenerationQuickPreview
             overrides.Count == 0 ? null : overrides.Values.OrderBy(item => item.Slot).ToArray(), skillPriorities, masteryPriorities, genetics.Value!.Recipe, request.OriginPreset,
             highRelic ? relicPlans.ToArray() : null, relicFailures.Count == 0 ? null : relicFailures.ToArray(),
             profane ? profanePlans.ToArray() : null, avatar ? avatarPlans.ToArray() : null, firstEcho ? echoPlans.ToArray() : null,
-            immortal ? immortalPlans.ToArray() : null, SheetRules.MasteryBudgetVersion, limits, naturals, levels, request.VariabilityOverrides, request.ExtremeChance));
+            immortal ? immortalPlans.ToArray() : null, SheetRules.MasteryBudgetVersion, limits, naturals, levels, request.VariabilityOverrides, request.ExtremeChance, request.Optimization));
+    }
+
+    // Procura uma divisão melhor dos mesmos pontos e refaz as três etapas pelos geradores de sempre, que conferem orçamento e limites de novo.
+    // Sempre pela seed da receita, para regenerar uma etapa não trocar as escolhas da busca por outro motivo que não o ponto de partida.
+    private static Result<(CandidateMasteries Masteries, OptimizationOutcome Outcome)> Optimize(CandidateMasteries candidate,
+        Dictionary<string, SkillPreference>? skillPreferences, GenerationQuickMasteryPin[]? pins, OptimizationRecipe recipe,
+        VerifiedMasteryGroup[] groups, GenerationSeed seed, int slot)
+    {
+        var skills = SheetCatalog.Skills.ToDictionary(id => id, id =>
+        {
+            var preference = skillPreferences?.GetValueOrDefault(id) ?? new();
+            return preference.Fixed is { } points ? new(points, points, preference.Weight)
+                : preference.Excluded ? new OptimizationBound(0, 0, 0) : new(preference.Minimum, preference.Maximum, preference.Weight);
+        }, StringComparer.Ordinal);
+        var masteries = groups.ToDictionary(group => group.Definition.Id, group =>
+            pins?.FirstOrDefault(pin => pin.Id == group.Definition.Id) is { } pin ? new OptimizationBound(pin.Rank, pin.Rank) : new(0, 5), StringComparer.Ordinal);
+        var improved = CandidateOptimization.Improve(candidate, CandidateAttributeGeneration.InvestmentBounds(candidate.Skills.Attributes), skills, masteries,
+            recipe, seed, Version, (ulong)slot);
+        if (!improved.IsSuccess)
+            return Fail(improved.Error!);
+        var chosen = improved.Value!;
+        var attributes = CandidateAttributeGeneration.Redistribute(candidate.Skills.Attributes, chosen.Attributes);
+        if (!attributes.IsSuccess)
+            return Fail(attributes.Error!);
+        var bought = CandidateSkillGeneration.Build(attributes.Value!, new(Skills: chosen.Skills.ToDictionary(pair => pair.Key,
+            pair => new SkillPreference(Fixed: pair.Value), StringComparer.Ordinal)), seed, Version, (ulong)slot);
+        if (!bought.IsSuccess)
+            return Fail(bought.Error!);
+        var trained = CandidateMasteryGeneration.Build(bought.Value!, new(chosen.Masteries.ToDictionary(pair => pair.Key,
+            pair => new MasteryRankPreference(Fixed: pair.Value), StringComparer.Ordinal)), new($"quick-{slot}", groups), seed, Version, (ulong)slot);
+        return trained.IsSuccess ? Result<(CandidateMasteries, OptimizationOutcome)>.Success((trained.Value!, chosen.Outcome)) : Fail(trained.Error!);
+
+        static Result<(CandidateMasteries, OptimizationOutcome)> Fail(string error) => Result<(CandidateMasteries, OptimizationOutcome)>.Fail(error);
     }
 
     // O nível fixo da receita, com o teto da origem ou do plano. Vale também quando o nível é sorteado, como o Potencial fixo.

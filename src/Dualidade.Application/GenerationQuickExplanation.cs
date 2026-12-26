@@ -17,7 +17,9 @@ public enum GenerationQuickFactOrigin
     WeightsDrawn,  // Os pesos foram sorteados e a divisão foi calculada. Outro sorteio pode dar o mesmo resultado.
     Drawn,         // Sorteado, com mais de um resultado possível.
     Unknown,
-    ExtremeEvent   // Especialização extrema sorteada: o atributo e a parte dele vieram do evento.
+    ExtremeEvent,  // Especialização extrema sorteada: o atributo e a parte dele vieram do evento.
+    // O sorteio deu o ponto de partida e a busca da escolha inteligente decidiu a divisão, tenha mudado este valor ou não.
+    Optimized
 }
 public enum GenerationQuickFactParameter { Weight, Priority, Primary, Secondary, Unprioritized, Minimum, Maximum, Excluded, Conventional, Mode }
 public sealed record GenerationQuickFactDetail(GenerationQuickFactParameter Kind,
@@ -83,7 +85,8 @@ public static class GenerationQuickExplanation
             var minimum = (int)decimal.Max(0, decimal.Ceiling((limit?.Minimum ?? item.Natural) - item.Natural));
             return new Room(minimum, limit?.Maximum is { } maximum ? (int)decimal.Min(pool, decimal.Floor(maximum - item.Natural)) : pool);
         }).ToArray();
-        var open = GenerationQuickVariability.ForAttributes(preview.Variability, preview.VariabilityOverrides) == 0 ? [] : Open(pool, bounds);
+        var searched = Searched(preview);
+        var open = !searched && GenerationQuickVariability.ForAttributes(preview.Variability, preview.VariabilityOverrides) == 0 ? [] : Open(pool, bounds);
         for (var index = 0; index < row.Attributes.Length; index++)
         {
             var item = row.Attributes[index];
@@ -101,7 +104,8 @@ public static class GenerationQuickExplanation
             Bounds(details, limit?.Minimum, limit?.Maximum);
             facts.Add(new($"attribute:{(int)item.Kind}", item.Invested, Pin(item.Kind) is { } pin ? Pinned(pin.Origin)
                 : planned ? GenerationQuickFactOrigin.Unknown : Extreme(item.Kind) ? GenerationQuickFactOrigin.ExtremeEvent
-                : open.Contains(index) ? GenerationQuickFactOrigin.WeightsDrawn : GenerationQuickFactOrigin.Determined, [.. details]));
+                : open.Contains(index) ? searched ? GenerationQuickFactOrigin.Optimized : GenerationQuickFactOrigin.WeightsDrawn
+                : GenerationQuickFactOrigin.Determined, [.. details]));
         }
 
         bool Extreme(AttributeKind kind) => row.Extreme is { Problem: null } extreme && extreme.Kind == kind;
@@ -122,7 +126,8 @@ public static class GenerationQuickExplanation
         var budget = row.Skills.Sum(item => item.Points);
         var settled = CandidateSkillGeneration.Settled(budget, row.Skills.Select((item, index) => (item.Id, bounds[index].Minimum, bounds[index].Maximum,
             preferences?.GetValueOrDefault(item.Id)?.Weight ?? 1)).ToArray(), GenerationQuickVariability.ForSkills(preview.Variability, preview.VariabilityOverrides));
-        var open = Open(budget, bounds.Select((room, index) => room with { Minimum = settled[index] }).ToArray());
+        var searched = Searched(preview);
+        var open = Open(budget, searched ? bounds : bounds.Select((room, index) => room with { Minimum = settled[index] }).ToArray());
         for (var index = 0; index < row.Skills.Length; index++)
         {
             var item = row.Skills[index];
@@ -136,7 +141,8 @@ public static class GenerationQuickExplanation
             if (limit?.Excluded == true)
                 details.Add(new(GenerationQuickFactParameter.Excluded));
             facts.Add(new($"skill:{item.Id}", item.Points, Pin(item.Id) is { } pin ? Pinned(pin.Origin)
-                : open.Contains(index) ? GenerationQuickFactOrigin.Drawn : GenerationQuickFactOrigin.Determined, [.. details]));
+                : open.Contains(index) ? searched ? GenerationQuickFactOrigin.Optimized : GenerationQuickFactOrigin.Drawn
+                : GenerationQuickFactOrigin.Determined, [.. details]));
         }
 
         GenerationQuickSkillPin? Pin(string id) => stage?.SkillPins?.SingleOrDefault(item => item.Id == id);
@@ -150,16 +156,19 @@ public static class GenerationQuickExplanation
         var ranks = SheetCatalog.Masteries.Where(group => group.Conventional).Select(group => (group.Id,
             Rank: row.Masteries.SingleOrDefault(item => item.Id == group.Id)?.Rank ?? 0)).ToArray();
         var variability = GenerationQuickVariability.ForMasteries(preview.Variability, preview.VariabilityOverrides);
-        var open = variability == 0 || variability is null && stage?.MasteriesSeed is null ? [] : Open(ranks.Sum(item => item.Rank), ranks.Select(item => Pin(item.Id) is { } pin
+        var searched = Searched(preview);
+        var open = !searched && (variability == 0 || variability is null && stage?.MasteriesSeed is null) ? [] : Open(ranks.Sum(item => item.Rank), ranks.Select(item => Pin(item.Id) is { } pin
             ? new Room(pin.Rank, pin.Rank) : new(0, 5)).ToArray());
         for (var index = 0; index < ranks.Length; index++)
             facts.Add(new($"mastery:{ranks[index].Id}", ranks[index].Rank, Pin(ranks[index].Id) is { } pin ? Pinned(pin.Origin)
-                : open.Contains(index) ? GenerationQuickFactOrigin.WeightsDrawn : GenerationQuickFactOrigin.Determined,
+                : open.Contains(index) ? searched ? GenerationQuickFactOrigin.Optimized : GenerationQuickFactOrigin.WeightsDrawn : GenerationQuickFactOrigin.Determined,
                 preview.MasteryPriorities?.Contains(ranks[index].Id, StringComparer.Ordinal) == true ? [new(GenerationQuickFactParameter.Priority, 4)]
                     : preview.Limits?.Masteries?.SingleOrDefault(limit => limit.Id == ranks[index].Id) is { } limit ? [new(GenerationQuickFactParameter.Weight, limit.Weight)] : []));
 
         GenerationQuickMasteryPin? Pin(string id) => stage?.MasteryPins?.SingleOrDefault(item => item.Id == id);
     }
+
+    private static bool Searched(GenerationQuickResult preview) => preview.Optimization is { Quality: > 0 };
 
     // Quem ainda pode terminar com valores diferentes. Os mínimos saem primeiro; só há mais de um resultado com dois ou mais
     // abertos dividindo uma sobra que não os enche. Todo peso desta receita é positivo, então ninguém aberto fica de fora.

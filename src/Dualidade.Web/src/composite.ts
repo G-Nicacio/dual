@@ -128,7 +128,7 @@ export function draftRows(group: CompositeGroupResult, part: CompositePart): Dra
 }
 // Uma parte nunca tem plano individual, trava ou seed de regeneração, então a receita do rascunho é só isto.
 export function draftRecipe(preview: QuickPreview) {
-  const { campaignRevision, seed, candidates, level, potential, energyStock, variability, specialization, primary, secondary, skillPriorities, masteryPriorities, genetics, limits, levelChoices, originPreset, variabilityOverrides, extremeChance } = preview;
+  const { campaignRevision, seed, candidates, level, potential, energyStock, variability, specialization, primary, secondary, skillPriorities, masteryPriorities, genetics, limits, levelChoices, originPreset, variabilityOverrides, extremeChance, optimization } = preview;
   return { expectedRevision: campaignRevision, seed, quantity: candidates.length, level, potential, energyStock, variability, specialization, primary, secondary,
-    skillPriorities, masteryPriorities, genetics, limits, levelChoices, originPreset, variabilityOverrides, extremeChance };
+    skillPriorities, masteryPriorities, genetics, limits, levelChoices, originPreset, variabilityOverrides, extremeChance, optimization };
 }

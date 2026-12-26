@@ -203,6 +203,7 @@ public sealed partial class StabilityTests
     public async Task BlowThatKillsSomeoneAlreadyDownSurvivesReplayReopenAndUndo()
     {
         await using var f = await Mesa.Create(); Guid down = await f.Character("Derruba"), executes = await f.Character("Executa"), victim = await f.Character("Alvo");
+        await f.Master(Command(CampaignAction.ChangeSheet, victim) with { SheetChange = new(SheetAction.SetSurvival, Reason: "Personagem de jogador", Survival: new(SurvivalCategory.Player)) });
         Task<CampaignAck> Combat(CombatChange change) => f.Master(Command(CampaignAction.Combat) with { CombatChange = change with { Reason = "F" } });
         await Combat(new(CombatAction.Create, Name: "Execução", Profiles: [Profile(down, Attack(damage: 9999, bonus: 100)), Profile(executes, Attack(damage: 40, bonus: 100), x: 1), Profile(victim, x: .5m)]));
         await Combat(new(CombatAction.Start));

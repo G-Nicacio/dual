@@ -312,6 +312,41 @@ public static class CandidateAttributeGeneration
             original.Potential, original.EnergyStock, original.Budget, null, original.EffectivePotential);
     }
 
+    // Entre quanto e quanto cada investimento pode variar pelos limites e travas da receita. O orçamento não entra aqui.
+    public static IReadOnlyDictionary<AttributeKind, OptimizationBound> InvestmentBounds(CandidateAttributes candidate)
+    {
+        ArgumentNullException.ThrowIfNull(candidate);
+        return candidate.Attributes.ToDictionary(entry => entry.Allocation.Kind, entry =>
+        {
+            var preference = candidate.ResolvedPreferences[entry.Allocation.Kind];
+            var natural = entry.Allocation.NaturalValue;
+            return preference.Fixed is not null ? new OptimizationBound(entry.Allocation.InvestedPoints, entry.Allocation.InvestedPoints)
+                : new((int)decimal.Max(0, decimal.Ceiling((preference.Minimum ?? natural) - natural)),
+                    (int)decimal.Min(candidate.Budget, decimal.Floor((preference.Maximum ?? decimal.MaxValue) - natural)));
+        });
+    }
+
+    // Nova divisão dos mesmos pontos, sem virar trava: o que passa do mínimo de cada um vira o peso dele, e o que a receita já fixava segue fixo.
+    // Assim um talento que aumenta o orçamento depois ainda consegue rebalancear a ficha.
+    public static Result<CandidateAttributes> Redistribute(CandidateAttributes original, IReadOnlyDictionary<AttributeKind, int> investments)
+    {
+        ArgumentNullException.ThrowIfNull(original);
+        ArgumentNullException.ThrowIfNull(investments);
+        if (investments.Count != original.Attributes.Count || original.Attributes.Any(entry => investments.GetValueOrDefault(entry.Allocation.Kind, -1) < 0))
+            return Fail("invalid_candidate_attribute_redistribution");
+        var naturals = original.Attributes.ToDictionary(entry => entry.Allocation.Kind,
+            entry => new VerifiedNaturalAttribute(entry.Allocation.NaturalValue, entry.Allocation.NaturalBudgetCost, entry.NaturalSource));
+        var bounds = InvestmentBounds(original);
+        if (bounds.Any(entry => investments[entry.Key] < entry.Value.Minimum || investments[entry.Key] > entry.Value.Maximum))
+            return Fail("candidate_attribute_bounds_infeasible");
+        var preferences = original.ResolvedPreferences.ToDictionary(entry => entry.Key,
+            entry => entry.Value with { Weight = investments[entry.Key] - bounds[entry.Key].Minimum });
+        var result = Allocate(original.CandidateId, original.Identity, new(Attributes: preferences), new(original.CandidateId, naturals),
+            original.Potential, original.EnergyStock, original.Budget, null, original.EffectivePotential);
+        return !result.IsSuccess || result.Value!.Attributes.All(entry => entry.Allocation.InvestedPoints == investments[entry.Allocation.Kind])
+            ? result : Fail("candidate_attribute_redistribution_mismatch");
+    }
+
     internal static Result<CandidateAttributes> Rebalance(CandidateAttributes original, decimal effectivePotential)
     {
         if (original.EffectivePotential == effectivePotential)

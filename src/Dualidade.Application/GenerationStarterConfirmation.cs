@@ -254,7 +254,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             old.RelicPlans?.Select(plan => plan.Choice).ToArray(), old.ProfanePlans?.Select(plan => plan.Choice).ToArray(),
             old.AvatarPlans?.Select(plan => plan.Choice).ToArray(),
             old.FirstEchoPlans?.Select(plan => plan.Choice).ToArray(),
-            old.ImmortalPlans?.Select(plan => plan.Choice).ToArray(), old.Limits, old.InitialNaturals, old.LevelChoices, old.VariabilityOverrides, old.ExtremeChance);
+            old.ImmortalPlans?.Select(plan => plan.Choice).ToArray(), old.Limits, old.InitialNaturals, old.LevelChoices, old.VariabilityOverrides, old.ExtremeChance, old.Optimization);
         var quick = GenerationQuickPreview.BuildCore(state, actor.Id, recipe, (slot, build) => builds.Add(slot, build), old, consumed, isolateRelicFailures: true);
         if (!quick.IsSuccess) return Fail<Prepared>(quick.Error!);
         if (!GenerationQuickDrafts.SamePreview(old, quick.Value!)) return Fail<Prepared>("generation_quick_draft_content_changed");

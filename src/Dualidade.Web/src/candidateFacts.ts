@@ -16,8 +16,9 @@ export const factOrigins: Known[] = [
   { title: 'Sorteado', detail: 'havia mais de um resultado possível.' },
   { title: 'Não demonstrado', detail: 'um plano excepcional monta este valor por regras próprias, que esta consulta não descreve.' },
   { title: 'Especialização extrema', detail: 'o evento raro saiu para este candidato, e o sorteio escolheu este atributo e a parte dele.' },
+  { title: 'Escolha inteligente', detail: 'o sorteio deu o ponto de partida, e a busca decidiu a divisão dos pontos, tenha mudado este valor ou não.' },
 ];
-const extremeEvent = 9;
+const extremeEvent = 9, optimized = 10;
 const parameterNames = ['peso', 'prioritária, peso', 'especialização primária, peso', 'especialização secundária, peso', 'fora da especialização, peso', 'mínimo', 'máximo', 'excluída', 'natural convencional', 'mais comum'];
 const withoutValue = 7;
 export function parameterText({ kind, value }: FactParameter, property = ''): string {
@@ -37,6 +38,7 @@ export function matchesExplanation(answer: Explanation, preview: QuickPreview): 
       return slot === row.slot && facts.length === values.size && new Set(facts.map(fact => fact.property)).size === facts.length
         && facts.every(fact => values.has(fact.property) && values.get(fact.property) === fact.value && factOrigins[fact.origin] !== undefined
           && (fact.origin !== extremeEvent || row.extreme?.problem === undefined && fact.property === `attribute:${row.extreme?.kind}`)
+          && (fact.origin !== optimized || row.optimization !== undefined && /^(attribute|skill|mastery):/.test(fact.property))
           && fact.parameters.every(item => parameterNames[item.kind] !== undefined && (item.kind === withoutValue) === (item.value === undefined)));
     });
 }

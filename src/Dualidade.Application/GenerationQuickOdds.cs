@@ -89,8 +89,9 @@ public static class GenerationQuickOdds
         // O sorteio de perícias tem sequência própria, e nenhuma etapa seguinte recusa a ficha por causa dele. O orçamento de
         // perícias depende só do nível, não do Potencial. Com plano por candidato isso não foi demonstrado: fica desconhecido.
         // Com nível sorteado seria preciso misturar um orçamento por nível, conta que ainda não existe aqui: também desconhecido.
+        // A escolha inteligente troca pontos depois do sorteio, e a chance do resultado final não tem conta fechada.
         var skillStatus = overall == GenerationQuickOddsStatus.Excluded ? overall
-            : planned || request.LevelChoices is not null ? GenerationQuickOddsStatus.Unknown : overall;
+            : planned || request.LevelChoices is not null || request.Optimization is { Quality: > 0 } ? GenerationQuickOddsStatus.Unknown : overall;
         var drawnPoints = 0;
         GenerationQuickSkillChance[] skills = [];
         if (skillStatus == GenerationQuickOddsStatus.Feasible)
@@ -125,6 +126,8 @@ public static class GenerationQuickOdds
             Level = level,
             LevelChoices = null,
             SeedOverrides = null,
+            // Ela só troca pontos dentro dos mesmos limites: não muda o que cabe, e o teste fica mais barato sem ela.
+            Optimization = null,
             // Evento sempre presente no teste: mostra se ele cabe, e ele nunca recusa a ficha.
             ExtremeChance = request.ExtremeChance is null ? null : 100,
             Quantity = planned ? request.Quantity : 1,

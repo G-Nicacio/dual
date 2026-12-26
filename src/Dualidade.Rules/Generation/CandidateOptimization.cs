@@ -1,0 +1,446 @@
+using System.Collections.ObjectModel;
+using System.Text.Json.Serialization;
+using Dualidade.Domain;
+
+namespace Dualidade.Rules.Generation;
+
+public enum OptimizationMeasure { Attack, Endurance, EnergyReserve, EnergyLimit, Movement, Initiative, Skills, Coherence }
+public enum OptimizationStatus
+{
+    Improved,       // A busca parou porque nenhuma troca que ela conhece melhora mais o conjunto.
+    NothingBetter,  // O ponto de partida já era o melhor que ela sabe encontrar, ou não havia o que mover.
+    OperationLimit  // Parou no limite de contas do esforço escolhido; pode haver algo melhor adiante.
+}
+// Quanto cada área importa, de 0 a 10. Tudo zero não descreve objetivo nenhum e é recusado.
+public sealed record OptimizationFocus(int Attack = 1, int Endurance = 1, int Energy = 1, int Mobility = 1, int Skills = 1);
+// Quality é quanto do ganho encontrado vale, de 0 a 1; Careful é só esforço de busca. Âncoras nulas deixam a busca escolher.
+public sealed record OptimizationRecipe(decimal Quality, decimal Coherence, bool Careful, OptimizationFocus Focus,
+    AttributeKind? Attribute = null, string? Mastery = null, decimal Variability = 0);
+// Before e After são o valor do próprio personagem; Mirror é o do oponente de referência. Todos na unidade da medida.
+public sealed record OptimizationEffect(OptimizationMeasure Measure, decimal Before, decimal After, decimal Mirror);
+public sealed record OptimizationOutcome(OptimizationStatus Status, int Operations, AttributeKind Attribute,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Mastery, OptimizationEffect[] Effects);
+public sealed record OptimizationBound(int Minimum, int Maximum, decimal Weight = 1);
+public sealed record OptimizedAllocation(IReadOnlyDictionary<AttributeKind, int> Attributes, IReadOnlyDictionary<string, int> Skills,
+    IReadOnlyDictionary<string, int> Masteries, OptimizationOutcome Outcome);
+
+// D09-034, 042 a 045, 051, 054, 056, 131, 133 a 135 e 140. Só muda onde os pontos já concedidos são gastos: nunca cria ponto,
+// talento, item ou exceção, e nunca sai dos limites. A referência é um espelho: ficha do mesmo nível e Potencial, sem naturais
+// especiais, com os mesmos orçamentos divididos por igual. Assim nenhum número de oponente precisa ser inventado.
+// Não simula combate, não garante o melhor possível e não dá nota ao personagem: a utilidade só ordena trocas do mesmo candidato.
+public static class CandidateOptimization
+{
+    public const string Version = "candidate-optimization-v1";
+    public const int QuickOperations = 2_000;
+    public const int CarefulOperations = 6_000;
+    // Trocas consideradas por categoria em cada passo: as melhores entradas com as saídas que menos custam.
+    private const int Shortlist = 4;
+    private const int PackageMoves = 8;
+
+    private static readonly EvaluationReference Reference = new("mirror", Version, "same-level-even-budgets", EvaluationHorizon.Immediate);
+    private static readonly OptimizationMeasure[] Measures = Enum.GetValues<OptimizationMeasure>();
+
+    private sealed record Plan(int[] Attributes, int[] Skills, int[] Masteries);
+    private readonly record struct Move(int Category, int From, int To, int Amount);
+    private sealed record Reading(decimal[] Values, AttributeKind Attribute, int Mastery);
+    private sealed record Point(Plan Plan, Reading Reading, decimal Utility);
+
+    // Attributes traz os pontos investidos, não o valor final. Bounds de atributo também são em pontos investidos.
+    public static Result<OptimizedAllocation> Improve(CandidateMasteries candidate, IReadOnlyDictionary<AttributeKind, OptimizationBound> attributes,
+        IReadOnlyDictionary<string, OptimizationBound> skills, IReadOnlyDictionary<string, OptimizationBound> masteries,
+        OptimizationRecipe recipe, GenerationSeed seed, string recipeId, ulong slot)
+    {
+        ArgumentNullException.ThrowIfNull(candidate);
+        ArgumentNullException.ThrowIfNull(attributes);
+        ArgumentNullException.ThrowIfNull(skills);
+        ArgumentNullException.ThrowIfNull(masteries);
+        ArgumentNullException.ThrowIfNull(recipe);
+        ArgumentNullException.ThrowIfNull(seed);
+        var projected = candidate.Project();
+        var skillIds = projected.Skills.Select(skill => skill.Id).ToArray();
+        // A ficha só lista família treinada; as outras entram com rank zero, para também poderem receber.
+        var groups = masteries.Keys.Order(StringComparer.Ordinal).ToArray();
+        var sheet = projected with { Masteries = groups.Select(id => projected.Masteries.SingleOrDefault(entry => entry.GroupId == id) ?? new(id, 0, 0)).ToArray() };
+        if (!Valid(recipe) || recipe.Mastery is { } anchor && !groups.Contains(anchor, StringComparer.Ordinal))
+            return Fail("invalid_candidate_optimization");
+        var bounds = new[]
+        {
+            sheet.Attributes.Select(entry => attributes.GetValueOrDefault(entry.Kind)).ToArray(),
+            skillIds.Select(id => skills.GetValueOrDefault(id)).ToArray(),
+            groups.Select(id => masteries.GetValueOrDefault(id)).ToArray()
+        };
+        var start = new Plan(sheet.Attributes.Select(entry => entry.InvestedPoints).ToArray(),
+            sheet.Skills.Select(skill => skill.Points).ToArray(), sheet.Masteries.Select(mastery => mastery.Rank).ToArray());
+        if (bounds.Any(category => category.Any(bound => bound is null || bound.Minimum < 0 || bound.Minimum > bound.Maximum || bound.Weight < 0))
+            || projected.Masteries.Any(entry => !masteries.ContainsKey(entry.GroupId))
+            || new[] { start.Attributes, start.Skills, start.Masteries }.Where((amounts, category) =>
+                amounts.Where((amount, index) => amount < bounds[category][index]!.Minimum || amount > bounds[category][index]!.Maximum).Any()).Any())
+            return Fail("candidate_optimization_start_outside_bounds");
+
+        try
+        {
+            return Result<OptimizedAllocation>.Success(new Search(sheet, start, bounds!, recipe, seed.CreateStream(recipeId, slot, Version)).Run());
+        }
+        catch (OverflowException)
+        {
+            return Fail("numeric_overflow");
+        }
+    }
+
+    public static bool Valid(OptimizationRecipe recipe) => recipe is { Quality: >= 0 and <= 1, Coherence: >= 0 and <= 1, Variability: >= 0 and <= 1, Focus: { } focus }
+        && new[] { focus.Attack, focus.Endurance, focus.Energy, focus.Mobility, focus.Skills } is var weights
+        && weights.All(weight => weight is >= 0 and <= 10) && weights.Any(weight => weight > 0)
+        && (recipe.Attribute is not { } kind || Enum.IsDefined(kind));
+
+    // O que depende só dos atributos.
+    private sealed class Body(AttributeDerived[] attributes, decimal hp, decimal movement)
+    {
+        internal decimal Hp => hp;
+        internal decimal Movement => movement;
+        internal AttributeDerived Of(AttributeKind kind) => attributes.Single(entry => entry.Kind == kind);
+    }
+
+    private sealed class Search
+    {
+        private readonly SheetState sheet;
+        private readonly Plan start;
+        private readonly OptimizationBound[][] bounds;
+        private readonly OptimizationRecipe recipe;
+        private readonly GenerationRandom random;
+        private readonly AttributeKind[] weapons;
+        private readonly decimal[] skillWeights;
+        private readonly decimal[][] shares;
+        private readonly Reading mirror;
+        private readonly CandidateUtilityProfile profile;
+        private readonly int limit;
+        private readonly int attributePoints;
+        private int operations;
+        // As mesmas contas se repetem em quase toda troca; guardar o resultado não muda nenhum número. Trocar perícia ou maestria
+        // conserva a mesma lista de atributos, e a chave é essa lista, não o conteúdo dela.
+        private readonly Dictionary<int[], Body> bodies = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<(Body, decimal, decimal), DefenseValues> guards = [];
+        private readonly Dictionary<(Body, decimal), Result<EnergyDerived>> energies = [];
+        private readonly Dictionary<(decimal, DefenseValues, DefenseChoice), decimal> blows = [];
+        private readonly Dictionary<decimal, decimal> contests = [];
+
+        // O que o espelho faz contra o candidato.
+        private readonly decimal mirrorAttack, mirrorInitiative, mirrorSkill;
+        private readonly DefenseValues mirrorDefenses;
+
+        internal Search(SheetState sheet, Plan start, OptimizationBound[][] bounds, OptimizationRecipe recipe, GenerationRandom random)
+        {
+            this.sheet = sheet;
+            this.start = start;
+            this.bounds = bounds;
+            this.recipe = recipe;
+            this.random = random;
+            limit = recipe.Careful ? CarefulOperations : QuickOperations;
+            attributePoints = start.Attributes.Sum();
+            shares = Enumerable.Range(0, 2).Select(category => Shares(Amounts(start, category))).ToArray();
+            var weights = bounds[1].Select(bound => bound.Maximum == 0 ? 0 : bound.Weight).ToArray();
+            skillWeights = weights.Sum() == 0 ? weights : weights.Select(weight => weight / weights.Sum()).ToArray();
+            // Sem âncora vale o melhor ataque físico. Constituição e atributos mentais só entram quando o mestre diz que é com eles.
+            weapons = recipe.Attribute is { } chosen ? [chosen] : [AttributeKind.Strength, AttributeKind.Speed, AttributeKind.Precision];
+
+            var opponent = Mirror(sheet);
+            var best = weapons.MaxBy(kind => CombatMath.Attribute(opponent, kind));
+            mirrorAttack = CombatMath.Mod(opponent, best) + opponent.Masteries.Max(mastery => mastery.Rank);
+            mirrorDefenses = CombatMath.Defense(opponent, ArmorKind.None);
+            mirrorInitiative = Initiative(CombatMath.Mod(opponent, AttributeKind.Speed), CombatMath.Skill(opponent, "instinct"), CombatMath.Skill(opponent, "reflexes"));
+            mirrorSkill = (decimal)opponent.Skills.Sum(skill => skill.Points) / opponent.Skills.Length;
+            mirror = Read(opponent, null);
+            profile = Profile();
+        }
+
+        internal OptimizedAllocation Run()
+        {
+            var first = Evaluate(start);
+            var path = new List<Point> { first };
+            var status = OptimizationStatus.NothingBetter;
+            if (recipe.Quality > 0)
+                while (true)
+                {
+                    var current = path[^1];
+                    var next = Step(current, out var exhausted);
+                    if (next is null)
+                    {
+                        status = exhausted ? OptimizationStatus.OperationLimit
+                            : path.Count > 1 ? OptimizationStatus.Improved : OptimizationStatus.NothingBetter;
+                        break;
+                    }
+                    path.Add(next);
+                }
+            // Qualidade não muda o caminho, só até onde ele é seguido: com a mesma seed, mais qualidade nunca dá utilidade menor.
+            var target = first.Utility + recipe.Quality * (path[^1].Utility - first.Utility);
+            var chosen = path.First(point => point.Utility >= target);
+            var mastery = chosen.Reading.Mastery;
+            var effects = Measures.Where(Applies).Select(measure =>
+                new OptimizationEffect(measure, Shown(first.Reading, measure), Shown(chosen.Reading, measure), Shown(mirror, measure))).ToArray();
+            return new(new ReadOnlyDictionary<AttributeKind, int>(sheet.Attributes.Select((entry, index) => (entry.Kind, Points: chosen.Plan.Attributes[index]))
+                    .ToDictionary(entry => entry.Kind, entry => entry.Points)),
+                new ReadOnlyDictionary<string, int>(sheet.Skills.Select((skill, index) => (skill.Id, Points: chosen.Plan.Skills[index]))
+                    .ToDictionary(entry => entry.Id, entry => entry.Points, StringComparer.Ordinal)),
+                new ReadOnlyDictionary<string, int>(sheet.Masteries.Select((entry, index) => (entry.GroupId, Rank: chosen.Plan.Masteries[index]))
+                    .ToDictionary(entry => entry.GroupId, entry => entry.Rank, StringComparer.Ordinal)),
+                new(status, operations, chosen.Reading.Attribute, mastery < 0 ? null : sheet.Masteries[mastery].GroupId, effects));
+
+            static decimal Shown(Reading reading, OptimizationMeasure measure) => decimal.Round(reading.Values[(int)measure], 4, MidpointRounding.AwayFromZero);
+        }
+
+        // Um passo: retorno marginal de cada entrada e cada saída, avaliação exata das melhores trocas e sorteio entre as que melhoram.
+        private Point? Step(Point current, out bool exhausted)
+        {
+            exhausted = false;
+            var tried = new List<(Move Move, Point Point)>();
+            foreach (var move in Candidates(current))
+            {
+                if (operations >= limit)
+                {
+                    exhausted = true;
+                    return null;
+                }
+                tried.Add((move, Evaluate(Apply(current.Plan, move))));
+            }
+            var better = tried.Where(option => option.Point.Utility > current.Utility).Select(option => option.Point).ToArray();
+            // Pacote (D09-133): duas trocas que sozinhas não compensam podem compensar juntas, inclusive entre categorias.
+            if (better.Length == 0 && recipe.Careful)
+            {
+                var promising = tried.OrderByDescending(option => option.Point.Utility).Take(PackageMoves).ToArray();
+                var packages = new List<Point>();
+                for (var left = 0; left < promising.Length; left++)
+                    for (var right = left + 1; right < promising.Length; right++)
+                    {
+                        var plan = Apply(current.Plan, promising[left].Move);
+                        if (!Fits(plan, promising[right].Move))
+                            continue;
+                        if (operations >= limit)
+                        {
+                            exhausted = true;
+                            return null;
+                        }
+                        packages.Add(Evaluate(Apply(plan, promising[right].Move)));
+                    }
+                better = packages.Where(point => point.Utility > current.Utility).ToArray();
+            }
+            if (better.Length == 0)
+                return null;
+            // A diferença entre candidatos vem da variabilidade da receita; com zero, vale sempre a melhor troca.
+            var gain = better.Max(point => point.Utility) - current.Utility;
+            return better[CandidateUtility.SelectIndex(better.Select(point => point.Utility).ToArray(), (double)(recipe.Variability * gain) / 2, random)];
+        }
+
+        private IEnumerable<Move> Candidates(Point current)
+        {
+            var moves = new HashSet<Move>();
+            for (var category = 0; category < 3; category++)
+            {
+                var amounts = Amounts(current.Plan, category);
+                foreach (var amount in category switch { 0 => Sizes(current.Plan), 1 => [1, 3], _ => [1] })
+                {
+                    var gains = Rank(category, amount, amounts, current);
+                    var losses = Rank(category, -amount, amounts, current);
+                    foreach (var to in gains)
+                        foreach (var from in losses)
+                            if (from != to)
+                                moves.Add(new(category, from, to, amount));
+                }
+            }
+            return moves;
+        }
+
+        // Quem mais ganha com a entrada, ou quem menos perde com a saída, medido um de cada vez.
+        private int[] Rank(int category, int amount, int[] amounts, Point current) => Enumerable.Range(0, amounts.Length)
+            .Where(index => amount > 0 ? amounts[index] + amount <= bounds[category][index].Maximum : amounts[index] + amount >= bounds[category][index].Minimum)
+            .Select(index =>
+            {
+                var changed = amounts.ToArray();
+                changed[index] += amount;
+                return (Index: index, Evaluate(Replace(current.Plan, category, changed)).Utility);
+            }).OrderByDescending(option => option.Utility).ThenBy(option => option.Index).Take(Shortlist).Select(option => option.Index).ToArray();
+
+        // Pontos até o próximo aumento de modificador (D09-043) e três tamanhos proporcionais ao orçamento.
+        private int[] Sizes(Plan plan)
+        {
+            var sizes = new SortedSet<int> { 1, Math.Max(1, attributePoints / 100), Math.Max(1, attributePoints / 20), Math.Max(1, attributePoints / 5) };
+            for (var index = 0; index < plan.Attributes.Length; index++)
+                if (ToNextModifier(sheet.Attributes[index].NaturalValue + plan.Attributes[index]) is { } needed && needed <= attributePoints)
+                    sizes.Add(needed);
+            return [.. sizes];
+        }
+
+        private static int? ToNextModifier(decimal value)
+        {
+            var now = Numbers.AttributeModifier(new(value));
+            // Do modificador m, o seguinte começa perto de 10 vezes 2 elevado a (m + 0,5) / 3; a conferência usa a regra real.
+            var guess = decimal.Ceiling((decimal)(10 * Math.Pow(2, ((double)now + .5) / 3)));
+            for (var target = Math.Max(value + 1, guess - 1); target <= guess + 2; target++)
+                if (Numbers.AttributeModifier(new(target)) > now)
+                    return (int)decimal.Ceiling(target - value);
+            return null;
+        }
+
+        private bool Fits(Plan plan, Move move)
+        {
+            var amounts = Amounts(plan, move.Category);
+            return amounts[move.From] - move.Amount >= bounds[move.Category][move.From].Minimum
+                && amounts[move.To] + move.Amount <= bounds[move.Category][move.To].Maximum;
+        }
+
+        private static Plan Apply(Plan plan, Move move)
+        {
+            var amounts = Amounts(plan, move.Category).ToArray();
+            amounts[move.From] -= move.Amount;
+            amounts[move.To] += move.Amount;
+            return Replace(plan, move.Category, amounts);
+        }
+
+        private static int[] Amounts(Plan plan, int category) => category switch { 0 => plan.Attributes, 1 => plan.Skills, _ => plan.Masteries };
+        private static Plan Replace(Plan plan, int category, int[] amounts) => category switch
+        {
+            0 => plan with { Attributes = amounts },
+            1 => plan with { Skills = amounts },
+            _ => plan with { Masteries = amounts }
+        };
+
+        private Point Evaluate(Plan plan)
+        {
+            operations++;
+            var reading = Read(Build(plan), plan);
+            var metrics = Measures.Where(Applies).Select(measure => new DimensionMetric(Dimension(measure),
+                new(Id(measure), Unit(measure), Reference, reading.Values[(int)measure], MetricCoverage.Complete, Version))).ToArray();
+            return new(plan, reading, CandidateUtility.Evaluate(metrics, profile).Value!.Score!.Value);
+        }
+
+        private SheetState Build(Plan plan) => sheet with
+        {
+            Attributes = sheet.Attributes.Select((entry, index) => entry with { InvestedPoints = plan.Attributes[index] }).ToArray(),
+            Skills = sheet.Skills.Select((entry, index) => entry with { Points = plan.Skills[index] }).ToArray(),
+            Masteries = sheet.Masteries.Select((entry, index) => entry with { Rank = plan.Masteries[index] }).ToArray()
+        };
+
+        // Tudo vem das regras do motor: modificador, acerto por face, crítico, defesas, HP, deslocamento e Energy.
+        private Reading Read(SheetState current, Plan? plan)
+        {
+            var values = new decimal[Measures.Length];
+            var mastery = recipe.Mastery is { } anchor ? Array.FindIndex(current.Masteries, entry => entry.GroupId == anchor)
+                : Enumerable.Range(0, current.Masteries.Length).MaxBy(index => (current.Masteries[index].Rank, -index));
+            var rank = mastery < 0 ? 0 : current.Masteries[mastery].Rank;
+            var body = Remember(bodies, plan?.Attributes ?? [], () => new Body(SheetRules.Derive(current).Value!, SheetRules.HpMaximum(current),
+                CombatMath.Movement(current, new(new(Guid.Empty, new(0), Version, [])))));
+            var attack = weapons.Select(kind => (Kind: kind, Value: Blow(body, kind, rank, current.Level))).MaxBy(option => (option.Value, -(int)option.Kind));
+            values[(int)OptimizationMeasure.Attack] = attack.Value;
+            var (instinct, reflexes) = (CombatMath.Skill(current, "instinct"), CombatMath.Skill(current, "reflexes"));
+            var defenses = Remember(guards, (body, instinct, reflexes), () => CombatMath.Defense(current, ArmorKind.None));
+            values[(int)OptimizationMeasure.Endurance] = body.Hp / Suffered(defenses, current.Level);
+            if (Remember(energies, (body, CombatMath.Skill(current, "manipulation")), () => EnergyRules.Derive(current)) is { IsSuccess: true, Value: { } energy })
+            {
+                values[(int)OptimizationMeasure.EnergyReserve] = energy.Reserve;
+                values[(int)OptimizationMeasure.EnergyLimit] = energy.Limit;
+            }
+            values[(int)OptimizationMeasure.Movement] = body.Movement;
+            values[(int)OptimizationMeasure.Initiative] = Contest(Initiative(body.Of(AttributeKind.Speed).Modifier, instinct, reflexes) - mirrorInitiative);
+            values[(int)OptimizationMeasure.Skills] = current.Skills.Select((entry, index) =>
+                skillWeights[index] == 0 ? 0 : skillWeights[index] * Contest(CombatMath.Skill(current, entry.Id) - mirrorSkill)).Sum();
+            // Maestria fica fora: juntar os poucos ranks numa família é a própria ideia de uma construção, e a prioridade já pesou no sorteio.
+            values[(int)OptimizationMeasure.Coherence] = plan is null ? 1 : 1 - Enumerable.Range(0, 2).Sum(category =>
+                Shares(Amounts(plan, category)).Select((share, index) => Math.Abs(share - shares[category][index])).Sum() / 2) / 2;
+            return new(values, attack.Kind, rank == 0 && recipe.Mastery is null ? -1 : mastery);
+        }
+
+        private static decimal[] Shares(int[] amounts)
+        {
+            var total = amounts.Sum();
+            return amounts.Select(amount => total == 0 ? 0 : (decimal)amount / total).ToArray();
+        }
+
+        // Dano esperado de um ataque comum por ponto de dado da arma, contra a melhor reação do espelho sem equipamento.
+        private decimal Blow(Body body, AttributeKind kind, int rank, int level) => !body.Of(kind).Available ? 0
+            : Reactions.Min(reaction => Expected(body.Of(kind).Modifier + rank, mirrorDefenses, reaction, level)) * body.Of(kind).Effective / 100;
+
+        // Fração do golpe do espelho que passa pela melhor reação do candidato.
+        private decimal Suffered(DefenseValues defenses, int level) => Reactions.Min(reaction => Expected(mirrorAttack, defenses, reaction, level));
+
+        private static readonly DefenseChoice[] Reactions = [DefenseChoice.None, DefenseChoice.Dodge, DefenseChoice.Parry, DefenseChoice.Block];
+
+        // Média das vinte faces. Do bloqueio conta só a metade certa: o desconto fixo dele depende do dano da arma, que aqui não existe.
+        private decimal Expected(decimal attack, DefenseValues defenses, DefenseChoice reaction, int level) =>
+            Remember(blows, (attack, defenses, reaction), () => Enumerable.Range(1, 20).Sum(face =>
+            {
+                var total = CombatMath.AttackTotal(face, attack, 0, 0, 0, 0, 0, 0, 0);
+                var (hit, critical) = CombatMath.AttackOutcome(face, total, defenses, reaction, false);
+                return !hit ? 0 : (critical ? CombatMath.CriticalMultiplier(level, false) : 1) * (reaction == DefenseChoice.Block && total <= defenses.Block ? .5m : 1);
+            }) / 20m);
+
+        private static decimal Initiative(decimal speed, decimal instinct, decimal reflexes) => speed + Math.Max(instinct, reflexes);
+
+        // Chance de um d20 com essa vantagem superar outro d20; empate vale meio.
+        private decimal Contest(decimal advantage) => Remember(contests, advantage, () => Enumerable.Range(1, 20).Sum(face =>
+        {
+            var reach = face + advantage;
+            var below = Math.Clamp(decimal.Ceiling(reach) - 1, 0, 20);
+            return below + (reach == decimal.Truncate(reach) && reach is >= 1 and <= 20 ? .5m : 0);
+        }) / 400m);
+
+        private static TValue Remember<TKey, TValue>(Dictionary<TKey, TValue> known, TKey key, Func<TValue> compute) where TKey : notnull =>
+            known.TryGetValue(key, out var value) ? value : known[key] = compute();
+
+        private bool Applies(OptimizationMeasure measure) => Weight(measure) > 0 && mirror.Values[(int)measure] > 0;
+
+        private decimal Weight(OptimizationMeasure measure) => measure switch
+        {
+            OptimizationMeasure.Attack => recipe.Focus.Attack,
+            OptimizationMeasure.Endurance => recipe.Focus.Endurance,
+            OptimizationMeasure.EnergyReserve or OptimizationMeasure.EnergyLimit => recipe.Focus.Energy / 2m,
+            OptimizationMeasure.Movement or OptimizationMeasure.Initiative => recipe.Focus.Mobility / 2m,
+            OptimizationMeasure.Skills => skillWeights.Sum() == 0 ? 0 : recipe.Focus.Skills,
+            // A coerência pesa em relação ao objetivo inteiro, para não sumir quando o mestre aumenta todos os focos. Em 100%, vale um terço dele.
+            _ => recipe.Coherence / 3 * (recipe.Focus.Attack + recipe.Focus.Endurance + recipe.Focus.Energy + recipe.Focus.Mobility + recipe.Focus.Skills)
+        };
+
+        // Cada medida vira valor / (valor + espelho): 0,5 é igualar o espelho, e cada ganho seguinte vale menos que o anterior.
+        private CandidateUtilityProfile Profile() => new("quick-optimization", Version, EvaluationArchetype.Optimized,
+            Measures.Where(Applies).Select(measure => new MetricWeight(new(Id(measure), Reference), Unit(measure), Dimension(measure),
+                Id(measure), Weight(measure), mirror.Values[(int)measure],
+                measure == OptimizationMeasure.Coherence ? MetricNormalization.BoundedIncrease : MetricNormalization.SaturatingIncrease)).ToArray());
+
+        private static string Id(OptimizationMeasure measure) => $"optimization.{measure}";
+        private static string Unit(OptimizationMeasure measure) => measure switch
+        {
+            OptimizationMeasure.Attack => "damage-per-die-point",
+            OptimizationMeasure.Endurance => "hp-per-blow-share",
+            OptimizationMeasure.EnergyReserve or OptimizationMeasure.EnergyLimit => "energy",
+            OptimizationMeasure.Movement => "metres",
+            OptimizationMeasure.Coherence => "fraction",
+            _ => "probability"
+        };
+        private static EvaluationDimension Dimension(OptimizationMeasure measure) => measure switch
+        {
+            OptimizationMeasure.Attack => EvaluationDimension.Offense,
+            OptimizationMeasure.Endurance => EvaluationDimension.Defense,
+            OptimizationMeasure.EnergyReserve or OptimizationMeasure.EnergyLimit => EvaluationDimension.Sustainability,
+            OptimizationMeasure.Movement => EvaluationDimension.Movement,
+            OptimizationMeasure.Initiative => EvaluationDimension.ActionEconomy,
+            OptimizationMeasure.Skills => EvaluationDimension.Versatility,
+            _ => EvaluationDimension.Reliability
+        };
+    }
+
+    private static SheetState Mirror(SheetState sheet)
+    {
+        var budget = SheetRules.Budget(sheet.Level, SheetRules.Potential(sheet));
+        static int[] Even(int points, int count, int maximum) =>
+            CandidatePointAllocation.Allocate(points, Enumerable.Repeat(new AllocationPreference(0, maximum, 1), count).ToArray()).Value!;
+        var attributes = Even(budget.Attributes, sheet.Attributes.Length, budget.Attributes);
+        var skills = Even(budget.Skills, sheet.Skills.Length, 10);
+        var masteries = Even(budget.Masteries, sheet.Masteries.Length, 5);
+        var conventional = SheetRules.Create().Attributes.ToDictionary(entry => entry.Kind);
+        return sheet with
+        {
+            Attributes = sheet.Attributes.Select((entry, index) => conventional[entry.Kind] with { InvestedPoints = attributes[index] }).ToArray(),
+            Skills = sheet.Skills.Select((entry, index) => new SkillAllocation(entry.Id, skills[index], 0)).ToArray(),
+            Masteries = sheet.Masteries.Select((entry, index) => entry with { Rank = masteries[index] }).ToArray()
+        };
+    }
+
+    private static Result<OptimizedAllocation> Fail(string error) => Result<OptimizedAllocation>.Fail(error);
+}

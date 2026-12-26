@@ -178,7 +178,7 @@ public static class GenerationComposites
                 var built = GenerationQuickPreview.Build(state, actor, new(state.Revision, part.Seed, part.Count, recipe.Level, recipe.Potential, recipe.EnergyStock,
                     recipe.Variability, recipe.Specialization, recipe.Primary, recipe.Secondary, SkillPriorities: recipe.SkillPriorities,
                     MasteryPriorities: recipe.MasteryPriorities, Genetics: recipe.Genetics, OriginPreset: recipe.OriginPreset, Limits: recipe.Limits,
-                    LevelChoices: recipe.LevelChoices, VariabilityOverrides: recipe.VariabilityOverrides, ExtremeChance: recipe.ExtremeChance));
+                    LevelChoices: recipe.LevelChoices, VariabilityOverrides: recipe.VariabilityOverrides, ExtremeChance: recipe.ExtremeChance, Optimization: recipe.Optimization));
                 return new GenerationCompositePart(part.Level, part.Potential, part.Count, part.Seed, built.Value, built.Error, part.Origin);
             }).ToArray();
             return new GenerationCompositeGroupResult(plan.Group.Name, plan.Group.Quantity, parts.Sum(part => part.Preview?.Candidates.Length ?? 0), parts, plan.Plan.Odds);
