@@ -23,6 +23,7 @@
 - [Variabilidade por categoria, D09-006 e 143](mega3-variabilidade-006-143.md).
 - [Especialização extrema, D09-048](mega3-especializacao-extrema-048.md).
 - [Peça lendária e lesão antiga, D09-094 e 123](mega3-raros-094-123.md).
+- [Desgaste da Máscara e da Auréola, D09-185](mega3-mascara-aureola-185.md).
 - [Arquétipos e mistura, D09-028 a 030](mega3-arquetipos-029-030.md).
 - [Preferência por talento, D09-078](mega3-preferencia-de-talento-078.md).
 - [Contas de combate na ficha integral, D09-126, 128 e 129](mega3-contas-de-combate-128.md).

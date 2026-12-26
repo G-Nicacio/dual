@@ -8,9 +8,9 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 |---|---|---|
 | Pronta | Está no produto e há teste nomeado para o ponto central | 92 |
 | Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 64 |
-| Núcleo | Há código com teste, mas o produto não chega até ele | 34 |
+| Núcleo | Há código com teste, mas o produto não chega até ele | 35 |
 | Falta | Não existe | 20 |
-| Autor | Depende de decisão do Gustavo | 1 |
+| Autor | Depende de decisão do Gustavo | 0 |
 | Fora | A própria decisão ou o plano coloca em F10, F11 ou extensão futura | 13 |
 | Processo | Regra de trabalho ou arquitetura, sem teste próprio | 9 |
 
@@ -43,7 +43,7 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 | P12 | 2 | 8 | 4 | 3 |  |  |  |
 | P13 | 9 | 6 | 1 |  |  |  |  |
 | P14 | 5 | 8 | 2 |  |  |  |  |
-| P15 | 2 |  | 10 |  | 1 |  |  |
+| P15 | 2 |  | 11 |  |  |  |  |
 | P16 | 6 | 7 | 1 | 1 |  |  |  |
 | P17 |  | 2 | 2 |  |  | 12 |  |
 | P18 | 3 | 4 |  | 1 |  |  | 9 |
@@ -238,7 +238,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-182 | P15 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.VoluntaryWindowRequiresExplicitExceptionOwnTurnAndFullMovementAction` | Ativação espera a F10; restauração integral precisa de teste próprio |
 | D09-183 | P15 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.LivingEligibleHybridCanBePreviewedButNotGrantedAnActivation` | Ativação espera a F10 |
 | D09-184 | P15 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.VoluntaryWindowDoesNotResetActionsOrAuthorizeActivation` | Uso pelo bot é da F10 |
-| D09-185 | P15 | Autor |  |  | Dano estrutural sem fórmula aprovada |
+| D09-185 | P15 | Núcleo | `ResurgenceIntegrityRules` | `ResurgenceIntegrityTests.TheApprovedScenariosEndWhereTheAuthorSaid` | Fórmula aprovada e testada; sem ligação ao combate, com quatro perguntas em aberto. Ver [mega3-mascara-aureola-185.md](mega3-mascara-aureola-185.md) |
 | D09-186 | P16 | Pronta | `GenerationPanel.tsx` | `GenerationQuickPreviewTests.AuthorizationPrecedesRevisionAndRecipeDiagnostics` |  |
 | D09-187 | P16 | Parcial | `GenerationPanel.tsx` |  | Opções avançadas recolhidas; faltam presets |
 | D09-188 | P16 | Parcial | `GenerationQuickPreview`, `GenerationQuickOdds`, `GenerationQuickLimitCheck` | `GenerationQuickLimitCheckTests.NamesOnlyTheLimitsWhoseRemovalReallyMakesThePreviewPass` | Efetiva do Potencial, do estoque e das perícias, exclusões e o limite que não coube aparecem antes de gerar; o conflito com valor fixado aparece na transferência recusada; atributos com variabilidade e maestrias regeneradas não têm chance calculada |

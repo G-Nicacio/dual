@@ -65,6 +65,7 @@ public static class RacialResurgenceRules
         if (use.CommandId == Guid.Empty || string.IsNullOrWhiteSpace(use.EncounterId) || use.EncounterId.Length > 200
             || use.InitialIntegrity <= 0 || use.RemainingIntegrity < 0 || use.RemainingIntegrity > use.InitialIntegrity
             || use.AwaitingAwakening && use.RemainingIntegrity != 0
+            || use.Wear is { } wear && !ResurgenceIntegrityRules.Valid(wear)
             || sheet.RacialIdentity is not
             {
                 Origin: RacialOrigin.Hybrid, Nature: RacialEnergyNature.Demonic or RacialEnergyNature.Divine,
@@ -78,7 +79,8 @@ public static class RacialResurgenceRules
     // O chamador deverá comprovar autorização GM e histórico, e persistir sob o lock da campanha.
     // Não é cura convencional: preserva proveniência e lesões, zera apenas o déficit de HP restaurado.
     public static Result<SheetState> Grant(SheetState sheet, Guid commandId, string encounterId,
-        bool? alreadyUsedInCampaign, decimal? confirmedIntegrity = null, MasteryDefinition[]? definitions = null)
+        bool? alreadyUsedInCampaign, decimal? confirmedIntegrity = null, MasteryDefinition[]? definitions = null,
+        ResurgenceWear? wear = null)
     {
         if (commandId == Guid.Empty || string.IsNullOrWhiteSpace(encounterId) || encounterId.Length > 200)
             return Result<SheetState>.Fail("invalid_resurgence_record");
@@ -92,7 +94,7 @@ public static class RacialResurgenceRules
             CurrentHp = p.HpTarget,
             CurrentEnergy = p.EnergyTarget,
             ConventionalAscensionActive = sheet.ConventionalAscensionActive == true ? false : sheet.ConventionalAscensionActive,
-            Resurgence = new(commandId, encounterId, p.Integrity, p.Integrity),
+            Resurgence = new(commandId, encounterId, p.Integrity, p.Integrity, Wear: wear),
             Resources = sheet.Resources! with
             {
                 Health = health with
@@ -158,7 +160,7 @@ public static class RacialResurgenceRules
             return Result<ResurgencePreparation>.Fail("resurgence_nature_not_confirmed");
         var valid = SheetRules.Validate(sheet, definitions);
         if (!valid.IsSuccess) return Result<ResurgencePreparation>.Fail(valid.Error!);
-        var integrity = confirmedIntegrity ?? 100m * sheet.Level;
+        var integrity = confirmedIntegrity ?? ResurgenceIntegrityRules.Maximum(sheet.Level);
         if (integrity <= 0) return Result<ResurgencePreparation>.Fail("invalid_resurgence_integrity");
         var energy = EnergyRules.Derive(sheet);
         if (!energy.IsSuccess) return Result<ResurgencePreparation>.Fail(energy.Error!);

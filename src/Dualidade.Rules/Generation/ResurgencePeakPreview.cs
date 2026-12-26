@@ -114,7 +114,7 @@ public static class ResurgencePeakGeneration
             var result = new ResurgencePeakPreview(scope, Version, snapshot, fingerprint,
                 SheetRules.Class(original)!.Value, original.Level, level.Value, original.Secrets.Potential, potential,
                 budget, Array.AsReadOnly(attributes.Select((a, i) => new ResurgencePeakAttribute(a, derived.Value![i], weights[a.Kind])).ToArray()),
-                SheetRules.Spent(original), hp, stock, stock - usable.Value, usable.Value, 100m * original.Level,
+                SheetRules.Spent(original), hp, stock, stock - usable.Value, usable.Value, ResurgenceIntegrityRules.Maximum(original.Level),
                 proposedInvestments is null ? "weighted-proportional" : "explicit-investments",
                 Array.AsReadOnly(new[] { "resurgence_kit_evaluator_pending", "resurgence_arsenal_and_limit_pending",
                     "resurgence_power_index_pending", "resurgence_peak_and_bot_required" }));

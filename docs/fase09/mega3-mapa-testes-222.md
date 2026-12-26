@@ -87,7 +87,7 @@ Isso não muda a contagem: os três grupos seguem parciais pelos outros motivos 
 - Âncoras e arquétipos personalizados na lista (D09-031, 035, 099). Sem elas não há perfil otimizado (D09-135) nem presets simples (D09-139, 187).
 - Pesos e referências do Índice de Poder (D09-169, 170, 195, 225).
 - Frequência relativa entre as quatro lesões antigas (D09-123).
-- Dano estrutural do Ressurgimento (D09-185).
+- Ligação do desgaste estrutural do Ressurgimento ao combate (D09-185).
 - Catálogo de nomes, idade, altura e peso (D09-198).
 
 **Falta ambiente ou pessoa**

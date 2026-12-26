@@ -11,7 +11,7 @@ A tela mostra, lado a lado, o valor atual e o do ápice: nível, atributos, modi
 ## O que ela não faz
 
 - Não ativa, não concede, não cura, não gasta a oportunidade e não grava nada. Não há comando, evento, revisão nova nem histórico. O caminho de ativação continua bloqueado.
-- Não calcula dano estrutural: D09-185 depende do Gustavo.
+- Não calcula dano estrutural. A fórmula veio depois e está em [mega3-mascara-aureola-185.md](mega3-mascara-aureola-185.md).
 - Não avalia arsenal, limite de vazão nem Índice de Poder do ápice, e diz isso na tela. Por isso não afirma que a distribuição é a melhor. A busca com avaliador (D09-174) e o índice (D09-179) seguem só no núcleo.
 - Não muda naturais, perícias, maestrias, talentos ou classe.
 
