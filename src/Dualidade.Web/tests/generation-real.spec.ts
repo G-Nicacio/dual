@@ -4007,7 +4007,7 @@ test('gerador real: a escolha inteligente rearruma os mesmos pontos, explica o g
     await panel.getByRole('button', { name: 'Gerar prévia parcial' }).click();
     await expect(panel.getByText('Confira a escolha inteligente', { exact: false })).toBeVisible();
     await panel.getByLabel('Foco em Ataque', { exact: true }).fill('2'); await panel.getByLabel('Foco em Resistência', { exact: true }).fill('1');
-    await panel.getByLabel('Atributo do ataque').selectOption({ label: 'Precisão' }); await panel.getByLabel('Maestria do ataque').selectOption({ label: 'Arcos' });
+    await panel.getByLabel('Atributo do ataque').selectOption({ label: 'PRE' }); await panel.getByLabel('Maestria do ataque').selectOption({ label: 'Arcos' });
 
     const smart = await generate();
     await expect(panel.getByText('Escolha inteligente: qualidade 100%, coerência 50%, busca rápida, focos: ataque 2, resistência 1', { exact: false })).toBeVisible();
@@ -4022,7 +4022,7 @@ test('gerador real: a escolha inteligente rearruma os mesmos pontos, explica o g
     await panel.getByText('O que a escolha inteligente mudou').first().click();
     const table = panel.getByRole('region', { name: 'Escolha inteligente do candidato 1' });
     await expect(table.getByRole('row', { name: /^Dano esperado por ataque .*1×$/ })).toBeVisible();
-    await expect(panel.getByText('Ataque medido com Precisão e Arcos, sem equipamento.', { exact: false }).first()).toBeVisible();
+    await expect(panel.getByText('Ataque medido com PRE e Arcos, sem equipamento.', { exact: false }).first()).toBeVisible();
     await table.scrollIntoViewIfNeeded();
     await page.screenshot({ path: '../../.tools/generation-smart.png' });
 
@@ -4121,6 +4121,15 @@ test('gerador real: nomes, idade, altura e peso saem só das listas do mestre e 
     await expect(panel.getByText('Para sortear, deixe em branco e preencha a lista de nomes.', { exact: false })).toBeVisible();
     await panel.getByText('Nomes, idade, altura e peso (opcional)', { exact: true }).click();
     const names = panel.getByLabel('Lista de nomes, um por linha');
+    // Sugestão local: entra depois do que foi digitado, a mesma semente repete e nada sai do navegador.
+    const outside: string[] = []; const listen = (request: { url: () => string }) => { outside.push(request.url()); }; page.on('request', listen);
+    await names.fill('Ana'); await panel.getByLabel('Som', { exact: true }).selectOption({ label: 'Firme' });
+    await panel.getByLabel('Quantos nomes').fill('0'); await panel.getByRole('button', { name: 'Acrescentar à lista' }).click();
+    await expect(panel.getByText('Peça de 1 a 100 nomes por vez.')).toBeVisible(); await expect(names).toHaveValue('Ana');
+    await panel.getByLabel('Quantos nomes').fill('3'); await panel.getByLabel('Semente dos nomes').fill('42');
+    await panel.getByRole('button', { name: 'Acrescentar à lista' }).click();
+    await expect(names).toHaveValue('Ana\nVordan\nDarck\nMorrogar'); await expect(panel.getByText('3 nomes acrescentados à lista.', { exact: false })).toBeVisible();
+    expect(outside).toEqual([]); page.off('request', listen);
     await names.fill('Ana\nBeto\nana');
     await expect(panel.getByText('“ana” aparece mais de uma vez na lista de nomes.')).toBeVisible();
     await names.fill('Ana\nBeto');

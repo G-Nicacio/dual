@@ -6,10 +6,10 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 
 | Situação | Significado | Total |
 |---|---|---|
-| Pronta | Está no produto e há teste nomeado para o ponto central | 94 |
-| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 63 |
-| Núcleo | Há código com teste, mas o produto não chega até ele | 35 |
-| Falta | Não existe | 19 |
+| Pronta | Está no produto e há teste nomeado para o ponto central | 103 |
+| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 67 |
+| Núcleo | Há código com teste, mas o produto não chega até ele | 32 |
+| Falta | Não existe | 9 |
 | Autor | Depende de decisão do Gustavo | 0 |
 | Fora | A própria decisão ou o plano coloca em F10, F11 ou extensão futura | 13 |
 | Processo | Regra de trabalho ou arquitetura, sem teste próprio | 9 |
@@ -21,26 +21,26 @@ Primeira passagem em 25/12/2026, sobre o código desta data. Substitui a matriz 
 ## O que isso mostra
 
 - **A base está sólida:** identidade, orçamentos, exceções, rascunhos, confirmação e sigilo.
-- **Muita coisa testada não chega ao mestre:** índice de poder, utilidade e comparação existem só no núcleo; da avaliação mecânica, o mestre lê um golpe por vez (D09-128); do ápice, o mestre só lê a prévia (D09-180).
-- **A maior ausência é a escolha inteligente:** os arquétipos orientam atributos, perícias e maestrias, mas não há âncora, sinergia, retorno marginal nem perfil otimizado. A explicação cobre só a prévia rápida. É o centro da MEGA3.
+- **Muita coisa testada não chega ao mestre:** índice de poder e comparação existem só no núcleo; da avaliação mecânica, o mestre lê um golpe por vez (D09-128); do ápice, o mestre só lê a prévia (D09-180).
+- **A escolha inteligente chegou à prévia:** atributos, perícias e maestrias são trocados por ganho real, com qualidade, coerência, focos e âncoras. Talentos e equipamento ainda são escolhidos sem ela.
 - **A revisão visual e de usabilidade (D09-232)** precisa acontecer antes do aceite. A repaginação forte do site fica para depois da F09.
 
 ## Por bloco
 
 | Bloco | Pronta | Parcial | Núcleo | Falta | Autor | Fora | Processo |
 |---|---|---|---|---|---|---|---|
-| P01 | 2 | 5 |  | 1 |  |  |  |
+| P01 | 4 | 4 |  |  |  |  |  |
 | P02 | 7 | 2 |  |  |  |  |  |
 | P03 | 7 | 2 | 1 |  |  |  |  |
-| P04 | 4 | 4 |  | 2 |  |  |  |
-| P05 | 7 | 1 | 1 | 2 |  |  |  |
-| P06 | 5 | 2 | 1 | 2 |  |  |  |
+| P04 | 5 | 5 |  |  |  |  |  |
+| P05 | 9 | 2 |  |  |  |  |  |
+| P06 | 6 | 3 | 1 |  |  |  |  |
 | P07 | 4 | 2 | 3 | 2 |  |  |  |
 | P08 | 5 | 2 | 2 | 3 |  |  |  |
 | P09 | 9 | 3 | 3 |  |  |  |  |
 | P10 | 9 | 2 |  | 3 |  | 1 |  |
 | P11 | 7 | 3 | 3 |  |  |  |  |
-| P12 | 2 | 8 | 4 | 3 |  |  |  |
+| P12 | 5 | 10 | 2 |  |  |  |  |
 | P13 | 9 | 6 | 1 |  |  |  |  |
 | P14 | 5 | 8 | 2 |  |  |  |  |
 | P15 | 2 |  | 11 |  |  |  |  |
@@ -57,8 +57,8 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-001 | P01 | Parcial | `GenerationStarterConfirmation` | `GenerationConfirmationTests.ConfirmationIsAtomicPrivateAndIdempotentAcrossConcurrentRetries` | Só NPC é criado, com confirmação atômica. N7–10 continua fechado e o ápice existe só no núcleo. Copiar jogador para laboratório é da F11 |
 | D09-002 | P01 | Parcial | `GenerationQuickPreview` | `GenerationQuickPreviewTests.SameSeedAndRecipeReproduceExistingSlotsWhenQuantityChanges` | Automática e regeneração assistida na tela. Ápice só no núcleo |
 | D09-003 | P01 | Parcial | `GenerationQuickPreview`, `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.LocksCapsAndExtremeSpecializationArePreserved` | Tela aceita fixo, sorteio de genética e travas. Faixa por campo só no núcleo |
-| D09-004 | P01 | Parcial | `CandidateAttributeGeneration`, `CandidateUtility` | `CandidateAttributeGenerationTests.RequestedVariationWorksWithImplicitBalancedPreferencesUnlessProfileIsRigid` | Qualidade e coerência não são parâmetros do produto |
-| D09-005 | P01 | Falta |  |  | Os arquétipos existem (D09-028) e só preenchem preferências mecânicas. O gerador ainda não trata de comportamento, então nada os correlaciona, mas também não há teste que garanta isso |
+| D09-004 | P01 | Pronta | `CandidateOptimization`, `CandidateAttributeGeneration` | `GenerationOptimizationTests.MoreQualityNeverMeansLessUtilityAndTheReportedNumbersProveTheGain` | Qualidade, coerência e especialização na tela. [Detalhes](mega3-escolha-inteligente.md) |
+| D09-005 | P01 | Pronta | `archetypes.ts` | `archetypes.test.mjs` "usar um arquétipo troca só as preferências" | O arquétipo só mexe em atributos, perícias e maestrias; o gerador não tem campo de comportamento |
 | D09-006 | P01 | Pronta | `GenerationQuickPreview`, `CandidateSkillGeneration` | `GenerationVariabilityTests.BlankInheritsTheGeneralAndExplicitZeroIsZero` | Lotes e variabilidade geral, com valor próprio para atributos, perícias e maestrias |
 | D09-007 | P01 | Pronta | `CandidateIdentityRules` | `CandidateIdentityTests.ProfileAndNaDoNotCreateAccessOrChangeWithLevel` |  |
 | D09-008 | P01 | Parcial | `GenerationQuickPreview`, `GenerationAdministrativeEdit` | `GenerationConfirmationTests.AdministrativeRebalanceOfConfirmedNpcPreservesIdentityAndAppendsHistoryOnce` | Persistido pronto. Prévia permite transferir pontos, não editar livremente |
@@ -84,10 +84,10 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-028 | P04 | Pronta | `CandidateAttributeGeneration`, `archetypes.ts` | `generation-real.spec.ts`, "quinze arquétipos e uma mistura" | Só preenche preferências; não concede nem garante |
 | D09-029 | P04 | Pronta | `archetypes.ts`, `GenerationQuickMasteryLimit` | `archetypes.test.mjs`, "os quinze presets são os da tabela aprovada" | Quinze presets aprovados e o formulário como personalizado. Pesos experimentais |
 | D09-030 | P04 | Pronta | `archetypes.ts` | `archetypes.test.mjs`, "a mistura soma preferências em um orçamento só" | Até três, com peso |
-| D09-031 | P04 | Falta |  |  | Só há prioridades de perícia e maestria |
+| D09-031 | P04 | Parcial | `CandidateOptimization` | `GenerationOptimizationTests.TheAnchorDefinesWhichAttackIsMeasured` | Âncora opcional de atributo e maestria; arma, técnica, capacidade e conjunto não |
 | D09-032 | P04 | Parcial | `CandidateBuildPreview` | `CandidateBuildPreviewTests.ExclusionAndNarrativeCoverageAreInformativeWhileUnsupportedRequiredUseBlocks` | Checa o kit; não adapta a construção a ele |
-| D09-033 | P04 | Parcial | `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.ApprovedSpecializationReferenceActsOnPreferencesOnly` | Só especialização e variabilidade |
-| D09-034 | P04 | Falta |  |  | Não há seleção por utilidade nem softmax |
+| D09-033 | P04 | Parcial | `CandidateOptimization`, `CandidateAttributeGeneration` | `GenerationOptimizationTests.CoherenceKeepsTheDivisionTheRecipeDrew` | Coerência, especialização, variabilidade, focos e esforço separados; sinergia não tem controle próprio |
+| D09-034 | P04 | Pronta | `CandidateOptimization`, `CandidateUtility` | `GenerationOptimizationTests.EveryPointIsSpentOnceAndTheSameSeedGivesTheSamePeople` | Softmax entre trocas legais que melhoram. [Detalhes](mega3-escolha-inteligente.md) |
 | D09-035 | P04 | Parcial | `GenerationTemplates` | `GenerationTemplateLibraryTests` | Um arquétipo próprio cabe em um template versionado, mas não entra na lista nem em mistura |
 | D09-036 | P04 | Pronta | `GenerationQuickPreview` | `GenerationQuickPreviewTests.QuickPreviewSpendsThreeBudgetsAndDoesNotMutateCampaign` |  |
 | D09-037 | P04 | Parcial | `CandidateTalentGeneration`, `GenerationStarterConfirmation` | `GenerationIntegratedScaleTests.FullSyntheticBuildsAtFourVolumesPreserveBudgetsReplayAndCampaign` | Os quatro orçamentos fecham com o catálogo inicial; o catálogo completo não está homologado |
@@ -95,21 +95,21 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-039 | P05 | Pronta | `CandidateAttributeGeneration` | `GenerationQuickPreviewTests.SpecializationUsesExplicitDisjointPairsAndPreservesBudgets` |  |
 | D09-040 | P05 | Pronta | `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.ApprovedSpecializationReferenceActsOnPreferencesOnly` |  |
 | D09-041 | P05 | Pronta | `CandidateAttributeGeneration`, `GenerationQuickPreview` | `GenerationQuickPreviewTests.AttributeWeightsAreFreePerAttributeAndNeverMixWithSpecialization` | Peso livre por atributo, sem número fixo de prioritários; alternativa à especialização, não soma a ela |
-| D09-042 | P05 | Núcleo | `CandidateMechanicalEvaluation` | `CandidateAttributeGenerationTests.BreakpointsUseTheAuthoritativeDerivedValues` | Avaliação não influencia o que o produto gera |
-| D09-043 | P05 | Falta |  |  | O gerador não favorece pontos de quebra |
-| D09-044 | P05 | Falta |  |  | Sem retorno marginal no gerador |
-| D09-045 | P05 | Parcial | `CandidateAttributeGeneration`, `CandidateRefinement` | `CandidateRefinementTests.LimitedSearchFindsLegitimateAlternativeAndReplaysWithCanonicalMoveOrder` | Distribuição exata pronta; refinamento só no núcleo |
+| D09-042 | P05 | Parcial | `CandidateOptimization` | `GenerationOptimizationTests.MoreQualityNeverMeansLessUtilityAndTheReportedNumbersProveTheGain` | Modificador, dano, defesa, HP, Energy e movimento reais já orientam a prévia; requisitos de talento e equipamento não |
+| D09-043 | P05 | Pronta | `CandidateOptimization` | `GenerationOptimizationTests.MoreQualityNeverMeansLessUtilityAndTheReportedNumbersProveTheGain` | A busca testa o que falta para cada próximo modificador, conforme a qualidade |
+| D09-044 | P05 | Parcial | `CandidateOptimization` | `GenerationOptimizationTests.ExtremeEventAndMasterGrantsAreRespected` | O retorno marginal usa o valor total, com o natural concedido; falta caso próprio que mostre a escolha mudando |
+| D09-045 | P05 | Pronta | `CandidateAttributeGeneration`, `CandidateOptimization` | `GenerationOptimizationTests.EveryPointIsSpentOnceAndTheSameSeedGivesTheSamePeople` | Distribuição exata e refinamento limitado na prévia |
 | D09-046 | P05 | Pronta | `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.RequestedVariationWorksWithImplicitBalancedPreferencesUnlessProfileIsRigid` |  |
 | D09-047 | P05 | Pronta | `CandidateAttributeGeneration`, `GenerationQuickPreview` | `GenerationQuickPreviewTests.LimitsBoundEveryCandidateSpendTheWholeBudgetAndKeepTheOldShape` | Opcionais e recolhidos na tela; valem para a população inteira |
 | D09-048 | P05 | Pronta | `ExtremeSpecialization`, `GenerationQuickPreview` | `GenerationExtremeSpecializationTests.TheFavoredAttributeReceivesNinetyToNinetyEightPercentAndTheBudgetIsKept`, `EqualWeightsPreferBalanceWithoutBlockingAnAuthorizedEvent` | Só com autorização na receita; pesos iguais do Generalista não impedem; 0,5% por candidato é experimental. Ver [mega3-especializacao-extrema-048.md](mega3-especializacao-extrema-048.md) |
 | D09-049 | P06 | Núcleo | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.GroupsGuidePurchasesWithoutCreatingBonusesAndReplayInAnyInputOrder` | Tela usa prioridade por perícia, não grupos |
 | D09-050 | P06 | Pronta | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.BalancedBuysSpendExactlyTheBudgetUsingRealSkills` |  |
-| D09-051 | P06 | Falta |  |  | O gerador não avalia o uso mecânico de cada perícia |
+| D09-051 | P06 | Parcial | `CandidateOptimization` | `GenerationOptimizationTests.FocusDecidesWhereThePointsGo` | Instinto, Reflexos e Manipulação contam em defesa, iniciativa e Energy; as outras só no teste oposto |
 | D09-052 | P06 | Pronta | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.BoundExternalBonusIsIndependentOfThePurchaseBudget` |  |
 | D09-053 | P06 | Pronta | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.LegalExtremeAllowsInstinctTenAndReflexesEightAndAllOtherSkillsZero` |  |
-| D09-054 | P06 | Falta |  |  | Especialização da tela só age em atributos |
+| D09-054 | P06 | Parcial | `CandidateOptimization` | `GenerationOptimizationTests.CoherenceKeepsTheDivisionTheRecipeDrew` | Coerência age em perícias; especialização ainda só em atributos |
 | D09-055 | P06 | Pronta | `CandidateSkillGeneration`, `GenerationQuickPreview` | `GenerationQuickPreviewTests.SkillWeightGuidesTheDrawWithoutGuaranteeingRanksOrBreakingLimits` | Peso, valor exato, mínimo, máximo e exclusão, todos opcionais |
-| D09-056 | P06 | Parcial | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.BalancedBuysSpendExactlyTheBudgetUsingRealSkills` | Sem refinamento conjunto com o resto da ficha |
+| D09-056 | P06 | Pronta | `CandidateSkillGeneration`, `CandidateOptimization` | `GenerationOptimizationTests.EveryPointIsSpentOnceAndTheSameSeedGivesTheSamePeople` | Compra incremental e refinamento conjunto com atributos e maestrias |
 | D09-057 | P06 | Pronta | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.LegalExtremeAllowsInstinctTenAndReflexesEightAndAllOtherSkillsZero` |  |
 | D09-058 | P06 | Parcial | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.CognitivelyIneligibleSkillCannotBeBoughtAndCannotHideARequiredPurchase` | O bloqueio existe; competência secundária ocasional não é parâmetro |
 | D09-059 | P07 | Pronta | `CandidateMasteryGeneration` | `CandidateMasteryGenerationTests.BuysRankPackagesAtUnitCostAndKeepsArchivedXp` | C2 mantém o XP antigo arquivado em vez de zerar |
@@ -184,16 +184,16 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-128 | P12 | Parcial | `ScenarioReading`, `CandidateMechanicalEvaluation` | `ScenarioReadingTests.HitAndDamageMatchEveryFaceAndEveryDiceSumCountedByHand` | Armas equipadas na ficha integral; armadura, escudo, Vox e técnicas sem conta |
 | D09-129 | P12 | Parcial | `ScenarioReading` | `ScenarioReadingTests.OnlyTypedNumbersInsideTheTechnicalRangeAreRead` | Cenário digitado pelo mestre; nenhum pronto nem calibrado |
 | D09-130 | P12 | Parcial | `CandidateMechanicalEvaluation` | `CandidateMechanicalEvaluationTests.StaticPolicyUsesActualOverloadAndDoesNotChangeCandidateBalance` | Só custo e sobrecarga, no núcleo; faltam horizontes |
-| D09-131 | P12 | Núcleo | `CandidateUtility` | `CandidateUtilityTests.CounterfactualShowsIndirectDamageGainWithoutCountingPrecisionTwice` | O produto não usa avaliação |
-| D09-132 | P12 | Núcleo | `CandidateUtility` | `CandidateUtilityTests.UnknownMetricLowersCoverageWhereasMeasuredZeroIsARealValue` | Parâmetros não calibrados |
-| D09-133 | P12 | Falta |  |  | Sem retorno marginal nem pacotes entre categorias |
-| D09-134 | P12 | Parcial | `CandidateRefinement`, `CandidateTalentGeneration` | `CandidateRefinementTests.LimitedSearchFindsLegitimateAlternativeAndReplaysWithCanonicalMoveOrder` | Backtracking pronto; busca local só no núcleo |
-| D09-135 | P12 | Falta |  |  | Perfil otimizado não existe |
+| D09-131 | P12 | Pronta | `CandidateUtility`, `CandidateOptimization` | `CandidateUtilityTests.CounterfactualShowsIndirectDamageGainWithoutCountingPrecisionTwice` | Cada troca é comparada refazendo a ficha inteira |
+| D09-132 | P12 | Parcial | `CandidateUtility`, `CandidateOptimization` | `CandidateUtilityTests.UnknownMetricLowersCoverageWhereasMeasuredZeroIsARealValue` | Medidas normalizadas pelo espelho e em uso; calibração é da F11 |
+| D09-133 | P12 | Parcial | `CandidateOptimization` | `GenerationOptimizationTests.CarefulSearchIsEffortAndNeverEndsWorse` | Retorno marginal e pares entre categorias em atributos, perícias e maestrias; talentos e equipamento não |
+| D09-134 | P12 | Parcial | `CandidateOptimization`, `CandidateTalentGeneration` | `GenerationOptimizationTests.CarefulSearchIsEffortAndNeverEndsWorse` | Proporcional, probabilístico, pares e busca local na prévia; talentos e equipamento fora da busca |
+| D09-135 | P12 | Parcial | `CandidateOptimization`, `OptimizationFields.tsx` | `GenerationOptimizationTests.EveryPointIsSpentOnceAndTheSameSeedGivesTheSamePeople` | Perfil Otimizado na tela, sem bônus e sem promessa de ótimo; sinergia de talentos e equipamento não |
 | D09-136 | P12 | Pronta | `GenerationRandom`, `GenerationSeed` | `GenerationRandomTests.EachAddressAndVersionFieldChangesTheStream` |  |
 | D09-137 | P12 | Parcial | `GenerationQuickExplanation`, `candidateFacts.ts`, `GenerationSheetExplanation`, `sheetFacts.ts` | `GenerationQuickExplanationTests.WhatIsCalledDefinedNeverVariesAndWhatIsCalledDrawnReallyDoes`, `GenerationSheetExplanationTests.TalentChancesAreThoseOfTheDrawThatMadeTheSheet` | Prévia rápida e, na ficha integral, talentos, HP, Energy e equipamento; Vox e concessões especiais não |
 | D09-138 | P12 | Núcleo | `CandidateMechanicalEvaluation` | `CandidateMechanicalEvaluationTests.DistanceAndActionConstraintsAreDistinctFromZeroDamage` | Reuso é da F10 e F11 |
-| D09-139 | P12 | Parcial | `GenerationPanel.tsx` |  | Opções avançadas recolhidas; faltam presets simples e o perfil Otimizado |
-| D09-140 | P12 | Falta |  |  | Esforço de busca não é parâmetro do produto |
+| D09-139 | P12 | Pronta | `OptimizationFields.tsx` | `generation-real.spec.ts` "a escolha inteligente rearruma os mesmos pontos" | Atalhos simples, rótulo Otimizada e ajustes recolhidos |
+| D09-140 | P12 | Pronta | `CandidateOptimization` | `GenerationOptimizationTests.CarefulSearchIsEffortAndNeverEndsWorse` | Rápido ou cuidadoso, separado da qualidade |
 | D09-141 | P12 | Parcial | `generationAlternatives.ts`, `CandidateBatch`, `GenerationDraftReplay` | `generation-alternatives.test.mjs`, `GenerationDraftReplayTests.SelectingTwoAlternativesOfOnePersonOrUnknownEntryIsRejectedBeforeRebuild` | De 2 a 4 versões na prévia rápida; talentos, equipamento e ficha integral não |
 | D09-142 | P13 | Parcial | `CandidateBatch` | `CandidateBatchTests.FullSyntheticPipelineBindsFourBudgetsAndPreservesIndividualIds` | População pronta; alternativas do mesmo indivíduo na prévia rápida; lote composto na tela, com um eixo de cota por grupo; cota conjunta segue só no núcleo |
 | D09-143 | P13 | Pronta | `GenerationQuickPreview` | `GenerationVariabilityTests.OneCategoryNeverTouchesTheOthers` | Zero não desliga nível, Potencial ou estoque sorteado |
@@ -212,7 +212,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-156 | P13 | Núcleo | `CandidateBatchStatistics` | `CandidateBatchStatisticsTests.TopNPreservesUnselectedAndDoesNotRankPartialValues` | Falta eficiência por função |
 | D09-157 | P13 | Parcial | `CandidateBatch` | `CandidateBatchTests.TenThousandLogicalSlotsDoNotDropOrDuplicateAddresses` | Prévia não grava; população grande só no núcleo |
 | D09-158 | P14 | Parcial | `CandidateTemplates`, `generationReview.ts` | `CandidateTemplateTests.LibrarySnapshotsInputsAndDuplicateOnlyCopiesDefinitionReferences` | A tela exporta a receita-base; sem arquétipo ou loadout |
-| D09-159 | P14 | Parcial | `GenerationTemplates`, `TemplateLibraryPanel.tsx` | `GenerationTemplateLibraryTests.EveryFieldOfTheRecipeSurvivesTheDatabaseAndTheResolvedRecipeGeneratesTheSamePeople` | Salvar, usar, ajustar, publicar versão e duplicar na tela. Faltam os templates iniciais, que dependem do autor. [Detalhes](mega3-biblioteca-templates-159-160-172.md) |
+| D09-159 | P14 | Parcial | `GenerationTemplates`, `TemplateLibraryPanel.tsx` | `GenerationTemplateLibraryTests.EveryFieldOfTheRecipeSurvivesTheDatabaseAndTheResolvedRecipeGeneratesTheSamePeople` | Salvar, usar, ajustar, publicar versão e duplicar na tela. Faltam os templates iniciais: [proposta](mega3-templates-iniciais-159.md) à espera do autor. [Detalhes](mega3-biblioteca-templates-159-160-172.md) |
 | D09-160 | P14 | Pronta | `GenerationTemplates` | `GenerationTemplateLibraryTests.PublishingANewRevisionNeverReachesOldRevisionsChildrenDraftsOrCharacters` | Versão de receita que o gerador não tem mais fica na lista com o motivo e não é usada |
 | D09-161 | P14 | Parcial | `generationReview.ts` |  | Só transferência de pontos e identidade; sem concessão autoral na prévia |
 | D09-162 | P14 | Parcial | `GenerationQuickPreview` | `GenerationQuickPreviewTests.StageSeedsPreserveOtherSlotsAndLockedAttributesAndReplay` | Trava atributo, perícia e maestria; talento por obrigatório ou excluído (078); falta arma |
@@ -251,7 +251,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-195 | P16 | Núcleo | `CandidatePowerIndex` | `CandidatePowerIndexTests.MissingCoverageIsSeparateFromZeroAndBlocksRanking` | Sem IP na tela |
 | D09-196 | P16 | Pronta | `GenerationPlacement` | `GenerationConfirmationTests.OptionalPlacementIsAtomicAndIdempotentWithConfirmation` |  |
 | D09-197 | P16 | Pronta | `GenerationQuickDrafts` | `GenerationDraftPersistenceTests.QuickDraftListIsPrivatePagedLatestOnlyAndDoesNotChangeCampaign` |  |
-| D09-198 | P16 | Pronta | `NarrativeTraits`, `GenerationNarrativeSets` | `NarrativeTraitsTests.TheSheetReceivesTheTraitsAndWithoutThemNothingChanges` | Lista e faixas do mestre; não há catálogo pronto |
+| D09-198 | P16 | Pronta | `NarrativeTraits`, `GenerationNarrativeSets`, `nameSuggestions.ts` | `NarrativeTraitsTests.TheSheetReceivesTheTraitsAndWithoutThemNothingChanges`, `name-suggestions.test.mjs` | Lista, faixas e sugestão local por som. Catálogo do cenário e inspiração cultural são conteúdo opcional do autor. [Detalhes](mega3-nomes-idade-altura-peso-198.md) |
 | D09-199 | P16 | Pronta | `GenerationQuickDrafts` | `GenerationDraftPersistenceTests.PrivateDraftRevisionReplayConcurrencyAndStalenessDoNotMutateCampaign` |  |
 | D09-200 | P16 | Parcial | `GenerationPowerIndexDisclosures`, `GenerationPowerIndexProjection` | `GenerationPowerIndexProjectionTests.ExactGrantReleasesOnlyAllowlistedAggregate` | Permissão gravada; falta endpoint e o próprio IP |
 | D09-201 | P17 | Fora |  |  | F10 |

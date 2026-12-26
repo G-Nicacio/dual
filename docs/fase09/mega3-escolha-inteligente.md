@@ -1,0 +1,65 @@
+# Escolha inteligente
+
+D09-004, 031, 033, 034, 042, 043, 045, 051, 054, 056, 131 a 135, 139 e 140. 26/12/2026. Implementada em cópia isolada; aguarda auditoria da Dot. Fonte: parecer CCO/CEO de 25/12/2026 e parecer de 26/12/2026, seções 5.1, 5.3 e 5.4.
+
+Depois do sorteio, o gerador pode trocar pontos de atributo, perícia e maestria de lugar para a ficha render mais. Vem desligada: receita sem o campo dá os mesmos números e o mesmo formato de antes.
+
+## O que ela garante
+
+- **Não cria nada.** Mesmo orçamento, mesmos naturais, mesmos talentos. Só muda onde os pontos já concedidos são gastos.
+- **Respeita o mestre.** Mínimos, máximos, exclusões, travas e pontos já fixados valem antes da busca. Se nada pode mudar, a tela diz isso.
+- **É reproduzível.** Mesma receita e mesma semente dão a mesma pessoa.
+- **Não promete a melhor ficha possível**, não simula combate, não usa LLM e não dá nota ao personagem. A utilidade só ordena trocas do mesmo candidato e não aparece como número.
+- **Âncora é opcional.** Nenhum dos 15 arquétipos traz uma. O mestre pode fixar com qual atributo e com qual maestria o ataque é medido. Isso não concede arma, técnica nem rank.
+
+## O que é medido
+
+Tudo sai das regras do motor. O oponente é um espelho: mesmo nível e Potencial, os mesmos orçamentos divididos por igual, sem naturais especiais nem equipamento. Assim nenhum número de inimigo foi inventado.
+
+| Medida | Conta | Unidade |
+|---|---|---|
+| Dano esperado por ataque | média das 20 faces, com crítico do nível, contra a melhor reação do espelho, vezes atributo efetivo ÷ 100 | dano por ponto de dado da arma |
+| Resistência | HP ÷ fração do golpe do espelho que passa pela melhor reação do candidato | HP |
+| Reserva e limite de Energy | valores reais da ficha | Energy |
+| Deslocamento | valor real da ficha | metros |
+| Iniciativa | chance de d20 + modificador de VEL + maior entre Instinto e Reflexos vencer o espelho; empate vale meio | 0 a 1 |
+| Perícias | média, pelos pesos da receita, da chance de vencer um teste oposto contra a perícia média do espelho | 0 a 1 |
+| Coerência | 1 − média das distâncias entre as participações do sorteio e as atuais, em atributos e perícias | 0 a 1 |
+
+Do bloqueio conta só a metade certa, porque o desconto fixo depende do dano da arma. Sem âncora, o ataque é o melhor entre FOR, VEL e PRE com a maior maestria.
+
+## Como as medidas viram uma decisão
+
+- Cada medida vira **valor ÷ (valor + espelho)**. Igualar o espelho vale 0,5 e cada ganho seguinte vale menos que o anterior. A coerência entra direto, de 0 a 1.
+- A utilidade é a média ponderada pelos **focos**, de 0 a 10: Ataque, Resistência, Energy, Mobilidade e Perícias. Energy e Mobilidade são divididas entre as suas duas medidas. A coerência pesa *coerência ÷ 3 × soma dos focos*.
+- Todos os focos em zero não descrevem objetivo nenhum, e o pedido é recusado.
+
+## A busca
+
+1. Mede o ganho de cada entrada e a perda de cada saída, uma por vez. É o retorno marginal.
+2. Avalia de verdade as trocas entre as 4 melhores entradas e as 4 melhores saídas de cada categoria.
+3. Tamanhos de troca em atributos: 1 ponto, 1%, 5% e 20% do orçamento, e o que falta para cada próximo aumento de modificador, até o que a ficha tem. Em perícias, 1 e 3. Em maestrias, 1.
+4. Entre as trocas que melhoram, sorteia com softmax de temperatura *variabilidade geral × ganho da melhor ÷ 2*. Variabilidade zero escolhe sempre a melhor.
+5. Repete até nada melhorar ou acabar o limite de contas.
+6. No esforço cuidadoso, quando nenhuma troca sozinha melhora, tenta pares entre as 8 mais promissoras, inclusive de categorias diferentes.
+
+**Qualidade** é até que parte do ganho o caminho é seguido: para no primeiro passo com *utilidade inicial + qualidade × ganho total*. Com a mesma semente, mais qualidade nunca dá utilidade menor. Zero não muda nada.
+
+**Esforço** é só o limite de contas: 2.000 no rápido e 6.000 no cuidadoso. A tela avisa quando a busca parou no limite.
+
+## Na tela
+
+Um atalho (Desligada, Leve, Boa, Otimizada ou própria) e, recolhidos, qualidade, coerência, esforço, focos e âncoras. Cada candidato mostra o antes e o depois de cada medida e o valor do espelho. Mover um ponto à mão ou regenerar uma etapa mantém as outras etapas como estavam.
+
+Template, lote composto, rascunho, cópia, revalidação e confirmação levam o campo. Na biblioteca ele faz parte de "Variabilidade".
+
+## O que fica de fora, e aparece como falta na matriz
+
+- **Talentos e equipamento** são escolhidos depois, na ficha integral, e ainda não entram na busca.
+- **Planos de Relíquia, Profano, Avatar, Primeiro Eco e Imortal** são recusados com motivo: eles acrescentam poder que a conta não mede.
+- **Horizontes longos**, reservas durante a luta, técnicas e alcance não são medidos.
+- Com a escolha ligada, a tabela de chances por perícia fica "desconhecida": ela vale para o sorteio, não para o resultado depois das trocas.
+
+## Escolhas técnicas minhas, para conferência
+
+O espelho, a forma *valor ÷ (valor + espelho)*, a temperatura, os tamanhos de troca, os limites de contas e o peso máximo de um terço para a coerência. A maestria fica fora da coerência: juntar os poucos ranks numa família é a própria ideia de uma construção.
