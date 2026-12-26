@@ -15,7 +15,8 @@ export function TrwanieStatus({ frozen, hp, maximum, health, disabled, register 
       {health.trwanie && <><p>Impactos diferidos: {health.trwanie.impacts.length}; total: {health.trwanie.impacts.reduce((sum, i) => sum + i.components.reduce((n, c) => n + c.amount, 0), 0)}.</p>
         <ul>{health.trwanie.impacts.map(i => <li key={i.id}>{i.id}: {i.components.reduce((n, c) => n + c.amount, 0)} em {i.at}s</li>)}</ul></>}
       {(health.maximumNeutralizations ?? []).map(n => <p key={n.settlementId}>Redução {n.source.id}: parcela neutralizada {n.amount}. {n.released ? 'Origem removida; neutralização encerrada, sem bônus acumulável.' : 'Vínculo persistente com a redução; não depende do HP atual.'}</p>)}
-      {health.trwanieSettlements?.at(-1) && <p>Última liquidação: {health.trwanieSettlements.at(-1)!.total} de dano agregado; perda efetiva {health.trwanieSettlements.at(-1)!.applied}.
+      {health.trwanieSettlements?.at(-1)?.discarded ? <p>Última liquidação: a Auréola quebrou com Trwanie ativo. Os {health.trwanieSettlements.at(-1)!.total} de dano adiado foram descartados.</p>
+        : health.trwanieSettlements?.at(-1) && <p>Última liquidação: {health.trwanieSettlements.at(-1)!.total} de dano agregado; perda efetiva {health.trwanieSettlements.at(-1)!.applied}.
         {health.trwanieSettlements.at(-1)!.attributionPending && ' Atribuição das parcelas no overkill exige arbitragem; a perda de HP já foi aplicada.'}</p>}
     </details>}
   </>;

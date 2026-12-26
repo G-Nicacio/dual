@@ -218,7 +218,7 @@ public static class CombatTurns
     public static void Recovery(CombatSession s, CombatChange c)
     {
         var recovery = (s.Encounter.Recoveries ?? []).FirstOrDefault(r => r.Id == c.RecoveryId) ?? throw new InvalidOperationException("combat_recovery_unavailable");
-        s.ApplyResource(recovery.CharacterId, new(ResourceAction.Health, Health: new(HealthAction.Heal, recovery.Amount, ParcelIds: c.ParcelIds), Reason: "Carmim: alocação explícita P06 pelo mestre"));
+        s.ApplyResource(recovery.CharacterId, new(ResourceAction.Health, Health: new(HealthAction.Heal, recovery.Amount, ParcelIds: c.ParcelIds) { OwnAllocation = c.ParcelIds is { Length: > 0 } }, Reason: "Carmim: alocação explícita P06 pelo mestre"));
         s.SetSheet(recovery.CharacterId, VitalJournal.Credit(s.Sheet(recovery.CharacterId), s.CommandId.ToString("N"), VitalCause.Healing, recovery.CharacterId));
         s.Encounter = s.Encounter with { Recoveries = s.Encounter.Recoveries!.Where(r => r.Id != recovery.Id).ToArray() }; s.Event("recovery", target: recovery.CharacterId);
     }

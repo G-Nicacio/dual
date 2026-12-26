@@ -33,7 +33,7 @@ public static class CombatResurgenceRules
         if (change.Action != CombatAction.DamageResurgenceIntegrity || change.ResurgenceHistoryConfirmed is not null
             || change.ResurgenceIntegrity is not { } amount)
             return Result<SheetState>.Fail("invalid_resurgence_command");
-        return RacialResurgenceRules.DamageIntegrity(sheet, encounter.Id, amount, Definitions(state));
+        return RacialResurgenceRules.DamageIntegrity(sheet, encounter.Id, amount, Definitions(state), state.Timeline?.Seconds ?? 0);
     }
 
     public static void Apply(CombatSession session, CombatChange change)
@@ -45,6 +45,34 @@ public static class CombatResurgenceRules
         session.SetSheet(target, sheet);
         EnsureAwakeningCondition(session, target);
         session.Event(sheet.Resurgence!.AwaitingAwakening ? "resurgence_integrity_broken" : "resurgence_integrity_damaged", target: target, message: change.Reason!);
+    }
+
+    // A quebra já encerrou Trwanie na ficha, sem pagamento. Falta soltar o vínculo do encontro, que senão cobraria a manutenção ou o fim dele.
+    internal static bool Released(Participant participant, SheetState? sheet) => participant.Trwanie is not null
+        && sheet is { Resurgence.AwaitingAwakening: true, Resources.Health.Frozen: false };
+
+    internal static Encounter Release(Encounter encounter, Guid actor) => encounter with
+    {
+        Participants = encounter.Participants.Select(p => p.Profile.CharacterId == actor ? p with { Trwanie = null } : p).ToArray()
+    };
+
+    internal static void ReleaseTrwanie(CombatSession session)
+    {
+        foreach (var actor in session.Encounter.Participants.Select(p => p.Profile.CharacterId).Where(id => Released(session.Participant(id), session.Sheet(id))).ToArray())
+        {
+            session.Encounter = Release(session.Encounter, actor);
+            session.Event("trwanie_ended", actor, message: "resurgence_break");
+        }
+    }
+
+    // O mesmo para comando fora do combate, como dano registrado pelo mestre.
+    internal static CampaignState ReleaseTrwanie(CampaignState state)
+    {
+        bool Holds(Participant p) => Released(p, state.Characters.FirstOrDefault(c => c.Id == p.Profile.CharacterId)?.Sheet);
+        return !(state.Encounters ?? []).Any(e => e.Participants.Any(Holds)) ? state : state with
+        {
+            Encounters = state.Encounters!.Select(e => e.Participants.Where(Holds).Select(p => p.Profile.CharacterId).Aggregate(e, Release)).ToArray()
+        };
     }
 
     // O estado persistente, não a duração de uma condição genérica, governa esta inconsciência.

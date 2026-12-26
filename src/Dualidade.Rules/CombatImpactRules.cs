@@ -25,7 +25,7 @@ public static class CombatImpactRules
         var impact = applied.Value!;
         var body = impact.Components.Where(c => receiver is null || c.Source is not { ReflectorId: null } source || source.CharacterId != receiver)
             .Sum(c => impact.Deferred ? c.Resolved.Amount : c.Applied);
-        var settled = ResurgenceIntegrityRules.Settle(sheet, impact.Sheet, body, structure);
+        var settled = ResurgenceIntegrityRules.Settle(sheet, impact.Sheet, body, time, structure);
         return settled.IsSuccess ? Result<CombatImpactCandidate>.Success(impact with { Sheet = settled.Value! }) : Result<CombatImpactCandidate>.Fail(settled.Error!);
     }
     internal static Result<CombatImpactCandidate> ApplyBody(SheetState sheet, DamageResolution damage, string id,

@@ -87,7 +87,7 @@ public static class StrahlVariantRules
             return Result<StrahlDrainCandidate>.Success(new(caster, budget, 0));
         // A drenagem mantém a escolha própria: a ordem automática é só da cura comum.
         if (parcelIds is not { Length: > 0 }) return Result<StrahlDrainCandidate>.Fail("healing_allocation_required");
-        var healed = HealthRules.Apply(caster, new(HealthAction.Heal, budget, Method: HealingMethod.Cure, ParcelIds: parcelIds),
+        var healed = HealthRules.Apply(caster, new(HealthAction.Heal, budget, Method: HealingMethod.Cure, ParcelIds: parcelIds) { OwnAllocation = true },
             impact.ImpactId + ":drain", impact.At);
         if (!healed.IsSuccess) return Result<StrahlDrainCandidate>.Fail(healed.Error!);
         // Drenar cura quem disparou, com o próprio golpe.

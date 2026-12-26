@@ -115,7 +115,7 @@ public static class RacialResurgenceRules
 
     // Dano de integridade já resolvido/arbitrado; não calcula acerto nem aplica dano corporal.
     public static Result<SheetState> DamageIntegrity(SheetState sheet, string encounterId, decimal amount,
-        MasteryDefinition[]? definitions = null)
+        MasteryDefinition[]? definitions = null, decimal time = 0)
     {
         var valid = SheetRules.Validate(sheet, definitions);
         if (!valid.IsSuccess) return Result<SheetState>.Fail(valid.Error!);
@@ -123,8 +123,9 @@ public static class RacialResurgenceRules
             return Result<SheetState>.Fail("resurgence_not_active");
         if (amount <= 0) return Result<SheetState>.Fail("invalid_resurgence_integrity_damage");
         var remaining = use.RemainingIntegrity - Math.Min(amount, use.RemainingIntegrity);
-        // Destruir a forma devolve controle e exige despertar; nenhum recurso é restaurado novamente.
-        return ValidCandidate(sheet with { Resurgence = use with { RemainingIntegrity = remaining, AwaitingAwakening = remaining == 0 } }, definitions);
+        // Destruir a forma devolve controle e exige despertar, com a mesma regra de retorno de um golpe. Nenhum recurso é restaurado de novo.
+        var worn = sheet with { Resurgence = use with { RemainingIntegrity = remaining, AwaitingAwakening = remaining == 0 } };
+        return ValidCandidate(remaining == 0 && sheet.Resources?.Health is { Life: LifeState.Alive or LifeState.Dying } ? ResurgenceIntegrityRules.Return(worn, time) : worn, definitions);
     }
 
     // Resultado de dado produzido pelo motor no fim do turno; não gera RNG aqui.

@@ -51,7 +51,9 @@ public sealed record MaximumNeutralization(string SettlementId, decimal At, deci
 public sealed record TrwanieState(decimal FrozenHp, decimal? StartedAt, string Source, DeferredHealthImpact[] Impacts,
     MaximumReductionSource[]? MaximumSourcesAtEntry = null, int? MasteryRank = null);
 public sealed record TrwanieSettlement(string Id, decimal At, decimal FrozenHp, decimal Total, decimal Applied, decimal Overkill,
-    decimal Maximum, DeferredHealthImpact[] Impacts, bool AttributionPending, HealthParcel[]? PriorParcels = null, decimal PriorUnattributedDeficit = 0);
+    decimal Maximum, DeferredHealthImpact[] Impacts, bool AttributionPending, HealthParcel[]? PriorParcels = null, decimal PriorUnattributedDeficit = 0,
+    // A Auréola quebrou com Trwanie ativo: a dívida ficou registrada, mas nunca foi cobrada.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Discarded = false);
 public sealed record HealthState(LifeState Life = LifeState.Unrecorded, decimal LastMaximum = 0, decimal UnattributedDeficit = 0,
     bool RequiresArbitration = false, bool Frozen = false, int DeathFailures = 0, HealthParcel[]? Parcels = null, InjuryRecord[]? Injuries = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] TrwanieState? Trwanie = null,
@@ -77,7 +79,11 @@ public sealed record EnergyUseOutcome(SheetState Sheet, decimal OwnCost, decimal
 public sealed record HealthCommand(HealthAction Action, decimal Amount = 0, HealthParcelKind Kind = HealthParcelKind.Conventional,
     string Origin = "", HealingRestriction Restrictions = HealingRestriction.None, HealingMethod Method = HealingMethod.Cure,
     string[]? ParcelIds = null, decimal[]? Allocations = null, decimal? InitialHp = null,
-    decimal? UnattributedDeficit = null, InjuryRecord? Injury = null, bool Critical = false, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] RecoveryOrigin? Recovery = null);
+    decimal? UnattributedDeficit = null, InjuryRecord? Injury = null, bool Critical = false, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] RecoveryOrigin? Recovery = null)
+{
+    // Só o motor marca: capacidade com prioridade própria, como a drenagem de Strahl e o Carmim. Um pedido de fora nunca chega com isto.
+    [System.Text.Json.Serialization.JsonIgnore] public bool OwnAllocation { get; init; }
+}
 public sealed record TimedResourceEffect(string Id, Guid CharacterId, TimedEffectKind Kind, decimal? ExpiresAt,
     decimal? NextMaintenanceAt = null, decimal IntervalSeconds = 10, string? PolicyId = null, string? ModifierId = null,
     bool Dangerous = false, string Source = "", EnergyPolicy? PinnedPolicy = null, string? PropertyId = null,

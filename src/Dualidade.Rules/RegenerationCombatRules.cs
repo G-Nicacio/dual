@@ -178,7 +178,7 @@ public static class RegenerationCombatRules
             {
                 sheet = sheet with { CurrentHp = sheet.CurrentHp - Math.Max(0, w.Damage!.Final - before.CurrentHp!.Value) };
                 var received = w.Damage.Components!.Where((_, i) => w.Sources?[i] is not { ReflectorId: null } source || source.CharacterId != actor).Sum(c => c.Amount);
-                var worn = ResurgenceIntegrityRules.Settle(before, sheet, received);
+                var worn = ResurgenceIntegrityRules.Settle(before, sheet, received, s.Time);
                 if (!worn.IsSuccess) throw new InvalidOperationException(worn.Error); sheet = worn.Value!;
                 var counter = new RestUseCounter(CounterId(p), "Instinto de Sobrevivência", 1, 1, RechargeKind.Short, CounterReset.Zero, (s.State.Assets?.Catalog?.Manifestations ?? []).Any(d => d.Id == p.Profile.Regeneration!.Id && d.Version == p.Profile.Regeneration.Version && d.Visibility != AssetVisibility.MasterOnly));
                 sheet = sheet with { Resources = sheet.Resources! with { Counters = [.. (sheet.Resources.Counters ?? []).Where(c => c.Id != counter.Id), counter] } };

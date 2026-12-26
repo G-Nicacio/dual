@@ -64,24 +64,53 @@ public static class ResurgenceIntegrityRules
 
     // Fecha o golpe já resolvido na mesma transação: before é a ficha antes dele, after já traz a perda de HP.
     // body é o HP perdido ou, sob Trwanie, o dano adiado. Custo e autoinfligido não entram.
-    internal static Result<SheetState> Settle(SheetState before, SheetState after, decimal body, decimal structure = 0)
+    internal static Result<SheetState> Settle(SheetState before, SheetState after, decimal body, decimal time, decimal structure = 0)
     {
         if (before.Resurgence is not { RemainingIntegrity: > 0 } use || before.Resources?.Health is not { } prior || prior.Life == LifeState.Dead
             || body <= 0 && structure <= 0)
             return Result<SheetState>.Success(after);
         // Dano adiado conta inteiro no recebimento; o pagamento não passa por aqui.
         var worn = Damage(after, use.EncounterId, body, structure, prior.Frozen ? body : before.CurrentHp ?? 0);
-        if (!worn.IsSuccess || !worn.Value!.Resurgence!.AwaitingAwakening) return worn;
-        // Ninguém decidiu ainda para onde vai a dívida de Trwanie quando a forma acaba. Recusar o golpe não perde nem inventa nada.
-        if (after.Resources!.Health!.Frozen) return Result<SheetState>.Fail("resurgence_break_under_trwanie_requires_decision");
-        var health = after.Resources.Health;
-        // A quebra prevalece sobre a morte pelo mesmo golpe. Quem já estava caído e não morreu agora segue o retorno comum.
-        if (health.Life != LifeState.Dead && !(health.Life == LifeState.Dying && prior.Life == LifeState.Alive)) return worn;
+        return !worn.IsSuccess || !worn.Value!.Resurgence!.AwaitingAwakening ? worn : Result<SheetState>.Success(Return(worn.Value, time));
+    }
+
+    // Parecer 03, 3.2 e 3.3: a quebra devolve a pessoa viva e inconsciente. Com HP restante e sem Trwanie, ela fica com o que tem.
+    // Se o golpe a deixou sem HP, morta ou não, ou se Trwanie estava ativo, fica com exatamente 1. Quem morreu antes do golpe não chega aqui.
+    internal static SheetState Return(SheetState broken, decimal time)
+    {
+        var health = broken.Resources!.Health!;
+        if (!health.Frozen && broken.CurrentHp > 0) return broken;
+        if (health.Frozen)
+        {
+            // Trwanie acaba junto e a dívida dele some. O registro fica, para ninguém cobrar depois nem repetir o mesmo impacto.
+            var impacts = health.Trwanie?.Impacts ?? [];
+            health = health with
+            {
+                Frozen = false,
+                Trwanie = null,
+                LastMaximum = SheetRules.HpMaximum(broken),
+                TrwanieSettlements = [.. health.TrwanieSettlements ?? [], new("resurgence-break:" + broken.Resurgence!.CommandId.ToString("N"), time, health.Trwanie?.FrozenHp ?? broken.CurrentHp ?? 0,
+                    impacts.Sum(i => i.Components.Sum(c => c.Amount)), 0, 0, SheetRules.HpMaximum(broken), impacts, false, health.Parcels, health.UnattributedDeficit, Discarded: true)]
+            };
+        }
+        // O HP que falta para o máximo e não tem ferida registrada fica sem origem: nenhuma parcela é inventada.
+        var recorded = (health.Parcels ?? []).Sum(p => p.Remaining) + health.UnattributedDeficit;
+        var missing = SheetRules.HpMaximum(broken) - 1;
         var journal = health.Journal is { Length: > 0 } facts ? [.. facts[..^1], facts[^1] with { Life = LifeState.Alive }] : health.Journal;
-        return Result<SheetState>.Success(VitalJournal.Add(worn.Value with
+        return VitalJournal.Add(broken with
         {
             CurrentHp = 1,
-            Resources = after.Resources with { Health = health with { Life = LifeState.Alive, DeathFailures = 0, RequiresArbitration = true, Journal = journal } }
-        }, new("resurgence-break", VitalCause.Resurgence, -1, LifeState.Alive)));
+            Resources = broken.Resources with
+            {
+                Health = health with
+                {
+                    Life = LifeState.Alive,
+                    DeathFailures = 0,
+                    UnattributedDeficit = health.UnattributedDeficit + Math.Max(0, missing - recorded),
+                    RequiresArbitration = health.RequiresArbitration || recorded > missing,
+                    Journal = journal
+                }
+            }
+        }, new("resurgence-break", VitalCause.Resurgence, (broken.CurrentHp ?? 0) - 1, LifeState.Alive));
     }
 }

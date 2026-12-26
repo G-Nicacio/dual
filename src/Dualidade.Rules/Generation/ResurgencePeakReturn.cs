@@ -54,8 +54,7 @@ public static class ResurgencePeakReturn
             // This recorte only accepts settled, unchanged prior historical records.
             if (health.Frozen || health.Trwanie is not null || health.LastMaximum != verified.HpMaximum
                 || health.Life is not (LifeState.Alive or LifeState.Dying or LifeState.Dead)
-                || (health.MaximumNeutralizations ?? []).Length != 0 || (prior.MaximumNeutralizations ?? []).Length != 0
-                || (health.TrwanieSettlements ?? []).Length != 0 || (prior.TrwanieSettlements ?? []).Length != 0)
+                || (health.MaximumNeutralizations ?? []).Length != 0 || (prior.MaximumNeutralizations ?? []).Length != 0)
                 return Fail("resurgence_return_health_resolution_required");
             var healthProjection = original with
             {
@@ -65,7 +64,9 @@ public static class ResurgencePeakReturn
             if (!HealthRules.Validate(healthProjection).IsSuccess)
                 return Fail("resurgence_return_invalid_health");
             if ((prior.Parcels ?? []).Any(p => !(health.Parcels ?? []).Any(q => q == (p with { Remaining = 0 })))
-                || (prior.Injuries ?? []).Any(i => !(health.Injuries ?? []).Contains(i)))
+                || (prior.Injuries ?? []).Any(i => !(health.Injuries ?? []).Contains(i))
+                // Trwanie já encerrado antes ou durante a forma é histórico: continua inteiro e na mesma ordem.
+                || JsonSerializer.Serialize((health.TrwanieSettlements ?? []).Take((prior.TrwanieSettlements ?? []).Length)) != JsonSerializer.Serialize(prior.TrwanieSettlements ?? []))
                 return Fail("resurgence_return_history_resolution_required");
             var maximum = SheetRules.HpMaximum(original);
             var energy = EnergyRules.Derive(original);

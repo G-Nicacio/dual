@@ -35,6 +35,7 @@ public static class SurvivalRules
     // Fecha o comando: só quem caiu agora morre, uma vez. A regeneração vital ainda tem a sua janela no fim do turno.
     public static CampaignState Settle(CampaignState before, CampaignState after)
     {
+        after = CombatResurgenceRules.ReleaseTrwanie(after);
         List<CharacterRecord>? next = null;
         for (var i = 0; i < after.Characters.Count; i++)
         {

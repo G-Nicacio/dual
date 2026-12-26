@@ -55,7 +55,7 @@ public sealed class ResurgenceImpactTests
     {
         var hit = Hit(Active(), body, structure);
         Assert.Equal((integrity, hp, integrity == 0), (Left(hit), hit.CurrentHp!.Value, hit.Resurgence!.AwaitingAwakening));
-        // Quebra sem morte: retorno comum, sem HP fixado em 1.
+        // Quebra que não esgota o HP: fica com o que restou (correção ao 3.3), sem HP fixado em 1.
         Assert.Equal(LifeState.Alive, hit.Resources!.Health!.Life);
     }
 
@@ -94,9 +94,133 @@ public sealed class ResurgenceImpactTests
         var direct = Hit(frozen, 0, 10_000); Assert.Equal((Reference, 450m), (direct.CurrentHp!.Value, Left(direct)));
         var paid = TrwanieRules.End(hit, "end", 10); Assert.True(paid.IsSuccess, paid.Error);
         Assert.Equal((60_000m, 540m), (paid.Value!.CurrentHp!.Value, Left(paid.Value)));
-        // Quebra com dívida pendente: ninguém decidiu o destino dela, então nada é aplicado.
-        var before = JsonSerializer.Serialize(hit); Assert.Equal("resurgence_break_under_trwanie_requires_decision", Try(hit, 0, 40_000).Error);
-        Assert.Equal(before, JsonSerializer.Serialize(hit));
+        // Golpe todo mitigado não desgasta.
+        Assert.Equal(600, Left(Hit(frozen, 0)));
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(500, 0)]
+    [InlineData(0, 7)]
+    [InlineData(250_000, 90_000)]
+    public void ABreakUnderTrwanieReturnsWithOneHpAndDropsWhateverWasOwed(decimal owed, decimal last)
+    {
+        var frozen = TrwanieRules.Begin(Active(integrity: 600), "Fixture", 0).Value!;
+        // A estrutura chega inteira ao golpe final; só a dívida muda.
+        if (owed > 0) { frozen = Hit(frozen, owed, id: "owed"); frozen = frozen with { Resurgence = frozen.Resurgence! with { RemainingIntegrity = 600 } }; }
+        var before = JsonSerializer.Serialize(frozen);
+        var back = Hit(frozen, last, 40_000, id: "break"); var health = back.Resources!.Health!;
+        Assert.Equal((1m, LifeState.Alive, false, 0m, true), (back.CurrentHp!.Value, health.Life, health.Frozen, Left(back), back.Resurgence!.AwaitingAwakening));
+        Assert.Null(health.Trwanie); Assert.Empty(health.Parcels!); Assert.Equal((frozen.CurrentEnergy, 0), (back.CurrentEnergy, health.DeathFailures));
+        Assert.Equal((Reference - 1, false), (health.UnattributedDeficit, health.RequiresArbitration));
+        // A dívida fica só como histórico: valor certo, nada cobrado, e o mesmo impacto não entra outra vez.
+        var record = Assert.Single(health.TrwanieSettlements!);
+        Assert.Equal((owed + last, 0m, 0m, true), (record.Total, record.Applied, record.Overkill, record.Discarded));
+        Assert.True(HealthRules.Validate(back).IsSuccess); Assert.True(SheetRules.Validate(back).IsSuccess, SheetRules.Validate(back).Error);
+        Assert.Equal("trwanie_not_active", TrwanieRules.End(back, "late", 10).Error);
+        Assert.Equal(before, JsonSerializer.Serialize(frozen));
+        // Sem invulnerabilidade: o golpe seguinte vale, e já não há estrutura para salvar ninguém.
+        var again = Hit(back, 50, 40_000, id: "after"); Assert.Equal((0m, LifeState.Dying), (again.CurrentHp!.Value, again.Resources!.Health!.Life));
+        Assert.Single(again.Resources.Health.TrwanieSettlements!);
+    }
+
+    [Fact]
+    public void OnlyTheDebtOfThatTrwanieDisappears()
+    {
+        // Uma ferida paga antes, uma lesão e um Trwanie encerrado no comum continuam como estavam.
+        var hurt = Hit(Active(), 10_000, id: "old"); hurt = HealthRules.Apply(hurt, new(HealthAction.RecordInjury, Injury: new("i", "braço", "comprometida")), "injury", 1).Value!;
+        var paid = TrwanieRules.End(Hit(TrwanieRules.Begin(hurt, "Primeiro", 2).Value!, 1_000, id: "first"), "end", 3).Value!;
+        var back = Hit(Hit(TrwanieRules.Begin(paid, "Segundo", 4).Value!, 5_000, id: "second"), 0, 40_000, id: "break"); var health = back.Resources!.Health!;
+        Assert.Equal([10_000m, 1_000m], health.Parcels!.Select(p => p.Remaining)); Assert.Equal("i", Assert.Single(health.Injuries!).Id);
+        Assert.Equal([false, true], health.TrwanieSettlements!.Select(t => t.Discarded)); Assert.Equal(5_000, health.TrwanieSettlements![1].Total);
+        Assert.Equal((1m, Reference - 1), (back.CurrentHp!.Value, health.UnattributedDeficit + health.Parcels!.Sum(p => p.Remaining)));
+        // Trwanie que acaba sem quebra cobra normalmente, e o texto antigo guardado não ganha campo novo.
+        Assert.Equal(89_000, paid.CurrentHp); Assert.DoesNotContain("Discarded", JsonSerializer.Serialize(paid));
+    }
+
+    [Fact]
+    public void AnArbitratedBreakFollowsTheSameReturn()
+    {
+        SheetState Broken(SheetState sheet) { var broken = RacialResurgenceRules.DamageIntegrity(sheet, "encounter", 600, time: 7); Assert.True(broken.IsSuccess, broken.Error); return broken.Value!; }
+        Assert.Equal((Reference, true), (Broken(Active()).CurrentHp!.Value, Broken(Active()).Resurgence!.AwaitingAwakening));
+        Assert.Equal(37, Broken(Active(hp: 37)).CurrentHp);
+        var frozen = Broken(Hit(TrwanieRules.Begin(Active(), "Fixture", 0).Value!, 5_000)); Assert.Equal((1m, false, 7m), (frozen.CurrentHp!.Value, frozen.Resources!.Health!.Frozen, frozen.Resources.Health.TrwanieSettlements![0].At));
+        Assert.Equal((1m, LifeState.Alive), (Broken(Active(hp: 0)).CurrentHp!.Value, Broken(Active(hp: 0)).Resources!.Health!.Life));
+        var dead = Active(hp: 0); dead = dead with { Resources = dead.Resources! with { Health = dead.Resources!.Health! with { Life = LifeState.Dead } } };
+        Assert.Equal((0m, LifeState.Dead), (Broken(dead).CurrentHp!.Value, Broken(dead).Resources!.Health!.Life));
+    }
+
+    // Combate com Trwanie de verdade: custo, maestria e vínculo do encontro. O Ressurgimento é montado à mão, porque a ativação segue bloqueada.
+    private static CampaignState InForm(decimal integrity = 600, int rank = 5, RacialEnergyNature nature = RacialEnergyNature.Divine, CombatAttack? attack = null)
+    {
+        var s = TrwanieLifecycleTests.Ready(rank);
+        if (attack is not null) s = s with { Encounters = [Encounter(s) with { Participants = Encounter(s).Participants.Select(p => p.Profile.CharacterId == B ? p with { Profile = p.Profile with { Attacks = [attack] } } : p).ToArray() }] };
+        return s with
+        {
+            MasteryCatalog = [SheetCatalog.Masteries[0] with { Id = TrwanieLifecycleTests.Mastery }],
+            Characters = s.Characters.Select(c => c.Id != A ? c : c with
+            {
+                Sheet = c.Sheet! with
+                {
+                    ConventionalAscensionActive = false,
+                    RacialIdentity = new(RacialOrigin.Hybrid, nature, HybridStage.Acceptance, "fixture"),
+                    Resurgence = new(Guid.NewGuid(), Encounter(s).Id, 600, integrity, HpReference: SheetRules.HpMaximum(c.Sheet!))
+                }
+            }).ToList()
+        };
+    }
+
+    [Fact]
+    public void TheDivineFormMayUseTrwanieAndPaysForItLikeAnyoneElse()
+    {
+        var s = TrwanieLifecycleTests.Activate(InForm()); Assert.True(Character(s, A).Resources!.Health!.Frozen); Assert.Equal(17_000, Character(s, A).CurrentEnergy);
+        Result<CampaignState> Refused(CampaignState state) => CombatEngine.Apply(state, Guid.NewGuid(), new(CombatAction.ActivateTrwanie, ActorId: A));
+        SheetState With(CampaignState state, Func<SheetState, SheetState> change) => change(Character(state, A));
+        CampaignState Put(SheetState sheet) { var ready = InForm(); return ready with { Characters = ready.Characters.Select(c => c.Id == A ? c with { Sheet = sheet } : c).ToList() }; }
+        Assert.Equal("insufficient_energy", Refused(Put(With(InForm(), x => x with { CurrentEnergy = 2_999 }))).Error);
+        Assert.Equal("trwanie_racial_access_required", Refused(InForm(nature: RacialEnergyNature.Demonic)).Error);
+        var unknown = InForm(); unknown = unknown with { Assets = unknown.Assets! with { Catalog = new(Manifestations: [TrwanieLifecycleTests.Definition with { Access = TrwanieLifecycleTests.Definition.Access with { Known = false } }]) } };
+        Assert.Equal("trwanie_definition_unavailable", Refused(unknown).Error);
+        // A forma não abre mais nada, e continua sem poder ser ativada no jogo.
+        Assert.False(RacialCapabilityRules.Doskonalosc(Character(InForm(), A)));
+        Assert.Equal("resurgence_peak_and_bot_required", CombatResurgenceRules.Prepare(Dead(), Encounter(Dead()), new(CombatAction.GrantResurgence, TargetId: A, Reason: "x", ResurgenceHistoryConfirmed: true, ResurgenceIntegrity: 600), Guid.NewGuid()).Error);
+        static CampaignState Dead()
+        {
+            var state = InForm(); return state with
+            {
+                Characters = state.Characters.Select(c => c.Id != A ? c : c with
+                { Sheet = c.Sheet! with { Resurgence = null, CurrentHp = 0, Resources = c.Sheet.Resources! with { Health = c.Sheet.Resources!.Health! with { Life = LifeState.Dead } } } }).ToList()
+            };
+        }
+    }
+
+    [Fact]
+    public void ABlowThatBreaksTheHaloUnderTrwanieClosesItOnceInTheRealCombat()
+    {
+        // O golpe arrancaria o braço: o ferimento estava na dívida e some com ela.
+        var s = TrwanieLifecycleTests.Activate(InForm(integrity: 1, attack: Attack(damage: 5_000, bonus: 50)));
+        s = Do(s, new(CombatAction.EndTurn, ActorId: A)); var energy = Character(s, A).CurrentEnergy; var injuries = Character(s, A).Resources!.Health!.Injuries?.Length ?? 0;
+        s = Do(s, new(CombatAction.Attack, ActorId: B, TargetId: A, AttackId: "hit")); s = Do(s, new(CombatAction.React, ActorId: A, PhysicalRolls: [new(20, 15)]));
+        var sheet = Character(s, A); var held = Encounter(s).Participants.Single(p => p.Profile.CharacterId == A);
+        Assert.Equal((1m, LifeState.Alive, false, energy), (sheet.CurrentHp!.Value, sheet.Resources!.Health!.Life, sheet.Resources.Health.Frozen, sheet.CurrentEnergy));
+        Assert.Null(held.Trwanie); Assert.Contains(held.Conditions!, c => c.Id == CombatResurgenceRules.AwakeningConditionId);
+        Assert.Equal(injuries, sheet.Resources.Health.Injuries?.Length ?? 0); Assert.True(Assert.Single(sheet.Resources.Health.TrwanieSettlements!).Discarded);
+        Assert.Single(Encounter(s).Events!, e => e.Kind == "trwanie_ended"); Assert.True(TrwanieCombatRules.Reconcile(s).IsSuccess);
+        // Gravar e ler não muda nada, e as rodadas seguintes não cobram manutenção nem dívida.
+        s = JsonSerializer.Deserialize<CampaignState>(JsonSerializer.Serialize(s))!;
+        s = Do(s, new(CombatAction.EndTurn, ActorId: B)); s = Do(s, new(CombatAction.EndTurn, ActorId: A, PhysicalRolls: [new(20, 5)])); s = Do(s, new(CombatAction.EndTurn, ActorId: B));
+        Assert.Equal((1m, energy), (Character(s, A).CurrentHp!.Value, Character(s, A).CurrentEnergy)); Assert.Single(Character(s, A).Resources!.Health!.TrwanieSettlements!);
+        s = Do(s, new(CombatAction.End)); Assert.Equal(1, Character(s, A).CurrentHp);
+    }
+
+    [Fact]
+    public void DamageRegisteredByTheMasterAlsoReleasesTheEncounter()
+    {
+        var s = TrwanieLifecycleTests.Activate(InForm(integrity: .001m));
+        var hurt = ResourceEngine.Apply(s, Guid.NewGuid(), A, new(ResourceAction.Health, Health: new(HealthAction.Damage, 100, Origin: "Veneno"), Reason: "x")); Assert.True(hurt.IsSuccess, hurt.Error);
+        var after = SurvivalRules.Settle(s, hurt.Value!);
+        Assert.Equal(1, Character(after, A).CurrentHp); Assert.Null(Encounter(after).Participants.Single(p => p.Profile.CharacterId == A).Trwanie);
+        Assert.Contains(Encounter(Do(after, new(CombatAction.EndTurn, ActorId: A, PhysicalRolls: [new(20, 5)]))).Participants.Single(p => p.Profile.CharacterId == A).Conditions!, c => c.Id == CombatResurgenceRules.AwakeningConditionId);
     }
 
     [Fact]
@@ -115,10 +239,10 @@ public sealed class ResurgenceImpactTests
         Assert.Equal(0, Hit(Active(integrity: 151), 200_000).CurrentHp);
         var dead = Active(integrity: 15, hp: 0); dead = dead with { Resources = dead.Resources! with { Health = dead.Resources!.Health! with { Life = LifeState.Dead } } };
         Assert.Equal("dead_no_revival", Try(dead, 10, 40_000).Error);
-        // Já caído: o golpe que quebra e completa a morte salva; o que só quebra segue o retorno comum.
+        // Já caído, mas vivo: toda quebra que terminaria em 0 HP devolve com 1.
         SheetState Down(int failures) { var s = Active(integrity: 15, hp: 0); return s with { Resources = s.Resources! with { Health = s.Resources!.Health! with { DeathFailures = failures } } }; }
         Assert.Equal((1m, LifeState.Alive), (Hit(Down(2), 10, 40_000).CurrentHp!.Value, Hit(Down(2), 10, 40_000).Resources!.Health!.Life));
-        Assert.Equal((0m, LifeState.Dying), (Hit(Down(0), 10, 40_000).CurrentHp!.Value, Hit(Down(0), 10, 40_000).Resources!.Health!.Life));
+        Assert.Equal((1m, LifeState.Alive), (Hit(Down(0), 10, 40_000).CurrentHp!.Value, Hit(Down(0), 10, 40_000).Resources!.Health!.Life));
     }
 
     [Fact]

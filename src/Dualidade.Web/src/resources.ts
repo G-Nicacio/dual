@@ -6,7 +6,7 @@ export type Parcel = { id: string; kind: number; origin: string; applied: number
 export type Health = { life: number; lastMaximum: number; unattributedDeficit: number; requiresArbitration: boolean; frozen: boolean; deathFailures: number;
   parcels: Parcel[] | null; injuries: { id: string; region: string; condition: string; neurological: boolean; regeneration?: { kind: number; origin: number; reconstructed: boolean } | null }[] | null;
   trwanie?: { frozenHp: number; impacts: { id: string; at: number; components: { amount: number; origin: string }[] }[] } | null;
-  trwanieSettlements?: { id: string; total: number; applied: number; overkill: number; attributionPending: boolean }[] | null;
+  trwanieSettlements?: { id: string; total: number; applied: number; overkill: number; attributionPending: boolean; discarded?: boolean }[] | null;
   maximumNeutralizations?: { settlementId: string; amount: number; source: { id: string }; released: boolean }[] | null };
 export type Resources = { reserve: number; limit: number; control: number; controlLevel: number | null; controlResolutionRequired: boolean; overload: number; balance: number; passivePool: number; passiveWindowOpen: boolean; life: number; frozen?: boolean;
   passive: { attribute: number; amount: number }[]; policies: { id: string; name: string; referenceCost: number; maintenance: boolean; manifestationId?: string | null; overload?: number | null; effectiveCost?: number | null }[];

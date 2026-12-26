@@ -81,6 +81,8 @@ public static class AnatomyProtectionRules
             var queued = TrwanieRules.AttachAnatomy(sheet, w.ImpactId, new(region, w.Severity, w.Aimed, w.MaximumAtImpact));
             if (!queued.IsSuccess) throw new InvalidOperationException(queued.Error); s.SetSheet(w.DefenderId, queued.Value!); return;
         }
+        // Ferimento de um impacto que ficou na dívida descartada pela quebra da Auréola some com ela.
+        if ((sheet.Resources.Health.TrwanieSettlements ?? []).Any(t => t.Discarded && t.Impacts.Any(i => i.Id == w.ImpactId))) return;
         // Pior condição prevalece também no registro de saúde, não só na anatomia do encontro.
         var severity = Math.Max(w.Severity, (s.Participant(w.DefenderId).Anatomy ?? []).FirstOrDefault(r => r.Id == region)?.Severity ?? 0);
         s.SetParticipant(w.DefenderId, p => p with { Anatomy = (p.Anatomy ?? []).Select(r => r.Id == region ? r with { Severity = severity, Functional = r.Functional && severity < 2 } : r).ToArray() });

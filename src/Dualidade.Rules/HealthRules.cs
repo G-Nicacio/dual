@@ -68,6 +68,18 @@ public static class HealthRules
     private static string[] OldestFirst(HealthState health) => (health.Parcels ?? [])
         .Where(p => p.Remaining > 0 && (p.Restrictions & (HealingRestriction.MasterDecision | HealingRestriction.NoCure)) == 0)
         .OrderBy(p => p.GameTime).Select(p => p.Id).ToArray();
+    private static (HealthParcel[] Parcels, decimal Healed) Allocate(HealthState health, string[] order, decimal budget)
+    {
+        var parcels = (health.Parcels ?? []).ToArray(); var remaining = budget;
+        foreach (var id in order)
+        {
+            var index = Array.FindIndex(parcels, p => p.Id == id);
+            var amount = Math.Min(remaining, parcels[index].Remaining);
+            parcels[index] = parcels[index] with { Remaining = parcels[index].Remaining - amount };
+            remaining -= amount;
+        }
+        return (parcels, budget - remaining);
+    }
     public static Result<SheetState> Apply(SheetState sheet, HealthCommand command, string id, decimal time)
     {
         var state = sheet.Resources!; var health = state.Health!; VitalFact? fact = null;
@@ -76,7 +88,7 @@ public static class HealthRules
         {
             var hurt = Damage(sheet, command, id, time);
             return !hurt.IsSuccess || command.Kind == HealthParcelKind.VitalCost ? hurt : ResurgenceIntegrityRules.Settle(sheet, hurt.Value!,
-                health.Frozen ? command.Amount : (sheet.CurrentHp ?? 0) - (hurt.Value!.CurrentHp ?? 0));
+                health.Frozen ? command.Amount : (sheet.CurrentHp ?? 0) - (hurt.Value!.CurrentHp ?? 0), time);
         }
         if (health.Frozen && command.Action == HealthAction.Heal)
             return command.Amount > 0 && Enum.IsDefined(command.Method) && (command.ParcelIds is null || command.ParcelIds.Distinct().Count() == command.ParcelIds.Length)
@@ -122,19 +134,22 @@ public static class HealthRules
             case HealthAction.Heal:
                 if (health.Life == LifeState.Dead) return Result<SheetState>.Fail("dead_no_revival");
                 if (health.RequiresArbitration) return Result<SheetState>.Fail("ledger_policy_pending");
-                // Cura comum sem escolha explícita: da ferida mais antiga para a mais nova, pulando o que ela não alcança.
-                var order = command.Method == HealingMethod.Cure && command.ParcelIds is not { Length: > 0 } ? OldestFirst(health) : command.ParcelIds;
+                // Cura comum: da ferida mais antiga para a mais nova, pulando o que ela não alcança. Escolha explícita não fura essa ordem.
+                var oldest = command is { Method: HealingMethod.Cure, OwnAllocation: false } ? OldestFirst(health) : null;
+                var order = oldest is not null && command.ParcelIds is not { Length: > 0 } ? oldest : command.ParcelIds;
                 if (sheet.CurrentHp is null || command.Amount <= 0 || !Enum.IsDefined(command.Method) || order is not { Length: > 0 } || order.Distinct().Count() != order.Length)
                     return Result<SheetState>.Fail("healing_allocation_required");
-                var entries = (health.Parcels ?? []).ToArray(); var remaining = Math.Min(Numbers.Floor(command.Amount), SheetRules.HpMaximum(sheet) - sheet.CurrentHp.Value); decimal healed = 0;
+                var budget = Math.Min(Numbers.Floor(command.Amount), SheetRules.HpMaximum(sheet) - sheet.CurrentHp.Value);
                 foreach (var selected in order)
                 {
-                    var index = Array.FindIndex(entries, p => p.Id == selected); if (index < 0) return Result<SheetState>.Fail("healing_allocation_required");
-                    var restriction = entries[index].Restrictions;
+                    var index = Array.FindIndex(health.Parcels ?? [], p => p.Id == selected); if (index < 0) return Result<SheetState>.Fail("healing_allocation_required");
+                    var restriction = health.Parcels![index].Restrictions;
                     if ((restriction & HealingRestriction.MasterDecision) != 0 || command.Method == HealingMethod.Regeneration && (restriction & HealingRestriction.NoRegeneration) != 0
                         || command.Method == HealingMethod.Cure && (restriction & HealingRestriction.NoCure) != 0) return Result<SheetState>.Fail("healing_restricted");
-                    var amount = Math.Min(remaining, entries[index].Remaining); entries[index] = entries[index] with { Remaining = entries[index].Remaining - amount }; remaining -= amount; healed += amount;
                 }
+                var (entries, healed) = Allocate(health, order, budget);
+                // A lista só passa quando dá exatamente o mesmo resultado da ordem de chegada.
+                if (oldest is not null && !entries.SequenceEqual(Allocate(health, oldest, budget).Parcels)) return Result<SheetState>.Fail("healing_oldest_first_required");
                 sheet = sheet with { CurrentHp = sheet.CurrentHp + healed };
                 health = health with { Parcels = entries, Life = healed > 0 ? LifeState.Alive : health.Life, DeathFailures = healed > 0 ? 0 : health.DeathFailures };
                 fact = new(id, VitalCause.Healing, -healed, health.Life, Self: command.Method == HealingMethod.Regeneration); break;

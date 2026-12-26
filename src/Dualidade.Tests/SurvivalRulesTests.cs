@@ -172,8 +172,22 @@ public sealed class SurvivalRulesTests
         // Mesmo instante: vale a ordem do registro.
         var together = hurt with { Resources = hurt.Resources! with { Health = hurt.Resources!.Health! with { Parcels = hurt.Resources.Health!.Parcels!.Select(p => p with { GameTime = 5 }).ToArray() } } };
         Assert.Equal([0m, 100m, 300m], Left(Heal(together, 500).Value!));
-        // Capacidade especial continua escolhendo; sem nada ao alcance, nada muda.
-        Assert.Equal([400m, 200m, 200m], Left(Heal(hurt, 100, HealingMethod.Cure, "a").Value!));
+        // Escolher outra ferida, ou outra ordem, não fura a fila. Lista que dá no mesmo resultado passa.
+        foreach (var chosen in new string[][] { ["a"], ["m", "z"], ["z", "a"], ["a", "m", "z"] })
+            Assert.Equal("healing_oldest_first_required", Heal(hurt, 500, HealingMethod.Cure, chosen).Error);
+        // Parar na primeira também seria escolher: a cura não pode sobrar com ferida seguinte ao alcance.
+        Assert.Equal("healing_oldest_first_required", Heal(hurt, 500, HealingMethod.Cure, "z").Error);
+        Assert.Equal([0m, 100m, 300m], Left(Heal(hurt, 500, HealingMethod.Cure, "z", "m").Value!));
+        Assert.Equal([300m, 200m, 300m], Left(Heal(hurt, 100, HealingMethod.Cure, "z").Value!));
+        Assert.Equal([400m, 100m, 300m], Left(Heal(Hurt(HealingRestriction.NoCure), 100, HealingMethod.Cure, "m").Value!));
+        Assert.Equal("healing_oldest_first_required", Heal(Hurt(HealingRestriction.NoCure), 100, HealingMethod.Cure, "a").Error);
+        Assert.Equal("healing_restricted", Heal(Hurt(HealingRestriction.NoCure), 100, HealingMethod.Cure, "z").Error);
+        // Capacidade com prioridade própria continua escolhendo, e ninguém de fora consegue se declarar uma.
+        Assert.Equal([400m, 200m, 200m], Left(Heal(hurt, 100, HealingMethod.Regeneration, "a").Value!));
+        var own = new HealthCommand(HealthAction.Heal, 100, ParcelIds: ["a"]) { OwnAllocation = true };
+        Assert.Equal([400m, 200m, 200m], Left(HealthRules.Apply(hurt, own, "heal", 99).Value!));
+        Assert.DoesNotContain("OwnAllocation", System.Text.Json.JsonSerializer.Serialize(own));
+        Assert.False(System.Text.Json.JsonSerializer.Deserialize<HealthCommand>("""{"Action":2,"OwnAllocation":true}""")!.OwnAllocation);
         Assert.Equal("healing_allocation_required", Heal(hurt, 100, HealingMethod.Regeneration).Error);
         Assert.Equal("healing_allocation_required", Heal(Sheet(), 100).Error);
     }

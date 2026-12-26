@@ -258,7 +258,7 @@ public sealed class CombatSession
     }
     public SheetState Sheet(Guid id) => CombatValidation.Sheet(State, id);
     public Participant Participant(Guid id) => CombatValidation.Participant(State, Encounter, id);
-    public void SetSheet(Guid id, SheetState sheet) { var index = State.Characters.FindIndex(c => c.Id == id); State.Characters[index] = State.Characters[index] with { Sheet = CorrosionRules.Reconcile(State.Characters[index].Sheet!, sheet) }; }
+    public void SetSheet(Guid id, SheetState sheet) { var index = State.Characters.FindIndex(c => c.Id == id); State.Characters[index] = State.Characters[index] with { Sheet = CorrosionRules.Reconcile(State.Characters[index].Sheet!, sheet) }; CombatResurgenceRules.ReleaseTrwanie(this); }
     public void SetParticipant(Guid id, Func<Participant, Participant> update) => Encounter = Encounter with { Participants = Encounter.Participants.Select(p => p.Profile.CharacterId == id ? update(p) : p).ToArray() };
     public void Event(string kind, Guid? actor = null, Guid? target = null, string message = "", CombatEvent? details = null)
     {
@@ -270,9 +270,9 @@ public sealed class CombatSession
     }
     public void Require(Result<bool> result) { if (!result.IsSuccess) throw new InvalidOperationException(result.Error); }
     public void ApplyResource(Guid? target, ResourceChange change)
-    { var r = ResourceEngine.Apply(State, CommandId, target, change); if (!r.IsSuccess) throw new InvalidOperationException(r.Error); State = r.Value!; }
+    { var r = ResourceEngine.Apply(State, CommandId, target, change); if (!r.IsSuccess) throw new InvalidOperationException(r.Error); State = r.Value!; CombatResurgenceRules.ReleaseTrwanie(this); }
     public void ApplyAsset(AssetChange change)
-    { var r = AssetEngine.Apply(State, CommandId, change); if (!r.IsSuccess) throw new InvalidOperationException(r.Error); State = r.Value!; }
+    { var r = AssetEngine.Apply(State, CommandId, change); if (!r.IsSuccess) throw new InvalidOperationException(r.Error); State = r.Value!; CombatResurgenceRules.ReleaseTrwanie(this); }
     public void Spend(CombatCost cost)
     {
         var t = Encounter.Turn!;
