@@ -103,6 +103,7 @@ const errors: Record<string, string> = {
   generation_narrative_body_impossible: 'Em uma das faixas, nenhum peso permitido combina com nenhuma altura. Reveja o peso, a altura ou a relação entre eles.',
   generation_narrative_age_fixed: 'Um dos selecionados já tem idade fixada, e ela não está em nenhuma faixa. Acrescente uma faixa que a inclua.',
   template_set_unavailable: 'Um dos conjuntos escolhidos para acompanhar o template não existe nesta campanha ou não pôde ser lido. Nada foi salvo.',
+  generation_sample_plan_unsupported: 'Esta receita tem plano ou concessão de um candidato só, então não há população para estimar.',
   invalid_character_rebalance: 'Confira os focos, a coerência, as travas e a maestria de ataque do rebalanceamento.',
   administrative_rebalance_player_controlled: 'Este personagem é controlado por um jogador. O rebalanceamento só vale para NPC.',
   administrative_rebalance_unsafe_boundary: 'Este personagem está num encontro aberto, ou há decisão ou descanso pendente. Termine antes de rebalancear.',

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { extremeCount, extremeStatusText } from './extreme';
 import type { QuickPreview } from './generationReview';
 import { stockText } from './stockCurve';
@@ -7,7 +8,7 @@ const number = (value: number) => value.toLocaleString('pt-BR', { maximumFractio
 const decimal = (value: number) => value > 0 && value < .01 ? 'menos de 0,01' : value.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
 const percent = (value: number) => `${(100 * value).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`;
 
-export function GenerationOddsTable({ odds, preview, skillNames }: { odds: QuickOdds; preview?: QuickPreview; skillNames: Record<string, string> }) {
+export function GenerationOddsTable({ odds, preview, skillNames, sample }: { odds: QuickOdds; preview?: QuickPreview; skillNames: Record<string, string>; sample?: ReactNode }) {
   return <>
     {odds.levels && <><h4>Nível</h4><LevelOddsTable levels={odds.levels} preview={preview} /></>}
     {odds.potentials.length > 0 && <><h4>Potencial</h4><PotentialOddsTable odds={odds} preview={preview} /></>}
@@ -19,6 +20,7 @@ export function GenerationOddsTable({ odds, preview, skillNames }: { odds: Quick
     <h4>Atributos e maestrias</h4>
     <p>Não há chance calculada para os atributos. Com variabilidade zero nada é sorteado: a mesma receita, o mesmo nível e o mesmo Potencial dão a mesma divisão. Acima de zero, os seis pesos variam juntos e os pontos são arredondados em conjunto, sem conta exata disponível aqui.</p>
     <p>As maestrias também não são sorteadas na primeira geração. A prioridade muda a divisão, não uma chance.</p>
+    {sample}
   </>;
 }
 

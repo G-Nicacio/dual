@@ -366,6 +366,26 @@ public static class CampaignEndpoints
             }
             catch (KeyNotFoundException) { return Missing(); }
         });
+        app.MapPost("/api/campaigns/{campaign:guid}/generation/quick-sample", async (Guid campaign, GenerationQuickRequest request,
+            ClaimsPrincipal user, CampaignStore store, HttpContext http, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            try
+            {
+                // A campanha é solta antes da amostra: são centenas de gerações, e ninguém na mesa deve esperar por elas.
+                CampaignState state;
+                await using (var tx = await store.Begin(campaign, ct))
+                    state = tx.State;
+                var result = GenerationQuickSample.Build(state, SessionIdentity.User(user).Id, request, ct);
+                return result.IsSuccess ? Results.Ok(result.Value) : Results.Json(new { error = result.Error }, statusCode: result.Error switch
+                {
+                    "not_found" => 404,
+                    "stale_revision" => 409,
+                    _ => 400
+                });
+            }
+            catch (KeyNotFoundException) { return Missing(); }
+        });
         app.MapPost("/api/campaigns/{campaign:guid}/generation/power-reading", async (Guid campaign, GenerationPowerRequest request,
             ClaimsPrincipal user, CampaignStore store, HttpContext http, CancellationToken ct) =>
         {

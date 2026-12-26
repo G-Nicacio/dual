@@ -854,6 +854,10 @@ test('gerador real: probabilidade pedida, efetiva e observada aparece ao mestre 
     await expect(skills.getByRole('row', { name: 'Intuição 3 · 15% 94,64% menos de 0,01% (10) 2,7', exact: true })).toBeVisible();
     await expect(forecast.getByText(/O peso não é a chance final/)).toBeVisible();
     await expect(forecast.getByText(/Não há chance calculada para os atributos/)).toBeVisible();
+    // O que não tem fórmula é estimado por amostra, com margem, sem gerar o lote.
+    const estimate = forecast.getByRole('region', { name: 'Estimativa por amostra' }); await estimate.getByRole('button', { name: 'Estimar por amostra' }).click();
+    await expect(estimate.getByRole('status')).toContainText('candidatos na amostra', { timeout: 20_000 }); await expect(estimate.getByRole('region', { name: 'Maestrias na amostra' }).getByRole('row')).toHaveCount(11);
+    await expect(estimate.getByRole('region', { name: 'Atributos na amostra' }).getByRole('row')).toHaveCount(7);
     await expect(forecast.getByText(/não use como estimativa da chance/)).toHaveCount(0);
     await forecast.screenshot({ path: '../../.tools/generation-odds-skills-before.png' });
     // Mudar a receita apaga a conta antiga.

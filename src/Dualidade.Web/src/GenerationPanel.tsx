@@ -44,6 +44,7 @@ import { TemplateLibraryPanel, TemplateSaveForm } from './TemplateLibraryPanel';
 import { fillRecipeForm, recipeOf, toQuickTemplate, type LibraryTemplate, type TemplateKit, type TemplatePage, type TemplateRecipe } from './templateLibrary';
 import { GenerationStatisticsPanel } from './GenerationStatisticsPanel';
 import { GenerationOddsTable } from './GenerationOddsTable';
+import { SampleOddsPanel } from './SampleOddsPanel';
 import { GenerationLimitCheck } from './GenerationLimitCheck';
 import { GenerationNaturalGrants, NaturalGrantList } from './GenerationNaturalGrants';
 import { matchesLimitCheck, matchesOdds, pinCheckFor, pinConflictText, type LimitCheck, type LimitRef, type PinCheck, type QuickOdds } from './generationStatistics';
@@ -116,7 +117,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
   const inFlight = useRef(false);
-  const [formOdds, setFormOdds] = useState<QuickOdds | null>(null);
+  const [formOdds, setFormOdds] = useState<(QuickOdds & { request: object }) | null>(null);
   const [limitCheck, setLimitCheck] = useState<LimitCheck | null>(null);
   const [specialization, setSpecialization] = useState(0);
   const [originPreset, setOriginPreset] = useState<OriginPreset | undefined>(undefined);
@@ -333,7 +334,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
       try {
         const odds = await api<QuickOdds>(`/api/campaigns/${campaign}/generation/quick-odds`, request);
         if (!matchesOdds(odds, genetics, revision, levelChoices, extremeChance)) throw new Error('Resposta incompatível com o sorteio pedido.');
-        setFormOdds(odds);
+        setFormOdds({ ...odds, request });
       } catch (e) { setError(e instanceof Error ? e.message : 'Não foi possível conferir as probabilidades.'); }
       finally { inFlight.current = false; setPending(false); }
       return;
@@ -593,7 +594,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
     </form>
     {limitCheck?.campaignRevision === revision && <section className="panel" aria-label="Conferência dos limites"><h3>Conferência dos limites</h3>
       <GenerationLimitCheck check={limitCheck} name={limitName} /></section>}
-    {formOdds?.campaignRevision === revision && <section className="panel" aria-label="Probabilidades antes de gerar"><h3>Probabilidades da receita</h3><GenerationOddsTable odds={formOdds} skillNames={skillNames} /></section>}
+    {formOdds?.campaignRevision === revision && <section className="panel" aria-label="Probabilidades antes de gerar"><h3>Probabilidades da receita</h3><GenerationOddsTable odds={formOdds} skillNames={skillNames} sample={<SampleOddsPanel campaign={campaign} revision={revision} request={formOdds.request} skillNames={skillNames} />} /></section>}
     {pending && <p role="status">Gerando prévia parcial. Aguarde a resposta do motor.</p>}
     {error && <p className="error" role="alert">{error}</p>}
     {result && <>
@@ -627,7 +628,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
     rows: loadedDraft ? fromDraft(loadedDraft) : initialReview(initialResult),
     draftId: loadedDraft?.draftId ?? '', draftRevision: loadedDraft?.draftRevision ?? 0 }));
   const { result, rows, draftId, draftRevision } = history.current;
-  const [odds, setOdds] = useState<{ result: QuickPreview; value: QuickOdds } | null>(null);
+  const [odds, setOdds] = useState<{ result: QuickPreview; value: QuickOdds; request: object } | null>(null);
   // A mesa continua andando enquanto o mestre revisa. Nada local se perde; só o que depende do servidor espera a conferência.
   const outdated = !blocked && result.campaignRevision !== revision;
   const outdatedMessage = 'A mesa mudou desde esta prévia. Use “Conferir na mesa atual” antes desta ação; seu trabalho está guardado.';
@@ -876,9 +877,9 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
     if (savingRef.current || blocked) return;
     savingRef.current = true; setSaving(true); onBusy(true); setSaveError('');
     try {
-      const value = await api<QuickOdds>(`/api/campaigns/${campaign}/generation/quick-odds`, recipe());
+      const request = recipe(), value = await api<QuickOdds>(`/api/campaigns/${campaign}/generation/quick-odds`, request);
       if (!matchesOdds(value, result.genetics, result.campaignRevision, result.levelChoices, result.extremeChance)) throw new Error('Resposta incompatível com o sorteio pedido.');
-      setOdds({ result, value });
+      setOdds({ result, value, request });
     } catch (e) { setSaveError(e instanceof Error ? e.message : 'Não foi possível comparar as probabilidades.'); }
     finally { savingRef.current = false; setSaving(false); onBusy(false); }
   }
@@ -1543,7 +1544,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
     <GenerationStatisticsPanel result={result} selected={selected} active={active} />
     <section className="panel" aria-label="Probabilidades da população">
       <h3>Pedida, efetiva e observada</h3>
-      {odds?.result === result ? <GenerationOddsTable odds={odds.value} preview={result} skillNames={skillNames} />
+      {odds?.result === result ? <GenerationOddsTable odds={odds.value} preview={result} skillNames={skillNames} sample={<SampleOddsPanel campaign={campaign} revision={revision} request={odds.request} skillNames={skillNames} />} />
         : <button type="button" disabled={saving || blocked} onClick={() => void compareOdds()}>Comparar probabilidades</button>}
     </section>
     <section className="panel" aria-label="Poder por área">
