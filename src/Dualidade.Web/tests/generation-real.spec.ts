@@ -241,13 +241,6 @@ test('gerador real: mestre, replay, leitura sem gravação e sigilo', async ({ b
     expect(pinned.candidates[0].skills.find(s => s.id === 'athletics')).toEqual(skill);
     expect(pinned.candidates[0].masteries?.find(m => m.id === 'shields')).toEqual(shield);
     expect(pinned.candidates[0].attributes).toEqual(attributePreview.candidates[0].attributes);
-    // Usar um template inicial mexe só no formulário: o que o mestre travou neste candidato continua travado.
-    const locks = panel.getByText(/^Travas aplicadas ao candidato 1: .*Escudos \(rank/); await expect(locks).toBeVisible();
-    const lockText = await locks.textContent();
-    await panel.getByText('Templates iniciais (15)', { exact: true }).click();
-    await panel.getByRole('button', { name: 'Usar Duelista no formulário', exact: true }).click();
-    await expect(panel.getByText('Formulário preenchido com o template inicial Duelista, versão 1.')).toBeVisible();
-    await expect(locks).toHaveText(lockText!);
     expect(pinned.candidates.slice(1)).toEqual(first.candidates.slice(1));
     expect(pinned.candidates[0].skills.reduce((sum, s) => sum + s.points, 0)).toBe(pinned.budget.skills);
     expect(pinned.candidates[0].masteries!.reduce((sum, m) => sum + m.purchasedPoints, 0)).toBe(pinned.budget.masteries);
@@ -396,6 +389,17 @@ test('gerador real: mestre, replay, leitura sem gravação e sigilo', async ({ b
     await expect(verdict.getByText('os limites cabem.')).toBeVisible();
     const checkUrl = `${path}/generation/quick-limits-check`;
     for (const context of [player, outsider]) expect((await post(context.request, checkUrl, { expectedRevision: renamedView.revision, seed: '1', quantity: 1, level: 1, potential: 1, energyStock: 10000, variability: .25, limits: { attributes: [{ kind: 0, minimum: 1 }] } })).status()).toBe(404);
+
+    // Usar um template inicial mexe só no formulário: o que o mestre travou no candidato reaberto continua travado.
+    // Fica por último porque o template troca as escolhas do formulário usadas acima.
+    await panel.getByLabel('ID do rascunho salvo').fill(pinnedId);
+    await panel.getByRole('button', { name: 'Reabrir rascunho', exact: true }).click();
+    const locks = panel.getByText(/^Travas aplicadas ao candidato 1: .*Escudos \(rank/); await expect(locks).toBeVisible();
+    const lockText = await locks.textContent();
+    await panel.getByText('Templates iniciais (15)', { exact: true }).click();
+    await panel.getByRole('button', { name: 'Usar Duelista no formulário', exact: true }).click();
+    await expect(panel.getByText('Formulário preenchido com o template inicial Duelista, versão 1.')).toBeVisible();
+    await expect(locks).toHaveText(lockText!);
 
     expect(await view()).toEqual(renamedView);
   } finally {

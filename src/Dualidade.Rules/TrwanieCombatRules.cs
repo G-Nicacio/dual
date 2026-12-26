@@ -205,24 +205,24 @@ public static class TrwanieCombatRules
     public static Result<CampaignState> Reconcile(CampaignState state)
     {
         foreach (var e in state.Encounters ?? []) foreach (var p in e.Participants)
+        {
+            if (p.Trwanie is not { } a) continue;
+            if (p.Profile.Trwanie != a.Binding.Definition) return Result<CampaignState>.Fail("trwanie_binding_requires_arbitration");
+            var sheet = CombatValidation.Sheet(state, a.ActorId); var access = RacialAccessRules.Inspect(sheet);
+            var d = (state.Assets?.Catalog?.Manifestations ?? []).SingleOrDefault(d => d.Id == a.Binding.Definition.Id && d.Version == a.Binding.Definition.Version);
+            var lost = access.DivineEnergy == RacialEligibility.Ineligible || CapabilitySealRules.Blocked(state, a.ActorId, a.Binding.Definition.Id)
+                || d is { Access: { Known: false } } or { Access: { Eligible: false } };
+            if (lost || e.Ended || e.Round > EffectiveExpiry(sheet, a))
             {
-                if (p.Trwanie is not { } a) continue;
-                if (p.Profile.Trwanie != a.Binding.Definition) return Result<CampaignState>.Fail("trwanie_binding_requires_arbitration");
-                var sheet = CombatValidation.Sheet(state, a.ActorId); var access = RacialAccessRules.Inspect(sheet);
-                var d = (state.Assets?.Catalog?.Manifestations ?? []).SingleOrDefault(d => d.Id == a.Binding.Definition.Id && d.Version == a.Binding.Definition.Version);
-                var lost = access.DivineEnergy == RacialEligibility.Ineligible || CapabilitySealRules.Blocked(state, a.ActorId, a.Binding.Definition.Id)
-                    || d is { Access: { Known: false } } or { Access: { Eligible: false } };
-                if (lost || e.Ended || e.Round > EffectiveExpiry(sheet, a))
-                {
-                    if (e.Pending is not null || state.Timeline?.Decision is not null) return Result<CampaignState>.Fail("trwanie_boundary_requires_arbitration");
-                    var result = End(state, e, a.ActorId, "trwanie_access_or_encounter_end"); if (!result.IsSuccess) return result; state = result.Value!;
-                }
-                else
-                {
-                    var binding = Bind(state, e, a.ActorId, a.Binding.Definition);
-                    if (!binding.IsSuccess || binding.Value != a.Binding) return Result<CampaignState>.Fail("trwanie_binding_requires_arbitration");
-                }
+                if (e.Pending is not null || state.Timeline?.Decision is not null) return Result<CampaignState>.Fail("trwanie_boundary_requires_arbitration");
+                var result = End(state, e, a.ActorId, "trwanie_access_or_encounter_end"); if (!result.IsSuccess) return result; state = result.Value!;
             }
+            else
+            {
+                var binding = Bind(state, e, a.ActorId, a.Binding.Definition);
+                if (!binding.IsSuccess || binding.Value != a.Binding) return Result<CampaignState>.Fail("trwanie_binding_requires_arbitration");
+            }
+        }
         return Result<CampaignState>.Success(state);
     }
 }
