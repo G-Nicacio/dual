@@ -65,6 +65,7 @@ public static class RacialResurgenceRules
         if (use.CommandId == Guid.Empty || string.IsNullOrWhiteSpace(use.EncounterId) || use.EncounterId.Length > 200
             || use.InitialIntegrity <= 0 || use.RemainingIntegrity < 0 || use.RemainingIntegrity > use.InitialIntegrity
             || use.AwaitingAwakening && use.RemainingIntegrity != 0
+            || use.HpReference <= 0
             || use.Wear is { } wear && !ResurgenceIntegrityRules.Valid(wear)
             || sheet.RacialIdentity is not
             {
@@ -94,7 +95,7 @@ public static class RacialResurgenceRules
             CurrentHp = p.HpTarget,
             CurrentEnergy = p.EnergyTarget,
             ConventionalAscensionActive = sheet.ConventionalAscensionActive == true ? false : sheet.ConventionalAscensionActive,
-            Resurgence = new(commandId, encounterId, p.Integrity, p.Integrity, Wear: wear),
+            Resurgence = new(commandId, encounterId, p.Integrity, p.Integrity, Wear: wear, HpReference: p.HpTarget),
             Resources = sheet.Resources! with
             {
                 Health = health with

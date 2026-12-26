@@ -101,7 +101,7 @@ public sealed class CombatEngineTests
     [Fact]
     public void C011_NaturalTwentyAtZeroReturnsExactlyOneHpAndDoesNotInventLedgerOrder()
     {
-        var s = Setup(); var damage = ResourceEngine.Apply(s, Guid.NewGuid(), A, new(ResourceAction.Health, Health: new(HealthAction.Damage, 1000, Origin: "fixture"), Reason: "Fixture")); Assert.True(damage.IsSuccess);
+        var s = SurvivalRulesTests.Survivors(Setup()); var damage = ResourceEngine.Apply(s, Guid.NewGuid(), A, new(ResourceAction.Health, Health: new(HealthAction.Damage, 1000, Origin: "fixture"), Reason: "Fixture")); Assert.True(damage.IsSuccess);
         s = Do(damage.Value!, new(CombatAction.EndTurn, ActorId: A, PhysicalRolls: [new(20, 20)]));
         Assert.Equal(1, Character(s, A).CurrentHp); Assert.Equal(LifeState.Alive, Character(s, A).Resources!.Health!.Life);
         Assert.True(Character(s, A).Resources!.Health!.RequiresArbitration); Assert.Contains(Encounter(s).Participants.Single(p => p.Profile.CharacterId == A).Conditions!, c => c.DefinitionId == "prone");

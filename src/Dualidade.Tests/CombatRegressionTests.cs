@@ -73,7 +73,7 @@ public sealed class CombatRegressionTests
     [Fact]
     public void C011_ThirdSuccessReturnsOneAndAlreadyDeadCannotRollBackToLife()
     {
-        var s = Setup();
+        var s = SurvivalRulesTests.Survivors(Setup());
         s = ResourceEngine.Apply(s, Guid.NewGuid(), A, new(ResourceAction.Health, Health: new(HealthAction.Damage, 1000, Origin: "fixture"), Reason: "Fixture")).Value!;
         s = s with { Encounters = [Encounter(s) with { Participants = Encounter(s).Participants.Select(p => p.Profile.CharacterId == A ? p with { DeathSuccesses = 2 } : p).ToArray() }] };
         var recovered = Do(s, new(CombatAction.EndTurn, ActorId: A, PhysicalRolls: [new(20, 10)]));

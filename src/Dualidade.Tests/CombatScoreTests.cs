@@ -90,7 +90,7 @@ public sealed class CombatScoreTests
     [Fact]
     public void ReturnFromDeathSaveIsNotHealingAndFactsNeverLeaveTheCommand()
     {
-        var s = Setup(); s = Scored(Health(s, A, new(HealthAction.Damage, Character(s, A).CurrentHp!.Value, Origin: "Fixture")));
+        var s = SurvivalRulesTests.Survivors(Setup()); s = Scored(Health(s, A, new(HealthAction.Damage, Character(s, A).CurrentHp!.Value, Origin: "Fixture")));
         s = CombatScoreRules.Clear(s); var back = Do(s, new(CombatAction.EndTurn, ActorId: A, PhysicalRolls: [new(20, 20)]));
         Assert.Equal(1, Character(back, A).CurrentHp); Assert.NotEmpty(Character(back, A).Resources!.Health!.Journal!);
         Assert.DoesNotContain("Journal", JsonSerializer.Serialize(back));
@@ -112,7 +112,7 @@ public sealed class CombatScoreTests
             Encounters = [e with { Score = new([], []), Order = [B, A, C], NextIndex = 1, Turn = new(B), Participants = [.. e.Participants,
                 e.Participants.Single(p => p.Profile.CharacterId == B) with { Profile = Profile(C, x: .5m) with { Mitigations = mitigation, ReactionCapacity = 0 } }] }]
         };
-        var down = Strike(s, B); Assert.Equal(LifeState.Dying, Character(down, C).Resources!.Health!.Life);
+        var down = Strike(SurvivalRulesTests.Survivors(s), B); Assert.Equal(LifeState.Dying, Character(down, C).Resources!.Health!.Life);
         var sheet = Character(down, C); down = Sheet(down, C, sheet with { Resources = sheet.Resources! with { Health = sheet.Resources!.Health! with { DeathFailures = failures } } });
         return down with { Encounters = [Encounter(down) with { Turn = new(A), NextIndex = 2 }] };
     }

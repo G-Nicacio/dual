@@ -101,17 +101,19 @@ public static class RegenerationCombatRules
         }
         s.SetSheet(actor, result.Value!); s.Event("regeneration_automatic", actor); return false;
     }
+    // Sangramento tem ordem decidida: dano primeiro, depois as reações e a regeneração (parecer de 26/12, 4.2).
+    // Outros danos periódicos da mesma fronteira seguem com o mestre.
     public static void GuardEndTurn(CombatSession s)
     {
         var turn = s.Encounter.Turn!;
         if (!turn.Extra && (s.Sheet(turn.CharacterId).RacialIdentity?.Origin == RacialOrigin.PureDemon || s.Sheet(turn.CharacterId).Resources?.Health?.Life == LifeState.Dying)
             && RegenerationRules.Bind(s.State, s.Encounter, turn.CharacterId).IsSuccess
-            && (s.Participant(turn.CharacterId).Conditions ?? []).Any(c => c.Unit == TickUnit.TargetTurn && (c.PeriodicHpFraction > 0 || c.VoxPeriodicMagnitude > 0)))
+            && (s.Participant(turn.CharacterId).Conditions ?? []).Any(c => c.Unit == TickUnit.TargetTurn && c.DefinitionId != "bleeding" && (c.PeriodicHpFraction > 0 || c.VoxPeriodicMagnitude > 0)))
             throw new InvalidOperationException("regeneration_boundary_requires_arbitration");
     }
     private static Result<SheetState> ExpertSheet(SheetState before, RegenerationWindow w, decimal at, CampaignState state)
     {
-        var impact = CombatImpactRules.ApplyResolved(before, w.Damage!, w.ImpactId!, at, w.Critical, w.Sources, campaign: state);
+        var impact = CombatImpactRules.ApplyBody(before, w.Damage!, w.ImpactId!, at, w.Critical, w.Sources, campaign: state);
         if (!impact.IsSuccess) return Result<SheetState>.Fail(impact.Error!);
         var sheet = impact.Value!.Sheet; var health = sheet.Resources!.Health!;
         // Candidato conjunto: só pode ser confirmado se cura - excedente >0.
@@ -163,7 +165,7 @@ public static class RegenerationCombatRules
             if (accepted) sheet = ExpertSheet(before, w, s.Time, s.State).Value!;
             else
             {
-                var applied = CombatImpactRules.ApplyResolved(before, w.Damage!, w.ImpactId!, s.Time, w.Critical, w.Sources, campaign: s.State);
+                var applied = CombatImpactRules.ApplyResolved(before, w.Damage!, w.ImpactId!, s.Time, w.Critical, w.Sources, campaign: s.State, receiver: actor);
                 if (!applied.IsSuccess) throw new InvalidOperationException(applied.Error); sheet = applied.Value!.Sheet;
             }
         }
@@ -175,6 +177,9 @@ public static class RegenerationCombatRules
             if (w.Mode == RegenerationMode.Expert)
             {
                 sheet = sheet with { CurrentHp = sheet.CurrentHp - Math.Max(0, w.Damage!.Final - before.CurrentHp!.Value) };
+                var received = w.Damage.Components!.Where((_, i) => w.Sources?[i] is not { ReflectorId: null } source || source.CharacterId != actor).Sum(c => c.Amount);
+                var worn = ResurgenceIntegrityRules.Settle(before, sheet, received);
+                if (!worn.IsSuccess) throw new InvalidOperationException(worn.Error); sheet = worn.Value!;
                 var counter = new RestUseCounter(CounterId(p), "Instinto de Sobrevivência", 1, 1, RechargeKind.Short, CounterReset.Zero, (s.State.Assets?.Catalog?.Manifestations ?? []).Any(d => d.Id == p.Profile.Regeneration!.Id && d.Version == p.Profile.Regeneration.Version && d.Visibility != AssetVisibility.MasterOnly));
                 sheet = sheet with { Resources = sheet.Resources! with { Counters = [.. (sheet.Resources.Counters ?? []).Where(c => c.Id != counter.Id), counter] } };
                 s.SetParticipant(actor, p => p with { ReactionsUsed = p.ReactionsUsed + 1 });

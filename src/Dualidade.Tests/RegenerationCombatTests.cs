@@ -60,7 +60,7 @@ public sealed class RegenerationCombatTests
     [InlineData(true, 100)]
     public void DeclineOrInsufficientVitalEnergyContinuesExactlyOneSave(bool accept, decimal energy)
     {
-        var s = Do(Ready(hp: 0, energy: energy), new(CombatAction.EndTurn, ActorId: A)); var w = Encounter(s).RegenerationWindow!;
+        var s = Do(SurvivalRulesTests.Survivors(Ready(hp: 0, energy: energy)), new(CombatAction.EndTurn, ActorId: A)); var w = Encounter(s).RegenerationWindow!;
         s = Do(Reload(s), new(CombatAction.ResolveRegeneration, ActorId: A, RegenerationWindowId: w.Id, RegenerationAccepted: accept,
             Regeneration: accept ? new(100, ["wound"], []) : null, PhysicalRolls: null));
         Assert.Equal(energy, Character(s, A).CurrentEnergy); Assert.Single(Encounter(s).Events!, e => e.Kind == "death_save");

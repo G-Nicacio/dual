@@ -36,7 +36,7 @@ public sealed class ReviewedObstinacyTests
 
     private static CampaignState Downed(string condition, int failures)
     {
-        var state = WithObstinacy(Setup(), A, condition);
+        var state = WithObstinacy(SurvivalRulesTests.Survivors(Setup()), A, condition);
         var down = HealthRules.Damage(Character(state, A), new(HealthAction.Damage, 1000, Origin: "fixture"), "down", 0).Value!;
         down = down with { Resources = down.Resources! with { Health = down.Resources!.Health! with { DeathFailures = failures } } };
         return state with { Characters = state.Characters.Select(c => c.Id == A ? c with { Sheet = down } : c).ToList() };
@@ -111,7 +111,7 @@ public sealed class ReviewedObstinacyTests
     {
         CampaignState AtLimit(string condition)
         {
-            var state = WithObstinacy(RegenerationTests.Ready(hp: 0), A, condition);
+            var state = WithObstinacy(SurvivalRulesTests.Survivors(RegenerationTests.Ready(hp: 0)), A, condition);
             var sheet = Character(state, A);
             var failures = (int)CombatTurns.DeathFailureLimit(sheet);
             sheet = sheet with { Resources = sheet.Resources! with { Health = sheet.Resources!.Health! with { DeathFailures = failures } } };

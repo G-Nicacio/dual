@@ -182,6 +182,11 @@ public static class CombatEngine
     }
     public static Result<CampaignState> Apply(CampaignState original, Guid commandId, CombatChange change, string? creationSeed = null)
     {
+        var applied = ApplyCore(original, commandId, change, creationSeed);
+        return applied.IsSuccess ? Result<CampaignState>.Success(SurvivalRules.Settle(original, applied.Value!)) : applied;
+    }
+    private static Result<CampaignState> ApplyCore(CampaignState original, Guid commandId, CombatChange change, string? creationSeed)
+    {
         try
         {
             var valid = Validate(original, change); if (!valid.IsSuccess) return Result<CampaignState>.Fail(valid.Error!);
@@ -309,6 +314,8 @@ public sealed class CombatSession
                 Participants = Encounter.Participants.Select(p =>
                 p.AwakeningAssist is not null && !CombatAwakeningRules.Eligible(Sheet(p.Profile.CharacterId), p) ? p with { AwakeningAssist = null } : p).ToArray()
             };
+        // Uma estrutura pode quebrar por qualquer dano recebido, inclusive fora de um ataque.
+        foreach (var participant in Encounter.Participants) CombatResurgenceRules.EnsureAwakeningCondition(this, participant.Profile.CharacterId);
         ReactionPriorityRules.Open(this);
         RacialFallRules.Settle(this);
         if (Encounter.Turn is { } turn) Encounter = Encounter with { Turn = turn with { MovementRemaining = CombatMovement.Remaining(State, Encounter) } };

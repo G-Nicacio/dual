@@ -18,6 +18,8 @@ const optional = (d: FormData, k: string) => val(d, k) === '' ? null : num(d, k)
 const racialOrigins = ['Humana', 'Híbrida', 'Demônio puro', 'Deusa pura', 'Profano'];
 const racialNatures = ['Humana', 'Demoníaca', 'Divina'];
 const hybridStages = ['Desconhecimento', 'Conflito', 'Coexistência', 'Aceitação', 'Assimilação'];
+// Na ordem de SurvivalCategory.
+const survivalCategories = ['Jogador (sobrevive)', 'Boss (sobrevive)', 'NPC importante (sobrevive)', 'Vontade extraordinária, concedida pelo mestre (sobrevive)', 'Miniboss (morre)', 'NPC ou inimigo comum (morre)'];
 const disclosureFields = [
   ['realRace', 'Raça real', 1], ['nature', 'Natureza (registro textual)', 2], ['threat', 'Nível de Ameaça', 4],
   ['avatar', 'Condição de Avatar', 8], ['avatarAspect', 'Aspecto de Avatar', 16], ['potential', 'Potencial', 32],
@@ -206,6 +208,17 @@ export function SheetEditor({ mesa, character, busy, command }: { mesa: Mesa; ch
               <p>Registre somente se a forma convencional estiver comprovadamente inativa. Não encerra uma forma ativa nem altera o orçamento.</p>
               <label>Motivo do registro da forma<input name="reason" required maxLength={1000} /></label><button disabled={disabled}>Prévia da forma inativa</button>
             </form>}</>}
+        </details>
+        <details><summary>Ao chegar a 0 HP</summary>
+          <p>Hoje este personagem <strong>{sheet.private.survivesAtZero ? 'cai e testa sobrevivência' : 'morre ao chegar a 0 HP'}</strong>. Imortalidade e regeneração vital continuam valendo.</p>
+          <form key={`survival-${mesa.revision}`} onSubmit={e => submit(e, d => {
+            const category = val(d, 'survivalCategory'), override = val(d, 'survivalOverride');
+            return { action: 26, ...(category || override ? { survival: { ...(category ? { category: Number(category) } : {}), ...(override ? { override: override === 'yes' } : {}) } } : {}), reason: val(d, 'survivalReason') };
+          })}>
+            <label>Categoria<select name="survivalCategory" defaultValue={sheet.private.survival?.category ?? ''}><option value="">Automática: jogador sobrevive, NPC comum morre</option>{survivalCategories.map((name, i) => <option key={name} value={i}>{name}</option>)}</select></label>
+            <label>Exceção só para este personagem<select name="survivalOverride" defaultValue={sheet.private.survival?.override == null ? '' : sheet.private.survival.override ? 'yes' : 'no'}><option value="">Seguir a categoria</option><option value="yes">Testa sobrevivência</option><option value="no">Morre a 0 HP</option></select></label>
+            <label>Motivo da classificação<input name="survivalReason" required maxLength={1000} /></label><button disabled={disabled}>Prévia da classificação</button>
+          </form>
         </details>
         <details><summary>Revelação de informações reservadas</summary>
           <p>Os campos marcados ficam disponíveis aos controladores autorizados desta ficha. Desmarcar retira a informação da projeção futura, sem apagar conhecimento anterior nem mudar o personagem.</p>

@@ -46,7 +46,7 @@ public sealed class CombatAwakeningTests
     [Fact]
     public void CombatMoribundUsesSurvivalWithoutSecondAwakeningRoll()
     {
-        var state = Unconscious(Setup());
+        var state = Unconscious(SurvivalRulesTests.Survivors(Setup()));
         var sheet = Character(state, A);
         state = state with
         {
@@ -155,7 +155,7 @@ public sealed class CombatAwakeningTests
     [Fact]
     public void CombatAssistDoesNotAffectSurvival()
     {
-        var state = TargetAsleep(Setup());
+        var state = TargetAsleep(SurvivalRulesTests.Survivors(Setup()));
         var sheet = Character(state, B);
         state = state with
         {

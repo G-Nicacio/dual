@@ -14,8 +14,22 @@ public static class CombatImpactRules
     // Somente resolução já mitigada pelo motor. Não rola dados, não autoriza,
     // não cobra vitalidade e não aplica novamente imunidade/bloqueio/mitigação.
     // Parcelas aplicadas conservam metadados reservados; não são parâmetros de rede.
+    // receiver identifica o dano que a própria pessoa causou a si; structure é a parte do mesmo golpe que atingiu a
+    // Máscara ou a Auréola, também já resolvida.
     public static Result<CombatImpactCandidate> ApplyResolved(SheetState sheet, DamageResolution damage, string id,
-        decimal time, bool critical = false, DamageComponentSource?[]? sources = null, DeferredAnatomy[]? anatomy = null, CampaignState? campaign = null)
+        decimal time, bool critical = false, DamageComponentSource?[]? sources = null, DeferredAnatomy[]? anatomy = null, CampaignState? campaign = null,
+        Guid? receiver = null, decimal structure = 0)
+    {
+        var applied = ApplyBody(sheet, damage, id, time, critical, sources, anatomy, campaign);
+        if (!applied.IsSuccess || sheet.Resurgence is not { RemainingIntegrity: > 0 }) return applied;
+        var impact = applied.Value!;
+        var body = impact.Components.Where(c => receiver is null || c.Source is not { ReflectorId: null } source || source.CharacterId != receiver)
+            .Sum(c => impact.Deferred ? c.Resolved.Amount : c.Applied);
+        var settled = ResurgenceIntegrityRules.Settle(sheet, impact.Sheet, body, structure);
+        return settled.IsSuccess ? Result<CombatImpactCandidate>.Success(impact with { Sheet = settled.Value! }) : Result<CombatImpactCandidate>.Fail(settled.Error!);
+    }
+    internal static Result<CombatImpactCandidate> ApplyBody(SheetState sheet, DamageResolution damage, string id,
+        decimal time, bool critical, DamageComponentSource?[]? sources, DeferredAnatomy[]? anatomy = null, CampaignState? campaign = null)
     {
         try
         {

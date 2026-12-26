@@ -7,8 +7,11 @@ public enum CharacterClass { Martial, Supernatural }
 public enum SheetAction
 {
     Initialize, EditProfile, Configure, Allocate, AddModifier, ExpireModifier, GrantExperience,
-    BuyMastery, GrantMastery, AcquireTalent, FinishAllocation, SetAllocationLock, SetResourceSnapshot, AdvanceLevel, RecordRacialIdentity, RecordAscensionUsage, AcquireAvatar, AdvanceHybridStage, RecordInactiveAscension, SetDisclosure, InitializeVoxKnowledge, LearnVox, ReviseVoxKnowledge, RegisterVoxOriginal, ReviseVoxOriginal, AdministrativeRebalance
+    BuyMastery, GrantMastery, AcquireTalent, FinishAllocation, SetAllocationLock, SetResourceSnapshot, AdvanceLevel, RecordRacialIdentity, RecordAscensionUsage, AcquireAvatar, AdvanceHybridStage, RecordInactiveAscension, SetDisclosure, InitializeVoxKnowledge, LearnVox, ReviseVoxKnowledge, RegisterVoxOriginal, ReviseVoxOriginal, AdministrativeRebalance, SetSurvival
 }
+public enum SurvivalCategory { Player, Boss, ImportantNpc, ExceptionalWill, Miniboss, CommonNpc }
+// Sem categoria, vale a leitura automática; Override é a exceção individual do mestre, nos dois sentidos.
+public sealed record SurvivalPolicy(SurvivalCategory? Category = null, bool? Override = null);
 public sealed record AttributeAllocation(AttributeKind Kind, decimal NaturalValue, int NaturalBudgetCost, int InvestedPoints);
 public sealed record AttributeInvestment(AttributeKind Kind, int InvestedPoints);
 public sealed record SkillInvestment(string Id, int Points);
@@ -78,7 +81,9 @@ public sealed record SheetState(SheetProfile Profile, SheetSecrets Secrets, int 
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     bool VoxMasterBonusUsed = false,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    ImmortalityState? Immortality = null);
+    ImmortalityState? Immortality = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    SurvivalPolicy? Survival = null);
 public sealed record SheetHistoryEntry(Guid CommandId, string Action, int PreviousLevel, int NewLevel, long GrantedExperience, DateTimeOffset At);
 public sealed record SheetBudget(int Attributes, int Skills, int Masteries, int Talents);
 public sealed record SheetSpent(int Attributes, int Skills, int Masteries, int Talents);
@@ -103,7 +108,11 @@ public sealed record SheetPrivateView(SheetSecrets Secrets, AttributeAllocation[
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     SheetDisclosure Disclosure = SheetDisclosure.None,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    ImmortalityState? Immortality = null);
+    ImmortalityState? Immortality = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    SurvivalPolicy? Survival = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    bool? SurvivesAtZero = null);
 public sealed record SheetView(SheetProfile Profile, int Level, SheetBudget Budget, SheetSpent Spent,
     AttributeDerived[] Attributes, SkillAllocation[] Skills, MasteryProgress[] Masteries, TalentAcquisition[] Talents,
     decimal HpMaximum, decimal? CurrentHp, decimal? CurrentEnergy, bool AllocationPending, bool AllocationLocked,
@@ -135,4 +144,6 @@ public sealed record SheetChange(SheetAction Action, SheetProfile? Profile = nul
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     SheetDisclosure? Disclosure = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    DefinitionPin? VoxDefinition = null);
+    DefinitionPin? VoxDefinition = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    SurvivalPolicy? Survival = null);

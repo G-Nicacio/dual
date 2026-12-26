@@ -66,7 +66,7 @@ internal static class VoxHealingRules
         StructuredEffect effect, AssetChange change, VoxAreaExclusion[] exclusions)
     {
         if (instance.VoxHealing is not { Area: true } || change.VoxAreaHealingTargets is not { Length: > 0 and <= 100 } targets
-            || targets.Length != instance.Targets.Length || targets.Any(t => t is null || t.ParcelIds is not { Length: > 0 } || t.ParcelIds.Any(string.IsNullOrWhiteSpace))
+            || targets.Length != instance.Targets.Length || targets.Any(t => t is null || t.ParcelIds is null || t.ParcelIds.Any(string.IsNullOrWhiteSpace))
             || targets.Select(t => t.TargetId).Distinct().Count() != targets.Length
             || !targets.Select(t => t.TargetId).ToHashSet().SetEquals(instance.Targets)
             || change.VoxRolls is not { } rolls || !change.ManualAcknowledgement

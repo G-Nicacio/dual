@@ -814,7 +814,7 @@ public sealed class ReviewedEnergyFlowFoundationTests
     public void VitalWindowAfterRevocationFallsBackToOneSaveWithoutPartialFixedPayment()
     {
         var actor = CombatEngineTests.A;
-        var state = RegenerationTests.Ready(5, 0);
+        var state = SurvivalRulesTests.Survivors(RegenerationTests.Ready(5, 0));
         var sheet = CombatEngineTests.Character(state, actor);
         sheet = sheet with { Resources = sheet.Resources! with { LimitAdjustment = -.157m } };
         state = AttachRacialFlow(state, sheet);

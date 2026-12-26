@@ -405,6 +405,8 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         if (change.LevelExperience != 0) return Result<SheetState>.Fail(gm ? "general_experience_retired" : "forbidden");
         if (VoxLearningRules.IsAction(change.Action)) return VoxLearningRules.Prepare(state, character.Id, change, gm);
         if (change.VoxDefinition is not null) return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
+        if (change.Survival is not null && change.Action != SheetAction.SetSurvival)
+            return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
         if (change.Disclosure is not null && change.Action != SheetAction.SetDisclosure)
             return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
         if (change.AvatarMoment is not null && change.Action != SheetAction.AcquireAvatar)
@@ -648,7 +650,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
             case CampaignAction.Assets:
                 var assets = AssetEngine.Apply(state, command.CommandId, ResolveControllerRelease(state, command.AssetChange!, gm), now);
                 if (!assets.IsSuccess) return Result<CampaignAck>.Fail(!gm && ImpositionCommand(command.AssetChange) ? "imposition_unavailable" : !gm && ReleaseCommand(command.AssetChange) ? "relic_release_unavailable" : assets.Error!);
-                var nextAssets = assets.Value!;
+                var nextAssets = SurvivalRules.Settle(state, assets.Value!);
                 foreach (var old in state.Characters)
                 {
                     var index = nextAssets.Characters.FindIndex(c => c.Id == old.Id); var next = nextAssets.Characters[index];
@@ -660,7 +662,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
             case CampaignAction.Resources:
                 var resources = ApplyResourceCommand(state, actor.Id, command);
                 if (!resources.IsSuccess) return Result<CampaignAck>.Fail(resources.Error!);
-                var nextResources = resources.Value!;
+                var nextResources = SurvivalRules.Settle(state, resources.Value!);
                 foreach (var oldCharacter in state.Characters)
                 {
                     var index = nextResources.Characters.FindIndex(c => c.Id == oldCharacter.Id); var nextCharacter = nextResources.Characters[index];
@@ -695,7 +697,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                         character.Sheet?.Level ?? 1, newSheet.Level, command.SheetChange.LevelExperience, now)]
                     };
                 state.Characters[state.Characters.IndexOf(character)] = character with { Sheet = newSheet, Revision = checked(character.Revision + (sheetChanged ? 1 : 0)) };
-                break;
+                state = SurvivalRules.Settle(previous, state); break;
             case CampaignAction.InstallReviewedStarterTalents:
                 if (command != new CampaignCommand(command.CommandId, command.ExpectedRevision, CampaignAction.InstallReviewedStarterTalents, Reason: command.Reason))
                     return Result<CampaignAck>.Fail("invalid_command");

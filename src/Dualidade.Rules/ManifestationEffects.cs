@@ -27,7 +27,7 @@ public static class ManifestationEffects
         var source = new DamageComponentSource(instance.CasterId, instance.Id, instance.DefinitionId, instance.DefinitionVersion, nature);
         var sources = damage.Components.Select(_ => (DamageComponentSource?)source).ToArray();
         var result = CombatImpactRules.ApplyResolved(sheet, damage, instance.Id + ":effect:" + effect.Order,
-            state.Timeline?.Seconds ?? 0, sources: sources, campaign: state);
+            state.Timeline?.Seconds ?? 0, sources: sources, campaign: state, receiver: target);
         if (!result.IsSuccess) return Result<CampaignState>.Fail(result.Error!);
         var next = result.Value!.Sheet;
         var valid = EnergyRules.Validate(next);
@@ -77,7 +77,9 @@ public static class ManifestationEffects
                     : new(HealthAction.Heal, effect.Amount.Value, Method: effect.HealingMethod, ParcelIds: change.HealingParcelIds);
             }
             var effectId = instance.Id + ":effect:" + effect.Order;
-            var result = HealthRules.Apply(sheet, health, effectId, time);
+            // Dano que a própria pessoa causa a si não desgasta a Máscara nem a Auréola.
+            var result = health.Action == HealthAction.Damage && instance.CasterId == target
+                ? HealthRules.Damage(sheet, health, effectId, time) : HealthRules.Apply(sheet, health, effectId, time);
             if (!result.IsSuccess) return Result<CampaignState>.Fail(result.Error!);
             var next = effect.Operation == EffectOperation.Anatomy ? result.Value! : VitalJournal.Credit(result.Value!, effectId,
                 effect.Operation == EffectOperation.Damage ? VitalCause.Damage : VitalCause.Healing, instance.CasterId);

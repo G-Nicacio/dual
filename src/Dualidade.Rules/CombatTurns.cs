@@ -28,7 +28,7 @@ public static class CombatTurns
         }
         var order = initiative.OrderByDescending(x => x.Score).ThenByDescending(x => x.Speed).ThenByDescending(x => x.Tie).Select(x => x.Id).ToArray();
         s.ApplyAsset(new(AssetAction.StartScope, Id: "combat:" + s.Encounter.Id, Reason: "Fixação de revisões para o encontro"));
-        s.Encounter = s.Encounter with { Started = true, Order = order, ScopeId = "combat:" + s.Encounter.Id, NextIndex = 1 };
+        s.Encounter = s.Encounter with { Started = true, ZeroHpPolicy = true, Order = order, ScopeId = "combat:" + s.Encounter.Id, NextIndex = 1 };
         foreach (var id in order) CombatResurgenceRules.EnsureAwakeningCondition(s, id);
         BeginTurn(s, order[0], false);
     }
@@ -50,7 +50,7 @@ public static class CombatTurns
             var keep = new List<ConditionInstance>();
             foreach (var c in p.Conditions ?? [])
             {
-                if (c.Id == CombatResurgenceRules.AwakeningConditionId || c.Unit != unit || extra && !c.TickOnExtraTurn) { keep.Add(c); continue; }
+                if (c.Id == CombatResurgenceRules.AwakeningConditionId || c.Unit != unit || extra && (!c.TickOnExtraTurn || c.DefinitionId == "bleeding")) { keep.Add(c); continue; }
                 // Conventional periodic effects keep expiring while downed; suppressed ticks are never owed.
                 if ((c.PeriodicHpFraction > 0 || c.VoxPeriodicMagnitude is > 0) && s.Sheet(id).Resources!.Health!.Life == LifeState.Alive)
                 {
@@ -85,7 +85,11 @@ public static class CombatTurns
     {
         var actor = s.Encounter.Turn!.CharacterId;
         var sheet = s.Sheet(actor); var health = sheet.Resources!.Health!;
-        if (health.Life == LifeState.Dying && health.DeathFailures >= DeathFailureLimit(sheet, s.State))
+        if (health.Life == LifeState.Dying && SurvivalRules.DiesAtZero(s.State, actor, sheet))
+        {
+            s.SetSheet(actor, SurvivalRules.Kill(sheet)); s.Event("died_at_zero", actor);
+        }
+        else if (health.Life == LifeState.Dying && health.DeathFailures >= DeathFailureLimit(sheet, s.State))
             s.SetSheet(actor, sheet with { Resources = sheet.Resources with { Health = health with { Life = LifeState.Dead } } });
         else if (health.Life == LifeState.Dying)
         {

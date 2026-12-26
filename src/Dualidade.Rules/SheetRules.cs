@@ -131,6 +131,7 @@ public static class SheetRules
             var identity = RacialIdentityRules.Validate(sheet.RacialIdentity); if (!identity.IsSuccess) return identity;
             var acceptance = AcceptanceCapacityRules.Validate(sheet); if (!acceptance.IsSuccess) return acceptance;
             var avatar = AvatarAcquisitionRules.Validate(sheet); if (!avatar.IsSuccess) return avatar;
+            if (!SurvivalRules.Valid(sheet.Survival)) return Result<bool>.Fail("invalid_survival_policy");
             var immortal = ImmortalityRules.Validate(sheet); if (!immortal.IsSuccess) return immortal;
             var ascension = AscensionBudgetRules.Validate(sheet); if (!ascension.IsSuccess) return ascension;
             var resurgence = RacialResurgenceRules.Validate(sheet); if (!resurgence.IsSuccess) return resurgence;
@@ -149,7 +150,7 @@ public static class SheetRules
             sheet.Skills, gm ? sheet.Masteries : sheet.Masteries.Where(m => !VoxOriginalRules.OwnMastery(sheet, m.GroupId)).ToArray(), sheet.Talents, HpMaximum(sheet), sheet.CurrentHp, sheet.CurrentEnergy,
             sheet.AllocationPending, sheet.AllocationLocked, CanEnterEncounter(sheet), pending.ToArray(), sheet.History ?? [],
             sheet.Attributes.Select(a => new AttributeInvestment(a.Kind, a.InvestedPoints)).ToArray(),
-            gm ? new(sheet.Secrets, sheet.Attributes, sheet.Modifiers, Class(sheet), Cap(sheet), Class(sheet) is null, sheet.Experience, sheet.RacialIdentity, sheet.AvatarAcquisition, sheet.AscensionUsage, sheet.ConventionalAscensionActive, sheet.AscensionRound, sheet.AcceptanceCapacities, sheet.AssimilationHistory, sheet.Resurgence, sheet.Disclosure, sheet.Immortality) : null, sheet.Resources is not null ? EnergyRules.Project(campaign, sheet, gm, time) : null, SheetDisclosureRules.Project(sheet), VoxLearningRules.Project(sheet, gm, campaign), campaign is null ? null : ReviewedStarterTalents.SkillBonuses(campaign, sheet),
+            gm ? new(sheet.Secrets, sheet.Attributes, sheet.Modifiers, Class(sheet), Cap(sheet), Class(sheet) is null, sheet.Experience, sheet.RacialIdentity, sheet.AvatarAcquisition, sheet.AscensionUsage, sheet.ConventionalAscensionActive, sheet.AscensionRound, sheet.AcceptanceCapacities, sheet.AssimilationHistory, sheet.Resurgence, sheet.Disclosure, sheet.Immortality, sheet.Survival) : null, sheet.Resources is not null ? EnergyRules.Project(campaign, sheet, gm, time) : null, SheetDisclosureRules.Project(sheet), VoxLearningRules.Project(sheet, gm, campaign), campaign is null ? null : ReviewedStarterTalents.SkillBonuses(campaign, sheet),
             campaign is null ? null : ReviewedStarterTalents.ContextualBonuses(campaign, sheet));
     }
     public static Result<SheetState> Change(SheetState original, SheetChange change, bool gm, TalentDefinition[] talents, int[]? masteryCosts, MasteryDefinition[]? definitions = null)
@@ -180,6 +181,17 @@ public static class SheetRules
                 return Result<SheetState>.Fail("invalid_sheet_disclosure");
             // Permitir ocultar informações mesmo que uma ficha legada tenha pendências mecânicas.
             return Result<SheetState>.Success(original with { Disclosure = disclosure });
+        }
+        if (change.Survival is not null && change.Action != SheetAction.SetSurvival)
+            return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
+        if (change.Action == SheetAction.SetSurvival)
+        {
+            if (!gm) return Result<SheetState>.Fail("forbidden");
+            // Sem política, a ficha volta à leitura automática.
+            if (!SurvivalRules.Valid(change.Survival) || string.IsNullOrWhiteSpace(change.Reason)
+                || change != new SheetChange(SheetAction.SetSurvival, Reason: change.Reason, Survival: change.Survival))
+                return Result<SheetState>.Fail("invalid_survival_policy");
+            return Result<SheetState>.Success(original with { Survival = change.Survival });
         }
         if (change.HistoricalClass is { } requestedClass && (!Enum.IsDefined(requestedClass) || change.Action != SheetAction.Configure)) return Result<SheetState>.Fail("invalid_historical_class");
         if (change.AvatarMoment is not null || change.Action == SheetAction.AcquireAvatar)

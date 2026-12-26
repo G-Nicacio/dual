@@ -31,7 +31,9 @@ public sealed record AcceptanceCapacity(string Name, string Source, decimal? Fix
 public sealed record ResurgenceUse(Guid CommandId, string EncounterId, decimal InitialIntegrity,
     decimal RemainingIntegrity, bool AwaitingAwakening = false,
     // Só quando o mestre ajustou o desgaste desta concessão. Ausente, valem os padrões aprovados.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ResurgenceWear? Wear = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ResurgenceWear? Wear = null,
+    // HP máximo da ficha de Ressurgimento no instante da ativação. Fica fixo enquanto a forma durar.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? HpReference = null);
 
 // D09-185: BodyFraction é a parte da integridade perdida por barra de HP consumida; DirectedMultiplier, quanto o golpe direcionado pesa a mais.
 public sealed record ResurgenceWear(decimal BodyFraction, decimal DirectedMultiplier);

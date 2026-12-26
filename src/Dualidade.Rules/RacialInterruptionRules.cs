@@ -111,7 +111,7 @@ public static class RacialInterruptionRules
             before = s.Sheet(v.CharacterId);
             var applied = CombatImpactRules.ApplyResolved(before, damage.Value!, "racial:" + s.CommandId.ToString("N") + ":" + resolution.Index, s.Time,
                 sources: [new(CharacterId: resolution.ActorId, DefinitionId: resolution.Definition.Id, DefinitionVersion: resolution.Definition.Version,
-                    Nature: DamageSourceNature.Demonic, Recovery: RecoveryOrigin.Conventional)], campaign: s.State);
+                    Nature: DamageSourceNature.Demonic, Recovery: RecoveryOrigin.Conventional)], campaign: s.State, receiver: v.CharacterId);
             if (!applied.IsSuccess) throw new InvalidOperationException(applied.Error); s.SetSheet(v.CharacterId, applied.Value!.Sheet);
             if (!v.Passed)
             {

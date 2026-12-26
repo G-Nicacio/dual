@@ -24,7 +24,9 @@ public sealed class ResurgenceIntegrityTests
     private static decimal Left(SheetState sheet) => sheet.Resurgence!.RemainingIntegrity;
     private static SheetState Hit(SheetState sheet, ResurgenceDamageTarget target, decimal damage, decimal before = Hp, decimal hp = Hp)
     {
-        var hit = ResurgenceIntegrityRules.Damage(sheet, "encounter", target, damage, before, hp);
+        // O HP de referência é o da ativação; aqui a fixture escolhe qual foi.
+        sheet = sheet.Resurgence!.HpReference == hp ? sheet : sheet with { Resurgence = sheet.Resurgence with { HpReference = hp } };
+        var hit = ResurgenceIntegrityRules.Damage(sheet, "encounter", target == Body ? damage : 0, target == Structure ? damage : 0, before);
         Assert.True(hit.IsSuccess, hit.Error);
         return hit.Value!;
     }
@@ -68,7 +70,7 @@ public sealed class ResurgenceIntegrityTests
             Assert.Equal(600 - 75 * hit, Left(worn));
         }
         Assert.True(worn.Resurgence!.AwaitingAwakening);
-        Assert.Equal("resurgence_not_active", ResurgenceIntegrityRules.Damage(worn, "encounter", Structure, 1, Hp, Hp).Error);
+        Assert.Equal("resurgence_not_active", ResurgenceIntegrityRules.Damage(worn, "encounter", 0, 1, Hp).Error);
     }
 
     [Theory]
@@ -124,19 +126,23 @@ public sealed class ResurgenceIntegrityTests
     public void ZeroDamageChangesNothingAndTheRestOfTheSheetIsUntouched()
     {
         var active = Active();
+        active = active with { Resurgence = active.Resurgence! with { HpReference = Hp } };
         Assert.Same(active, Hit(active, Body, 0));
         Assert.Same(active, Hit(active, Body, 500, 0));
         var hit = Hit(active, Structure, 1_000);
         Assert.Equal(JsonSerializer.Serialize(active with { Resurgence = null }), JsonSerializer.Serialize(hit with { Resurgence = null }));
         // Dano zero também confere o encontro, e a conta sozinha recusa dano negativo.
         foreach (var damage in new[] { 0m, 1 })
-            Assert.Equal("resurgence_not_active", ResurgenceIntegrityRules.Damage(active, "another", Body, damage, Hp, Hp).Error);
+            Assert.Equal("resurgence_not_active", ResurgenceIntegrityRules.Damage(active, "another", damage, 0, Hp).Error);
         Assert.False(ResurgenceIntegrityRules.Loss(Structure, -1, Hp, Hp, 600).IsSuccess);
-        Assert.Equal("resurgence_not_active", ResurgenceIntegrityRules.Damage(SheetRules.Create(), "encounter", Body, 1, Hp, Hp).Error);
-        foreach (var (damage, hp) in new[] { (-1m, Hp), (1, 0), (1, -5) })
-            Assert.Equal("invalid_resurgence_integrity_damage", ResurgenceIntegrityRules.Damage(active, "encounter", Body, damage, Hp, hp).Error);
-        Assert.Equal("invalid_resurgence_integrity_damage", ResurgenceIntegrityRules.Damage(active, "encounter", (ResurgenceDamageTarget)9, 1, Hp, Hp).Error);
-        Assert.Equal("numeric_overflow", ResurgenceIntegrityRules.Damage(active, "encounter", Structure, decimal.MaxValue, Hp, Hp).Error);
+        Assert.Equal("resurgence_not_active", ResurgenceIntegrityRules.Damage(SheetRules.Create(), "encounter", 1, 0, Hp).Error);
+        foreach (var (body, structure) in new[] { (-1m, 0m), (0, -1) })
+            Assert.Equal("invalid_resurgence_integrity_damage", ResurgenceIntegrityRules.Damage(active, "encounter", body, structure, Hp).Error);
+        Assert.False(ResurgenceIntegrityRules.Loss((ResurgenceDamageTarget)9, 1, Hp, Hp, 600).IsSuccess);
+        Assert.False(ResurgenceIntegrityRules.Loss(Body, 1, Hp, 0, 600).IsSuccess);
+        Assert.Equal("resurgence_reference_missing", ResurgenceIntegrityRules.Damage(active with { Resurgence = active.Resurgence! with { HpReference = null } }, "encounter", 1, 0, Hp).Error);
+        Assert.Equal("invalid_resurgence_record", SheetRules.Validate(active with { Resurgence = active.Resurgence! with { HpReference = 0 } }).Error);
+        Assert.Equal("numeric_overflow", ResurgenceIntegrityRules.Damage(active, "encounter", 0, decimal.MaxValue, Hp).Error);
     }
 
     [Fact]

@@ -17,7 +17,7 @@ public sealed class L07Qa1Tests
     [InlineData(true, 100)]
     public void VitalDeclineOrInsufficiencyConsumesExactlyOnePhysicalSave(bool accept, decimal energy)
     {
-        var s = Vital(energy); var cursor = Encounter(s).RandomCursor; var snapshot = JsonSerializer.Serialize(s);
+        var s = SurvivalRulesTests.Survivors(Vital(energy)); var cursor = Encounter(s).RandomCursor; var snapshot = JsonSerializer.Serialize(s);
         var command = Choice(s, accept, [new(20, 12)]);
         Assert.True(CombatEngine.Validate(s, command).IsSuccess); Assert.Equal(snapshot, JsonSerializer.Serialize(s));
         s = Do(JsonSerializer.Deserialize<CampaignState>(snapshot)!, command);

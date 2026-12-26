@@ -220,7 +220,7 @@ public static class CombatAttackResolution
         var sources = source is null ? null : damage.Components.Select(_ => (DamageComponentSource?)source).ToArray();
         if (RegenerationCombatRules.TryExpert(s, target, damage, id, critical, sources))
             return new(s.Sheet(target), id, s.Time, 0, 0, damage.Components.Select((c, i) => new AppliedImpactComponent(c, 0, sources?[i], true)).ToArray(), true);
-        var result = CombatImpactRules.ApplyResolved(s.Sheet(target), damage, id, s.Time, critical, sources, campaign: s.State);
+        var result = CombatImpactRules.ApplyResolved(s.Sheet(target), damage, id, s.Time, critical, sources, campaign: s.State, receiver: target);
         if (!result.IsSuccess) throw new InvalidOperationException(result.Error);
         var candidate = result.Value!;
         s.SetSheet(target, candidate.Sheet);

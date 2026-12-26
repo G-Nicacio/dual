@@ -1,8 +1,8 @@
 # D09-185: desgaste da Máscara e da Auréola
 
-26/12/2026. Fórmula implementada em cópia isolada; aguarda auditoria da Dot. Fonte: "Parecer CCO/CEO sobre o Gerador de NPCs", 25/12/2026, seção 10.
+26/12/2026. Fórmula implementada em cópia isolada; aguarda auditoria da Dot. Fontes: parecer de 25/12/2026, seção 10, e segundo parecer, 26/12/2026, seção 2.
 
-**A ativação do Ressurgimento continua bloqueada** por `resurgence_peak_and_bot_required`. Nenhum golpe do combate chama esta conta ainda.
+**A ativação do Ressurgimento continua bloqueada** por `resurgence_peak_and_bot_required`. O combate já aplica o desgaste a quem tiver a forma ativa, mas nenhum caminho do jogo a ativa.
 
 ## O que existe
 
@@ -24,13 +24,28 @@ Padrões aprovados: k = 0,25 e m = 10.
 
 Os vetores e cenários da seção 10.3 estão em `ResurgenceIntegrityTests`.
 
-## Perguntas para o Gustavo e o CCO
+## O que o parecer de 26/12/2026 decidiu
 
-Precisam de resposta antes de ligar a conta ao combate. Nenhuma foi decidida no código.
+| Pergunta | Decisão | Onde está |
+| --- | --- | --- |
+| Corpo e estrutura no mesmo golpe | Os dois desgastes somam. Um dano só não vira dois | `ResurgenceIntegrityRules.Damage` |
+| HP máximo que muda no meio | Vale o HP máximo do ápice registrado na ativação (`HpReference`), fixo até o fim | `RacialResurgenceRules.Grant` |
+| Dano indireto | Todo dano recebido, já mitigado, desgasta como corporal. Custo de HP, autoinfligido, erro e dano zero não | `CombatImpactRules.ApplyResolved`, `HealthRules.Apply` |
+| Trwanie | Desgasta quando o dano é recebido, inteiro, com o HP congelado. O pagamento não cobra de novo | `ResurgenceIntegrityRules.Settle` |
+| Quebra e morte no mesmo golpe | A quebra vem antes: vivo, inconsciente, 1 HP, CD 30 | `ResurgenceIntegrityRules.Settle` |
 
-1. **Golpe que acerta corpo e estrutura juntos:** somam os dois desgastes, ou vale só um?
-2. **HP máximo que muda no meio da luta:** vale o do começo da forma ou o do momento do golpe?
-3. **Quebra e morte no mesmo golpe:** qual acontece primeiro?
-4. **Dano sem alvo claro**, como sangramento, veneno e ambiente: desgasta como corporal, ou não desgasta? E o dano adiado por Trwanie desgasta quando é recebido, quando é pago ou nunca?
+A tabela 2.5 do parecer está em `ResurgenceImpactTests`.
 
-Também falta conferir, na integração, se o golpe direcionado atinge só a estrutura, como no simulador aprovado.
+Detalhes de leitura, para conferência:
+
+- **"Finalizaria" inclui cair a 0 HP.** Se valesse só para a morte definitiva, quem fosse morrer voltaria com 1 HP e quem só fosse cair ficaria pior, com 0. Quem já estava caído antes do golpe só é salvo se o golpe completasse a morte.
+- **O dano corporal comum continua limitado ao HP disponível.** O adiado por Trwanie não tem esse teto. Nada mudou no overkill.
+- **Dano refletido conta como recebido.** O que a própria pessoa causa a si não conta.
+- Sem o HP de referência registrado, o desgaste é recusado em vez de usar o máximo atual.
+
+## O que ainda falta decidir ou ligar
+
+1. **Auréola que quebra com dívida de Trwanie pendente.** O parecer pede para não inventar o destino da dívida. Hoje o golpe é recusado inteiro com `resurgence_break_under_trwanie_requires_decision`, sem gravar nada. Falta o autor dizer se a dívida é paga na hora, acompanha a forma normal ou some.
+2. **Trwanie durante o Ressurgimento divino** é recusado hoje pelo comando de combate, e a mesma trava vale para Strahl na forma demoníaca. O parecer pressupõe Trwanie nessa forma. A liberação depende do ápice e do controle pela IA, que são da ativação.
+3. **Declarar um golpe contra a Máscara ou a Auréola** ainda não existe como ação de combate. A resolução aceita a parte direcionada, e o mestre tem o comando de dano à integridade.
+4. **Retorno à forma normal**: a reconciliação de HP e Energy do ápice para a ficha original existe em prévia (`ResurgencePeakReturn`) e será ligada junto com a ativação.

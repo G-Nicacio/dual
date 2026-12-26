@@ -59,7 +59,7 @@ public sealed class StrahlCombatTests
     [InlineData(400, LifeState.Dead, 0)]
     public void R001_RealShotPrecedesAllVitalBoundaries(decimal hp, LifeState life, decimal remaining)
     {
-        var s = Ready(hp); var original = JsonSerializer.Serialize(s); var cursor = Encounter(s).RandomCursor;
+        var s = SurvivalRulesTests.Survivors(Ready(hp)); var original = JsonSerializer.Serialize(s); var cursor = Encounter(s).RandomCursor;
         Assert.Equal(1500, EnergyRules.Derive(Character(s, A)).Value!.Limit);
         s = Declare(s); Assert.Equal(hp, Character(s, A).CurrentHp); Assert.Equal(4000, Character(s, A).CurrentEnergy);
         Assert.Equal(cursor, Encounter(s).RandomCursor); Assert.True(Encounter(s).Turn!.MainAvailable);

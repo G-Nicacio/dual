@@ -212,7 +212,7 @@ public sealed class ReviewedEnergyFlowComplementaryTests
     [PostgresFact]
     public async Task VitalRegenerationRechecksPersistedWindowAndFallsBackToExactlyOneSave()
     {
-        var fixture = Do(RegenerationFixture(5, 0, -.157m), new(CombatAction.EndTurn, ActorId: A));
+        var fixture = Do(SurvivalRulesTests.Survivors(RegenerationFixture(5, 0, -.157m)), new(CombatAction.EndTurn, ActorId: A));
         var window = Assert.IsType<RegenerationWindow>(Encounter(fixture).RegenerationWindow);
         Assert.Equal(RegenerationMode.Vital, window.Mode);
         var change = new CombatChange(CombatAction.ResolveRegeneration, ActorId: A, RegenerationWindowId: window.Id,

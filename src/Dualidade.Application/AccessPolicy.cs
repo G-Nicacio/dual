@@ -18,6 +18,10 @@ public static class AccessPolicy
     public static bool CanKnow(CampaignState state, Guid actor, ProtectedEntry entry) => IsMember(state, actor)
         && (IsGameMaster(state, actor) || entry.CampaignVisible || state.Knowledge.Any(k => k.UserId == actor && k.EntryId == entry.Id));
 
+    // Só a ficha privada do mestre diz quem cai e quem morre a 0 HP.
+    private static SheetView WithSurvival(SheetView view, CampaignState state, Guid character) => view.Private is { } hidden
+        ? view with { Private = hidden with { SurvivesAtZero = SurvivalRules.Survives(state, character) } } : view;
+
     public static CampaignView? Project(CampaignState state, Guid actor)
     {
         if (!IsMember(state, actor)) return null;
@@ -27,7 +31,7 @@ public static class AccessPolicy
             HasAssignedControl(state, actor, c.Id) ? c.PlayerNotes : null, gm ? c.GmNotes : null,
             c.ShortcutId is { } shortcut && visible.Any(v => v.Id == shortcut) ? shortcut : null,
             HasAssignedControl(state, actor, c.Id) ? c.Revision : 0, CanControl(state, actor, c.Id), gm ? c.CampaignVisible : null,
-            HasAssignedControl(state, actor, c.Id) && c.Sheet is not null ? SheetRules.Project(c.Sheet, gm, state.Timeline?.Seconds ?? 0, state) : null)).ToArray();
+            HasAssignedControl(state, actor, c.Id) && c.Sheet is not null ? WithSurvival(SheetRules.Project(c.Sheet, gm, state.Timeline?.Seconds ?? 0, state), state, c.Id) : null)).ToArray();
         var knownTalents = (state.TalentCatalog ?? []).Where(t => gm || SheetCatalog.IsPublishedTalent(t)).ToArray();
         var executablePins = knownTalents.Length == 0 ? null : knownTalents.Where(t => TalentExecutorRules.Authorized(state, t))
             .Select(t => new DefinitionPin(t.Id, t.Version)).ToArray();
