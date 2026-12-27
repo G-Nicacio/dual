@@ -337,7 +337,7 @@ public static class SheetRules
                 case SheetAction.AcquireTalent:
                     if (sheet.AllocationLocked) return Result<SheetState>.Fail("allocation_locked");
                     var node = talents.FirstOrDefault(t => t.Id == change.TalentId && SheetCatalog.IsPublishedTalent(t));
-                    if (node is null || node.MinimumLevel > sheet.Level || node.Prerequisites.Any(id => !sheet.Talents.Any(a => a.DefinitionId == id)) || sheet.Talents.Any(t => t.DefinitionId == node.Id)) return Result<SheetState>.Fail("talent_unavailable");
+                    if (node is null || node.MinimumLevel > sheet.Level || !TalentRequirementRules.AllowsAcquisition(node, sheet) || node.Prerequisites.Any(id => !sheet.Talents.Any(a => a.DefinitionId == id)) || sheet.Talents.Any(t => t.DefinitionId == node.Id)) return Result<SheetState>.Fail("talent_unavailable");
                     sheet = sheet with
                     {
                         Talents = [.. sheet.Talents, new(node.Id, node.Version, node.Cost,

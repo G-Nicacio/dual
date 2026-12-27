@@ -12,7 +12,7 @@ public static class SheetCatalog
         new("blunt", "Contundentes", true, Public: true), new("flexible", "Flexíveis", true, Public: true), new("bows", "Arcos", true, Public: true), new("crossbows", "Bestas", true, Public: true),
         new("firearms", "Armas de fogo", true, Public: true), new("shields", "Escudos", true, Public: true), new("martial-arts", "Artes Marciais", true, Public: true), new("vox", "Vox", false, Public: true)];
     public static bool IsPublishedTalent(TalentDefinition node) => node.Public && node.Verified && !ReviewedMasteryLearning.ReservedRevision(node)
-        && !TalentRequirementRules.HasTypedPrerequisites(node);
+        && TalentRequirementRules.Publishable(node);
 
     // TalentCatalog é a seleção vigente explícita (uma revisão por ID); histórico pertence ao mesmo catálogo.
     public static bool HistoryIncomplete(CampaignState state) => state.TalentRevisionHistoryIncomplete

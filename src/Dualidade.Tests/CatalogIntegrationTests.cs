@@ -99,7 +99,17 @@ public sealed class CatalogIntegrationTests
             await using var tx = await store.Begin(campaign, default);
             Assert.Null(await tx.FindReceipt(actor.Id, denied.CommandId, default));
         }
-        var publish = import with { CommandId = Guid.NewGuid(), ExpectedRevision = stored.Revision, TalentCatalog = [legacy, draft with { Public = true, Verified = true }] };
+        var publish = import with
+        {
+            CommandId = Guid.NewGuid(),
+            ExpectedRevision = stored.Revision,
+            TalentCatalog = [legacy, draft with
+        {
+            Public = true, Verified = true,
+            // Classe sozinha pode ser publicada; a capacidade é que mantém o rascunho reservado.
+            TypedPrerequisites = [new(TalentRequirementKind.LearnedCapability, "RESERVED_FIXTURE", "fixture", CapabilityName: "fixture")]
+        }]
+        };
         Assert.Equal("invalid_catalog", (await service.Execute(campaign, gm, publish)).Error);
         Assert.Equal(frozen, JsonSerializer.Serialize(await Read()));
         var acquire = Acquire(player, legacy.Id);

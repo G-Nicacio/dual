@@ -23,18 +23,28 @@ public static class TalentRequirementRules
 
     public static bool HasTypedPrerequisites(TalentDefinition definition) => definition.TypedPrerequisites is { Length: > 0 };
 
-    // Apenas rascunhos reservados enquanto P01, o vínculo com as capacidades e a visibilidade não estiverem fechados.
+    // Classe é o único requisito fora da árvore que a ficha comprova sozinha, então só ele pode ser publicado.
+    // Uma capacidade aprendida continua reservada até existir o vínculo com a revisão dela.
+    public static bool Publishable(TalentDefinition definition) =>
+        (definition.TypedPrerequisites ?? []).All(r => Valid(r) && r.Kind == TalentRequirementKind.CharacterClass);
+
+    // Vale só para comprar. Perder o acesso depois não desfaz a compra.
+    public static bool AllowsAcquisition(TalentDefinition definition, SheetState sheet) =>
+        (definition.TypedPrerequisites ?? []).All(r => Assess(r, sheet) == TalentRequirementState.Satisfied);
+
     public static bool ValidDraft(TalentDefinition definition)
     {
         if (!HasTypedPrerequisites(definition)) return true;
         var requirements = definition.TypedPrerequisites!;
-        return !definition.Public && !definition.Verified && requirements.Length <= 20
+        var reserved = !definition.Public && !definition.Verified;
+        var published = definition.Public && definition.Verified && Publishable(definition);
+        return (reserved || published) && requirements.Length <= 20
             && requirements.All(Valid)
             && requirements.Select(r => (r.Kind, r.RequiredClass, r.CapabilityName)).Distinct().Count() == requirements.Length;
     }
 
     // O nome documental de uma capacidade nunca é ID nem prova de aprendizado/acesso.
-    // Só a classe já existente pode ser diagnosticada; mesmo Satisfied não autoriza aquisição.
+    // Só a classe já existente pode ser diagnosticada; num rascunho, mesmo Satisfied não autoriza aquisição.
     public static TalentRequirementState Assess(TalentRequirement requirement, SheetState sheet)
     {
         if (!Valid(requirement) || requirement.Kind != TalentRequirementKind.CharacterClass)

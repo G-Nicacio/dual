@@ -50,9 +50,9 @@ public sealed class TalentRequirementTests
     [InlineData(true, false)]
     [InlineData(false, true)]
     [InlineData(true, true)]
-    public void TypedRequirementsCannotBePublishedOrVerifiedYet(bool published, bool verified)
+    public void CapabilityRequirementsCannotBePublishedOrVerifiedYet(bool published, bool verified)
     {
-        var draft = Draft(ClassRequirement()) with { Public = published, Verified = verified };
+        var draft = Draft(ClassRequirement(), Capability()) with { Public = published, Verified = verified };
         Assert.False(SheetCatalog.ValidateTalents([draft]).IsSuccess);
         Assert.False(SheetCatalog.IsPublishedTalent(draft));
     }
@@ -109,13 +109,13 @@ public sealed class TalentRequirementTests
     }
 
     [Fact]
-    public void EvenSatisfiedRequirementDoesNotAuthorizeAcquisitionOrExposeDraftDependency()
+    public void EvenSatisfiedDraftDoesNotAuthorizeAcquisitionOrExposeDraftDependency()
     {
         var draft = Draft(ClassRequirement());
         var sheet = SheetRules.Create() with { HistoricalClass = CharacterClass.Supernatural };
         Assert.Equal(TalentRequirementState.Satisfied, TalentRequirementRules.Assess(ClassRequirement(), sheet));
         var before = JsonSerializer.Serialize(sheet);
-        foreach (var node in new[] { draft, draft with { Public = true, Verified = true } })
+        foreach (var node in new[] { draft, draft with { Public = true }, Draft(Capability()) with { Public = true, Verified = true } })
         {
             foreach (var gm in new[] { false, true })
             {
@@ -125,6 +125,29 @@ public sealed class TalentRequirementTests
             }
         }
         Assert.False(SheetCatalog.ValidateTalents([draft, Legacy() with { Prerequisites = [draft.Id] }]).IsSuccess);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void HalfPublishedClassRequirementIsRejected(bool published, bool verified) =>
+        Assert.False(SheetCatalog.ValidateTalents([Draft(ClassRequirement()) with { Public = published, Verified = verified }]).IsSuccess);
+
+    [Fact]
+    public void PublishedClassRequirementIsCheckedWhenTheTalentIsBought()
+    {
+        var node = Draft(ClassRequirement()) with { Public = true, Verified = true };
+        Assert.True(SheetCatalog.ValidateTalents([node]).IsSuccess);
+        Assert.True(SheetCatalog.IsPublishedTalent(node));
+        var buy = new SheetChange(SheetAction.AcquireTalent, TalentId: node.Id);
+        var martial = SheetRules.Create();
+        // Nem o mestre compra por fora do requisito, e classe sem registro não conta como atendida.
+        foreach (var sheet in new[] { martial, martial with { HistoricalClass = null } })
+            foreach (var gm in new[] { false, true })
+                Assert.Equal("talent_unavailable", SheetRules.Change(sheet, buy, gm, [node], null).Error);
+        var bought = SheetRules.Change(martial with { HistoricalClass = CharacterClass.Supernatural }, buy, false, [node], null);
+        Assert.True(bought.IsSuccess, bought.Error);
+        Assert.Equal(node.Id, Assert.Single(bought.Value!.Talents).DefinitionId);
     }
 
     [Fact]
