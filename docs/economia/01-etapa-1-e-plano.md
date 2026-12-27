@@ -68,4 +68,4 @@ Falta para o mundo andar: população, renda, corporações, rotas e estoques, q
 | 5 | Telas do mestre e do jogador, laboratório e uso opcional no gerador | Etapas 2 a 4 |
 | 6 | Auditoria, calibração e ativação pelo CEO | Todas |
 
-ECO-01 a 17 têm teste. Do ECO-18 falta a aquisição explícita pelo gerador; hoje confirmar uma ficha nunca compra nem tira estoque. ECO-19 usa o laboratório das contas puras. O ECO-20 depende da rodada no Windows.
+ECO-01 a 18 têm teste. O gerador compra equipamento e cibernética só quando o mestre escolhe os mercados e o dinheiro inicial; sem esse pedido, confirmar uma ficha nunca compra nem tira estoque. ECO-19 usa o laboratório das contas puras. O ECO-20 depende da rodada no Windows.

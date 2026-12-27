@@ -53,8 +53,11 @@ public sealed class BlastRulesTests
         var s = Rich(Field(Gun(new(3, BlastSave.Reflexes, WeaponDamage: true))), B); Assert.Equal("weapon_requires_area", CombatEngine.Validate(s, new(CombatAction.Attack, EncounterId: Encounter(s).Id, ActorId: A, TargetId: B, AttackId: "shot")).Error);
         var burst = Do(s, new(CombatAction.Blast, ActorId: A, AttackId: "shot", Destination: new(9), PhysicalRolls: [new(6, 5), new(6, 5), new(20, 1)])); Assert.Equal(10, Hp(s, B) - Hp(burst, B)); Assert.Equal(4, burst.Assets!.Items!.Single(i => i.Id == "gun").Ammunition);
         var cover = Rich(Field(Gun(new(3, BlastSave.Will, AttackPenalty: 2))), A, B); var aim = new CombatChange(CombatAction.Blast, ActorId: A, AttackId: "shot", Destination: new(9)); var shaken = Do(cover, aim with { PhysicalRolls = [new(20, 1)] }); Assert.Equal(Hp(cover, B), Hp(shaken, B));
-        decimal Swing(CampaignState x) { x = Do(x, new(CombatAction.EndTurn, ActorId: A)); x = x with { Encounters = [Encounter(x) with { Participants = [.. Encounter(x).Participants.Select(p => p.Profile.CharacterId == B ? p with { Profile = p.Profile with { Attacks = [Attack() with { ReachMetres = 20 }] } } : p)] }] };
-            x = Do(Do(x, new(CombatAction.Attack, ActorId: B, TargetId: A, AttackId: "hit")), new(CombatAction.React, ActorId: A, PhysicalRolls: [new(20, 10)])); Assert.Empty(Encounter(x).Participants.Single(p => p.Profile.CharacterId == B).Talents?.Openings ?? []); return Encounter(x).Events!.Last(e => e.Kind == "attack").AttackTotal!.Value; }
+        decimal Swing(CampaignState x)
+        {
+            x = Do(x, new(CombatAction.EndTurn, ActorId: A)); x = x with { Encounters = [Encounter(x) with { Participants = [.. Encounter(x).Participants.Select(p => p.Profile.CharacterId == B ? p with { Profile = p.Profile with { Attacks = [Attack() with { ReachMetres = 20 }] } } : p)] }] };
+            x = Do(Do(x, new(CombatAction.Attack, ActorId: B, TargetId: A, AttackId: "hit")), new(CombatAction.React, ActorId: A, PhysicalRolls: [new(20, 10)])); Assert.Empty(Encounter(x).Participants.Single(p => p.Profile.CharacterId == B).Talents?.Openings ?? []); return Encounter(x).Events!.Last(e => e.Kind == "attack").AttackTotal!.Value;
+        }
         Assert.Equal(Swing(Do(cover, aim with { PhysicalRolls = [new(20, 20)] })) - 2, Swing(shaken));
         // A arma de supressão continua atirando normalmente.
         Assert.True(CombatEngine.Validate(cover, new(CombatAction.Attack, EncounterId: Encounter(cover).Id, ActorId: A, TargetId: B, AttackId: "shot")).IsSuccess);

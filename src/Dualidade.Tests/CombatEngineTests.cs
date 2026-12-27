@@ -53,6 +53,14 @@ public sealed class CombatEngineTests
         Assert.Equal(0, Encounter(s).Participants.Single(p => p.Profile.CharacterId == A).ReactionsUsed);
     }
     [Fact]
+    public void StanceWithoutADurationInTheProfileLastsUntilTheEndOfTheNextTurn()
+    {
+        static bool Standing(CampaignState s) => (Encounter(s).Participants.Single(p => p.Profile.CharacterId == A).Conditions ?? []).Any(c => c.DefinitionId == "stance");
+        var s = Do(Setup(pa: Profile(A) with { StanceNormalTurns = null }), new(CombatAction.Stance, ActorId: A)); Assert.True(Standing(s));
+        s = Do(s, new(CombatAction.EndTurn, ActorId: A)); Assert.True(Standing(s)); s = Do(s, new(CombatAction.EndTurn, ActorId: B)); Assert.True(Standing(s));
+        s = Do(s, new(CombatAction.EndTurn, ActorId: A)); Assert.False(Standing(s));
+    }
+    [Fact]
     public void C005_EchoPaysOnceRefundsOnlyControlDifferenceAndKeepsSecretDieInPrivateEvent()
     {
         var a = Sheet(level: 4); a = a with

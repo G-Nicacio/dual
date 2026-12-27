@@ -8,7 +8,7 @@ Use apenas campanhas e contas locais de teste para reproduzir as fixtures. Execu
 4. Use **Dados físicos e primeiro Eco** apenas como mestre. Faces em JSON são naturais, na ordem de consumo, por exemplo `[{"sides":20,"value":15}]`. Dano com dados, desempates, proteção anatômica ou Eco subsequente exigem as faces adicionais correspondentes. Uma face a mais ou a menos recusa tudo. Campo vazio usa a sequência digital privada.
    Quando um golpe vai comprometer, incapacitar ou destruir uma região, quem foi atingido (ou o mestre) recebe **Proteger**: escolhe um membro funcional para pôr na frente, ou deixa passar. Cabeça e tronco nunca protegem. O teste é d20 mais bônus contra o acerto do golpe, e o empate protege. Não gasta reação e não muda o dano no HP. Enquanto a escolha estiver aberta, o combate espera.
 5. Encerrar turno processa condições e sobrevivência. Turnos extras e reações são separados da rodada global. Se o relógio pausar em decisão, resolva-a em Tempo e descanso e selecione **Continuar rodada após decisão temporal**; não some dez segundos manualmente.
-6. O mestre revisa curas usando IDs das parcelas em ordem, disponíveis no ledger da ficha, e trata anatomia separadamente. Recuperação/reconciliação pendente P06 não escolhe ordem sozinha. Para encerrar, resolva ou cancele a janela reativa, confirme. Encerrar não distribui XP: conceda o aprendizado pela ficha de cada personagem. A tela carrega os eventos recentes; **Eventos anteriores** busca o restante. Pare para QA; fase 06 não está autorizada.
+6. O mestre revisa curas usando IDs das parcelas em ordem, disponíveis no ledger da ficha, e trata anatomia separadamente. Recuperação/reconciliação pendente P06 não escolhe ordem sozinha. Para encerrar, resolva ou cancele a janela reativa, confirme. Encerrar paga sozinho a recompensa de maestria escolhida na criação, a quem atacou com a maestria e tem aptidão registrada; quem ainda não tem recebe quando o mestre registrar.
 
 ## Estrutura de perfis
 
@@ -43,7 +43,7 @@ Campos opcionais importantes do perfil:
 |---|---|
 | `armor`, `armorId`, `shieldId` | Classe nenhuma/leve/média/pesada (0–3) e cópias pertinentes |
 | `counterAttackId` | Ataque aprovado usado pelo Aparo, sem nova reação |
-| `stanceNormalTurns`, `stanceTickOnExtraTurn` | Duração/unidade explicitamente aprovada da Postura (P09) |
+| `stanceNormalTurns`, `stanceTickOnExtraTurn` | Duração da Postura. Sem valor, ela vai até o fim do próximo turno |
 | `reactionCapacity` | Reações por rodada, padrão normativo 1; exceção exige fonte |
 | `team` | Equipe explícita para não gerar oportunidade contra aliado |
 | `opportunityOnEntry` | Somente capacidade aprovada permite oportunidade na entrada |
