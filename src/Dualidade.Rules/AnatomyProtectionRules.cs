@@ -13,6 +13,7 @@ public static class AnatomyProtectionRules
     private static readonly string[] Core = ["head", "neck", "torso", "chest", "abdomen", "cabeca", "pescoco", "tronco", "torax", "peito", "abdome"];
     private static string Plain(string text) => new(text.Normalize(NormalizationForm.FormD)
         .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark).ToArray());
+    public static bool CoreRegion(string id) => Core.Any(core => Plain(id).Contains(core, StringComparison.OrdinalIgnoreCase));
     public static bool Limb(AnatomyRegion region) => !region.Neurological
         && !Core.Any(core => Plain(region.Id).Contains(core, StringComparison.OrdinalIgnoreCase) || Plain(region.Name).Contains(core, StringComparison.OrdinalIgnoreCase));
 
@@ -58,7 +59,7 @@ public static class AnatomyProtectionRules
         }
         else
         {
-            var start = s.Dice.Rolls.Count; var natural = s.Dice.Draw(20);
+            var start = s.Dice.Rolls.Count; var natural = s.Dice.Draw(20); natural = GuardTalents.Retry(s, w.DefenderId, natural, natural + w.Bonus >= w.Difficulty, TalentEffectKind.ReflexRetry, "Corpo fantasma: o teste de Reflexos foi rolado de novo.");
             // Dado contra número já definido: igualar basta, como nos demais testes contra CD.
             var held = natural + w.Bonus >= w.Difficulty;
             if (!held || w.Penetrates) Wound(s, w, w.RegionId);

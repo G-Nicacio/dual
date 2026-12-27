@@ -83,7 +83,9 @@ public static class CombatProjection
                     ConventionalMasteryRules.InterruptAttacks(state, e, pending.ReactorId).Where(id => profiles.Any(p => p.CharacterId == pending.ReactorId && p.Attacks.Any(a => a.Id == id))).ToArray() is { Length: > 0 } shots ? shots : null,
                     pending.Kind == "maneuver" && pending.Priority is null && PerkRules.ValidateAnchor(state, e, pending.Plan).IsSuccess,
                     CyberneticsCombat.Responses(state, e, pending.ReactorId) is { Length: > 0 } cyber ? cyber : null, pending.Plan.Interruption,
-                    (gm || Control(pending.ReactorId)) && choices.Contains(DefenseChoice.Block) && CombatTalents.CanHalve(state, pending, DefenseChoice.Block));
+                    (gm || Control(pending.ReactorId)) && choices.Contains(DefenseChoice.Block) && CombatTalents.CanHalve(state, pending, DefenseChoice.Block),
+                    GuardTalents.CanGuard(state, e, pending.ReactorId), (gm || Control(pending.ReactorId)) && choices.Contains(DefenseChoice.Dodge) && GuardTalents.EvasiveStep(state, pending) is > 0 and var step ? step : null,
+                    choices.Contains(DefenseChoice.Opportunity) && (gm || Control(pending.ReactorId)) && GuardTalents.TwinReady(state, e, pending));
             }
             bool KnownRegeneration(CombatEvent evt) => gm || evt.TargetId is { } target && Control(target)
                 && e.Participants.Any(p => p.Profile.CharacterId == target && RegenerationAccess.KnownPin(state, p.Profile) is not null);

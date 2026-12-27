@@ -115,7 +115,7 @@ public static class CombatMovement
             var action = StrahlMasterRules.Plan(pending.Plan.Id + ":opportunity:" + pending.ReactorId.ToString("N"), pending.ReactorId, pending.Plan.ActorId, attack, c.StrahlAmplified, impact);
             s.Require(CombatValidation.Attack(s.State, s.Encounter, action, true));
             s.SetParticipant(pending.ReactorId, p => p with { ReactionsUsed = p.ReactionsUsed + 1 });
-            CombatAttackResolution.Resolve(s, action, DefenseChoice.None, opportunity: true);
+            CombatAttackResolution.Resolve(s, action, DefenseChoice.None, opportunity: true); GuardTalents.Twin(s, action, c.UseTalent);
         }
         s.Encounter = s.Encounter with { Pending = null };
         Begin(s, pending.Plan.ActorId, pending.Plan.Destination!, [.. pending.ResolvedReactors ?? [], pending.ReactorId]);

@@ -7,7 +7,7 @@ public static class FollowStrikes
 {
     private static WeaponDefinition? Weapon(CampaignState state, string? id) => (state.Assets?.Items ?? []).FirstOrDefault(i => i.Id == id) is { } item
         ? (state.Assets!.Catalog?.Items ?? []).FirstOrDefault(m => m.Id == item.ModelId && m.Version == item.ModelVersion)?.Weapon : null;
-    private static bool OneHanded(CampaignState state, CombatAttack attack) => attack is { TwoHanded: false, Strahl: null, Area: false } && Weapon(state, attack.WeaponId) is { Hands: 1 };
+    internal static bool OneHanded(CampaignState state, CombatAttack attack) => attack is { TwoHanded: false, Strahl: null, Area: false } && Weapon(state, attack.WeaponId) is { Hands: 1 };
     private static string Form(CombatAttack attack) => $"{attack.Type}/{attack.Form}";
     private static CombatAttack? Find(Participant p, string id) => p.Profile.Attacks.FirstOrDefault(a => a.Id == id);
 

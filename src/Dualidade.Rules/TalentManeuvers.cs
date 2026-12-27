@@ -38,6 +38,7 @@ public static class TalentManeuvers
             TalentManeuver.HeavyPush => hit is { Heavy: true, Pushed: false } && Has(TalentEffectKind.HeavyPush) && !(hit.Blocked && TalentEffects.Has(state, CombatValidation.Sheet(state, target), TalentEffectKind.BlockStands)),
             TalentManeuver.SupremeGrapple => hit is { Unarmed: true, Grappled: false, Supreme: false } && TalentEffects.Ready(state, sheet, TalentEffectKind.Supremacy),
             TalentManeuver.SupremeTrip => hit is { Supreme: true, Tripped: false } && Held(foe, actor),
+            TalentManeuver.ImpactTrip => hit is { Slammed: true, Tripped: false } && Has(TalentEffectKind.ImpactTrip),
             _ => false
         };
     }
@@ -98,6 +99,17 @@ public static class TalentManeuvers
     }
     // Qualquer outra coisa que a pessoa faça no meio fecha a sequência. O que os outros fazem, não.
     internal static Encounter Interleaved(Encounter e, Guid actor) => e.Turn is { LastHit: { Supreme: true } hit } turn && turn.CharacterId == actor ? e with { Turn = turn with { LastHit = hit with { Supreme = false } } } : e;
+    // Empurrado até a menos de meio metro de algo que não cede: a derrubada seguinte não custa ação.
+    internal static void Slammed(CombatSession s, ActionPlan plan)
+    {
+        var (id, target) = (plan.ActorId, plan.TargetId!.Value); if (!ArenaRules.Attached(s.State, s.Encounter) || !TalentEffects.Has(s.State, s.Sheet(id), TalentEffectKind.ImpactTrip) || s.Encounter.Turn is not { } turn || turn.CharacterId != id) return;
+        var at = s.Participant(target).Profile.Position; var from = s.Participant(id).Profile.Position; var length = CombatMath.Distance(from, at); if (length == 0) return;
+        var scene = PerceptionService.Scene(s.State with { Encounters = s.State.Encounters!.Select(e => e.Id == s.Encounter.Id ? s.Encounter : e).ToArray() }, s.Encounter);
+        var beyond = SpatialService.Lerp(from, at, (length + .5m) / length) with { Z = at.Z };
+        var body = s.State.Arena!.Instance!.Profiles.Single(p => p.CharacterId == target).Body;
+        if (!scene.Entities.Any(en => SpatialService.Enabled(en) && en.BlocksMovement && SpatialService.Overlap(SpatialService.Box(beyond, body), SpatialService.Box(en.Position, en.Body)))) return;
+        s.Encounter = s.Encounter with { Turn = turn with { LastHit = (turn.LastHit is { } hit && hit.Target == target ? hit : new(target)) with { Slammed = true } } };
+    }
     internal static void Landed(CombatSession s, ActionPlan plan, CombatAttack attack, bool hit, bool blocked, bool impulse, bool opportunity)
     {
         if (s.Encounter.Turn is not { } turn || turn.CharacterId != plan.ActorId || plan.Counter || opportunity) return;

@@ -98,18 +98,18 @@ public static class CombatTurns
         else if (health.Life == LifeState.Dying)
         {
             var natural = s.Dice.Draw(20); var success = s.Participant(actor).DeathSuccesses + (natural is >= 10 and < 20 ? 1 : 0);
-            var failures = health.DeathFailures + (natural == 1 ? 2 : natural < 10 ? 1 : 0);
+            var failures = health.DeathFailures + GuardTalents.Grace(s, actor, natural == 1 ? 2 : natural < 10 ? 1 : 0); sheet = s.Sheet(actor);
             if (natural == 20 || success >= 3)
             {
                 health = health with { Life = LifeState.Alive, DeathFailures = 0, RequiresArbitration = true };
-                s.SetSheet(actor, VitalJournal.Add(sheet with { CurrentHp = 1, Resources = sheet.Resources with { Health = health } },
+                s.SetSheet(actor, VitalJournal.Add(sheet with { CurrentHp = 1, Resources = sheet.Resources! with { Health = health } },
                     new("death-save", VitalCause.DeathSave, sheet.CurrentHp!.Value - 1, LifeState.Alive)));
                 s.SetParticipant(actor, p => p with { DeathSuccesses = 0 }); s.AddCondition(actor, CombatSession.BuiltIn("prone"));
             }
             else
             {
                 if (failures >= DeathFailureLimit(sheet, s.State)) health = health with { Life = LifeState.Dead };
-                s.SetSheet(actor, VitalJournal.Add(sheet with { Resources = sheet.Resources with { Health = health with { DeathFailures = failures } } },
+                s.SetSheet(actor, VitalJournal.Add(sheet with { Resources = sheet.Resources! with { Health = health with { DeathFailures = failures } } },
                     new("death-save", VitalCause.DeathSave, 0, health.Life)));
                 s.SetParticipant(actor, p => p with { DeathSuccesses = success });
             }

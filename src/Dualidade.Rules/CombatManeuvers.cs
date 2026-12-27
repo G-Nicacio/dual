@@ -84,6 +84,7 @@ public static class CombatManeuvers
         var weapon = ItemMechanicsRules.Maneuver(s.State, s.Participant(plan.ActorId).Profile, maneuver).Bonus;
         var perks = PerkRules.Maneuver(s, plan, anchored, disarmed);
         var hardship = maneuver == ManeuverKind.Escape ? TalentEffects.Value(s.State, targetSheet, TalentEffectKind.EscapeHardship) : 0;
+        var giant = Bodily(maneuver) && CreatureSizes.Larger(s.State, s.Encounter, plan.TargetId.Value, plan.ActorId) ? TalentEffects.Value(s.State, actorSheet, TalentEffectKind.GiantManeuver) : 0;
         var rollStart = s.Dice.Rolls.Count;
         int attackNatural;
         int targetNatural;
@@ -93,7 +94,7 @@ public static class CombatManeuvers
         {
             attackNatural = s.Dice.Draw(20);
             targetNatural = s.Dice.Draw(20);
-            attack = attackNatural + attackAttributeModifier + attackSkillModifier + attackPenalty + ConventionalMasteryRules.Maneuver(actorSheet, maneuver) + perks.Attack + weapon;
+            attack = attackNatural + attackAttributeModifier + attackSkillModifier + attackPenalty + ConventionalMasteryRules.Maneuver(actorSheet, maneuver) + perks.Attack + weapon + giant;
             opposed = targetNatural + opposedAttributeModifier + opposedSkillModifier + opposedPenalty;
             opposed += kotwicaStability + perks.Opposed + hardship;
         } while (attack == opposed);
@@ -132,6 +133,7 @@ public static class CombatManeuvers
                 s.ApplyAsset(new(AssetAction.MoveItem, Id: disarmed, Position: "chão", Reason: "Desarmamento em disputa de combate"));
             }
             else s.SetParticipant(target, p => p with { Profile = p.Profile with { Position = Moved(p.Profile.Position) } });
+            if (maneuver == ManeuverKind.Push) TalentManeuvers.Slammed(s, plan);
         }
         if (success) PerkRules.ManeuverSucceeded(s, plan);
         s.Event("maneuver", plan.ActorId, plan.TargetId, success ? "Manobra bem sucedida." : "Defensor venceu a disputa.",

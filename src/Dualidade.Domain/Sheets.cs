@@ -50,7 +50,9 @@ public enum TalentEffectKind
     // Raciais demoníacos: regeneração, Instinto, Blutspur e Höllenschrei.
     RegenerationLimit, RegenerationSaving, AnatomySaving, FreeRegeneration, InstinctEdge, TrackingReach, RoarDifficulty, TrackedAccuracy,
     // Raciais divinos: Zbrojownia, voo, Przeskok, Bastion, Klatka, Rozbicie, Odbicie, Cisza, Trwanie e Doskonałość.
-    ForgeIntegrity, QuickForge, FlightMovement, LeapReach, BastionResistance, CageIntegrity, RuptureBonus, ReflectionSaving, SilenceBonus, SustainedRounds, PerfectionSurcharge, PerfectionAmplification
+    ForgeIntegrity, QuickForge, FlightMovement, LeapReach, BastionResistance, CageIntegrity, RuptureBonus, ReflectionSaving, SilenceBonus, SustainedRounds, PerfectionSurcharge, PerfectionAmplification,
+    // Defesa própria e do aliado, sobrevivência, e o que um golpe ou empurrão abre.
+    EvasiveStep, ReflexRetry, GuardingHelp, AllyBlock, DeathGrace, Indomitable, GiantManeuver, ImpactTrip, TwinOpportunity, SupernaturalRetry
 }
 public enum ReviewedCheckContext { EnergyAnalysis, DetectableEnergy, DemonicRitualKnowledge, EvidenceConnection, InsightAgainstDeception, MedicalDiagnosis, FalseIdentity, DirectIntimidation, AreaAttackReflex, PhysicalCondition, FallOrForcedMovement, RitualRecords, MentalCondition, SupernaturalFear, MentalManipulation, MentalConditionRecovery, VoxResearch, MovementAcrobatics, EnergyInterferenceResistance }
 public sealed record ReviewedCheckBonus(string TalentId, ReviewedCheckContext Context, string? SkillId, string Label, int Bonus, decimal? SkillTotal);

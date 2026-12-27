@@ -32,7 +32,7 @@ public static class ReactionPriorityRules
         if (!CombatAttackResolution.CanReact(new(state, e, Guid.Empty, null), actor)) return false;
         var probe = p with { Priority = null, RacialResponse = null, VoxReactionUsed = false, TrwanieReactionUsed = false };
         var pe = e with { Pending = probe }; var ps = Store(state, pe);
-        if (p.Kind == "attack" && ConventionalMasteryRules.CanRespond(ps, pe, id)) return true;
+        if (p.Kind == "attack" && (ConventionalMasteryRules.CanRespond(ps, pe, id) || GuardTalents.CanGuard(state, e, id))) return true;
         foreach (var pin in actor.Profile.RacialCapabilities ?? [])
         {
             var bound = RacialCapabilityRules.Bind(ps, pe, id, pin);
@@ -84,6 +84,12 @@ public static class ReactionPriorityRules
         if (actor == priority.PrimaryReactorId) return Result<CampaignState>.Success(Store(state, e with { Pending = p }));
         return Advance(Store(state, e with { Pending = p with { Priority = priority } }), e.Id, command, null);
     }
+    // O guardião já respondeu; o alvo não escolhe mais defesa, e os outros terceiros ainda têm a vez deles.
+    internal static Result<CampaignState> AfterGuard(CombatSession s, Guid actor)
+    {
+        var state = s.State with { Encounters = s.State.Encounters!.Select(n => n.Id == s.Encounter.Id ? s.Encounter with { RandomCursor = s.Dice.Cursor } : n).ToArray() };
+        return s.Encounter.Pending!.Priority is null ? Result<CampaignState>.Success(s.Finish()) : Advance(state, s.Encounter.Id, s.CommandId, null);
+    }
     private static Result<CampaignState> Advance(CampaignState state, string id, Guid command, DiceRoll[]? physical)
     {
         var e = CombatEngine.Find(state, id)!; var p = e.Pending!; var priority = p.Priority!;
@@ -106,7 +112,7 @@ public static class ReactionPriorityRules
         response = response with { PhysicalRolls = physical, EncounterId = e.Id };
         var valid = CombatEngine.Validate(state, response);
         if (!valid.IsSuccess && (response.Defense != DefenseChoice.None || response.CyberId is not null))
-        { response = response with { Defense = DefenseChoice.None, AttackId = null, CyberId = null, CyberEnergy = false }; valid = CombatEngine.Validate(state, response); }
+        { response = response with { Defense = DefenseChoice.None, AttackId = null, CyberId = null, CyberEnergy = false, Destination = null, UseTalent = false }; valid = CombatEngine.Validate(state, response); }
         if (!valid.IsSuccess) return Invalidate(state, e, command);
         return CombatEngine.Apply(state, command, response);
     }

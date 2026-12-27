@@ -40,7 +40,7 @@ public static class CombatEngine
         if (ArenaRules.Attached(state, e))
         {
             if (change.Action is CombatAction.Move or CombatAction.Attack) return Result<bool>.Fail("use_arena_planner");
-            if (state.Arena!.Instance!.Trajectory is not null && change.Action is not (CombatAction.React or CombatAction.CancelPending or CombatAction.AddCondition or CombatAction.RemoveCondition or CombatAction.ExtraTurn or CombatAction.ResolveRecovery or CombatAction.UseRacialCapability or CombatAction.ResolveRacialInterruption or CombatAction.ResolveAnatomyProtection or CombatAction.ResolveDamageReroll or CombatAction.InterceptAttack or CombatAction.InterruptShot)) return Result<bool>.Fail("spatial_trajectory_pending");
+            if (state.Arena!.Instance!.Trajectory is not null && change.Action is not (CombatAction.React or CombatAction.CancelPending or CombatAction.AddCondition or CombatAction.RemoveCondition or CombatAction.ExtraTurn or CombatAction.ResolveRecovery or CombatAction.UseRacialCapability or CombatAction.ResolveRacialInterruption or CombatAction.ResolveAnatomyProtection or CombatAction.ResolveDamageReroll or CombatAction.InterceptAttack or CombatAction.InterruptShot or CombatAction.GuardAlly)) return Result<bool>.Fail("spatial_trajectory_pending");
         }
         if (change.Action == CombatAction.Start)
         {
@@ -144,8 +144,10 @@ public static class CombatEngine
             var response = change.Action == CombatAction.InterceptAttack ? ConventionalMasteryRules.Intercept(state, e, responder, change.Destination) : ConventionalMasteryRules.Interrupt(state, e, responder, change.AttackId);
             return response.IsSuccess ? Result<bool>.Success(true) : Result<bool>.Fail(response.Error!);
         }
+        if (change.Action == CombatAction.GuardAlly) return e.Pending?.ReactorId == change.ActorId && GuardTalents.CanGuard(state, e, change.ActorId!.Value) ? Result<bool>.Success(true) : Result<bool>.Fail("talent_defense_unavailable");
         if (change.Action == CombatAction.React)
         {
+            if (change.UseTalent && (change.Defense != DefenseChoice.Opportunity || change.ActorId is not { } twin || GuardTalents.Second(state, e, twin, change.AttackId) is null)) return Result<bool>.Fail("talent_use_unavailable");
             if (e.Pending is not { } pending || pending.ReactorId != change.ActorId) return Result<bool>.Fail("reaction_window_unavailable");
             if (pending.Kind == Quickhacks.Window) return Quickhacks.ValidateResponse(state, e, change);
             if (change.CyberId is not null && pending.Kind is not ("attack" or "maneuver")) return Result<bool>.Fail("cyber_unavailable");
@@ -163,7 +165,8 @@ public static class CombatEngine
             {
                 if (VoxReactionRules.HasUnresolvedEffects(state, pending.Plan.Id)) return Result<bool>.Fail("vox_reaction_effects_pending");
                 var valid = CombatValidation.Attack(state, e, pending.Plan, pending.Plan.Interruption, ignoreRange: pending.RacialResponse is { Kind: RacialCapabilityKind.Przeskok, Evaded: true }); if (!valid.IsSuccess) return valid;
-                return change.HalveBlocked && !CombatTalents.CanHalve(state, pending, change.Defense) ? Result<bool>.Fail("talent_defense_unavailable") : CombatAttackResolution.ValidateDefense(state, e, pending, change.Defense);
+                return change.HalveBlocked && !CombatTalents.CanHalve(state, pending, change.Defense) ? Result<bool>.Fail("talent_defense_unavailable")
+                    : GuardTalents.ValidateStep(state, e, pending, change) is { IsSuccess: false } step ? step : CombatAttackResolution.ValidateDefense(state, e, pending, change.Defense);
             }
             if (pending.Kind == "maneuver")
             {
@@ -205,12 +208,13 @@ public static class CombatEngine
             return length > 0 && length <= CombatMovement.Remaining(state, e) && CombatMovement.Maximum(state, e, change.ActorId.Value) > 0 ? Result<bool>.Success(true) : Result<bool>.Fail("insufficient_movement");
         }
         if (change.Action == CombatAction.Maneuver) return CombatManeuvers.Validate(state, e, change);
+        if (change.Action == CombatAction.Help) return GuardTalents.ValidateHelp(state, e, change);
         if (change.Action == CombatAction.Challenge) return TalentManeuvers.ValidateChallenge(state, e, change);
         if (change.Action == CombatAction.Stance && participant.Profile.StanceNormalTurns is not > 0) return Result<bool>.Fail("stance_duration_requires_gm");
         var price = CombatTalents.ActionCost(state, change.ActorId.Value, change.Action, change.AsBonus);
         return price.IsSuccess ? CombatValidation.Cost(e.Turn!, participant, price.Value) : Result<bool>.Fail(price.Error!);
     }
-    private static bool UsesTalent(CombatAction action) => action is CombatAction.Regenerate;
+    private static bool UsesTalent(CombatAction action) => action is CombatAction.Regenerate or CombatAction.Help or CombatAction.React;
     public static Result<CampaignState> Apply(CampaignState original, Guid commandId, CombatChange change, string? creationSeed = null)
     {
         original = ConventionalMasteryRules.CloseOpening(original, change);
@@ -240,6 +244,7 @@ public static class CombatEngine
                 return window.Replay is { } replay ? ApplyCore(clean, window.CommandId, DamageRerollRules.Replay(current, window, replay, change), null, choices) : DamageRerollRules.Finish(clean, Find(clean, current.Id)!, window, choices);
             }
             if (change.Action == CombatAction.React && current.Pending?.Priority is not null) return ReactionPriorityRules.Respond(original, current, commandId, change);
+            if (change.Action == CombatAction.GuardAlly) return GuardTalents.Guard(original, current, commandId, change.ActorId!.Value);
             if (change.Action is CombatAction.UseRacialCapability or CombatAction.ResolveRacialInterruption) return RacialArsenalExecution.Execute(original, current, change, commandId);
             if (change.Action is CombatAction.ActivateTrwanie or CombatAction.DeactivateTrwanie or CombatAction.ActivateReactiveTrwanie)
             {
@@ -398,7 +403,7 @@ public sealed class CombatSession
                 else if (pending.Kind == "racial-enclosure") RacialFormationRules.Resolve(this, c);
                 else if (pending.Kind == "racial-construction") RacialContactRules.Next(this, pending);
                 else if (pending.Kind == "reflected-attack") RacialReflectionRules.Resolve(this, pending, c.Defense);
-                else if (pending.Kind == "attack") CombatAttackResolution.Resolve(this, c.HalveBlocked ? pending.Plan with { HalveBlocked = true } : pending.Plan, c.Defense, c.AuthorizeFirstEcho, opportunity: pending.Plan.Interruption);
+                else if (pending.Kind == "attack") CombatAttackResolution.Resolve(this, c.HalveBlocked ? pending.Plan with { HalveBlocked = true } : pending.Plan, c.Defense, c.AuthorizeFirstEcho, opportunity: pending.Plan.Interruption, step: c.Destination);
                 else if (pending.Kind == "maneuver") CombatManeuvers.Resolve(this, pending.Plan, c.Defense, c.UsePerk);
                 else if (pending.Kind == "arena-movement") SpatialExecution.Respond(this, pending, c);
                 else CombatMovement.Respond(this, pending, c);
@@ -440,7 +445,7 @@ public sealed class CombatSession
             case CombatAction.AssistAwakening: CombatAwakeningRules.Assist(this, c); break;
             case CombatAction.Help:
                 if (c.TargetId is null || !Encounter.Participants.Any(p => p.Profile.CharacterId == c.TargetId) || c.TargetId == actor) throw new InvalidOperationException("invalid_combat_target");
-                Spend(CombatCost.Main); SetParticipant(c.TargetId.Value, p => p with { HelpedBy = actor }); Event("help", actor, c.TargetId); break;
+                Spend(CombatCost.Main); if (c.UseTalent) GuardTalents.Protect(this, actor, c.TargetId.Value); else SetParticipant(c.TargetId.Value, p => p with { HelpedBy = actor }); Event("help", actor, c.TargetId); break;
             case CombatAction.Challenge: TalentManeuvers.Challenge(this, actor, c.TargetId); break;
             case CombatAction.Maneuver:
                 Encounter = Encounter with { Pending = new(new(CommandId.ToString("N"), actor, c.TargetId, Maneuver: c.Maneuver, Destination: c.Destination, ManeuverAttribute: c.ManeuverAttribute, UsePerk: c.UsePerk, Talent: c.Talent, Feint: c.Feint, Unanswered: c.Unanswered, Projected: c.Projected), c.TargetId!.Value, "maneuver") }; Event("maneuver_planned", actor, c.TargetId); break;

@@ -1,6 +1,6 @@
 namespace Dualidade.Domain;
 
-public enum CombatAction { Create, Start, Attack, React, EndTurn, Move, Stance, Dash, Disengage, Help, Maneuver, Heal, AddCondition, RemoveCondition, ExtraTurn, Delay, End, CancelPending, ResolveRecovery, Interact, StandUp, AllocatePassive, ContinueRound, ActivateAscension, DeactivateAscension, GrantResurgence, DamageResurgenceIntegrity, AssistAwakening, DeclareStrahlSalvo, DeclareStrahlVariant, ActivateHartowanie, DeactivateHartowanie, ActivateTrwanie, DeactivateTrwanie, ActivateReactiveTrwanie, ChooseDivineMaintenance, Regenerate, ResolveRegeneration, UseRacialCapability, ResolveRacialInterruption, ResolveAnatomyProtection, Reload, InterceptAttack, InterruptShot, ActivatePerk, ActivateCyber, EndCyber, Aim, Challenge, ResolveDamageReroll }
+public enum CombatAction { Create, Start, Attack, React, EndTurn, Move, Stance, Dash, Disengage, Help, Maneuver, Heal, AddCondition, RemoveCondition, ExtraTurn, Delay, End, CancelPending, ResolveRecovery, Interact, StandUp, AllocatePassive, ContinueRound, ActivateAscension, DeactivateAscension, GrantResurgence, DamageResurgenceIntegrity, AssistAwakening, DeclareStrahlSalvo, DeclareStrahlVariant, ActivateHartowanie, DeactivateHartowanie, ActivateTrwanie, DeactivateTrwanie, ActivateReactiveTrwanie, ChooseDivineMaintenance, Regenerate, ResolveRegeneration, UseRacialCapability, ResolveRacialInterruption, ResolveAnatomyProtection, Reload, InterceptAttack, InterruptShot, ActivatePerk, ActivateCyber, EndCyber, Aim, Challenge, ResolveDamageReroll, GuardAlly }
 // Como se paga a mira: ação bônus, o movimento que resta ou o uso gratuito depois de se mover.
 public enum AimPayment { Bonus, Movement, AfterMove }
 public enum ArmorKind { None, Light, Medium, Heavy }
@@ -127,7 +127,7 @@ public sealed record Participant(CombatProfile Profile, decimal Initiative = 0, 
 }
 // Missed, Pressed e Dodged ajudam quem as guarda contra Against. Broken e Covered atrapalham quem as guarda. Guard soma à própria CA passiva.
 // Pierce atravessa parte do Bloqueio, Unanswered tira a defesa do próximo ataque e Slipped evita oportunidade daquele adversário.
-public enum TalentOpeningKind { Missed, Pressed, Dodged, Broken, Covered, Guard, Crossed, Pierce, Unanswered, Slipped }
+public enum TalentOpeningKind { Missed, Pressed, Dodged, Broken, Covered, Guard, Crossed, Pierce, Unanswered, Slipped, Shielded }
 public sealed record TalentOpening(TalentOpeningKind Kind, Guid Against, decimal Value,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] int OwnTurnEnds = 0,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Guid? UntilTurnOf = null,
@@ -147,12 +147,13 @@ public enum FollowStrike { None, SecondWeapon, SecondWeaponFree, SecondAttempt, 
 public sealed record FollowOption(FollowStrike Kind, string[] AttackIds, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] HeavyStrike Heavy = HeavyStrike.None);
 // Manobra aberta por talento: finta rápida ou livre, agarrar e derrubar depois do golpe desarmado, derrubar quem está agarrado,
 // derrubar ou empurrar depois do Golpe Pesado, e o par agarrar e derrubar sem gastar ação.
-public enum TalentManeuver { None, QuickFeint, FreeFeint, UnarmedGrapple, UnarmedTrip, HeldTrip, HeavyTrip, HeavyPush, SupremeGrapple, SupremeTrip }
+public enum TalentManeuver { None, QuickFeint, FreeFeint, UnarmedGrapple, UnarmedTrip, HeldTrip, HeavyTrip, HeavyPush, SupremeGrapple, SupremeTrip, ImpactTrip }
 // O que a finta concede: acerto, sair sem oportunidade do alvo, ou atravessar parte do Bloqueio.
 public enum FeintUse { Accuracy, Slip, Pierce }
 public sealed record ManeuverOption(TalentManeuver Kind, ManeuverKind Maneuver, Guid? Target = null);
 // O último golpe do turno que acertou e as manobras que ele já abriu. Só é anotado para quem tem talento que usa.
-public sealed record HitMemory(Guid Target, bool Unarmed = false, bool Heavy = false, bool Blocked = false, bool Grappled = false, bool Tripped = false, bool Pushed = false, bool Supreme = false);
+public sealed record HitMemory(Guid Target, bool Unarmed = false, bool Heavy = false, bool Blocked = false, bool Grappled = false, bool Tripped = false, bool Pushed = false, bool Supreme = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Slammed = false);
 // O último ataque comum do turno. Só é anotado para quem tem talento de ataque adicional.
 public sealed record StrikeMemory(string AttackId, string? WeaponId, Guid Target, bool Hit, string Form, bool Sequence = false, bool Followed = false,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] HeavyStrike Heavy = HeavyStrike.None, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Guid[]? Struck = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Sweeping = false, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Splitting = false,
@@ -175,7 +176,11 @@ public sealed record ActionPlan(string Id, Guid ActorId, Guid? TargetId = null, 
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Unanswered = false,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Projected = false,
     // Quem se defende declara gastar o talento que corta pela metade o que passar do Bloqueio.
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool HalveBlocked = false);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool HalveBlocked = false,
+    // Quem bloqueia no lugar do alvo, gastando a própria reação.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Guid? Guardian = null,
+    // Fração do dano da arma, para o golpe que um talento concede pela metade.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] decimal? Share = null);
 public sealed record StrahlSalvoDeclaration(DefinitionPin Definition, Guid[] Targets);
 public sealed record PendingStrahlSalvo(Guid DeclarationId, StrahlSalvoDeclaration Declaration, bool Amplified, string PaymentApproval,
     DefenseChoice[] Choices, int BeamIndex);
@@ -199,7 +204,11 @@ public sealed record ReactionWindow(string Id, Guid ReactorId, Guid? ActorId, Gu
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] CyberOption[]? CyberOptions = null,
     // A defesa é contra um disparo de interrupção; o golpe de quem responde continua guardado.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Interruption = false,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool CanHalveBlocked = false);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool CanHalveBlocked = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool CanGuard = false,
+    // Metros que a Esquiva bem-sucedida deixa andar, e se a oportunidade admite a segunda arma.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] decimal? EvasiveStep = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool CanStrikeTwice = false);
 // Replay é o comando que chegou até a rolagem; ele é refeito inteiro com a escolha, pelos mesmos dados. Plan serve ao golpe que
 // fecha um trajeto no mapa, cujo movimento já ficou valendo. Drawn e Unused guardam os dados físicos do mestre, usados e por usar.
 public sealed record DamageRerollWindow(string Id, Guid ActorId, Guid TargetId, Guid CommandId, DiceRoll[] Rolls, decimal Total, bool[] Decisions,

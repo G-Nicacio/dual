@@ -239,6 +239,7 @@ public static class SpatialExecution
             s.SetParticipant(pending.ReactorId, p => p with { ReactionsUsed = checked(p.ReactionsUsed + 1) });
             var attack = s.Participant(pending.ReactorId).Profile.Attacks.Single(a => a.Id == c.AttackId);
             CombatAttackResolution.Resolve(s, StrahlMasterRules.Plan(pending.Plan.Id + ":opportunity", pending.ReactorId, pending.Plan.ActorId, attack, c.StrahlAmplified), DefenseChoice.None, opportunity: true);
+            GuardTalents.Twin(s, new(pending.Plan.Id + ":opportunity", pending.ReactorId, pending.Plan.ActorId, attack.Id), c.UseTalent);
         }
         s.Encounter = s.Encounter with { Pending = null };
         if (!CombatValidation.Living(s.Sheet(pending.Plan.ActorId)) || CombatMovement.Maximum(s.State, s.Encounter, pending.Plan.ActorId) == 0) Interrupt(s, pending.Plan.ActorId);

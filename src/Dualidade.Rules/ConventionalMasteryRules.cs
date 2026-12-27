@@ -137,7 +137,7 @@ public static class ConventionalMasteryRules
             var scene = PerceptionService.Scene(state, e); var navigation = state.Arena!.Instance!.Profiles.Single(n => n.CharacterId == actor);
             if (destination != p.Profile.Position && !SpatialService.Segment(scene, navigation, p.Profile.Position, destination, true)) return Result<ActionPlan>.Fail("spatial_action_unavailable");
         }
-        var plan = pending.Plan with { TargetId = actor, RegionId = null, Unanswered = false };
+        var plan = pending.Plan with { TargetId = actor, RegionId = null, Unanswered = false, Guardian = null };
         var moved = e with { Participants = e.Participants.Select(n => n.Profile.CharacterId == actor ? n with { Profile = n.Profile with { Position = destination } } : n).ToArray() };
         var valid = CombatValidation.Attack(state with { Encounters = state.Encounters!.Select(n => n.Id == e.Id ? moved : n).ToArray() }, moved, plan);
         return valid.IsSuccess ? Result<ActionPlan>.Success(plan) : Result<ActionPlan>.Fail(valid.Error!);

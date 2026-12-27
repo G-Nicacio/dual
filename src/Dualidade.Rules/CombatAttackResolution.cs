@@ -9,6 +9,8 @@ public static class CombatAttackResolution
     public static Result<bool> ValidateDefense(CampaignState state, Encounter e, PendingResolution pending, DefenseChoice choice)
     {
         if (choice == DefenseChoice.None) return Result<bool>.Success(true);
+        // Já tem quem bloqueie por ele: resta ao alvo só aceitar.
+        if (pending.Plan.Guardian is not null) return Result<bool>.Fail("combat_defense_unavailable");
         if (pending.RacialResponse is { Kind: RacialCapabilityKind.Bastion } guard && (guard.ActorId == pending.ReactorId || choice is not DefenseChoice.Dodge)) return Result<bool>.Fail("racial_absorption_order_requires_arbitration");
         if (pending.VoxReactionUsed || pending.TrwanieReactionUsed) return Result<bool>.Fail("combat_reaction_unavailable");
         var attack = CombatValidation.Participant(e, pending.Plan.ActorId).Profile.Attacks.Single(a => a.Id == pending.Plan.AttackId);
@@ -41,7 +43,7 @@ public static class CombatAttackResolution
         return CombatMath.Defense(s.Sheet(target), armor, profile.DefenseBonus + equipment.Passive + CyberneticsCombat.Defense(s.State, s.Encounter, target) + CombatTalents.PassiveGuard(p) + RacialTalents.Instinct(s.State, s.Sheet(target)) + (opportunity ? ConventionalMasteryRules.OpportunityDefense(s.State, profile) : 0) + (!ignoreCover && actor is { } attacker ? SpatialCombat.Cover(s.State, s.Encounter, attacker, target) : 0), (shield ? profile.BlockBonus : 0) + equipment.Block, profile.ParryBonus + equipment.Parry + FollowStrikes.DualGuard(s, p), zero, ReviewedStarterTalents.Bonuses(s.State, s.Sheet(target)));
     }
     private static decimal RegionPenalty(string? id) => id is null ? 0 : id.Contains("head", StringComparison.OrdinalIgnoreCase) || id.Contains("hand", StringComparison.OrdinalIgnoreCase) || id.Contains("foot", StringComparison.OrdinalIgnoreCase) ? -5 : id.Contains("torso", StringComparison.OrdinalIgnoreCase) ? -1 : -3;
-    public static void Resolve(CombatSession s, ActionPlan plan, DefenseChoice defense, bool authorizeFirstEcho = false, bool opportunity = false, bool parried = false)
+    public static void Resolve(CombatSession s, ActionPlan plan, DefenseChoice defense, bool authorizeFirstEcho = false, bool opportunity = false, bool parried = false, Position3? step = null)
     {
         s.Require(CombatValidation.Attack(s.State, s.Encounter, plan, plan.Counter || opportunity,
             ignoreRange: s.Encounter.Pending?.RacialResponse is { Kind: RacialCapabilityKind.Przeskok, Evaded: true }));
@@ -85,21 +87,23 @@ public static class CombatAttackResolution
             return;
         }
         ResolvePaidImpact(s, plan, defense, attack, before, payment.Value!, strahl,
-            strahl is null ? null : StrahlTalentRules.Benefits(s.State, s.Encounter, plan), authorizeFirstEcho, opportunity, parried: parried);
+            strahl is null ? null : StrahlTalentRules.Benefits(s.State, s.Encounter, plan), authorizeFirstEcho, opportunity, parried: parried, step: step);
     }
     // Chamador já validou ação, pagamento e defesa. Compartilhado pelo candidato de salva;
     // esta fronteira não cobra Energy, ação ou DM04 novamente por impacto.
     internal static CombatImpactCandidate? ResolvePaidImpact(CombatSession s, ActionPlan plan, DefenseChoice defense, CombatAttack attack,
         SheetState before, SheetState paid, EnergyUseOutcome? strahl, StrahlBenefits? benefits,
-        bool authorizeFirstEcho = false, bool opportunity = false, PinnedAttackRoll? pinnedRoll = null, Guid? reflector = null, bool parried = false)
+        bool authorizeFirstEcho = false, bool opportunity = false, PinnedAttackRoll? pinnedRoll = null, Guid? reflector = null, bool parried = false, Position3? step = null)
     {
+        // Quem bloqueia no lugar do alvo já pagou a reação ao se oferecer.
+        var guardian = defense == DefenseChoice.None ? plan.Guardian : null; if (guardian is not null) defense = DefenseChoice.Block; var bearer = guardian ?? plan.TargetId!.Value;
         var actor = s.Participant(plan.ActorId); var targetId = plan.TargetId!.Value; var target = s.Participant(targetId);
         if (CombatEquipmentRules.MaterializedSource(s.State, attack) is not null) attack = attack with { Type = DamageType.Radiant, Recovery = RecoveryOrigin.Divine };
         attack = ItemMechanicsRules.Geared(s.State, plan.ActorId, attack);
         var conventional = pinnedRoll is null && strahl is null && benefits is null && attack.Strahl is null;
         var talent = conventional ? CombatTalents.Before(s, plan, attack, defense, opportunity, parried) : new(WearFactor: 1);
         var follow = FollowStrikes.Before(s, plan, attack); talent = talent with { Accuracy = talent.Accuracy + follow.Accuracy, Dice = talent.Dice + follow.Dice };
-        if (defense != DefenseChoice.None) s.SetParticipant(targetId, p => p with { ReactionsUsed = checked(p.ReactionsUsed + 1) });
+        if (defense != DefenseChoice.None && guardian is null) s.SetParticipant(targetId, p => p with { ReactionsUsed = checked(p.ReactionsUsed + 1) });
         var rollStart = s.Dice.Rolls.Count; var natural = pinnedRoll?.Natural ?? s.Dice.Draw(20);
         var actorSheet = s.Sheet(plan.ActorId); var rank = attack.MasteryRank;
         var penalty = attack.Attribute <= AttributeKind.Precision ? (actor.Conditions ?? []).Sum(c => c.PhysicalPenalty) : 0;
@@ -124,8 +128,13 @@ public static class CombatAttackResolution
             (benefits?.AccuracyBonus ?? 0) + riposte + situational + shot.Accuracy + talent.Accuracy + perk.Accuracy + cyber.Accuracy, penalty, aimedPenalty, advantageBonus, prone);
         if (pinnedRoll is not null) total = pinnedRoll.Total;
         if (pinnedRoll is null && RacialReflectionRules.TryReflect(s, plan, attack, before, paid, new(natural, total), strahl, benefits)) return null;
-        var defenses = Defenses(s, targetId, reflector ?? plan.ActorId, benefits?.IgnoresCover == true || shot.IgnoresCover, attack.Form, opportunity && !plan.Interruption);
-        defenses = PerkRules.Defend(s, targetId, defense, defenses);
+        var defenses = Defenses(s, bearer, reflector ?? plan.ActorId, benefits?.IgnoresCover == true || shot.IgnoresCover, attack.Form, opportunity && !plan.Interruption);
+        defenses = PerkRules.Defend(s, bearer, defense, defenses);
+        if (pinnedRoll is null && GuardTalents.Supernatural(s.State, actorSheet, attack))
+        {
+            var again = GuardTalents.Retry(s, plan.ActorId, natural, CombatMath.AttackOutcome(natural, total, defenses, defense, actor.CrimsonRounds > 0).Hit, TalentEffectKind.SupernaturalRetry, "Execução calculada: o acerto da técnica foi rolado de novo.");
+            (natural, total) = (again, total + again - natural);
+        }
         var (hit, critical) = CombatMath.AttackOutcome(natural, total, defenses, defense, actor.CrimsonRounds > 0, ConventionalMasteryRules.CriticalMargin(actor, target, attack) + shot.Margin + talent.Margin + perk.Margin + cyber.Margin);
         // Garantido é o crítico, nunca o acerto: o natural continua o mesmo e quem errou continua errando.
         critical |= hit && cyber.Guaranteed;
@@ -170,16 +179,16 @@ public static class CombatAttackResolution
                 var weapon = CombatMath.AttackDiceDamage(attack, diceTotal, CombatMath.Attribute(actorSheet, attack.Attribute));
                 var perkDamage = (strahl is null ? PerkRules.Damage(s, plan, attack, critical, opportunity) : 0) + talent.Damage;
                 var boosted = cyber.Damage * (critical ? cyber.CriticalDamage : 1);
-                components.Add(perkDamage == 0 && boosted == 1 && follow.Share == 1 ? weapon : weapon with { Amount = checked(weapon.Amount * (1 + perkDamage) * boosted * follow.Share) });
+                components.Add(perkDamage == 0 && boosted == 1 && follow.Share == 1 && plan.Share is null ? weapon : weapon with { Amount = checked(weapon.Amount * (1 + perkDamage) * boosted * follow.Share * (plan.Share ?? 1)) });
             }
             if (echo) components = components.Select(c => c with { Type = DamageType.Primordial }).ToList();
             var mitigation = HartowanieCombatRules.RequireMitigations(s, targetId, components.Any(c => c.Direct)).ToList();
             var penetration = perk.Pierce == 0 ? attack.ArmorPenetration : 1 - (1 - attack.ArmorPenetration) * (1 - perk.Pierce);
             var armor = ItemMechanicsRules.Armor(s.State, targetId, target.Profile.ArmorId, penetration);
             if (armor is not null) mitigation.Add(armor);
-            mitigation.AddRange(PerkRules.Residual(s, targetId, attack, armor, defense, total, defenses.Block));
-            mitigation.AddRange(CombatTalents.Residual(s, targetId, defense == DefenseChoice.HalfBlock || defense == DefenseChoice.Block && total <= defenses.Block));
-            mitigation.AddRange(CombatTalents.Halve(s, targetId, plan, defense == DefenseChoice.HalfBlock || defense == DefenseChoice.Block && total <= defenses.Block));
+            mitigation.AddRange(PerkRules.Residual(s, bearer, attack, armor, defense, total, defenses.Block));
+            mitigation.AddRange(CombatTalents.Residual(s, bearer, defense == DefenseChoice.HalfBlock || defense == DefenseChoice.Block && total <= defenses.Block));
+            mitigation.AddRange(CombatTalents.Halve(s, targetId, plan, guardian is null && (defense == DefenseChoice.HalfBlock || defense == DefenseChoice.Block && total <= defenses.Block)));
             mitigation.AddRange(CyberneticsCombat.Residual(s.State, s.Encounter, targetId));
             var result = BastionImpactRules.Resolve(s, targetId, components.ToArray(), target.Profile.Traits ?? [], mitigation.ToArray(), SheetRules.HpMaximum(s.Sheet(targetId)),
                 total, defense == DefenseChoice.Block ? defenses.Block : null, defense == DefenseChoice.HalfBlock,
@@ -196,7 +205,7 @@ public static class CombatAttackResolution
                     protectable = AnatomyProtectionRules.CanAttempt(s, targetId, plan.ActorId, region);
                 }
             }
-            impact = ApplyImpact(s, targetId, resolved, plan.Id, critical, new(CharacterId: plan.ActorId,
+            impact = ApplyImpact(s, targetId, resolved, plan.Id, critical, lethal: wound is { Severity: 3 } && AnatomyProtectionRules.CoreRegion(wound.RegionId), source: new(CharacterId: plan.ActorId,
                 DefinitionId: attack.Strahl?.Id, DefinitionVersion: attack.Strahl?.Version,
                 Nature: attack.Strahl is not null ? DamageSourceNature.Demonic : CombatEquipmentRules.MaterializedSource(s.State, attack) is not null ? DamageSourceNature.Divine : DamageSourceNature.Unspecified, Recovery: attack.Recovery, ReflectorId: reflector));
             // HP primeiro, ferimento depois: a escolha do membro nunca muda o dano sofrido.
@@ -212,6 +221,7 @@ public static class CombatAttackResolution
         var blocked = defense == DefenseChoice.HalfBlock || defense == DefenseChoice.Block && total <= defenses.Block;
         PerkRules.After(s, plan, attack, defense, hit, applied, blocked, opportunity);
         if (conventional) { CombatTalents.After(s, plan, attack, defense, hit, blocked, talent, opportunity); FollowStrikes.After(s, plan, attack, hit, talent.Sequence, opportunity); }
+        GuardTalents.Attacked(s, targetId); GuardTalents.Step(s, targetId, step, defense == DefenseChoice.Dodge && !hit);
         s.SetParticipant(plan.ActorId, p => p with { HelpedBy = null }); s.SetParticipant(targetId, p => p with { FeintedBy = p.FeintedBy == plan.ActorId ? null : p.FeintedBy });
         s.Event(s.Encounter.RegenerationWindow?.ImpactId == plan.Id ? "attack_awaits_regeneration" : plan.Counter ? "counter_attack" : plan.Interruption ? "interrupt_shot" : opportunity ? "opportunity_attack" : "attack", reflector ?? plan.ActorId, targetId, s.Encounter.RegenerationWindow?.ImpactId == plan.Id ? "Ataque acertou; impacto aguarda a decisão de regeneração." : hit ? "Ataque acertou." : "Ataque não acertou.",
             new(0, s.CommandId, s.Time, "attack", Rolls: s.Dice.Rolls.Skip(rollStart).ToArray(), Natural: natural, AttackTotal: total, Hit: hit, Critical: critical,
@@ -224,8 +234,8 @@ public static class CombatAttackResolution
             s.Event("strahl_vital_settled", plan.ActorId, message: $"Sacrifício liquidado: {strahl.VitalCost}; estado: {settled.Value!.Resources!.Health!.Life}.");
         }
         Wear(s, plan.ActorId, attack.WeaponId ?? attack.GearId, actorSheet.Level * CyberneticsCombat.WeaponWear(s, plan.ActorId));
-        if (defense is DefenseChoice.Block or DefenseChoice.HalfBlock && target.Profile.ShieldId is { } shield && CombatValidation.ShieldAvailable(s.State, target.Profile))
-            WearDefensive(s, targetId, shield, ItemKind.Shield, actorSheet.Level * (total > defenses.Block && defense != DefenseChoice.HalfBlock ? 2 : 1) * (target.Profile.ShieldExpert ? .5m : 1) * (1 + attack.ExtraDefensiveWear) * talent.WearFactor, blocked);
+        if (defense is DefenseChoice.Block or DefenseChoice.HalfBlock && s.Participant(bearer).Profile is { ShieldId: { } shield } held && CombatValidation.ShieldAvailable(s.State, held))
+            WearDefensive(s, bearer, shield, ItemKind.Shield, actorSheet.Level * (total > defenses.Block && defense != DefenseChoice.HalfBlock ? 2 : 1) * (held.ShieldExpert ? .5m : 1) * (1 + attack.ExtraDefensiveWear) * talent.WearFactor, blocked);
         if (hit && (applied > 0 || impact?.Deferred == true)) WearDefensive(s, targetId, target.Profile.ArmorId, ItemKind.Armor, actorSheet.Level * (1 + attack.ExtraDefensiveWear) * talent.WearFactor);
         if (defense == DefenseChoice.Parry && !hit) CombatTalents.RecoverParry(s, targetId);
         if (defense == DefenseChoice.Parry && !hit && !plan.Counter && natural != 20 && target.Profile.CounterAttackId is { } counter)
@@ -249,7 +259,7 @@ public static class CombatAttackResolution
         var impact = ApplyImpact(s, target, damage, id, critical, source);
         return (impact?.Applied ?? 0, impact?.Overkill ?? 0);
     }
-    private static CombatImpactCandidate? ApplyImpact(CombatSession s, Guid target, DamageResolution damage, string id, bool critical, DamageComponentSource? source)
+    private static CombatImpactCandidate? ApplyImpact(CombatSession s, Guid target, DamageResolution damage, string id, bool critical, DamageComponentSource? source, bool lethal = false)
     {
         if (damage.Final <= 0)
         {
@@ -259,6 +269,8 @@ public static class CombatAttackResolution
         var sources = source is null ? null : damage.Components.Select(_ => (DamageComponentSource?)source).ToArray();
         if (RegenerationCombatRules.TryExpert(s, target, damage, id, critical, sources))
             return new(s.Sheet(target), id, s.Time, 0, 0, damage.Components.Select((c, i) => new AppliedImpactComponent(c, 0, sources?[i], true)).ToArray(), true);
+        damage = GuardTalents.Endure(s, target, damage, lethal); if (damage.Final <= 0) return null;
+        sources = source is null ? null : damage.Components!.Select(_ => (DamageComponentSource?)source).ToArray();
         var result = CombatImpactRules.ApplyResolved(s.Sheet(target), damage, id, s.Time, critical, sources, campaign: s.State, receiver: target);
         if (!result.IsSuccess) throw new InvalidOperationException(result.Error);
         var candidate = result.Value!;

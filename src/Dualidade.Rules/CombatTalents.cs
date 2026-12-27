@@ -67,7 +67,7 @@ public static class CombatTalents
             // Esta marca está no alvo, não em quem ataca.
             TalentOpeningKind.Crossed => false,
             // Dura o turno inteiro, com ou sem ataque.
-            TalentOpeningKind.Slipped => false,
+            TalentOpeningKind.Slipped or TalentOpeningKind.Shielded or TalentOpeningKind.Guard => false,
             TalentOpeningKind.Covered => target != o.Against && s.Participant(o.Against).Profile.Team is { } team && team == foe.Profile.Team,
             _ => o.Against == target
         }).ToArray();
@@ -166,7 +166,7 @@ public static class CombatTalents
         s.Event("parry_recovered", id, message: "Aparo perfeito: a reação gasta voltou.");
     }
 
-    public static decimal PassiveGuard(Participant p) => Openings(p).Where(o => o.Kind == TalentOpeningKind.Guard).Sum(o => o.Value);
+    public static decimal PassiveGuard(Participant p) => Openings(p).Where(o => o.Kind is TalentOpeningKind.Guard or TalentOpeningKind.Shielded).Sum(o => o.Value);
     public static MitigationPolicy[] Residual(CombatSession s, Guid target, bool blocked) => blocked && s.Sheet(target).Talents.Length > 0
         && TalentEffects.Value(s.State, s.Sheet(target), TalentEffectKind.BlockResidual) is > 0 and var share ? [new("talent:block-residual", "Talento defensivo", share, DirectOnly: true)] : [];
     // Só para um golpe comum, bloqueando. O uso sai apenas se o Bloqueio segurar.
