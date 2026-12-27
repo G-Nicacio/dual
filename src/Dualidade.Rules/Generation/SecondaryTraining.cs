@@ -32,10 +32,19 @@ public static class SecondaryTraining
             && taken - pair.Value.Minimum + points <= budget).Select(pair => pair.Key), seed, recipeId, slot, "secondary-training-v1/skill");
     }
 
+    // Treino anterior só abate a conta da própria família: posto 4 com treino 2 custa 2 ali e 4 nas outras.
     public static string? Mastery(int rank, int budget, IEnumerable<VerifiedMasteryGroup> groups, IReadOnlyCollection<string> focus,
-        GenerationSeed seed, string recipeId, ulong slot) => rank > budget ? null
-        : Pick(groups.Where(group => group is { MechanicallyEligible: true, CognitivelyEligible: true } && !focus.Contains(group.Definition.Id)).Select(group => group.Definition.Id),
+        IReadOnlyDictionary<string, int> trained, GenerationSeed seed, string recipeId, ulong slot) =>
+        Pick(groups.Where(group => group is { MechanicallyEligible: true, CognitivelyEligible: true } && !focus.Contains(group.Definition.Id)
+            && Purchase(group.Definition.Id, rank, trained) <= budget).Select(group => group.Definition.Id),
             seed, recipeId, slot, "secondary-training-v1/mastery");
+
+    // A competência cabe ao lado das travas do candidato? Cada família paga só o que falta depois do próprio treino, e a sobra de uma não paga outra.
+    public static bool MasteryFits(string id, int rank, int budget, IReadOnlyDictionary<string, int> pins, IReadOnlyDictionary<string, int> trained) =>
+        pins.GetValueOrDefault(id, rank) >= rank
+        && pins.Sum(pin => Purchase(pin.Key, pin.Value, trained)) + (pins.ContainsKey(id) ? 0 : Purchase(id, rank, trained)) <= budget;
+
+    private static int Purchase(string id, int rank, IReadOnlyDictionary<string, int> trained) => Math.Max(0, rank - trained.GetValueOrDefault(id));
 
     private static string? Pick(IEnumerable<string> options, GenerationSeed seed, string recipeId, ulong slot, string stream)
     {

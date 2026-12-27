@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { extremeCount, extremeStatusText } from './extreme';
 import type { QuickPreview } from './generationReview';
 import { stockText } from './stockCurve';
-import { chanceText, levelOdds, potentialOdds, skillOdds, stockOdds, type LevelOdds, type QuickOdds, type SkillOdds, type StockOdds } from './generationStatistics';
+import { chanceText, exclusionText, levelOdds, potentialOdds, skillOdds, stockOdds, type LevelOdds, type QuickOdds, type SkillOdds, type StockOdds } from './generationStatistics';
 
 const number = (value: number) => value.toLocaleString('pt-BR', { maximumFractionDigits: 4 });
 const decimal = (value: number) => value > 0 && value < .01 ? 'menos de 0,01' : value.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
@@ -78,12 +78,13 @@ function LevelOddsTable({ levels, preview }: { levels: LevelOdds[]; preview?: Qu
         {preview && <th scope="col">Observada (de {measured} sorteados)</th>}</tr></thead>
       <tbody>{rows.map(row => <tr key={row.level}><th scope="row">{row.level}</th>
         <td>{row.weight} · {percent(row.requestedShare)}</td>
-        <td>{row.status === 1 ? 'excluído pelos limites' : row.effectiveShare === null ? 'não calculada' : `${row.weight} · ${percent(row.effectiveShare)}`}</td>
+        <td>{row.status === 1 ? exclusionText(row.cause) : row.effectiveShare === null ? 'não calculada' : `${row.weight} · ${percent(row.effectiveShare)}`}</td>
         {preview && <td>{row.observed === null ? 'sem dado' : `${row.observed} · ${percent(row.observed / measured)}`}</td>}</tr>)}</tbody>
     </table></div>
-    {feasible === 0 && <p role="status">Nenhum dos níveis pedidos cabe nos limites: esta receita não gera ninguém.</p>}
+    {feasible === 0 && <p role="status">Nenhum dos níveis pedidos cabe nesta receita: ela não gera ninguém.</p>}
     {rows.some(row => row.status === 1) && feasible !== 0 && <p role="status">O sorteio não desvia do nível excluído: se ele sair para qualquer candidato, a geração inteira é recusada.</p>}
-    {feasible === null && <p role="status">A efetiva não foi calculada: há nível que cabe com um Potencial e não com outro. “Conferir limites sem gerar” mostra cada par.</p>}
+    {feasible === null && <p role="status">A efetiva não foi calculada: {rows.some(row => row.status === 2 && row.cause === 'generation_training_saturated')
+      ? 'dependendo do treino anterior que sair, as maestrias enchem e o candidato é recusado.' : 'há nível que cabe com um Potencial e não com outro. “Conferir limites sem gerar” mostra cada par.'}</p>}
     {preview && generated !== measured && <p role="status">{generated - measured} de {generated} candidatos sem nível registrado, fora da conta.</p>}
   </>;
 }
@@ -98,7 +99,7 @@ function PotentialOddsTable({ odds, preview }: { odds: QuickOdds; preview?: Quic
         {preview && <th scope="col">Observada (de {measured} sorteados)</th>}</tr></thead>
       <tbody>{rows.map(row => <tr key={row.potential}><th scope="row">{number(row.potential)}</th>
         <td>{row.weight} · {percent(row.requestedShare)}</td>
-        <td>{row.status === 1 ? 'excluído pelos limites' : row.effectiveShare === null ? 'não calculada' : `${row.weight} · ${percent(row.effectiveShare)}`}</td>
+        <td>{row.status === 1 ? exclusionText(row.cause) : row.effectiveShare === null ? 'não calculada' : `${row.weight} · ${percent(row.effectiveShare)}`}</td>
         {preview && <td>{row.observed === null ? 'sem dado' : `${row.observed} · ${percent(row.observed / measured)}`}</td>}</tr>)}</tbody>
     </table></div>
     {feasible === 0 && <p role="status">Nenhum dos Potenciais pedidos cabe nos limites: esta receita não gera ninguém.</p>}

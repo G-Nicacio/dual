@@ -156,6 +156,9 @@ public sealed record GenerationQuickResult(long CampaignRevision, string Seed, s
 public static class GenerationQuickPreview
 {
     public const string Version = "quick-human-martial-partial-v2";
+    // Recusas da etapa de maestrias que dependem do nível ou do treino que saiu, e não só da receita.
+    internal const string VoxOverBudget = "generation_vox_mastery_budget";
+    internal const string TrainingSaturated = "generation_training_saturated";
     internal const string LimitsInfeasible = "generation_quick_limits_infeasible";
     internal const string NaturalLimitsInfeasible = "generation_natural_limits_infeasible";
     internal const string NaturalCostExceedsBudget = "candidate_natural_cost_exceeds_budget";
@@ -216,8 +219,7 @@ public static class GenerationQuickPreview
             return Fail("generation_relic_invalid_plan");
         var relicChoices = request.InitialRelics?.OrderBy(choice => choice.Slot).ToArray();
         // Operational bounds for this screen only, not new lore limits or global generator constraints.
-        if (request.Seed is not { Length: > 0 and <= 20 }
-            || !ulong.TryParse(request.Seed, NumberStyles.None, CultureInfo.InvariantCulture, out var rawSeed)
+        if (!ValidSeed(request.Seed) || !ulong.TryParse(request.Seed, NumberStyles.None, CultureInfo.InvariantCulture, out var rawSeed)
             || request.Quantity is < 1 or > 20 || !ValidLevel(request, origin)
             || request.Potential is < 0.1m or > 10m || request.EnergyStock is < 0 or > 1_000_000_000m
             || request.Variability is < 0 or > 1 || !GenerationQuickVariability.Valid(request.VariabilityOverrides)
@@ -584,9 +586,12 @@ public static class GenerationQuickPreview
             if (limits?.Secondary is { } side && SecondaryTraining.Occurs(side, seed, Version, (ulong)slot))
             {
                 var available = SheetRules.Budget(drawnLevel ?? request.Level, traits.Potential);
+                // O Vox pedido sai do mesmo orçamento e não tem treino que o abata.
+                var purchases = available.Masteries - (voxRank ?? 0);
+                var trainedRanks = training.ToDictionary(item => item.GroupId, item => item.MaximumRank, StringComparer.Ordinal);
                 secondary = new(side.SkillPoints is { } points ? SecondaryTraining.Skill(points, available.Skills, skillPreferences, skillPriorities ?? [], seed, Version, (ulong)slot) : null,
                     side.MasteryRank is { } rank && masteryStatus == "conventional_only"
-                        ? SecondaryTraining.Mastery(rank, available.Masteries - (voxRank ?? 0), groups, masteryPriorities ?? [], seed, Version, (ulong)slot) : null);
+                        ? SecondaryTraining.Mastery(rank, purchases, groups, masteryPriorities ?? [], trainedRanks, seed, Version, (ulong)slot) : null);
                 // O que o mestre fixou neste candidato vale mais: sem lugar ao lado das travas e dos mínimos das outras, a competência não entra.
                 // Cada uma das outras conta uma vez só: o valor travado, ou o mínimo dela quando não há trava.
                 static bool Fits(string? id, int amount, int budget, IReadOnlyDictionary<string, int> pins, IReadOnlyDictionary<string, int> minimums) => id is not null
@@ -596,7 +601,8 @@ public static class GenerationQuickPreview
                 if (!Fits(secondary.SkillId, side.SkillPoints ?? 0, available.Skills, selected?.SkillPins?.ToDictionary(pin => pin.Id, pin => pin.Points) ?? [],
                     skillPreferences?.ToDictionary(pair => pair.Key, pair => pair.Value.Minimum) ?? []))
                     secondary = secondary with { SkillId = null };
-                if (!Fits(secondary.MasteryId, side.MasteryRank ?? 0, available.Masteries - (voxRank ?? 0) + training.Sum(item => item.MaximumRank), selected?.MasteryPins?.ToDictionary(pin => pin.Id, pin => pin.Rank) ?? [], new Dictionary<string, int>()))
+                if (secondary.MasteryId is { } apart && !SecondaryTraining.MasteryFits(apart, side.MasteryRank!.Value, purchases,
+                    selected?.MasteryPins?.ToDictionary(pin => pin.Id, pin => pin.Rank) ?? [], trainedRanks))
                     secondary = secondary with { MasteryId = null };
                 if (secondary.SkillId is { } known)
                 {
@@ -663,7 +669,9 @@ public static class GenerationQuickPreview
                 if (!build.IsSuccess)
                     // Trava abaixo do treino que saiu no sorteio: recusa, sem tirar o treino nem mexer na trava.
                     return Fail(training.Length > 0 && build.Error!.StartsWith("candidate_mastery_rank_infeasible:", StringComparison.Ordinal) ? "generation_training_exceeds_pin"
-                        : voxRank is not null && build.Error == "candidate_allocation_infeasible" ? "generation_vox_mastery_budget" : build.Error!);
+                        : build.Error != "candidate_allocation_infeasible" ? build.Error!
+                        : training.Length > 0 && Room(owned, voxRank, training, selected?.MasteryPins) < SheetRules.Budget(drawnLevel ?? request.Level, traits.Potential).Masteries ? TrainingSaturated
+                        : voxRank is not null ? VoxOverBudget : build.Error!);
                 if (request.Optimization is { } smart)
                 {
                     var improved = Optimize(build.Value!, skillPreferences, selected?.MasteryPins, secondary?.MasteryId is { } kept ? (kept, limits!.Secondary!.MasteryRank!.Value) : null, smart.Recipe(attributeVariability), owned, voxRank, training, seed, slot);
@@ -757,6 +765,11 @@ public static class GenerationQuickPreview
 
         static Result<(CandidateMasteries, OptimizationOutcome)> Fail(string error) => Result<(CandidateMasteries, OptimizationOutcome)>.Fail(error);
     }
+
+    // Quantos postos ainda dá para comprar depois do treino, até o 5 de cada família, a trava dela ou o posto de Vox pedido.
+    private static int Room(VerifiedMasteryGroup[] groups, int? voxRank, VerifiedMasteryTraining[] training, GenerationQuickMasteryPin[]? pins) =>
+        groups.Sum(group => Math.Max(0, (group.Definition.Id == VoxMastery.Id ? voxRank!.Value : pins?.FirstOrDefault(pin => pin.Id == group.Definition.Id)?.Rank ?? 5)
+            - (training.FirstOrDefault(item => item.GroupId == group.Definition.Id)?.MaximumRank ?? 0)));
 
     // Regenerar uma etapa não refaz o treino, como não refaz a competência secundária.
     private static VerifiedMasteryTraining[] Training(GenerationQuickTraining[]? asked, GenerationSeed seed, int slot) => [.. (asked ?? []).Select(family =>
@@ -856,7 +869,7 @@ public static class GenerationQuickPreview
             && group.Skills.Distinct(StringComparer.Ordinal).Count() == group.Skills.Length)
         && groups.Select(group => group.Name).Distinct(StringComparer.Ordinal).Count() == groups.Length;
 
-    private static readonly MasteryDefinition VoxMastery = SheetCatalog.Masteries.Single(group => group.Id == "vox");
+    internal static readonly MasteryDefinition VoxMastery = SheetCatalog.Masteries.Single(group => group.Id == "vox");
     private static bool ValidTraining(GenerationQuickTraining[] training) =>
         training.All(family => family is { Ranks.Length: > 0 and <= 6 } && SheetCatalog.Masteries.Any(group => group.Conventional && group.Id == family.Id)
             && family.Ranks.All(option => option is { Rank: >= 0 and <= 5, Weight: >= 1 and <= 1_000_000 }) && family.Ranks.Any(option => option.Rank > 0)
@@ -907,8 +920,9 @@ public static class GenerationQuickPreview
     internal static string[]? CanonicalPriorities(string[]? values) => values is { Length: > 0 }
         ? values.Order(StringComparer.Ordinal).ToArray() : null;
 
-    private static bool ValidStageSeed(string? value) => value is null || (value.Length is > 0 and <= 20
-        && ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out _));
+    private static bool ValidStageSeed(string? value) => value is null || ValidSeed(value);
+    internal static bool ValidSeed(string? value) => value is { Length: > 0 and <= 20 }
+        && ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out _);
 
     private static string? Normalize(string? value) => value is null ? null
         : ulong.Parse(value, NumberStyles.None, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture);

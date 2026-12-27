@@ -56,7 +56,7 @@ import { injuryText, initialReview, applyReview, filterReview, compareMetric, to
   parseQuickTemplate, exportQuickTemplate, quickTemplateRequest, matchesQuickTemplate, parseGeneticsForm, parseLimitsForm, respectsLimits, parseLevelsForm, respectsLevels, candidateLevel, levelLabel, weighsAttributes, limitText, originPresets, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation, type InitialImmortal, type PreparedImmortality, type InitialFirstEchoChoice, type PreparedFirstEcho, type InitialAvatar, type AvatarAcquisition, type InitialProfane, type InitialProfanePlan, type InitialRelic, type InitialRelicPlan, type OriginPreset,
   assistedReleaseOptions, assistedStagePlan, assistedStageChanges, type AssistedChange,
   matchesNaturalPlan, type NaturalGrant, type NaturalPlan, type LevelChoice, transferValues, valueOrigin, manualTransferPlan, matchesManualTransfer, matchesManualEdit, type EditPlan, type TransferCategory,
-  type QuickPreview, type StageSeed, type IndividualGenetics, type ReviewFilter, type ReviewAction, type QuickMetric, type ReviewRow } from './generationReview';
+  type QuickPreview, type QuickLimits, type StageSeed, type IndividualGenetics, type ReviewFilter, type ReviewAction, type QuickMetric, type ReviewRow } from './generationReview';
 
 const attributes = ['FOR', 'VEL', 'CON', 'PRE', 'INT', 'VON'];
 const skillNames: Record<string, string> = { athletics: 'Atletismo', acrobatics: 'Acrobacia', stealth: 'Furtividade', 'sleight-of-hand': 'Prestidigitação',
@@ -119,7 +119,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
   const inFlight = useRef(false);
-  const [formOdds, setFormOdds] = useState<(QuickOdds & { request: object }) | null>(null);
+  const [formOdds, setFormOdds] = useState<(QuickOdds & { request: { limits?: QuickLimits } }) | null>(null);
   const [limitCheck, setLimitCheck] = useState<LimitCheck | null>(null);
   const [specialization, setSpecialization] = useState(0);
   const [originPreset, setOriginPreset] = useState<OriginPreset | undefined>(undefined);
@@ -634,7 +634,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
     rows: loadedDraft ? fromDraft(loadedDraft) : initialReview(initialResult),
     draftId: loadedDraft?.draftId ?? '', draftRevision: loadedDraft?.draftRevision ?? 0 }));
   const { result, rows, draftId, draftRevision } = history.current;
-  const [odds, setOdds] = useState<{ result: QuickPreview; value: QuickOdds; request: object } | null>(null);
+  const [odds, setOdds] = useState<{ result: QuickPreview; value: QuickOdds; request: { limits?: QuickLimits } } | null>(null);
   // A mesa continua andando enquanto o mestre revisa. Nada local se perde; só o que depende do servidor espera a conferência.
   const outdated = !blocked && result.campaignRevision !== revision;
   const outdatedMessage = 'A mesa mudou desde esta prévia. Use “Conferir na mesa atual” antes desta ação; seu trabalho está guardado.';

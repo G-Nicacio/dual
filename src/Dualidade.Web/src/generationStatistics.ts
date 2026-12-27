@@ -55,7 +55,11 @@ export function pairedMetrics(preview: QuickPreview, rows: ReviewRow[], x: Quick
 // QA-01: o que foi pedido, o que cabe na receita e o que saiu são três coisas diferentes.
 // Status: 0 cabe, 1 excluído pelos limites, 2 não dá para saber. Excluído e desconhecido nunca viram 0%.
 export type QuickOdds = { campaignRevision: number; potentials: { potential: number; weight: number; status: 0 | 1 | 2; cause?: string }[]; stock?: StockOdds; skills: SkillOdds; levels?: LevelOdds[]; extreme?: ExtremeOdds };
-export type LevelOdds = { level: number; weight: number; status: 0 | 1 | 2 };
+export type LevelOdds = { level: number; weight: number; status: 0 | 1 | 2; cause?: string };
+// O que tira um nível sem ser limite: falta de lugar nas maestrias. Os demais motivos seguem como limite.
+const masteryCauses: Record<string, string> = { generation_vox_mastery_budget: 'o posto de Vox pedido não cabe no orçamento de maestrias', generation_training_saturated: 'o treino anterior enche as maestrias e não sobra onde gastar o orçamento' };
+export const exclusionText = (cause?: string) => cause && masteryCauses[cause] ? `excluído: ${masteryCauses[cause]}` : 'excluído pelos limites';
+export const refusalCause = (cause: string) => masteryCauses[cause] ?? (cause === 'generation_quick_limits_infeasible' ? 'os limites pedidos não couberam' : 'o sorteio de um candidato não fechou');
 export type SkillOdds = { status: 0 | 1 | 2; drawnPoints: number; skills: { id: string; weight: number; firstPoint: number | null; maximum: number; mean: number; atLeastOne: number; atMaximum: number }[] };
 export type StockOdds = { minimum: number; maximum: number; status: 0 | 1 | 2; mode?: number; curve?: number; spread?: number; mixture?: StockMixture };
 export function matchesOdds(odds: QuickOdds, genetics: QuickGenetics | undefined, revision: number, levels?: LevelChoice[], extremeChance?: number): boolean {
@@ -125,7 +129,7 @@ export type LimitRef = { side: 0 | 1 | 2; attribute?: number; skill?: string };
 export type LimitConflict = { group: 0 | 1; singles: LimitRef[]; fitsWithoutMinimums: boolean; fitsWithoutCeilings: boolean };
 export type PinConflict = { group: 0 | 1; limits: LimitRef[] };
 export type PinCheck = { slot: number; status: 0 | 1 | 2; conflicts: PinConflict[] };
-export type LimitCheck = { campaignRevision: number; potentials: { potential: number; status: 0 | 1 | 2; conflicts: LimitConflict[]; level?: number }[]; pinned?: PinCheck[] };
+export type LimitCheck = { campaignRevision: number; potentials: { potential: number; status: 0 | 1 | 2; conflicts: LimitConflict[]; level?: number; cause?: string }[]; pinned?: PinCheck[] };
 const askedIn = (limits: QuickLimits) => (ref: LimitRef, group: 0 | 1) => {
   if (group === 0) {
     const limit = limits.attributes?.find(item => item.kind === ref.attribute);
@@ -139,7 +143,7 @@ export function matchesLimitCheck(check: LimitCheck, limits: QuickLimits, potent
   return check.campaignRevision === revision
     && JSON.stringify(check.potentials.map(row => [row.level ?? null, row.potential]))
       === JSON.stringify((levels?.map(item => item.level) ?? [null]).flatMap(level => [...potentials].sort((a, b) => a - b).map(potential => [level, potential])))
-    && check.potentials.every(row => [0, 1, 2].includes(row.status) && (row.status === 1) === (row.conflicts.length > 0)
+    && check.potentials.every(row => [0, 1, 2].includes(row.status) && (row.status === 1) === (row.conflicts.length > 0 || row.cause !== undefined && row.status !== 2) && !(row.cause !== undefined && row.conflicts.length)
       && row.conflicts.every(conflict => [0, 1].includes(conflict.group) && conflict.singles.every(ref => asked(ref, conflict.group))));
 }
 export function conflictText(conflict: LimitConflict, name: (ref: LimitRef) => string): string {

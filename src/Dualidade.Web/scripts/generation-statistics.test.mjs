@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { distribution, pairedMetrics, potentialOdds, levelOdds, stockOdds, skillOdds, chanceText, matchesOdds, matchesLimitCheck, conflictText, pinCheckFor, pinConflictText } from '../src/generationStatistics.ts';
+import { distribution, pairedMetrics, potentialOdds, levelOdds, stockOdds, skillOdds, chanceText, exclusionText, refusalCause, matchesOdds, matchesLimitCheck, conflictText, pinCheckFor, pinConflictText } from '../src/generationStatistics.ts';
 import { initialReview, applyReview, editIdentity, selectedExport } from '../src/generationReview.ts';
 const row = (slot, hp, energy) => ({ slot, attributes: [], skills: [], masteries: null, provisionalResources: { hpMaximum: hp, reserve: energy } });
 const preview = { candidates: [row(0, 0, 30), row(1, 10, 20), row(2, 20, 10), row(3, 30, 0)] };
@@ -188,6 +188,10 @@ test('sorteio de nível: resposta confere pesos, e nível ausente não vira o da
   assert.deepEqual(table.rows.map(item => [item.level, item.requestedShare, item.effectiveShare, item.observed]), [[1, .75, .75, 2], [4, .25, .25, 1]]);
   assert.deepEqual(levelOdds(rows(1, 0)).rows.map(item => [item.effectiveShare, item.observed]), [[null, null], [1, null]]);
   assert.equal(levelOdds(rows(2, 0)).feasible, null);
+  // Nível que não paga o Vox sai com o motivo, e o que sobra fica com a chance inteira.
+  const short = [{ ...levels[0], status: 1, cause: 'generation_vox_mastery_budget' }, { ...levels[1], status: 0 }];
+  assert.equal(matchesOdds(reply(short), undefined, 9, levels), true); assert.deepEqual(levelOdds(short).rows.map(item => item.effectiveShare), [null, 1]);
+  assert.match(exclusionText(short[0].cause), /^excluído: o posto de Vox/); assert.equal(exclusionText(), 'excluído pelos limites'); assert.match(refusalCause('generation_quick_limits_infeasible'), /limites/); assert.match(refusalCause('x'), /sorteio/);
 });
 test('conferência de limites com nível sorteado exige um resultado por par, na ordem', () => {
   const limits = { attributes: [{ kind: 0, minimum: 9 }] }, levels = [{ level: 1, weight: 3 }, { level: 4, weight: 1 }];
@@ -197,4 +201,8 @@ test('conferência de limites com nível sorteado exige um resultado por par, na
   assert.equal(matchesLimitCheck(reply([[0, .5], [0, 2]]), limits, [2, .5], 4), true);
   for (const wrong of [all.slice(1), [[0, .5], [0, 2]], [[2, .5], [1, 2], [4, .5], [4, 2]]]) assert.equal(matchesLimitCheck(reply(wrong), limits, [2, .5], 4, levels), false);
   assert.equal(matchesLimitCheck(reply(all), limits, [2, .5], 4), false);
+  // Excluído sem limite culpado só com o motivo escrito; motivo e limite juntos, ou motivo em quem cabe, não.
+  const one = change => matchesLimitCheck({ campaignRevision: 4, potentials: [{ potential: 1, conflicts: [], ...change }] }, limits, [1], 4), cause = 'generation_vox_mastery_budget';
+  assert.ok(one({ status: 1, cause })); assert.ok(one({ status: 2, cause })); assert.equal(one({ status: 1 }), false); assert.equal(one({ status: 0, cause }), false);
+  assert.equal(one({ status: 1, cause, conflicts: [{ group: 0, singles: [{ side: 0, attribute: 0 }], fitsWithoutMinimums: true, fitsWithoutCeilings: false }] }), false);
 });

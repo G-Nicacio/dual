@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Dualidade.Domain;
+using Dualidade.Rules;
 using Dualidade.Rules.Generation;
 
 namespace Dualidade.Application;
@@ -7,7 +8,9 @@ namespace Dualidade.Application;
 public enum GenerationQuickOddsStatus { Feasible, Excluded, Unknown }
 public sealed record GenerationQuickPotentialOdds(decimal Potential, int Weight, GenerationQuickOddsStatus Status,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Cause = null);
-public sealed record GenerationQuickLevelOdds(int Level, int Weight, GenerationQuickOddsStatus Status);
+// Cause: por que o nível não cabe ou não dá para dizer, com o mesmo nome da recusa da prévia.
+public sealed record GenerationQuickLevelOdds(int Level, int Weight, GenerationQuickOddsStatus Status,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Cause = null);
 // Faixa pedida para o estoque verdadeiro: sem moda, cada inteiro dela tem o mesmo peso no sorteio.
 public sealed record GenerationQuickStockOdds(long Minimum, long Maximum, GenerationQuickOddsStatus Status,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Mode = null,
@@ -56,6 +59,7 @@ public static class GenerationQuickOdds
         // Um teste por par de nível e Potencial: o nível muda o orçamento, e um limite pode caber num par e não em outro.
         var statuses = new GenerationQuickOddsStatus[levels.Length, potentials.Length];
         var causes = new string?[potentials.Length];
+        var levelCauses = new string?[levels.Length];
         var stock = new List<GenerationQuickOddsStatus>();
         var extreme = new List<GenerationQuickOddsStatus>();
         GenerationQuickResult? built = null;
@@ -72,10 +76,17 @@ public static class GenerationQuickOdds
                     status = planned ? GenerationQuickOddsStatus.Unknown : GenerationQuickOddsStatus.Excluded;
                 else if (DependsOnCandidate(probe.Error!))
                     status = GenerationQuickOddsStatus.Unknown;
+                else if (OutOfLevel(request, levels[row], probe.Error!) is { } known)
+                    status = known;
                 else
                     return Fail(probe.Error!); // Defeito da receita inteira, não deste par.
+                var cause = probe.Error;
+                // O teste sorteou um treino só. Se outro treino da receita encheria as maestrias, "coube" não vale para todos.
+                if (status == GenerationQuickOddsStatus.Feasible && TrainingSaturates(request, levels[row]) != GenerationQuickOddsStatus.Feasible)
+                    (status, cause) = (GenerationQuickOddsStatus.Unknown, GenerationQuickPreview.TrainingSaturated);
                 statuses[row, column] = status;
-                causes[column] ??= probe.Error;
+                causes[column] ??= cause;
+                levelCauses[row] ??= cause;
                 built ??= probe.Value;
                 if (request.ExtremeChance is not null && probe.IsSuccess)
                     extreme.AddRange(probe.Value!.Candidates.Select(row => row.Extreme is { Problem: null } ? GenerationQuickOddsStatus.Feasible : GenerationQuickOddsStatus.Excluded));
@@ -117,7 +128,8 @@ public static class GenerationQuickOdds
         }
         return Result<GenerationQuickOddsResult>.Success(new(state.Revision, rows,
             recipe?.StockRange is { } asked ? new(asked.Minimum, asked.Maximum, Overall(stock), asked.Mode, asked.Curve, asked.Spread, asked.Mixture) : null, new(skillStatus, drawnPoints, skills),
-            request.LevelChoices?.OrderBy(choice => choice.Level).Select((choice, row) => new GenerationQuickLevelOdds(choice.Level, choice.Weight, levelStatuses[row])).ToArray(),
+            request.LevelChoices?.OrderBy(choice => choice.Level).Select((choice, row) => new GenerationQuickLevelOdds(choice.Level, choice.Weight, levelStatuses[row],
+                levelStatuses[row] == GenerationQuickOddsStatus.Feasible ? null : levelCauses[row])).ToArray(),
             request.ExtremeChance is { } percent ? new(percent, extreme.Distinct().Count() switch
             {
                 0 => overall,
@@ -168,6 +180,26 @@ public static class GenerationQuickOdds
     internal static bool HasPlans(GenerationQuickRequest request) => request.InitialRelics is not null || request.InitialProfanes is not null
         || request.InitialAvatars is not null || request.InitialFirstEchoes is not null || request.InitialImmortals is not null
         || request.InitialNaturals is { Length: > 0 };
+
+    // Falta de lugar nas maestrias que não é defeito da receita inteira. O Vox pedido cabe ou não conforme o nível: com nível sorteado, só
+    // aquele nível sai. Treino que enche as maestrias depende do que cada candidato tirou; se nenhum sorteio couber, vale a regra do Vox.
+    // Nulo: não é este o caso, ou o nível é fixo e ninguém caberia.
+    internal static GenerationQuickOddsStatus? OutOfLevel(GenerationQuickRequest request, int level, string error)
+    {
+        GenerationQuickOddsStatus? excluded = request.LevelChoices is null ? null : GenerationQuickOddsStatus.Excluded;
+        return error == GenerationQuickPreview.VoxOverBudget ? excluded : error != GenerationQuickPreview.TrainingSaturated ? null
+            : TrainingSaturates(request, level) == GenerationQuickOddsStatus.Excluded ? excluded : GenerationQuickOddsStatus.Unknown;
+    }
+
+    // Com o menor e com o maior treino que a receita pode sortear: sempre sobra lugar para o orçamento, nunca sobra, ou depende do sorteio.
+    internal static GenerationQuickOddsStatus TrainingSaturates(GenerationQuickRequest request, int level)
+    {
+        if (request.Limits?.Training is not { Length: > 0 } training)
+            return GenerationQuickOddsStatus.Feasible;
+        var free = 5 * SheetCatalog.Masteries.Count(group => group.Conventional) + (request.Limits.VoxRank ?? 0) - SheetRules.Budget(level).Masteries;
+        return training.Sum(item => item.Ranks.Max(option => option.Rank)) <= free ? GenerationQuickOddsStatus.Feasible
+            : training.Sum(item => item.Ranks.Min(option => option.Rank)) > free ? GenerationQuickOddsStatus.Excluded : GenerationQuickOddsStatus.Unknown;
+    }
 
     // Falhas do sorteio, do plano ou da concessão de um candidato: não dizem se os limites cabem.
     internal static bool DependsOnCandidate(string error) =>

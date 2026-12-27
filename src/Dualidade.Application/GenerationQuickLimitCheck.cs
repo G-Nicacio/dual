@@ -12,8 +12,10 @@ public sealed record GenerationQuickLimitRef(GenerationQuickLimitSide Side,
 // Os dois últimos: o grupo caberia sem nenhum mínimo, ou sem nenhum máximo e nenhuma exclusão.
 public sealed record GenerationQuickLimitConflict(GenerationQuickLimitGroup Group, GenerationQuickLimitRef[] Singles,
     bool FitsWithoutMinimums, bool FitsWithoutCeilings);
+// Cause: o que impede não é um limite, e sim o lugar nas maestrias (Vox pedido ou treino). Nesse caso nenhum limite é apontado.
 public sealed record GenerationQuickLimitRow(decimal Potential, GenerationQuickOddsStatus Status, GenerationQuickLimitConflict[] Conflicts,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Level = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Level = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Cause = null);
 // Limits: cada limite que, sozinho, já não cabe com os valores fixados deste grupo no candidato. Vazio: só não cabem em conjunto.
 public sealed record GenerationQuickPinConflict(GenerationQuickLimitGroup Group, GenerationQuickLimitRef[] Limits);
 public sealed record GenerationQuickPinRow(int Slot, GenerationQuickOddsStatus Status, GenerationQuickPinConflict[] Conflicts);
@@ -66,7 +68,7 @@ public static class GenerationQuickLimitCheck
                     Quantity = planned ? request.Quantity : 1,
                     Genetics = recipe?.PotentialChoices is null ? recipe : recipe with { PotentialChoices = [choice] }
                 };
-                var row = Row(state, actor, alone, limits, choice.Potential, planned);
+                var row = Row(state, actor, alone, request, limits, choice.Potential, planned);
                 if (!row.IsSuccess)
                     return Fail(row.Error!);
                 rows.Add(row.Value! with { Level = request.LevelChoices is null ? null : level });
@@ -90,11 +92,14 @@ public static class GenerationQuickLimitCheck
         var whole = Probe(limits, item);
         if (whole.IsSuccess)
             return Done(GenerationQuickOddsStatus.Feasible);
-        if (whole.Error != GenerationQuickPreview.LimitsInfeasible && !GenerationQuickOdds.DependsOnCandidate(whole.Error!))
+        // Vox, treino e trava de maestria deste candidato não são limites, e a receita já foi conferida antes.
+        if (whole.Error != GenerationQuickPreview.LimitsInfeasible && !GenerationQuickOdds.DependsOnCandidate(whole.Error!)
+            && whole.Error is not (GenerationQuickPreview.VoxOverBudget or GenerationQuickPreview.TrainingSaturated or "generation_training_exceeds_pin"))
             return Result<GenerationQuickPinRow>.Fail(whole.Error!);
         if (planned || whole.Error != GenerationQuickPreview.LimitsInfeasible)
             return Done(GenerationQuickOddsStatus.Unknown);
 
+        limits = WithoutMasteryCosts(limits);
         var conflicts = new List<GenerationQuickPinConflict>();
         foreach (var group in Enum.GetValues<GenerationQuickLimitGroup>())
         {
@@ -125,19 +130,23 @@ public static class GenerationQuickLimitCheck
     }
 
     private static Result<GenerationQuickLimitRow> Row(CampaignState state, Guid actor, GenerationQuickRequest request,
-        GenerationQuickLimits limits, decimal potential, bool planned)
+        GenerationQuickRequest recipe, GenerationQuickLimits limits, decimal potential, bool planned)
     {
         var whole = GenerationQuickPreview.Build(state, actor, request);
         if (whole.IsSuccess)
-            return Done(GenerationQuickOddsStatus.Feasible);
+            return GenerationQuickOdds.TrainingSaturates(recipe, request.Level) == GenerationQuickOddsStatus.Feasible ? Done(GenerationQuickOddsStatus.Feasible)
+                : Done(GenerationQuickOddsStatus.Unknown, cause: GenerationQuickPreview.TrainingSaturated);
         if (GenerationQuickOdds.DependsOnCandidate(whole.Error!))
             return Done(GenerationQuickOddsStatus.Unknown);
+        if (GenerationQuickOdds.OutOfLevel(recipe, request.Level, whole.Error!) is { } apart)
+            return Done(apart, cause: whole.Error);
         if (whole.Error != GenerationQuickPreview.LimitsInfeasible)
             return Result<GenerationQuickLimitRow>.Fail(whole.Error!); // Defeito da receita, não dos limites.
         // Com plano por candidato, a falha pode vir do plano de um deles: nenhum limite é apontado.
         if (planned)
             return Done(GenerationQuickOddsStatus.Unknown);
 
+        limits = WithoutMasteryCosts(limits);
         // O orçamento de perícias não depende dos atributos: cada grupo é conferido sem o outro, e os dois podem aparecer.
         var conflicts = new List<GenerationQuickLimitConflict>();
         foreach (var group in Enum.GetValues<GenerationQuickLimitGroup>())
@@ -153,9 +162,12 @@ public static class GenerationQuickLimitCheck
         return Done(conflicts.Count == 0 ? GenerationQuickOddsStatus.Unknown : GenerationQuickOddsStatus.Excluded, [.. conflicts]);
 
         bool Fits(GenerationQuickLimits probe) => GenerationQuickPreview.Build(state, actor, request with { Limits = probe }).IsSuccess;
-        Result<GenerationQuickLimitRow> Done(GenerationQuickOddsStatus status, GenerationQuickLimitConflict[]? found = null) =>
-            Result<GenerationQuickLimitRow>.Success(new(potential, status, found ?? []));
+        Result<GenerationQuickLimitRow> Done(GenerationQuickOddsStatus status, GenerationQuickLimitConflict[]? found = null, string? cause = null) =>
+            Result<GenerationQuickLimitRow>.Success(new(potential, status, found ?? [], Cause: cause));
     }
+
+    // Um limite só pode levar a culpa do próprio grupo. Vox e treino gastam ou enchem maestrias, e fariam os testes abaixo falharem por outro motivo.
+    private static GenerationQuickLimits WithoutMasteryCosts(GenerationQuickLimits limits) => limits with { VoxRank = null, Training = null };
 
     private static Entry[] Entries(GenerationQuickLimits limits)
     {
