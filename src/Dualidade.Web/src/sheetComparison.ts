@@ -20,7 +20,7 @@ export type PreparedComparison = { slots: number[]; sheet: PreparedRow[]; talent
 // O que é texto livre do mestre ou concessão especial não cabe em uma célula: a tela só diz onde ler.
 const outside = {
   initialNaturals: 'atributo natural extraordinário', initialInnate: 'Inata narrativa', initialAcceptanceCapacities: 'registro de Aceitação', initialRelic: 'Relíquia', initialProfane: 'Profano',
-  avatarAcquisition: 'Avatar', initialFirstEcho: 'Primeiro Eco', immortality: 'Imortalidade',
+  avatarAcquisition: 'Avatar', initialFirstEcho: 'Primeiro Eco', immortality: 'Imortalidade', cybernetics: 'cibernética',
 };
 const unknown = 'desconhecido', absent = 'não tem';
 const number = (value: number | null | undefined) => typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString('pt-BR', { maximumFractionDigits: 4 }) : unknown;

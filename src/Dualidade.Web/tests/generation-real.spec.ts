@@ -3311,6 +3311,41 @@ test('gerador real: integridade minúscula vinda do conjunto aparece inteira at�
   } finally { await gm.close(); }
 });
 
+// O catálogo é sintético. A prévia mostra o conjunto, nada é comprado, e o NPC criado recebe exatamente o que estava na tela.
+test('gerador real: cibernética sorteada aparece na prévia e chega igual ao corpo do NPC', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    const { path, page, panel, view } = await equipmentTable(gm);
+    const implant = (key: string, occupies?: string[]) => ({ id: key, version: '1', name: `Implante ${key}`, kind: 1, source: 'Fixture', rarities: [0, 1], integration: 40, basePrice: 100, verified: true, properties: [], ...(occupies && { occupies }) });
+    const imported = await post(gm.request, `${path}/commands`, { commandId: crypto.randomUUID(), expectedRevision: (await view()).revision, action: 29, cyberChange: { action: 0, reason: 'Fixture', catalog: {
+      models: [{ id: 'so', version: '1', name: 'Sistema QA', kind: 0, source: 'Fixture', rarities: [0, 1], integration: 100, basePrice: 1000, verified: true, architecture: 0, charge: 100, properties: [] }, implant('um', ['braço']), implant('dois', ['braço']), implant('três')] } } });
+    expect(imported.status(), await imported.text()).toBe(200);
+    await page.reload(); await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
+    const draft = crypto.randomUUID();
+    expect((await post(gm.request, `${path}/generation/quick-drafts`, { draftId: draft, expectedDraftRevision: 0, recipeVersion: 'quick-human-martial-partial-v2', algorithmVersion: 1, masteryBudgetVersion: 'mastery-budget-n-plus-one-v1',
+      recipe: { expectedRevision: (await view()).revision, seed: '5', quantity: 2, level: 2, potential: 1, energyStock: 10000, variability: .25, specialization: 0, primary: [], secondary: [] },
+      review: [0, 1].map(slot => ({ slot, favorite: false, selected: true, discarded: false, name: `Cromado ${slot}` })) })).status()).toBe(200);
+    await panel.getByLabel('ID do rascunho salvo').fill(draft); await panel.getByRole('button', { name: 'Reabrir rascunho', exact: true }).click();
+    await panel.getByText('Cibernética dos NPCs', { exact: true }).click(); await panel.getByLabel('Sortear sistema e implantes do catálogo da campanha').check();
+    const prepare = panel.getByRole('button', { name: 'Preparar fichas integrais N2' }), full = panel.getByRole('article', { name: /^Ficha integral/ });
+
+    await panel.getByLabel('Teto de preço da cibernética em CR, opcional').fill('-1'); await expect(panel.getByText('O teto de preço da cibernética não pode ser negativo.')).toBeVisible();
+    await panel.getByLabel('Teto de preço da cibernética em CR, opcional').fill('500'); await prepare.click();
+    await expect(full.first()).toContainText('Sem cibernética: nada no catálogo cabe na raridade, no preço e nos filtros pedidos.');
+    await panel.getByLabel('Teto de preço da cibernética em CR, opcional').fill('1100'); await panel.getByLabel('Qualidade da busca da cibernética, de 0 a 100').fill('20'); await prepare.click();
+    // Raridade máxima começa em comum: 1.000 do sistema e 100 do único implante que cabe no teto.
+    await expect(full.first()).toContainText('Sistema: Sistema QA, comum, 1.000 CR. Integração 40 de 100. Carga 100. Total 1.100 CR, sem a cirurgia.');
+    await expect(full.first().getByRole('listitem').filter({ hasText: /^Implante .*, comum, 100 CR$/ })).toHaveCount(1);
+    const shown = await full.first().getByRole('listitem').filter({ hasText: /^Implante / }).innerText();
+    expect((await view()).characters).toHaveLength(0);
+    page.once('dialog', dialog => dialog.accept()); await panel.getByRole('button', { name: 'Confirmar NPCs privados na campanha' }).click();
+    await expect.poll(async () => (await view()).characters.length).toBe(2);
+    const after = await view() as Awaited<ReturnType<typeof view>> & { cybernetics: { bodies: { characterId: string; system: { name: string }; implants: { name: string }[] }[] } };
+    const body = after.cybernetics.bodies.find(item => item.characterId === after.characters.find(person => person.name === 'Cromado 0')!.id)!;
+    expect(body.system.name).toBe('Sistema QA'); expect(shown.startsWith(`${body.implants[0].name},`)).toBe(true); expect(after.assets.items).toHaveLength(0);
+  } finally { await gm.close(); }
+});
+
 // D09-117: lesão inicial é a descrita pelo mestre; não tira HP, e a fonte fica só com ele.
 test('gerador real: lesão inicial descrita vai do rascunho à ficha sem tirar HP', async ({ browser }) => {
   const gm = await browser.newContext(); const player = await browser.newContext();

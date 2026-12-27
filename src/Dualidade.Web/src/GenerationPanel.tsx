@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { CyberPlanView, CyberRecipePanel } from './CyberRecipePanel';
+import { emptyCyber, matchesCyber, parseCyber, type CyberOutcome, type CyberRecipe } from './cyberRecipe';
 import { api, ApiError } from './api';
 import type { Model, Definition, Assets } from './assets';
 import { GenerationAlternatives, type AlternativeProposal } from './GenerationAlternatives.tsx';
@@ -91,10 +93,10 @@ type VoxPolicy = 'uniform' | 'prefer-payable' | 'only-payable';
 type VoxPlan = { learningSlots: number; learned: { pin: VoxPin; name: string; grade: number; learningIntelligence: number; hasActionAdapter: boolean; hasReactionAdapter: boolean; payment?: VoxPayment }[]; assisted?: { maximumNew: number; eligible: number; intelligenceExcluded: VoxPin[]; policy?: VoxPolicy; initiallyPayable?: number; paymentBlocked?: number; paymentUnknown?: number } };
 type InitialAcceptanceCapacity = { name: string; source: string; fixedReferenceCost: number | null; variableReference: boolean };
 type InitialInnate = { slot: number; name: string; concept: string; description: string; limitations: string };
-type StarterRequest = { expectedDraftRevision: number; expectedCampaignRevision: number; review: DraftRow[]; equipment?: EquipmentChoice[]; assistedEquipment?: boolean; assistedRarityWeights?: RarityWeight[]; equipmentLocks?: EquipmentLock[]; legendaryEquipment?: LegendaryRecipe; priorInjury?: InjuryRecipe; narrative?: NarrativeRecipe; talentDepth?: number; voxPercent?: number; talentPreferences?: TalentPreference[]; initialVox?: VoxPin[]; assistedVoxLimit?: number; assistedVoxPolicy?: VoxPolicy; initialAcceptanceCapacities?: InitialAcceptanceCapacity[]; initialInnates?: InitialInnate[]; initialRelics?: InitialRelic[]; initialProfanes?: InitialProfane[]; initialAvatars?: InitialAvatar[]; avatarCommand?: string; initialFirstEchoes?: InitialFirstEchoChoice[]; initialImmortals?: InitialImmortal[]; immortalCommand?: string };
+type StarterRequest = { expectedDraftRevision: number; expectedCampaignRevision: number; review: DraftRow[]; equipment?: EquipmentChoice[]; assistedEquipment?: boolean; assistedRarityWeights?: RarityWeight[]; equipmentLocks?: EquipmentLock[]; legendaryEquipment?: LegendaryRecipe; priorInjury?: InjuryRecipe; narrative?: NarrativeRecipe; talentDepth?: number; voxPercent?: number; cybernetics?: CyberRecipe; talentPreferences?: TalentPreference[]; initialVox?: VoxPin[]; assistedVoxLimit?: number; assistedVoxPolicy?: VoxPolicy; initialAcceptanceCapacities?: InitialAcceptanceCapacity[]; initialInnates?: InitialInnate[]; initialRelics?: InitialRelic[]; initialProfanes?: InitialProfane[]; initialAvatars?: InitialAvatar[]; avatarCommand?: string; initialFirstEchoes?: InitialFirstEchoChoice[]; initialImmortals?: InitialImmortal[]; immortalCommand?: string };
 type StarterPreview = { draftId: string; draftRevision: number; campaignRevision: number; seal: string;
   candidates: { slot: number; name: string; privateDescription: string; talents: { id: string; name: string; effect: string; version: string }[];
-    spent: { attributes: number; skills: number; masteries: number; talents: number }; hp: number; energy: number; genetics?: IndividualGenetics; level?: number; priorInjury?: InjuryOutcome; priorInjuryUnavailable?: number; priorInjuryEffective?: number; body?: NarrativeBody; talentPlan?: TalentPlan; initialNaturals?: NaturalGrant[]; equipment?: EquipmentPlan; vox?: VoxPlan; initialAcceptanceCapacities?: InitialAcceptanceCapacity[]; initialInnate?: InitialInnate; initialRelic?: InitialRelicPlan; initialProfane?: InitialProfanePlan; avatarAcquisition?: AvatarAcquisition; initialFirstEcho?: PreparedFirstEcho; immortality?: PreparedImmortality; initialState?: InitialState; initialDeficits?: Pick<InitialState, 'hp' | 'energy'> }[] };
+    spent: { attributes: number; skills: number; masteries: number; talents: number }; hp: number; energy: number; genetics?: IndividualGenetics; level?: number; priorInjury?: InjuryOutcome; priorInjuryUnavailable?: number; priorInjuryEffective?: number; body?: NarrativeBody; cybernetics?: CyberOutcome; talentPlan?: TalentPlan; initialNaturals?: NaturalGrant[]; equipment?: EquipmentPlan; vox?: VoxPlan; initialAcceptanceCapacities?: InitialAcceptanceCapacity[]; initialInnate?: InitialInnate; initialRelic?: InitialRelicPlan; initialProfane?: InitialProfanePlan; avatarAcquisition?: AvatarAcquisition; initialFirstEcho?: PreparedFirstEcho; immortality?: PreparedImmortality; initialState?: InitialState; initialDeficits?: Pick<InitialState, 'hp' | 'energy'> }[] };
 type ConfirmationReadiness = { draftId: string; draftRevision: number; campaignRevision: number; canConfirm: boolean;
   pending: string[]; selected: { slot: number; talentPointsRequired: number; blockers: string[] }[]; blockers: string[];
   currentTalentDefinitions: number; talentDefinitionsWithGenerationEvidence: number };
@@ -745,6 +747,8 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
   const priorInjury: InjuryRecipe | undefined = injuryPercent && parsedInjuryWeights ? { percent: injuryPercent, weights: parsedInjuryWeights } : undefined;
   const [narrativeText, setNarrativeText] = useState(emptyNarrative);
   const { recipe: narrative, problem: narrativeProblem } = parseNarrative(narrativeText);
+  const [cyberForm, setCyberForm] = useState(emptyCyber);
+  const { recipe: cybernetics, problem: cyberProblem } = parseCyber(cyberForm);
   const [talentForm, setTalentForm] = useState<TalentForm>({});
   const [talentDepth, setTalentDepth] = useState(0);
   const { offered: available, withheld } = generatorTalents(talents, authorizations);
@@ -787,6 +791,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
     if (legendaryInvalid) { setSaveError('Confira a chance de peça lendária: acima de 0 e até 100, com até quatro casas, ou em branco para não autorizar. O teto de preço é opcional e não pode ser negativo.'); return; }
     if (injuryInvalid) { setSaveError('Confira a lesão antiga: chance acima de 0 e até 100, e um peso inteiro de 0 a 1.000.000 para cada uma das dez condições, com ao menos um acima de zero.'); return; }
     if (narrativeProblem) { setSaveError(`${narrativeProblem} Nada foi enviado.`); return; }
+    if (cyberProblem) { setSaveError(`${cyberProblem} Nada foi enviado.`); return; }
     if (initialVox.length && voxPercent.value === null) { setSaveError('A chance de saber Vox vai de mais de 0 a 100%.'); return; }
     if (talentPreferences === null) { setSaveError('Digite quantas vezes, de 2 a 1.000, em cada talento preferido ou desfavorecido. Nenhum número é suposto.'); return; }
     if (savingRef.current || blocked || invalidRelics || !draftId || draftRevision < 1 || result.level < 1 || result.level > 6 || !canConfirmOrigin(result.originPreset)) return;
@@ -798,7 +803,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
     const selection: StarterRequest = { expectedDraftRevision: draftRevision, expectedCampaignRevision: result.campaignRevision,
       review,
       ...(equipment.length ? { equipment: equipment.map(item => ({ ...item })), ...(assistedEquipment ? { assistedEquipment: true, ...(rarityWeights && { assistedRarityWeights: rarityWeights }), ...(legendary && { legendaryEquipment: legendary }), ...(kept.length > 0 && { equipmentLocks: kept }) } : {}) } : {}),
-      ...(talentPreferences && { talentPreferences }), ...(talentDepth !== 0 && { talentDepth }), ...(priorInjury && { priorInjury }), ...(narrative && { narrative }),
+      ...(talentPreferences && { talentPreferences }), ...(talentDepth !== 0 && { talentDepth }), ...(priorInjury && { priorInjury }), ...(narrative && { narrative }), ...(cybernetics && { cybernetics }),
       ...(!avatar && !echo && !immortal && supportsInitialVox(result.originPreset) && initialVox.length ? { initialVox: initialVox.map(pin => ({ ...pin })), ...(assistedVox ? { assistedVoxLimit: voxLimit, assistedVoxPolicy: voxPolicy } : {}), ...(voxPercent.value && { voxPercent: voxPercent.value }) } : {}),
       ...(supportsAcceptance && acceptanceChoices.length ? { initialAcceptanceCapacities: acceptanceChoices.map(choice => ({ ...choice })) } : {}),
       ...(immortalChoices ? { initialImmortals: immortalChoices, immortalCommand: commandId } : {}),
@@ -827,6 +832,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
       if (!matchesLocks(report.candidates, kept)) throw new Error('Uma peça travada mudou. Nada foi criado.');
       if (report.candidates.some(row => !matchesInjury(row.priorInjury, priorInjury) || !matchesUnavailable(row, priorInjury)))
         throw new Error('A lesão antiga devolvida não corresponde ao que foi autorizado. Nada foi criado.');
+      if (report.candidates.some(row => !matchesCyber(row.cybernetics, cybernetics))) throw new Error('A cibernética devolvida não corresponde ao que foi pedido. Nada foi criado.');
       if (!matchesNarrative(report.candidates, report.candidates.map(row => review.find(item => item.slot === row.slot)?.name), narrative))
         throw new Error('Os nomes ou as características não correspondem ao que foi pedido. Nada foi criado.');
       if (report.candidates.some(row => !matchesOccasional(row.equipment?.occasional, row.equipment?.items ?? [], equipment) || !voxPercent.value && !assistedVox && !!selection.initialVox && !row.vox))
@@ -1360,6 +1366,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         <p className="muted">Os pesos dividem o evento que já saiu e começam nos valores experimentais aprovados, que somam 100. Mude como quiser; zero tira a condição.</p>
         {priorInjury && <p>Chance nominal por NPC: {injuryShares(priorInjury.percent, priorInjury.weights).map((share, kind) => `${injuryKinds[kind].toLowerCase()} ${share.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}%`).join(' · ')}. A efetiva aparece depois de preparar, porque depende do corpo e das lesões já digitadas de cada NPC.</p>}
       </details>
+      <CyberRecipePanel form={cyberForm} problem={cyberProblem} disabled={saving || blocked} onChange={form => { setCyberForm(form); setStarter(null); }} />
       <NarrativePanel campaign={campaign} revision={result.campaignRevision} disabled={saving || blocked} form={narrativeText} problem={narrativeProblem} recipe={narrative ?? null}
         onChange={form => { setNarrativeText(form); setStarter(null); }} />
       <button type="button" disabled={!draftId || draftRevision < 1 || saving || blocked || invalidRelics || pureOrigin && (!selected.length || selected.some(row => !innateFor(row.slot).name.trim() || !innateFor(row.slot).concept.trim()))} onClick={() => void prepareStarter()}>Preparar fichas integrais{result.levelChoices ? '' : ` N${result.level}`}</button>
@@ -1369,6 +1376,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         {starter.selection.legendaryEquipment && <p>Peça lendária, {starter.selection.legendaryEquipment.percent.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}% por NPC: {rareCount(starter.report.candidates.map(row => row.equipment?.legendary))}. Chance de sair ao menos uma vez neste lote: {atLeastOne(starter.selection.legendaryEquipment.percent, starter.report.candidates.length)}.</p>}
         {starter.selection.priorInjury && <p>Lesão antiga, {starter.selection.priorInjury.percent.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}% por NPC: {rareCount(starter.report.candidates.map(row => row.priorInjury))}. Chance de ao menos um NPC deste lote ficar com a marca: {injuryAtLeastOne(starter.report.candidates)}. Chance efetiva por NPC: {injuryEffectiveText(starter.report.candidates, starter.selection.priorInjury.percent)}.</p>}
         {starter.selection.voxPercent !== undefined && <p>Conhecimento inicial de Vox, {starter.selection.voxPercent.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}% por NPC: saiu em {starter.report.candidates.filter(row => row.vox).length} de {starter.report.candidates.length}.</p>}
+        {starter.selection.cybernetics?.percent !== undefined && <p>Cibernética, {starter.selection.cybernetics.percent.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}% por NPC: saiu em {starter.report.candidates.filter(row => row.cybernetics).length} de {starter.report.candidates.length}.</p>}
         {starter.report.candidates.map(row => <article key={row.slot} aria-label={`Ficha integral ${row.slot + 1}`}>
           <h5>{row.name}</h5><p>{row.privateDescription}</p>
           {row.body && <p>{bodyText(row.body)}</p>}
@@ -1410,6 +1418,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
             {row.initialAcceptanceCapacities.map(choice => <p key={choice.name}>{choice.name} · {choice.variableReference ? 'Referência variável' : `Custo de referência ${choice.fixedReferenceCost}`} · {choice.source}</p>)}
             <p>Sem autorização automática de execução.</p>
           </div>}
+          {row.cybernetics && <CyberPlanView outcome={row.cybernetics} />}
           {row.vox && <div>
             <h6>Conhecimento inicial de Vox</h6>
             <p>{row.vox.learned.length}/{row.vox.learningSlots} slots de aprendizado. Nenhuma conjuração realizada.</p>

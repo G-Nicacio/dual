@@ -52,7 +52,10 @@ public sealed record GenerationStarterRequest(long ExpectedDraftRevision, long E
     decimal? VoxPercent = null,
     // Só com equipamento sorteado: posições que o mestre segurou, por candidato.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    EquipmentLock[]? EquipmentLocks = null);
+    EquipmentLock[]? EquipmentLocks = null,
+    // Sistema e implantes sorteados do catálogo da campanha. Não passa pelo equipamento nem pelo dinheiro da ficha.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    CandidateCyberRecipe? Cybernetics = null);
 public sealed record GenerationStarterTalent(string Id, string Name, string Effect, string Version);
 public sealed record GenerationStarterRow(int Slot, string Name, string PrivateDescription, GenerationStarterTalent[] Talents,
     SheetSpent Spent, decimal? Hp, decimal? Energy, PassiveCombatBonuses Bonuses,
@@ -99,7 +102,10 @@ public sealed record GenerationStarterRow(int Slot, string Name, string PrivateD
     decimal? PriorInjuryEffective = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     // Só com faixas pedidas. O nome sorteado já é o Name da linha.
-    NarrativeBody? Body = null);
+    NarrativeBody? Body = null,
+    // Só com a receita pedida e a sorte favorável: o conjunto, ou o motivo de este candidato ficar sem.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    CandidateCyberOutcome? Cybernetics = null);
 public sealed record GenerationStarterDeficits(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] InitialResourceDeficit? Hp,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] InitialResourceDeficit? Energy);
@@ -251,6 +257,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
         if (input.LegendaryEquipment is not null && !input.AssistedEquipment) return Fail<Prepared>("generation_legendary_invalid");
         if (input.EquipmentLocks is { } locks && (!input.AssistedEquipment || !AssistedCandidateEquipment.ValidLocks(locks, input.Equipment!, input.Review.Select(row => row.Slot))))
             return Fail<Prepared>(AssistedCandidateEquipment.InvalidLock);
+        if (!CandidateCybernetics.Valid(input.Cybernetics)) return Fail<Prepared>("generation_cyber_invalid");
         if (input.PriorInjury is { } asked && !PriorInjury.Valid(asked)) return Fail<Prepared>("generation_prior_injury_invalid");
         if (input.AssistedVoxLimit is not null && (input.AssistedVoxLimit is < 1 or > 28 || input.InitialVox is not { Length: > 0 }))
             return Fail<Prepared>("generation_vox_invalid_plan");
@@ -466,7 +473,8 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
                 ReviewedStarterTalents.Bonuses(state, sheet), old.Candidates.Single(c => c.Slot == row.Slot).Genetics, loadout, vox, input.InitialAcceptanceCapacities?.ToArray(), innate, initialRelic, prospectiveProfane, sheet.AvatarAcquisition, prospectiveEcho, sheet.Immortality, row.InitialState,
                 naturals is { Length: > 0 } ? naturals : null, old.Candidates.Single(c => c.Slot == row.Slot).Level, talentPlan, deficits, prior,
                 input.PriorInjury is null ? null : PriorInjury.Unavailable(mastery.Skills.Attributes),
-                input.PriorInjury is null ? null : PriorInjury.Effective(mastery.Skills.Attributes, input.PriorInjury, known, GenerationQuickInitialState.MaximumInjuries), body));
+                input.PriorInjury is null ? null : PriorInjury.Effective(mastery.Skills.Attributes, input.PriorInjury, known, GenerationQuickInitialState.MaximumInjuries), body,
+                input.Cybernetics is { } cyber ? CandidateCybernetics.Draw(state, sheet, cyber, seed, (ulong)row.Slot, innate is not null) : null));
             sheets.Add(sheet);
             profaneAttributes.Add(prospectiveProfane is null ? null : mastery.Skills.Attributes);
             seals.Add(seal.Value!);
@@ -729,6 +737,16 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
                         : "G09: confirmação explícita de NPCs Avatares privados",
                     Detail: detail, CommandId: input.CommandId)]
             };
+            // Entra depois de todos, na mesma gravação: ou o lote inteiro nasce com a cibernética conferida, ou ninguém nasce.
+            foreach (var (row, i) in value.Preview.Candidates.Select((row, i) => (row, i)))
+            {
+                if (row.Cybernetics?.Plan is not { } cyber) continue;
+                var installed = CandidateCybernetics.Install(next, characters[i].Id, cyber, input.Selection.Cybernetics!.ApproveOrigin);
+                if (!installed.IsSuccess) return Fail<GenerationConfirmationAck>(installed.Error!);
+                next = installed.Value!;
+            }
+            // Atributo passivo de implante já vale na ficha criada, sem esperar o próximo comando da mesa.
+            next = CyberneticsRules.Settle(next, next);
             var ack = new GenerationConfirmationAck(input.CommandId, draft, value.Preview.DraftRevision, revision, mapping.ToArray());
             await tx.CommitConfirmation(next, actor.Id, new(fingerprint, ack), ct);
             return Result<GenerationConfirmationAck>.Success(ack);

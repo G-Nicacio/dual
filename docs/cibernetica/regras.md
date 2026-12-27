@@ -52,6 +52,17 @@ Ficha à parte: INT, PRE, VON, integridade e carga próprias. Uma ação e uma r
 
 `CyberCatalog` tem `models`, `defects` e `quickhacks`. Enums são números na ordem de `Domain/Cybernetics.cs`. A revisão `(id, version)` publicada é imutável. Modelo com `verified: false` não instala; operação com `verified: false` não entra em sorteio nem em biblioteca.
 
+## Gerador de NPCs
+
+- A receita é opcional. Sem ela, pedido, linha e selo continuam idênticos aos de antes.
+- Arquitetura e raridade de cada vaga saem antes da busca. A qualidade (0 a 100) compara mais conjuntos dentro delas e nunca deixa o conjunto mais raro, mais caro ou maior. O resultado é o melhor encontrado, não um ótimo provado.
+- Um sistema por ficha, sempre antes dos implantes. Capacidade, lugar do corpo, teto de preço e limite de lendárias (uma, por padrão) valem em todas as tentativas. Vaga sem peça que caiba fica vazia.
+- O preço é o de tabela com o fator de raridade uma vez. O teto é separado do equipamento e do dinheiro da ficha, e a cirurgia fica fora.
+- A prévia instala numa cópia descartada, pelas mesmas recusas da cirurgia. A confirmação repete a preparação, confere o selo e grava o lote inteiro ou nada. Não compra, não debita e não tira peça de estoque.
+- Origem incompatível ou técnica inata ativa: a ficha nasce sem cibernética e a prévia diz por quê. Híbrido e Profano dependem de autorização na receita.
+- Operações vêm da mesma biblioteca sorteada na instalação. Mente digital não é criada pelo gerador.
+- O que a busca não sabe medir aparece como não avaliado. O Índice de Poder ainda não conta a cibernética.
+
 ## O que ainda não executa
 
 - Contra-intrusão em defesa de aliado, desgaste extra de peças por defeito estrutural e perks de sistema ou implante.

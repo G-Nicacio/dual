@@ -405,6 +405,8 @@ const errors: Record<string, string> = {
   sheet_not_initialized: 'O mestre ainda não inicializou esta ficha mecânica.',
   sheet_already_initialized: 'Esta ficha já foi inicializada. Atualize a página.',
   item_unavailable: 'Item indisponível para esta operação.',
+  generation_cyber_invalid: 'Receita de cibernética fora dos limites. Confira raridade, quantidades, preço e chance.',
+  generation_cyber_unavailable: 'Nada no catálogo cibernético cabe nesta receita.',
   cyber_activation_blocked: 'Um efeito impede ligar implantes agora.',
   cyber_already_active: 'Esta capacidade já está ligada.',
   cyber_capacity_short: 'Não cabe: a capacidade de integração do sistema é menor que o espaço ocupado.',
