@@ -93,10 +93,7 @@ public sealed class GenerationQuickDrafts(GenerationDraftService drafts)
             if (snapshot is null || snapshot.Kind != Kind || snapshot.Preview is not { } preview
                 || preview.CampaignRevision != document.CampaignRevision || preview.Candidates is not { Length: > 0 and <= 20 }
                 || preview.Pending is null || !preview.Pending.Contains("confirmation") || !ValidReview(snapshot.Review, preview)
-                || preview.InitialNaturals is { } naturals && (naturals.Length == 0
-                    || preview.RelicPlans is not null || preview.ProfanePlans is not null || preview.AvatarPlans is not null
-                    || preview.FirstEchoPlans is not null || preview.ImmortalPlans is not null
-                    || !GenerationQuickPreview.ValidNaturals(naturals, preview.Candidates.Length))
+                || preview.InitialNaturals is { } naturals && (naturals.Length == 0 || !GenerationQuickPreview.ValidNaturals(naturals, preview.Candidates.Length))
                 // Nível e orçamento por candidato existem juntos, e só quando o nível foi sorteado.
                 || preview.Candidates.Any(row => (row.Level is null) != (preview.LevelChoices is null) || (row.Budget is null) != (preview.LevelChoices is null))
                 || preview.LevelChoices is { } levels && (preview.InitialNaturals is not null

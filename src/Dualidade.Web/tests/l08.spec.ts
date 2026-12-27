@@ -152,8 +152,8 @@ test('D09-105: o mestre avalia uma técnica particular e nenhum jogador recebe a
     const before = await f.view();
     await page.getByText('Avaliar técnica particular', { exact: true }).click();
     const box = page.locator('details', { hasText: 'Avaliar técnica particular' });
-    await box.getByLabel('Técnica', { exact: true }).selectOption('own');
-    await box.getByLabel('Fonte da avaliação').fill('L08_RESERVED_LEITURA'); await box.getByLabel(/Motivo/).fill('Fixture');
+    await box.locator('select[name="technique"]').selectOption('own');
+    await box.getByLabel('Fonte da avaliação').fill('L08_RESERVED_LEITURA'); await box.locator("input[name=\"reason\"]").fill('Fixture');
     await box.getByRole('button', { name: 'Prévia da avaliação' }).click();
     await expect(page.getByText('Avalie pelo menos um item.')).toBeVisible();
     await box.getByLabel('Quanto contribui em Ataque').selectOption({ label: 'É o ponto central' }); await box.getByLabel('Quanto contribui em Energy').selectOption({ label: 'Não contribui' });

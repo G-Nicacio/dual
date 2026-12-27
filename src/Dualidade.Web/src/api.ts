@@ -90,7 +90,6 @@ const errors: Record<string, string> = {
   invalid_generation_initial_injury: 'Confira as lesões iniciais: até 10 por candidato, cada uma com região, condição e fonte, sem repetir.',
   invalid_generation_initial_deficit: 'Confira o estado inicial: cada déficit precisa de um valor maior que zero e da fonte.',
   invalid_generation_natural_grant: 'Confira o atributo extraordinário: valor inteiro maior que 10, custo inteiro a partir de zero, fonte escrita e uma concessão por atributo. Nada foi alterado.',
-  generation_natural_plan_unsupported: 'Atributo extraordinário não pode ser somado a Relíquia, Profano, Avatar, Primeiro Eco ou Imortalidade: ainda não há decisão sobre essa combinação.',
   generation_natural_copy_requires_new_grant: 'Este rascunho tem atributo extraordinário, que vale para um indivíduo só. Reabra o original ou gere outra prévia e atribua de novo.',
   generation_natural_already_used: 'Esta concessão já criou um NPC. Para dar o mesmo valor a outro, remova e atribua de novo ao candidato.',
   generation_natural_exceeds_limit: 'O valor concedido passa do máximo pedido para esse atributo. Nem o valor foi cortado, nem o limite foi afrouxado.',

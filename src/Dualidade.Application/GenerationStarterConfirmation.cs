@@ -232,9 +232,6 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             || !confirmedRelics.OrderBy(choice => choice.Slot).SequenceEqual(old.RelicPlans!
                 .Where(plan => selected.Any(row => row.Slot == plan.Choice.Slot)).Select(plan => plan.Choice).OrderBy(choice => choice.Slot))))
             return Fail<Prepared>("generation_relic_invalid_plan");
-        // Relíquia escolhida só na confirmação: mesma recusa da receita, sem fonte para combinar as duas concessões.
-        if (input.InitialRelics is { } combined && old.InitialNaturals?.Any(grant => combined.Any(choice => choice.Slot == grant.Slot)) == true)
-            return Fail<Prepared>("generation_natural_plan_unsupported");
         // Nome digitado vale como está. Em branco só passa quando há lista para sortear.
         if (selected.Any(row => !(string.IsNullOrWhiteSpace(row.Name) && input.Narrative?.Names is not null) && !NarrativeTraits.ValidName(row.Name)))
             return Fail<Prepared>("generation_confirmation_name_required");

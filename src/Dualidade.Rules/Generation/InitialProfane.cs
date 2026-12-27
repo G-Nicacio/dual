@@ -21,7 +21,7 @@ public static class InitialProfaneRules
     // Do not use this as a persisted access grant or to resolve the unknown racial form.
     public static Result<InitialProfaneAttributes> BuildAttributes(AssetState? assets, CandidateIdentityRequest request,
         InitialProfane choice, CandidateGeneticsRecipe genetics, GenerationSeed seed, string recipeId,
-        IdentitySelection selection)
+        IdentitySelection selection, VerifiedNaturalAttributes? naturals = null)
     {
         if (selection != IdentitySelection.AuthorAssigned)
             return Fail("candidate_exception_outside_ordinary_selection");
@@ -37,7 +37,7 @@ public static class InitialProfaneRules
         var plan = relic.Value!;
         var evidence = Evidence(request.CandidateId, new(choice, plan));
         var attributes = CandidateAttributeGeneration.Build(request, genetics, seed, recipeId, (ulong)choice.Slot,
-            selection, evidence);
+            selection, evidence, naturals);
         if (!attributes.IsSuccess) return Fail(attributes.Error!);
         return Result<InitialProfaneAttributes>.Success(new(choice, plan, attributes.Value!));
     }

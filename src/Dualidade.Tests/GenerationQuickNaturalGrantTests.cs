@@ -109,13 +109,13 @@ public sealed class GenerationQuickNaturalGrantTests
         Assert.Null(Error(state, Request(state, Grant with { BudgetCost = budget - 5 })));
         Assert.Equal("candidate_natural_cost_exceeds_budget", Error(state, Request(state, Grant with { BudgetCost = budget - 4 })));
 
-        // Nenhuma fonte define a soma com outra condição excepcional.
+        // Somar com outra condição excepcional vale: cada uma traz só o que é dela.
         InitialImmortal[] immortals = [.. Enumerable.Range(0, 3).Select(slot => new InitialImmortal(slot, "Momento", "Fonte", 5, true))];
         Assert.Null(Error(state, Request(state, null) with { InitialImmortals = immortals }));
-        Assert.Equal("generation_natural_plan_unsupported", Error(state, Request(state, Grant) with { InitialImmortals = immortals }));
-        Assert.Equal("generation_natural_plan_unsupported", Error(state, Request(state, Grant) with
+        Assert.Null(Error(state, Request(state, Grant) with { InitialImmortals = immortals }));
+        Assert.Null(Error(state, Request(state, Grant) with
         { InitialFirstEchoes = [.. Enumerable.Range(0, 3).Select(slot => new GenerationQuickFirstEchoChoice(new(slot, "Momento", "Fonte")))] }));
-        Assert.Equal("generation_natural_plan_unsupported", Error(state, Request(state, Grant) with
+        Assert.Null(Error(state, Request(state, Grant) with
         { InitialAvatars = [.. Enumerable.Range(0, 3).Select(slot => new GenerationQuickAvatarChoice(new(slot, "Momento", "Fonte")))] }));
         Assert.Equal("not_found", GenerationQuickPreview.Build(state, Player, Request(state, Grant)).Error);
     }
@@ -211,9 +211,6 @@ public sealed class GenerationQuickNaturalGrantTests
 
         var selection = new GenerationStarterRequest(2, state.Revision, review);
         Assert.Equal("not_found", (await starter.Prepare(campaign, outsider, id, selection)).Error);
-        // Relíquia pedida só na confirmação para o mesmo NPC também é recusada.
-        Assert.Equal("generation_natural_plan_unsupported", (await starter.Prepare(campaign, gm, id, selection with
-        { InitialRelics = [new(1, "relic", "Forma", true, "Fonte")] })).Error);
         var prepared = await starter.Prepare(campaign, gm, id, selection);
         Assert.True(prepared.IsSuccess, prepared.Error);
         Assert.Equal(recipe.InitialNaturals!, prepared.Value!.Candidates[1].InitialNaturals!);
@@ -254,6 +251,82 @@ public sealed class GenerationQuickNaturalGrantTests
         Assert.Equal(Grant.Id, entry["Id"]!.GetValue<Guid>());
         // Repetir a confirmação devolveu o recibo; preparar o mesmo NPC de novo é recusado.
         Assert.Equal(Json(confirmed.Value), Json((await starter.Confirm(campaign, gm, id, commit)).Value));
+    }
+
+    // Cada condição é criada duas vezes, com e sem a concessão: só o atributo e a conta dele podem mudar.
+    [PostgresFact]
+    public async Task GrantAndExceptionalConditionEachKeepOnlyWhatIsTheirs()
+    {
+        await using var db = NpgsqlDataSource.Create(Environment.GetEnvironmentVariable("DUALIDADE_TEST_DB")!);
+        await new PostgresStore(db).Migrate();
+        var gm = await GenerationDraftPersistenceTests.User(db);
+        var store = new CampaignStore(db);
+        var commands = new CampaignService(store, new GenerationDraftPersistenceTests.Codec(), TimeProvider.System);
+        var drafts = new GenerationQuickDrafts(new GenerationDraftService(store));
+        var starter = new GenerationStarterConfirmation(store, TimeProvider.System);
+        GenerationQuickReviewRow[] review = [new(0, true, true, false, "NPC A", "Private")];
+        InitialCandidateRelic relic = new(0, "fixture-relic", "Forma A", true, "Fonte da Relíquia");
+        var profane = new InitialProfane(0, "Transformação", new(0, "Inata QA", "Conceito QA"), relic);
+        InitialImmortal immortal = new(0, "Momento", "Fonte da imortalidade", 5, true);
+        GenerationQuickAvatarChoice avatar = new(new(0, "Momento", "Fonte do Avatar"), relic);
+        GenerationQuickFirstEchoChoice echo = new(new(0, "Momento", "Fonte do Eco"), relic);
+        var command = Guid.NewGuid();
+        GenerationQuickRequest At(int level, string? origin = null) => new(0, "42", 1, level, 1, 10000, .25m, OriginPreset: origin);
+        GenerationStarterRequest Pick() => new(1, 0, review);
+        (string Name, GenerationQuickRequest Recipe, GenerationStarterRequest Pick)[] cases =
+        [
+            ("Relíquia na confirmação", At(2), Pick() with { InitialRelics = [relic] }),
+            ("Relíquia planejada", At(5) with { InitialRelics = [relic] }, Pick() with { InitialRelics = [relic] }),
+            ("Avatar", At(5) with { InitialAvatars = [avatar] }, Pick() with { InitialAvatars = [avatar], AvatarCommand = command }),
+            ("Primeiro Eco", At(5) with { InitialFirstEchoes = [echo] }, Pick() with { InitialFirstEchoes = [echo] }),
+            ("Profano", At(5, "profane-authored") with { InitialProfanes = [profane] }, Pick() with { InitialProfanes = [profane] }),
+            ("Imortalidade", At(5) with { InitialImmortals = [immortal] },
+                Pick() with { InitialImmortals = [immortal], ImmortalCommand = command, InitialInnates = [new(0, "Inata QA", "Conceito QA")] })
+        ];
+        foreach (var (name, recipe, pick) in cases)
+        {
+            var plain = await Create(name, recipe, pick, null);
+            var granted = await Create(name, recipe, pick, Grant with { Id = Guid.NewGuid(), Slot = 0, BudgetCost = 3 });
+            var will = granted.Attributes.Single(attribute => attribute.Kind == AttributeKind.Will);
+            Assert.True((777m, 3) == (will.NaturalValue, will.NaturalBudgetCost), name);
+            Assert.All(plain.Attributes, attribute => Assert.InRange(attribute.NaturalValue, 1, 10));
+            Assert.Equal(SheetRules.Spent(plain).Attributes, SheetRules.Spent(granted).Attributes);
+            Assert.Equal((SheetRules.Class(plain), SheetRules.Cap(plain), plain.Level, plain.Secrets.Potential, plain.Secrets.EnergyStock),
+                (SheetRules.Class(granted), SheetRules.Cap(granted), granted.Level, granted.Secrets.Potential, granted.Secrets.EnergyStock));
+            Assert.Equal(plain.RacialIdentity, granted.RacialIdentity);
+            Assert.Equal(Json(plain.Secrets.Access), Json(granted.Secrets.Access));
+            Assert.Equal(Json(plain.ManagedAccess), Json(granted.ManagedAccess));
+            Assert.Equal(plain.AvatarAcquisition is null, granted.AvatarAcquisition is null);
+            Assert.Equal(Json(plain.Immortality), Json(granted.Immortality));
+        }
+
+        async Task<SheetState> Create(string name, GenerationQuickRequest recipe, GenerationStarterRequest pick, GenerationQuickNaturalGrant? grant)
+        {
+            var campaign = await store.Create(gm.Id, Guid.NewGuid(), "Natural e condição", default);
+            foreach (var change in new AssetChange[]
+            {
+                new(AssetAction.SaveSoul, Soul: new("relic-soul", "Alma QA")),
+                new(AssetAction.SaveTechnique, Technique: new("relic-tech", "Técnica QA", "Fixture", "", "")),
+                new(AssetAction.AssignTechnique, TechniqueId: "relic-tech", SoulId: "relic-soul"),
+                new(AssetAction.SaveRelic, Relic: new("fixture-relic", "Relíquia QA", "relic-soul", "", "", "", "Original", 30, 100))
+            })
+                Assert.True((await commands.Execute(campaign, gm, new(Guid.NewGuid(), (await GenerationDraftPersistenceTests.State(store, campaign)).Revision,
+                    CampaignAction.Assets, AssetChange: change with { Reason = "Fixture" }))).IsSuccess);
+            Assert.True((await commands.Execute(campaign, gm, new(Guid.NewGuid(), (await GenerationDraftPersistenceTests.State(store, campaign)).Revision,
+                CampaignAction.InstallReviewedStarterTalents, Reason: "experimental fixture"))).IsSuccess);
+            var revision = (await GenerationDraftPersistenceTests.State(store, campaign)).Revision;
+            var id = Guid.NewGuid();
+            var saved = await drafts.Save(campaign, gm, new(id, 0, GenerationQuickPreview.Version, 1,
+                recipe with { ExpectedRevision = revision, InitialNaturals = grant is null ? null : [grant] }, review, SheetRules.MasteryBudgetVersion));
+            Assert.True(saved.IsSuccess, $"{name}: {saved.Error}");
+            Assert.True((await drafts.Read(campaign, gm, id)).IsSuccess, name);
+            var selection = pick with { ExpectedCampaignRevision = revision };
+            var prepared = await starter.Prepare(campaign, gm, id, selection);
+            Assert.True(prepared.IsSuccess, $"{name}: {prepared.Error}");
+            var confirmed = await starter.Confirm(campaign, gm, id, new(command, prepared.Value!.Seal, selection));
+            Assert.True(confirmed.IsSuccess, $"{name}: {confirmed.Error}");
+            return Assert.Single((await GenerationDraftPersistenceTests.State(store, campaign)).Characters).Sheet!;
+        }
     }
 
     [PostgresFact]

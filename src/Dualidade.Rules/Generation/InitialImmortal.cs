@@ -27,7 +27,7 @@ public static class InitialImmortalRules
     // that an acquisition route is available today. No persisted Innate or ImmortalityState here.
     public static Result<InitialImmortalAttributes> BuildAttributes(CandidateIdentityRequest request,
         InitialImmortal choice, CandidateGeneticsRecipe genetics, GenerationSeed seed, string recipeId,
-        IdentitySelection selection, VerifiedCandidateIdentity? originEvidence = null)
+        IdentitySelection selection, VerifiedCandidateIdentity? originEvidence = null, VerifiedNaturalAttributes? naturals = null)
     {
         if (selection != IdentitySelection.AuthorAssigned)
             return Fail("candidate_exception_outside_ordinary_selection");
@@ -56,7 +56,7 @@ public static class InitialImmortalRules
             Immortal = plan.Evidence,
             Innate = new(plan.Evidence, ExistsNarratively: true)
         };
-        var built = CandidateAttributeGeneration.Build(request, genetics, seed, recipeId, (ulong)choice.Slot, selection, evidence);
+        var built = CandidateAttributeGeneration.Build(request, genetics, seed, recipeId, (ulong)choice.Slot, selection, evidence, naturals);
         return built.IsSuccess ? Result<InitialImmortalAttributes>.Success(new(plan, built.Value!)) : Fail(built.Error!);
     }
 

@@ -20,7 +20,8 @@ public static class InitialAvatarRules
     // No asset writes, automatic grants, or ordinary confirmation/materialization authority.
     public static Result<InitialAvatarAttributes> BuildAttributes(AssetState? assets, CandidateIdentityRequest request,
         InitialAvatar choice, Guid previewId, CandidateGeneticsRecipe genetics, GenerationSeed seed, string recipeId,
-        IdentitySelection selection, InitialCandidateRelic? relic = null, VerifiedCandidateIdentity? originEvidence = null)
+        IdentitySelection selection, InitialCandidateRelic? relic = null, VerifiedCandidateIdentity? originEvidence = null,
+        VerifiedNaturalAttributes? naturals = null)
     {
         if (selection != IdentitySelection.AuthorAssigned)
             return Fail("candidate_exception_outside_ordinary_selection");
@@ -61,7 +62,7 @@ public static class InitialAvatarRules
             Avatar = acquisition,
             Relic = plan is null ? null : ProspectiveFacts(plan)
         };
-        var built = CandidateAttributeGeneration.Build(request, genetics, seed, recipeId, (ulong)choice.Slot, selection, evidence);
+        var built = CandidateAttributeGeneration.Build(request, genetics, seed, recipeId, (ulong)choice.Slot, selection, evidence, naturals);
         if (!built.IsSuccess) return Fail(built.Error!);
         return Result<InitialAvatarAttributes>.Success(new(choice, acquisition, plan, built.Value!));
     }

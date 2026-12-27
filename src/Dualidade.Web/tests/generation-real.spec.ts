@@ -3460,7 +3460,7 @@ test('gerador real: a conferência diz quem impede o lote e a seleção segue co
     await expect(check.getByRole('list', { name: 'Quem não fecha' }).getByRole('listitem')).toHaveCount(wrong.length);
     await check.screenshot({ path: '../../.tools/generation-starter-check.png' });
     await check.getByRole('button', { name: 'Tirar da seleção quem não fecha' }).click();
-    await expect(panel.getByText(`${6 - wrong.length} selecionados`, { exact: false })).toBeVisible(); await expect(panel.getByText('6 visíveis de 6', { exact: false })).toBeVisible();
+    await expect(panel.getByText(` · ${6 - wrong.length} selecionados · `, { exact: false })).toBeVisible(); await expect(panel.getByText('6 visíveis de 6', { exact: false })).toBeVisible();
     await panel.getByRole('button', { name: 'Salvar rascunho privado' }).click(); await expect(panel.getByText(/salvo/i).first()).toBeVisible();
     await prepare.click(); await expect(full).toHaveCount(6 - wrong.length); await expect(check).toHaveCount(0);
   } finally { await gm.close(); }

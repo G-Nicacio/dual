@@ -248,9 +248,6 @@ public static class GenerationQuickPreview
         var naturals = request.InitialNaturals is { Length: > 0 } granted ? granted : null;
         if (naturals is not null)
         {
-            // Junto de um plano excepcional não há fonte dizendo como as duas concessões interagem: recusa.
-            if (highRelic || profane || avatar || firstEcho || immortal)
-                return Fail("generation_natural_plan_unsupported");
             if (!ValidNaturals(naturals, request.Quantity))
                 return Fail("invalid_generation_natural_grant");
             naturals = naturals.OrderBy(grant => grant.Slot).ThenBy(grant => grant.Kind).ToArray();
@@ -408,6 +405,13 @@ public static class GenerationQuickPreview
             var individualRecipe = new CandidateGeneticsRecipe(traits.Potential, FixedEnergyStock: traits.EnergyStock,
                 Attributes: preferences, Variability: attributeVariability);
             Result<CandidateAttributes> attributes;
+            // Concessão do mestre e condição excepcional não se misturam: a condição decide classe, cap e acesso; a concessão, só o natural e o custo dela.
+            var own = naturals?.Where(grant => grant.Slot == slot).ToDictionary(grant => grant.Kind,
+                grant => new VerifiedNaturalAttribute(grant.Value, grant.BudgetCost, grant.Source));
+            var authored = own is { Count: > 0 } ? new VerifiedNaturalAttributes($"quick-{slot}", own) : null;
+            // Com concessão no candidato, a falha não prova que os limites, sozinhos, não caberiam.
+            string Blamed(string failure) => LimitError(limits, failure) is var error && error == LimitsInfeasible && authored is not null
+                ? NaturalLimitsInfeasible : error;
             if (immortalChoices is not null)
             {
                 var choice = immortalChoices[slot];
@@ -416,9 +420,9 @@ public static class GenerationQuickPreview
                     Class = CharacterClass.Supernatural,
                     Exceptions = CandidateIdentityException.Immortal
                 }, choice, individualRecipe, attributesSeed, Version,
-                    IdentitySelection.AuthorAssigned, origin.Evidence($"quick-{slot}"));
+                    IdentitySelection.AuthorAssigned, origin.Evidence($"quick-{slot}"), authored);
                 if (!plannedImmortal.IsSuccess)
-                    return Fail(LimitError(limits, plannedImmortal.Error!));
+                    return Fail(Blamed(plannedImmortal.Error!));
                 var prepared = plannedImmortal.Value!;
                 immortalPlans.Add(prepared.Plan);
                 attributes = Result<CandidateAttributes>.Success(prepared.Attributes);
@@ -431,7 +435,7 @@ public static class GenerationQuickPreview
                     Class = echoSupernatural ? CharacterClass.Supernatural : CharacterClass.Martial,
                     Exceptions = CandidateIdentityException.FirstEcho
                 }, choice.Acquisition, individualRecipe, attributesSeed, Version,
-                    IdentitySelection.AuthorAssigned, choice.Relic, origin.Evidence($"quick-{slot}"));
+                    IdentitySelection.AuthorAssigned, choice.Relic, origin.Evidence($"quick-{slot}"), authored);
                 var priorPlan = historical?.FirstEchoPlans?.SingleOrDefault(plan => plan.Choice.Acquisition.Slot == slot);
                 var priorRow = historical?.Candidates.SingleOrDefault(row => row.Slot == slot);
                 if (isolateRelicFailures && choice.Relic is not null && priorPlan is not null && priorRow is not null && priorPlan.Choice == choice)
@@ -447,7 +451,7 @@ public static class GenerationQuickPreview
                     }
                 }
                 if (!plannedEcho.IsSuccess)
-                    return Fail(LimitError(limits, plannedEcho.Error!));
+                    return Fail(Blamed(plannedEcho.Error!));
                 validRelicSlots++;
                 var prepared = plannedEcho.Value!;
                 echoPlans.Add(new(choice, prepared.RelicPlan));
@@ -464,7 +468,7 @@ public static class GenerationQuickPreview
                     Class = avatarSupernatural ? CharacterClass.Supernatural : CharacterClass.Martial,
                     Exceptions = CandidateIdentityException.Avatar
                 }, choice.Acquisition, previewId, individualRecipe, attributesSeed, Version,
-                    IdentitySelection.AuthorAssigned, choice.Relic, origin.Evidence($"quick-{slot}"));
+                    IdentitySelection.AuthorAssigned, choice.Relic, origin.Evidence($"quick-{slot}"), authored);
                 var priorPlan = historical?.AvatarPlans?.SingleOrDefault(plan => plan.Choice.Acquisition.Slot == slot);
                 var priorRow = historical?.Candidates.SingleOrDefault(row => row.Slot == slot);
                 if (isolateRelicFailures && choice.Relic is not null && priorPlan is not null && priorRow is not null && priorPlan.Choice == choice)
@@ -480,7 +484,7 @@ public static class GenerationQuickPreview
                     }
                 }
                 if (!plannedAvatar.IsSuccess)
-                    return Fail(LimitError(limits, plannedAvatar.Error!));
+                    return Fail(Blamed(plannedAvatar.Error!));
                 validRelicSlots++;
                 var prepared = plannedAvatar.Value!;
                 avatarPlans.Add(new(choice, prepared.RelicPlan));
@@ -489,7 +493,7 @@ public static class GenerationQuickPreview
             else if (profaneChoices is not null)
             {
                 var plannedProfane = InitialProfaneRules.BuildAttributes(state.Assets, identity, profaneChoices[slot],
-                    individualRecipe, attributesSeed, Version, IdentitySelection.AuthorAssigned);
+                    individualRecipe, attributesSeed, Version, IdentitySelection.AuthorAssigned, authored);
                 var priorPlan = historical?.ProfanePlans?.SingleOrDefault(plan => plan.Choice.Slot == slot);
                 var priorRow = historical?.Candidates.SingleOrDefault(row => row.Slot == slot);
                 if (isolateRelicFailures && priorPlan is not null && priorRow is not null && priorPlan.Choice == profaneChoices[slot])
@@ -505,7 +509,7 @@ public static class GenerationQuickPreview
                     }
                 }
                 if (!plannedProfane.IsSuccess)
-                    return Fail(LimitError(limits, plannedProfane.Error!));
+                    return Fail(Blamed(plannedProfane.Error!));
                 var preparedProfane = plannedProfane.Value!;
                 validRelicSlots++;
                 profanePlans.Add(new(preparedProfane.Choice, preparedProfane.RelicPlan));
@@ -515,7 +519,7 @@ public static class GenerationQuickPreview
             {
                 var planned = InitialCandidateRelicRules.BuildHighLevelAttributes(state.Assets,
                     identity with { Class = CharacterClass.Supernatural }, relicChoices[slot], individualRecipe,
-                    attributesSeed, Version, origin.Evidence($"quick-{slot}"));
+                    attributesSeed, Version, origin.Evidence($"quick-{slot}"), authored);
                 var priorPlan = historical?.RelicPlans?.SingleOrDefault(plan => plan.Choice.Slot == slot);
                 var priorRow = historical?.Candidates.SingleOrDefault(row => row.Slot == slot);
                 // Retain failed historical rows only for server-owned replay. No authority or
@@ -533,7 +537,7 @@ public static class GenerationQuickPreview
                     }
                 }
                 if (!planned.IsSuccess)
-                    return Fail(LimitError(limits, planned.Error!));
+                    return Fail(Blamed(planned.Error!));
                 var prepared = planned.Value!;
                 validRelicSlots++;
                 relicPlans.Add(prepared.Plan);
@@ -541,20 +545,14 @@ public static class GenerationQuickPreview
             }
             else
             {
-                var own = naturals?.Where(grant => grant.Slot == slot).ToDictionary(grant => grant.Kind,
-                    grant => new VerifiedNaturalAttribute(grant.Value, grant.BudgetCost, grant.Source));
-                attributes = own is not { Count: > 0 }
+                attributes = authored is null
                     ? CandidateAttributeGeneration.Build(identity, individualRecipe, attributesSeed, Version, (ulong)slot,
                         identityEvidence: origin.Evidence($"quick-{slot}"))
                     : CandidateAttributeGeneration.Build(identity, individualRecipe, attributesSeed, Version, (ulong)slot,
-                        IdentitySelection.AuthorAssigned, origin.Evidence($"quick-{slot}"), new($"quick-{slot}", own));
+                        IdentitySelection.AuthorAssigned, origin.Evidence($"quick-{slot}"), authored);
             }
             if (!attributes.IsSuccess)
-            {
-                // Com concessão no candidato, a falha não prova que os limites, sozinhos, não caberiam.
-                var error = LimitError(limits, attributes.Error!);
-                return Fail(error == LimitsInfeasible && naturals?.Any(grant => grant.Slot == slot) == true ? NaturalLimitsInfeasible : error);
-            }
+                return Fail(Blamed(attributes.Error!));
             var pins = selected?.AttributePins?.ToDictionary(pin => pin.Kind, pin => pin.Invested);
             ExtremeSpecializationOutcome? extreme = null;
             if (request.ExtremeChance is { } chance && ExtremeSpecialization.Occurs(chance, seed, Version, (ulong)slot))

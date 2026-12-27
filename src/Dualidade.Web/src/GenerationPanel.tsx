@@ -686,7 +686,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
     setStarter(null);
   }
   const naturalSlots = (result.initialNaturals ?? []).map(grant => grant.slot);
-  const plannedRelics = highRelic ? highChoices ?? [] : supportsRelic ? rows.filter(row => row.selected && !row.discarded).map(row => relicFor(row.slot)).filter(choice => choice.relicId && !naturalSlots.includes(choice.slot)) : [];
+  const plannedRelics = highRelic ? highChoices ?? [] : supportsRelic ? rows.filter(row => row.selected && !row.discarded).map(row => relicFor(row.slot)).filter(choice => choice.relicId) : [];
   const invalidRelics = immortal && immortalChoices === null || echo && echoChoices === null || avatar && avatarChoices === null || profane && profaneChoices === null || highRelic && highChoices === null || plannedRelics.some(choice => !choice.consent || !choice.personalizedForm.trim() || !choice.source.trim())
     || new Set(plannedRelics.map(choice => choice.relicId)).size !== plannedRelics.length;
   const [acceptanceChoices, setAcceptanceChoices] = useState<InitialAcceptanceCapacity[]>([]);
@@ -1252,7 +1252,6 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         <p className="muted">Somente Relíquia existente, sem vínculo ativo e com identidade verificável. Escolha individual com consentimento atestado pelo mestre. O candidato passa a Sobrenatural (cap 6), mantendo nível, orçamentos, natureza e estágio racial; esta prévia parcial continua limitada a N1–N4. Não concede revelação, maestria nem Liberação.</p>
         {selected.map(row => {
           const choice = relicFor(row.slot);
-          if (naturalSlots.includes(row.slot)) return <p key={row.slot}>Candidato {row.slot + 1}: tem atributo extraordinário. Ainda não há decisão sobre somar as duas concessões.</p>;
           return <fieldset key={row.slot} disabled={saving || blocked}><legend>Relíquia do candidato {row.slot + 1}</legend>
             <label>Relíquia existente<select value={choice.relicId} onChange={e => editRelic(row.slot, { relicId: e.target.value, personalizedForm: '', consent: false, source: '' })}>
               <option value="">Sem Relíquia</option>{availableRelics.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
@@ -1626,7 +1625,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
           <InitialInjuryFields slot={row.slot} injuries={row.initial?.injuries ?? []} disabled={row.discarded} onChange={injuries => changeInitial(row.slot, { injuries })} />
           <p className="muted">Vazio começa no máximo. Em cada recurso, use a porcentagem que resta ou o déficit em número, não os dois. Os presets são experimentais, só mudam HP e Energy e não aplicam condição de combate. A conta usa o máximo da ficha integral, que pode ser maior que o desta prévia, e a Energy que o personagem acessa, não o estoque. Não registra combate, descanso nem recuperação. O HP precisa ficar acima de zero.</p>
         </details>
-        {!(highRelic || profane || avatar || echo || immortal || result.levelChoices) && <GenerationNaturalGrants preview={result} slot={row.slot} names={attributes}
+        {!result.levelChoices && <GenerationNaturalGrants preview={result} slot={row.slot} names={attributes}
           disabled={row.discarded || saving || blocked} onApply={plan => void applyNatural(plan)} />}
         <div className="table-review" tabIndex={0} role="region" aria-label={`Tabela de atributos do candidato ${candidate.slot + 1}`}><table><caption>Atributos</caption><thead><tr><th scope="col">Atributo</th><th scope="col">Natural</th><th scope="col">Custo</th><th scope="col">Invest.</th><th scope="col">Origem do invest.</th><th scope="col">Base</th><th scope="col">MOD</th></tr></thead>
           <tbody>{candidate.attributes.map(a => <tr key={a.kind}><th scope="row">{attributes[a.kind] ?? a.kind}</th><td>{a.natural}{(result.initialNaturals ?? []).some(grant => grant.slot === row.slot && grant.kind === a.kind) && ' (extraordinário)'}</td><td>{a.cost}</td><td>{a.invested}</td><td>{valueOrigin(result, row.slot, 'attribute', String(a.kind))}</td><td>{a.base}</td><td>{a.modifier}</td></tr>)}</tbody></table></div>

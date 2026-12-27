@@ -19,7 +19,8 @@ public static class InitialFirstEchoRules
     // to a draft and persist it. The existing identity/energy rules interpret the historical flag.
     public static Result<InitialFirstEchoAttributes> BuildAttributes(AssetState? assets, CandidateIdentityRequest request,
         InitialFirstEcho choice, CandidateGeneticsRecipe genetics, GenerationSeed seed, string recipeId,
-        IdentitySelection selection, InitialCandidateRelic? relic = null, VerifiedCandidateIdentity? originEvidence = null)
+        IdentitySelection selection, InitialCandidateRelic? relic = null, VerifiedCandidateIdentity? originEvidence = null,
+        VerifiedNaturalAttributes? naturals = null)
     {
         if (selection != IdentitySelection.AuthorAssigned)
             return Fail("candidate_exception_outside_ordinary_selection");
@@ -67,7 +68,7 @@ public static class InitialFirstEchoRules
             FirstEcho = Evidence(choice),
             Relic = plan is null ? null : ProspectiveFacts(plan)
         };
-        var built = CandidateAttributeGeneration.Build(request, genetics, seed, recipeId, (ulong)choice.Slot, selection, evidence);
+        var built = CandidateAttributeGeneration.Build(request, genetics, seed, recipeId, (ulong)choice.Slot, selection, evidence, naturals);
         if (!built.IsSuccess) return Fail(built.Error!);
         return Result<InitialFirstEchoAttributes>.Success(new(choice, plan, built.Value!));
     }

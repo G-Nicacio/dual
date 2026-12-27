@@ -39,7 +39,8 @@ public static class InitialCandidateRelicRules
     // Never call the ordinary N1–N4 confirmation adapter with this partial result.
     public static Result<InitialCandidateRelicAttributes> BuildHighLevelAttributes(AssetState? assets,
         CandidateIdentityRequest request, InitialCandidateRelic choice, CandidateGeneticsRecipe genetics,
-        GenerationSeed seed, string recipeId, VerifiedCandidateIdentity? originEvidence = null)
+        GenerationSeed seed, string recipeId, VerifiedCandidateIdentity? originEvidence = null,
+        VerifiedNaturalAttributes? naturals = null)
     {
         if (!Valid(choice) || request.CandidateId != $"quick-{choice.Slot}")
             return Result<InitialCandidateRelicAttributes>.Fail("generation_relic_invalid_plan");
@@ -67,7 +68,7 @@ public static class InitialCandidateRelicRules
             Relic = ProspectiveFacts(plan.Value!)
         };
         var attributes = CandidateAttributeGeneration.Build(request, genetics, seed, recipeId, (ulong)choice.Slot,
-            identityEvidence: evidence);
+            naturals is null ? IdentitySelection.Ordinary : IdentitySelection.AuthorAssigned, evidence, naturals);
         if (!attributes.IsSuccess)
             return Result<InitialCandidateRelicAttributes>.Fail(attributes.Error!);
         return Result<InitialCandidateRelicAttributes>.Success(new(plan.Value!, attributes.Value!));
