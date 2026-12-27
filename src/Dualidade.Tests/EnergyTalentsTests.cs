@@ -185,11 +185,14 @@ public sealed class EnergyTalentsTests
             return Sheet(Do(s, new(ResourceAction.Rest, Rest: new(plan[^1].EndOffset, [new(Hero, plan, Renewal: renewal)]), Reason: "Fixture"))).CurrentEnergy!.Value;
         }
         ActivityInterval meditation = new(0, 3600, ActivityKind.Meditation), sleep = new(0, 3600, ActivityKind.Sleep);
-        Assert.Equal((800m, 1250m), (Rest(Scene(), false, meditation), Rest(Scene(), false, sleep)));
-        var s = Scene(Talent(TalentEffectKind.MeditationRecovery, .25m), Talent(TalentEffectKind.SleepRecovery, .2m)); Assert.Equal((1000m, 1500m), (Rest(s, false, meditation), Rest(s, false, sleep)));
-        var renew = Scene(Talent(TalentEffectKind.MeditationRenewal, 30, 1)); Assert.Equal((800m, 1200m), (Rest(renew, false, meditation), Rest(renew, true, meditation)));
-        // Os 30 minutos somam os trechos de meditação, mesmo com outra atividade no meio.
-        Assert.Equal(933, Rest(renew, true, new(0, 1200, ActivityKind.Meditation), new(1200, 2400, ActivityKind.Combat), new(2400, 3600, ActivityKind.Meditation)));
+        // Os 10 minutos de entrada na meditação contam como repouso.
+        Assert.Equal((750m, 1250m), (Rest(Scene(), false, meditation), Rest(Scene(), false, sleep)));
+        var s = Scene(Talent(TalentEffectKind.MeditationRecovery, .25m), Talent(TalentEffectKind.SleepRecovery, .2m)); Assert.Equal((916m, 1500m), (Rest(s, false, meditation), Rest(s, false, sleep)));
+        var renew = Scene(Talent(TalentEffectKind.MeditationRenewal, 30, 1)); Assert.Equal((750m, 1150m), (Rest(renew, false, meditation), Rest(renew, true, meditation)));
+        // Os 30 minutos somam os trechos de meditação, mesmo com outra atividade no meio; cada um pede a própria entrada.
+        Assert.Equal(700, Rest(renew, true, new(0, 1200, ActivityKind.Meditation), new(1200, 2400, ActivityKind.Combat), new(2400, 3600, ActivityKind.Meditation)));
+        // Com o talento, 5 minutos bastam; e um segundo trecho emendado não recomeça.
+        Assert.Equal(775, Rest(Scene(Talent(TalentEffectKind.MeditationEntry, .5m)), false, meditation)); Assert.Equal(750, Rest(Scene(), false, new(0, 1800, ActivityKind.Meditation), new(1800, 3600, ActivityKind.Meditation)));
         Result<CampaignState> Ask(CampaignState at, bool renewal, ActivityInterval plan) => Try(at, new(ResourceAction.Rest, Rest: new(3600, [new(Hero, [plan], Renewal: renewal)]), Reason: "Fixture"));
         Assert.Equal("renewal_requires_meditation", Ask(renew, true, sleep).Error); Assert.Equal("talent_unavailable", Ask(Scene(), true, meditation).Error);
         // Só o servidor marca o trecho em dobro.

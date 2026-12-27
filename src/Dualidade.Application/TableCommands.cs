@@ -31,7 +31,7 @@ public sealed partial class CampaignService
             CampaignAction.Combat => gm && c.CombatChange is { } combat && TableRules.CombatArbitration(combat.Action) ? null : "session_paused",
             CampaignAction.Arena => gm && c.ArenaChange?.Action is ArenaAction.SaveMap or ArenaAction.OpenMap or ArenaAction.UpsertEntity or ArenaAction.RemoveEntity or ArenaAction.PlaceToken or ArenaAction.Cancel ? null : "session_paused",
             CampaignAction.Resources => gm && c.ResourceChange is { } resources && !ResourceEngine.IsGlobal(resources.Action) ? null : "session_paused",
-            CampaignAction.Assets or CampaignAction.ChangeSheet or CampaignAction.Economy or CampaignAction.Cybernetics => gm ? null : "session_paused",
+            CampaignAction.Assets or CampaignAction.ChangeSheet or CampaignAction.Economy or CampaignAction.Cybernetics or CampaignAction.Check => gm ? null : "session_paused",
             _ => null
         };
     }

@@ -12,7 +12,7 @@ public static class PerceptionService
         {
             Source = "",
             Rupture = null,
-            Properties = (e.Properties ?? []).Where(property => property == "mundane").ToArray(),
+            Properties = (e.Properties ?? []).Where(property => property == "mundane" || ObjectRules.IsMaterial(property)).ToArray(),
             KnownToCharacters = null,
             Triggered = e.Trigger?.Known == true && e.Triggered,
             Trigger = e.Trigger is { Known: true } trigger ? trigger with { Source = "" } : null
@@ -23,7 +23,7 @@ public static class PerceptionService
             return new SpatialToken(p.Profile.CharacterId, p.Profile.Position, profile.Body, p.Profile.Team, master ? p.Profile.Attacks.Select(a => a.ReachMetres).DefaultIfEmpty(0).Max() : profile.PublicThreatRange);
         }).ToArray();
         var fullScene = new SpatialScene(map.Definition.Bounds, map.Definition.Settings, Entities(map), allTokens);
-        var tokens = allTokens.Where(t => master || controlled.Contains(t.CharacterId) || visible.Contains(t.CharacterId) && (
+        var tokens = allTokens.Where(t => master || controlled.Contains(t.CharacterId) || visible.Contains(t.CharacterId) && !EnergySense.Concealed(encounter, fullScene, t, controlled) && (
             map.Profiles.Single(p => p.CharacterId == t.CharacterId) is { } target && (target.PublicPosition || (target.PositionKnownToCharacters ?? []).Intersect(controlled).Any())
             || allTokens.Where(o => controlled.Contains(o.CharacterId) && !(encounter.Participants.Single(p => p.Profile.CharacterId == o.CharacterId).Conditions ?? []).Any(c => c.DefinitionId is "blind" or "unconscious")).Any(o => map.Profiles.Single(p => p.CharacterId == o.CharacterId).VisionRange is { } range
                 && SpatialService.Distance(o.Position, o.Body, t.Position, t.Body) <= range && SpatialService.Ray(fullScene, o, t, true)))).ToArray();

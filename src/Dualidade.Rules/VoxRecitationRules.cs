@@ -82,7 +82,7 @@ public static class VoxRecitationRules
             || !CombatMath.Available(sheet, AttributeKind.Intelligence) || CombatMath.Attribute(sheet, AttributeKind.Intelligence) <= 0)) return false;
         if (VoxHealingRules.Supported(definition) && (!VoxHealingRules.ValidTargets(state, r.Targets, definition)
             || !CombatMath.Available(sheet, AttributeKind.Intelligence))) return false;
-        if (r.UseMasterBonus && (r.UseMovement || !VoxRules.IsMaster(sheet) || !sheet.VoxMasterBonusUsed || definition.VoxGrade is not (>= 0 and <= 3))) return false;
+        if (r.UseMasterBonus && (r.UseMovement || !r.TalentBonus && (!VoxRules.IsMaster(sheet) || !sheet.VoxMasterBonusUsed || definition.VoxGrade is not (>= 0 and <= 3)))) return false;
         return VoxRules.PrepareCast(sheet, sheet.VoxKnowledge, definition, true).IsSuccess;
     }
 
@@ -192,6 +192,7 @@ public static class VoxRecitationRules
             if (state.Characters.SingleOrDefault(c => c.Id == caster)?.Sheet is null) return Result<CampaignState>.Fail("sheet_not_initialized");
             var candidate = VoxInstantRules.PrepareAction(state, commandId, change with { Action = AssetAction.CastKnownVox, VoxUseMovement = false }, definition, recite: true, useMovement: r.UseMovement);
             if (!candidate.IsSuccess) return candidate;
+            r = r with { TalentBonus = r.UseMasterBonus && candidate.Value!.Characters.Single(c => c.Id == caster).Sheet!.VoxMasterBonusUsed == state.Characters.Single(c => c.Id == caster).Sheet!.VoxMasterBonusUsed };
             return Result<CampaignState>.Success(candidate.Value! with
             {
                 Assets = assets with

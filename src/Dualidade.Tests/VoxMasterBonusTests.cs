@@ -131,4 +131,40 @@ public sealed class VoxMasterBonusTests
         Assert.Equal(used, Sheet(result.Value!).VoxMasterBonusUsed);
         Assert.Equal(!used, VoxLearningRules.Project(Sheet(result.Value!))!.MasterBonusAvailable);
     }
+
+    // ---- A mesma ação bônus, paga por um talento
+
+    private static CampaignState Taught(CampaignState s, TalentEffectKind kind, decimal grade) => CombatTalentsTests.Learn(s, A, CombatTalentsTests.Talent(kind, grade, 1) with { RestRecharge = RechargeKind.Short });
+    private static int Left(CampaignState s) => Sheet(s).Talents[0].RemainingUses!.Value;
+
+    [Fact]
+    public void ATalentPaysTheBonusCastWhenTheMasterUseDoesNot()
+    {
+        var d = Definition(5); var state = Taught(Fixture(d, rank: 5), TalentEffectKind.QuickVox, 5); var next = Apply(state, Cast(state, d));
+        Assert.True(Turn(next).MainAvailable); Assert.False(Turn(next).BonusAvailable); Assert.Equal(0, Left(next)); Assert.False(Sheet(next).VoxMasterBonusUsed);
+        next = NextRound(next); Reject(next, Cast(next, d, "second"), "vox_master_bonus_unavailable"); var plain = Fixture(d, rank: 5); Reject(plain, Cast(plain, d), "vox_master_bonus_unavailable");
+        // Grau 3 na mão de um Mestre gasta primeiro o uso próprio.
+        var low = Definition(); var master = Taught(Fixture(low), TalentEffectKind.QuickVox, 5); next = Apply(master, Cast(master, low)); Assert.Equal(1, Left(next)); Assert.True(Sheet(next).VoxMasterBonusUsed);
+        var six = Definition(6); var high = Taught(Fixture(six, rank: 5), TalentEffectKind.QuickVox, 5); Reject(high, Cast(high, six), "vox_master_bonus_unavailable");
+    }
+
+    [Fact]
+    public void AnArcaneWarriorCastsOnlyAfterLandingABlow()
+    {
+        var d = Definition(); var state = Taught(Fixture(d, used: true), TalentEffectKind.StrikeVox, 3); Reject(state, Cast(state, d), "vox_master_bonus_unavailable");
+        var hit = CombatEngineTests.Do(CombatEngineTests.Do(state, new(CombatAction.Attack, ActorId: A, TargetId: B, AttackId: "hit")), new(CombatAction.React, ActorId: B, PhysicalRolls: [new(20, 19)]));
+        Assert.True(Turn(hit).VoxOpening); var cast = Apply(hit, Cast(hit, d)); Assert.Equal(0, Left(cast)); Assert.False(Turn(cast).BonusAvailable);
+        Assert.False(Turn(NextRound(hit)).VoxOpening);
+    }
+
+    [Fact]
+    public void ARecitationBegunWithATalentKeepsGoingAndAFailedCheckEndsIt()
+    {
+        var d = Definition(5); var state = Taught(Fixture(d, known: false), TalentEffectKind.QuickVox, 5); state = Apply(state, Cast(state, d, "recitation") with { Action = AssetAction.BeginVoxRecitation });
+        Assert.True(Assert.Single(state.Assets!.Recitations!).TalentBonus); Assert.Equal(0, Left(state)); state = NextRound(state); Assert.Equal(2, Assert.Single(state.Assets!.Recitations!).CommittedActions);
+        CampaignState Test(decimal difficulty) => CheckRules.Apply(state, Guid.NewGuid(), new(CheckKind.Incantation, A, Difficulty: difficulty), true, "aa").Value!;
+        Assert.Single(Test(0).Assets!.Recitations!); Assert.Empty(Test(1000).Assets!.Recitations!);
+        var firm = CombatTalentsTests.Learn(state, A, CombatTalentsTests.Talent(TalentEffectKind.IncantationGuard, 3)); var plain = CheckRules.Apply(CombatTalentsTests.Learn(state, A), Guid.NewGuid(), new(CheckKind.Incantation, A, Difficulty: 0), true, "aa").Value!.Checks![^1];
+        Assert.Equal(plain.Total + 3, CheckRules.Apply(firm, Guid.NewGuid(), new(CheckKind.Incantation, A, Difficulty: 0), true, "aa").Value!.Checks![^1].Total);
+    }
 }

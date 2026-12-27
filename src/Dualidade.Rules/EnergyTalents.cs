@@ -109,6 +109,21 @@ public static class EnergyTalents
         _ => 1
     };
 
+    // Entrar em meditação leva 10 minutos, que contam como repouso (decisão do CEO de 27/12/2026). Quem já estava meditando não recomeça.
+    public const decimal MeditationEntrySeconds = 600;
+    internal static RestParticipantPlan[] Settling(CampaignState state, RestParticipantPlan[] plans) => [.. plans.Select(plan =>
+    {
+        var sheet = state.Characters.Single(c => c.Id == plan.CharacterId).Sheet!; var entry = MeditationEntrySeconds * (1 - TalentEffects.Value(state, sheet, TalentEffectKind.MeditationEntry));
+        var activities = new List<ActivityInterval>(); var left = entry;
+        foreach (var activity in plan.Activities.OrderBy(a => a.StartOffset))
+        {
+            if (activity.Activity != ActivityKind.Meditation) { left = entry; activities.Add(activity); continue; }
+            var split = Math.Min(activity.EndOffset, activity.StartOffset + left); left -= split - activity.StartOffset;
+            if (split > activity.StartOffset) activities.Add(activity with { Activity = ActivityKind.Repose, EndOffset = split });
+            if (split < activity.EndOffset) activities.Add(activity with { StartOffset = split });
+        }
+        return plan with { Activities = [.. activities] };
+    })];
     // Os primeiros minutos de meditação do plano rendem em dobro. O uso sai aqui, no começo do descanso.
     internal static Result<RestParticipantPlan[]> Renew(CampaignState state, RestParticipantPlan[] plans)
     {

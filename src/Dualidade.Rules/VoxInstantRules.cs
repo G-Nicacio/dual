@@ -84,7 +84,10 @@ public static class VoxInstantRules
             return Result<CampaignState>.Fail("combat_action_impossible");
         // Quem já é ação bônus não gasta o uso especial do Mestre para virar o que já é.
         var bonus = definition.Activation.ActionCost == "bonus";
-        if (change.VoxUseMasterBonus && (bonus || !VoxRules.IsMaster(sheet) || definition.VoxGrade is not (>= 0 and <= 3) || sheet.VoxMasterBonusUsed))
+        var master = VoxRules.IsMaster(sheet) && definition.VoxGrade is >= 0 and <= 3 && !sheet.VoxMasterBonusUsed;
+        // O uso do Mestre sai primeiro; sem ele, o talento que serve a este grau.
+        var talent = change.VoxUseMasterBonus && !bonus && !master ? BonusTalent(state, casterId, sheet, definition) : null;
+        if (change.VoxUseMasterBonus && (bonus || !master && talent is null))
             return Result<CampaignState>.Fail("vox_master_bonus_unavailable");
         if (state.Table?.Paused == true) return Result<CampaignState>.Fail("session_paused");
         if (!TableRules.SafeBoundary(state)) return Result<CampaignState>.Fail("combat_resolution_pending");
@@ -106,7 +109,7 @@ public static class VoxInstantRules
             var next = spent.Value!;
             return Result<CampaignState>.Success(next with
             {
-                Characters = next.Characters.Select(c => c.Id == casterId ? c with { Sheet = c.Sheet! with { VoxMasterBonusUsed = true } } : c).ToList()
+                Characters = next.Characters.Select(c => c.Id == casterId ? c with { Sheet = talent is null ? c.Sheet! with { VoxMasterBonusUsed = true } : c.Sheet! with { Talents = [.. c.Sheet.Talents.Select(t => t == talent ? t with { RemainingUses = t.RemainingUses - 1 } : t)] } } : c).ToList()
             });
         }
         var movement = VoxRecitationRules.PrepareMovementCost(state, active[0], casterId);
@@ -161,5 +164,15 @@ public static class VoxInstantRules
             || EnergyRules.Manifestation(policy) != definition.Id || (baseline.Grade == 0 ? policy.ReferenceCost != 0 : policy.ReferenceCost <= 0))
             return Result<EnergyPolicy>.Fail("invalid_vox_energy_policy");
         return Result<EnergyPolicy>.Success(policy);
+    }
+
+    // Conjuração acelerada, ou o Vox curto logo depois de acertar um ataque comum neste turno.
+    public static TalentAcquisition? BonusTalent(CampaignState state, Guid caster, SheetState sheet, ManifestationDefinition definition)
+    {
+        if (definition.VoxGrade is not { } grade) return null;
+        bool Reaches(TalentEffectKind kind) => TalentEffects.Value(state, sheet, kind) >= grade && TalentEffects.Has(state, sheet, kind);
+        var struck = (state.Encounters ?? []).SingleOrDefault(e => e.Started && !e.Ended)?.Turn is { VoxOpening: true } turn && turn.CharacterId == caster;
+        return struck && Reaches(TalentEffectKind.StrikeVox) && TalentEffects.Usable(state, sheet, TalentEffectKind.StrikeVox) is { } after ? after
+            : Reaches(TalentEffectKind.QuickVox) ? TalentEffects.Usable(state, sheet, TalentEffectKind.QuickVox) : null;
     }
 }

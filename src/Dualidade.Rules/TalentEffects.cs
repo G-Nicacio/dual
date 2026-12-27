@@ -30,7 +30,7 @@ public static class TalentEffects
     internal static TalentEffect? Spend(CombatSession s, Guid actor, TalentEffectKind kind)
     {
         var sheet = s.Sheet(actor); if (Source(s.State, sheet, kind) is not { } source) return null;
-        if (source.Own.MaxUses is not null) s.SetSheet(actor, sheet with { Talents = sheet.Talents.Select(t => t == source.Own ? t with { RemainingUses = t.RemainingUses - 1 } : t).ToArray() });
+        if (source.Own.MaxUses is not null) s.SetSheet(actor, sheet with { Talents = sheet.Talents.Select(t => t == source.Own ? t with { RemainingUses = t.RemainingUses - 1, SpentAt = t.RestRecharge == RechargeKind.Scene ? s.Time : null } : t).ToArray() });
         return source.Effect;
     }
 
@@ -75,6 +75,12 @@ public static class TalentEffects
         TalentEffectKind.Vigil or TalentEffectKind.VigilStops or TalentEffectKind.NarrowPassage or TalentEffectKind.SafePassage => e.Value is null,
         TalentEffectKind.VigilBonus => e.Value is null && d.MaxUses is not null && d.RestRecharge != RechargeKind.None,
         TalentEffectKind.LearningNatural or TalentEffectKind.LearningTransfer or TalentEffectKind.LearningFormal or TalentEffectKind.LearningNovice => Share(e.Value),
+        TalentEffectKind.MentalRetry or TalentEffectKind.InsightRetry or TalentEffectKind.SocialRetry or TalentEffectKind.IncantationRetry or TalentEffectKind.FreeAnalysis => e.Value is null && d.MaxUses is not null && d.RestRecharge != RechargeKind.None,
+        TalentEffectKind.IncantationGuard or TalentEffectKind.SenseBand => Whole(e.Value),
+        TalentEffectKind.QuickVox or TalentEffectKind.StrikeVox => e.Value is >= 0 and <= 9 && e.Value == decimal.Truncate(e.Value.Value) && d.MaxUses is not null && d.RestRecharge != RechargeKind.None,
+        TalentEffectKind.SignatureMemory or TalentEffectKind.HiddenShot or TalentEffectKind.MotiveReading => e.Value is null,
+        TalentEffectKind.MeditationEntry => e.Value is > 0 and < 1,
+        TalentEffectKind.StructureDamage => Share(e.Value),
         TalentEffectKind.JumpReach => Share(e.Value),
         TalentEffectKind.GuardingHelp or TalentEffectKind.GiantManeuver => Whole(e.Value),
         TalentEffectKind.AllyBlock or TalentEffectKind.ImpactTrip => e.Value is null,

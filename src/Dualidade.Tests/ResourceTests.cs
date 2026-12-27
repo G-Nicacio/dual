@@ -53,7 +53,8 @@ public sealed class ResourceTests
     [InlineData(ActivityKind.Watch, ActivityKind.Combat, 0)]
     [InlineData(ActivityKind.Combat, null, 0)]
     [InlineData(ActivityKind.Everyday, null, 20)]
-    [InlineData(ActivityKind.Meditation, null, 80)]
+    // 10 minutos de entrada como repouso, com os 20% do talento, e 50 de meditação.
+    [InlineData(ActivityKind.Meditation, null, 76)]
     [InlineData(ActivityKind.Sleep, null, 125)]
     public void ReviewedEn16AppliesOnlyToExplicitConventionalRepose(ActivityKind activity, ActivityKind? watchAs, int expected)
     {
@@ -173,7 +174,7 @@ public sealed class ResourceTests
     [Theory]
     [InlineData(28800, ActivityKind.Sleep, 1000)]
     [InlineData(36000, ActivityKind.Sleep, 1000)]
-    [InlineData(14400, ActivityKind.Meditation, 320)]
+    [InlineData(14400, ActivityKind.Meditation, 315)]
     public void E005_E006_SleepAndMeditationCap(decimal seconds, ActivityKind activity, decimal expected)
     {
         var state = Rest(Campaign(Fixture()), seconds, [new(0, seconds, activity)]); Assert.Equal(expected, Sheet(state).CurrentEnergy); Assert.Equal(23, Sheet(state).CurrentHp); Assert.Equal(seconds, state.Timeline!.Seconds);

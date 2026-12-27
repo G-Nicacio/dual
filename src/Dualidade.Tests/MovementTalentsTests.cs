@@ -52,8 +52,12 @@ public sealed partial class CombatTalentsTests
     public void DancingToAnotherTargetLeavesTheFirstWithoutAnOpening()
     {
         var third = Guid.Parse("00000000-0000-4000-8000-0000000000d1"); var s = SetupArena(b: Profile(B, x: 3) with { Position = new(3, 5) });
-        s = s with { Characters = [.. s.Characters, new(third, "C", "", "", "", true, null, Sheet: Sheet())], Encounters = [Encounter(s) with { Order = [.. Encounter(s).Order, third], Participants = [.. Encounter(s).Participants, new(Profile(third) with { Position = new(1, 8.5m) })] }],
-            Arena = s.Arena! with { Instance = s.Arena.Instance! with { Profiles = [.. s.Arena.Instance.Profiles, new(third, SpatialTests.Body, [NavigationMode.Walk], "fixture", PublicPosition: true)] } } };
+        s = s with
+        {
+            Characters = [.. s.Characters, new(third, "C", "", "", "", true, null, Sheet: Sheet())],
+            Encounters = [Encounter(s) with { Order = [.. Encounter(s).Order, third], Participants = [.. Encounter(s).Participants, new(Profile(third) with { Position = new(1, 8.5m) })] }],
+            Arena = s.Arena! with { Instance = s.Arena.Instance! with { Profiles = [.. s.Arena.Instance.Profiles, new(third, SpatialTests.Body, [NavigationMode.Walk], "fixture", PublicPosition: true)] } }
+        };
         s = Learn(s, A, Talent(TalentEffectKind.TargetDance, 2)); CampaignState After(CampaignState x) => x with { Encounters = [Encounter(x) with { Turn = Encounter(x).Turn! with { LastStrike = new("hit", null, B, true, "") } }] };
         var next = new ArenaChange(ArenaAction.MoveAndAttack, ActorId: A, TargetId: third, AttackId: "hit"); s = With(s, A, p => p with { Profile = p.Profile with { Attacks = [.. p.Profile.Attacks.Select(a => a with { ReachMetres = 2 })] } });
         Assert.Equal([B], MovementTalentsProbe(After(s), next)!); Assert.Null(MovementTalentsProbe(s, next)); Assert.Null(MovementTalentsProbe(After(Learn(s, A)), next));

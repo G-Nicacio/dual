@@ -246,6 +246,7 @@ public static class CombatTurns
                 s.State = RacialArsenalCommands.End(s.State, id, active.Id);
         }
         MasteryLearningAwards.End(s);
+        foreach (var p in s.Encounter.Participants) s.SetSheet(p.Profile.CharacterId, CheckRules.NewScene(s.Sheet(p.Profile.CharacterId)));
         EnergyTalents.EndCombat(s);
         var ending = s.Encounter.Participants.Where(p => p.Trwanie is not null
             || s.Sheet(p.Profile.CharacterId).Resources?.Health is { Frozen: true, Trwanie: not null }).Select(p => p.Profile.CharacterId).ToArray();

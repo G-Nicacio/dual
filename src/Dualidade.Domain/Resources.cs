@@ -4,7 +4,8 @@ public enum EnergyCategory { Conventional, Vox, Strahl, Relic }
 public enum EnergyOrigin { Own, Ambient }
 public enum ActivityKind { Combat, Everyday, Repose, Meditation, Sleep, Watch }
 public enum RestEligibility { Undecided, None, Short, Long }
-public enum RechargeKind { None, Short, Long }
+// Cena: termina no fim do combate, num descanso ou depois de 1 hora de jogo (decisão do CEO de 27/12/2026).
+public enum RechargeKind { None, Short, Long, Scene }
 public enum CounterReset { Maximum, Zero }
 public enum LifeState { Unrecorded, Alive, Dying, Dead }
 public enum HealthParcelKind { Conventional, Solar, Cursed, Other, VitalCost }

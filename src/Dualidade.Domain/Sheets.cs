@@ -56,7 +56,10 @@ public enum TalentEffectKind
     // Vigilância e movimento.
     Vigil, VigilStops, VigilBonus, PursuitMovement, JumpReach, NarrowPassage, SafePassage, TargetDance,
     // Aprendizado de maestria.
-    LearningNatural, LearningTransfer, LearningFormal, LearningNovice
+    LearningNatural, LearningTransfer, LearningFormal, LearningNovice,
+    // Testes que se repetem sozinhos, Vox e percepção de Energy.
+    MentalRetry, InsightRetry, SocialRetry, IncantationRetry, IncantationGuard, QuickVox, StrikeVox,
+    SignatureMemory, FreeAnalysis, SenseBand, MeditationEntry, HiddenShot, MotiveReading, StructureDamage
 }
 public enum ReviewedCheckContext { EnergyAnalysis, DetectableEnergy, DemonicRitualKnowledge, EvidenceConnection, InsightAgainstDeception, MedicalDiagnosis, FalseIdentity, DirectIntimidation, AreaAttackReflex, PhysicalCondition, FallOrForcedMovement, RitualRecords, MentalCondition, SupernaturalFear, MentalManipulation, MentalConditionRecovery, VoxResearch, MovementAcrobatics, EnergyInterferenceResistance }
 public sealed record ReviewedCheckBonus(string TalentId, ReviewedCheckContext Context, string? SkillId, string Label, int Bonus, decimal? SkillTotal);
@@ -69,7 +72,9 @@ public sealed record TalentDefinition(string Id, string Name, string Category, i
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     TalentRequirement[]? TypedPrerequisites = null);
 public sealed record TalentExecutorAuthorization(DefinitionPin Definition, string Fingerprint, Guid? ActorId, string Reason);
-public sealed record TalentAcquisition(string DefinitionId, string Version, int Cost, decimal? BudgetPotential = null, int? MaxUses = null, int? RemainingUses = null, RechargeKind RestRecharge = RechargeKind.None);
+public sealed record TalentAcquisition(string DefinitionId, string Version, int Cost, decimal? BudgetPotential = null, int? MaxUses = null, int? RemainingUses = null, RechargeKind RestRecharge = RechargeKind.None,
+    // Quando saiu o último uso por cena.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] decimal? SpentAt = null);
 public sealed record SheetProfile(string Titles = "", string Portrait = "", string Biography = "", string ApparentRace = "",
     decimal? Age = null, decimal? HeightMetres = null, decimal? WeightKg = null);
 public sealed record ProgressionAccess(bool Innate = false, bool Relic = false, bool OtherSupernatural = false, bool FirstEcho = false, bool Avatar = false);
@@ -82,7 +87,9 @@ public enum SheetDisclosure
     All = 16383
 }
 public sealed record SheetSecrets(string RealRace = "", string Nature = "", string Threat = "", string AvatarAspect = "",
-    decimal Potential = 1, decimal? EnergyStock = null, ProgressionAccess? Access = null);
+    decimal Potential = 1, decimal? EnergyStock = null, ProgressionAccess? Access = null,
+    // Escritas uma vez pelo mestre; quem tem o talento de negociação as recebe do sistema.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Motivations = null);
 public sealed record SheetState(SheetProfile Profile, SheetSecrets Secrets, int Level, long Experience,
     AttributeAllocation[] Attributes, SkillAllocation[] Skills, MasteryProgress[] Masteries, TalentAcquisition[] Talents,
     AttributeModifier[] Modifiers, decimal? CurrentHp, decimal? CurrentEnergy, bool AllocationPending, bool AllocationLocked,
@@ -111,6 +118,8 @@ public sealed record SheetState(SheetProfile Profile, SheetSecrets Secrets, int 
     VoxKnowledge? VoxKnowledge = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     bool VoxMasterBonusUsed = false,
+    // Assinaturas de Energy que a pessoa já identificou e guardou.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Guid[]? Signatures = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     ImmortalityState? Immortality = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

@@ -156,6 +156,24 @@ public static class CombatValidation
             || cost == CombatCost.Bonus && (!turn.BonusAvailable && turn.ExtraBonus == 0 || Restricted(participant, ActionRestriction.Bonus))) return Result<bool>.Fail("combat_action_unavailable");
         return Result<bool>.Success(true);
     }
+    // A arma na mão, as mãos livres que ela pede e a munição do disparo.
+    internal static Result<bool> Weaponry(CampaignState state, Encounter encounter, Guid actor, CombatAttack attack)
+    {
+        var weapon = Equipment(state, actor, attack.WeaponId, ItemKind.Weapon); if (!weapon.IsSuccess) return weapon;
+        if (attack.WeaponId is { } weaponId)
+        {
+            var instance = state.Assets!.Items!.Single(i => i.Id == weaponId);
+            var hands = state.Assets.Catalog!.Items!.Single(m => m.Id == instance.ModelId && m.Version == instance.ModelVersion).Weapon!.Hands;
+            if ((hands > 1 || attack.TwoHanded) && encounter.Participants.Any(p => (p.Conditions ?? []).Any(c => c.DefinitionId == "grappled" && c.SourceCharacter == actor))) return Result<bool>.Fail("combat_hands_occupied");
+        }
+        if (attack.RequiresAmmunition)
+        {
+            var ammo = (state.Assets?.Items ?? []).FirstOrDefault(i => i.Id == attack.AmmunitionItemId && i.OwnerCharacterId == actor && i.Quantity > 0 && InventoryRules.EffectiveIntegrity(i) > 0);
+            if (attack.AmmunitionItemId is not null && (ammo is null || !(state.Assets!.Catalog!.Items ?? []).Any(m => m.Id == ammo.ModelId && m.Version == ammo.ModelVersion && m.Kind == ItemKind.Ammunition))
+                || attack.AmmunitionItemId is null && !(state.Assets?.Items ?? []).Any(i => i.Id == attack.WeaponId && i.OwnerCharacterId == actor && i.Ammunition > 0)) return Result<bool>.Fail("combat_ammunition_unavailable");
+        }
+        return Result<bool>.Success(true);
+    }
     public static Result<bool> Attack(CampaignState state, Encounter encounter, ActionPlan plan, bool reaction = false, bool ignoreRange = false)
     {
         var actor = encounter.Participants.FirstOrDefault(p => p.Profile.CharacterId == plan.ActorId); var target = encounter.Participants.FirstOrDefault(p => p.Profile.CharacterId == plan.TargetId);
@@ -186,19 +204,7 @@ public static class CombatValidation
         var perk = PerkRules.ValidateDeclared(state, encounter, plan, attack, reaction); if (!perk.IsSuccess) return perk;
         var cyber = CyberneticsCombat.ValidateStrike(state, encounter, plan, attack); if (!cyber.IsSuccess) return cyber;
         var heavy = CombatTalents.ValidateHeavy(state, encounter, plan, attack, reaction); if (!heavy.IsSuccess) return heavy;
-        var weapon = Equipment(state, plan.ActorId, attack.WeaponId, ItemKind.Weapon); if (!weapon.IsSuccess) return weapon;
-        if (attack.WeaponId is { } weaponId)
-        {
-            var instance = state.Assets!.Items!.Single(i => i.Id == weaponId);
-            var hands = state.Assets.Catalog!.Items!.Single(m => m.Id == instance.ModelId && m.Version == instance.ModelVersion).Weapon!.Hands;
-            if ((hands > 1 || attack.TwoHanded) && encounter.Participants.Any(p => (p.Conditions ?? []).Any(c => c.DefinitionId == "grappled" && c.SourceCharacter == plan.ActorId))) return Result<bool>.Fail("combat_hands_occupied");
-        }
-        if (attack.RequiresAmmunition)
-        {
-            var ammo = (state.Assets?.Items ?? []).FirstOrDefault(i => i.Id == attack.AmmunitionItemId && i.OwnerCharacterId == plan.ActorId && i.Quantity > 0 && InventoryRules.EffectiveIntegrity(i) > 0);
-            if (attack.AmmunitionItemId is not null && (ammo is null || !(state.Assets!.Catalog!.Items ?? []).Any(m => m.Id == ammo.ModelId && m.Version == ammo.ModelVersion && m.Kind == ItemKind.Ammunition))
-                || attack.AmmunitionItemId is null && !(state.Assets?.Items ?? []).Any(i => i.Id == attack.WeaponId && i.OwnerCharacterId == plan.ActorId && i.Ammunition > 0)) return Result<bool>.Fail("combat_ammunition_unavailable");
-        }
+        var ready = Weaponry(state, encounter, plan.ActorId, attack); if (!ready.IsSuccess) return ready;
         if (!ignoreRange && !ArenaRules.Attached(state, encounter) && CombatMath.Distance(actor.Profile.Position, plan.OpportunityPosition ?? target.Profile.Position) > attack.ReachMetres) return Result<bool>.Fail("combat_target_out_of_range");
         if (plan.RegionId is { } region && !(target.Anatomy ?? []).Any(r => r.Id == region)) return Result<bool>.Fail("invalid_anatomy_region");
         if (!ignoreRange && ArenaRules.Attached(state, encounter)) { var spatial = SpatialCombat.Attack(state, encounter, plan, attack); if (!spatial.IsSuccess) return spatial; }

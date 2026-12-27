@@ -91,9 +91,10 @@ public static class CombatProjection
                 && e.Participants.Any(p => p.Profile.CharacterId == target && RegenerationAccess.KnownPin(state, p.Profile) is not null);
             string EventKind(CombatEvent evt) => evt.Kind == "attack_awaits_regeneration" && !KnownRegeneration(evt) ? "attack_pending_resolution" : evt.Kind;
             bool VitalEvent(CombatEvent evt) => evt.Kind.StartsWith("racial_", StringComparison.Ordinal) || evt.Kind.StartsWith("regeneration_", StringComparison.Ordinal) || evt.Kind is "strahl_energy_committed" or "strahl_vital_settled" or "strahl_drain_settled" or "strahl_salvo_declared" or "strahl_salvo_defense_selected" or "strahl_variant_declared" or "strahl_variant_defense_selected";
-            var events = (e.Events ?? []).Where(evt => !VitalEvent(evt) || gm || evt.ActorId is { } payer && Control(payer)).Where(evt => gm || evt.Kind is not ("ascension_activated" or "ascension_deactivated" or "resurgence_granted" or "resurgence_integrity_damaged" or "resurgence_integrity_broken" or "resurgence_awakening" or "awakening_hidden" or "hartowanie_upkeep" or "hartowanie_ended" or "hartowanie_activated" or "trwanie_activated" or "trwanie_upkeep" or "trwanie_ended") && (evt.ActorId is null || Visible(evt.ActorId.Value)) && (evt.TargetId is null || Visible(evt.TargetId.Value))
+            // A leitura de uma análise energética é só de quem a fez.
+            var events = (e.Events ?? []).Where(evt => gm || evt.Kind != "energy_analysis" || evt.ActorId is { } reader && Control(reader)).Where(evt => !VitalEvent(evt) || gm || evt.ActorId is { } payer && Control(payer)).Where(evt => gm || evt.Kind is not ("ascension_activated" or "ascension_deactivated" or "resurgence_granted" or "resurgence_integrity_damaged" or "resurgence_integrity_broken" or "resurgence_awakening" or "awakening_hidden" or "hartowanie_upkeep" or "hartowanie_ended" or "hartowanie_activated" or "trwanie_activated" or "trwanie_upkeep" or "trwanie_ended") && (evt.ActorId is null || Visible(evt.ActorId.Value)) && (evt.TargetId is null || Visible(evt.TargetId.Value))
                 && (evt.ActorId is { } a && Control(a) || evt.TargetId is { } t && Control(t))).Select((evt, index) => new CombatEventView(gm ? evt.Sequence : index + 1,
-                    EventKind(evt), evt.ActorId, evt.TargetId, EventKind(evt) == "attack_pending_resolution" ? "Ataque acertou; resolução pendente." : gm || VitalEvent(evt) ? evt.Message : evt.Kind,
+                    EventKind(evt), evt.ActorId, evt.TargetId, EventKind(evt) == "attack_pending_resolution" ? "Ataque acertou; resolução pendente." : gm || VitalEvent(evt) || evt.Kind == "energy_analysis" ? evt.Message : evt.Kind,
                     gm || evt.ActorId is { } a && Control(a) ? evt.Natural : null, gm || evt.ActorId is { } origin && Control(origin) ? evt.AttackTotal : null,
                     evt.Hit, evt.Critical, evt.Echo, gm || evt.TargetId is { } target && Control(target) ? evt.Effective : null,
                     (state.Table?.Corrections ?? []).Any(c => c.InvalidatedCommands.Contains(evt.CommandId)))).ToArray();
@@ -120,7 +121,8 @@ public static class CombatProjection
                 e.Turn is { } opened && (gm || Control(opened.CharacterId)) && TalentManeuvers.Options(state, e, opened.CharacterId) is { Length: > 0 } maneuvers ? maneuvers : null,
                 e.Turn is { } trained && (gm || Control(trained.CharacterId)) && TalentManeuvers.Extras(state, trained.CharacterId) is { Length: > 0 } extras ? extras : null,
                 e.Turn is { } dueling && (gm || Control(dueling.CharacterId)) ? e.Participants.Single(p => p.Profile.CharacterId == dueling.CharacterId).Talents?.Challenge : null,
-                e.DamageReroll is { } blow && (gm || Control(blow.ActorId)) ? DamageRerollRules.View(state, blow, gm || Visible(blow.TargetId)) : null));
+                e.DamageReroll is { } blow && (gm || Control(blow.ActorId)) ? DamageRerollRules.View(state, blow, gm || Visible(blow.TargetId)) : null,
+                !gm && e.Started && !e.Ended && EnergySense.Sensed(state, e, Control, Visible) is { Length: > 0 } sensed ? sensed : null));
         }
         return views.ToArray();
     }

@@ -208,6 +208,10 @@ public static class CombatEngine
             return length > 0 && length <= MovementTalents.HeadlessRemaining(state, e, change.ActorId.Value, change.Destination!) && CombatMovement.Maximum(state, e, change.ActorId.Value) > 0 ? Result<bool>.Success(true) : Result<bool>.Fail("insufficient_movement");
         }
         if (change.Action == CombatAction.Maneuver) return CombatManeuvers.Validate(state, e, change);
+        if (change.Action == CombatAction.Analyze) return EnergySense.ValidateAnalysis(state, e, change);
+        if ((change.ObjectId is not null) != (change.Action == CombatAction.StrikeObject)) return Result<bool>.Fail("invalid_combat_command");
+        if (change.Action == CombatAction.StrikeObject) return ObjectRules.Validate(state, e, change);
+        if (change.Action == CombatAction.Hide) return EnergySense.ValidateHide(state, e, change);
         if (change.Action == CombatAction.Watch) return MovementTalents.ValidateWatch(state, e, change);
         if (change.Action == CombatAction.Help) return GuardTalents.ValidateHelp(state, e, change);
         if (change.Action == CombatAction.Challenge) return TalentManeuvers.ValidateChallenge(state, e, change);
@@ -215,7 +219,7 @@ public static class CombatEngine
         var price = CombatTalents.ActionCost(state, change.ActorId.Value, change.Action, change.AsBonus);
         return price.IsSuccess ? CombatValidation.Cost(e.Turn!, participant, price.Value) : Result<bool>.Fail(price.Error!);
     }
-    private static bool UsesTalent(CombatAction action) => action is CombatAction.Regenerate or CombatAction.Help or CombatAction.React;
+    private static bool UsesTalent(CombatAction action) => action is CombatAction.Regenerate or CombatAction.Help or CombatAction.React or CombatAction.Analyze;
     public static Result<CampaignState> Apply(CampaignState original, Guid commandId, CombatChange change, string? creationSeed = null)
     {
         original = ConventionalMasteryRules.CloseOpening(original, change);
@@ -351,6 +355,7 @@ public sealed class CombatSession
     public static ConditionInstance BuiltIn(string id, Guid? source = null) => id switch
     {
         "grappled" => new(id, id, "Baseline combate", source, Remaining: int.MaxValue, KnownToController: true),
+        "hidden" => new(id, id, "Baseline combate", source, Remaining: int.MaxValue, KnownToController: true),
         "prone" => new(id, id, "Baseline combate", source, Remaining: int.MaxValue, KnownToController: true),
         "immobilized" => new(id, id, "Baseline combate", source, Remaining: int.MaxValue, Restrictions: ActionRestriction.Movement, KnownToController: true),
         _ => throw new InvalidOperationException("invalid_combat_condition")
@@ -441,6 +446,9 @@ public sealed class CombatSession
                 CombatTalents.PayAction(this, actor, c.Action, c.AsBonus); Encounter = Encounter with { Turn = Encounter.Turn! with { Stance = true } };
                 AddCondition(actor, new("stance", "stance", Participant(actor).Profile.Source, Remaining: checked(Participant(actor).Profile.StanceNormalTurns!.Value + 1), TickOnExtraTurn: Participant(actor).Profile.StanceTickOnExtraTurn, KnownToController: true));
                 Event("stance", actor, message: "Postura assumida com duração aprovada no perfil."); break;
+            case CombatAction.Analyze: EnergySense.Analyze(this, actor, c); break;
+            case CombatAction.StrikeObject: ObjectRules.Strike(this, actor, c); break;
+            case CombatAction.Hide: EnergySense.Hide(this, actor); break;
             case CombatAction.Watch: MovementTalents.Watch(this, actor, c); break;
             case CombatAction.Dash: CombatTalents.PayAction(this, actor, c.Action, c.AsBonus); Encounter = Encounter with { Turn = Encounter.Turn! with { MovementGrants = checked(Encounter.Turn.MovementGrants + 1) } }; Event("dash", actor); break;
             case CombatAction.Disengage: CombatTalents.PayAction(this, actor, c.Action, c.AsBonus); Encounter = Encounter with { Turn = Encounter.Turn! with { Disengaging = true } }; Event("disengage", actor); break;

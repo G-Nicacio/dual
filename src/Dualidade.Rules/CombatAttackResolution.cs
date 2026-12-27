@@ -43,6 +43,12 @@ public static class CombatAttackResolution
         return CombatMath.Defense(s.Sheet(target), armor, profile.DefenseBonus + equipment.Passive + CyberneticsCombat.Defense(s.State, s.Encounter, target) + CombatTalents.PassiveGuard(p) + RacialTalents.Instinct(s.State, s.Sheet(target)) + (opportunity ? ConventionalMasteryRules.OpportunityDefense(s.State, profile) : 0) + (!ignoreCover && actor is { } attacker ? SpatialCombat.Cover(s.State, s.Encounter, attacker, target) : 0), (shield ? profile.BlockBonus : 0) + equipment.Block, profile.ParryBonus + equipment.Parry + FollowStrikes.DualGuard(s, p), zero, ReviewedStarterTalents.Bonuses(s.State, s.Sheet(target)));
     }
     private static decimal RegionPenalty(string? id) => id is null ? 0 : id.Contains("head", StringComparison.OrdinalIgnoreCase) || id.Contains("hand", StringComparison.OrdinalIgnoreCase) || id.Contains("foot", StringComparison.OrdinalIgnoreCase) ? -5 : id.Contains("torso", StringComparison.OrdinalIgnoreCase) ? -1 : -3;
+    internal static void Load(CombatSession s, CombatAttack attack)
+    {
+        if (!attack.RequiresAmmunition) return;
+        if (attack.AmmunitionItemId is { } ammunition) s.ApplyAsset(new(AssetAction.ConsumeItem, Id: ammunition, Reason: "Munição de ataque confirmado"));
+        else s.State = s.State with { Assets = s.State.Assets! with { Items = s.State.Assets!.Items!.Select(i => i.Id == attack.WeaponId ? i with { Ammunition = i.Ammunition - 1, History = [.. i.History ?? [], "Disparo confirmado em combate"] } : i).ToArray() } };
+    }
     public static void Resolve(CombatSession s, ActionPlan plan, DefenseChoice defense, bool authorizeFirstEcho = false, bool opportunity = false, bool parried = false, Position3? step = null)
     {
         s.Require(CombatValidation.Attack(s.State, s.Encounter, plan, plan.Counter || opportunity,
@@ -65,11 +71,7 @@ public static class CombatAttackResolution
         if (!payment.IsSuccess) throw new InvalidOperationException(payment.Error);
         s.SetSheet(plan.ActorId, payment.Value!);
         if (strahl is not null) s.Event("strahl_energy_committed", plan.ActorId, message: $"Energy comprometida: {strahl.OwnCost}; sacrifício: {strahl.VitalCost}.");
-        if (attack.RequiresAmmunition)
-        {
-            if (attack.AmmunitionItemId is { } ammunition) s.ApplyAsset(new(AssetAction.ConsumeItem, Id: ammunition, Reason: "Munição de ataque confirmado"));
-            else s.State = s.State with { Assets = s.State.Assets! with { Items = s.State.Assets!.Items!.Select(i => i.Id == attack.WeaponId ? i with { Ammunition = i.Ammunition - 1, History = [.. i.History ?? [], "Disparo confirmado em combate"] } : i).ToArray() } };
-        }
+        Load(s, attack);
         CyberneticsCombat.PayStrike(s, plan, attack);
         if (!plan.Counter && !opportunity && !FollowStrikes.Pay(s, plan) && !PerkRules.Pay(s, plan, attack)) ConventionalMasteryRules.Spend(s, plan.ActorId, attack);
         MasteryLearningAwards.Practise(s, plan.ActorId, attack.MasteryId);
@@ -222,6 +224,8 @@ public static class CombatAttackResolution
         var blocked = defense == DefenseChoice.HalfBlock || defense == DefenseChoice.Block && total <= defenses.Block;
         PerkRules.After(s, plan, attack, defense, hit, applied, blocked, opportunity);
         if (conventional) { CombatTalents.After(s, plan, attack, defense, hit, blocked, talent, opportunity); FollowStrikes.After(s, plan, attack, hit, talent.Sequence, opportunity); }
+        EnergySense.Attacked(s, plan.ActorId, shot.Aimed, hit, targetId);
+        if (hit && conventional && !plan.Counter && !opportunity && s.Encounter.Turn is { VoxOpening: false } striking && striking.CharacterId == plan.ActorId) s.Encounter = s.Encounter with { Turn = striking with { VoxOpening = true } };
         GuardTalents.Attacked(s, targetId); GuardTalents.Step(s, targetId, step, defense == DefenseChoice.Dodge && !hit);
         s.SetParticipant(plan.ActorId, p => p with { HelpedBy = null }); s.SetParticipant(targetId, p => p with { FeintedBy = p.FeintedBy == plan.ActorId ? null : p.FeintedBy });
         s.Event(s.Encounter.RegenerationWindow?.ImpactId == plan.Id ? "attack_awaits_regeneration" : plan.Counter ? "counter_attack" : plan.Interruption ? "interrupt_shot" : opportunity ? "opportunity_attack" : "attack", reflector ?? plan.ActorId, targetId, s.Encounter.RegenerationWindow?.ImpactId == plan.Id ? "Ataque acertou; impacto aguarda a decisão de regeneração." : hit ? "Ataque acertou." : "Ataque não acertou.",

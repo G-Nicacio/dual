@@ -11,7 +11,7 @@ public enum CampaignAction
 {
     CreateCharacter, EditCharacter, AssignCharacter, GrantVisibility, RevokeCharacter,
     RemoveMember, CreateEntry, GrantKnowledge, RevokeKnowledge, CreateInvite, AcceptInvite, RenameCampaign, RevokeInvite, EditEntry,
-    ChangeSheet, ImportTalents, SetMasteryCosts, ImportMasteries, Resources, Assets, Combat, Arena, Table, AuthorizeTalentExecutor, RevokeTalentExecutor, SetPowerIndexDisclosure, InstallReviewedStarterTalents, SetMasteryAptitude, Economy, Cybernetics
+    ChangeSheet, ImportTalents, SetMasteryCosts, ImportMasteries, Resources, Assets, Combat, Arena, Table, AuthorizeTalentExecutor, RevokeTalentExecutor, SetPowerIndexDisclosure, InstallReviewedStarterTalents, SetMasteryAptitude, Economy, Cybernetics, Check
 }
 public sealed record CampaignCommand(Guid CommandId, long ExpectedRevision, CampaignAction Action,
     Guid? TargetId = null, Guid? UserId = null, string? Name = null, string? PublicNotes = null,
@@ -23,7 +23,8 @@ public sealed record CampaignCommand(Guid CommandId, long ExpectedRevision, Camp
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] PowerIndexDisclosureChange? PowerIndexDisclosure = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] MasteryAptitudeChange? MasteryAptitude = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] EconomyChange? EconomyChange = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] CyberChange? CyberChange = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] CyberChange? CyberChange = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] CheckChange? CheckChange = null);
 public sealed record CampaignAck(Guid CommandId, Guid? CreatedId = null, string? ProtectedInviteCode = null);
 public sealed record CampaignReceipt(string Fingerprint, CampaignAck Ack);
 public sealed record CombatPreview(CampaignView View, string Summary, CombatCost? ActionCost, decimal EnergyCost, decimal MovementCost, bool SpendsReaction,
@@ -206,7 +207,9 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 variantTargets = prepared.Targets.Length;
                 cost = CombatCost.Main;
             }
-            else if (c.Action is CombatAction.Stance or CombatAction.Dash or CombatAction.Disengage or CombatAction.Watch or CombatAction.Help or CombatAction.AssistAwakening) cost = c.AsBonus ? CombatCost.Bonus : CombatCost.Main;
+            else if (c.Action == CombatAction.StrikeObject) cost = CombatCost.Main;
+            else if (c.Action == CombatAction.Analyze) cost = c.UseTalent ? CombatCost.Free : CombatCost.Main;
+            else if (c.Action is CombatAction.Stance or CombatAction.Dash or CombatAction.Disengage or CombatAction.Watch or CombatAction.Hide or CombatAction.Help or CombatAction.AssistAwakening) cost = c.AsBonus ? CombatCost.Bonus : CombatCost.Main;
             else if (c.Action == CombatAction.Maneuver) cost = TalentManeuvers.Cost(c.Talent) ?? (c.UsePerk ? CombatCost.Bonus : ConventionalMasteryRules.ManeuverCost(encounter!.Turn, c.TargetId, c.Maneuver));
             else if (c.Action == CombatAction.Challenge) cost = c.TargetId is null ? CombatCost.Free : CombatCost.Bonus;
             else if (c.Action == CombatAction.ActivatePerk) cost = PerkRules.Options(tx.State, encounter!, c.ActorId!.Value).Single(o => o.ItemId == c.ItemId).Cost;
@@ -330,6 +333,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         if (command.MasteryAptitude is not null && command.Action != CampaignAction.SetMasteryAptitude) return "invalid_command";
         if ((command.EconomyChange is not null) != (command.Action == CampaignAction.Economy)) return "invalid_command";
         if ((command.CyberChange is not null) != (command.Action == CampaignAction.Cybernetics)) return "invalid_command";
+        if ((command.CheckChange is not null) != (command.Action == CampaignAction.Check)) return "invalid_command";
         if (new[] { command.Name, command.PublicNotes, command.PlayerNotes, command.GmNotes, command.Body, command.Email, command.InviteCode }.Any(value => value?.Length > 10000)
             || command.Name?.Length > 100 || command.Email?.Length > 254) return "invalid_command";
         return null;
@@ -639,6 +643,13 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         {
             var permission = CyberPermission(state, actor.Id, command); if (permission is not null) return Result<CampaignAck>.Fail(permission);
         }
+        else if (command.Action == CampaignAction.Check)
+        {
+            // A pessoa rola pelo próprio personagem; o alvo, quando existe, precisa ser alguém que ela vê.
+            if (command.CheckChange is not { } check || command.TargetId != check.CharacterId || command != new CampaignCommand(command.CommandId, command.ExpectedRevision, CampaignAction.Check, TargetId: check.CharacterId, CheckChange: check)) return Result<CampaignAck>.Fail("invalid_command");
+            var permission = SheetPermission(state, actor.Id, check.CharacterId); if (permission is not null) return Result<CampaignAck>.Fail(permission);
+            if (check.OpponentId is { } other && (state.Characters.Find(c => c.Id == other) is not { } seen || !AccessPolicy.CanView(state, actor.Id, seen))) return Result<CampaignAck>.Fail("not_found");
+        }
         else if (command.Action == CampaignAction.Resources)
         {
             var permission = ResourcePermission(state, actor.Id, command);
@@ -670,7 +681,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         var paused = PauseGuard(state, actor.Id, command); if (paused is not null) return Result<CampaignAck>.Fail(paused);
         var expected = command.Action == CampaignAction.Arena ? ArenaProjection.Revision(state, actor.Id) : command.Action == CampaignAction.Combat ? CombatProjection.Revision(state, actor.Id, command.CombatChange!.EncounterId)
             : command.Action == CampaignAction.Assets ? AssetRevision(state, actor.Id, command)
-            : command.Action is (CampaignAction.EditCharacter or CampaignAction.ChangeSheet or CampaignAction.Resources or CampaignAction.Economy or CampaignAction.Cybernetics) && !gm ? character!.Revision : state.Revision;
+            : command.Action is (CampaignAction.EditCharacter or CampaignAction.ChangeSheet or CampaignAction.Resources or CampaignAction.Economy or CampaignAction.Cybernetics or CampaignAction.Check) && !gm ? character!.Revision : state.Revision;
         if (!accepting && command.ExpectedRevision != expected) return Result<CampaignAck>.Fail("stale_revision");
         // Private metadata has no combat, resource, sheet, or public projection reconciliation side effects.
         if (command.Action == CampaignAction.SetMasteryAptitude)
@@ -758,6 +769,10 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 // O corpo faz parte da ficha: mudou, a leitura antiga de quem a controla envelhece.
                 state = operated with { Characters = operated.Characters.Select(c => JsonSerializer.Serialize(CyberneticsRules.Body(state, c.Id)) != JsonSerializer.Serialize(CyberneticsRules.Body(operated, c.Id)) ? c with { Revision = checked(c.Revision + 1) } : c).ToList() };
                 auditTarget = command.CyberChange!.CharacterId ?? auditTarget; break;
+            case CampaignAction.Check:
+                var check = CheckRules.Apply(state, command.CommandId, command.CheckChange!, gm, Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
+                if (!check.IsSuccess) return Result<CampaignAck>.Fail(check.Error!);
+                state = check.Value! with { Characters = [.. check.Value!.Characters.Select(c => c.Id == command.TargetId ? c with { Revision = checked(c.Revision + 1) } : c)] }; break;
             case CampaignAction.Economy:
                 if (!gm && EconomyEngine.PlayerOrder(state, command.EconomyChange!) is { IsSuccess: false } order) return Result<CampaignAck>.Fail(order.Error!);
                 var economy = EconomyEngine.Apply(state, command.CommandId, command.EconomyChange!);

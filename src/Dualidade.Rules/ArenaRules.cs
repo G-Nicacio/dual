@@ -49,7 +49,7 @@ public static class ArenaRules
                         || profile.TeleportRange is <= 0 || profile.TeleportCost is < 0 || profile.TeleportRange.HasValue != profile.TeleportCost.HasValue || profile.VisionRange is <= 0 || profile.PublicThreatRange is < 0)
                         return Result<CampaignState>.Fail("invalid_navigation_profile");
                 if (c.Profiles.Any(p => p.TeleportRange.HasValue && (p.TeleportActionCost is null || !Enum.IsDefined(p.TeleportActionCost.Value)))) return Result<CampaignState>.Fail("invalid_navigation_profile");
-                var next = original with { Arena = arena with { Instance = new(definition, e.Id, c.Profiles, []) } };
+                var next = original with { Arena = arena with { Instance = new(definition with { Entities = [.. definition.Entities.Select(ObjectRules.Furnish)] }, e.Id, c.Profiles, []) } };
                 var scene = PerceptionService.Scene(next, e);
                 if (scene.Tokens.Any(t => !SpatialService.Destination(scene, c.Profiles.Single(p => p.CharacterId == t.CharacterId), t.Position))) return Result<CampaignState>.Fail("spatial_invalid_placement");
                 return Result<CampaignState>.Success(next);
@@ -65,7 +65,7 @@ public static class ArenaRules
                     if (!bound.IsSuccess) return Result<CampaignState>.Fail(bound.Error!);
                     entity = bound.Value!;
                 }
-                if (c.Action == ArenaAction.RemoveEntity) entity = entity with { Active = false };
+                entity = c.Action == ArenaAction.RemoveEntity ? entity with { Active = false } : ObjectRules.Furnish(entity);
                 var updated = map with { DynamicEntities = [.. map.DynamicEntities.Where(e => e.Id != entity.Id), entity], GeometryRevision = checked(map.GeometryRevision + 1) };
                 var state = original with { Arena = arena with { Instance = updated } };
                 var scene = PerceptionService.Scene(state, encounter);

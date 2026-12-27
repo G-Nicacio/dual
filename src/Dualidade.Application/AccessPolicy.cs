@@ -44,6 +44,8 @@ public static class AccessPolicy
             [.. SheetCatalog.Masteries, .. (state.MasteryCatalog ?? []).Where(m => m.Public)], ResourceTime.Project(state, actor, gm), AssetProjection.Project(state, actor, gm), CombatProjection.Project(state, actor), ArenaProjection.Project(state, actor),
             new(state.Table?.Paused ?? false, gm ? TableRules.SafeBoundary(state) : null, gm ? state.Table?.Corrections ?? [] : null), gm ? state.TalentRevisionHistory : null, gm ? state.TalentExecutorAuthorizations : null,
             executablePins, gm ? state.MasteryAptitudes : null, EconomyEngine.Project(state, gm, id => HasAssignedControl(state, actor, id)),
-            CyberneticsEngine.Project(state, gm, id => HasAssignedControl(state, actor, id)));
+            CyberneticsEngine.Project(state, gm, id => HasAssignedControl(state, actor, id)),
+            // O teste secreto e a dificuldade ficam com o mestre; o resultado é de quem rolou.
+            (state.Checks ?? []).Where(c => gm || !c.Secret && HasAssignedControl(state, actor, c.CharacterId)).Select(c => gm ? c : c with { Difficulty = null, OpponentId = c.OpponentId is { } other && visible.Any(v => v.Id == other) ? other : null }).ToArray() is { Length: > 0 } checks ? checks : null);
     }
 }

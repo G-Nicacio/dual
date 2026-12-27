@@ -161,7 +161,7 @@ public static class SheetRules
         if (change.Attributes?.Any(a => a is null) == true || change.Skills?.Any(s => s is null) == true || change.Investments?.Any(a => a is null) == true
             || change.SkillPoints?.Any(s => s is null) == true || change.RelevantMasteries?.Any(string.IsNullOrWhiteSpace) == true) return Result<SheetState>.Fail("invalid_command");
         if (change.Reason?.Length > 1000 || change.Secrets is { } secret && (secret.RealRace is null || secret.Nature is null || secret.Threat is null || secret.AvatarAspect is null
-            || secret.RealRace.Length > 200 || secret.Nature.Length > 200 || secret.Threat.Length > 100 || secret.AvatarAspect.Length > 200)) return Result<SheetState>.Fail("invalid_sheet");
+            || secret.RealRace.Length > 200 || secret.Nature.Length > 200 || secret.Threat.Length > 100 || secret.AvatarAspect.Length > 200 || secret.Motivations?.Length > 2000)) return Result<SheetState>.Fail("invalid_sheet");
         if (change.Profile is { } profile && (profile.Titles is null || profile.Portrait is null || profile.Biography is null || profile.ApparentRace is null)) return Result<SheetState>.Fail("invalid_profile");
         if (!gm && change.Action is not (SheetAction.Allocate or SheetAction.BuyMastery or SheetAction.AcquireTalent or SheetAction.FinishAllocation))
             return Result<SheetState>.Fail("forbidden");

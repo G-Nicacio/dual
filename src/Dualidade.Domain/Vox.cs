@@ -17,7 +17,9 @@ public sealed record VoxRecitation(string Id, Guid CasterId, DefinitionPin Defin
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     bool UseMovement = false,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    bool UseMasterBonus = false);
+    bool UseMasterBonus = false,
+    // A ação bônus veio de um talento, e não do uso do Mestre de Vox.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool TalentBonus = false);
 public sealed record VoxRecitationClock(decimal ElapsedSeconds, DateTimeOffset? RunningSince = null);
 public sealed record VoxRecitationTrace(decimal ElapsedSeconds, int CommittedActions, bool Known, bool Amplified,
     int MasteryRank, int ExtraDice, decimal AccuracyBonus, decimal MagnitudeMultiplier,

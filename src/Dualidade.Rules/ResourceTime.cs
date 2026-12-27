@@ -48,11 +48,11 @@ public static class ResourceTime
     private static Result<SheetState> RestoreUses(SheetState sheet, RestEligibility eligibility)
     {
         if (eligibility is not (RestEligibility.Short or RestEligibility.Long)) return Result<SheetState>.Success(sheet);
-        bool Restore(RechargeKind kind) => kind == RechargeKind.Short || kind == RechargeKind.Long && eligibility == RestEligibility.Long;
+        bool Restore(RechargeKind kind) => kind is RechargeKind.Short or RechargeKind.Scene || kind == RechargeKind.Long && eligibility == RestEligibility.Long;
         return AscensionBudgetRules.RestoreApprovedRest(sheet with
         {
             VoxMasterBonusUsed = false,
-            Talents = sheet.Talents.Select(t => Restore(t.RestRecharge) ? t with { RemainingUses = t.MaxUses } : t).ToArray(),
+            Talents = sheet.Talents.Select(t => Restore(t.RestRecharge) ? t with { RemainingUses = t.MaxUses, SpentAt = null } : t).ToArray(),
             Resources = sheet.Resources! with
             {
                 Counters = (sheet.Resources!.Counters ?? []).Select(c => Restore(c.Recharge) ? c with { Value = c.Reset == CounterReset.Zero ? 0 : c.Maximum } : c).ToArray(),
@@ -104,7 +104,7 @@ public static class ResourceTime
             case ResourceAction.AdvanceTime:
                 if (timeline.ActiveRestId is not null) return Result<CampaignState>.Fail("rest_in_progress");
                 if (change.Seconds <= 0) return Result<CampaignState>.Fail("invalid_game_time");
-                return Advance(state, checked(timeline.Seconds + change.Seconds), commandId);
+                return Advance(state, checked(timeline.Seconds + change.Seconds), commandId) is { IsSuccess: true } advanced ? Result<CampaignState>.Success(CheckRules.SceneByTime(advanced.Value!)) : Advance(state, checked(timeline.Seconds + change.Seconds), commandId);
             case ResourceAction.Rest:
                 if (timeline.ActiveRestId is not null || timeline.Decision is not null) return Result<CampaignState>.Fail("time_decision_pending");
                 if (change.Rest is null) return Result<CampaignState>.Fail("invalid_rest_plan");
@@ -117,7 +117,7 @@ public static class ResourceTime
                     if (sheet.Resources.Health!.Life == LifeState.Dead) return Result<CampaignState>.Fail("dead_cannot_rest");
                     results.Add(new(person.CharacterId, sheet.CurrentEnergy.Value, sheet.CurrentEnergy.Value, sheet.CurrentHp, sheet.CurrentHp, true, false, UseSnapshot(sheet)));
                 }
-                var renewed = EnergyTalents.Renew(state, change.Rest.Participants); if (!renewed.IsSuccess) return Result<CampaignState>.Fail(renewed.Error!);
+                var renewed = EnergyTalents.Renew(state, EnergyTalents.Settling(state, change.Rest.Participants)); if (!renewed.IsSuccess) return Result<CampaignState>.Fail(renewed.Error!);
                 var restPlans = renewed.Value!;
                 var ended = EndAscensionsForRest(state, restPlans);
                 if (!ended.IsSuccess) return Result<CampaignState>.Fail(ended.Error!);

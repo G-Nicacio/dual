@@ -54,8 +54,9 @@ public static class RacialInterruptionRules
         var difficulty = 11 + CombatMath.Mod(s.Sheet(actor), AttributeKind.Will) + rank + RacialTalents.Value(s.State, s.Sheet(actor), TalentEffectKind.RoarDifficulty);
         var victims = Targets(s.State, s.Encounter, actor, d, rank).Select(target =>
         {
-            var natural = s.Dice.Draw(20); var total = natural + CombatMath.Mod(s.Sheet(target), AttributeKind.Will)
-                + RacialTalents.Interruption(s.State, s.Sheet(target), s.Time);
+            var bonus = CombatMath.Mod(s.Sheet(target), AttributeKind.Will) + RacialTalents.Interruption(s.State, s.Sheet(target), s.Time) + Incantation(s, target);
+            var natural = s.Dice.Draw(20); if (Reciting(s, target)) natural = GuardTalents.Retry(s, target, natural, natural + bonus >= difficulty, TalentEffectKind.IncantationRetry, "Voz inabalável: o teste para manter o encantamento foi rolado de novo.");
+            var total = natural + bonus;
             return new RacialInterruptionVictim(target, natural, total, total >= difficulty);
         }).ToArray();
         s.Encounter = s.Encounter with { RacialInterruption = new(actor, c.Racial!.Definition, rank, magnitude, difficulty, victims) };
@@ -83,7 +84,7 @@ public static class RacialInterruptionRules
         if (c.Racial!.Reroll)
         {
             var active = Cisza(s.Sheet(victim.CharacterId), s.Time)!; var natural = s.Dice.Draw(20);
-            var total = natural + CombatMath.Mod(s.Sheet(victim.CharacterId), AttributeKind.Will) + RacialTalents.Interruption(s.State, s.Sheet(victim.CharacterId), s.Time);
+            var total = natural + CombatMath.Mod(s.Sheet(victim.CharacterId), AttributeKind.Will) + RacialTalents.Interruption(s.State, s.Sheet(victim.CharacterId), s.Time) + Incantation(s, victim.CharacterId);
             s.State = RacialCapabilityRules.Store(s.State, victim.CharacterId, s.Sheet(victim.CharacterId).Resources!.Arsenal!.Active
                 .Select(a => a.Id == active.Id ? a with { RerollUsed = true } : a).ToArray());
             victim = victim with { Natural = total > victim.Total ? natural : victim.Natural, Total = Math.Max(victim.Total, total), Passed = total >= pending.Difficulty };
@@ -92,6 +93,9 @@ public static class RacialInterruptionRules
         s.Encounter = s.Encounter with { RacialInterruption = pending with { Victims = pending.Victims.Select((v, i) => i == pending.Index ? victim : v).ToArray() } };
         Continue(s);
     }
+    // Só quem está no meio de um encantamento tem o que preservar.
+    private static bool Reciting(CombatSession s, Guid id) => VoxRecitationRules.Pending(s.State, id) is not null;
+    private static decimal Incantation(CombatSession s, Guid id) => Reciting(s, id) ? TalentEffects.Value(s.State, s.Sheet(id), TalentEffectKind.IncantationGuard) : 0;
     private static void Continue(CombatSession s)
     {
         while (s.Encounter.RacialInterruption is { } resolution && resolution.Index < resolution.Victims.Length)
