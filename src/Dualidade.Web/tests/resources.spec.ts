@@ -286,8 +286,8 @@ test('talentos de Energy: preparar é livre, o uso só sai na sobretaxa, e a med
     const reserve = (await f.view()).characters.find(c => c.id === f.owned)!.sheet!.resources!.reserve;
     await rest.getByRole('button', { name: 'Prévia do descanso do grupo' }).click(); await master.getByRole('button', { name: 'Confirmar recursos', exact: true }).click();
     await expect(master.getByRole('heading', { name: 'DESCANSO CONCLUÍDO!' })).toBeVisible();
-    // 8% por hora, com meia hora em dobro.
-    await expect.poll(async () => (await f.view()).characters.find(c => c.id === f.owned)!.sheet!.currentEnergy).toBe(Math.floor(reserve * .12));
+    // 8% por hora, com meia hora em dobro. Os 10 minutos de entrada rendem como repouso, 5% por hora.
+    await expect.poll(async () => (await f.view()).characters.find(c => c.id === f.owned)!.sheet!.currentEnergy).toBe(Math.floor(reserve * .115));
   } finally { await f.close(); }
 });
 
