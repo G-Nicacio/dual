@@ -344,7 +344,9 @@ public static class CyberneticsCombat
             Id = $"{AttackPrefix}{unit.Id}:{a.Id}:{form}",
             Name = $"{a.Name} com {model.Name}{(form is { } shape ? $" ({ShapeName(shape)})" : "")}",
             GearId = AttackPrefix + unit.Id,
-            Form = form
+            Form = form,
+            GearForm = rule.Forms is not null,
+            BareForm = a.Form
         }));
     private static string ShapeName(PhysicalForm form) => form switch { PhysicalForm.Slashing => "cortante", PhysicalForm.Piercing => "perfurante", PhysicalForm.Blunt => "contundente", _ => "projétil" };
     // Lida na hora do golpe: implante desligado ou quebrado deixa de ajudar, e o soco continua sendo o soco.

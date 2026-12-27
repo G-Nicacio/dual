@@ -95,7 +95,7 @@ public static class CombatValidation
                     attacks.Add(ConventionalMasteryRules.Bind(bound.Value!));
                 }
                 else if (ItemMechanicsRules.ValidGear(state, p.CharacterId, attack) is { IsSuccess: false } gear) return Result<CombatProfile[]>.Fail(gear.Error!);
-                else attacks.Add(attack with { MasteryRank = CombatMath.Mastery(sheet, attack.MasteryId), TwoHanded = false, DamageBonus = 0, ArmorPenetration = 0, ExtraDefensiveWear = 0, AccuracyRules = null });
+                else attacks.Add(attack with { MasteryRank = CombatMath.Mastery(sheet, attack.MasteryId), TwoHanded = false, DamageBonus = 0, ArmorPenetration = 0, ExtraDefensiveWear = 0, AccuracyRules = null, GearForm = ItemMechanicsRules.GivesForm(state, p.CharacterId, attack), BareForm = null });
             }
             attacks.AddRange(CyberneticsCombat.Weapons(state, sheet, p.CharacterId, [.. attacks]));
             if (p.CounterAttackId is not null && !attacks.Any(a => a.Id == p.CounterAttackId)) return Result<CombatProfile[]>.Fail("invalid_combat_attack");

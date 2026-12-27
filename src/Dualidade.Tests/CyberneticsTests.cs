@@ -321,6 +321,40 @@ public sealed class CyberneticsTests
         foreach (var bad in new[] { claw with { Id = "bad", Weapon = new("long-blades", [new(1, 4)], [AttributeKind.Strength], 2) }, claw with { Id = "bad", Unarmed = new(-1) } }) Assert.NotNull(No(s, new(CyberAction.Import, "Fixture", Catalog: new([bad]))));
         Assert.DoesNotContain("Unarmed", System.Text.Json.JsonSerializer.Serialize(Part("plain-part", [])));
     }
+    // Garra que para depois de montado o perfil, antes ou depois de declarar o golpe: dano, forma e desgaste são os do soco original.
+    [Theory]
+    [InlineData("broken", false)]
+    [InlineData("broken", true)]
+    [InlineData("off", false)]
+    [InlineData("off", true)]
+    [InlineData("removed", false)]
+    [InlineData("removed", true)]
+    public void Garra_que_para_devolve_a_forma_original_do_soco(string how, bool declared)
+    {
+        // O corpo do alvo corta pancada e deixa passar corte: a forma decide a conta.
+        var claw = Part("claw", []) with { Unarmed = new(Dice: [new(1, 4)], Forms: [PhysicalForm.Slashing, PhysicalForm.Piercing]) };
+        var bone = Part("bone", [new(PhysicalReduction, .5m, CyberPhase.Passive, Form: PhysicalForm.Blunt, Structural: true)]);
+        var s = Fight(new(Plain, Parts: [claw]), new(Plain, Parts: [bone])); var fist = P(s, A).Profile.Attacks.Single(a => a.Id == "fist"); Assert.Equal(PhysicalForm.Blunt, fist.Form);
+        CampaignState Stop(CampaignState at) => at with
+        {
+            Cybernetics = at.Cybernetics! with
+            {
+                Bodies = [.. at.Cybernetics.Bodies!.Select(b => b.CharacterId != A ? b : how switch
+        { "removed" => b with { Implants = [] }, "off" => b with { System = b.System with { Integrity = 0 } }, _ => b with { Implants = [.. b.Implants!.Select(i => i with { Integrity = 0 })] } })]
+            }
+        };
+        CampaignState Swing(CampaignState at, string id, bool stop, params DiceRoll[] dice)
+        {
+            if (stop && !declared) at = Stop(at); at = Do(at, new(CombatAction.Attack, ActorId: A, TargetId: B, AttackId: id)); if (stop && declared) at = Stop(at);
+            return Do(at, new(CombatAction.React, EncounterId: Encounter(at).Id, ActorId: B, Defense: DefenseChoice.None, PhysicalRolls: [new(20, 15), .. dice], Reason: "Fixture"));
+        }
+        var plain = Last(Swing(s, "fist", false, new DiceRoll(10, 5)));
+        foreach (var made in P(s, A).Profile.Attacks.Where(a => a.GearId is not null))
+        {
+            var works = Last(Swing(s, made.Id, false, new(10, 5), new(4, 3))); Assert.Equal(plain.Damage!.Gross / 5 * 8 * 1.35m, works.Damage!.Gross); Assert.True(works.Damage.Final > plain.Damage.Final * 2);
+            var stopped = Last(Swing(s, made.Id, true, new DiceRoll(10, 5))); Assert.Equal((plain.Damage.Gross, plain.Damage.Final, plain.AttackTotal), (stopped.Damage!.Gross, stopped.Damage.Final, stopped.AttackTotal));
+        }
+    }
     // A região descreve; só o lugar declarado pelo modelo exclui. Camadas diferentes do mesmo membro convivem.
     [Fact]
     public void Implantes_da_mesma_regiao_convivem_quando_nao_disputam_o_lugar()

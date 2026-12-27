@@ -77,6 +77,20 @@ public sealed class ItemMechanicsTests
         Assert.True(ItemMechanicsRules.Valid(claws)); Assert.False(ItemMechanicsRules.Valid(Weapon(0, new(Unarmed: new(1))))); Assert.False(ItemMechanicsRules.Valid(claws with { Mechanics = claws.Mechanics! with { ParryBonus = 1 } }));
     }
 
+    // Garra vestida que quebra leva a forma dela embora. O soco volta a não ter forma, como o que a pessoa declara sem peça.
+    [Fact]
+    public void BrokenGearTakesItsFormAway()
+    {
+        var claws = Glove(new(Dice: [new(1, 4)], Forms: [PhysicalForm.Slashing, PhysicalForm.Piercing])); CampaignState Broken(CampaignState s) => s with { Assets = s.Assets! with { Items = [.. s.Assets.Items!.Select(i => i with { Integrity = 0 })] } };
+        foreach (var form in new PhysicalForm?[] { null, PhysicalForm.Slashing, PhysicalForm.Piercing })
+        {
+            var s = Duel(claws, swing: Punch(form) with { GearForm = form is null, BareForm = PhysicalForm.Projectile }); var bound = Bound(s); Assert.Equal((form is not null, (PhysicalForm?)null), (bound.GearForm, bound.BareForm));
+            Assert.Equal(form ?? PhysicalForm.Slashing, ItemMechanicsRules.Geared(s, A, bound).Form); Assert.Null(ItemMechanicsRules.Geared(Broken(s), A, bound).Form);
+        }
+        // Peça sem forma própria não mexe na forma que já era do golpe.
+        var wraps = Duel(Glove(new()), swing: Punch(PhysicalForm.Blunt)); Assert.Equal(PhysicalForm.Blunt, ItemMechanicsRules.Geared(Broken(wraps), A, Bound(wraps)).Form);
+    }
+
     // Bandagem declara quanto do dano de retorno evita. Nada executa isso: a conta do golpe fica igual.
     [Fact]
     public void WrapsDeclareTheReturnReductionWithoutChangingThePunch()

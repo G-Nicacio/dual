@@ -93,13 +93,16 @@ public static class ItemMechanicsRules
     public static Result<bool> ValidGear(CampaignState state, Guid character, CombatAttack attack) => attack.GearId is null ? Result<bool>.Success(true)
         : Unarmed(attack) && Model(state, character, attack.GearId, ItemKind.Weapon)?.Mechanics?.Unarmed is { } rule && (attack.Form is not { } form || rule.Forms?.Contains(form) != false)
             ? Result<bool>.Success(true) : Result<bool>.Fail("combat_gear_incompatible");
+    // Forma que só existe por causa da peça fica marcada. O golpe que a pessoa declarou não diz qual seria a dele, então volta a não ter forma.
+    internal static bool GivesForm(CampaignState state, Guid character, CombatAttack attack) =>
+        attack is { GearId: not null, Form: not null } && Model(state, character, attack.GearId, ItemKind.Weapon)?.Mechanics?.Unarmed?.Forms is not null;
     // Lido na hora do golpe: peça quebrada ou guardada deixa de ajudar, e o soco continua sendo o soco.
     public static CombatAttack Geared(CampaignState state, Guid character, CombatAttack attack)
     {
         if (attack.GearId is null || !Unarmed(attack)) return attack;
         // A peça pode ser vestida ou implantada; a conta é a mesma.
         var (rule, rarity) = CyberneticsCombat.Claw(state, character, attack.GearId) is { } claw ? claw : Model(state, character, attack.GearId, ItemKind.Weapon) is { Mechanics.Unarmed: { } worn } model ? (worn, model.Rarity) : (null, 0);
-        return rule is null ? attack : attack with
+        return rule is null ? attack.GearForm ? attack with { Form = attack.BareForm } : attack : attack with
         {
             Dice = [.. attack.Dice, .. rule.Dice ?? []],
             AccuracyBonus = attack.AccuracyBonus + rule.Accuracy + rarity,
