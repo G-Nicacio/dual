@@ -20,7 +20,7 @@ export function SampleOddsPanel({ campaign, revision, request, skillNames }: { c
     } catch (e) { setError(e instanceof Error ? e.message : 'Não foi possível estimar.'); } finally { setBusy(false); }
   }
   return <section aria-label="Estimativa por amostra">
-    <p>Atributos com variabilidade, maestrias e tudo que passa pela escolha inteligente não têm fórmula exata. Dá para estimar: o gerador cria centenas de candidatos com esta receita, conta o que saiu e joga fora.</p>
+    <p>Atributos com variabilidade, maestrias e tudo que passa pela escolha inteligente não têm fórmula exata. Dá para estimar: o gerador cria centenas de candidatos com esta receita, conta o que saiu e joga fora. São 400 candidatos, ou 100 quando a receita tem escolha inteligente.</p>
     <button type="button" disabled={busy} onClick={() => void measure()}>{busy ? 'Gerando a amostra…' : 'Estimar por amostra'}</button>
     {error && <p className="error" role="alert">{error}</p>}
     {sample && <>

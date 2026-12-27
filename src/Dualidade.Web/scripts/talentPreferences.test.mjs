@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkTalentSet, depthText, formOf, generatorTalents, matchesTalentPlan, parsePreferences, preferenceText, strandedPreferences, unrecognized, withoutPreference } from '../src/talentPreferences.ts';
+import { catalogText, checkTalentSet, depthText, formOf, generatorTalents, matchesTalentPlan, parsePreferences, preferenceText, strandedPreferences, unrecognized, withoutPreference } from '../src/talentPreferences.ts';
 
 const talent = (id, version = 'g09-starter-1') => ({ id, version });
 const talents = ['A', 'B', 'C', 'D', 'E', 'F'].map(id => talent(id));
@@ -94,4 +94,20 @@ test('profundidade só vale se foi pedida, e a tela diz o mesmo peso do servidor
   assert.ok(matchesTalentPlan(plan, undefined, [{ id: 'A' }], 1, false, 50)); assert.ok(!matchesTalentPlan(plan, undefined, [{ id: 'A' }], 1, false, 100));
   assert.ok(!matchesTalentPlan(plan, undefined, [{ id: 'A' }], 1)); assert.ok(!matchesTalentPlan(undefined, undefined, [{ id: 'A' }], 1, false, 50));
   assert.match(depthText(50), /continuam outros pesam 6 vezes/); assert.match(depthText(-100), /sem pré-requisito pesam 10 vezes/);
+});
+
+test('com um talento publicado fora dos revisados, a lista passa a ser o catálogo inteiro', () => {
+  const published = (id, effects, extra = {}) => ({ id, version: '1', verified: true, public: true, effects, ...extra });
+  const catalog = [{ ...talent('A'), verified: true, public: true }, published('N', [{ kind: 0 }]), published('X', [{ kind: 31 }]), published('R', [], { public: false })];
+  const split = authorizations => Object.values(generatorTalents(catalog, authorizations)).map(rows => rows.map(item => item.id));
+  assert.deepEqual(split([]), [['N'], ['A', 'X']]);
+  assert.deepEqual(split([{ definition: { id: 'X', version: '1' } }, { definition: { id: 'A', version: 'g09-starter-1' } }]), [['A', 'N', 'X'], []]);
+});
+test('no catálogo inteiro vale a leitura de cada escolhido, sem chance inventada', () => {
+  const chosen = ['A', 'B'].map(id => ({ id })), preferences = [{ id: 'A', mode: 1 }, { id: 'F', mode: 4 }];
+  const catalog = { offered: 195, eligible: 160, exchanges: 2, chosen: chosen.map(item => ({ ...item, name: item.id, utility: .5, basis: 1 })) }, plan = { preferences, chances: [], catalog };
+  const ok = (change = {}, smart = true, points = 3) => matchesTalentPlan({ ...plan, ...change }, preferences, chosen, points, smart);
+  assert.ok(ok()); assert.ok(!ok({}, false)); assert.ok(!ok({}, true, 1)); assert.ok(!ok({ preferences: [] })); assert.ok(!ok({ preferences: [{ id: 'C', mode: 1 }] }));
+  for (const wrong of [{ eligible: 196 }, { eligible: 1 }, { chosen: catalog.chosen.slice(1) }, { chosen: [catalog.chosen[0], { ...catalog.chosen[1], id: 'C' }] }]) assert.ok(!ok({ catalog: { ...catalog, ...wrong } }), JSON.stringify(wrong));
+  assert.deepEqual(unrecognized(plan, talents), []); assert.match(catalogText(catalog, true), /195 talentos no catálogo, 160 possíveis.*avaliados, com 2 trocas/);
 });

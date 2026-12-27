@@ -11,11 +11,20 @@ public sealed record ManualVoxPlan(VoxKnowledge Knowledge, int LearningSlots, Ma
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     AssistedVoxSummary? Assisted = null);
 public sealed record AssistedVoxSummary(int MaximumNew, int Eligible, DefinitionPin[] IntelligenceExcluded,
-    string Policy, int InitiallyPayable, int PaymentBlocked, int PaymentUnknown);
+    string Policy, int InitiallyPayable, int PaymentBlocked, int PaymentUnknown,
+    // Só na escolha por função: o que cada Vox escolhido faz pela ficha, na ordem em que entrou.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] AssistedVoxFit[]? Fits = null);
+public sealed record AssistedVoxFit(DefinitionPin Pin, VoxFunction[] Functions, bool Structured, decimal Value);
+public sealed record VoxChoiceContext(SpecializationRole Role, IReadOnlyDictionary<string, decimal> SkillWeights);
 
 // Explicit initial learning only. Never grants automatic-generation gates, mastery, or an activation.
 public static class ManualCandidateVox
 {
+    // A lista de indicados pode ser o catálogo inteiro; quanto cada ficha aprende continua preso aos slots e ao máximo pedido.
+    public const int MaximumPool = 256;
+    public const string FitPolicy = "fit";
+    public static bool ValidPolicy(string policy) => policy is "uniform" or "prefer-payable" or "only-payable" or FitPolicy;
+
     public static Result<ManualVoxPlan> Prepare(CampaignState state, SheetState sheet, DefinitionPin[] choices)
     {
         if (choices is not { Length: > 0 and <= 28 } || choices.Any(p => p is null || !AssetCatalogRules.Text(p.Id, 100)
@@ -64,10 +73,10 @@ public static class ManualCandidateVox
     public static bool ValidPercent(decimal percent) => RareEvent.ValidPercent(percent);
 
     public static Result<ManualVoxPlan> PrepareAssisted(CampaignState state, SheetState sheet, DefinitionPin[] choices,
-        int maximumNew, GenerationSeed seed, ulong slot, string policy = "uniform")
+        int maximumNew, GenerationSeed seed, ulong slot, string policy = "uniform", VoxChoiceContext? context = null)
     {
-        if (policy is not ("uniform" or "prefer-payable" or "only-payable")
-            || choices is not { Length: > 0 and <= 28 } || maximumNew is < 1 or > 28
+        if (!ValidPolicy(policy) || policy == FitPolicy && context is null
+            || choices is not { Length: > 0 and <= MaximumPool } || maximumNew is < 1 or > 28
             || choices.Any(p => p is null || !AssetCatalogRules.Text(p.Id, 100) || !AssetCatalogRules.Text(p.Version, 100))
             || choices.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != choices.Length)
             return Fail("generation_vox_invalid_plan");
@@ -94,6 +103,8 @@ public static class ManualCandidateVox
             eligible.Count - payable - blocked);
         if (policy == "only-payable")
             eligible.RemoveAll(row => row.Payment.Status != "payable");
+        if (policy == FitPolicy)
+            return Fitting(state, sheet, eligible, Math.Min(maximumNew, slots.Value), slots.Value, summary, context!);
         var selected = new List<DefinitionPin>();
         var count = Math.Min(Math.Min(maximumNew, slots.Value), eligible.Count);
         var random = seed.CreateStream("starter", slot, "assisted-vox-v1");
@@ -110,6 +121,31 @@ public static class ManualCandidateVox
         if (selected.Count == 0)
             return Result<ManualVoxPlan>.Success(new(new([]), slots.Value, [], summary));
         var plan = Prepare(state, sheet, selected.ToArray());
+        return plan.IsSuccess ? Result<ManualVoxPlan>.Success(plan.Value! with { Assisted = summary }) : plan;
+    }
+
+    // Escolha pela função: sem sorteio, porque a ficha já saiu diferente. Vox que ela não paga hoje perde valor; o que o motor não sabe
+    // cobrar sozinho não perde nada, porque o mestre o conduz.
+    private static Result<ManualVoxPlan> Fitting(CampaignState state, SheetState sheet, List<ManualVoxRow> eligible, int count, int slots, AssistedVoxSummary summary, VoxChoiceContext context)
+    {
+        var options = eligible.Select(row =>
+        {
+            var reading = VoxFunctionRules.Read(state.Assets!.Catalog!.Manifestations!.Single(item => item.Id == row.Pin.Id && item.Version == row.Pin.Version));
+            return (row.Pin, Reading: reading, Value: VoxFunctionRules.Value(reading, row.Grade, context.Role, context.SkillWeights) * (row.Payment.Status == "blocked" ? .25m : 1));
+        }).ToList();
+        var fits = new List<AssistedVoxFit>();
+        while (fits.Count < count && options.Count > 0)
+        {
+            var best = options.Select(option => (Option: option, Value: option.Value * VoxFunctionRules.Repeated(fits.Count(fit => fit.Functions.SequenceEqual(option.Reading.Functions)
+                || fit.Functions[0] == option.Reading.Functions[0]))))
+                .OrderByDescending(item => item.Value).ThenBy(item => item.Option.Pin.Id, StringComparer.Ordinal).First();
+            fits.Add(new(best.Option.Pin, best.Option.Reading.Functions, best.Option.Reading.Structured, decimal.Round(best.Value, 2)));
+            options.Remove(best.Option);
+        }
+        summary = summary with { Fits = [.. fits] };
+        if (fits.Count == 0)
+            return Result<ManualVoxPlan>.Success(new(new([]), slots, [], summary));
+        var plan = Prepare(state, sheet, [.. fits.Select(fit => fit.Pin)]);
         return plan.IsSuccess ? Result<ManualVoxPlan>.Success(plan.Value! with { Assisted = summary }) : plan;
     }
 

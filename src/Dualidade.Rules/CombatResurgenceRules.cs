@@ -7,7 +7,7 @@ public static class CombatResurgenceRules
 {
     public const string AwakeningConditionId = "unconscious:awakening";
 
-    private static MasteryDefinition[] Definitions(CampaignState state) => [.. SheetCatalog.Masteries, .. state.MasteryCatalog ?? []];
+    private static MasteryDefinition[] Definitions(CampaignState state) => SheetCatalog.AllMasteries(state);
 
     public static Result<SheetState> Prepare(CampaignState state, Encounter encounter, CombatChange change, Guid commandId)
     {

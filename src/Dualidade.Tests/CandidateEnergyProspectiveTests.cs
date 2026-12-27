@@ -65,7 +65,7 @@ public sealed class CandidateEnergyProspectiveTests
     }
 
     [Fact]
-    public void ExplicitExperimentUsesActualBudgetAndLeavesOperationalGenerationBlocked()
+    public void ExplicitExperimentUsesActualBudgetAndStillAnswersToTheMasteryCatalog()
     {
         var state = State();
         var mastery = Mastery();
@@ -87,7 +87,8 @@ public sealed class CandidateEnergyProspectiveTests
         Assert.Equal(conventional with { Limit = decimal.Floor(conventional.Limit * 1.35m) }, preview.Resources.Energy);
         Assert.Equal(preview.Resources.Energy!.Reserve, preview.Resources.CurrentEnergy);
         Assert.True(CandidateReplaySeal.Capture(preview, state.Id, state.Revision, "npc", state).IsSuccess);
-        Assert.Equal("generation_materialization_energy_prospective", CandidateCanonicalSheet.Materialize(preview, state, "npc").Error);
+        // O talento autorizado já não barra a ficha (diretriz de 27/12). O que a barra aqui é o catálogo de maestria da fixture.
+        Assert.Equal("generation_materialization_mastery_changed", CandidateCanonicalSheet.Materialize(preview, state, "npc").Error);
         Assert.True(SheetCatalog.PrepareImport(state, state.TalentCatalog!).IsSuccess);
         Assert.Equal(before, JsonSerializer.Serialize(state));
     }
@@ -154,7 +155,8 @@ public sealed class CandidateEnergyProspectiveTests
         var preview = Preview(state, foundation.Value!);
         Assert.True(CandidateReplaySeal.Capture(preview, state.Id, state.Revision, "npc", state).IsSuccess);
         Assert.Equal("candidate_energy_authority_changed", CandidateReplaySeal.Capture(preview, state.Id, state.Revision, "npc").Error);
-        Assert.Equal("generation_materialization_energy_prospective", CandidateCanonicalSheet.Materialize(preview, state, "npc").Error);
+        // O talento autorizado já não barra a ficha (diretriz de 27/12). O que a barra aqui é o catálogo de maestria da fixture.
+        Assert.Equal("generation_materialization_mastery_changed", CandidateCanonicalSheet.Materialize(preview, state, "npc").Error);
     }
 
     [Theory]

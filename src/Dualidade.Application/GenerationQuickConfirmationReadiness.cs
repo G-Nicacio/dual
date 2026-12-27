@@ -58,9 +58,9 @@ public sealed class GenerationQuickConfirmationReadiness(IGenerationDraftStore s
             if (!GenerationQuickDrafts.SamePreview(old, built.Value!))
                 return Fail("generation_quick_draft_content_changed");
             var blockers = new List<string> { "partial_preview", "authoritative_replay_unavailable" };
-            if (old.FirstEchoPlans is not null && old.Level > 6)
+            if (old.FirstEchoPlans is not null && old.Level > 6 && !CatalogTalentPolicies.Active(state))
                 blockers.Add("generation_first_echo_materialization_pending");
-            if (old.AvatarPlans is not null && old.Level > 6)
+            if (old.AvatarPlans is not null && old.Level > 6 && !CatalogTalentPolicies.Active(state))
                 blockers.Add("generation_avatar_materialization_pending");
             if (!TableRules.SafeBoundary(state) || state.Revision == long.MaxValue)
                 blockers.Add("unsafe_boundary");

@@ -187,6 +187,9 @@ public static class GenerationQuickOdds
     internal static GenerationQuickOddsStatus? OutOfLevel(GenerationQuickRequest request, int level, string error)
     {
         GenerationQuickOddsStatus? excluded = request.LevelChoices is null ? null : GenerationQuickOddsStatus.Excluded;
+        // Posto pedido na receita: sem treino sorteado, caber ou não depende só do nível; com ele, depende do que cada candidato tirou.
+        if (error == GenerationQuickPreview.MasteryLimitsInfeasible)
+            return request.Limits?.Training is { Length: > 0 } ? GenerationQuickOddsStatus.Unknown : excluded;
         return error == GenerationQuickPreview.VoxOverBudget ? excluded : error != GenerationQuickPreview.TrainingSaturated ? null
             : TrainingSaturates(request, level) == GenerationQuickOddsStatus.Excluded ? excluded : GenerationQuickOddsStatus.Unknown;
     }

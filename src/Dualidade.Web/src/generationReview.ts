@@ -1,3 +1,4 @@
+import { racialMasteries } from './racialAbilities.ts';
 import { normalizeStockRange, parseStockForm, type StockMixture } from './stockCurve.ts';
 import { normalizeSecondary, parseSecondaryForm, respectsSecondary, type SecondaryOutcome, type SecondaryTraining } from './secondaryTraining.ts';
 import { normalizeGroups, normalizeTraining, parseGroupsForm, parseTrainingForm, respectsTraining, type SkillGroup, type Training } from './groupsAndTraining.ts';
@@ -16,6 +17,7 @@ export type AttributePin = { kind: number; invested: number; origin?: PinOrigin 
 export type SkillPin = { id: string; points: number; origin?: PinOrigin };
 export type MasteryPin = { id: string; rank: number; origin?: PinOrigin };
 // Only the conventional families in SheetCatalog. A missing mastery row represents rank zero in this quick recipe.
+export const masteryName = (id: string): string => conventionalMasteries[id] ?? racialMasteries[id] ?? id;
 export const conventionalMasteries: Record<string, string> = { 'short-blades': 'Lâminas curtas', 'long-blades': 'Lâminas longas', polearms: 'Haste',
   blunt: 'Contundentes', flexible: 'Flexíveis', bows: 'Arcos', crossbows: 'Bestas', firearms: 'Armas de fogo', shields: 'Escudos', 'martial-arts': 'Artes Marciais' };
 export type StageSeed = { slot: number; skillsSeed?: string | null; masteriesSeed?: string | null; attributesSeed?: string | null; attributePins?: AttributePin[];
@@ -25,8 +27,11 @@ export type StockRange = { minimum: number; maximum: number; mode?: number; curv
 // Atributo conta natural mais investido; perícia conta os ranks comprados. Vale para todos os candidatos da receita.
 export type AttributeLimit = { kind: number; minimum?: number; maximum?: number; weight?: number };
 export type SkillLimit = { id: string; minimum?: number; maximum?: number; excluded?: true; weight?: number };
-export type MasteryLimit = { id: string; weight: number };
-export type QuickLimits = { attributes?: AttributeLimit[]; skills?: SkillLimit[]; masteries?: MasteryLimit[]; secondary?: SecondaryTraining; skillGroups?: SkillGroup[]; training?: Training[]; voxRank?: number };
+// Mínimo e máximo são postos finais: iguais, o posto é exatamente aquele. Família racial só entra com o posto exato.
+export type MasteryLimit = { id: string; weight: number; minimum?: number; maximum?: number };
+export type QuickLimits = { attributes?: AttributeLimit[]; skills?: SkillLimit[]; masteries?: MasteryLimit[]; secondary?: SecondaryTraining; skillGroups?: SkillGroup[]; training?: Training[]; voxRank?: number; role?: number };
+// Papel do NPC (diretriz de 27/12/2026): guia especialização racial, Vox, talentos e benefícios de Expert e Mestre. Mesma ordem do servidor.
+export const roleNames = ['Generalista', 'Artilharia', 'Tanque', 'Protetor', 'Controlador', 'Duelista', 'Combatente móvel', 'Suporte'];
 export const originPresets = {
   'hybrid-demonic-unawareness': 'Híbrido demoníaco · Desconhecimento',
   'hybrid-divine-unawareness': 'Híbrido divino · Desconhecimento',
@@ -43,6 +48,7 @@ export const originPresets = {
   'profane-authored': 'Profano · Sobrenatural (autoral)',
 } as const;
 export type OriginPreset = keyof typeof originPresets;
+export const originNature = (origin?: OriginPreset): 1 | 2 | null => origin === 'pure-demon' || origin?.startsWith('hybrid-demonic') ? 1 : origin === 'pure-goddess' || origin?.startsWith('hybrid-divine') ? 2 : null;
 export function canConfirmOrigin(origin?: OriginPreset): boolean {
   return origin === undefined || origin === 'profane-authored' || origin === 'pure-demon' || origin === 'pure-goddess' || (Object.hasOwn(originPresets, origin) && (origin.endsWith('-unawareness') || origin.endsWith('-conflict') || origin.endsWith('-coexistence') || origin.endsWith('-acceptance-empty') || origin.endsWith('-assimilation-empty')));
 }
@@ -51,6 +57,11 @@ export function supportsInitialRelic(origin?: OriginPreset): boolean {
 }
 export function supportsInitialVox(origin?: OriginPreset): boolean { return origin !== 'profane-authored' && origin !== 'pure-demon' && !origin?.endsWith('-unawareness'); }
 export function originLevelCap(origin?: OriginPreset): number { return origin === 'profane-authored' || origin === 'pure-demon' || origin === 'pure-goddess' ? 6 : 4; }
+// Teto da tela com a condição excepcional escolhida: Avatar e Primeiro Eco Sobrenaturais vão ao 10, os Marciais e o Imortal ao 6.
+export function planLevelCap(mode: string, origin?: OriginPreset): number {
+  if (mode === 'supernatural' || mode === 'echo-supernatural') return 10;
+  return mode !== 'none' || supportsInitialRelic(origin) ? 6 : originLevelCap(origin);
+}
 export type InitialRelic = { slot: number; relicId: string; personalizedForm: string; consent: boolean; source: string };
 export type InitialRelicPlan = { choice: InitialRelic; name: string; fingerprint: string; class: number; cap: number };
 export function validHighRelicChoices(choices: InitialRelic[], quantity: number): boolean {
@@ -99,7 +110,7 @@ export function validAvatarChoices(choices: InitialAvatar[], quantity: number): 
 }
 export function avatarSelection(preview: QuickPreview, rows: ReviewRow[], reaffirmed: number[]): InitialAvatar[] | null {
   const selected = rows.filter(row => row.selected && !row.discarded).map(row => row.slot).sort((a,b) => a-b);
-  if (!supportsInitialRelic(preview.originPreset) || preview.level > 6 || !preview.avatarPlans || !selected.length || new Set(selected).size !== selected.length
+  if (!supportsInitialRelic(preview.originPreset) || preview.level > 10 || !preview.avatarPlans || !selected.length || new Set(selected).size !== selected.length
     || !validAvatarChoices(preview.avatarPlans.map(plan => plan.choice), preview.candidates.length)
     || selected.some(slot => !reaffirmed.includes(slot) || preview.relicFailures?.some(failure => failure.slot === slot))) return null;
   const choices = preview.avatarPlans.filter(plan => selected.includes(plan.choice.acquisition.slot)).map(plan => plan.choice);
@@ -128,7 +139,7 @@ export function validFirstEchoChoices(choices: InitialFirstEchoChoice[], quantit
 }
 export function firstEchoSelection(preview: QuickPreview, rows: ReviewRow[], reaffirmed: number[]): InitialFirstEchoChoice[] | null {
   const selected = rows.filter(row => row.selected && !row.discarded).map(row => row.slot).sort((a,b) => a-b);
-  if (preview.level < 1 || preview.level > 6 || !preview.firstEchoPlans || !selected.length || new Set(selected).size !== selected.length
+  if (preview.level < 1 || preview.level > 10 || !preview.firstEchoPlans || !selected.length || new Set(selected).size !== selected.length
     || !validFirstEchoChoices(preview.firstEchoPlans.map(plan => plan.choice), preview.candidates.length, preview.originPreset)
     || selected.some(slot => !reaffirmed.includes(slot) || preview.relicFailures?.some(failure => failure.slot === slot))) return null;
   const choices = preview.firstEchoPlans.filter(plan => selected.includes(plan.choice.acquisition.slot)).map(plan => plan.choice);
@@ -178,12 +189,20 @@ export function matchesImmortalPreparation(choices: InitialImmortal[], commandId
   });
 }
 // Sorteio de nível (D09-014): pesos digitados pelo mestre. Com ele, nível e orçamento são de cada candidato, não da receita.
+// O que a especialização racial decidiu. Sem Arbitrated nem janela, a forma está sempre disponível.
+export type RacialOutcome = { role: number; abilities: { ability: number; name: string; intrinsic: boolean; rank: number; central: boolean }[]; availability: number; windowRounds?: number; arbitrated?: boolean; unpayable?: string[] };
+export function racialText({ abilities, availability, windowRounds, arbitrated, unpayable }: RacialOutcome): string[] {
+  const names = abilities.map(item => `${item.name}${item.rank ? ` no posto ${item.rank}` : ''}${item.central ? ' (central)' : ''}`).join(', ');
+  return [names ? `Conhece ${names}.` : 'Nenhuma capacidade racial aprendida.',
+    arbitrated ? 'Neste estágio é o mestre quem decide o que a forma alcança.' : windowRounds !== undefined ? `Só na Ascensão, por até ${windowRounds} rodadas: pesou ${Math.round(availability * 100)}% na construção. Nada é ativado sozinho.` : availability === 1 ? 'Forma sempre disponível.' : '',
+    unpayable?.length ? `Falta Energy para usar ${unpayable.join(' e ')} de uma vez.` : ''].filter(Boolean);
+}
 export type LevelChoice = { level: number; weight: number };
 type QuickBudget = { attributes: number; skills: number; masteries: number; talents: number };
 export type IndividualGenetics = { potential: number; energyStock: number; attributeBudget: number };
 export type QuickPreview = { campaignRevision: number; seed: string; recipeVersion: string; algorithmVersion: number; masteryBudgetVersion?: string | null; level: number;
   potential: number; energyStock: number; variability: number; budget: QuickBudget;
-  candidates: { slot: number; attributes: QuickAttribute[]; skills: QuickSkill[]; masteries: QuickMastery[] | null; provisionalResources: QuickResources; genetics?: IndividualGenetics; level?: number; budget?: QuickBudget; extreme?: ExtremeOutcome; optimization?: OptimizationOutcome; secondary?: SecondaryOutcome }[]; pending: string[];
+  candidates: { slot: number; racial?: RacialOutcome | null; attributes: QuickAttribute[]; skills: QuickSkill[]; masteries: QuickMastery[] | null; provisionalResources: QuickResources; genetics?: IndividualGenetics; level?: number; budget?: QuickBudget; extreme?: ExtremeOutcome; optimization?: OptimizationOutcome; secondary?: SecondaryOutcome }[]; pending: string[];
   specialization: number; primary: number[]; secondary: number[]; masteryStatus: string; seedOverrides?: StageSeed[] | null; skillPriorities?: string[]; masteryPriorities?: string[]; genetics?: QuickGenetics; limits?: QuickLimits; originPreset?: OriginPreset; relicPlans?: InitialRelicPlan[]; profanePlans?: InitialProfanePlan[]; avatarPlans?: InitialAvatarPlan[]; firstEchoPlans?: FirstEchoPlan[]; immortalPlans?: InitialImmortalPlan[]; initialNaturals?: NaturalGrant[]; levelChoices?: LevelChoice[]; variabilityOverrides?: VariabilityOverrides; extremeChance?: number; optimization?: Optimization; relicFailures?: { slot: number; error: string }[] };
 // Nível sorteado que faltar na resposta é desconhecido, nunca o nível fixo da receita.
 export const candidateLevel = (preview: QuickPreview, row: QuickPreview['candidates'][number]): number | null => preview.levelChoices ? row.level ?? null : preview.level;
@@ -602,7 +621,7 @@ export function normalizeQuickLimits(input: unknown, priorities: string[] = [], 
   if (input === undefined) return undefined;
   const record = (value: unknown, keys: string[]): value is Record<string, unknown> => !!value && typeof value === 'object'
     && !Array.isArray(value) && Object.keys(value).every(key => keys.includes(key));
-  if (!record(input, ['attributes', 'skills', 'masteries', 'secondary', 'skillGroups', 'training', 'voxRank'])) return null;
+  if (!record(input, ['attributes', 'skills', 'masteries', 'secondary', 'skillGroups', 'training', 'voxRank', 'role'])) return null;
   const { attributes = [], skills = [], masteries = [] } = input;
   if (!Array.isArray(attributes) || !Array.isArray(skills) || !Array.isArray(masteries)) return null;
   const range = (item: Record<string, unknown>, low: number, high: number) => {
@@ -636,20 +655,23 @@ export function normalizeQuickLimits(input: unknown, priorities: string[] = [], 
   }
   const groups: MasteryLimit[] = [];
   for (const item of masteries) {
-    if (!record(item, ['id', 'weight']) || typeof item.id !== 'string' || !Object.hasOwn(conventionalMasteries, item.id)
-      || item.weight === undefined || !validWeight(item.weight) || masteryPriorities.includes(item.id)) return null;
-    groups.push({ id: item.id, weight: item.weight as number });
+    if (!record(item, ['id', 'weight', 'minimum', 'maximum']) || typeof item.id !== 'string' || item.weight === undefined || !validWeight(item.weight) || masteryPriorities.includes(item.id)) return null;
+    const bounds = item.minimum === undefined && item.maximum === undefined ? {} : range(item, 0, 5);
+    if (!bounds || !Object.hasOwn(conventionalMasteries, item.id)
+      && !(Object.hasOwn(racialMasteries, item.id) && input.role !== undefined && item.weight === 1 && 'minimum' in bounds && bounds.minimum === bounds.maximum)) return null;
+    groups.push({ id: item.id, weight: item.weight as number, ...bounds });
   }
   if (new Set(groups.map(item => item.id)).size !== groups.length) return null;
   if (new Set(kinds.map(item => item.kind)).size !== kinds.length || new Set(ids.map(item => item.id)).size !== ids.length) return null;
   const secondary = normalizeSecondary(input.secondary);
   const skillGroups = normalizeGroups(input.skillGroups, skillPriorityIds, ids.filter(item => item.excluded).map(item => item.id)), training = normalizeTraining(input.training, Object.keys(conventionalMasteries));
-  const voxRank = input.voxRank;
-  if (secondary === null || skillGroups === null || training === null || voxRank !== undefined && !(between(voxRank, 1, 5) && Number.isInteger(voxRank))) return null;
-  if (!kinds.length && !ids.length && !groups.length && !secondary && !skillGroups && !training && voxRank === undefined) return undefined;
+  const { voxRank, role } = input;
+  if (secondary === null || skillGroups === null || training === null || voxRank !== undefined && !(between(voxRank, 1, 5) && Number.isInteger(voxRank))
+    || role !== undefined && !(Number.isInteger(role) && roleNames[role as number] !== undefined)) return null;
+  if (!kinds.length && !ids.length && !groups.length && !secondary && !skillGroups && !training && voxRank === undefined && role === undefined) return undefined;
   return { ...(kinds.length ? { attributes: kinds.sort((a, b) => a.kind - b.kind) } : {}),
     ...(ids.length ? { skills: ids.sort((a, b) => a.id < b.id ? -1 : 1) } : {}),
-    ...(groups.length ? { masteries: groups.sort((a, b) => a.id < b.id ? -1 : 1) } : {}), ...(secondary && { secondary }), ...(skillGroups && { skillGroups }), ...(training && { training }), ...(voxRank !== undefined && { voxRank: voxRank as number }) };
+    ...(groups.length ? { masteries: groups.sort((a, b) => a.id < b.id ? -1 : 1) } : {}), ...(secondary && { secondary }), ...(skillGroups && { skillGroups }), ...(training && { training }), ...(voxRank !== undefined && { voxRank: voxRank as number }), ...(role !== undefined && { role: role as number }) };
 }
 // Campo vazio é "sem limite". Qualquer coisa que não seja inteiro escrito por extenso é recusada, sem adivinhar.
 export function parseLimitsForm(value: (name: string) => string, priorities: string[] = [], masteryPriorities: string[] = []): QuickLimits | null | undefined {
@@ -667,29 +689,35 @@ export function parseLimitsForm(value: (name: string) => string, priorities: str
   const attributes = Array.from({ length: 6 }, (_, kind) => ({ kind, ...bounds(`limit-attribute-${kind}`), ...weight(`limit-attribute-${kind}-weight`) })).filter(item => Object.keys(item).length > 1);
   const skills = skillPriorityIds.map(id => ({ id, ...bounds(`limit-skill-${id}`), ...weight(`limit-skill-${id}-weight`), ...(value(`limit-skill-${id}-excluded`) ? { excluded: true } : {}) }))
     .filter(item => Object.keys(item).length > 1);
-  const masteries = Object.keys(conventionalMasteries).map(id => ({ id, ...weight(`limit-mastery-${id}-weight`) })).filter(item => Object.keys(item).length > 1);
-  const secondary = parseSecondaryForm(value), voxRank = read('vox-rank');
+  // Faixa sem peso escrito vale o peso comum, 1. Racial é um campo só: o posto exato.
+  const masteries = [...Object.keys(conventionalMasteries).map(id => ({ id, ...bounds(`limit-mastery-${id}`), ...weight(`limit-mastery-${id}-weight`) })),
+    ...Object.keys(racialMasteries).map(id => { const exact = read(`limit-mastery-${id}-exact`); return { id, ...(exact === undefined ? {} : { minimum: exact, maximum: exact }) }; })]
+    .filter(item => Object.keys(item).length > 1).map(item => ({ weight: 1, ...item }));
+  const secondary = parseSecondaryForm(value), voxRank = read('vox-rank'), role = read('role');
   const skillGroups = parseGroupsForm(value, skillPriorityIds, skills.filter(item => 'excluded' in item).map(item => item.id)), training = parseTrainingForm(value, Object.keys(conventionalMasteries));
-  return valid && secondary !== null && skillGroups !== null && training !== null ? normalizeQuickLimits({ attributes, skills, masteries, ...(secondary && { secondary }), ...(skillGroups && { skillGroups }), ...(training && { training }), ...(voxRank !== undefined && { voxRank }) }, priorities, masteryPriorities) : null;
+  return valid && secondary !== null && skillGroups !== null && training !== null ? normalizeQuickLimits({ attributes, skills, masteries, ...(secondary && { secondary }), ...(skillGroups && { skillGroups }), ...(training && { training }), ...(voxRank !== undefined && { voxRank }), ...(role !== undefined && { role }) }, priorities, masteryPriorities) : null;
 }
 // A especialização já define os seis pesos: junto dela, peso próprio de atributo é recusado.
 export const weighsAttributes = (limits: QuickLimits | undefined) => (limits?.attributes ?? []).some(limit => limit.weight !== undefined);
 export function limitText(limit: { minimum?: number; maximum?: number; excluded?: true; weight?: number }): string {
-  const { minimum, maximum, weight } = limit;
+  const { minimum, maximum } = limit;
+  // Peso 1 ao lado de uma faixa é o comum: não diz nada.
+  const weight = limit.weight === 1 && (minimum !== undefined || maximum !== undefined) ? undefined : limit.weight;
   if (weight !== undefined) return minimum === undefined && maximum === undefined ? `peso ${weight}` : `${limitText({ ...limit, weight: undefined })}, peso ${weight}`;
   return limit.excluded ? 'excluída' : minimum === undefined ? `até ${maximum}` : maximum === undefined ? `pelo menos ${minimum}`
     : minimum === maximum ? `exatamente ${minimum}` : `de ${minimum} a ${maximum}`;
 }
 // A resposta precisa repetir os limites pedidos e cumpri-los em cada candidato.
 export function respectsLimits(preview: QuickPreview, limits: QuickLimits | undefined): boolean {
-  const inside = (value: number | undefined, limit: AttributeLimit | SkillLimit) => value !== undefined
+  const inside = (value: number | undefined, limit: AttributeLimit | SkillLimit | MasteryLimit) => value !== undefined
     && value >= (limit.minimum ?? 0) && value <= ('excluded' in limit && limit.excluded ? 0 : limit.maximum ?? Infinity);
   const actual = normalizeQuickLimits(preview.limits, preview.skillPriorities, preview.masteryPriorities);
   return actual !== null && JSON.stringify(actual) === JSON.stringify(limits)
     && preview.candidates.every(row => row.masteries == null || row.masteries.find(item => item.id === 'vox')?.rank === limits?.voxRank)
     && respectsTraining(preview.candidates, limits?.training) && respectsSecondary(preview.candidates, limits?.secondary, preview.skillPriorities, preview.masteryPriorities)
     && preview.candidates.every(row => (limits?.attributes ?? []).every(limit => inside(row.attributes.find(item => item.kind === limit.kind)?.base, limit))
-      && (limits?.skills ?? []).every(limit => inside(row.skills.find(item => item.id === limit.id)?.points ?? 0, limit)));
+      && (limits?.skills ?? []).every(limit => inside(row.skills.find(item => item.id === limit.id)?.points ?? 0, limit))
+      && (row.masteries == null || (limits?.masteries ?? []).every(limit => inside(row.masteries!.find(item => item.id === limit.id)?.rank ?? 0, limit))));
 }
 export function parseQuickTemplate(text: string): QuickTemplate | null {
   if (text.length > 4096) return null;

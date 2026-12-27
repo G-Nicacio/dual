@@ -13,6 +13,9 @@ public static class SheetCatalog
         new("firearms", "Armas de fogo", true, Public: true), new("shields", "Escudos", true, Public: true), new("martial-arts", "Artes Marciais", true, Public: true), new("vox", "Vox", false, Public: true),
         // Uma família só para todos os sistemas operacionais; arma embutida usa a família da própria arma.
         new("operating-systems", "Sistemas Operacionais", false, Source: "Projeto Cibernética v1.0, 2.5", Public: true)];
+    // Tudo que uma ficha desta campanha pode ter: as públicas, as raciais do sistema e as próprias da campanha, que valem no lugar de uma racial de mesmo id.
+    public static MasteryDefinition[] AllMasteries(CampaignState state) => [.. Masteries,
+        .. RacialKnowledgeRules.Masteries.Where(own => state.MasteryCatalog?.Any(m => m?.Id == own.Id) != true), .. state.MasteryCatalog ?? []];
     public static bool IsPublishedTalent(TalentDefinition node) => node.Public && node.Verified && !ReviewedMasteryLearning.ReservedRevision(node)
         && TalentRequirementRules.Publishable(node);
 

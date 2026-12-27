@@ -124,7 +124,9 @@ public sealed record GenerationStarterTalentPlan(StarterTalentPreference[] Prefe
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string[]? Suggested = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? Depth = null,
     // Pares que a escolha inteligente pesou nesta ficha. Vazio diz que a sinergia foi medida e nenhum par mudou nada; ausente, que não foi pedida.
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] StarterTalentPair[]? Pairs = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] StarterTalentPair[]? Pairs = null,
+    // Só no catálogo inteiro: quantos foram avaliados e por que cada um entrou. Ali não há chance exata a mostrar, e Chances vem vazia.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] CatalogTalentReading? Catalog = null);
 public sealed record GenerationStarterPreview(Guid DraftId, long DraftRevision, long CampaignRevision, string Seal, GenerationStarterRow[] Candidates);
 // Sem Error, este candidato sozinho fecharia com o mesmo pedido.
 public sealed record GenerationStarterCheckRow(int Slot,
@@ -170,10 +172,10 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             return Fail<Prepared>("generation_quick_draft_version_invalid");
         var immortal = old.ImmortalPlans is not null;
         var echo = old.FirstEchoPlans is not null;
-        if (echo && old.Level > 6)
+        if (echo && old.Level > 6 && !CatalogTalentPolicies.Active(state))
             return Fail<Prepared>("generation_first_echo_materialization_pending");
         var avatar = old.AvatarPlans is not null;
-        if (avatar && old.Level > 6)
+        if (avatar && old.Level > 6 && !CatalogTalentPolicies.Active(state))
             return Fail<Prepared>("generation_avatar_materialization_pending");
         var profane = old.ProfanePlans is not null;
         var highRelic = old.RelicPlans is not null;
@@ -182,7 +184,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             return Fail<Prepared>("starter_requires_supported_origin");
         if ((profane || avatar || echo || immortal || QuickOriginRules.NarrativeUnawareness(old.OriginPreset)) && input.InitialVox is not null)
             return Fail<Prepared>("generation_vox_access_unavailable");
-        if (old.Level < 1 || old.Level > (pure || highRelic || profane || avatar || echo || immortal ? 6 : 4)) return Fail<Prepared>("starter_requires_supported_level");
+        if (old.Level < 1 || old.Level > (avatar || echo ? 10 : pure || highRelic || profane || immortal ? 6 : 4)) return Fail<Prepared>("starter_requires_supported_level");
         if (input.Review is null || input.Review.Length != snapshot.Review.Length || input.Review.Any(row => row is null)
             || !input.Review.OrderBy(row => row.Slot).Select(Normalize).SequenceEqual(snapshot.Review.OrderBy(row => row.Slot).Select(Normalize)))
             return Fail<Prepared>("generation_quick_readiness_unsaved_review");
@@ -276,21 +278,22 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
         if (input.VoxPercent is { } chance && (input.InitialVox is not { Length: > 0 } || !ManualCandidateVox.ValidPercent(chance)))
             return Fail<Prepared>(ManualCandidateVox.InvalidPercent);
         if (input.AssistedVoxPolicy is not null && (input.AssistedVoxLimit is null
-            || input.AssistedVoxPolicy is not ("uniform" or "prefer-payable" or "only-payable")))
+            || !ManualCandidateVox.ValidPolicy(input.AssistedVoxPolicy)))
             return Fail<Prepared>("generation_vox_invalid_plan");
         // These are explicit narrative choices, not executor grants or fabricated stage transitions.
         if (input.InitialAcceptanceCapacities is { } choices
             && (QuickOriginRules.Resolve(old.OriginPreset)?.Stage is not (HybridStage.Acceptance or HybridStage.Assimilation)
                 || immortal && choices.Length > 0 || !AcceptanceCapacityRules.ValidSelection(choices)))
             return Fail<Prepared>("invalid_acceptance_capacities");
-        var policies = ReviewedStarterTalents.Policies(state);
+        var policies = CatalogTalentPolicies.Policies(state);
+        var wholeCatalog = CatalogTalentPolicies.Active(state);
         var highest = judged.Max(row => old.Candidates.Single(candidate => candidate.Slot == row.Slot).Level ?? old.Level);
         if (policies.Length < highest * 4) return Fail<Prepared>("starter_catalog_not_ready");
         StarterTalentPreference[]? preferences = null;
         if (!StarterTalentPreferences.ValidDepth(input.TalentDepth)) return Fail<Prepared>(StarterTalentPreferences.InvalidDepth);
         if (input.TalentPreferences is { } wanted)
         {
-            var allowed = ReviewedStarterTalents.CheckPreferences(wanted, policies);
+            var allowed = CatalogTalentPolicies.CheckPreferences(state, wanted, policies);
             if (!allowed.IsSuccess) return Fail<Prepared>(allowed.Error!);
             preferences = allowed.Value;
         }
@@ -307,7 +310,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
         if (quick.Value!.RelicFailures?.FirstOrDefault(failure => judged.Any(row => row.Slot == failure.Slot)) is { } failed)
             return Fail<Prepared>(failed.Error);
         var seed = new GenerationSeed(ulong.Parse(old.Seed, CultureInfo.InvariantCulture), old.AlgorithmVersion,
-            SheetRules.GenerationSeedVersion, policies.Any(p => p.Definition.Version == ReviewedStarterTalents.ExtendedContextVersion)
+            SheetRules.GenerationSeedVersion, wholeCatalog ? CatalogTalentPolicies.Version : policies.Any(p => p.Definition.Version == ReviewedStarterTalents.ExtendedContextVersion)
                 ? ReviewedStarterTalents.ExtendedContextVersion : policies.Any(p => p.Definition.Version == ReviewedStarterTalents.ContextVersion)
                     ? ReviewedStarterTalents.ContextVersion : policies.Any(p => p.Definition.Version == ReviewedStarterTalents.ExpansionVersion)
                         ? ReviewedStarterTalents.ExpansionVersion : ReviewedStarterTalents.Version, GenerationQuickPreview.Version);
@@ -337,44 +340,54 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             var savedEcho = old.FirstEchoPlans?.Single(plan => plan.Choice.Acquisition.Slot == row.Slot);
             var prospectiveEcho = savedEcho is null ? null : new InitialFirstEchoPlan(savedEcho.Choice.Acquisition, savedEcho.RelicPlan);
             var prospectiveImmortal = old.ImmortalPlans?.Single(plan => plan.Choice.Slot == row.Slot);
-            var authority = CandidateTalentAuthority.Resolve(state, mastery, policies, prospectiveRelic, prospectiveProfane, prospectiveAvatar, prospectiveEcho, prospectiveImmortal);
+            var authority = CatalogTalentPolicies.Resolve(state, mastery, prospectiveRelic, prospectiveProfane, prospectiveAvatar, prospectiveEcho, prospectiveImmortal);
             if (!authority.IsSuccess) return Fail<Prepared>(authority.Error!);
             GenerationStarterTalentPlan? talentPlan = null;
             Result<CandidateTalentRecipe> talentRecipe;
-            var picks = preferences;
-            StarterTalentPreference[] suggested = [];
-            StarterTalentPair[]? pairs = null;
-            if (old.Optimization is { Quality: > 0 } smart)
+            if (wholeCatalog)
             {
-                var weights = GenerationQuickPreview.SkillPreferences(old.SkillPriorities, old.Limits);
-                string[] offered = [.. policies.Select(policy => policy.Definition.Id)];
-                var search = smart.Recipe(GenerationQuickVariability.ForAttributes(old.Variability, old.VariabilityOverrides));
-                var skillWeights = SheetCatalog.Skills.ToDictionary(id => id, id => weights?.GetValueOrDefault(id) is { } asked ? asked.Excluded ? 0 : asked.Weight : 1, StringComparer.Ordinal);
-                var advised = ReviewedStarterTalents.Suggest(mastery, offered, preferences ?? [], search, skillWeights);
-                if (!advised.IsSuccess) return Fail<Prepared>(advised.Error!);
-                if (smart.Synergy is { } synergy)
-                {
-                    var paired = ReviewedStarterTalents.SuggestPairs(mastery, offered, preferences ?? [], search, skillWeights, synergy / 100m);
-                    if (!paired.IsSuccess) return Fail<Prepared>(paired.Error!);
-                    pairs = paired.Value!;
-                }
-                suggested = advised.Value!;
-                if (suggested.Length > 0)
-                    picks = [.. (preferences ?? []).Concat(suggested).OrderBy(item => item.Id, StringComparer.Ordinal)];
-            }
-            if (input.TalentDepth is not null || pairs is not null)
-                picks ??= [];
-            if (picks is null)
-                talentRecipe = ReviewedStarterTalents.ChooseRecipe(mastery, authority.Value!, seed, (ulong)row.Slot);
-            else
-            {
-                var drawn = ReviewedStarterTalents.ChoosePreferred(mastery, authority.Value!, picks, seed, (ulong)row.Slot, input.TalentDepth, pairs);
+                var drawn = CatalogTalentChoice.Choose(mastery, authority.Value!, preferences ?? [], TalentContext(state, old, input), old.Optimization is { Quality: > 0 } wise
+                    ? wise.Recipe(GenerationQuickVariability.ForAttributes(old.Variability, old.VariabilityOverrides)) : null, old.Optimization?.Synergy / 100m, seed, (ulong)row.Slot, input.TalentDepth);
                 if (!drawn.IsSuccess) return Fail<Prepared>(drawn.Error!);
                 talentRecipe = Result<CandidateTalentRecipe>.Success(drawn.Value!.Recipe);
-                // Talento que este candidato não pode ter aparece com chance zero, em vez de sumir da lista.
-                talentPlan = new(picks, policies.Select(policy => policy.Definition.Id).Order(StringComparer.Ordinal)
-                    .Select(talentId => new StarterTalentChance(talentId, state.TalentCatalog!.Single(d => d.Id == talentId).Name, drawn.Value!.Chances.GetValueOrDefault(talentId))).ToArray(),
-                    suggested.Length == 0 ? null : [.. suggested.Select(item => item.Id).Order(StringComparer.Ordinal)], input.TalentDepth, pairs);
+                talentPlan = new(preferences ?? [], [], Depth: input.TalentDepth, Catalog: drawn.Value.Reading);
+            }
+            else
+            {
+                var picks = preferences;
+                StarterTalentPreference[] suggested = [];
+                StarterTalentPair[]? pairs = null;
+                if (old.Optimization is { Quality: > 0 } smart)
+                {
+                    string[] offered = [.. policies.Select(policy => policy.Definition.Id)];
+                    var search = smart.Recipe(GenerationQuickVariability.ForAttributes(old.Variability, old.VariabilityOverrides));
+                    var skillWeights = GenerationQuickPreview.SkillWeights(old.SkillPriorities, old.Limits);
+                    var advised = ReviewedStarterTalents.Suggest(mastery, offered, preferences ?? [], search, skillWeights);
+                    if (!advised.IsSuccess) return Fail<Prepared>(advised.Error!);
+                    if (smart.Synergy is { } synergy)
+                    {
+                        var paired = ReviewedStarterTalents.SuggestPairs(mastery, offered, preferences ?? [], search, skillWeights, synergy / 100m);
+                        if (!paired.IsSuccess) return Fail<Prepared>(paired.Error!);
+                        pairs = paired.Value!;
+                    }
+                    suggested = advised.Value!;
+                    if (suggested.Length > 0)
+                        picks = [.. (preferences ?? []).Concat(suggested).OrderBy(item => item.Id, StringComparer.Ordinal)];
+                }
+                if (input.TalentDepth is not null || pairs is not null)
+                    picks ??= [];
+                if (picks is null)
+                    talentRecipe = ReviewedStarterTalents.ChooseRecipe(mastery, authority.Value!, seed, (ulong)row.Slot);
+                else
+                {
+                    var drawn = ReviewedStarterTalents.ChoosePreferred(mastery, authority.Value!, picks, seed, (ulong)row.Slot, input.TalentDepth, pairs);
+                    if (!drawn.IsSuccess) return Fail<Prepared>(drawn.Error!);
+                    talentRecipe = Result<CandidateTalentRecipe>.Success(drawn.Value!.Recipe);
+                    // Talento que este candidato não pode ter aparece com chance zero, em vez de sumir da lista.
+                    talentPlan = new(picks, policies.Select(policy => policy.Definition.Id).Order(StringComparer.Ordinal)
+                        .Select(talentId => new StarterTalentChance(talentId, state.TalentCatalog!.Single(d => d.Id == talentId).Name, drawn.Value!.Chances.GetValueOrDefault(talentId))).ToArray(),
+                        suggested.Length == 0 ? null : [.. suggested.Select(item => item.Id).Order(StringComparer.Ordinal)], input.TalentDepth, pairs);
+                }
             }
             if (!talentRecipe.IsSuccess) return Fail<Prepared>(talentRecipe.Error!);
             var talent = CandidateTalentGeneration.Build(mastery, talentRecipe.Value!, authority.Value!);
@@ -413,7 +426,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             if (input.InitialAcceptanceCapacities is { } capacities)
             {
                 sheet = sheet with { AcceptanceCapacities = capacities.ToArray() };
-                var valid = SheetRules.Validate(sheet, SheetCatalog.Masteries.Concat(state.MasteryCatalog ?? []).ToArray());
+                var valid = SheetRules.Validate(sheet, SheetCatalog.AllMasteries(state));
                 if (!valid.IsSuccess) return Fail<Prepared>(valid.Error!);
             }
             NarrativeBody? body = null;
@@ -423,7 +436,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
                 if (!drawn.IsSuccess) return Fail<Prepared>(drawn.Error!);
                 body = drawn.Value!;
                 sheet = sheet with { Profile = sheet.Profile with { Age = body.Age ?? sheet.Profile.Age, HeightMetres = body.HeightMetres, WeightKg = body.WeightKg } };
-                var valid = SheetRules.Validate(sheet, SheetCatalog.Masteries.Concat(state.MasteryCatalog ?? []).ToArray());
+                var valid = SheetRules.Validate(sheet, SheetCatalog.AllMasteries(state));
                 if (!valid.IsSuccess) return Fail<Prepared>(valid.Error!);
             }
             InitialCandidateRelicPlan? initialRelic = prospectiveRelic ?? prospectiveAvatar?.RelicPlan ?? prospectiveEcho?.RelicPlan;
@@ -434,7 +447,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
                 initialRelic = planned.Value!;
                 var beforeAccess = sheet;
                 sheet = InitialCandidateRelicRules.WithAccess(sheet);
-                var validated = SheetRules.Validate(sheet, SheetCatalog.Masteries.Concat(state.MasteryCatalog ?? []).ToArray());
+                var validated = SheetRules.Validate(sheet, SheetCatalog.AllMasteries(state));
                 if (!validated.IsSuccess) return Fail<Prepared>(validated.Error!);
                 if (SheetRules.Class(sheet) != initialRelic.Class || SheetRules.Cap(sheet) != initialRelic.Cap
                     || sheet.RacialIdentity != beforeAccess.RacialIdentity
@@ -468,14 +481,17 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             if (input.InitialVox is { } requestedVox)
             {
                 var learned = input.AssistedVoxLimit is { } maximumNew
-                    ? ManualCandidateVox.PrepareAssisted(state, sheet, requestedVox, maximumNew, seed, (ulong)row.Slot, input.AssistedVoxPolicy ?? "uniform")
+                    ? ManualCandidateVox.PrepareAssisted(state, sheet, requestedVox, maximumNew, seed, (ulong)row.Slot,
+                        // Receita com papel e escolha inteligente escolhe pela função quando o mestre não disse como.
+                        input.AssistedVoxPolicy ?? (old.Optimization is { Quality: > 0 } && old.Limits?.Role is not null ? ManualCandidateVox.FitPolicy : "uniform"),
+                        new(old.Limits?.Role ?? SpecializationRole.Generalist, GenerationQuickPreview.SkillWeights(old.SkillPriorities, old.Limits)))
                     : ManualCandidateVox.Prepare(state, sheet, requestedVox);
                 if (!learned.IsSuccess) return Fail<Prepared>(learned.Error!);
                 var knows = input.VoxPercent is not { } percent || ManualCandidateVox.Occurs(percent, seed, (ulong)row.Slot);
                 vox = knows ? learned.Value! : null;
                 if (knows)
                     sheet = sheet with { VoxKnowledge = learned.Value!.Knowledge };
-                var validated = SheetRules.Validate(sheet, SheetCatalog.Masteries.Concat(state.MasteryCatalog ?? []).ToArray());
+                var validated = SheetRules.Validate(sheet, SheetCatalog.AllMasteries(state));
                 if (!validated.IsSuccess) return Fail<Prepared>(validated.Error!);
             }
             var talents = sheet.Talents.Select(t => (state.TalentCatalog ?? []).Single(d => d.Id == t.DefinitionId && d.Version == t.Version))
@@ -523,6 +539,18 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             AssistedVoxPool = input.AssistedVoxLimit is not null ? input.InitialVox : null
         });
         return Result<Prepared>.Success(new(new(draft, doc.Revision, state.Revision, fingerprint, rows.ToArray()), sheets.ToArray(), profaneAttributes.ToArray(), sources.ToArray()));
+    }
+
+    // O que a escolha de talentos sabe além da ficha: o papel, as perícias preferidas, as armas indicadas e se o mestre deu Vox.
+    private static TalentChoiceContext TalentContext(CampaignState state, GenerationQuickResult old, GenerationStarterRequest input)
+    {
+        var models = (input.Equipment ?? []).Where(choice => choice is not null && choice.Percent is null)
+            .Select(choice => (choice.Placement, Model: state.Assets?.Catalog?.Items?.FirstOrDefault(item => item.Id == choice.ModelId && item.Version == choice.Version))).Where(item => item.Model is not null).ToArray();
+        var weapons = models.Where(item => item.Model!.Weapon is not null).ToArray();
+        return new(old.Limits?.Role ?? SpecializationRole.Generalist, GenerationQuickPreview.SkillWeights(old.SkillPriorities, old.Limits),
+            weapons.GroupBy(item => item.Model!.Weapon!.Family, StringComparer.Ordinal).ToDictionary(group => group.Key, _ => 1m, StringComparer.Ordinal),
+            weapons.Any(item => item.Placement == EquipmentPlacement.PrimaryHand) && weapons.Any(item => item.Placement == EquipmentPlacement.SecondaryHand),
+            models.Any(item => item.Model!.Kind == ItemKind.Shield), input.InitialVox is { Length: > 0 });
     }
 
     // As digitadas pelo mestre primeiro, na ordem dele. A sorteada só entra quando pôde ser registrada.

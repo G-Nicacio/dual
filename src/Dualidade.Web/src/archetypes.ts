@@ -5,6 +5,11 @@ import type { TemplateRecipe } from './templateLibrary.ts';
 // Ordem dos atributos: FOR 0, VEL 1, CON 2, PRE 3, INT 4, VON 5.
 export type Archetype = { label: string; strength: 0 | 50 | 75; primary: number[]; secondary: number[]; skills: string[]; masteries: string[];
   lesserSkills?: string[]; lesserMasteries?: string[]; note?: string };
+// Ordem dos papéis do servidor: 0 Generalista, 1 Artilharia, 2 Tanque, 3 Protetor, 4 Controlador, 5 Duelista, 6 Combatente móvel, 7 Suporte.
+const archetypeRoles: Record<string, number> = { generalist: 0, brute: 5, duelist: 5, assassin: 5, tank: 2, protector: 3, marksman: 1, brawler: 5, skirmisher: 6, controller: 4, caster: 1, artillery: 1, support: 7, investigator: 0, social: 0 };
+// Na mistura manda o de maior peso, e no empate o primeiro. Arquétipo próprio não diz papel: vale o que estiver no formulário.
+export const roleOf = (parts: ArchetypeShare[], current?: number): number | undefined =>
+  archetypeRoles[[...parts].sort((a, b) => b.weight - a.weight)[0].id] ?? current;
 export const archetypes = {
   generalist: { label: 'Generalista', strength: 0, primary: [], secondary: [], skills: [], masteries: [] },
   brute: { label: 'Brutamontes', strength: 75, primary: [0, 2], secondary: [1, 5], skills: ['athletics', 'intimidation', 'instinct'], masteries: ['blunt', 'polearms'] },
@@ -82,8 +87,14 @@ export function applyArchetypes(current: TemplateRecipe, asked: ArchetypeShare[]
     const { minimum, maximum } = (current.limits?.skills ?? []).find(limit => limit.id === id) ?? {}, weight = only(skillWeights).find(item => item.id === id)?.weight;
     return { id, ...(excluded.has(id) && { excluded: true as const }), ...(minimum !== undefined && { minimum }), ...(maximum !== undefined && { maximum }), ...(weight !== undefined && { weight }) };
   }).filter(limit => Object.keys(limit).length > 1);
-  const skillPriorities = priorities(skillWeights), masteryPriorities = priorities(masteryWeights);
-  const limits = normalizeQuickLimits({ attributes, skills, masteries: only(masteryWeights), ...(current.limits?.secondary && { secondary: current.limits.secondary }),
+  // Família com faixa do mestre não vira prioridade: os dois pesos juntos não têm leitura única.
+  const held = (current.limits?.masteries ?? []).filter(limit => limit.minimum !== undefined || limit.maximum !== undefined).map(limit => limit.id);
+  const skillPriorities = priorities(skillWeights), masteryPriorities = priorities(masteryWeights).filter(id => !held.includes(id));
+  // Peso é do arquétipo; faixa e posto fixo são do mestre e continuam.
+  const bounded = new Map((current.limits?.masteries ?? []).filter(limit => limit.minimum !== undefined || limit.maximum !== undefined).map(limit => [limit.id, limit]));
+  const chosenMasteries = only(masteryWeights), masteries = [...chosenMasteries.map(item => ({ ...bounded.get(item.id), ...item })), ...[...bounded.values()].filter(item => !chosenMasteries.some(own => own.id === item.id)).map(item => ({ ...item, weight: 1 }))];
+  const role = roleOf(asked, current.limits?.role);
+  const limits = normalizeQuickLimits({ attributes, skills, masteries, ...(role !== undefined && { role }), ...(current.limits?.secondary && { secondary: current.limits.secondary }),
     ...(current.limits?.skillGroups && { skillGroups: current.limits.skillGroups }), ...(current.limits?.training && { training: current.limits.training }), ...(current.limits?.voxRank && { voxRank: current.limits.voxRank }) }, skillPriorities, masteryPriorities);
   if (limits === null) return { error: 'Os limites do formulário não combinam com o arquétipo. Confira-os; nada foi mudado.' };
   const recipe: TemplateRecipe = { ...current, specialization: single?.strength ?? 0, primary: [...(single?.primary ?? [])], secondary: [...(single?.secondary ?? [])],

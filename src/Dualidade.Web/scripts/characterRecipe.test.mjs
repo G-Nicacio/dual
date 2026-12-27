@@ -42,10 +42,23 @@ test('o que a ficha não sustenta não é oferecido nem aceito', () => {
   const unknown = sheet({ private: own({}, { energyStock: null }) });
   assert.ok('error' in take({ energyStock: 'fix' }, form, unknown)); assert.match(characterOffers(unknown, names, skills).general[3].why, /não está registrado/);
 });
-test('maestria vira prioridade só quando foi comprada e é convencional', () => {
-  assert.deepEqual(take({ masteries: 'prefer' }).recipe.masteryPriorities, ['polearms']);
-  assert.equal(take({ masteries: 'draw' }, { ...form, masteryPriorities: ['bows'] }).recipe.masteryPriorities, undefined);
-  assert.ok('error' in take({ masteries: 'prefer' }, form, sheet({ masteries: [] })));
+test('cada maestria é fixada no posto exato, posta em faixa, preferida ou solta', () => {
+  assert.deepEqual(take({ 'mastery-polearms': 'prefer' }).recipe.masteryPriorities, ['polearms']);
+  assert.equal(take({ 'mastery-bows': 'draw' }, { ...form, masteryPriorities: ['bows'] }).recipe.masteryPriorities, undefined);
+  // Fixar é o posto final, com o que foi aprendido: a escolha troca a prioridade antiga.
+  const fixed = take({ 'mastery-bows': 'fix', 'mastery-polearms': 'range', 'mastery-blunt': 'fix', 'mastery-vox': 'fix' }, { ...form, masteryPriorities: ['bows', 'shields'], limits: { masteries: [{ id: 'flexible', weight: 3 }] } }).recipe;
+  assert.deepEqual([fixed.masteryPriorities, fixed.limits], [['shields'], { masteries: [{ id: 'blunt', weight: 1, minimum: 0, maximum: 0 }, { id: 'bows', weight: 1, minimum: 1, maximum: 1 }, { id: 'flexible', weight: 3 }, { id: 'polearms', weight: 1, minimum: 2, maximum: 5 }], voxRank: 3 }]);
+  const ranged = maximum => applyCharacter(form, sheet(), { 'mastery-polearms': 'range' }, skills, { 'mastery-polearms': { minimum: 3, maximum } });
+  assert.deepEqual(ranged(4).recipe.limits.masteries, [{ id: 'polearms', weight: 1, minimum: 3, maximum: 4 }]); assert.match(ranged(2).error, /mínimo passa do máximo/);
+  for (const wrong of [{ 'mastery-blunt': 'prefer' }, { 'mastery-vox': 'prefer' }, { 'mastery-racial-strahl': 'fix' }]) assert.ok('error' in take(wrong));
+  assert.match(characterOffers(sheet(), names, skills).masteries.find(item => item.label === 'Arcos').value, /posto 1, sendo 1 de aprendizado/);
+});
+test('posto racial só vai com origem que o alcança, e supõe um papel', () => {
+  const demon = sheet({ masteries: [{ groupId: 'racial-strahl', rank: 4, purchasedPoints: 4 }], private: own({ racialIdentity: { origin: 2, nature: 1, stage: null }, historicalClass: 1 }) });
+  assert.match(take({ 'mastery-racial-strahl': 'fix' }, form, demon).error, /Strahl não cabe na origem/);
+  const limits = { masteries: [{ id: 'racial-strahl', weight: 1, minimum: 4, maximum: 4 }] };
+  assert.deepEqual(take({ origin: 'fix', 'mastery-racial-strahl': 'fix' }, form, demon).recipe.limits, { ...limits, role: 0 });
+  assert.deepEqual(take({ origin: 'fix', 'mastery-racial-strahl': 'fix' }, { ...form, limits: { role: 2 } }, demon).recipe.limits, { ...limits, role: 2 });
 });
 test('origem ausente não vira Humano, e o que a receita não representa é recusado', () => {
   const origin = (racialIdentity, historicalClass = 0) => originOf(sheet({ private: own({ racialIdentity, historicalClass }) }));

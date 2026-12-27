@@ -30,8 +30,8 @@ public static class InitialFirstEchoRules
             || originEvidence is { Avatar: not null } or { FirstEcho: not null } or { Immortal: not null } or { Profane: not null }
                 or { Innate: not null } or { Relic: not null } or { VerifiedRelicLoss: not null })
             return Fail("generation_first_echo_origin_unsupported");
-        // The N7–N10 catalog/materialization frontier remains closed, even when the identity cap is ten.
-        if (request.Level > 6)
+        // O teto é o da classe: 6 para o Marcial e 10 para o Sobrenatural.
+        if (request.Level > (request.Class == CharacterClass.Supernatural ? 10 : 6))
             return Fail("generation_first_echo_level_unsupported");
 
         var pure = request.Origin is RacialOrigin.PureDemon or RacialOrigin.PureGoddess;
@@ -93,7 +93,7 @@ public static class InitialFirstEchoRules
         var identity = attributes.Identity;
         if (!Valid(plan.Choice) || attributes.CandidateId != $"quick-{plan.Choice.Slot}"
             || identity.Exceptions != CandidateIdentityException.FirstEcho || identity.FirstEchoEvidence != Evidence(plan.Choice)
-            || identity.AvatarEvidence is not null || identity.VerifiedRelicLoss is not null || identity.Level is < 1 or > 6)
+            || identity.AvatarEvidence is not null || identity.VerifiedRelicLoss is not null || identity.Level < 1 || identity.Level > identity.Cap)
             return false;
         var basis = WithoutFirstEcho(identity);
         if (identity.RealIdentity.Origin is RacialOrigin.PureDemon or RacialOrigin.PureGoddess)

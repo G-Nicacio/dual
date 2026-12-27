@@ -109,7 +109,8 @@ public sealed class GenerationQuickDrafts(GenerationDraftService drafts)
                     || !GenerationQuickPreview.ValidImmortalChoices(immortals.Select(plan => plan.Choice).ToArray(), preview.Candidates.Length, preview.OriginPreset)
                     || !immortals.Select(plan => plan.Choice.Slot).SequenceEqual(preview.Candidates.Select(row => row.Slot)))
                 || preview.Pending.Contains("first_echo_materialization") != (preview.FirstEchoPlans is not null)
-                || preview.FirstEchoPlans is { } echoes && (preview.Level is < 1 or > 6
+                || preview.FirstEchoPlans is { } echoes && (preview.Level < 1
+                    || preview.Level > (QuickOriginRules.NeedsNarrativeInnate(preview.OriginPreset) || echoes.FirstOrDefault()?.Choice?.Relic is not null ? 10 : 6)
                     || preview.RelicPlans is not null || preview.ProfanePlans is not null || preview.AvatarPlans is not null
                     || echoes.Any(plan => plan is null || plan.Choice is null)
                     || !GenerationQuickPreview.ValidFirstEchoChoices(echoes.Select(plan => plan.Choice).ToArray(), preview.Candidates.Length, preview.OriginPreset)

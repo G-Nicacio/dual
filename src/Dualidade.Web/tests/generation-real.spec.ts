@@ -368,7 +368,7 @@ test('gerador real: mestre, replay, leitura sem gravação e sigilo', async ({ b
     await expect(panel.getByText(/Rascunho salvo · revisão 1/)).toBeVisible();
     const limitedId = await panel.getByLabel('ID para reabrir').inputValue();
     const limited = (await (await gm.request.get(`${path}/generation/quick-drafts/${limitedId}`)).json()).preview;
-    expect(limited.limits).toEqual({ attributes: [{ kind: 1, maximum: 2 }, { kind: 5, weight: 4 }], skills: [{ id: 'insight', weight: 3 }, { id: 'medicine', excluded: true }, { id: 'stealth', maximum: 1 }] });
+    expect(limited.limits).toEqual({ role: 0, attributes: [{ kind: 1, maximum: 2 }, { kind: 5, weight: 4 }], skills: [{ id: 'insight', weight: 3 }, { id: 'medicine', excluded: true }, { id: 'stealth', maximum: 1 }] });
     for (const row of limited.candidates) {
       expect(row.attributes.find((item: { kind: number }) => item.kind === 1).base).toBeLessThanOrEqual(2);
       expect(row.skills.find((item: { id: string }) => item.id === 'medicine')?.points ?? 0).toBe(0);
@@ -398,7 +398,7 @@ test('gerador real: mestre, replay, leitura sem gravação e sigilo', async ({ b
     const lockText = await locks.textContent();
     await panel.getByText('Templates iniciais (15)', { exact: true }).click();
     await panel.getByRole('button', { name: 'Usar Duelista no formulário', exact: true }).click();
-    await expect(panel.getByText('Formulário preenchido com o template inicial Duelista, versão 1.')).toBeVisible();
+    await expect(panel.getByText('Formulário preenchido com o template inicial Duelista, versão 2.')).toBeVisible();
     await expect(locks).toHaveText(lockText!);
 
     expect(await view()).toEqual(renamedView);
@@ -1780,7 +1780,7 @@ test(`gerador real: lote N${avatarLevel} de Avatares híbridos preserva confirma
     const mode = panel.getByRole('combobox', { name: 'Condição excepcional', exact: true });
     await mode.selectOption('supernatural', { timeout: 5000 });
     await expect(mode).toHaveValue('supernatural');
-    await expect(panel.getByRole('group', { name: 'Aquisição autoral de Avatar N1–N6', exact: true })).toBeVisible();
+    await expect(panel.getByRole('group', { name: 'Aquisição autoral de Avatar N1–N10', exact: true })).toBeVisible();
     await panel.getByLabel('Nível', { exact: true }).fill(String(avatarLevel));
     await panel.getByLabel('Quantidade', { exact: true }).fill('3');
     await panel.getByLabel('Seed decimal', { exact: true }).fill('42');
@@ -2032,7 +2032,7 @@ test(`gerador real: lote N${echoLevel} de híbridos com Primeiro Eco preserva co
     const mode = panel.getByRole('combobox', { name: 'Condição excepcional', exact: true });
     await mode.selectOption('echo-supernatural', { timeout: 5000 });
     await expect(mode).toHaveValue('echo-supernatural');
-    await expect(panel.getByRole('group', { name: 'Primeiro Eco histórico N1–N6', exact: true })).toBeVisible();
+    await expect(panel.getByRole('group', { name: 'Primeiro Eco histórico N1–N10', exact: true })).toBeVisible();
     await panel.getByLabel('Nível', { exact: true }).fill(String(echoLevel));
     await panel.getByLabel('Quantidade', { exact: true }).fill('3');
     await panel.getByLabel('Seed decimal', { exact: true }).fill('42');
@@ -3435,7 +3435,7 @@ test('gerador real: explicação da ficha diz o que foi pedido, o que não tinha
     // Talento obrigatório e equipamento indicado são das fichas, não da receita: o template inicial não os alcança.
     await panel.getByText('Templates iniciais (15)', { exact: true }).click();
     await panel.getByRole('button', { name: 'Usar Duelista no formulário', exact: true }).click();
-    await expect(panel.getByText('Formulário preenchido com o template inicial Duelista, versão 1.')).toBeVisible();
+    await expect(panel.getByText('Formulário preenchido com o template inicial Duelista, versão 2.')).toBeVisible();
     await expect(panel.getByRole('combobox', { name: 'Arrancada', exact: true }).locator('option:checked')).toHaveText('Obrigatório');
     await prepare.click(); await expect(explanation).toBeVisible();
     const before = await view();
@@ -3842,7 +3842,7 @@ test('gerador real: receita a partir de um personagem existente leva só o que o
       await expect(source.getByText(text, { exact: false }).first(), name).toBeVisible();
       await expect(source.getByRole('combobox', { name: /^Origem/ }), name).toHaveCount(index < 2 ? 1 : 0);
     }
-    await expect(source.getByRole('option').filter({ hasNotText: /formulário|ficha|livre|preferência/ })).toHaveText(['Escolha um personagem', 'Sargento sintético', ...cast.map(([name]) => name)]);
+    await expect(source.getByRole('option').filter({ hasNotText: /formulário|ficha|livre|preferência|faixa/ })).toHaveText(['Escolha um personagem', 'Sargento sintético', ...cast.map(([name]) => name)]);
     await source.getByRole('combobox', { name: 'Personagem', exact: true }).selectOption(hero);
     // A origem não registrada não é tratada como Humano.
     await expect(source.getByText('A origem não está registrada na ficha.')).toBeVisible();
@@ -3910,7 +3910,7 @@ test('gerador real: quinze templates iniciais usam o formulário, e a cópia é 
     const names = (await starters.getByRole('heading').allTextContents()).map(text => text.split(' · ')[0]);
     for (const name of names) {
       await library.getByRole('button', { name: `Usar ${name} no formulário`, exact: true }).click();
-      await expect(panel.getByText(`Formulário preenchido com o template inicial ${name}, versão 1.`)).toBeVisible();
+      await expect(panel.getByText(`Formulário preenchido com o template inicial ${name}, versão 2.`)).toBeVisible();
       await expect(panel.getByLabel('Nível', { exact: true })).toHaveValue('3'); await expect(panel.getByLabel('Potencial fixo')).toHaveValue('2');
       await expect(panel.getByLabel('Faixa de estoque')).toHaveValue('high');
       const answer = page.waitForResponse(item => item.url().endsWith('/generation/quick-preview'));

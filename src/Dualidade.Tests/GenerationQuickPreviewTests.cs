@@ -168,8 +168,11 @@ public sealed class GenerationQuickPreviewTests
             request with { InitialProfanes = [] }
         })
             Assert.Equal("generation_first_echo_invalid_plan", GenerationQuickPreview.Build(state, Master, invalid).Error);
-        foreach (var level in new[] { 0, 7, 8, 9, 10, 11 })
+        // Com Relíquia, a origem histórica já é Sobrenatural, e o teto natural dela é 10.
+        foreach (var level in new[] { 0, 11 })
             Assert.Equal("invalid_generation_quick_request", GenerationQuickPreview.Build(state, Master, request with { Level = level }).Error);
+        foreach (var level in new[] { 7, 8, 9, 10 })
+            Assert.True(GenerationQuickPreview.Build(state, Master, request with { Level = level }).IsSuccess);
         Assert.Equal("generation_relic_unavailable", GenerationQuickPreview.Build(state, Master,
             request with { InitialFirstEchoes = [choices[0], choices[1] with { Relic = choices[1].Relic! with { RelicId = "missing" } }] }).Error);
         Assert.Empty(state.Assets!.Bonds ?? []);

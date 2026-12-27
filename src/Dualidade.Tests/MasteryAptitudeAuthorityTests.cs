@@ -148,7 +148,7 @@ public sealed class MasteryAptitudeAuthorityTests
         foreach (var (weight, kind) in MasteryAptitudeDraw.DefaultWeights.Zip(Enum.GetValues<MasteryLearningAptitude>())) Assert.InRange(Share(kind), weight - 1.5m, weight + 1.5m);
         Assert.Equal(drawn, MasteryAptitudeDraw.Draw(Enumerable.Range(0, 20_000).Select(i => "m" + i), null, "42")); Assert.All(MasteryAptitudeDraw.Draw(["a", "b"], [0, 0, 0, 0, 100], "1"), d => Assert.Equal(MasteryLearningAptitude.Genius, d.Aptitude));
         var state = State() with { MasteryCatalog = [new(TrwanieLifecycleTests.Mastery, "Divina", false), new("propria", "De outra pessoa", false, false), new("livre", "Livre", false)], Assets = new(Catalog: new(Manifestations: [TrwanieLifecycleTests.Definition])) };
-        string[] For(RacialIdentity? identity) => [.. MasteryAptitudeDraw.Pertinent(state, state.Characters[0].Sheet! with { RacialIdentity = identity }).Select(m => m.Id).Except(SheetCatalog.Masteries.Select(m => m.Id))];
+        string[] For(RacialIdentity? identity) => [.. MasteryAptitudeDraw.Pertinent(state, state.Characters[0].Sheet! with { RacialIdentity = identity }).Select(m => m.Id).Except(SheetCatalog.Masteries.Select(m => m.Id)).Except(RacialKnowledgeRules.Masteries.Select(m => m.Id))];
         Assert.Equal([TrwanieLifecycleTests.Mastery, "livre"], For(new(RacialOrigin.PureGoddess, RacialEnergyNature.Divine, null, "Fixture"))); Assert.Equal(["livre"], For(new(RacialOrigin.PureDemon, RacialEnergyNature.Demonic, null, "Fixture"))); Assert.Equal(["livre"], For(null));
     }
 

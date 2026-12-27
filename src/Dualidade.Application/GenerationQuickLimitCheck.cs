@@ -94,7 +94,7 @@ public static class GenerationQuickLimitCheck
             return Done(GenerationQuickOddsStatus.Feasible);
         // Vox, treino e trava de maestria deste candidato não são limites, e a receita já foi conferida antes.
         if (whole.Error != GenerationQuickPreview.LimitsInfeasible && !GenerationQuickOdds.DependsOnCandidate(whole.Error!)
-            && whole.Error is not (GenerationQuickPreview.VoxOverBudget or GenerationQuickPreview.TrainingSaturated or "generation_training_exceeds_pin"))
+            && whole.Error is not (GenerationQuickPreview.VoxOverBudget or GenerationQuickPreview.MasteryLimitsInfeasible or GenerationQuickPreview.TrainingSaturated or "generation_training_exceeds_pin"))
             return Result<GenerationQuickPinRow>.Fail(whole.Error!);
         if (planned || whole.Error != GenerationQuickPreview.LimitsInfeasible)
             return Done(GenerationQuickOddsStatus.Unknown);
@@ -167,7 +167,7 @@ public static class GenerationQuickLimitCheck
     }
 
     // Um limite só pode levar a culpa do próprio grupo. Vox e treino gastam ou enchem maestrias, e fariam os testes abaixo falharem por outro motivo.
-    private static GenerationQuickLimits WithoutMasteryCosts(GenerationQuickLimits limits) => limits with { VoxRank = null, Training = null };
+    private static GenerationQuickLimits WithoutMasteryCosts(GenerationQuickLimits limits) => limits with { VoxRank = null, Training = null, Role = null, Masteries = limits.Masteries?.Where(limit => !limit.Racial).Select(limit => limit with { Minimum = null, Maximum = null }).ToArray() };
 
     private static Entry[] Entries(GenerationQuickLimits limits)
     {

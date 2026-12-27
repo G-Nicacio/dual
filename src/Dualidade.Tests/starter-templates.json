@@ -39,7 +39,8 @@
             "kind": 5,
             "weight": 1
           }
-        ]
+        ],
+        "role": 0
       },
       "optimization": {
         "quality": 60,
@@ -76,6 +77,9 @@
         "polearms",
         "blunt"
       ],
+      "limits": {
+        "role": 5
+      },
       "optimization": {
         "quality": 60,
         "coherence": 50
@@ -111,6 +115,9 @@
         "short-blades",
         "long-blades"
       ],
+      "limits": {
+        "role": 5
+      },
       "optimization": {
         "quality": 60,
         "coherence": 50
@@ -146,6 +153,9 @@
         "short-blades",
         "crossbows"
       ],
+      "limits": {
+        "role": 5
+      },
       "optimization": {
         "quality": 60,
         "coherence": 50
@@ -186,7 +196,8 @@
             "id": "blunt",
             "weight": 2
           }
-        ]
+        ],
+        "role": 2
       },
       "optimization": {
         "quality": 60,
@@ -228,7 +239,8 @@
             "id": "medicine",
             "weight": 2
           }
-        ]
+        ],
+        "role": 3
       },
       "optimization": {
         "quality": 60,
@@ -266,6 +278,9 @@
         "crossbows",
         "firearms"
       ],
+      "limits": {
+        "role": 1
+      },
       "optimization": {
         "quality": 60,
         "coherence": 50
@@ -300,6 +315,9 @@
       "masteryPriorities": [
         "martial-arts"
       ],
+      "limits": {
+        "role": 5
+      },
       "optimization": {
         "quality": 60,
         "coherence": 50
@@ -335,6 +353,9 @@
         "short-blades",
         "bows"
       ],
+      "limits": {
+        "role": 6
+      },
       "optimization": {
         "quality": 60,
         "coherence": 50
@@ -366,6 +387,9 @@
         "knowledge",
         "manipulation"
       ],
+      "limits": {
+        "role": 4
+      },
       "optimization": {
         "quality": 60,
         "coherence": 50
@@ -397,6 +421,9 @@
         "knowledge",
         "manipulation"
       ],
+      "limits": {
+        "role": 1
+      },
       "optimization": {
         "quality": 60,
         "coherence": 50
@@ -432,6 +459,9 @@
         "crossbows",
         "firearms"
       ],
+      "limits": {
+        "role": 1
+      },
       "optimization": {
         "quality": 60,
         "coherence": 50
@@ -463,6 +493,9 @@
         "medicine",
         "persuasion"
       ],
+      "limits": {
+        "role": 7
+      },
       "optimization": {
         "quality": 60,
         "coherence": 50
@@ -494,6 +527,9 @@
         "investigation",
         "insight"
       ],
+      "limits": {
+        "role": 0
+      },
       "optimization": {
         "quality": 60,
         "coherence": 50
@@ -525,6 +561,9 @@
         "deception",
         "performance"
       ],
+      "limits": {
+        "role": 0
+      },
       "optimization": {
         "quality": 60,
         "coherence": 50

@@ -141,7 +141,7 @@ public sealed class InitialFirstEchoTests
         Assert.Equal("generation_first_echo_origin_unsupported", Build(Request(), origin: origin).Error);
         Assert.Equal("invalid_candidate_identity_evidence", Build(Request(), origin: origin with { CandidateId = "other", FirstEcho = null }).Error);
         Assert.Equal("generation_first_echo_level_unsupported", Build(Request(level: 7)).Error);
-        Assert.Equal("generation_first_echo_level_unsupported", Build(Request(CharacterClass.Supernatural, 10), Assets(), Relic()).Error);
+        Assert.True(Build(Request(CharacterClass.Supernatural, 10), Assets(), Relic()).IsSuccess);
     }
 
     [Fact]

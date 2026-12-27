@@ -57,7 +57,7 @@ export function pairedMetrics(preview: QuickPreview, rows: ReviewRow[], x: Quick
 export type QuickOdds = { campaignRevision: number; potentials: { potential: number; weight: number; status: 0 | 1 | 2; cause?: string }[]; stock?: StockOdds; skills: SkillOdds; levels?: LevelOdds[]; extreme?: ExtremeOdds };
 export type LevelOdds = { level: number; weight: number; status: 0 | 1 | 2; cause?: string };
 // O que tira um nível sem ser limite: falta de lugar nas maestrias. Os demais motivos seguem como limite.
-const masteryCauses: Record<string, string> = { generation_vox_mastery_budget: 'o posto de Vox pedido não cabe no orçamento de maestrias', generation_training_saturated: 'o treino anterior enche as maestrias e não sobra onde gastar o orçamento' };
+const masteryCauses: Record<string, string> = { generation_vox_mastery_budget: 'o posto de Vox pedido não cabe no orçamento de maestrias', generation_mastery_limits_infeasible: 'os postos de maestria pedidos não cabem no orçamento, ou a raça não alcança a capacidade fixada', generation_training_saturated: 'o treino anterior enche as maestrias e não sobra onde gastar o orçamento' };
 export const exclusionText = (cause?: string) => cause && masteryCauses[cause] ? `excluído: ${masteryCauses[cause]}` : 'excluído pelos limites';
 export const refusalCause = (cause: string) => masteryCauses[cause] ?? (cause === 'generation_quick_limits_infeasible' ? 'os limites pedidos não couberam' : 'o sorteio de um candidato não fechou');
 export type SkillOdds = { status: 0 | 1 | 2; drawnPoints: number; skills: { id: string; weight: number; firstPoint: number | null; maximum: number; mean: number; atLeastOne: number; atMaximum: number }[] };

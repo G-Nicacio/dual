@@ -11,6 +11,13 @@ public enum HybridStage { Unawareness, Conflict, Coexistence, Acceptance, Assimi
 // Campo ausente é desconhecido; não inferir valores a partir de rótulos antigos.
 public sealed record RacialIdentity(RacialOrigin? Origin, RacialEnergyNature? Nature, HybridStage? Stage, string Source);
 
+// Capacidades raciais que uma ficha pode conhecer. Saber é da ficha; usar continua dependendo de forma, custo e revisão da campanha.
+public enum RacialAbility
+{
+    Strahl, Regeneration, Instinct, Blutspur, Hollenschrei,
+    Zbrojownia, Flight, Doskonalosc, Hartowanie, Trwanie, Cisza, Przeskok, Kotwica, Bastion, Klatka, Odbicie, Rozbicie
+}
+
 // Aquisição real, independente de aspecto e conhecimento. Momento autoral explícito, não data do servidor.
 public sealed record AvatarAcquisition(Guid CommandId, string Moment, string Source);
 

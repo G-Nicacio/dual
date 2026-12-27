@@ -169,14 +169,16 @@ public static class GenerationQuickExplanation
         var variability = GenerationQuickVariability.ForMasteries(preview.Variability, preview.VariabilityOverrides);
         var searched = Searched(preview);
         var open = !searched && (variability == 0 || variability is null && stage?.MasteriesSeed is null) ? [] : Open(ranks.Sum(item => item.Rank), ranks.Select(item => Pin(item.Id) is { } pin
-            ? new Room(pin.Rank, pin.Rank) : new(item.Training, 5)).ToArray());
+            ? new Room(pin.Rank, pin.Rank) : new(Math.Max(item.Training, Limit(item.Id)?.Minimum ?? 0), Limit(item.Id)?.Maximum ?? 5)).ToArray());
         for (var index = 0; index < ranks.Length; index++)
             facts.Add(new($"mastery:{ranks[index].Id}", ranks[index].Rank, Pin(ranks[index].Id) is { } pin ? Pinned(pin.Origin)
                 : open.Contains(index) ? searched ? GenerationQuickFactOrigin.Optimized : GenerationQuickFactOrigin.WeightsDrawn : GenerationQuickFactOrigin.Determined,
                 [.. preview.MasteryPriorities?.Contains(ranks[index].Id, StringComparer.Ordinal) == true ? [new(GenerationQuickFactParameter.Priority, 4)]
-                    : preview.Limits?.Masteries?.SingleOrDefault(limit => limit.Id == ranks[index].Id) is { } limit ? new GenerationQuickFactDetail[] { new(GenerationQuickFactParameter.Weight, limit.Weight) } : [],
+                    : Limit(ranks[index].Id) is { } limit ? new GenerationQuickFactDetail?[] { limit.Weight == 1 && limit.Bounded ? null : new(GenerationQuickFactParameter.Weight, limit.Weight),
+                        limit.Minimum is { } minimum ? new(GenerationQuickFactParameter.Minimum, minimum) : null, limit.Maximum is { } maximum ? new(GenerationQuickFactParameter.Maximum, maximum) : null }.OfType<GenerationQuickFactDetail>() : [],
                     .. ranks[index].Training > 0 ? new GenerationQuickFactDetail[] { new(GenerationQuickFactParameter.Training, ranks[index].Training) } : []]));
 
+        GenerationQuickMasteryLimit? Limit(string id) => preview.Limits?.Masteries?.SingleOrDefault(limit => limit.Id == id);
         GenerationQuickMasteryPin? Pin(string id) => stage?.MasteryPins?.SingleOrDefault(item => item.Id == id);
     }
 

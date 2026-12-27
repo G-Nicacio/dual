@@ -2,6 +2,8 @@
 
 26/12/2026. **Aprovados pelo Gustavo no parecer CCO/CEO nº 03, seção 2.** Implementados em cópia isolada; aguardam auditoria da Dot. A proposta anterior, sem implementação, está no histórico do Git deste arquivo.
 
+**Versão 2, 27/12/2026:** cada template leva também o papel do arquétipo, que liga a especialização racial e a escolha pela função ([encerramento](encerramento-15-decisoes.md)). Sem isso, nada mudou nos valores.
+
 Na biblioteca de templates do gerador, "Templates iniciais (15)": um por arquétipo aprovado, iguais em toda campanha e só para leitura.
 
 | Vem do template | Vem do formulário, sem mudança |

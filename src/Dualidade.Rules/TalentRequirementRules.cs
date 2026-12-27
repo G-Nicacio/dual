@@ -23,10 +23,9 @@ public static class TalentRequirementRules
 
     public static bool HasTypedPrerequisites(TalentDefinition definition) => definition.TypedPrerequisites is { Length: > 0 };
 
-    // Classe é o único requisito fora da árvore que a ficha comprova sozinha, então só ele pode ser publicado.
-    // Uma capacidade aprendida continua reservada até existir o vínculo com a revisão dela.
-    public static bool Publishable(TalentDefinition definition) =>
-        (definition.TypedPrerequisites ?? []).All(r => Valid(r) && r.Kind == TalentRequirementKind.CharacterClass);
+    // A ficha comprova sozinha a classe e a capacidade racial que o sistema conhece pelo nome. Outro texto continua reservado.
+    public static bool Publishable(TalentDefinition definition) => (definition.TypedPrerequisites ?? []).All(r => Valid(r)
+        && (r.Kind == TalentRequirementKind.CharacterClass || r.Kind == TalentRequirementKind.LearnedCapability && RacialKnowledgeRules.ByName(r.CapabilityName) is not null));
 
     // Vale só para comprar. Perder o acesso depois não desfaz a compra.
     public static bool AllowsAcquisition(TalentDefinition definition, SheetState sheet) =>
@@ -43,12 +42,13 @@ public static class TalentRequirementRules
             && requirements.Select(r => (r.Kind, r.RequiredClass, r.CapabilityName)).Distinct().Count() == requirements.Length;
     }
 
-    // O nome documental de uma capacidade nunca é ID nem prova de aprendizado/acesso.
-    // Só a classe já existente pode ser diagnosticada; num rascunho, mesmo Satisfied não autoriza aquisição.
+    // Capacidade racial é provada pela natureza e pelo que a ficha registra como aprendido, nunca pela forma em que a pessoa está agora.
     public static TalentRequirementState Assess(TalentRequirement requirement, SheetState sheet)
     {
-        if (!Valid(requirement) || requirement.Kind != TalentRequirementKind.CharacterClass)
-            return TalentRequirementState.Unknown;
+        if (!Valid(requirement)) return TalentRequirementState.Unknown;
+        if (requirement.Kind == TalentRequirementKind.LearnedCapability && RacialKnowledgeRules.ByName(requirement.CapabilityName) is { } ability)
+            return RacialKnowledgeRules.Knows(sheet, ability) ? TalentRequirementState.Satisfied : TalentRequirementState.Unsatisfied;
+        if (requirement.Kind != TalentRequirementKind.CharacterClass) return TalentRequirementState.Unknown;
         var actual = SheetRules.Class(sheet);
         if (actual is null || !Enum.IsDefined(actual.Value)) return TalentRequirementState.Unknown;
         return actual == requirement.RequiredClass ? TalentRequirementState.Satisfied : TalentRequirementState.Unsatisfied;

@@ -4,7 +4,7 @@ using Dualidade.Domain;
 
 namespace Dualidade.Rules.Generation;
 
-public enum OptimizationMeasure { Attack, Endurance, EnergyReserve, EnergyLimit, Movement, Initiative, Skills, Coherence }
+public enum OptimizationMeasure { Attack, Endurance, EnergyReserve, EnergyLimit, Movement, Initiative, Skills, Coherence, MasteryBenefits }
 public enum OptimizationStatus
 {
     Improved,       // A busca parou porque nenhuma troca que ela conhece melhora mais o conjunto.
@@ -15,7 +15,11 @@ public enum OptimizationStatus
 public sealed record OptimizationFocus(int Attack = 1, int Endurance = 1, int Energy = 1, int Mobility = 1, int Skills = 1);
 // Quality é quanto do ganho encontrado vale, de 0 a 1; Careful é só esforço de busca. Âncoras nulas deixam a busca escolher.
 public sealed record OptimizationRecipe(decimal Quality, decimal Coherence, bool Careful, OptimizationFocus Focus,
-    AttributeKind? Attribute = null, string? Mastery = null, decimal Variability = 0);
+    AttributeKind? Attribute = null, string? Mastery = null, decimal Variability = 0,
+    // O papel do arquétipo. Presente, a busca também conta o que Expert e Mestre acrescentam; ausente, tudo é medido como nas receitas antigas.
+    SpecializationRole? Role = null,
+    // Piso de Controle que a ficha não pode perder, como o de quem já viveu o Primeiro Eco.
+    decimal MinimumControl = 0);
 // Before e After são o valor do próprio personagem; Mirror é o do oponente de referência. Todos na unidade da medida.
 public sealed record OptimizationEffect(OptimizationMeasure Measure, decimal Before, decimal After, decimal Mirror);
 public sealed record OptimizationOutcome(OptimizationStatus Status, int Operations, AttributeKind Attribute,
@@ -51,7 +55,7 @@ public static class CandidateOptimization
 
     private sealed record Plan(int[] Attributes, int[] Skills, int[] Masteries);
     private readonly record struct Move(int Category, int From, int To, int Amount);
-    private sealed record Reading(decimal[] Values, AttributeKind Attribute, int Mastery);
+    private sealed record Reading(decimal[] Values, AttributeKind Attribute, int Mastery, decimal Control = 0);
     private sealed record Point(Plan Plan, Reading Reading, decimal Utility);
 
     // Attributes traz os pontos investidos, não o valor final. Bounds de atributo também são em pontos investidos.
@@ -157,13 +161,19 @@ public static class CandidateOptimization
         IReadOnlyList<(string Id, PassiveCombatBonuses Bonuses, IReadOnlyDictionary<string, int> Skills)> talents)
     {
         ArgumentNullException.ThrowIfNull(candidate);
+        return TalentGains(candidate.Project(), recipe, skillWeights, talents);
+    }
+
+    public static Result<IReadOnlyDictionary<string, decimal>> TalentGains(SheetState sheet, OptimizationRecipe recipe, IReadOnlyDictionary<string, decimal> skillWeights,
+        IReadOnlyList<(string Id, PassiveCombatBonuses Bonuses, IReadOnlyDictionary<string, int> Skills)> talents)
+    {
+        ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(skillWeights);
         ArgumentNullException.ThrowIfNull(talents);
         if (!Valid(recipe))
             return Result<IReadOnlyDictionary<string, decimal>>.Fail("invalid_candidate_optimization");
         try
         {
-            var sheet = candidate.Project();
             decimal Utility(PassiveCombatBonuses bonuses, IReadOnlyDictionary<string, int>? skills) => new Search(sheet with
             {
                 Skills = sheet.Skills.Select(skill => skill with { ExternalBonus = checked(skill.ExternalBonus + (skills?.GetValueOrDefault(skill.Id) ?? 0)) }).ToArray()
@@ -229,7 +239,7 @@ public static class CandidateOptimization
     public static bool Valid(OptimizationRecipe recipe) => recipe is { Quality: >= 0 and <= 1, Coherence: >= 0 and <= 1, Variability: >= 0 and <= 1, Focus: { } focus }
         && new[] { focus.Attack, focus.Endurance, focus.Energy, focus.Mobility, focus.Skills } is var weights
         && weights.All(weight => weight is >= 0 and <= 10) && weights.Any(weight => weight > 0)
-        && (recipe.Attribute is not { } kind || Enum.IsDefined(kind));
+        && (recipe.Attribute is not { } kind || Enum.IsDefined(kind)) && (recipe.Role is not { } role || Enum.IsDefined(role));
 
     // O que depende só dos atributos.
     private sealed class Body(AttributeDerived[] attributes, decimal hp, decimal movement)
@@ -257,6 +267,8 @@ public static class CandidateOptimization
         private readonly PassiveCombatBonuses bonuses;
         private readonly EquipmentDefenseProfile? protection;
         private int operations;
+        // Com o papel na conta, a primeira fase decide só as famílias: são poucas contas, e o resto da ficha se ajusta à arma escolhida.
+        private bool families;
         // As mesmas contas se repetem em quase toda troca; guardar o resultado não muda nenhum número. Trocar perícia ou maestria
         // conserva a mesma lista de atributos, e a chave é essa lista, não o conteúdo dela.
         private readonly Dictionary<int[], Body> bodies = new(ReferenceEqualityComparer.Instance);
@@ -288,6 +300,7 @@ public static class CandidateOptimization
             this.bounds = bounds;
             this.recipe = recipe;
             this.random = random;
+            families = recipe.Role is not null;
             limit = recipe.Careful ? CarefulOperations : QuickOperations;
             attributePoints = start.Attributes.Sum();
             shares = Enumerable.Range(0, 2).Select(category => Shares(Amounts(start, category))).ToArray();
@@ -314,7 +327,7 @@ public static class CandidateOptimization
         {
             var reading = Read(sheet, start);
             return new(reading.Attribute, reading.Mastery < 0 ? null : sheet.Masteries[reading.Mastery].GroupId,
-                Measures.Where(measure => measure != OptimizationMeasure.Coherence).Select(measure =>
+                Measures.Where(measure => measure is not (OptimizationMeasure.Coherence or OptimizationMeasure.MasteryBenefits)).Select(measure =>
                 {
                     var (value, reference) = (Shown(reading, measure), Shown(mirror, measure));
                     return new PowerDimension(measure, value, reference, reference > 0 ? decimal.Round(100 * value / reference, 1, MidpointRounding.AwayFromZero) : null);
@@ -335,6 +348,11 @@ public static class CandidateOptimization
                     var next = Step(current, out var exhausted);
                     if (next is null)
                     {
+                        if (families && !exhausted)
+                        {
+                            families = false;
+                            continue;
+                        }
                         status = exhausted ? OptimizationStatus.OperationLimit
                             : path.Count > 1 ? OptimizationStatus.Improved : OptimizationStatus.NothingBetter;
                         break;
@@ -400,10 +418,16 @@ public static class CandidateOptimization
         private HashSet<Move>? Candidates(Point current)
         {
             var moves = new HashSet<Move>();
-            for (var category = 0; category < 3; category++)
+            for (var category = families ? 2 : 0; category < 3; category++)
             {
                 var amounts = Amounts(current.Plan, category);
-                foreach (var amount in category switch { 0 => Sizes(current.Plan), 1 => [1, 3], _ => [1] })
+                foreach (var amount in category switch
+                {
+                    0 => Sizes(current.Plan),
+                    1 => [1, 3],
+                    // Vale tentar levar a família inteira: posto a posto, trocar de arma sempre piora antes de melhorar.
+                    _ => families ? [1, 2, 3, 4, 5] : [1]
+                })
                 {
                     if (Rank(category, amount, amounts, current) is not { } gains || Rank(category, -amount, amounts, current) is not { } losses)
                         return null;
@@ -486,7 +510,8 @@ public static class CandidateOptimization
             var reading = Read(Build(plan), plan);
             var metrics = Measures.Where(Applies).Select(measure => new DimensionMetric(Dimension(measure),
                 new(Id(measure), Unit(measure), Reference, reading.Values[(int)measure], MetricCoverage.Complete, Version))).ToArray();
-            return new(plan, reading, CandidateUtility.Evaluate(metrics, profile).Value!.Score!.Value);
+            // Abaixo do piso de Controle nenhuma troca compensa.
+            return new(plan, reading, CandidateUtility.Evaluate(metrics, profile).Value!.Score!.Value - (reading.Control < recipe.MinimumControl ? 10 : 0));
         }
 
         private SheetState Build(Plan plan) => sheet with
@@ -504,7 +529,7 @@ public static class CandidateOptimization
             var passive = plan is null ? default : bonuses;
             // Escudo é defesa: a maestria dele não conta como a da arma, a não ser que o mestre a escolha.
             var mastery = current.Masteries.Length == 0 ? -1 : recipe.Mastery is { } anchor ? Array.FindIndex(current.Masteries, entry => entry.GroupId == anchor)
-                : Enumerable.Range(0, current.Masteries.Length).Where(index => current.Masteries[index].GroupId is not ("shields" or "vox")).DefaultIfEmpty(-1)
+                : Enumerable.Range(0, current.Masteries.Length).Where(index => current.Masteries[index].GroupId is not ("shields" or "vox") && RacialKnowledgeRules.ByMastery(current.Masteries[index].GroupId) is null).DefaultIfEmpty(-1)
                     .MaxBy(index => (index < 0 ? 0 : current.Masteries[index].Rank, -index));
             var rank = mastery < 0 ? 0 : current.Masteries[mastery].Rank;
             var body = Remember(bodies, plan?.Attributes ?? [], () => new Body(SheetRules.Derive(current).Value!, SheetRules.HpMaximum(current),
@@ -515,10 +540,12 @@ public static class CandidateOptimization
             var defenses = Remember(guards, (body, instinct, reflexes), () => plan is null || protection is not { } worn ? CombatMath.Defense(current, ArmorKind.None, passiveBonuses: passive)
                 : CombatMath.Defense(current, worn.Armor, worn.DefenseBonus, worn.BlockBonus, passiveBonuses: passive));
             values[(int)OptimizationMeasure.Endurance] = body.Hp / Suffered(defenses);
+            var control = 0m;
             if (Remember(energies, (body, CombatMath.Skill(current, "manipulation")), () => EnergyRules.Derive(current)) is { IsSuccess: true, Value: { } energy })
             {
                 values[(int)OptimizationMeasure.EnergyReserve] = energy.Reserve;
                 values[(int)OptimizationMeasure.EnergyLimit] = energy.Limit;
+                control = energy.Control;
             }
             values[(int)OptimizationMeasure.Movement] = body.Movement;
             values[(int)OptimizationMeasure.Initiative] = Contest(Initiative(body.Of(AttributeKind.Speed).Modifier, instinct, reflexes) - mirrorInitiative);
@@ -527,7 +554,9 @@ public static class CandidateOptimization
             // Maestria fica fora: juntar os poucos ranks numa família é a própria ideia de uma construção, e a prioridade já pesou no sorteio.
             values[(int)OptimizationMeasure.Coherence] = plan is null ? 1 : 1 - Enumerable.Range(0, 2).Sum(category =>
                 Shares(Amounts(plan, category)).Select((share, index) => Math.Abs(share - shares[category][index])).Sum() / 2) / 2;
-            return new(values, attack.Kind, rank == 0 && recipe.Mastery is null ? -1 : mastery);
+            // O espelho vale 1: é a escala, não um oponente. Só entram a arma principal e o escudo.
+            values[(int)OptimizationMeasure.MasteryBenefits] = plan is null || recipe.Role is not { } role ? 1 : 1 + Benefits(role, current, mastery, rank, body.Of(attack.Kind).Modifier + rank);
+            return new(values, attack.Kind, rank == 0 && recipe.Mastery is null ? -1 : mastery, control);
         }
 
         private static decimal[] Shares(int[] amounts)
@@ -537,6 +566,26 @@ public static class CandidateOptimization
         }
 
         // Dano esperado de um ataque comum com arma de um dado, em médias desse dado, contra a melhor reação do espelho sem equipamento.
+        private decimal Benefits(SpecializationRole role, SheetState current, int mastery, int rank, decimal attack)
+        {
+            // Quem quase nunca acerta teria um ganho relativo enorme e enganoso: o teto evita que a condição mande na escolha.
+            decimal Best(decimal bonus) => Reactions.Min(reaction => Expected(attack + bonus, mirrorDefenses, reaction, current.Level));
+            var usual = Best(0);
+            var accuracy = usual <= 0 ? 0 : Math.Min(Best(3) / usual - 1, .5m);
+            var critical = usual <= 0 ? 0 : (CombatMath.CriticalMultiplier(current.Level, false) - 1) / 20m / Math.Max(usual, .5m);
+            var weapon = mastery < 0 ? 0 : MasteryBenefitUtility.Value(role, current.Masteries[mastery].GroupId, rank, accuracy, critical) * Wanted(mastery);
+            var shield = mastery >= 0 && current.Masteries[mastery].GroupId == "shields" ? 0
+                : MasteryBenefitUtility.Value(role, "shields", CombatMath.Mastery(current, "shields"), accuracy, critical) * Wanted(Array.FindIndex(current.Masteries, entry => entry.GroupId == "shields"));
+            return weapon + shield;
+        }
+
+        // O que a receita prefere entre as famílias, em torno de 1. Sem preferência, todas valem o mesmo.
+        private decimal Wanted(int mastery)
+        {
+            var mean = bounds[2].Average(bound => bound.Weight);
+            return mean <= 0 || mastery < 0 ? 1 : Math.Clamp(bounds[2][mastery].Weight / mean, .4m, 3);
+        }
+
         // D09-062: cada posto até o terceiro acrescenta um dado, como no combate; do quarto em diante, só o acerto continua subindo.
         private decimal Blow(Body body, AttributeKind kind, int rank, int level) => !body.Of(kind).Available ? 0
             : Reactions.Min(reaction => Expected(body.Of(kind).Modifier + rank, mirrorDefenses, reaction, level)) * body.Of(kind).Effective / 100 * (1 + Math.Min(rank, 3));
@@ -578,6 +627,7 @@ public static class CandidateOptimization
             OptimizationMeasure.EnergyReserve or OptimizationMeasure.EnergyLimit => recipe.Focus.Energy / 2m,
             OptimizationMeasure.Movement or OptimizationMeasure.Initiative => recipe.Focus.Mobility / 2m,
             OptimizationMeasure.Skills => skillWeights.Sum() == 0 ? 0 : recipe.Focus.Skills,
+            OptimizationMeasure.MasteryBenefits => recipe.Role is null ? 0 : (recipe.Focus.Attack + recipe.Focus.Endurance) / 2m,
             // A coerência pesa em relação ao objetivo inteiro, para não sumir quando o mestre aumenta todos os focos. Em 100%, vale um terço dele.
             _ => recipe.Coherence / 3 * (recipe.Focus.Attack + recipe.Focus.Endurance + recipe.Focus.Energy + recipe.Focus.Mobility + recipe.Focus.Skills)
         };
@@ -596,6 +646,7 @@ public static class CandidateOptimization
             OptimizationMeasure.EnergyReserve or OptimizationMeasure.EnergyLimit => "energy",
             OptimizationMeasure.Movement => "metres",
             OptimizationMeasure.Coherence => "fraction",
+            OptimizationMeasure.MasteryBenefits => "attack-share",
             _ => "probability"
         };
         private static EvaluationDimension Dimension(OptimizationMeasure measure) => measure switch
@@ -606,6 +657,7 @@ public static class CandidateOptimization
             OptimizationMeasure.Movement => EvaluationDimension.Movement,
             OptimizationMeasure.Initiative => EvaluationDimension.ActionEconomy,
             OptimizationMeasure.Skills => EvaluationDimension.Versatility,
+            OptimizationMeasure.MasteryBenefits => EvaluationDimension.ActionEconomy,
             _ => EvaluationDimension.Reliability
         };
     }

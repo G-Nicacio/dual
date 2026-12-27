@@ -15,7 +15,7 @@ public static class MasteryAptitudeAuthority
 
     private static MasteryDefinition? Current(CampaignState state, string id)
     {
-        var matches = SheetCatalog.Masteries.Concat(state.MasteryCatalog ?? [])
+        var matches = SheetCatalog.AllMasteries(state)
             .Where(d => d is not null && string.Equals(d.Id, id, StringComparison.Ordinal)).ToArray();
         return matches.Length == 1 ? matches[0] : null;
     }

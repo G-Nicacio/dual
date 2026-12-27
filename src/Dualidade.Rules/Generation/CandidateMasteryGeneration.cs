@@ -13,20 +13,23 @@ public sealed record VerifiedMasteryGroup(MasteryDefinition Definition, string S
 public sealed record VerifiedMasteryHistory(MasteryProgress Progress, string Source);
 public sealed record VerifiedMasteryTraining(string GroupId, int MaximumRank, string Source);
 public sealed record VerifiedMasteryContext(string CandidateId, IReadOnlyList<VerifiedMasteryGroup> Groups,
-    IReadOnlyList<VerifiedMasteryHistory>? History = null, IReadOnlyList<VerifiedMasteryTraining>? Training = null);
+    IReadOnlyList<VerifiedMasteryHistory>? History = null, IReadOnlyList<VerifiedMasteryTraining>? Training = null,
+    // Capacidades raciais que este candidato aprendeu; a compra da maestria delas exige conhecê-las.
+    IReadOnlyList<RacialAbility>? Racial = null);
 
 public sealed record GeneratedMastery(MasteryProgress Progress, string DefinitionSource, string? HistoricalSource,
     string? TrainingSource, string? PurchaseSource);
 
 public sealed class CandidateMasteries
 {
-    internal CandidateMasteries(CandidateSkills skills, MasteryDefinition[] definitions, GeneratedMastery[] masteries, int budget, VerifiedMasteryHistory[] historicalEvidence)
+    internal CandidateMasteries(CandidateSkills skills, MasteryDefinition[] definitions, GeneratedMastery[] masteries, int budget, VerifiedMasteryHistory[] historicalEvidence, RacialAbility[]? racial = null)
     {
         Skills = skills;
         Definitions = Array.AsReadOnly(definitions);
         Masteries = Array.AsReadOnly(masteries);
         Budget = budget;
         HistoricalEvidence = Array.AsReadOnly(historicalEvidence);
+        RacialKnowledge = racial is { Length: > 0 } ? Array.AsReadOnly(racial) : null;
     }
 
     public CandidateSkills Skills { get; }
@@ -35,7 +38,11 @@ public sealed class CandidateMasteries
     public int Budget { get; }
     internal IReadOnlyList<VerifiedMasteryHistory> HistoricalEvidence { get; }
 
-    internal SheetState Project() => Skills.Project() with { Masteries = Masteries.Select(m => m.Progress).ToArray() };
+    public IReadOnlyList<RacialAbility>? RacialKnowledge { get; }
+
+    // A ficha parcial deste candidato, só para leitura.
+    public SheetState ProjectedSheet() => Project();
+    internal SheetState Project() => Skills.Project() with { Masteries = Masteries.Select(m => m.Progress).ToArray(), RacialKnowledge = RacialKnowledge?.ToArray() };
 }
 
 public static class CandidateMasteryGeneration
@@ -73,7 +80,7 @@ public static class CandidateMasteryGeneration
 
         try
         {
-            return Allocate(skills, recipe, groups, histories, training, seed, recipeId, slot);
+            return Allocate(skills, recipe, groups, histories, training, authority.Racial is { Count: > 0 } known ? [.. known.Order()] : null, seed, recipeId, slot);
         }
         catch (OverflowException)
         {
@@ -90,13 +97,15 @@ public static class CandidateMasteryGeneration
     }
 
     private static Result<CandidateMasteries> Allocate(CandidateSkills skills, CandidateMasteryRecipe recipe,
-        VerifiedMasteryGroup[] groups, VerifiedMasteryHistory[] histories, VerifiedMasteryTraining[] training,
+        VerifiedMasteryGroup[] groups, VerifiedMasteryHistory[] histories, VerifiedMasteryTraining[] training, RacialAbility[]? racial,
         GenerationSeed seed, string recipeId, ulong slot)
     {
         var definitions = groups.Select(group => group.Definition).ToArray();
         var historyByGroup = histories.ToDictionary(item => item.Progress.GroupId, StringComparer.Ordinal);
         var trainingByGroup = training.ToDictionary(item => item.GroupId, StringComparer.Ordinal);
-        var sheet = skills.Project() with { Masteries = histories.Select(item => item.Progress).ToArray() };
+        var sheet = skills.Project() with { Masteries = histories.Select(item => item.Progress).ToArray(), RacialKnowledge = racial };
+        if (!RacialKnowledgeRules.Valid(sheet))
+            return Fail("invalid_racial_knowledge");
         var budget = SheetRules.Budget(sheet.Level, SheetRules.Potential(sheet)).Masteries;
         var historicalSpent = SheetRules.Spent(sheet).Masteries;
         if (historicalSpent > budget)
@@ -173,7 +182,7 @@ public static class CandidateMasteryGeneration
             return progress is null ? null : new GeneratedMastery(progress, group.Source, historyByGroup.GetValueOrDefault(id)?.Source,
                 trainedSources[index], planned.Value![index] == 0 ? null : "motor/unit-rank-purchase");
         }).OfType<GeneratedMastery>().ToArray();
-        return Result<CandidateMasteries>.Success(new(skills, definitions, generated, budget, histories));
+        return Result<CandidateMasteries>.Success(new(skills, definitions, generated, budget, histories, racial));
     }
 
     private static Result<CandidateMasteries> Fail(string error) => Result<CandidateMasteries>.Fail(error);

@@ -7,7 +7,7 @@ public enum CharacterClass { Martial, Supernatural }
 public enum SheetAction
 {
     Initialize, EditProfile, Configure, Allocate, AddModifier, ExpireModifier, GrantExperience,
-    BuyMastery, GrantMastery, AcquireTalent, FinishAllocation, SetAllocationLock, SetResourceSnapshot, AdvanceLevel, RecordRacialIdentity, RecordAscensionUsage, AcquireAvatar, AdvanceHybridStage, RecordInactiveAscension, SetDisclosure, InitializeVoxKnowledge, LearnVox, ReviseVoxKnowledge, RegisterVoxOriginal, ReviseVoxOriginal, AdministrativeRebalance, SetSurvival, AwardLearning
+    BuyMastery, GrantMastery, AcquireTalent, FinishAllocation, SetAllocationLock, SetResourceSnapshot, AdvanceLevel, RecordRacialIdentity, RecordAscensionUsage, AcquireAvatar, AdvanceHybridStage, RecordInactiveAscension, SetDisclosure, InitializeVoxKnowledge, LearnVox, ReviseVoxKnowledge, RegisterVoxOriginal, ReviseVoxOriginal, AdministrativeRebalance, SetSurvival, AwardLearning, RecordRacialKnowledge
 }
 public enum SurvivalCategory { Player, Boss, ImportantNpc, ExceptionalWill, Miniboss, CommonNpc }
 // Sem categoria, vale a leitura automática; Override é a exceção individual do mestre, nos dois sentidos.
@@ -125,7 +125,9 @@ public sealed record SheetState(SheetProfile Profile, SheetSecrets Secrets, int 
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     SurvivalPolicy? Survival = null,
     // Quando começou a cena desta pessoa. Só existe para quem tem talento por cena; sem registro, conta do início do relógio.
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] decimal? SceneStartedAt = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] decimal? SceneStartedAt = null,
+    // Capacidades raciais aprendidas. As intrínsecas vêm com a natureza e não aparecem aqui.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] RacialAbility[]? RacialKnowledge = null);
 public sealed record SheetHistoryEntry(Guid CommandId, string Action, int PreviousLevel, int NewLevel, long GrantedExperience, DateTimeOffset At);
 public sealed record SheetBudget(int Attributes, int Skills, int Masteries, int Talents);
 public sealed record SheetSpent(int Attributes, int Skills, int Masteries, int Talents);
@@ -154,7 +156,9 @@ public sealed record SheetPrivateView(SheetSecrets Secrets, AttributeAllocation[
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     SurvivalPolicy? Survival = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    bool? SurvivesAtZero = null);
+    bool? SurvivesAtZero = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    RacialAbility[]? RacialKnowledge = null);
 public sealed record SheetView(SheetProfile Profile, int Level, SheetBudget Budget, SheetSpent Spent,
     AttributeDerived[] Attributes, SkillAllocation[] Skills, MasteryProgress[] Masteries, TalentAcquisition[] Talents,
     decimal HpMaximum, decimal? CurrentHp, decimal? CurrentEnergy, bool AllocationPending, bool AllocationLocked,
@@ -191,4 +195,9 @@ public sealed record SheetChange(SheetAction Action, SheetProfile? Profile = nul
     DefinitionPin? VoxDefinition = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     SurvivalPolicy? Survival = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LearningLesson? Lesson = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LearningLesson? Lesson = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] RacialAbility[]? RacialKnowledge = null,
+    // Rebalanceamento administrativo: as listas completas do que é comprado depois da troca. Aprendido, treinado e concedido ficam fora delas.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] MasteryInvestment[]? MasteryInvestments = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DefinitionPin[]? TalentInvestments = null);
+public sealed record MasteryInvestment(string Id, int PurchasedPoints);

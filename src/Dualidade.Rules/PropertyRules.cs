@@ -118,7 +118,7 @@ public static class PropertyRules
                 if (!reconciled.IsSuccess) return Result<CampaignState>.Fail(reconciled.Error!);
                 after = reconciled.Value!;
                 if (after.Resources is null && after.CurrentHp > SheetRules.HpMaximum(after)) return Result<CampaignState>.Fail("resource_reconciliation_required");
-                var valid = SheetRules.Validate(after, [.. SheetCatalog.Masteries, .. state.MasteryCatalog ?? []]); if (!valid.IsSuccess) return Result<CampaignState>.Fail(valid.Error!);
+                var valid = SheetRules.Validate(after, SheetCatalog.AllMasteries(state)); if (!valid.IsSuccess) return Result<CampaignState>.Fail(valid.Error!);
                 state.Characters[state.Characters.IndexOf(c)] = c with { Sheet = after };
             }
             else if (original.EntityKind == EntityKind.Item) assets = assets with { Items = assets.Items!.Select(i => i.Id == original.EntityId ? InventoryRules.WithOverlays(i, ApplyOverlay(i.Overlays)) : i).ToArray() };

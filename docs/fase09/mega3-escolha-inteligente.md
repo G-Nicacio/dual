@@ -55,6 +55,8 @@ Template, lote composto, rascunho, cópia, revalidação e confirmação levam o
 
 ## Talentos
 
+**Campanha com o catálogo completo:** desde 27/12/2026 a escolha é entre todos os elegíveis, por pacote, como está em [encerramento-15-decisoes.md](encerramento-15-decisoes.md). O texto abaixo descreve a campanha que só tem os 24 iniciais.
+
 Os talentos continuam sorteados na ficha integral. Com a escolha ligada, cada talento permitido recebe um peso pelo que faz por aquela ficha:
 
 - *ganho* é a utilidade da ficha com o efeito menos a utilidade sem ele, com os mesmos focos e o mesmo espelho. Tem número para esquiva, bloqueio, movimento, Observador e Eloquência.

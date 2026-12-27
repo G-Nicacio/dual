@@ -18,6 +18,7 @@ const measures: { name: string; format: 'ratio' | 'metres' | 'percent' }[] = [
   { name: 'Dano esperado por ataque', format: 'ratio' }, { name: 'Golpes que aguenta', format: 'ratio' }, { name: 'Reserva de Energy', format: 'ratio' },
   { name: 'Limite de Energy', format: 'ratio' }, { name: 'Deslocamento', format: 'metres' }, { name: 'Agir antes do espelho', format: 'percent' },
   { name: 'Vencer o espelho num teste de perícia', format: 'percent' }, { name: 'Atributos e perícias que ficaram como sorteados', format: 'percent' },
+  { name: 'Benefícios de Expert e Mestre', format: 'ratio' },
 ];
 const number = (value: number, digits = 2) => value.toLocaleString('pt-BR', { maximumFractionDigits: digits });
 const whole = (value: unknown, minimum: number, maximum: number): value is number => Number.isInteger(value) && (value as number) >= minimum && (value as number) <= maximum;

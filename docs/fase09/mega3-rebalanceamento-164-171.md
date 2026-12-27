@@ -5,10 +5,18 @@
 Na ficha de um NPC que já existe, o mestre pede outra divisão dos pontos de atributo e perícia **já gastos**.
 
 - O mestre dá os focos, escolhe o que não pode mudar e, se quiser, o ataque a medir. A busca é a mesma da [escolha inteligente](mega3-escolha-inteligente.md).
-- O gasto total de cada categoria fica igual. Talento, maestria, natural, HP, Energy e histórico não mudam. Nenhuma exigência de talento do catálogo é de atributo ou perícia: elas são de nível, classe, capacidade ou outro talento, então esta troca não quebra nenhuma.
+- O gasto total de cada categoria fica igual. Sem pedir a troca deles, talento e maestria não mudam. Natural, HP, Energy e histórico nunca mudam. Nenhuma exigência de talento do catálogo é de atributo ou perícia: elas são de nível, classe, capacidade ou outro talento, então esta troca não quebra nenhuma.
 - O pedido só devolve uma sugestão, com antes e depois. Aplicar passa pela edição administrativa de sempre, com prévia, confirmação e registro. O que essa edição recusa, a sugestão também recusa.
 - Se nada melhora, a resposta diz isso. Jogador não acessa.
 
 Na prévia do gerador, o orçamento integral já é refeito a cada regeneração, respeitando travas.
 
-**Limites.** D09-171 fica **parcial**: a decisão inclui talentos e postos, e aqui só há atributos e perícias. Não troca talento nem posto de maestria de quem já existe: desfazer uma aquisição não tem regra aprovada. As áreas são estimativas contra uma ficha de referência, sem calibração, que é da F11.
+## Postos e talentos, desde 27/12/2026
+
+- **Redistribuir postos** e **trocar talentos** são opções separadas, e o papel do NPC orienta a escolha. A soma dos pontos comprados não muda.
+- **Só volta o que foi comprado.** O posto precisa ter ponto comprado registrado; o talento precisa ter custado exatamente o preço do cadastro que a ficha guarda. Concessão, aprendizado natural, treino e XP ficam. Registro antigo sem essa prova é protegido, e a tela diz.
+- **Dependentes saem juntos.** Tirar um talento mostra, antes da confirmação, todos os que dependem dele. Talento protegido que se apoia num comprado prende o comprado.
+- **O mestre manda:** manter, tirar ou deixar a busca decidir, item a item.
+- **Aplicar** é a edição administrativa: atômica, idempotente, com revisão conferida. HP, Energy, cargas, usos e recargas não são restaurados.
+
+**Limites.** As áreas são estimativas contra uma ficha de referência, sem calibração, que é da F11. É busca, não prova da melhor ficha.

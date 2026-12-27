@@ -11,7 +11,9 @@ public sealed record ReviewedTalentGenerationPolicy(CatalogDefinitionKey Definit
     IReadOnlyList<CatalogGateEvidence> StaticEvidence, int MinimumLevel, int MaximumLevel, string EligibilityReference, bool AllowInactiveHybrid = false,
     bool AllowAdvancedHybrid = false, bool AllowPureNarrativeInnate = false, bool AllowNarrativeUnawareness = false,
     bool AllowProspectiveRelic = false, bool AllowProspectiveProfane = false, bool AllowProspectiveAvatar = false,
-    bool AllowProspectiveFirstEcho = false, bool AllowProspectiveImmortal = false, bool RequireVoxEligibility = false);
+    bool AllowProspectiveFirstEcho = false, bool AllowProspectiveImmortal = false, bool RequireVoxEligibility = false,
+    // O requisito tipado é conferido na ficha do candidato, na elegibilidade e outra vez na compra.
+    bool AllowTypedRequirements = false);
 
 public static class CandidateTalentAuthority
 {
@@ -31,6 +33,12 @@ public static class CandidateTalentAuthority
         InitialProfanePlan? prospectiveProfane = null, InitialAvatarPlan? prospectiveAvatar = null,
         InitialFirstEchoPlan? prospectiveFirstEcho = null, InitialImmortalPlan? prospectiveImmortal = null) =>
         ResolveCore(campaign, candidate, policies, false, prospectiveRelic, prospectiveProfane, prospectiveAvatar, prospectiveFirstEcho, prospectiveImmortal);
+
+    // Catálogo inteiro: os talentos de fluxo de Energy entram pela mesma conferência transitiva que o combate usa.
+    internal static Result<VerifiedTalentContext> ResolveCatalog(CampaignState campaign, CandidateMasteries candidate,
+        IReadOnlyList<ReviewedTalentGenerationPolicy> policies, InitialCandidateRelicPlan? prospectiveRelic, InitialProfanePlan? prospectiveProfane,
+        InitialAvatarPlan? prospectiveAvatar, InitialFirstEchoPlan? prospectiveFirstEcho, InitialImmortalPlan? prospectiveImmortal) =>
+        ResolveCore(campaign, candidate, policies, true, prospectiveRelic, prospectiveProfane, prospectiveAvatar, prospectiveFirstEcho, prospectiveImmortal);
 
     // Server-side experiment only, deliberately not called by any production generation endpoint.
     public static Result<VerifiedTalentContext> ResolveProspectiveEnergy(CampaignState campaign, CandidateMasteries candidate,
@@ -62,7 +70,7 @@ public static class CandidateTalentAuthority
         ArgumentNullException.ThrowIfNull(policies);
         if (policies.Count > 1000 || policies.Any(p => p is null || p.Definition is null
             || p.Definition.Kind != CatalogDefinitionKind.Talent || !p.Definition.HasRevisionIdentity
-            || p.Definition.CampaignId != campaign.Id || p.MinimumLevel < 1 || p.MaximumLevel > 6
+            || p.Definition.CampaignId != campaign.Id || p.MinimumLevel < 1 || p.MaximumLevel > 10
             || p.MaximumLevel < p.MinimumLevel || string.IsNullOrWhiteSpace(p.EligibilityReference)
             || p.StaticEvidence is null || p.StaticEvidence.Any(e => e is null || e.Key != p.Definition
                 || e.Gate == CatalogGate.EligibilityAndKnowledge || !Enum.IsDefined(e.Gate)
@@ -127,7 +135,7 @@ public static class CandidateTalentAuthority
                             policy.AllowInactiveHybrid, policy.AllowAdvancedHybrid, policy.AllowNarrativeUnawareness))
                 || policy.RequireVoxEligibility && identity.RacialAccess.Vox != RacialEligibility.Eligible
                 || identity.Level < policy.MinimumLevel || identity.Level > policy.MaximumLevel
-                || identity.Level < definition.MinimumLevel || (definition.TypedPrerequisites ?? []).Length != 0
+                || identity.Level < definition.MinimumLevel || !policy.AllowTypedRequirements && (definition.TypedPrerequisites ?? []).Length != 0
                 || (definition.Effects ?? []).Any(e => e.Kind == TalentEffectKind.AttributeBudgetPotential)
                 || TalentExecutorRules.NeedsAuthorization(definition) && (campaign.TalentExecutorAuthorizations is null
                     || !TalentExecutorRules.Authorized(campaign, definition)))

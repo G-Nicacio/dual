@@ -46,6 +46,8 @@ public static class CandidateReplaySeal
         // Preserve the exact legacy projection for all non-experimental candidates.
         if (f.Talents.ProspectiveEnergy)
             projection = JsonSerializer.SerializeToElement(new { Format = 2, EnergyAuthority = f.Talents.EnergyAuthority, Preview = projection });
+        if (f.Masteries.RacialKnowledge is { } racial)
+            projection = JsonSerializer.SerializeToElement(new { Format = 3, RacialKnowledge = racial, Preview = projection });
         using var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream))
             WriteOrdered(writer, projection);

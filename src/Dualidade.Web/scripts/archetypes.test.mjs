@@ -34,10 +34,10 @@ test('D09-029: usar um arquétipo troca só as preferências e respeita o que o 
   assert.deepEqual(kept, ['athletics']);
   assert.deepEqual([recipe.specialization, recipe.primary, recipe.secondary], [75, [2, 5], [0, 3]]);
   assert.deepEqual(recipe.skillPriorities, ['instinct', 'intimidation']); assert.deepEqual(recipe.masteryPriorities, ['shields']);
-  assert.deepEqual(recipe.limits, { attributes: [{ kind: 0, minimum: 12 }], skills: [{ id: 'athletics', excluded: true }, { id: 'medicine', maximum: 3 }], masteries: [{ id: 'blunt', weight: 2 }] });
+  assert.deepEqual(recipe.limits, { attributes: [{ kind: 0, minimum: 12 }], skills: [{ id: 'athletics', excluded: true }, { id: 'medicine', maximum: 3 }], masteries: [{ id: 'blunt', weight: 2 }], role: 2 });
   assert.deepEqual(recipe.genetics, { stockRange: { minimum: 1, maximum: 2 } });
   const plain = one('generalist');
-  assert.deepEqual([plain.specialization, plain.primary, plain.skillPriorities, plain.masteryPriorities, plain.limits], [0, [], undefined, undefined, { attributes: [0, 1, 2, 3, 4, 5].map(kind => ({ kind, weight: 1 })) }]);
+  assert.deepEqual([plain.specialization, plain.primary, plain.skillPriorities, plain.masteryPriorities, plain.limits], [0, [], undefined, undefined, { attributes: [0, 1, 2, 3, 4, 5].map(kind => ({ kind, weight: 1 })), role: 0 }]);
   assert.equal(recipeFormValues(one('tank')).fields['limit-mastery-blunt-weight'], '2');
 });
 
@@ -79,16 +79,31 @@ test('D09-030: mistura vazia, repetida, grande demais ou com peso inválido é r
 
 test('peso de maestria é inteiro, conhecido, único e não se soma à prioridade', () => {
   assert.deepEqual(normalizeQuickLimits({ masteries: [{ id: 'shields', weight: 2 }, { id: 'blunt', weight: 1 }] }), { masteries: [{ id: 'blunt', weight: 1 }, { id: 'shields', weight: 2 }] });
-  for (const bad of [[{ id: 'vox', weight: 1 }], [{ id: 'blunt' }], [{ id: 'blunt', weight: 0 }], [{ id: 'blunt', weight: 1.5 }], [{ id: 'blunt', weight: 1, minimum: 1 }], [{ id: 'blunt', weight: 1 }, { id: 'blunt', weight: 2 }]])
+  for (const bad of [[{ id: 'vox', weight: 1 }], [{ id: 'blunt' }], [{ id: 'blunt', weight: 0 }], [{ id: 'blunt', weight: 1.5 }], [{ id: 'blunt', weight: 1, minimum: 6 }], [{ id: 'blunt', weight: 1, minimum: 3, maximum: 2 }], [{ id: 'racial-strahl', weight: 1, minimum: 2, maximum: 2 }], [{ id: 'blunt', weight: 1 }, { id: 'blunt', weight: 2 }]])
     assert.equal(normalizeQuickLimits({ masteries: bad }), null);
   assert.equal(normalizeQuickLimits({ masteries: [{ id: 'blunt', weight: 1 }] }, [], ['blunt']), null);
+  // Racial só com papel e posto exato.
+  const racial = { role: 1, masteries: [{ id: 'racial-strahl', weight: 1, minimum: 2, maximum: 2 }] };
+  assert.deepEqual(normalizeQuickLimits(racial), racial);
+  assert.equal(normalizeQuickLimits({ ...racial, masteries: [{ ...racial.masteries[0], maximum: 3 }] }), null);
+  for (const role of [-1, 8, 1.5, '1']) assert.equal(normalizeQuickLimits({ role }), null);
+});
+
+test('o arquétipo escolhe o papel, a mistura segue o maior peso e a faixa de maestria do mestre fica', () => {
+  assert.deepEqual(Object.keys(archetypes).map(id => one(id).limits.role), [0, 5, 5, 5, 2, 3, 1, 5, 6, 4, 1, 1, 7, 0, 0]);
+  assert.equal(apply([{ id: 'tank', weight: 1 }, { id: 'marksman', weight: 2 }]).recipe.limits.role, 1); assert.equal(apply([{ id: 'support', weight: 1 }, { id: 'marksman', weight: 1 }]).recipe.limits.role, 7);
+  const { recipe } = apply([{ id: 'tank', weight: 1 }], { ...base, limits: { masteries: [{ id: 'shields', weight: 1, minimum: 4, maximum: 4 }, { id: 'bows', weight: 9 }] } });
+  assert.deepEqual([recipe.masteryPriorities, recipe.limits.masteries], [undefined, [{ id: 'blunt', weight: 2 }, { id: 'shields', weight: 1, minimum: 4, maximum: 4 }]]);
 });
 
 test('arquétipo próprio usa a mesma conta dos quinze, sozinho e em mistura', () => {
   const { label, ...copy } = archetypes.protector; delete copy.note; const own = { 'x:1': ownArchetype({ ...copy, primary: [...copy.primary], secondary: [...copy.secondary], skills: [...copy.skills], masteries: [...copy.masteries], lesserSkills: [...copy.lesserSkills] }, `${label} da casa`) };
   const using = parts => applyArchetypes(base, parts, skillIds, masteryIds, own).recipe;
-  assert.deepEqual(using([{ id: 'x:1', weight: 1 }]), apply([{ id: 'protector', weight: 1 }]).recipe);
-  assert.deepEqual(using([{ id: 'x:1', weight: 2 }, { id: 'duelist', weight: 1 }]), apply([{ id: 'protector', weight: 2 }, { id: 'duelist', weight: 1 }]).recipe);
+  // Arquétipo próprio não diz papel: fica o do formulário.
+  const { role, ...limits } = apply([{ id: 'protector', weight: 1 }]).recipe.limits; assert.equal(role, 3);
+  assert.deepEqual(using([{ id: 'x:1', weight: 1 }]), { ...apply([{ id: 'protector', weight: 1 }]).recipe, limits });
+  const mixed = apply([{ id: 'protector', weight: 2 }, { id: 'duelist', weight: 1 }]).recipe; delete mixed.limits.role;
+  assert.deepEqual(using([{ id: 'x:1', weight: 2 }, { id: 'duelist', weight: 1 }]), mixed);
   assert.ok('error' in applyArchetypes(base, [{ id: 'x:1', weight: 1 }], skillIds, masteryIds)); assert.ok('error' in applyArchetypes(base, [{ id: 'toString', weight: 1 }], skillIds, masteryIds, own));
 });
 test('arquétipo próprio incompleto, repetido ou vazio é recusado antes de salvar', () => {

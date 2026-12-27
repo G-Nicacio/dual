@@ -4,7 +4,7 @@ import { toQuickTemplate, type TemplateRecipe } from './templateLibrary.ts';
 
 // D09-159: quinze templates iniciais, um por arquétipo aprovado. São só leitura e iguais em toda campanha; o mestre altera a cópia, não o inicial.
 // Quem mudar um valor daqui sobe a versão: a mensagem do formulário diz qual versão foi usada.
-export const starterVersion = 1;
+export const starterVersion = 2;
 export const starterIds = Object.keys(archetypes) as ArchetypeId[];
 export const starterName = (id: ArchetypeId) => archetypes[id].label;
 

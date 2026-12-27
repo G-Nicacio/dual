@@ -9,11 +9,13 @@ namespace Dualidade.Application;
 public enum GenerationSheetChoiceOrigin
 {
     Master,      // O mestre pediu exatamente isto.
-    Determined,  // Com as escolhas do mestre e o que o candidato pode ter, não havia outro resultado.
+    Determined,  // Com as escolhas do mestre e o que o candidato pode ter, não havia outro resultado. No catálogo inteiro: saiu da avaliação de todos os possíveis.
     Drawn        // Sorteado, com mais de um resultado possível.
 }
 // RequiredBy: os talentos desta ficha que exigem este. É um fato da ficha, não a causa do sorteio.
-public sealed record GenerationSheetTalentFact(string Id, string Name, bool Present, GenerationSheetChoiceOrigin Origin, double Chance, string[] RequiredBy,
+public sealed record GenerationSheetTalentFact(string Id, string Name, bool Present, GenerationSheetChoiceOrigin Origin,
+    // Ausente no catálogo inteiro, onde o conjunto é grande demais para a contagem exata.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Chance, string[] RequiredBy,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StarterTalentPreference? Preference = null,
     // A preferência é da escolha inteligente, não do mestre.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Suggested = false);
@@ -85,6 +87,9 @@ public static class GenerationSheetExplanation
         {
             if (plan.Assisted is not { } assisted)
                 return new GenerationSheetSpellFact(item.Pin.Id, item.Pin.Version, item.Name, GenerationSheetChoiceOrigin.Master);
+            // A escolha pela função não sorteia: não há chance a dizer.
+            if (assisted.Fits is not null)
+                return new(item.Pin.Id, item.Pin.Version, item.Name, GenerationSheetChoiceOrigin.Determined);
             // Pesos iguais e sem repetição: a chance de um Vox é a parte do grupo dele que coube na lista. Na preferência, os pagáveis enchem a lista antes.
             var payable = item.Payment.Status == "payable";
             var (taken, group) = assisted.Policy switch
@@ -121,6 +126,23 @@ public static class GenerationSheetExplanation
     private static Result<GenerationSheetTalentFact[]> Talents(CampaignState state, GenerationStarterRow row, Source source)
     {
         var preferences = row.TalentPlan?.Preferences ?? [];
+        if (row.TalentPlan?.Catalog is { } reading)
+        {
+            var packages = CandidateTalentEligibility.Inspect(source.Mastery, new(), source.Authority);
+            if (!packages.IsSuccess)
+                return Result<GenerationSheetTalentFact[]>.Fail(packages.Error!);
+            var requirements = packages.Value!.Talents.ToDictionary(item => item.Pin.Id, item => item.PrerequisitePackage, StringComparer.Ordinal);
+            var own = reading.Chosen.Select(item => item.Id).ToArray();
+            // Só os da ficha e os que o mestre marcou: listar os outros duzentos não explica nada.
+            return Result<GenerationSheetTalentFact[]>.Success([.. own.Concat(preferences.Select(item => item.Id)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).Select(id =>
+            {
+                var preference = preferences.SingleOrDefault(item => item.Id == id);
+                return new GenerationSheetTalentFact(id, state.TalentCatalog!.Single(item => item.Id == id).Name, own.Contains(id, StringComparer.Ordinal),
+                    preference?.Mode is CandidateTalentPreference.Required or CandidateTalentPreference.Excluded ? GenerationSheetChoiceOrigin.Master
+                        : reading.Chosen.Any(item => item.Id == id && item.Utility is not null) ? GenerationSheetChoiceOrigin.Determined : GenerationSheetChoiceOrigin.Drawn, null,
+                    own.Contains(id, StringComparer.Ordinal) ? [.. own.Where(other => other != id && requirements[other].Contains(id, StringComparer.Ordinal))] : [], preference);
+            })]);
+        }
         // Sem preferência a ficha vem de ChooseRecipe, que sorteia com igual chance entre os mesmos pacotes contados aqui.
         var counted = ReviewedStarterTalents.ChoosePreferred(source.Mastery, source.Authority, preferences, source.Seed, (ulong)row.Slot, row.TalentPlan?.Depth, row.TalentPlan?.Pairs);
         if (!counted.IsSuccess)

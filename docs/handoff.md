@@ -2,26 +2,31 @@
 
 **Leia primeiro.** O que está abaixo desta seção é histórico e perde para ela.
 
+- **Neste pacote:** as 15 decisões que estavam abertas, sobre o publicado abaixo. Ainda sem auditoria da CQO, bateria no Windows e aceite.
 - **Publicado:** `60e6c9e440ced3754cfca89a7c6a3dd07137bb09e420d922f16f2ad0d944802f`, o mesmo em `main`, `fase-09` e `automacao`. Os três Actions estão verdes, conferidos pela CQO em 27/12.
-- **Provas no Windows, em banco isolado:** 13 de 13 etapas e 3.893 testes: 3.373 .NET, 1 benchmark, 28 e 293 em Node e 198 de navegador.
-- **Decisões:** [matriz das 233](fase09/06-matriz-decisoes.md). 172 prontas, 19 parciais, 19 só no núcleo, 1 faltando, 13 fora da fase e 9 de processo.
-- **Das 39 que não estão prontas,** 24 têm adiamento registrado, quase todas para a F10 e a F11, e 15 estão abertas, à espera de decisão do Gustavo: fazer agora ou adiar.
+- **Provas do publicado no Windows, em banco isolado:** 13 de 13 etapas e 3.893 testes: 3.373 .NET, 1 benchmark, 28 e 293 em Node e 198 de navegador.
+- **Decisões:** [matriz das 233](fase09/06-matriz-decisoes.md). 184 prontas, 8 parciais, 19 só no núcleo, 13 fora da fase e 9 de processo.
+- **Das 27 que não estão prontas,** 24 têm adiamento registrado, quase todas para a F10 e a F11, e 3 esperam só a medida do produto no Windows (147, 157 e 227).
+- **Decisão autoral pendente:** nenhuma. Pesos e detalhes técnicos são do CTO e não voltam como pergunta.
 
 ## O que saber antes de mexer
 
-- **Talentos:** os 195 importam e 173 são autorizados para uso, mas o gerador sorteia só 24. Uso e geração têm liberações separadas.
-- **Talentos raciais:** os 22 têm executor, mas nenhuma ficha consegue adquiri-los. `TalentRequirementRules.Publishable` só aceita requisito de classe, e eles pedem capacidade aprendida.
-- **Níveis do gerador:** até 4 para Marcial e 6 para Sobrenatural.
-- **Rebalancear talentos e postos (D09-171)** precisa de regra do Gustavo para desfazer aquisição.
+- **O que mudou e por quê:** [encerramento-15-decisoes.md](fase09/encerramento-15-decisoes.md).
+- **Cadastro, autorização de uso, elegibilidade, geração e execução são conferidos em separado.** Não junte um com o outro.
+- **Papel do NPC** (`limits.role`) liga o que é novo. Receita sem ele reproduz o resultado antigo; não o preencha em receita salva.
+- **Talentos raciais** pedem capacidade aprendida ou intrínseca, registrada em `RacialKnowledge`, que é privada do mestre.
+- **Níveis do gerador:** Marcial 4, ou 6 com Relíquia; puros, Imortal e Profano 6; Avatar e Primeiro Eco Sobrenaturais 10.
+- **Inventário e medida** rodam com `DUALIDADE_CATALOG_DIR`, `DUALIDADE_REPORT_DIR` e `DUALIDADE_MEASURE=1`. O relatório tem nomes do catálogo privado: nunca no repositório.
 - **Importação:** colar um JSON com milhares de linhas travou o navegador de teste; em uma linha só, funciona.
-- **Bloqueados:** Ressurgimento em jogo, PK-E031 e PK-E045. F10 não iniciada. Sem deploy.
+- **Bloqueados:** Ressurgimento em jogo, PK-E031 e PK-E045. F10 e F11 não iniciadas. Sem deploy.
 - **Sigilo:** catálogos preenchidos, lore e spoilers ficam fora do repositório, dos seeds, dos logs e das fixtures.
 
 ## O que falta para o aceite
 
-1. Decisão do Gustavo sobre as 15 abertas.
-2. Conferência visual dele, com a API reiniciada no commit publicado.
-3. Leitura da CQO e aceite do Gustavo.
+1. Parecer da CQO sobre o commit deste pacote.
+2. Bateria no Windows nesse commit, com a medida e o inventário do catálogo real.
+3. Publicação e Actions verdes.
+4. Conferência visual e aceite do Gustavo.
 
 Depois da F09 vêm a repaginação do site e a F10, cada uma com GO próprio.
 

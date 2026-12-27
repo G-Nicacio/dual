@@ -212,7 +212,7 @@ public static class ResourceTime
         if (effect.Kind == TimedEffectKind.ModifierExpiry)
         {
             var changed = SheetRules.Change(sheet, new(SheetAction.ExpireModifier, ModifierId: effect.ModifierId), true,
-                state.TalentCatalog ?? [], state.MasteryRankCosts, [.. SheetCatalog.Masteries, .. state.MasteryCatalog ?? []]);
+                state.TalentCatalog ?? [], state.MasteryRankCosts, SheetCatalog.AllMasteries(state));
             if (!changed.IsSuccess) return Result<CampaignState>.Fail(changed.Error!);
             if (!authorized && sheet.CurrentHp > 0 && changed.Value!.CurrentHp == 0) return Result<CampaignState>.Fail("time_decision_required");
             SetSheet(state, effect.CharacterId, changed.Value!); return Result<CampaignState>.Success(RemoveEffect(state, effect.Id));

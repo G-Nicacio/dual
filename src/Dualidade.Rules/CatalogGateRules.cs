@@ -64,7 +64,7 @@ public static class CatalogGateRules
             || d.Prerequisites.Any(id => staged.All(parent => parent.Id != id)))
             || current.Where(d => d is not null).Select(d => d.Id).Distinct(StringComparer.Ordinal).Count() != current.Length))
             return Result<CatalogGateAssessment[]>.Fail("invalid_catalog");
-        var validTalents = SheetCatalog.ValidateTalents(prospectiveEnergy ? current.Except(staged).ToArray() : current);
+        var validTalents = SheetCatalog.ValidateTalents(current);
         if (!SheetCatalog.ValidHistory(state)) return Result<CatalogGateAssessment[]>.Fail("invalid_catalog_history");
         if (!validTalents.IsSuccess) return Result<CatalogGateAssessment[]>.Fail(validTalents.Error!);
         var talents = SheetCatalog.Revisions(state);
@@ -87,7 +87,7 @@ public static class CatalogGateRules
             m.Source, CatalogGateState.Confirmed, m.Verified, m.ManualOnly)));
         entries.AddRange((catalog.Properties ?? []).Select(p => new CatalogInventoryEntry(KeyFor(CatalogDefinitionKind.Property, p.Key, p.Version, p),
             p.Source, CatalogGateState.Confirmed)));
-        var masteries = SheetCatalog.Masteries.Concat(state.MasteryCatalog ?? []).ToArray();
+        var masteries = SheetCatalog.AllMasteries(state);
         if (masteries.Any(m => m is null || string.IsNullOrWhiteSpace(m.Id)) || masteries.Select(m => m.Id).Distinct().Count() != masteries.Length)
             return Result<CatalogGateAssessment[]>.Fail("invalid_catalog");
         entries.AddRange(masteries.Select(m => new CatalogInventoryEntry(KeyFor(CatalogDefinitionKind.Mastery, m.Id, null, m),

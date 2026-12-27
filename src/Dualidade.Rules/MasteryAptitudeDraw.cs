@@ -9,10 +9,11 @@ public static class MasteryAptitudeDraw
     public static bool ValidWeights(decimal[]? weights) => weights is null || weights.Length == DefaultWeights.Length && weights.All(w => w is >= 0 and <= 100 && w * 100 == decimal.Truncate(w * 100)) && weights.Sum() == 100;
 
     // Todas as maestrias que esta pessoa pode vir a treinar. Maestria individual só entra para o dono; a racial, só para quem é daquela natureza.
-    public static MasteryDefinition[] Pertinent(CampaignState state, SheetState sheet) => [.. SheetCatalog.Masteries.Concat(state.MasteryCatalog ?? []).GroupBy(m => m.Id).Where(g => g.Count() == 1).Select(g => g.Single())
+    public static MasteryDefinition[] Pertinent(CampaignState state, SheetState sheet) => [.. SheetCatalog.AllMasteries(state).GroupBy(m => m.Id).Where(g => g.Count() == 1).Select(g => g.Single())
         .Where(m => SheetCatalog.Masteries.Contains(m) || sheet.Masteries.Any(p => p.GroupId == m.Id && p.Rank > 0) || m.Shared && Fits(state, sheet, m.Id))];
     private static bool Fits(CampaignState state, SheetState sheet, string mastery)
     {
+        if (RacialKnowledgeRules.ByMastery(mastery) is { } ability) return RacialKnowledgeRules.NatureOf(sheet.RacialIdentity) == RacialKnowledgeRules.Nature(ability);
         var sides = (state.Assets?.Catalog?.Manifestations ?? []).Where(d => d.Access.MasteryId == mastery).Select(Side).OfType<RacialEnergyNature>().Distinct().ToArray();
         return sides.Length == 0 || sheet.RacialIdentity is { } identity && sides.Any(side => identity.Origin switch
         {

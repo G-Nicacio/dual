@@ -57,7 +57,7 @@ public sealed class GenerationTalentSets(IGenerationDraftStore store)
         var latest = (await tx.ReadLatest(document.DraftId, ct))?.Revision ?? document.Revision;
         return Decode(document) is { } snapshot
             ? new(document.DraftId, document.Revision, latest, snapshot.Name, snapshot.Recipe,
-                ReviewedStarterTalents.CheckPreferences(snapshot.Recipe.Preferences, ReviewedStarterTalents.Policies(tx.State)).Error)
+                CatalogTalentPolicies.CheckPreferences(tx.State, snapshot.Recipe.Preferences, CatalogTalentPolicies.Policies(tx.State)).Error)
             : new(document.DraftId, document.Revision, latest, null, null, "talent_set_unreadable");
     }
 
@@ -85,7 +85,7 @@ public sealed class GenerationTalentSets(IGenerationDraftStore store)
                 // Uma versão nova por cima de uma que não abre esconderia o problema.
                 if (previous is not null && Decode(previous) is null)
                     return Result<string>.Fail("talent_set_unreadable");
-                var preferences = ReviewedStarterTalents.CheckPreferences(input.Recipe.Preferences, ReviewedStarterTalents.Policies(tx.State));
+                var preferences = CatalogTalentPolicies.CheckPreferences(tx.State, input.Recipe.Preferences, CatalogTalentPolicies.Policies(tx.State));
                 if (!preferences.IsSuccess)
                     return Result<string>.Fail(preferences.Error!);
                 var json = JsonSerializer.Serialize(new TalentSetSnapshot(Kind, input.Name, new(preferences.Value!)), Options);

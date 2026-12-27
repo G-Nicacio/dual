@@ -163,7 +163,7 @@ public sealed class ReviewedEnergyGenerationPilotTests
     }
 
     [Fact]
-    public void FullEnergyPackageUsesRealDerivedResourcesAndRemainsUnpublishable()
+    public void FullEnergyPackageUsesRealDerivedResourcesAndIsNoLongerBlockedByTheTalent()
     {
         var state = Installed();
         var before = JsonSerializer.Serialize(state);
@@ -204,7 +204,8 @@ public sealed class ReviewedEnergyGenerationPilotTests
         Assert.Equal(4, build.Talents.Count);
         var projected = baseSheet with { Talents = build.Talents.Select(t => t.Acquisition).ToArray() };
         Assert.Equal(3, ReviewedEnergyFlow.ResistanceBonus(state, projected, ReviewedCheckContext.EnergyInterferenceResistance));
-        Assert.Equal("generation_materialization_energy_prospective", CandidateCanonicalSheet.Materialize(preview, state, "npc").Error);
+        // O talento autorizado já não barra a ficha (diretriz de 27/12). O que a barra aqui é o catálogo de maestria da fixture.
+        Assert.Equal("generation_materialization_mastery_changed", CandidateCanonicalSheet.Materialize(preview, state, "npc").Error);
         Assert.True(CandidateReplaySeal.Capture(preview, state.Id, state.Revision, "npc", state).IsSuccess);
         var revoked = TalentExecutorRules.SetAuthorization(state, new("EN08", ReviewedEnergyFlow.Version), Master, "fixture", false).Value!;
         Assert.Equal("candidate_energy_authority_changed", CandidateReplaySeal.Capture(preview, state.Id, state.Revision, "npc", revoked).Error);

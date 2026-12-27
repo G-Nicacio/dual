@@ -34,8 +34,8 @@ public sealed class GenerationPowerReadingTests
         Assert.All(result.Candidates, row =>
         {
             Assert.False(row.Partial);
-            // Coerência é da busca, não do personagem.
-            Assert.Equal(Enum.GetValues<OptimizationMeasure>().Where(measure => measure != OptimizationMeasure.Coherence), row.Reading.Dimensions.Select(item => item.Measure));
+            // Coerência é da busca, não do personagem; benefício de maestria só se mede com um papel.
+            Assert.Equal(Enum.GetValues<OptimizationMeasure>().Where(measure => measure is not (OptimizationMeasure.Coherence or OptimizationMeasure.MasteryBenefits)), row.Reading.Dimensions.Select(item => item.Measure));
             Assert.All(row.Reading.Dimensions, item => Assert.Equal(decimal.Round(100 * item.Value / item.Reference, 1, MidpointRounding.AwayFromZero), item.Index));
             // Os números são os da própria prévia.
             Assert.Equal(preview.Candidates[row.Slot].ProvisionalResources.Reserve, Of(row, OptimizationMeasure.EnergyReserve).Value);

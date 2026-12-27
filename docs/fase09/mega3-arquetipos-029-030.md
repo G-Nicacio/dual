@@ -14,4 +14,4 @@
 
 ## O que falta
 
-Âncoras de construção (D09-031), escolha de talentos, equipamento e técnicas a partir do arquétipo e perfil otimizado continuam pendentes. Arquétipo personalizado pode ser guardado como template da biblioteca, que já é versionado, mas não aparece na lista de arquétipos nem entra em mistura (D09-035 parcial).
+Desde 27/12/2026 cada arquétipo aponta para um papel, que direciona capacidades raciais, talentos, Vox e postos ([encerramento](encerramento-15-decisoes.md)). Continua verdade: arquétipo personalizado pode ser guardado como template da biblioteca, mas não aparece na lista de arquétipos nem entra em mistura.

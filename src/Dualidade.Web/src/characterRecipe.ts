@@ -1,5 +1,6 @@
 import type { Sheet } from './mesa';
-import { conventionalMasteries, type AttributeLimit, type SkillLimit, originLevelCap, originPresets, parseGeneticsForm, parseLevelsForm, parseLimitsForm, weighsAttributes, type OriginPreset } from './generationReview.ts';
+import { racialFamilies, racialMasteries } from './racialAbilities.ts';
+import { conventionalMasteries, originNature, type AttributeLimit, type MasteryLimit, type SkillLimit, originLevelCap, originPresets, parseGeneticsForm, parseLevelsForm, parseLimitsForm, weighsAttributes, type OriginPreset } from './generationReview.ts';
 import { fromQuickTemplate, toQuickTemplate, type TemplateRecipe } from './templateLibrary.ts';
 import { parseExtremeChance } from './extreme.ts';
 import { parseOptimizationForm } from './optimization.ts';
@@ -7,9 +8,10 @@ import { parseVariabilityForm } from './variability.ts';
 
 // D09-167: receita a partir de um personagem que já existe. Só monta a receita; quem grava é a biblioteca, quando o mestre salvar.
 // Relíquia, Inata, Avatar, Primeiro Eco, Imortalidade, nomes e textos não têm lugar aqui, porque a receita não tem campo para eles.
-export type Choice = 'keep' | 'fix' | 'prefer' | 'draw';
-export const choiceNames: Record<Choice, string> = { keep: 'Deixar como está no formulário', fix: 'Fixar o valor da ficha', prefer: 'Virar preferência', draw: 'Sortear livre' };
+export type Choice = 'keep' | 'fix' | 'range' | 'prefer' | 'draw';
+export const choiceNames: Record<Choice, string> = { keep: 'Deixar como está no formulário', fix: 'Fixar o valor da ficha', range: 'Definir uma faixa de postos', prefer: 'Virar preferência', draw: 'Sortear livre' };
 // Options vazio: a parte não pode vir desta ficha, e why diz o motivo.
+export type RankRange = { minimum: number; maximum: number };
 export type Offer = { id: string; label: string; value: string; options: Choice[]; why?: string };
 
 const stages = ['unawareness', 'conflict', 'coexistence', 'acceptance-empty', 'assimilation-empty'];
@@ -34,25 +36,30 @@ export function originOf(sheet: Sheet): { preset: OriginPreset | undefined } | s
 
 const invested = (sheet: Sheet, kind: number) => sheet.investments.find(item => item.kind === kind)?.investedPoints ?? 0;
 const points = (sheet: Sheet, id: string) => sheet.skills.find(item => item.id === id)?.points ?? 0;
-const purchased = (sheet: Sheet) => sheet.masteries.filter(item => item.purchasedPoints > 0 && Object.hasOwn(conventionalMasteries, item.groupId)).map(item => item.groupId).sort();
+// O posto que conta é o final da ficha, comprado ou aprendido: fixar Mestre exige Mestre. O que foi aprendido lá é comprado aqui, com os pontos do NPC novo.
+const rankOf = (sheet: Sheet, id: string) => sheet.masteries.find(item => item.groupId === id);
+const rankText = (sheet: Sheet, id: string) => { const own = rankOf(sheet, id); return own?.rank ? `posto ${own.rank}${own.rank > own.purchasedPoints ? `, sendo ${own.rank - own.purchasedPoints} de aprendizado ou treino` : ''}` : 'sem posto'; };
 const number = (value: number) => value.toLocaleString('pt-BR', { maximumFractionDigits: 4 });
 
-export function characterOffers(sheet: Sheet, attributes: string[], skills: Record<string, string>): Record<'general' | 'attributes' | 'skills', Offer[]> {
+export function characterOffers(sheet: Sheet, attributes: string[], skills: Record<string, string>): Record<'general' | 'attributes' | 'skills' | 'masteries', Offer[]> {
   const single = (id: string, label: string, value: string, why?: string): Offer => ({ id, label, value, options: why ? [] : ['keep', 'fix'], ...(why && { why }) });
-  const origin = originOf(sheet), secrets = sheet.private?.secrets, groups = purchased(sheet);
+  const origin = originOf(sheet), secrets = sheet.private?.secrets;
   return {
     general: [
       single('origin', 'Origem', typeof origin === 'string' ? 'não vai' : origin.preset ? originPresets[origin.preset] : 'Humano · Marcial', typeof origin === 'string' ? origin : undefined),
       single('level', 'Nível', String(sheet.level)),
       single('potential', 'Potencial', secrets ? number(secrets.potential) : 'não registrado', secrets ? undefined : 'O Potencial não está à vista.'),
       single('energyStock', 'Estoque de Energy', secrets?.energyStock == null ? 'não registrado' : number(secrets.energyStock), secrets?.energyStock == null ? 'O estoque não está registrado na ficha.' : undefined),
-      { id: 'masteries', label: 'Maestrias', value: groups.map(id => conventionalMasteries[id]).join(', ') || 'nenhuma convencional comprada', options: groups.length ? ['keep', 'prefer', 'draw'] : ['keep', 'draw'] },
     ],
     attributes: sheet.attributes.map(item => {
       const spent = invested(sheet, item.kind), whole = Number.isInteger(item.base) && item.base >= 1;
       return { id: `attribute-${item.kind}`, label: attributes[item.kind], value: `${number(item.base)}, com ${number(spent)} investidos`,
         options: ['keep', ...(whole ? ['fix' as const] : []), ...(spent > 0 ? ['prefer' as const] : []), 'draw'] };
     }),
+    // Vox e racial entram só com posto exato: Vox é um pedido próprio da receita, e a racial é distribuída pelo papel do NPC.
+    masteries: [...Object.entries(conventionalMasteries).map(([id, label]): Offer => ({ id: `mastery-${id}`, label, value: rankText(sheet, id), options: ['keep', 'fix', 'range', ...(rankOf(sheet, id)?.rank ? ['prefer' as const] : []), 'draw'] })),
+      { id: 'mastery-vox', label: 'Vox', value: rankText(sheet, 'vox'), options: ['keep', ...(rankOf(sheet, 'vox')?.rank ? ['fix' as const] : []), 'draw'] },
+      ...racialFamilies.filter(item => rankOf(sheet, item.mastery)?.rank).map((item): Offer => ({ id: `mastery-${item.mastery}`, label: item.name, value: rankText(sheet, item.mastery), options: ['keep', 'fix', 'draw'] }))],
     skills: Object.entries(skills).map(([id, label]) => {
       const amount = points(sheet, id);
       return { id: `skill-${id}`, label, value: String(amount), options: ['keep', 'fix', ...(amount > 0 ? ['prefer' as const] : []), 'draw'] };
@@ -74,7 +81,7 @@ export function readRecipeForm(data: FormData, level: number, specialization: nu
     ...(genetics && { genetics }), ...(limits && { limits }), ...(levelChoices && { levelChoices }), ...(originPreset && { originPreset }), ...(extremeChance !== undefined && { extremeChance }), ...(optimization && { optimization }) };
 }
 
-export function applyCharacter(current: TemplateRecipe, sheet: Sheet, choices: Record<string, Choice>, skillLabels: Record<string, string>): { recipe: TemplateRecipe } | { error: string } {
+export function applyCharacter(current: TemplateRecipe, sheet: Sheet, choices: Record<string, Choice>, skillLabels: Record<string, string>, ranges: Record<string, RankRange> = {}): { recipe: TemplateRecipe } | { error: string } {
   const offers = Object.values(characterOffers(sheet, [], skillLabels)).flat();
   const taken = Object.entries(choices).filter(([, choice]) => choice !== 'keep');
   if (taken.length === 0) return { error: 'Escolha pelo menos uma parte da ficha.' };
@@ -87,7 +94,6 @@ export function applyCharacter(current: TemplateRecipe, sheet: Sheet, choices: R
   if (chosen('potential') === 'fix') { next.potential = sheet.private!.secrets.potential; potentialChoices = undefined; }
   if (chosen('energyStock') === 'fix') { next.energyStock = sheet.private!.secrets.energyStock!; stockRange = undefined; }
   next.genetics = potentialChoices || stockRange ? { ...(potentialChoices && { potentialChoices }), ...(stockRange && { stockRange }) } : undefined;
-  if (chosen('masteries') !== 'keep') next.masteryPriorities = chosen('masteries') === 'prefer' ? purchased(sheet) : undefined;
 
   // A escolha troca tudo o que o formulário dizia daquele item: limite, peso e prioridade.
   const attributes: AttributeLimit[] = [...(current.limits?.attributes ?? []).filter(limit => chosen(`attribute-${limit.kind}`) === 'keep'), ...sheet.attributes.flatMap((item): AttributeLimit[] => {
@@ -98,9 +104,20 @@ export function applyCharacter(current: TemplateRecipe, sheet: Sheet, choices: R
     const choice = chosen(`skill-${id}`), amount = points(sheet, id);
     return choice === 'fix' ? [{ id, minimum: amount, maximum: amount }] : choice === 'prefer' ? [{ id, weight: amount }] : [];
   })].sort((a, b) => a.id < b.id ? -1 : 1);
-  const groups = chosen('masteries') === 'keep' ? current.limits?.masteries : undefined;
-  next.limits = attributes.length || skills.length || groups || current.limits?.secondary || current.limits?.skillGroups || current.limits?.training || current.limits?.voxRank ? { ...(attributes.length && { attributes }), ...(skills.length && { skills }), ...(groups && { masteries: groups }), ...(current.limits?.secondary && { secondary: current.limits.secondary }),
-    ...(current.limits?.skillGroups && { skillGroups: current.limits.skillGroups }), ...(current.limits?.training && { training: current.limits.training }), ...(current.limits?.voxRank && { voxRank: current.limits.voxRank }) } : undefined;
+  const families = Object.keys(conventionalMasteries), preferred = [...(current.masteryPriorities ?? []).filter(id => chosen(`mastery-${id}`) === 'keep'), ...families.filter(id => chosen(`mastery-${id}`) === 'prefer')].sort();
+  next.masteryPriorities = preferred.length ? preferred : undefined;
+  const groups: MasteryLimit[] = [...(current.limits?.masteries ?? []).filter(limit => chosen(`mastery-${limit.id}`) === 'keep'), ...[...families, ...Object.keys(racialMasteries)].flatMap((id): MasteryLimit[] => {
+    const choice = chosen(`mastery-${id}`), rank = rankOf(sheet, id)?.rank ?? 0;
+    return choice === 'fix' ? [{ id, weight: 1, minimum: rank, maximum: rank }] : choice === 'range' ? [{ id, weight: 1, ...(ranges[`mastery-${id}`] ?? { minimum: rank, maximum: 5 }) }] : [];
+  })].sort((a, b) => a.id < b.id ? -1 : 1);
+  if (groups.some(limit => limit.minimum !== undefined && limit.maximum !== undefined && limit.minimum > limit.maximum)) return { error: 'Numa das faixas de maestria o posto mínimo passa do máximo.' };
+  const racial = racialFamilies.find(item => chosen(`mastery-${item.mastery}`) === 'fix');
+  if (racial && originNature(next.originPreset) !== racial.nature) return { error: `${racial.name} não cabe na origem da receita. Fixe a origem da ficha junto, ou não leve este posto.` };
+  const voxRank = chosen('mastery-vox') === 'fix' ? rankOf(sheet, 'vox')!.rank : chosen('mastery-vox') === 'draw' ? undefined : current.limits?.voxRank;
+  // Quem distribui posto racial é o papel do NPC: sem nenhum no formulário, vale Generalista.
+  const role = current.limits?.role ?? (racial ? 0 : undefined);
+  next.limits = attributes.length || skills.length || groups.length || role !== undefined || current.limits?.secondary || current.limits?.skillGroups || current.limits?.training || voxRank ? { ...(attributes.length && { attributes }), ...(skills.length && { skills }), ...(groups.length && { masteries: groups }), ...(current.limits?.secondary && { secondary: current.limits.secondary }),
+    ...(current.limits?.skillGroups && { skillGroups: current.limits.skillGroups }), ...(current.limits?.training && { training: current.limits.training }), ...(voxRank && { voxRank }), ...(role !== undefined && { role }) } : undefined;
   const priorities = current.skillPriorities?.filter(id => chosen(`skill-${id}`) === 'keep');
   next.skillPriorities = priorities?.length ? priorities : undefined;
 

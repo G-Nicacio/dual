@@ -1,3 +1,4 @@
+import { racialAbilities, racialNatureOf } from './racialAbilities.ts';
 import { useRef, useState, type FormEvent } from 'react';
 import { api } from './api';
 import { Confirmation } from './components';
@@ -110,6 +111,7 @@ export function SheetEditor({ mesa, character, busy, command }: { mesa: Mesa; ch
 
   const ascensionMaximum = ascensionLimit(sheet?.private?.racialIdentity);
   const identity = sheet?.private?.racialIdentity;
+  const racialNature = racialNatureOf(identity), learnable = racialAbilities.filter(ability => ability.nature === racialNature && !ability.intrinsic);
   const nextHybridStage = identity?.origin === 1 ? identity.stage === 0 ? 1 : identity.stage === 1 ? 2 : identity.stage === 2 ? 3 : identity.stage === 3 ? 4 : null : null;
   return <section className="sheet" aria-label="Ficha mecânica">
     <h2>Ficha mecânica</h2>
@@ -158,8 +160,8 @@ export function SheetEditor({ mesa, character, busy, command }: { mesa: Mesa; ch
       <h3>Maestrias</h3><ul>{sheet.masteries.map(m => <li key={m.groupId}>{groupNames[groups.indexOf(m.groupId)] ?? m.groupId}: {masteryProgress(m)}{m.experience > 0 && ` (XP antigo guardado: ${m.experience})`}</li>)}</ul>
       {mesa.masteryRankCosts ? <form onSubmit={e => submit(e, d => ({ action: 7, masteryId: val(d, 'mastery'), rank: num(d, 'rank') }))}><label>Grupo de maestria<select name="mastery">{groups.map((id, i) => <option key={id} value={id}>{groupNames[i]}</option>)}</select></label><label>Rank desejado<input name="rank" type="number" min="1" max="5" step="1" defaultValue="1" required /></label><p className="muted">Custo configurado por rank: {mesa.masteryRankCosts.slice(1).join(', ')}. A regra vigente exige um ponto por rank para novas compras.</p><button disabled={disabled || sheet.allocationLocked || masteryAvailable === 0 || !masteryCostPolicyUnit}>Prévia da compra de maestria</button></form> : <p className="muted">Compra de rank indisponível: custo de conversão depende de decisão explícita do mestre.</p>}
       {mesa.masteryRankCosts && !masteryCostPolicyUnit && <p role="alert">A política não unitária desta campanha foi preservada como configuração histórica ({mesa.masteryRankCosts.join(', ')}). Novas compras ficam bloqueadas. Para habilitá-las, o mestre deve registrar explicitamente [0,1,1,1,1,1] em Dados aprovados da ficha → Custos de compra de rank de maestria. Isso não converte nem altera PurchasedPoints já registrados.</p>}
-      <h3>Talentos</h3>{(mesa.talentCatalog ?? []).filter(t => t.public && t.verified && !t.typedPrerequisites?.some(r => r.kind !== 0)).length === 0 && <p>Catálogo canônico ainda não importado (P01). Nenhum dos 195 talentos foi inventado.</p>}
-      <div className="cards">{(mesa.talentCatalog ?? []).filter(t => t.public && t.verified && !t.typedPrerequisites?.some(r => r.kind !== 0)).map(t => <article key={t.id}><h4>{t.name} · custo {t.cost}</h4><p>{t.description}</p>{t.effects?.map((effect, i) => <p key={i}>{effect.description}</p>)}{sheet.talents.find(a => a.definitionId === t.id)?.maxUses != null && <p>Usos restantes: {sheet.talents.find(a => a.definitionId === t.id)?.remainingUses} / {sheet.talents.find(a => a.definitionId === t.id)?.maxUses}</p>}<p className="muted">Categoria: {t.category}. Nível mínimo: {t.minimumLevel}. Pré-requisitos: {[...t.prerequisites, ...(t.typedPrerequisites ?? []).map(r => r.sourceText)].join(', ') || 'nenhum'}. Revisão {t.version}.</p>{sheet.talents.some(a => a.definitionId === t.id) ? <p>Adquirido</p> : <button disabled={disabled || sheet.allocationLocked || (mesa.talentExecutablePins != null && !mesa.talentExecutablePins.some(pin => pin.id === t.id && pin.version === t.version))} onClick={event => { focus.current = event.currentTarget; void prepare({ action: 9, talentId: t.id }); }}>Prévia: adquirir {t.name}</button>}</article>)}</div>
+      <h3>Talentos</h3>{(mesa.talentCatalog ?? []).filter(t => t.public && t.verified && !t.typedPrerequisites?.some(r => r.kind === 2)).length === 0 && <p>Catálogo canônico ainda não importado (P01). Nenhum dos 195 talentos foi inventado.</p>}
+      <div className="cards">{(mesa.talentCatalog ?? []).filter(t => t.public && t.verified && !t.typedPrerequisites?.some(r => r.kind === 2)).map(t => <article key={t.id}><h4>{t.name} · custo {t.cost}</h4><p>{t.description}</p>{t.effects?.map((effect, i) => <p key={i}>{effect.description}</p>)}{sheet.talents.find(a => a.definitionId === t.id)?.maxUses != null && <p>Usos restantes: {sheet.talents.find(a => a.definitionId === t.id)?.remainingUses} / {sheet.talents.find(a => a.definitionId === t.id)?.maxUses}</p>}<p className="muted">Categoria: {t.category}. Nível mínimo: {t.minimumLevel}. Pré-requisitos: {[...t.prerequisites, ...(t.typedPrerequisites ?? []).map(r => r.sourceText)].join(', ') || 'nenhum'}. Revisão {t.version}.</p>{sheet.talents.some(a => a.definitionId === t.id) ? <p>Adquirido</p> : <button disabled={disabled || sheet.allocationLocked || (mesa.talentExecutablePins != null && !mesa.talentExecutablePins.some(pin => pin.id === t.id && pin.version === t.version))} onClick={event => { focus.current = event.currentTarget; void prepare({ action: 9, talentId: t.id }); }}>Prévia: adquirir {t.name}</button>}</article>)}</div>
       <button disabled={disabled || sheet.allocationLocked} onClick={event => { focus.current = event.currentTarget; void prepare({ action: 10 }); }}>Prévia: concluir distribuição</button>
       {gm && sheet.private && <>
         <details><summary>Perfil e dados físicos</summary><form key={`gm-1-${mesa.revision}`} onSubmit={e => submit(e, d => ({ action: 1, profile: {
@@ -195,6 +197,12 @@ export function SheetEditor({ mesa, character, busy, command }: { mesa: Mesa; ch
               <label>Fonte da identidade<input name="source" required maxLength={1000} /></label><label>Motivo do registro<input name="reason" required maxLength={1000} /></label>
               <button disabled={disabled}>Prévia do registro racial</button>
             </form>}
+          {racialNature != null && <form key={`gm-abilities-${mesa.revision}`} onSubmit={e => submit(e, d => ({ action: 28, reason: val(d, 'reason'), racialKnowledge: learnable.filter(ability => d.has(`ability-${ability.id}`)).map(ability => ability.id) }))}>
+            <h4>Capacidades raciais conhecidas</h4>
+            <p>Já vêm com a natureza: {racialAbilities.filter(ability => ability.nature === racialNature && ability.intrinsic).map(ability => ability.name).join(', ')}. Marque as que esta pessoa aprendeu. O registro libera a compra dos talentos e da maestria de cada uma; não ativa a forma nem usa a capacidade.</p>
+            <fieldset><legend>Aprendidas</legend>{learnable.map(ability => <label className="checkbox" key={ability.id}><input name={`ability-${ability.id}`} type="checkbox" defaultChecked={sheet.private!.racialKnowledge?.includes(ability.id) ?? false} />{ability.name}</label>)}</fieldset>
+            <label>Motivo do registro<input name="reason" required maxLength={1000} /></label><button disabled={disabled}>Prévia das capacidades raciais</button>
+          </form>}
         </details>
         <details><summary>Orçamento de Ascensão (reservado)</summary>
           <AscensionBudgetSummary data={sheet.private} />

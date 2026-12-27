@@ -12,8 +12,8 @@ public static class CandidateCanonicalSheet
         Guid? avatarCommand = null, InitialFirstEchoPlan? prospectiveFirstEcho = null,
         InitialImmortalPlan? prospectiveImmortal = null, Guid? immortalCommand = null)
     {
-        // Experimental previews cannot enter a confirmation transaction before operational promotion.
-        if (preview.Foundation.Talents.ProspectiveEnergy)
+        // Fora do catálogo inteiro, a prévia com fluxo de Energy continua só experimento.
+        if (preview.Foundation.Talents.ProspectiveEnergy && !CatalogTalentPolicies.Active(state))
             return Fail("generation_materialization_energy_prospective");
         var seal = CandidateReplaySeal.Capture(preview, state.Id, state.Revision, candidateId, state);
         if (!seal.IsSuccess)
@@ -26,7 +26,7 @@ public static class CandidateCanonicalSheet
             || prospectiveAvatar is not null && (initialInnate is not null || prospectiveRelic is not null || prospectiveProfane is not null))
             return Fail("generation_materialization_unsupported");
         var avatar = prospectiveAvatar is not null && avatarCommand is { } command && command != Guid.Empty
-            && command != prospectiveAvatar.ProspectiveAcquisition?.CommandId && identity.Level is >= 1 and <= 6
+            && command != prospectiveAvatar.ProspectiveAcquisition?.CommandId && identity.Level is >= 1 and <= 10
             && InitialAvatarRules.MatchesPlan(state.Assets, preview.Foundation.Attributes, prospectiveAvatar)
             && (identity.Class == CharacterClass.Martial && preview.Capabilities.Narrative.Count == 0
                 || identity.Class == CharacterClass.Supernatural && preview.Capabilities.Narrative.Count == 1
@@ -96,7 +96,7 @@ public static class CandidateCanonicalSheet
 
         if (state.MasteryRankCosts is { } costs && !costs.SequenceEqual(new[] { 0, 1, 1, 1, 1, 1 }))
             return Fail("generation_materialization_mastery_policy_changed");
-        var definitions = SheetCatalog.Masteries.Concat(state.MasteryCatalog ?? []).ToArray();
+        var definitions = SheetCatalog.AllMasteries(state);
         var foundation = preview.Foundation;
         foreach (var mastery in foundation.Masteries.Masteries)
         {
@@ -108,8 +108,7 @@ public static class CandidateCanonicalSheet
         var sheet = foundation.Project();
         if (avatar || echo || immortal)
         {
-            var authority = CandidateTalentAuthority.Resolve(state, foundation.Masteries, ReviewedStarterTalents.Policies(state),
-                prospectiveAvatar: prospectiveAvatar, prospectiveFirstEcho: prospectiveFirstEcho, prospectiveImmortal: prospectiveImmortal);
+            var authority = CatalogTalentPolicies.Resolve(state, foundation.Masteries, avatar: prospectiveAvatar, echo: prospectiveFirstEcho, immortal: prospectiveImmortal);
             if (!authority.IsSuccess)
                 return Fail("generation_materialization_talent_changed");
             var available = CandidateTalentEligibility.Inspect(foundation.Masteries, new(), authority.Value!);

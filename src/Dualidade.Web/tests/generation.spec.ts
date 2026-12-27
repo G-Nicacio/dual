@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page, type Route } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import type { Mesa } from '../src/mesa';
 import type { ProjectionPacket } from '../src/projection-stream';
@@ -16,6 +16,8 @@ function preview(revision = 1): QuickPreview {
       provisionalResources: { hpMaximum: 100 + slot * 10, currentHp: 100 + slot * 10, reserve: 1000 + slot * 100,
         currentEnergy: 1000 + slot * 100, protected: 500, limit: 200, control: .5, passivePool: 30 } })) };
 }
+// O servidor devolve os limites da receita junto da prévia; o formulário novo sempre manda o papel.
+const echoed = <T extends object>(route: Route, answer: T) => { const { limits } = route.request().postDataJSON() as { limits?: object }; return { ...answer, ...(limits && { limits }) }; };
 async function fixture(page: Page, master = true) {
   let view: Mesa = { id, name: 'Campanha sintética', isGameMaster: master, revision: master ? 1 : null,
     characters: [], entries: [], notifications: [], members: [], invites: [], talentCatalog: [], masteryRankCosts: null, masteryCatalog: [] };
@@ -46,7 +48,7 @@ async function fixture(page: Page, master = true) {
   });
   let requests = 0; let writes = 0;
   await page.route(`**/api/campaigns/${id}/commands`, route => { writes++; return route.fulfill({ status: 500, json: {} }); });
-  await page.route(`**${path}`, route => { requests++; return route.fulfill({ json: preview(view.revision ?? 1) }); });
+  await page.route(`**${path}`, route => { requests++; return route.fulfill({ json: echoed(route, preview(view.revision ?? 1)) }); });
   await page.goto(`/#campaign/${id}`);
   await expect(page.getByRole('heading', { name: view.name, exact: true })).toBeVisible();
   return {
@@ -136,7 +138,7 @@ test('gerador: feedback de espera, falha recuperável, bloqueio duplicado e vali
     calls++;
     if (calls === 1) { await wait; return route.abort('failed'); }
     expect(route.request().postDataJSON()).toMatchObject({ expectedRevision: 1, seed });
-    return route.fulfill({ json: preview() });
+    return route.fulfill({ json: echoed(route, preview()) });
   });
   await panel(page).getByLabel('Seed decimal').fill(seed);
   await panel(page).getByRole('button', { name: 'Gerar prévia parcial' }).click();
@@ -194,7 +196,7 @@ test('gerador: candidatos diferentes na mesa nova não herdam nomes', async ({ p
   const f = await fixture(page); await f.open(); await generate(page);
   await card(page, 1).getByText('Identidade descritiva manual', { exact: true }).click(); await card(page, 1).getByLabel(/^Nome provis/).fill('Capitã Vera'); f.update(2);
   const other = preview(2); other.candidates[0].skills[0].points = 1;
-  await page.route(`**${path}`, route => route.fulfill({ json: other }));
+  await page.route(`**${path}`, route => route.fulfill({ json: echoed(route, other) }));
   await panel(page).getByRole('button', { name: 'Conferir na mesa atual' }).click();
   await expect(panel(page).getByRole('alert')).toContainText('candidatos diferentes');
   await expect(card(page, 1).getByLabel(/^Nome provis/)).toHaveValue('Capitã Vera');
@@ -203,7 +205,7 @@ test('gerador: candidatos diferentes na mesa nova não herdam nomes', async ({ p
 
 test('gerador: resposta obsoleta rejeitada e jogador não vê a aba', async ({ page, browser }) => {
   const f = await fixture(page); await f.open();
-  await page.route(`**${path}`, route => route.fulfill({ json: preview(0) }));
+  await page.route(`**${path}`, route => route.fulfill({ json: echoed(route, preview(0)) }));
   await panel(page).getByRole('button', { name: 'Gerar prévia parcial' }).click();
   await expect(panel(page).getByRole('alert')).toContainText('A campanha mudou'); await expect(card(page, 1)).toHaveCount(0);
   expect(f.writes()).toBe(0);
@@ -217,7 +219,7 @@ test('gerador: resposta obsoleta rejeitada e jogador não vê a aba', async ({ p
 
 test('gerador: lado a lado inclui o oculto pelo filtro, mostra o desconhecido e cabe na tela estreita', async ({ page }) => {
   const f = await fixture(page);
-  await page.route(`**${path}`, route => { const answer = preview(); answer.candidates[0].masteries = null; return route.fulfill({ json: answer }); });
+  await page.route(`**${path}`, route => { const answer = preview(); answer.candidates[0].masteries = null; return route.fulfill({ json: echoed(route, answer) }); });
   await f.open(); await generate(page);
   await card(page, 1).getByText('Identidade descritiva manual', { exact: true }).click();
   await card(page, 1).getByLabel('Nome provisório do candidato 1').fill('X'.repeat(120));

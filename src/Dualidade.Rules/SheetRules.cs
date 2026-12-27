@@ -129,6 +129,7 @@ public static class SheetRules
             var derived = Derive(sheet); if (!derived.IsSuccess) return Result<bool>.Fail(derived.Error!);
             if (sheet.Resources?.Health?.Frozen != true && sheet.CurrentHp > HpMaximum(sheet)) return Result<bool>.Fail("resource_reconciliation_required");
             var identity = RacialIdentityRules.Validate(sheet.RacialIdentity); if (!identity.IsSuccess) return identity;
+            if (!RacialKnowledgeRules.Valid(sheet)) return Result<bool>.Fail("invalid_racial_knowledge");
             var acceptance = AcceptanceCapacityRules.Validate(sheet); if (!acceptance.IsSuccess) return acceptance;
             var avatar = AvatarAcquisitionRules.Validate(sheet); if (!avatar.IsSuccess) return avatar;
             if (!SurvivalRules.Valid(sheet.Survival)) return Result<bool>.Fail("invalid_survival_policy");
@@ -150,7 +151,7 @@ public static class SheetRules
             sheet.Skills, gm ? sheet.Masteries : sheet.Masteries.Where(m => !VoxOriginalRules.OwnMastery(sheet, m.GroupId)).ToArray(), sheet.Talents, HpMaximum(sheet), sheet.CurrentHp, sheet.CurrentEnergy,
             sheet.AllocationPending, sheet.AllocationLocked, CanEnterEncounter(sheet), pending.ToArray(), sheet.History ?? [],
             sheet.Attributes.Select(a => new AttributeInvestment(a.Kind, a.InvestedPoints)).ToArray(),
-            gm ? new(sheet.Secrets, sheet.Attributes, sheet.Modifiers, Class(sheet), Cap(sheet), Class(sheet) is null, sheet.Experience, sheet.RacialIdentity, sheet.AvatarAcquisition, sheet.AscensionUsage, sheet.ConventionalAscensionActive, sheet.AscensionRound, sheet.AcceptanceCapacities, sheet.AssimilationHistory, sheet.Resurgence, sheet.Disclosure, sheet.Immortality, sheet.Survival) : null, sheet.Resources is not null ? EnergyRules.Project(campaign, sheet, gm, time) : null, SheetDisclosureRules.Project(sheet), VoxLearningRules.Project(sheet, gm, campaign), campaign is null ? null : ReviewedStarterTalents.SkillBonuses(campaign, sheet),
+            gm ? new(sheet.Secrets, sheet.Attributes, sheet.Modifiers, Class(sheet), Cap(sheet), Class(sheet) is null, sheet.Experience, sheet.RacialIdentity, sheet.AvatarAcquisition, sheet.AscensionUsage, sheet.ConventionalAscensionActive, sheet.AscensionRound, sheet.AcceptanceCapacities, sheet.AssimilationHistory, sheet.Resurgence, sheet.Disclosure, sheet.Immortality, sheet.Survival, RacialKnowledge: RacialKnowledgeRules.Known(sheet) is { Length: > 0 } known ? known : null) : null, sheet.Resources is not null ? EnergyRules.Project(campaign, sheet, gm, time) : null, SheetDisclosureRules.Project(sheet), VoxLearningRules.Project(sheet, gm, campaign), campaign is null ? null : ReviewedStarterTalents.SkillBonuses(campaign, sheet),
             campaign is null ? null : ReviewedStarterTalents.ContextualBonuses(campaign, sheet));
     }
     public static Result<SheetState> Change(SheetState original, SheetChange change, bool gm, TalentDefinition[] talents, int[]? masteryCosts, MasteryDefinition[]? definitions = null)
@@ -192,6 +193,18 @@ public static class SheetRules
                 || change != new SheetChange(SheetAction.SetSurvival, Reason: change.Reason, Survival: change.Survival))
                 return Result<SheetState>.Fail("invalid_survival_policy");
             return Result<SheetState>.Success(original with { Survival = change.Survival });
+        }
+        if (change.RacialKnowledge is not null && change.Action != SheetAction.RecordRacialKnowledge)
+            return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
+        if (change.Action == SheetAction.RecordRacialKnowledge)
+        {
+            if (!gm) return Result<SheetState>.Fail("forbidden");
+            if (change.RacialKnowledge is null || string.IsNullOrWhiteSpace(change.Reason)
+                || change != new SheetChange(SheetAction.RecordRacialKnowledge, Reason: change.Reason, RacialKnowledge: change.RacialKnowledge))
+                return Result<SheetState>.Fail("invalid_racial_knowledge");
+            // A lista inteira de cada vez. Vazia apaga o registro.
+            var recorded = original with { RacialKnowledge = change.RacialKnowledge.Length == 0 ? null : [.. change.RacialKnowledge.Order()] };
+            return RacialKnowledgeRules.Valid(recorded) ? Result<SheetState>.Success(recorded) : Result<SheetState>.Fail("invalid_racial_knowledge");
         }
         if (change.HistoricalClass is { } requestedClass && (!Enum.IsDefined(requestedClass) || change.Action != SheetAction.Configure)) return Result<SheetState>.Fail("invalid_historical_class");
         if (change.AvatarMoment is not null || change.Action == SheetAction.AcquireAvatar)
@@ -316,6 +329,8 @@ public static class SheetRules
                     if (masteryCosts is null) return Result<SheetState>.Fail("mastery_cost_policy_pending");
                     if (masteryCosts.Length != 6 || masteryCosts[0] != 0 || masteryCosts.Skip(1).Any(c => c < 1)) return Result<SheetState>.Fail("invalid_mastery_policy");
                     if (!masteryDefinitions.Any(m => m.Id == change.MasteryId)) return Result<SheetState>.Fail("invalid_mastery");
+                    // Ponto de maestria aprofunda uma capacidade racial que a pessoa já conhece; não a ensina.
+                    if (RacialKnowledgeRules.ByMastery(change.MasteryId) is { } ability && !RacialKnowledgeRules.Knows(sheet, ability)) return Result<SheetState>.Fail("racial_ability_unknown");
                     var previous = sheet.Masteries.FirstOrDefault(m => m.GroupId == change.MasteryId) ?? new(change.MasteryId!, 0, 0);
                     if (change.Rank <= previous.Rank || change.Rank > 5) return Result<SheetState>.Fail("invalid_mastery");
                     var masterySpent = Spent(sheet).Masteries;

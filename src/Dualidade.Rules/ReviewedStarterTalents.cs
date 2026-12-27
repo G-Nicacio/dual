@@ -189,6 +189,15 @@ public static class ReviewedStarterTalents
         return rows.Count == 0 ? null : rows.OrderBy(row => row.TalentId, StringComparer.Ordinal).ToArray();
     }
 
+    // As perícias que o próprio efeito muda ou testa.
+    internal static string[] LinkedSkills(TalentDefinition definition) => (definition.Effects ?? []).FirstOrDefault()?.Kind switch
+    {
+        TalentEffectKind.StarterObservation => ["perception", "investigation"],
+        TalentEffectKind.StarterEloquence => ["persuasion", "performance"],
+        TalentEffectKind.ReviewedContextualCheck when CheckScope(definition.Id)?.SkillId is { } skill => [skill],
+        _ => []
+    };
+
     public static bool IsGeneratorTalent(string id) => Fingerprints.ContainsKey(id);
 
     // A mesma conferência para preparar fichas e para guardar preferências.
@@ -243,7 +252,7 @@ public static class ReviewedStarterTalents
             .Where(pair => pair.Factor >= 2).OrderBy(pair => pair.First, StringComparer.Ordinal).ThenBy(pair => pair.Second, StringComparer.Ordinal)]);
     }
 
-    private static (string Id, PassiveCombatBonuses Bonuses, IReadOnlyDictionary<string, int> Skills)[] Measured(IEnumerable<TalentDefinition> definitions) =>
+    internal static (string Id, PassiveCombatBonuses Bonuses, IReadOnlyDictionary<string, int> Skills)[] Measured(IEnumerable<TalentDefinition> definitions) =>
         [.. definitions.Select(definition =>
         {
             var effect = definition.Effects!.Single();

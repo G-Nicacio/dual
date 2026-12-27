@@ -600,7 +600,7 @@ test('Avatar selection needs reaffirmation and preserves class-specific exact ch
     const selected = applyReview(initialReview(source), 'select', [0, 2]);
     assert.equal(avatarSelection(source, selected, [0]), null);
     assert.deepEqual(avatarSelection(source, selected, [2, 0]), [avatarChoice(0, supernatural), avatarChoice(2, supernatural)]);
-    assert.equal(avatarSelection({ ...source, level: 7 }, selected, [0, 2]), null);
+    assert.equal(avatarSelection({ ...source, level: 11 }, selected, [0, 2]), null);
   }
 });
 test('Avatar failed relic blocks mixed selection, not the valid remaining slot', () => {
@@ -648,7 +648,7 @@ test('First Echo selection reaffirms individual history for martial, relic and p
     const review = applyReview(initialReview(source), 'select', [2, 0]);
     assert.equal(firstEchoSelection(source, review, [0]), null);
     assert.deepEqual(firstEchoSelection(source, review, [2, 0]), [echoChoice(0, relic), echoChoice(2, relic)]);
-    assert.equal(firstEchoSelection({ ...source, level: 7 }, review, [0, 2]), null);
+    assert.equal(firstEchoSelection({ ...source, level: 11 }, review, [0, 2]), null);
   }
 });
 test('First Echo invalid relic isolates historical slot without authorizing mixed selection', () => {

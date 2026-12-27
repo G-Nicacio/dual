@@ -33,7 +33,7 @@ test('o relato só vale com pedido, completo e com a âncora pedida', () => {
   assert.equal(respectsOptimization([{ optimization: outcome }], undefined), false); assert.equal(respectsOptimization([{}], own), false);
   assert.equal(respectsOptimization([{ optimization: outcome }], { ...own, attribute: 3 }), false); assert.equal(respectsOptimization([{ optimization: outcome }], { ...own, mastery: 'blunt' }), false);
   assert.equal(respectsOptimization([{ optimization: outcome }], { ...own, quality: 0 }), false);
-  for (const wrong of [{ status: 3 }, { operations: 0 }, { effects: [] }, { effects: [effect, effect] }, { effects: [{ ...effect, measure: 8 }] }, { effects: [{ ...effect, mirror: 0 }] }])
+  for (const wrong of [{ status: 3 }, { operations: 0 }, { effects: [] }, { effects: [effect, effect] }, { effects: [{ ...effect, measure: 9 }] }, { effects: [{ ...effect, mirror: 0 }] }])
     assert.equal(respectsOptimization([{ optimization: { ...outcome, ...wrong } }], own), false, JSON.stringify(wrong));
   assert.deepEqual(effectRow(effect), { name: 'Dano esperado por ataque', before: '0,5×', after: '2×', mirror: '1×' });
   assert.deepEqual(effectRow({ measure: 5, before: .4513, after: .5, mirror: .5 }), { name: 'Agir antes do espelho', before: '45,1%', after: '50%', mirror: '50%' });

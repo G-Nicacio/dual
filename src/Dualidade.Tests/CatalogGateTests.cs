@@ -100,7 +100,7 @@ public sealed class CatalogGateTests
         var result = CatalogGateRules.Inspect(state);
         Assert.True(result.IsSuccess, result.Error);
         var reports = result.Value!;
-        Assert.Equal(SheetCatalog.Masteries.Length + 4, reports.Length);
+        Assert.Equal(SheetCatalog.Masteries.Length + RacialKnowledgeRules.Masteries.Count() + 4, reports.Length);
         Assert.All(reports, r =>
         {
             Assert.False(r.HasAutomationEvidence);

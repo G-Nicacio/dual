@@ -76,7 +76,7 @@ public sealed class GenerationSheetExplanationTests
         Assert.All(rows, row =>
         {
             // Todo pacote gasta os 12 pontos, então as chances somam 12.
-            Assert.Equal(12, row.Talents.Sum(item => item.Chance), 9);
+            Assert.Equal(12, row.Talents.Sum(item => item.Chance!.Value), 9);
             Assert.All(row.Talents, item =>
             {
                 Assert.Null(item.Preference);
@@ -88,8 +88,8 @@ public sealed class GenerationSheetExplanationTests
         foreach (var id in rows[0].Talents.Select(item => item.Id))
         {
             var facts = rows.Select(row => row.Talents.Single(item => item.Id == id)).ToArray();
-            var spread = Math.Sqrt(facts.Sum(item => item.Chance * (1 - item.Chance)));
-            Assert.True(Math.Abs(facts.Count(item => item.Present) - facts.Sum(item => item.Chance)) <= 5 * spread + 1e-9, id);
+            var spread = Math.Sqrt(facts.Sum(item => item.Chance!.Value * (1 - item.Chance!.Value)));
+            Assert.True(Math.Abs(facts.Count(item => item.Present) - facts.Sum(item => item.Chance!.Value)) <= 5 * spread + 1e-9, id);
         }
         // Quem é exigido está na ficha, e quem exige também.
         var catalog = (await table.State()).TalentCatalog!;
@@ -124,7 +124,7 @@ public sealed class GenerationSheetExplanationTests
             Assert.Equal((false, Master, 0d), (Fact("DF03").Present, Fact("DF03").Origin, Fact("DF03").Chance));
             Assert.Equal((asked[2], Drawn), (Fact("MB02").Preference, Fact("MB02").Origin));
             // As mesmas chances que a ficha preparada já mostra.
-            Assert.Equal(preview.Candidates[row.Slot].TalentPlan!.Chances.Select(item => (item.Id, item.Chance)), row.Talents.Select(item => (item.Id, item.Chance)));
+            Assert.Equal(preview.Candidates[row.Slot].TalentPlan!.Chances.Select(item => (item.Id, item.Chance)), row.Talents.Select(item => (item.Id, item.Chance!.Value)));
             // Pré-requisito de um obrigatório não foi pedido pelo nome: é consequência, com chance 1.
             Assert.All(row.Talents.Where(item => item.RequiredBy.Contains("MB03") && item.Preference is null), item => Assert.Equal((Determined, 1d), (item.Origin, item.Chance)));
         }

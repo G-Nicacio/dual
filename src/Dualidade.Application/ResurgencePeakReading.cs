@@ -43,7 +43,7 @@ public static class ResurgencePeakReading
         if (state.Assets?.Bonds?.Any(bond => bond.BearerId == character && bond.End is null && bond.Release) == true)
             return Fail("resurgence_peak_effect_resolution_required");
         var built = ResurgencePeakGeneration.Build(sheet, new(state.Id, state.Revision, character, Kit), input.NeverUsedInCampaign ? false : null,
-            input.Weights.ToDictionary(row => row.Kind, row => (decimal)row.Weight), definitions: SheetCatalog.Masteries.Concat(state.MasteryCatalog ?? []).ToArray());
+            input.Weights.ToDictionary(row => row.Kind, row => (decimal)row.Weight), definitions: SheetCatalog.AllMasteries(state));
         if (!built.IsSuccess)
             return Fail(built.Error!);
         var now = SheetRules.Derive(sheet);

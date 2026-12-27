@@ -88,6 +88,28 @@ public sealed class ManualCandidateVoxTests
         Assert.True(diverse > 1);
     }
 
+    // Diretriz de 27/12/2026, §3: com o catálogo inteiro indicado, o papel escolhe pela função, sem sorteio.
+    [Fact]
+    public void TheFunctionPolicyPicksForTheRoleFromAPoolLargerThanTheOldLimit()
+    {
+        ManifestationDefinition Named(string id, string text) => VoxLearningTests.Definition(id) with { Mechanics = text };
+        ManifestationDefinition[] definitions = [Named("cura", "Recupera 3d6 de HP."), Named("escudo", "Concede redução de 20% contra dano."), Named("fogo", "Causa 3d6 de dano de fogo."), Named("raio", "Causa 3d6 de dano elétrico."),
+            .. Enumerable.Range(0, 40).Select(i => Named($"z-{i:00}", "Faz uma luz pequena."))];
+        var state = Campaign(definitions);
+        var seed = new GenerationSeed(42, GenerationSeed.CurrentAlgorithmVersion, "rules", "catalog", "recipe");
+        string[] Learn(SpecializationRole role, ulong slot = 0)
+        {
+            var plan = ManualCandidateVox.PrepareAssisted(state, Human(), definitions.Select(Pin).ToArray(), 2, seed, slot, "fit", new(role, new Dictionary<string, decimal>()));
+            Assert.True(plan.IsSuccess, plan.Error);
+            Assert.Equal(plan.Value!.Knowledge.Learned.Select(p => p.Id).Order(), plan.Value.Assisted!.Fits!.Select(fit => fit.Pin.Id).Order());
+            return [.. plan.Value.Knowledge.Learned.Select(p => p.Id).Order()];
+        }
+        Assert.Equal(["cura", "escudo"], Learn(SpecializationRole.Support));
+        Assert.Equal(["fogo", "raio"], Learn(SpecializationRole.Artillery));
+        Assert.Equal(Learn(SpecializationRole.Support), Learn(SpecializationRole.Support, 9));
+        Assert.Equal("generation_vox_invalid_plan", ManualCandidateVox.PrepareAssisted(state, Human(), [Pin(definitions[0])], 2, seed, 0, "fit").Error);
+    }
+
     [Fact]
     public void AssistedLearningCapsSlotsAndAllowsExplicitEmptyKnowledge()
     {

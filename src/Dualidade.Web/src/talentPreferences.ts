@@ -5,7 +5,12 @@ import { checkEnvelope, type ReusableSet } from './reusableSets.ts';
 export type TalentPreference = { id: string; mode: number; factor?: number };
 export type TalentChance = { id: string; name: string; chance: number };
 // Suggested são as preferências que vieram da escolha inteligente, não do mestre.
-export type TalentPlan = { preferences: TalentPreference[]; chances: TalentChance[]; suggested?: string[]; depth?: number; pairs?: TalentPair[] };
+export type TalentPlan = { preferences: TalentPreference[]; chances: TalentChance[]; suggested?: string[]; depth?: number; pairs?: TalentPair[]; catalog?: CatalogReading };
+// Catálogo inteiro: quantos o servidor avaliou e por que cada escolhido entrou. Ali não há chance exata, e chances vem vazia.
+export type CatalogReading = { offered: number; eligible: number; exchanges: number; chosen: { id: string; name: string; utility?: number; basis?: number }[] };
+export const basisNames = ['medido nesta ficha', 'avaliado pelo contexto, porque depende da cena', 'sem uso nesta ficha'];
+export const catalogText = ({ offered, eligible, exchanges }: CatalogReading, smart: boolean) => `${offered} talentos no catálogo, ${eligible} possíveis para este candidato. `
+  + (smart ? `Todos os possíveis foram avaliados${exchanges ? `, com ${exchanges} ${exchanges === 1 ? 'troca' : 'trocas'} para melhorar o pacote` : ''}. É uma busca, não a prova do melhor pacote.` : 'Sorteio ponderado entre todos os possíveis.');
 // Pares que a sinergia pesou: together diz se junta ou evita os dois.
 export type TalentPair = { first: string; second: string; factor: number; together: boolean };
 export const pairText = ({ first, second, factor, together }: TalentPair, names: { id: string; name: string }[]) => {
@@ -26,12 +31,17 @@ export type TalentForm = Record<string, { mode: number; factor: string }>;
 export type Authorization = { definition: { id: string; version: string } };
 // Lista provável, pela versão escrita no catálogo e pela autorização vigente. Quem decide é o servidor, pelo conteúdo exato de cada talento.
 export function generatorTalents(catalog: Talent[], authorizations: Authorization[] | null | undefined): { offered: Talent[]; withheld: Talent[] } {
-  const versioned = catalog.filter(item => /^g09-starter-[1-4]$/.test(item.version)).sort((a, b) => a.id < b.id ? -1 : 1);
-  const allowed = (item: Talent) => !!authorizations?.some(({ definition }) => definition.id === item.id && definition.version === item.version);
+  const starter = (item: Talent) => /^g09-starter-[1-4]$/.test(item.version);
+  // Um talento publicado fora dos revisados já liga o catálogo inteiro no servidor.
+  const whole = catalog.some(item => item.verified && item.public && !starter(item)), published = (item: Talent) => whole ? item.verified && item.public : starter(item);
+  const versioned = catalog.filter(published).sort((a, b) => a.id < b.id ? -1 : 1);
+  // Só efeito executado pelo sistema pede autorização; o narrativo fica com o mestre e pode ser comprado assim mesmo.
+  const narrative = (item: Talent) => whole && !starter(item) && !['CJ05', 'CJ-POLIFONICO'].includes(item.id) && (item.effects ?? []).every(effect => effect.kind === 0);
+  const allowed = (item: Talent) => narrative(item) || !!authorizations?.some(({ definition }) => definition.id === item.id && definition.version === item.version);
   return { offered: versioned.filter(allowed), withheld: versioned.filter(item => !allowed(item)) };
 }
 // Oferecidos na tela que o servidor não reconheceu: conteúdo alterado. Ficam fora do sorteio.
-export const unrecognized = (plan: TalentPlan, offered: Talent[]) => offered.filter(item => !plan.chances.some(row => row.id === item.id));
+export const unrecognized = (plan: TalentPlan, offered: Talent[]) => plan.catalog ? [] : offered.filter(item => !plan.chances.some(row => row.id === item.id));
 
 // Escolhas do mestre para talentos que a lista não oferece mais: autorização revogada, versão trocada ou talento retirado do catálogo.
 // Elas não somem nem são enviadas pela metade. Seguram a preparação até o mestre tirar, uma a uma ou todas.
@@ -53,6 +63,12 @@ export function parsePreferences(form: TalentForm, talents: Talent[]): TalentPre
 // A resposta repete as preferências e traz uma chance por talento; juntas, somam os pontos gastos, porque cada talento custa 1.
 export function matchesTalentPlan(plan: TalentPlan | null | undefined, preferences: TalentPreference[] | undefined, talents: { id: string }[], points: number, smart = false, depth?: number, synergy = false): boolean {
   if (!plan) return !preferences && depth === undefined;
+  if (plan.catalog) {
+    const { offered, eligible, chosen } = plan.catalog, key = (rows: TalentPreference[]) => JSON.stringify(rows.map(({ id, mode, factor }) => [id, mode, factor ?? null])), has = (id: string) => talents.some(item => item.id === id);
+    return plan.depth === depth && plan.chances.length === 0 && key(plan.preferences) === key(preferences ?? []) && eligible <= offered && talents.length <= eligible && talents.length <= points
+      && chosen.length === talents.length && chosen.every(item => has(item.id) && (item.basis === undefined || smart && basisNames[item.basis] !== undefined))
+      && plan.preferences.every(item => item.mode === 1 ? has(item.id) : item.mode !== 4 || !has(item.id));
+  }
   const pairs = plan.pairs ?? [];
   if ((plan.pairs != null) !== (smart && synergy) || pairs.some(pair => pair.first >= pair.second || !Number.isInteger(pair.factor) || pair.factor < 2 || pair.factor > maximumSuggestion
     || typeof pair.together !== 'boolean' || [pair.first, pair.second].some(id => !plan.chances.some(item => item.id === id)))) return false;

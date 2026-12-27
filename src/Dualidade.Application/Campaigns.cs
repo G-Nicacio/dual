@@ -492,6 +492,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 || change != new SheetChange(SheetAction.AwardLearning, MasteryId: learned, Reason: change.Reason, Lesson: lesson)) return Result<SheetState>.Fail("invalid_mastery_learning_basis");
             return MasteryLearningAwards.Learn(state, character.Id, character.Sheet, learned, lesson.PercentagePoints, MasteryLearningUnit.PercentagePoints, null, lesson.Formal);
         }
+        if (change.MasteryInvestments is not null || change.TalentInvestments is not null) return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
         if (change.Lesson is not null) return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
         if (change.VoxDefinition is not null) return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
         if (change.Survival is not null && change.Action != SheetAction.SetSurvival)
@@ -518,7 +519,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 return Result<SheetState>.Fail("invalid_avatar_acquisition");
             return character.Sheet is null ? Result<SheetState>.Fail("sheet_not_initialized")
                 : AvatarAcquisitionRules.Prepare(character.Sheet, new(commandId, change.AvatarMoment, change.Reason),
-                    [.. SheetCatalog.Masteries, .. state.MasteryCatalog ?? []]);
+                    SheetCatalog.AllMasteries(state));
         }
         if (change.RacialIdentity is not null && change.Action != SheetAction.RecordRacialIdentity)
             return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
@@ -546,7 +547,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
             return !gm ? Result<SheetState>.Fail("forbidden") : character.Sheet is not null ? Result<SheetState>.Fail("sheet_already_initialized")
                 : Result<SheetState>.Success(SheetRules.Create());
         return character.Sheet is null ? Result<SheetState>.Fail("sheet_not_initialized")
-            : SheetRules.Change(character.Sheet, change, gm, state.TalentCatalog ?? [], state.MasteryRankCosts, [.. SheetCatalog.Masteries, .. state.MasteryCatalog ?? []]);
+            : SheetRules.Change(character.Sheet, change, gm, state.TalentCatalog ?? [], state.MasteryRankCosts, SheetCatalog.AllMasteries(state));
     }
     public async Task<Result<SheetView>> PreviewSheet(Guid campaign, UserIdentity actor, CampaignCommand command, CancellationToken ct = default)
     {
@@ -817,11 +818,11 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 var definitions = command.MasteryCatalog;
                 if (string.IsNullOrWhiteSpace(command.Reason) || definitions is null || definitions.Length > 200
                     || definitions.Any(d => d is null || string.IsNullOrWhiteSpace(d.Id) || d.Id.Length > 80 || string.IsNullOrWhiteSpace(d.Name) || d.Name.Length > 100 || string.IsNullOrWhiteSpace(d.Source) || !d.Public)
-                    || definitions.Select(d => d.Id).Distinct().Count() != definitions.Length || definitions.Any(d => SheetCatalog.Masteries.Any(existing => existing.Id == d.Id))) return Result<CampaignAck>.Fail("invalid_catalog");
+                    || definitions.Select(d => d.Id).Distinct().Count() != definitions.Length || definitions.Any(d => SheetCatalog.Masteries.Concat(RacialKnowledgeRules.Masteries).Any(existing => existing.Id == d.Id))) return Result<CampaignAck>.Fail("invalid_catalog");
                 if (definitions.Any(d => (state.Assets?.Catalog?.Manifestations ?? []).Any(v => v.VoxOriginalCreatorId is not null && v.Access.MasteryId == d.Id)
                     || state.Characters.Any(c => c.Sheet?.VoxKnowledge?.Original?.MasteryId == d.Id)))
                     return Result<CampaignAck>.Fail("invalid_vox_original_catalog");
-                if (state.Characters.Any(c => c.Sheet?.Masteries.Any(m => !SheetCatalog.Masteries.Any(d => d.Id == m.GroupId) && !definitions.Any(d => d.Id == m.GroupId) && !VoxOriginalRules.OwnMastery(c.Sheet!, m.GroupId)) == true)) return Result<CampaignAck>.Fail("acquired_catalog_revision_pinned");
+                if (state.Characters.Any(c => c.Sheet?.Masteries.Any(m => !SheetCatalog.Masteries.Concat(RacialKnowledgeRules.Masteries).Any(d => d.Id == m.GroupId) && !definitions.Any(d => d.Id == m.GroupId) && !VoxOriginalRules.OwnMastery(c.Sheet!, m.GroupId)) == true)) return Result<CampaignAck>.Fail("acquired_catalog_revision_pinned");
                 if ((state.MasteryCatalog ?? []).Any(old => state.Characters.Any(c => c.Sheet?.Masteries.Any(m => m.GroupId == old.Id) == true)
                     && definitions.Any(next => next.Id == old.Id && JsonSerializer.Serialize(next) != JsonSerializer.Serialize(old)))) return Result<CampaignAck>.Fail("acquired_catalog_revision_pinned");
                 state = state with { MasteryCatalog = definitions }; break;

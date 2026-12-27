@@ -8,7 +8,7 @@ public static class MasteryLearningAwards
     // A aptidão é do mestre e não aparece para mais ninguém. Sem ela não há conta, e o convencional não é presumido.
     private static MasteryLearningAptitude? Aptitude(CampaignState state, Guid character, string mastery) =>
         (state.MasteryAptitudes ?? []).Where(a => a?.Definition is not null && a.CharacterId == character && a.Definition.Id == mastery).ToArray() is [var only] && Enum.IsDefined(only.Aptitude) ? only.Aptitude : null;
-    internal static bool Known(CampaignState state, string mastery) => SheetCatalog.Masteries.Concat(state.MasteryCatalog ?? []).Count(m => m is not null && m.Id == mastery) == 1;
+    internal static bool Known(CampaignState state, string mastery) => SheetCatalog.AllMasteries(state).Count(m => m is not null && m.Id == mastery) == 1;
 
     // Fora das armas convencionais não há relação registrada entre famílias: nada é transferido.
     private static MasteryLearningInput Input(SheetState sheet, string mastery, int rank, decimal amount, bool formal) =>

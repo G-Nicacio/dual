@@ -36,10 +36,11 @@ import { presetInitial, statePresetOf, statePresets, type StatePreset } from './
 import { TalentPreferencePanel } from './TalentPreferencePanel';
 import { TalentSetPanel } from './TalentSetPanel';
 import { groupSlots, groupText, trainingText } from './groupsAndTraining';
-import { depthText, formOf, generatorTalents, matchesTalentPlan, pairText, parsePreferences, strandedPreferences, talentModes, unrecognized, type Authorization, type TalentForm, type TalentPlan, type TalentPreference } from './talentPreferences';
+import { depthText, formOf, generatorTalents, basisNames, catalogText, matchesTalentPlan, pairText, parsePreferences, strandedPreferences, talentModes, unrecognized, type Authorization, type TalentForm, type TalentPlan, type TalentPreference } from './talentPreferences';
 import { CharacterRecipePanel } from './CharacterRecipePanel';
 import { ArchetypePanel } from './ArchetypePanel';
 import { archetypeOf } from './archetypes';
+import { racialFamilies } from './racialAbilities';
 import { bodyText, emptyNarrative, matchesNarrative, parseNarrative, type NarrativeBody, type NarrativeRecipe } from './narrative';
 import { NarrativePanel } from './NarrativePanel';
 import { defaultInjuryWeights, injuryAtLeastOne, injuryEffectiveText, injuryKinds, injuryShares, matchesUnavailable, injuryText as priorInjuryText, legendaryText, matchesInjury, matchesLegendary, parseInjuryWeights, parsePercent, parsePriceLimit, rareCount, type InjuryOutcome, type InjuryRecipe, type LegendaryOutcome, type LegendaryRecipe } from './rareEvents';
@@ -62,7 +63,7 @@ import { matchesLimitCheck, matchesOdds, pinCheckFor, pinConflictText, type Limi
 
 import { injuryText, initialReview, applyReview, filterReview, compareMetric, topByMetric, selectOnly, type MetricOrder, metrics, selectedExport, editIdentity, editInitial, emptyInitial, toDraftRows, fromDraftRows, sameDraftRows, sameInitial, type DraftRow, type InitialForm, type InitialState, stageSeeds, respectsStageLocks,
   startReviewHistory, recordReview, samePopulation, undoReview, redoReview, restoreReviewCheckpoint, duplicateReview, conventionalMasteries,
-  parseQuickTemplate, exportQuickTemplate, quickTemplateRequest, matchesQuickTemplate, parseGeneticsForm, parseLimitsForm, respectsLimits, parseLevelsForm, respectsLevels, candidateLevel, levelLabel, weighsAttributes, limitText, originPresets, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation, type InitialImmortal, type PreparedImmortality, type InitialFirstEchoChoice, type PreparedFirstEcho, type InitialAvatar, type AvatarAcquisition, type InitialProfane, type InitialProfanePlan, type InitialRelic, type InitialRelicPlan, type OriginPreset,
+  parseQuickTemplate, exportQuickTemplate, quickTemplateRequest, matchesQuickTemplate, parseGeneticsForm, parseLimitsForm, respectsLimits, parseLevelsForm, respectsLevels, candidateLevel, levelLabel, weighsAttributes, limitText, masteryName, originNature, planLevelCap, racialText, roleNames, originPresets, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation, type InitialImmortal, type PreparedImmortality, type InitialFirstEchoChoice, type PreparedFirstEcho, type InitialAvatar, type AvatarAcquisition, type InitialProfane, type InitialProfanePlan, type InitialRelic, type InitialRelicPlan, type OriginPreset,
   assistedReleaseOptions, assistedStagePlan, assistedStageChanges, type AssistedChange,
   matchesNaturalPlan, type NaturalGrant, type NaturalPlan, type LevelChoice, transferValues, valueOrigin, manualTransferPlan, matchesManualTransfer, matchesManualEdit, type EditPlan, type TransferCategory,
   type QuickPreview, type QuickLimits, type StageSeed, type IndividualGenetics, type ReviewFilter, type ReviewAction, type QuickMetric, type ReviewRow } from './generationReview';
@@ -92,9 +93,10 @@ type EquipmentChoice = EquipmentItem;
 type EquipmentPlan = { items: { modelId: string; version: string; name: string; placement: number; quantity: number; integrity: number; maximumIntegrity?: number | null; weightKg: number }[];
   weightKg: number; comfortableKg: number; transportKg: number; totalPrice: number | null; handsUsed: number; chances?: EquipmentChance[]; legendary?: LegendaryOutcome; advice?: EquipmentAdvice[]; occasional?: OccasionalPiece[] };
 type VoxPin = { id: string; version: string };
+const voxFunctions = ['dano', 'área', 'controle', 'proteção', 'cura', 'mobilidade', 'investigação', 'utilidade narrativa'];
 type VoxPayment = { status: 'payable' | 'blocked' | 'unknown'; cost: number | null; limit: number | null; balance: number | null; diagnostic: string | null };
-type VoxPolicy = 'uniform' | 'prefer-payable' | 'only-payable';
-type VoxPlan = { learningSlots: number; learned: { pin: VoxPin; name: string; grade: number; learningIntelligence: number; hasActionAdapter: boolean; hasReactionAdapter: boolean; payment?: VoxPayment }[]; assisted?: { maximumNew: number; eligible: number; intelligenceExcluded: VoxPin[]; policy?: VoxPolicy; initiallyPayable?: number; paymentBlocked?: number; paymentUnknown?: number } };
+type VoxPolicy = 'fit' | 'uniform' | 'prefer-payable' | 'only-payable';
+type VoxPlan = { learningSlots: number; learned: { pin: VoxPin; name: string; grade: number; learningIntelligence: number; hasActionAdapter: boolean; hasReactionAdapter: boolean; payment?: VoxPayment }[]; assisted?: { maximumNew: number; eligible: number; intelligenceExcluded: VoxPin[]; policy?: VoxPolicy; fits?: { pin: VoxPin; functions: number[]; structured: boolean; value: number }[] | null; initiallyPayable?: number; paymentBlocked?: number; paymentUnknown?: number } };
 type InitialAcceptanceCapacity = { name: string; source: string; fixedReferenceCost: number | null; variableReference: boolean };
 type InitialInnate = { slot: number; name: string; concept: string; description: string; limitations: string };
 type StarterRequest = { expectedDraftRevision: number; expectedCampaignRevision: number; review: DraftRow[]; equipment?: EquipmentChoice[]; assistedEquipment?: boolean; assistedRarityWeights?: RarityWeight[]; equipmentLocks?: EquipmentLock[]; legendaryEquipment?: LegendaryRecipe; priorInjury?: InjuryRecipe; narrative?: NarrativeRecipe; talentDepth?: number; voxPercent?: number; cybernetics?: CyberRecipe; purchase?: PurchaseRecipe; aptitudeWeights?: number[]; talentPreferences?: TalentPreference[]; initialVox?: VoxPin[]; assistedVoxLimit?: number; assistedVoxPolicy?: VoxPolicy; initialAcceptanceCapacities?: InitialAcceptanceCapacity[]; initialInnates?: InitialInnate[]; initialRelics?: InitialRelic[]; initialProfanes?: InitialProfane[]; initialAvatars?: InitialAvatar[]; avatarCommand?: string; initialFirstEchoes?: InitialFirstEchoChoice[]; initialImmortals?: InitialImmortal[]; immortalCommand?: string };
@@ -265,15 +267,15 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
       acquisition: { slot, moment: String(data.get(`avatar-moment-${slot}`) ?? ''), source: String(data.get(`avatar-source-${slot}`) ?? '') },
       relic: choices?.[slot] ?? null,
     })) : undefined;
-    if (avatars && (!validAvatarChoices(avatars, Number(quantity)) || Number(level) > 6)) {
-      setError('Declare momento e fonte da aquisição de cada Avatar. Neste adaptador, N1–N6.'); return;
+    if (avatars && (!validAvatarChoices(avatars, Number(quantity)) || Number(level) > planLevelCap(avatarMode, originPreset))) {
+      setError(`Declare momento e fonte da aquisição de cada Avatar. O nível vai até ${planLevelCap(avatarMode, originPreset)}.`); return;
     }
     const echoes: InitialFirstEchoChoice[] | undefined = authoredEcho ? Array.from({ length: choiceCount }, (_, slot) => ({
       acquisition: { slot, moment: String(data.get(`echo-moment-${slot}`) ?? ''), source: String(data.get(`echo-source-${slot}`) ?? '') },
       relic: choices?.[slot] ?? null,
     })) : undefined;
-    if (echoes && (!validFirstEchoChoices(echoes, Number(quantity), originPreset) || Number(level) < 1 || Number(level) > 6)) {
-      setError('Declare momento e fonte do Primeiro Eco histórico de cada candidato. Neste adaptador, N1–N6.'); return;
+    if (echoes && (!validFirstEchoChoices(echoes, Number(quantity), originPreset) || Number(level) < 1 || Number(level) > planLevelCap(avatarMode, originPreset))) {
+      setError(`Declare momento e fonte do Primeiro Eco histórico de cada candidato. O nível vai até ${planLevelCap(avatarMode, originPreset)}.`); return;
     }
     const immortals: InitialImmortal[] | undefined = authoredImmortal ? Array.from({ length: choiceCount }, (_, slot) => ({
       slot, moment: String(data.get(`immortal-moment-${slot}`) ?? ''), source: String(data.get(`immortal-source-${slot}`) ?? ''),
@@ -315,8 +317,8 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
     if (optimization === null) {
       setError('Confira a escolha inteligente: qualidade e coerência de 0 a 100, focos de 0 a 10 e pelo menos um foco acima de zero.'); return;
     }
-    if (optimization && (highRelic || profanes || avatars || echoes || immortals)) {
-      setError('A escolha inteligente ainda não trabalha junto de Relíquia, Profano, Avatar, Primeiro Eco ou Imortalidade planejados. Deixe a qualidade em branco.'); return;
+    if (optimization && immortals) {
+      setError('A escolha inteligente não trabalha junto da Imortalidade planejada, que tem mínimos próprios de atributo. Deixe a qualidade em branco.'); return;
     }
     const request = {
       expectedRevision: revision, seed: String(data.get('seed')), quantity: Number(data.get('quantity')),
@@ -390,7 +392,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
       <button type="button" onClick={() => jump('recipe')}>Ir para a receita</button>
       <button type="button" onClick={() => jump('drafts')}>Ir para os rascunhos</button>
       <button type="button" onClick={() => jump('library')}>Ir para a biblioteca</button>
-      {result && result.level <= 6 && canConfirmOrigin(result.originPreset) && <button type="button" onClick={() => jump('sheets')}>Ir para as fichas integrais</button>}
+      {result && result.level <= 10 && canConfirmOrigin(result.originPreset) && <button type="button" onClick={() => jump('sheets')}>Ir para as fichas integrais</button>}
       {result && <button type="button" onClick={() => jump('candidates')}>Ir para os candidatos</button>}
     </nav>
     <section aria-label="Catálogo experimental de talentos">
@@ -462,6 +464,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
     <form ref={recipeForm} data-jump="recipe" onSubmit={e => void preview(e)} onChange={() => { setFormOdds(null); setLimitCheck(null); }} aria-label="Gerar prévia de NPCs" aria-busy={pending}>
       <fieldset disabled={pending || loadingDraft || draftBusy}>
         <legend>Receita da prévia</legend>
+        <p className="muted">Limites oficiais: até 20 candidatos por prévia; estimativa por amostra com 400, ou 100 quando há escolha inteligente.</p>
         <label>Quantidade<input name="quantity" type="number" min="1" max="20" value={quantity} onChange={e => setQuantity(e.target.value)} required /></label>
         <label>Origem e estágio<select value={originPreset ?? ''} onChange={e => { setOriginPreset((e.target.value || undefined) as OriginPreset | undefined); setAvatarMode('none'); }}>
           <option value="">Humano · Marcial</option>
@@ -472,15 +475,15 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
           <option value="none">Nenhuma</option>{supportsInitialRelic(originPreset) && <><option value="martial">Avatar Marcial (autoral)</option><option value="supernatural">Avatar Sobrenatural (autoral)</option><option value="echo-martial">Primeiro Eco Marcial (histórico)</option><option value="immortal">Imortal convencional (histórico)</option></>}
           <option value="echo-supernatural">Primeiro Eco Sobrenatural (histórico)</option>
         </select></label>}
-        {authoredAvatar && <fieldset><legend>Aquisição autoral de Avatar N1–N6</legend>
-          <p>Momento e fonte explícitos por candidato. Teto {avatarMode === 'martial' ? '6' : '10'}; geração N7–N10 ainda indisponível. Não concede Aspecto ou poderes.</p>
+        {authoredAvatar && <fieldset><legend>Aquisição autoral de Avatar N1–N{planLevelCap(avatarMode, originPreset)}</legend>
+          <p>Momento e fonte explícitos por candidato. Teto {planLevelCap(avatarMode, originPreset)}{avatarMode === 'supernatural' && '; do N7 ao N10 é preciso ter o catálogo inteiro de talentos importado'}. Não concede Aspecto ou poderes.</p>
           {Array.from({ length: choiceCount }, (_, slot) => <fieldset key={slot}><legend>Aquisição do candidato {slot + 1}</legend>
             <label>Momento da aquisição do candidato {slot + 1}<input name={`avatar-moment-${slot}`} maxLength={1000} required /></label>
             <label>Fonte da aquisição do candidato {slot + 1}<input name={`avatar-source-${slot}`} maxLength={1000} required /></label>
           </fieldset>)}
         </fieldset>}
-        {authoredEcho && <fieldset><legend>Primeiro Eco histórico N1–N6</legend>
-          <p>Momento e fonte explícitos por candidato. Controle permanente de pelo menos 80%; sem Carmim, dano primordial ou reembolso. Geração N7–N10 indisponível.</p>
+        {authoredEcho && <fieldset><legend>Primeiro Eco histórico N1–N{planLevelCap(avatarMode, originPreset)}</legend>
+          <p>Momento e fonte explícitos por candidato. Controle permanente de pelo menos 80%; sem Carmim, dano primordial ou reembolso.{avatarMode === 'echo-supernatural' && ' Do N7 ao N10 é preciso ter o catálogo inteiro de talentos importado.'}</p>
           {Array.from({ length: choiceCount }, (_, slot) => <fieldset key={slot}><legend>Histórico do candidato {slot + 1}</legend>
             <label>Momento do Primeiro Eco do candidato {slot + 1}<input name={`echo-moment-${slot}`} maxLength={1000} required /></label>
             <label>Fonte do Primeiro Eco do candidato {slot + 1}<input name={`echo-source-${slot}`} maxLength={1000} required /></label>
@@ -495,7 +498,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
             <label><input name={`immortal-memories-${slot}`} type="checkbox" required />Atesto o sacrifício memorial do candidato {slot + 1}</label>
           </fieldset>)}
         </fieldset>}
-        <label>Nível<input name="level" type="number" min="1" max={supportsInitialRelic(originPreset) ? 6 : originLevelCap(originPreset)} value={level} onChange={e => setLevel(e.target.value)} required /></label>
+        <label>Nível<input name="level" type="number" min="1" max={planLevelCap(avatarMode, originPreset)} value={level} onChange={e => setLevel(e.target.value)} required /></label>
         {(highRelic || authoredProfane || authoredAvatar && avatarMode === 'supernatural' || echoRelic) && <fieldset key={authoredProfane ? 'profane' : authoredAvatar ? 'avatar' : authoredEcho ? 'echo' : 'relic'}><legend>{authoredProfane ? 'Planos autorais de Profanos N1–N6' : authoredAvatar ? 'Relíquias obrigatórias de Avatares' : authoredEcho ? 'Relíquias obrigatórias do Primeiro Eco' : 'Relíquias obrigatórias N5–N6'}</legend>
           <p>Uma Relíquia existente distinta por candidato. A prévia não reserva nem vincula o ativo. O servidor verifica a identidade e disponibilidade.</p>
           {Array.from({ length: choiceCount }, (_, slot) => <fieldset key={slot}><legend>{authoredProfane ? 'Plano de Profano' : 'Plano de Relíquia'} do candidato {slot + 1}</legend>
@@ -524,6 +527,8 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
           <label>Potenciais e pesos (potencial;peso por linha)<textarea name="potentialChoices" maxLength={512} placeholder={'0,5;1\n1;8\n2;1'} /></label>
           <p className="muted">Exemplo: 0,5;1 / 1;8 / 2;1 em linhas distintas. Pesos relativos, não percentuais. Nenhuma distribuição universal presumida.</p>
         </details>
+        <label>Papel do NPC<select name="role" defaultValue="0">{roleNames.map((name, value) => <option key={name} value={value}>{name}</option>)}<option value="">Sem papel (como nas receitas antigas)</option></select></label>
+        <p className="muted">O papel orienta as capacidades e maestrias raciais, os benefícios de Expert e Mestre, a escolha de talentos e a de Vox. Usar um arquétipo já escolhe o papel dele. Não concede nada nem muda orçamento.</p>
         <VariabilityFields />
         <OptimizationFields attributes={attributes} models={models} />
         <label>Seed decimal<input name="seed" inputMode="numeric" pattern="[0-9]{1,20}" maxLength={20} defaultValue="1" required /></label>
@@ -592,11 +597,18 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
               <input name={`limit-skill-${id}-weight`} inputMode="numeric" pattern="[0-9]{1,7}" placeholder="peso" aria-label={`Peso de ${name}`} />
               <label><input type="checkbox" name={`limit-skill-${id}-excluded`} aria-label={`Excluir perícia ${name}`} />Excluir</label></div>)}
           </fieldset>
-          <fieldset className="generation-limits generation-limits-masteries"><legend>Maestrias (só peso)</legend>
-            <p className="muted">Peso orienta a divisão dos pontos de maestria, sem garantir ranks: vazio é 1, e marcar como prioritária equivale a 4. Use um ou outro.</p>
+          <fieldset className="generation-limits generation-limits-masteries"><legend>Maestrias (posto final, 0 a 5)</legend>
+            <p className="muted">Mínimo e máximo valem para o posto final: iguais, o posto é exatamente aquele, ou nada é gerado. Peso orienta a divisão dos pontos, sem garantir posto: vazio é 1. Maestria marcada como prioritária não aceita limite nem peso aqui.</p>
             {Object.entries(conventionalMasteries).map(([id, name]) => <div key={id}><span>{name}</span>
+              {(['min', 'max'] as const).map(side => <input key={side} name={`limit-mastery-${id}-${side}`} inputMode="numeric" pattern="[0-5]" placeholder={side === 'min' ? 'mín.' : 'máx.'}
+                aria-label={`${side === 'min' ? 'Mínimo' : 'Máximo'} de ${name}`} />)}
               <input name={`limit-mastery-${id}-weight`} inputMode="numeric" pattern="[0-9]{1,7}" placeholder="peso" aria-label={`Peso de ${name}`} /></div>)}
           </fieldset>
+          {originNature(originPreset) !== null && <fieldset className="generation-limits generation-limits-masteries"><legend>Maestrias raciais (posto exato)</legend>
+            <p className="muted">Vazio deixa a especialização racial decidir pelo papel do NPC. Um posto escrito vale para todos, sai do mesmo orçamento e supõe que a capacidade foi aprendida. Precisa de um papel escolhido.</p>
+            {racialFamilies.filter(item => item.nature === originNature(originPreset)).map(item => <div key={item.mastery}><span>{item.name}</span>
+              <input name={`limit-mastery-${item.mastery}-exact`} inputMode="numeric" pattern="[0-5]" placeholder="posto" aria-label={`Posto exato de ${item.name}`} /></div>)}
+          </fieldset>}
         </details>
         <p className="muted">Os limites e valores iniciais são operacionais desta tela, não novas regras da lore. Iniciar outra geração descarta a revisão local anterior, mesmo se a solicitação falhar.</p>
         <button className="primary" disabled={pending}>{pending ? 'Gerando…' : 'Gerar prévia parcial'}</button>
@@ -621,9 +633,10 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
       <p>Especialização: {result.specialization}%{result.specialization > 0 && ` · Primários: ${result.primary.map(kind => attributes[kind]).join(', ')} · Secundários: ${result.secondary.map(kind => attributes[kind]).join(', ')}`}</p>
       {(result.skillPriorities?.length ?? 0) > 0 && <p>Perícias prioritárias: {result.skillPriorities?.map(id => skillNames[id] ?? id).join(', ')}</p>}
       {(result.masteryPriorities?.length ?? 0) > 0 && <p>Maestrias prioritárias: {result.masteryPriorities?.map(id => conventionalMasteries[id] ?? id).join(', ')}</p>}
-      {result.limits && <p>Limites pedidos: {[...(result.limits.attributes ?? []).map(limit => `${attributes[limit.kind]} ${limitText(limit)}`),
+      {result.limits?.role !== undefined && <p>Papel: {roleNames[result.limits.role]}</p>}
+      {result.limits && Object.keys(result.limits).some(key => key !== 'role') && <p>Limites pedidos: {[...(result.limits.attributes ?? []).map(limit => `${attributes[limit.kind]} ${limitText(limit)}`),
         ...(result.limits.skills ?? []).map(limit => `${skillNames[limit.id] ?? limit.id} ${limitText(limit)}`),
-        ...(result.limits.masteries ?? []).map(limit => `${conventionalMasteries[limit.id] ?? limit.id} ${limitText(limit)}`),
+        ...(result.limits.masteries ?? []).map(limit => `${masteryName(limit.id)} ${limitText(limit)}`),
         ...(result.limits.secondary ? [secondaryText(result.limits.secondary)] : []), ...(result.limits.skillGroups ?? []).map(item => groupText(item, skillNames)), ...(result.limits.training ?? []).map(item => trainingText(item, conventionalMasteries)), ...(result.limits.voxRank ? [`maestria de Vox no posto ${result.limits.voxRank}`] : [])].join(' · ')}</p>}
       {archetypeOf(result) && <p>Preferências do arquétipo {archetypeOf(result)}</p>}
       <p>Orçamentos preenchidos: {result.levelChoices ? 'conforme o nível de cada candidato, mostrado na ficha dele.' : <>{result.genetics ? 'atributos conforme orçamento individual' : `${result.budget.attributes} atributos`} e {result.budget.skills} perícias{result.masteryStatus === 'conventional_only' && ` e ${result.budget.masteries} maestrias`}. Talentos pendentes: {result.budget.talents}.</>}</p>
@@ -719,9 +732,12 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
   const [voxChoice, setVoxChoice] = useState('');
   const [assistedVox, setAssistedVox] = useState(false);
   const [voxLimit, setVoxLimit] = useState(2);
-  const [voxPolicy, setVoxPolicy] = useState<VoxPolicy>('uniform');
+  const [voxPolicyChoice, setVoxPolicy] = useState<VoxPolicy | null>(null);
+  const rolePicked = result.limits?.role !== undefined, voxPolicy: VoxPolicy = voxPolicyChoice ?? (rolePicked && (result.optimization?.quality ?? 0) > 0 ? 'fit' : 'uniform');
   const availableVox = definitions.filter(d => d.category === 0 && d.visibility === 2 && d.verified && d.voxGrade != null
     && d.origin?.entityKind === 0 && !d.origin.techniqueId && !d.origin.relicId && !d.origin.sourceId && !d.inheritsId && d.access?.masteryId === 'vox');
+  // Uma revisão por Vox: a última registrada.
+  const latestVox = [...new Map(availableVox.map(item => [item.id, item])).values()];
   const chosenVox = availableVox.find(d => JSON.stringify([d.id, d.version]) === voxChoice);
   const [equipment, setEquipment] = useState<EquipmentChoice[]>([]);
   const [assistedEquipment, setAssistedEquipment] = useState(false);
@@ -804,7 +820,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
     if (cyberProblem) { setSaveError(`${cyberProblem} Nada foi enviado.`); return; }
     if (initialVox.length && voxPercent.value === null) { setSaveError('A chance de saber Vox vai de mais de 0 a 100%.'); return; }
     if (talentPreferences === null) { setSaveError('Digite quantas vezes, de 2 a 1.000, em cada talento preferido ou desfavorecido. Nenhum número é suposto.'); return; }
-    if (savingRef.current || blocked || invalidRelics || !draftId || draftRevision < 1 || result.level < 1 || result.level > 6 || !canConfirmOrigin(result.originPreset)) return;
+    if (savingRef.current || blocked || invalidRelics || !draftId || draftRevision < 1 || result.level < 1 || result.level > 10 || !canConfirmOrigin(result.originPreset)) return;
     const review = reviewForServer(); if (!review) return;
     const snapshot = history.current;
     const commandId = crypto.randomUUID();
@@ -1217,7 +1233,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         </div>)}
       </div>}
     </section>}
-    {result.level <= 6 && canConfirmOrigin(result.originPreset) && <section data-jump="sheets" aria-label={result.levelChoices ? 'Confirmação integral com nível sorteado' : `Confirmação integral N${result.level}`}>
+    {result.level <= 10 && canConfirmOrigin(result.originPreset) && <section data-jump="sheets" aria-label={result.levelChoices ? 'Confirmação integral com nível sorteado' : `Confirmação integral N${result.level}`}>
       <h4>Confirmação integral {result.levelChoices ? 'com nível sorteado' : `N${result.level}`}</h4>
       {result.originPreset?.endsWith('-acceptance-empty') && <p>Aceitação: forma humana inicial, 10 rodadas de Ascensão disponíveis. {immortal ? 'Capacidades não vazias indisponíveis neste adaptador.' : 'As escolhas narrativas podem ser registradas abaixo.'}</p>}
       {result.originPreset?.endsWith('-assimilation-empty') && <p>Assimilação permanente: sem limite de rodadas de Ascensão e sem histórico fabricado. {immortal ? 'Capacidades não vazias indisponíveis neste adaptador.' : 'As escolhas narrativas podem ser registradas abaixo.'}</p>}
@@ -1350,8 +1366,9 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
             {Array.from({ length: 28 }, (_, index) => index + 1).map(n => <option key={n} value={n}>{n}</option>)}
           </select></label>}
           {assistedVox && <label>Política de seleção de Vox<select value={voxPolicy} onChange={e => { setVoxPolicy(e.target.value as VoxPolicy); setStarter(null); }}>
-            <option value="uniform">Uniforme entre os elegíveis</option><option value="prefer-payable">Priorizar pagamento inicial comprovado</option><option value="only-payable">Somente pagamento inicial comprovado</option>
+            {rolePicked && <option value="fit">Pela função que cumprem para o papel do NPC</option>}<option value="uniform">Uniforme entre os elegíveis</option><option value="prefer-payable">Priorizar pagamento inicial comprovado</option><option value="only-payable">Somente pagamento inicial comprovado</option>
           </select></label>}
+          {assistedVox && voxPolicy === 'fit' && <p className="muted">Avalia o que cada Vox faz (dano, área, controle, proteção, cura, mobilidade, investigação ou utilidade), o papel do NPC, INT e pagamento, e evita repetir função.</p>}
           {assistedVox && <p className="muted">Sorteio sem reposição até o limite e os slots disponíveis. As opções de pagamento usam custo, saldo e vazão iniciais de cada NPC para um único Vox isolado. Desconhecido não significa impossível. Não é autorização de uso automático nem prova de conjuração em combate.</p>}
           <label>Só às vezes, em % por NPC que sabe Vox (opcional)<input inputMode="decimal" maxLength={8} value={voxChance} onChange={e => { setVoxChance(e.target.value); setStarter(null); }} /></label>
           <p className="muted">Em branco, todos recebem o conhecimento acima. Com a chance, cada NPC é sorteado uma vez. INT, slots e raça são conferidos em todos, mesmo em quem não saiu.</p>
@@ -1359,12 +1376,14 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
             <option value="">Selecione uma definição publicada</option>
             {availableVox.map(d => <option key={JSON.stringify([d.id, d.version])} value={JSON.stringify([d.id, d.version])}>{d.name} · Grau {d.voxGrade} · {d.version}</option>)}
           </select></label>
-          <button type="button" disabled={!chosenVox || initialVox.length >= 28 || initialVox.some(p => p.id === chosenVox?.id)} onClick={() => {
+          <button type="button" disabled={!chosenVox || initialVox.length >= (assistedVox ? 256 : 28) || initialVox.some(p => p.id === chosenVox?.id)} onClick={() => {
             if (!chosenVox || savingRef.current || blocked) return;
             setInitialVox(old => [...old, { id: chosenVox.id, version: chosenVox.version }]); setStarter(null);
           }}>Adicionar conhecimento inicial</button>
+          {assistedVox && availableVox.length > initialVox.length && <button type="button" onClick={() => { setInitialVox(latestVox.slice(0, 256).map(item => ({ id: item.id, version: item.version }))); setStarter(null); }}>Indicar o catálogo inteiro ({latestVox.length} Vox)</button>}
+          {initialVox.length > 12 && <button type="button" onClick={() => { setInitialVox([]); setStarter(null); }}>Limpar os {initialVox.length} Vox indicados</button>}
         </fieldset>
-        {initialVox.map(pin => <p key={pin.id}>{availableVox.find(d => d.id === pin.id && d.version === pin.version)?.name ?? pin.id} · {pin.version}
+        {initialVox.length > 12 ? <p>{initialVox.length} Vox indicados. Cada NPC aprende até o máximo escolhido acima.</p> : initialVox.map(pin => <p key={pin.id}>{availableVox.find(d => d.id === pin.id && d.version === pin.version)?.name ?? pin.id} · {pin.version}
           <button type="button" disabled={saving || blocked} onClick={() => { setInitialVox(old => old.filter(p => p.id !== pin.id)); setStarter(null); }}>Remover Vox {pin.id}</button>
         </p>)}
       </details>}
@@ -1402,14 +1421,16 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
           {row.priorInjury && <p role="note">{priorInjuryText(row.priorInjury)}</p>}
           <NaturalGrantList grants={row.initialNaturals ?? []} names={attributes} />
           <ul>{row.talents.map(t => <li key={t.id}>{t.name}: {t.effect} ({t.version})</li>)}</ul>
-          {row.talentPlan && <details><summary>Chances dos talentos neste sorteio</summary>
+          {row.talentPlan && <details><summary>{row.talentPlan.catalog ? 'Como os talentos foram escolhidos' : 'Chances dos talentos neste sorteio'}</summary>
+            {row.talentPlan.catalog && <><p>{catalogText(row.talentPlan.catalog, (result.optimization?.quality ?? 0) > 0)}</p>
+              <ul>{row.talentPlan.catalog.chosen.map(item => <li key={item.id}>{item.name}{item.basis === undefined ? '' : `: ${basisNames[item.basis]}`}</li>)}</ul></>}
             {row.talentPlan.depth !== undefined && <p>{depthText(row.talentPlan.depth)}</p>}
             {row.talentPlan.pairs?.length === 0 && <p>Sinergia medida: nenhum par de talentos muda de valor junto nesta ficha.</p>}
             {!!row.talentPlan.pairs?.length && <ul aria-label="Combinações de talentos">{row.talentPlan.pairs.map(pair => <li key={`${pair.first}-${pair.second}`}>{pairText(pair, row.talentPlan!.chances)}</li>)}</ul>}
             <ul>{[...row.talentPlan.chances].sort((a, b) => b.chance - a.chance).map(item => { const wanted = row.talentPlan!.preferences.find(preference => preference.id === item.id);
               return <li key={item.id}>{item.name}: {chanceText(item.chance)}{wanted && ` (${talentModes[wanted.mode].toLowerCase()}${wanted.factor ? `, ${wanted.factor} vezes` : ''}${row.talentPlan!.suggested?.includes(item.id) ? ', pela escolha inteligente' : ''})`}</li>; })}</ul>
             {unrecognized(row.talentPlan, available).length > 0 && <p role="status">O servidor não reconheceu o conteúdo de: {unrecognized(row.talentPlan, available).map(item => item.name).join(', ')}. Ficaram fora do sorteio.</p>}
-            <p className="muted">Chance de cada talento entrar no pacote deste candidato, com a porcentagem arredondada. 0% quer dizer impossível: excluído, dependente de um excluído, fora do que este candidato pode ter ou sem espaço nos pontos. 100% quer dizer garantido.</p></details>}
+            {!row.talentPlan.catalog && <p className="muted">Chance de cada talento entrar no pacote deste candidato, com a porcentagem arredondada. 0% quer dizer impossível: excluído, dependente de um excluído, fora do que este candidato pode ter ou sem espaço nos pontos. 100% quer dizer garantido.</p>}</details>}
           {row.immortality && <div><h6>Imortalidade histórica privada</h6><p>{row.immortality.acquisition.moment} · {row.immortality.acquisition.source} · Idade congelada: {row.immortality.acquisition.ageAtAcquisition}</p><p>Aquisição convencional; sacrifício memorial atestado. Sem execução de combate.</p></div>}
           {row.initialFirstEcho && <div><h6>Primeiro Eco histórico</h6><p>{row.initialFirstEcho.choice.moment} · {row.initialFirstEcho.choice.source}</p><p>Controle histórico preservado. Nenhum evento de combate.</p></div>}
           {row.avatarAcquisition && <div><h6>Aquisição de Avatar</h6><p>{row.avatarAcquisition.moment} · {row.avatarAcquisition.source}</p>
@@ -1440,6 +1461,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
             <p>{row.vox.learned.length}/{row.vox.learningSlots} slots de aprendizado. Nenhuma conjuração realizada.</p>
             {row.vox.assisted && <p>Proposta individual: {row.vox.assisted.eligible} elegíveis · máximo solicitado {row.vox.assisted.maximumNew} · {row.vox.assisted.intelligenceExcluded.length} excluídos por INT insuficiente.</p>}
             {row.vox.assisted?.initiallyPayable !== undefined && <p>Entre os elegíveis: {row.vox.assisted.initiallyPayable} com pagamento inicial comprovado · {row.vox.assisted.paymentBlocked} bloqueados · {row.vox.assisted.paymentUnknown} desconhecidos.</p>}
+            {!!row.vox.assisted?.fits?.length && <ul aria-label="Função de cada Vox">{row.vox.assisted.fits.map(fit => <li key={fit.pin.id}>{row.vox!.learned.find(item => item.pin.id === fit.pin.id)?.name ?? fit.pin.id}: {fit.functions.map(kind => voxFunctions[kind]).join(', ')}{!fit.structured && ', lido do texto do catálogo'}</li>)}</ul>}
             {row.vox.learned.length === 0 && <p>Nenhum Vox aprendido nesta proposta.</p>}
             <ul>{row.vox.learned.map(v => <li key={v.pin.id}>{v.name} · Grau {v.grade} · INT mínima {v.learningIntelligence} · {v.hasActionAdapter || v.hasReactionAdapter ? 'Adaptador disponível; uso depende do contexto' : 'Execução não atestada'}
               {v.payment && <span> · {v.payment.status === 'payable' ? 'Pagamento inicial comprovado' : v.payment.status === 'blocked' ? 'Pagamento inicial bloqueado' : 'Pagamento inicial desconhecido'}
@@ -1621,6 +1643,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         {candidate.budget && <p>Nível {candidate.level} (sorteado) · Orçamento: {candidate.budget.attributes} atributos, {candidate.budget.skills} perícias, {candidate.budget.masteries} maestrias, {candidate.budget.talents} talentos (derivado)</p>}
         {candidate.genetics && <p>Potencial {candidate.genetics.potential} ({result.genetics?.potentialChoices ? 'automática' : 'manual'}) · Estoque verdadeiro {candidate.genetics.energyStock} ({result.genetics?.stockRange ? 'automática' : 'manual'}) · Orçamento de atributos {candidate.genetics.attributeBudget} (derivada)</p>}
         {candidate.secondary && result.limits?.secondary && <p role="note">{secondaryOutcomeText(candidate.secondary, result.limits.secondary, skillNames, conventionalMasteries)}</p>}
+        {candidate.racial && <p role="note">Natureza sobrenatural. {racialText(candidate.racial).join(' ')}</p>}
         {candidate.extreme && <p role="note">{extremeText(candidate.extreme, attributes)}</p>}
         {candidate.optimization && <details><summary>O que a escolha inteligente mudou</summary>
           <div className="table-review generation-comparison" tabIndex={0} role="region" aria-label={`Escolha inteligente do candidato ${candidate.slot + 1}`}><table>

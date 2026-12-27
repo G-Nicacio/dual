@@ -286,4 +286,23 @@ public sealed class GenerationInvariantTests
             Assert.Same(better, result.Candidate);
         }
     }
+
+    // Q09-16: o log só recebe código, contagem e a causa já filtrada por SafeFailure. Lê o código porque um campo novo vazaria sem nenhum erro aparecer.
+    [Fact]
+    public void EveryLogLineOfTheProductCarriesOnlyIdentifiersCountsAndFilteredCauses()
+    {
+        var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Here())!, ".."));
+        var calls = new[] { "Dualidade.Api", "Dualidade.Application", "Dualidade.Infrastructure", "Dualidade.Rules", "Dualidade.Domain" }
+            .SelectMany(project => Directory.EnumerateFiles(Path.Combine(root, project), "*.cs", SearchOption.AllDirectories))
+            .Where(file => !file.Replace('\\', '/').Contains("/obj/", StringComparison.Ordinal))
+            .SelectMany(file => File.ReadLines(file)).Where(line => System.Text.RegularExpressions.Regex.IsMatch(line, @"(?<!Math)\.Log(Trace|Debug|Information|Warning|Error|Critical)?\(")).ToArray();
+        Assert.NotEmpty(calls);
+        Assert.All(calls, line =>
+        {
+            Assert.DoesNotContain("$\"", line);
+            var values = System.Text.RegularExpressions.Regex.Match(line, "\"[^\"]*\"(?<values>[^;]*);").Groups["values"].Value;
+            Assert.Matches(@"^(, (correlationId|count|SafeFailure\.Describe\(error\)))*\)$", values);
+        });
+    }
+    private static string Here([System.Runtime.CompilerServices.CallerFilePath] string path = "") => path;
 }
