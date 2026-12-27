@@ -4279,6 +4279,13 @@ test('gerador real: competência secundária ocasional sai fora do foco, com os 
     await expect(panel.getByText(/^Competência secundária: .+ e .+\.$/)).toHaveCount(3);
     await expect(panel.getByText('competência secundária em 100% dos sorteios, com pelo menos 4 em uma perícia e posto 1 em uma maestria', { exact: false })).toBeVisible();
     await panel.getByText(/^Competência secundária: .+ e .+\.$/).first().scrollIntoViewIfNeeded(); await page.screenshot({ path: '../../.tools/generation-secondary.png' });
+    // D09-061: Vox sai do mesmo orçamento, só com o posto pedido.
+    await panel.getByLabel('Posto de Vox, de 1 a 5').fill('2');
+    const second = page.waitForResponse(item => item.url().endsWith('/generation/quick-preview')); page.once('dialog', dialog => void dialog.accept());
+    await generate.click();
+    const voxed = await (await second).json() as { budget: { masteries: number }; candidates: { masteries: { id: string; rank: number; purchasedPoints: number }[] }[] };
+    for (const row of voxed.candidates) { expect(row.masteries.find(item => item.id === 'vox')?.rank).toBe(2); expect(row.masteries.reduce((sum, item) => sum + item.purchasedPoints, 0)).toBe(voxed.budget.masteries); }
+    await expect(panel.getByText('maestria de Vox no posto 2', { exact: false })).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   } finally { await gm.close(); }
 });
