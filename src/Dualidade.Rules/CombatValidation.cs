@@ -100,7 +100,7 @@ public static class CombatValidation
             attacks.AddRange(CyberneticsCombat.Weapons(state, sheet, p.CharacterId, [.. attacks]));
             if (p.CounterAttackId is not null && !attacks.Any(a => a.Id == p.CounterAttackId)) return Result<CombatProfile[]>.Fail("invalid_combat_attack");
             if ((p.Heals ?? []).Any(h => h is null || !AssetCatalogRules.Text(h.Id, 100) || !AssetCatalogRules.Text(h.Name, 100) || !AssetCatalogRules.Text(h.Source)
-                || h.Amount <= 0 || h.RangeMetres < 0 || !Enum.IsDefined(h.Cost) || !Enum.IsDefined(h.Method)) || (p.Heals ?? []).Select(h => h.Id).Distinct().Count() != (p.Heals ?? []).Length) return Result<CombatProfile[]>.Fail("invalid_combat_heal");
+                || h.MasteryId is { } trained && !MasteryLearningAwards.Known(state, trained) || h.Amount <= 0 || h.RangeMetres < 0 || !Enum.IsDefined(h.Cost) || !Enum.IsDefined(h.Method)) || (p.Heals ?? []).Select(h => h.Id).Distinct().Count() != (p.Heals ?? []).Length) return Result<CombatProfile[]>.Fail("invalid_combat_heal");
             if (p.StrahlSalvos is { } salvos)
             {
                 if (salvos.Length > 100 || salvos.Any(pin => pin is null || !AssetCatalogRules.Text(pin.Id, 100) || !AssetCatalogRules.Text(pin.Version, 100))

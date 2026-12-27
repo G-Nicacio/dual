@@ -53,7 +53,7 @@ test('a aptidão devolvida só vale se foi pedida e pode sair', () => {
 });
 test('a Energy do ritual é inteira e o registro mostra só o que veio', () => {
   assert.equal(wholeEnergy('8.500'), 8500); assert.equal(wholeEnergy('0'), 0); for (const wrong of ['', '1,5', '-1', 'x', '1000000001']) assert.equal(wholeEnergy(wrong), null);
-  const casting = { id: '1', ritualId: 'r', name: 'Rito', characterId: 'a', at: 0, factor: 2, status: 1, preparationMinutes: 45, executionMinutes: 30, cost: 8500, paid: 500 };
+  const casting = { id: '1', ritualId: 'r', name: 'Rito', characterId: 'a', at: 0, factor: 2, status: 1, preparationMinutes: 45, executionMinutes: 30, cost: 8500, paid: 500, terms: { transferShare: .8 } };
   assert.deepEqual(castingText(casting, id => id.toUpperCase()), ['A: 45 min de preparo, 30 min de execução, 8.500 de Energy. Investido: 500 de 8.500.', 'Fora do Inferno, conta com: componente demoníaco.']);
-  assert.match(castingText({ ...casting, donorId: 'a', receiverId: 'b', transfer: 5000, flaw: 'Verso errado' }, id => id.toUpperCase()).join(' '), /A entrega 5\.000 de Energy a B\. Erro no preparo: Verso errado/);
+  assert.match(castingText({ ...casting, donorId: 'a', receiverId: 'b', transfer: 5000, flaw: 'Verso errado' }, id => id.toUpperCase()).join(' '), /A entrega 5\.000 de Energy a B, que recebe 4\.000\. Erro no preparo: Verso errado/);
 });

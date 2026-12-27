@@ -830,6 +830,16 @@ public sealed partial class VoxInstantTests
     private static AssetChange Heal(string id = "cast", params int[] rolls) => new(AssetAction.ApplyManifestationEffect,
         Id: id, Reason: "Fixture", CharacterId: B, EffectOrder: 0, HealingParcelIds: ["wound"], ManualAcknowledgement: true, VoxRolls: rolls);
 
+    // Curar por Vox na luta conta como uso de Vox, uma vez, com a conjuração e a cura em comandos separados.
+    [Fact]
+    public void HealingByVoxInAFightTrainsVoxOnce()
+    {
+        var d = HealingDefinition(); var state = Wound(Fixture(d, combat: true)); var fight = CombatEngineTests.Encounter(state); state = state with { Encounters = [fight with { Reward = new(MasteryLearningUnit.PercentagePoints, 10) }] };
+        string[] Used(CampaignState s, Guid id) => CombatEngineTests.Encounter(s).Participants.Single(p => p.Profile.CharacterId == id).Practised ?? [];
+        var cast = Apply(state, Cast(state, d)); cast = MasteryLearningAwards.Observe(state, cast); Assert.Equal(["vox"], Used(cast, A));
+        var healed = Apply(cast, Heal("cast", 10, 10)); healed = MasteryLearningAwards.Observe(cast, healed); Assert.Equal(["vox"], Used(healed, A)); Assert.Empty(Used(healed, B));
+    }
+
     [Fact]
     public void DiceHealingFreezesIntelligenceAndMasteryAndDoesNotDebitTwice()
     {

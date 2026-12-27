@@ -86,6 +86,22 @@ public sealed partial class CombatTalentsTests
         var changed = Ritual(ready, new(RitualAction.Import, Definitions: [Rite with { Energy = 9 }])); Assert.Equal(1000, Now(changed).Cost); Assert.Equal(2, changed.Rituals!.Definitions!.Length);
         Assert.Null(AccessPolicy.Project(ready with { Members = [new(B, CampaignRole.Player)], Access = [new(B, B, true)] }, B)!.Rituals);
         foreach (var bad in new[] { Rite with { Energy = -1 }, Rite with { ExecutionMinutes = 0 }, Rite with { Name = "" }, Rite with { Auxiliaries = ["x", "x"] }, Passing with { TransferShare = 2 } }) Assert.Equal("ritual_catalog_invalid", TryRitual(s, new(RitualAction.Import, Definitions: [bad])).Error);
-        var stored = JsonSerializer.Deserialize<CampaignState>(JsonSerializer.Serialize(ready))!; Assert.Equal(Now(ready), Now(stored)); Assert.DoesNotContain("Rituals", JsonSerializer.Serialize(Setup()));
+        var stored = JsonSerializer.Deserialize<CampaignState>(JsonSerializer.Serialize(ready))!; Assert.Equal(JsonSerializer.Serialize(Now(ready)), JsonSerializer.Serialize(Now(stored))); Assert.DoesNotContain("Rituals", JsonSerializer.Serialize(Setup()));
+    }
+
+    // O combinado vale até o fim: corrigir o grimório no meio não muda quanto chega, quanto custa nem quanto demora.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void ReimportingTheCatalogueNeverChangesARitualAlreadyProposed(int moment)
+    {
+        CampaignState Revised(CampaignState s, int now) => now != moment ? s : Ritual(s, new(RitualAction.Import, Definitions: [Passing with { TransferShare = .5m, Energy = 900, PreparationMinutes = 50, ExecutionMinutes = 1 }]));
+        var s = Ritual(Grimoire(), new(RitualAction.Propose, A, "passagem", Factor: InfernalFactor.InHell, ReceiverId: B, Amount: 5000)); var agreed = Now(s);
+        s = Ritual(Revised(s, 0), On(s, RitualAction.Review)); Assert.Equal((agreed.Cost, agreed.PreparationMinutes, agreed.ExecutionMinutes), (Now(s).Cost, Now(s).PreparationMinutes, Now(s).ExecutionMinutes));
+        s = Revised(s, 1); s = Ritual(s, On(s, RitualAction.Invest, 200)); s = Revised(s, 2); s = Ritual(s, On(s, RitualAction.Finish, approve: true, reason: "Fixture"));
+        Assert.Equal((14_800m, 4000m), (Character(s, A).CurrentEnergy, Character(s, B).CurrentEnergy));
+        // O próximo ritual já nasce com a revisão nova.
+        s = Ritual(s, new(RitualAction.Propose, A, "passagem", Factor: InfernalFactor.InHell, ReceiverId: B, Amount: 1000)); Assert.Equal(900, Now(s).Cost);
     }
 }

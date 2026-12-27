@@ -8,7 +8,7 @@ public static class MasteryLearningAwards
     // A aptidão é do mestre e não aparece para mais ninguém. Sem ela não há conta, e o convencional não é presumido.
     private static MasteryLearningAptitude? Aptitude(CampaignState state, Guid character, string mastery) =>
         (state.MasteryAptitudes ?? []).Where(a => a?.Definition is not null && a.CharacterId == character && a.Definition.Id == mastery).ToArray() is [var only] && Enum.IsDefined(only.Aptitude) ? only.Aptitude : null;
-    private static bool Known(CampaignState state, string mastery) => SheetCatalog.Masteries.Concat(state.MasteryCatalog ?? []).Count(m => m is not null && m.Id == mastery) == 1;
+    internal static bool Known(CampaignState state, string mastery) => SheetCatalog.Masteries.Concat(state.MasteryCatalog ?? []).Count(m => m is not null && m.Id == mastery) == 1;
 
     // Fora das armas convencionais não há relação registrada entre famílias: nada é transferido.
     private static MasteryLearningInput Input(SheetState sheet, string mastery, int rank, decimal amount, bool formal) =>
@@ -41,9 +41,20 @@ public static class MasteryLearningAwards
     internal static void Exchange(CombatSession s, ActionPlan plan, CombatAttack attack, DefenseChoice defense)
     {
         if (plan.TargetId is not { } id || GuardTalents.Allies(s.Participant(plan.ActorId), s.Participant(id))) return;
-        Practise(s, plan.ActorId, attack.MasteryId); var held = plan.Guardian ?? id; var profile = s.Participant(held).Profile;
-        if (defense is DefenseChoice.Block or DefenseChoice.HalfBlock && CombatValidation.ShieldAvailable(s.State, profile)) Practise(s, held, "shields");
-        if (defense == DefenseChoice.Parry) Practise(s, held, profile.Attacks.FirstOrDefault(a => a.Id == profile.CounterAttackId)?.MasteryId);
+        Practise(s, plan.ActorId, attack.MasteryId); var profile = s.Participant(id).Profile;
+        if (defense is DefenseChoice.Block or DefenseChoice.HalfBlock && CombatValidation.ShieldAvailable(s.State, profile)) Practise(s, id, "shields");
+        if (defense == DefenseChoice.Parry) Practise(s, id, profile.Attacks.FirstOrDefault(a => a.Id == profile.CounterAttackId)?.MasteryId);
+    }
+    // O Guardião declara antes e só bloqueia quando o golpe chega: é aí que ele treina o próprio escudo.
+    internal static void Guarded(CombatSession s, Guid guardian)
+    {
+        if (CombatValidation.ShieldAvailable(s.State, s.Participant(guardian).Profile)) Practise(s, guardian, "shields");
+    }
+    // A cura diz a maestria que usa, ou aponta para a manifestação pela política de Energy. Duas maestrias diferentes não têm como ser escolhidas aqui.
+    internal static void Healed(CombatSession s, Guid actor, CombatHeal heal)
+    {
+        var ids = (s.Sheet(actor).Resources?.Policies ?? []).Where(p => (heal.EnergyPolicyIds ?? []).Contains(p.Id)).Select(p => p.ManifestationId).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        Practise(s, actor, heal.MasteryId ?? ((s.State.Assets?.Catalog?.Manifestations ?? []).Where(d => ids.Contains(d.Id)).Select(d => d.Access.MasteryId).OfType<string>().Distinct().ToArray() is [var only] ? only : null));
     }
     private static Encounter Noted(CampaignState state, Encounter e, Guid actor, string? mastery) => string.IsNullOrEmpty(mastery) || !Known(state, mastery) ? e
         : e with { Participants = [.. e.Participants.Select(p => p.Profile.CharacterId != actor || (p.Practised ?? []).Contains(mastery) ? p : p with { Practised = [.. p.Practised ?? [], mastery] })] };

@@ -59,7 +59,8 @@ public static class RacialReflectionRules
         var target = response.RedirectTarget!.Value;
         var reflected = new PaidReflectedAttack(attack, before, paid, roll, response.ActorId,
             s.Participant(response.ActorId).Profile.Position, strahl, benefits);
-        var redirected = plan with { TargetId = target };
+        // Quem se ofereceu pelo primeiro alvo não bloqueia pelo novo.
+        var redirected = plan with { TargetId = target, Guardian = null };
         s.Encounter = s.Encounter with { Pending = new(redirected, target, "reflected-attack", ReflectedAttack: reflected) };
         s.Event("racial_reflected_attack_pending", response.ActorId, target, "Projétil redirecionado; defesa disponível antes do impacto.");
         return true;

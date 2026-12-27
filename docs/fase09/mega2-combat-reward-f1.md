@@ -46,7 +46,9 @@ O aprendizado sai uma vez no fim do combate, não por número de usos. Só exist
 
 ### Como o sistema reconhece o uso
 
-- Ataque pago ensina a maestria da arma ou da técnica, acertando ou não. Cura e efeito em área contam do mesmo jeito.
+- Ataque pago ensina a maestria da arma ou da técnica, acertando ou não. Efeito em área conta do mesmo jeito.
+- Cura do combate ensina a maestria escrita nela ou, sem isso, a da manifestação ligada à política de Energy. Cura por Vox ensina Vox. Curativo sem técnica não ensina, porque não há maestria declarada.
+- O Guardião que bloqueia pelo aliado treina o próprio escudo quando o golpe chega. Oferecer-se sem que haja bloqueio não ensina, e o aliado não ganha por isso.
 - Bloqueio com escudo ensina Escudos. Aparo ensina a arma que aparou. Esquiva não usa maestria e não ensina.
 - Vox, capacidade racial, técnica divina, regeneração deliberada e cibernética ensinam a maestria que cada definição declara.
 - Quem morre ao pagar a dívida da Trwanie não aprende. Quem cai e tem sobrevivência aprende.
@@ -56,6 +58,8 @@ O aprendizado sai uma vez no fim do combate, não por número de usos. Só exist
 Nada é presumido: o aprendizado fica esperando no encontro, visível só para o mestre. Fica guardado também o que valia naquela luta (Inteligência, talentos de aprendizagem e transferência). Quando a aptidão é registrada, cada luta é paga uma vez, com os fatores dela. Exemplo: 4%, 6% e 2% esperando viram 24 pontos percentuais para uma aptidão de 2×.
 
 ### O que fica de fora
+
+Manobra corporal, como agarrar e derrubar, não ensina: nenhuma fonte diz qual maestria ela treina. O bônus de maestria que ela já usa continua igual.
 
 O bônus de participação por estatística é desejo do autor, mas nenhuma fórmula, peso ou teto foi aprovado. Ele não existe no código, e a recompensa-base é paga inteira.
 

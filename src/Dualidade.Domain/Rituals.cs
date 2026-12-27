@@ -14,7 +14,9 @@ public enum InfernalFactor { InHell, Environment, Component, Energy }
 public enum RitualStatus { Proposed, Ready, Succeeded, Failed, Cancelled }
 public sealed record RitualSwap(string Component, string Replacement, bool Approved = false);
 public sealed record RitualCasting(string Id, string RitualId, string Name, Guid CharacterId, decimal At, InfernalFactor Factor, RitualStatus Status,
-    decimal PreparationMinutes, decimal ExecutionMinutes, decimal Cost, decimal Paid = 0,
+    decimal PreparationMinutes, decimal ExecutionMinutes, decimal Cost,
+    // A definição como estava na proposta. Conferir, pagar e concluir leem daqui: corrigir o grimório no meio não muda o combinado.
+    RitualDefinition Terms, decimal Paid = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RitualSwap? Swap = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? DonorId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ReceiverId = null,

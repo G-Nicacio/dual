@@ -59,7 +59,9 @@ public sealed record CombatAttack(string Id, string Name, string Source, string 
     // A munição deste disparo. O servidor preenche na hora do golpe.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] AmmunitionEffect? Round = null);
 public sealed record CombatHeal(string Id, string Name, string Source, decimal Amount, CombatCost Cost = CombatCost.Main,
-    string[]? EnergyPolicyIds = null, HealingMethod Method = HealingMethod.Cure, decimal RangeMetres = 2, bool KnownToController = false, bool RequiresBody = true);
+    string[]? EnergyPolicyIds = null, HealingMethod Method = HealingMethod.Cure, decimal RangeMetres = 2, bool KnownToController = false, bool RequiresBody = true,
+    // A maestria que esta cura usa. Sem ela, vale a da manifestação ligada à política de Energy; sem nenhuma das duas, a cura não treina nada.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? MasteryId = null);
 public sealed record ManeuverApproval(ManeuverKind Kind, Guid TargetId, string Source);
 public sealed record CombatProfile(Guid CharacterId, Position3 Position, string Source, CombatAttack[] Attacks, CombatHeal[]? Heals = null,
     ArmorKind Armor = ArmorKind.None, string? ArmorId = null, string? ShieldId = null, string? CounterAttackId = null,

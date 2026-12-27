@@ -53,7 +53,7 @@ Campos opcionais importantes do perfil:
 | `traits` | Imunidade/resistência/vulnerabilidade por tipo; reservado ao mestre |
 | `mitigations` | Políticas genéricas versionadas com fonte, sem técnica canônica embutida |
 | `anatomy` | Regiões `{id,name,functional,severity}` aprovadas; cura de HP não reconstrói região |
-| `heals` | Definições aprovadas de cura; método, valor, custo, alcance e políticas |
+| `heals` | Definições aprovadas de cura; método, valor, custo, alcance e políticas. `masteryId` diz a maestria que a cura treina; sem ele vale a da manifestação ligada à política de Energy |
 | `pendingAllocationApproval` | Ressalva explícita para distribuição incompleta, preservando P01 |
 
 Manobras: agarrar=0, derrubar=1, empurrar=2, puxar=3, desarmar=4, fintar=5, imobilizar=6, escapar=7, arremessar=8. Escapar admite `maneuverAttribute` FOR=0 ou VEL=1 e seleciona o agarrador como alvo. O destino XYZ de empurrar/puxar/arremessar continua manualmente aprovado, sem colisão calculada.

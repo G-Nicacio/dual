@@ -131,6 +131,7 @@ public static class CombatAttackResolution
             (benefits?.AccuracyBonus ?? 0) + riposte + situational + shot.Accuracy + talent.Accuracy + perk.Accuracy + cyber.Accuracy, penalty, aimedPenalty, advantageBonus, prone);
         if (pinnedRoll is not null) total = pinnedRoll.Total;
         if (pinnedRoll is null && RacialReflectionRules.TryReflect(s, plan, attack, before, paid, new(natural, total), strahl, benefits)) return null;
+        if (guardian is not null) MasteryLearningAwards.Guarded(s, guardian.Value);
         var defenses = Defenses(s, bearer, reflector ?? plan.ActorId, benefits?.IgnoresCover == true || shot.IgnoresCover, attack.Form, opportunity && !plan.Interruption);
         defenses = PerkRules.Defend(s, bearer, defense, defenses);
         if (pinnedRoll is null && GuardTalents.Supernatural(s.State, actorSheet, attack))

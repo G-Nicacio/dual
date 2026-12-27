@@ -57,14 +57,13 @@ public static class RitualRules
             case RitualAction.Cancel: return Result<CampaignState>.Success(Put(state, casting with { Status = RitualStatus.Cancelled }));
             case RitualAction.Review:
                 if (c.Amount is < 0 or > 1_000_000_000 || c.Amount is { } more && more != decimal.Truncate(more) || !Text(c.Flaw ?? "", 1000, false)) return Fail("invalid_ritual_command");
-                if ((rituals.Definitions ?? []).FirstOrDefault(d => d.Id == casting.RitualId) is not { } current) return Fail("ritual_unknown");
                 // Depois que a Energy começou a sair, o custo não muda mais; dizer que o erro foi corrigido ainda pode.
                 if (casting.Paid > 0 && c.Amount is not null) return Fail("ritual_already_invested");
                 return Result<CampaignState>.Success(Put(state, casting with
                 {
                     Status = RitualStatus.Ready,
-                    PreparationMinutes = Preparation(state, sheet, current),
-                    Cost = casting.Paid > 0 ? casting.Cost : Cost(state, sheet, current, c.Amount ?? 0),
+                    PreparationMinutes = casting.Paid > 0 ? casting.PreparationMinutes : Preparation(state, sheet, casting.Terms),
+                    Cost = casting.Paid > 0 ? casting.Cost : Cost(state, sheet, casting.Terms, c.Amount ?? 0),
                     Flaw = string.IsNullOrWhiteSpace(c.Flaw) ? null : c.Flaw,
                     Swap = casting.Swap is null ? null : casting.Swap with { Approved = c.Approve }
                 }));
@@ -73,7 +72,7 @@ public static class RitualRules
                 if (c.Amount is not (> 0 and { } invested) || invested != decimal.Truncate(invested) || casting.Paid + invested > casting.Cost) return Fail("ritual_investment_invalid");
                 if (Flow(state, id, sheet, invested, casting.Paid, casting.ExecutionMinutes) is { } refusal) return Fail(refusal);
                 return Result<CampaignState>.Success(Put(Store(state, id, sheet with { CurrentEnergy = sheet.CurrentEnergy - invested }), casting with { Paid = casting.Paid + invested }));
-            default: return Finish(state, rituals, casting, c, Put);
+            default: return Finish(state, casting, c, Put);
         }
     }
     // A execução dura rodadas de 10 segundos, e a vazão vale em cada uma. Pagar em etapas não passa do que caberia nelas todas.
@@ -99,12 +98,12 @@ public static class RitualRules
         var donor = c.DonorId ?? id;
         if (d.TransferShare is null ? c.Amount is not null || c.DonorId is not null || c.ReceiverId is not null
             : c.Amount is not (> 0 and <= 1_000_000_000 and { } given) || given != decimal.Truncate(given) || Sheet(state, donor) is null || c.ReceiverId == donor || Sheet(state, c.ReceiverId) is null) return Fail("ritual_transfer_invalid");
-        var casting = new RitualCasting(commandId.ToString("N"), d.Id, d.Name, id, state.Timeline?.Seconds ?? 0, factor, RitualStatus.Proposed, Preparation(state, sheet, d), d.ExecutionMinutes, Cost(state, sheet, d),
+        var casting = new RitualCasting(commandId.ToString("N"), d.Id, d.Name, id, state.Timeline?.Seconds ?? 0, factor, RitualStatus.Proposed, Preparation(state, sheet, d), d.ExecutionMinutes, Cost(state, sheet, d), d,
             Swap: c.Swap is null ? null : c.Swap with { Approved = false }, DonorId: d.TransferShare is null ? null : donor, ReceiverId: c.ReceiverId, Transfer: c.Amount);
         return Result<CampaignState>.Success(Store(state, rituals with { Castings = [.. rituals.Castings ?? [], casting] }));
     }
     // Erro invalida o ritual e nada mais: nenhum efeito colateral sai sozinho. A Energy já investida não volta.
-    private static Result<CampaignState> Finish(CampaignState state, RitualState rituals, RitualCasting casting, RitualChange c, Func<CampaignState, RitualCasting, CampaignState> put)
+    private static Result<CampaignState> Finish(CampaignState state, RitualCasting casting, RitualChange c, Func<CampaignState, RitualCasting, CampaignState> put)
     {
         if (string.IsNullOrWhiteSpace(c.Reason)) return Fail("reason_required");
         if (!c.Approve) return Result<CampaignState>.Success(put(state, casting with { Status = RitualStatus.Failed, Outcome = c.Reason }));
@@ -114,10 +113,9 @@ public static class RitualRules
         if (casting.Paid != casting.Cost) return Fail("ritual_energy_missing");
         if (casting is { Transfer: { } given, DonorId: { } donor, ReceiverId: { } receiver })
         {
-            if ((rituals.Definitions ?? []).FirstOrDefault(d => d.Id == casting.RitualId) is not { TransferShare: not null } definition) return Fail("ritual_unknown");
             if (Sheet(state, donor) is not { } giver || Sheet(state, receiver) is not { CurrentEnergy: { } held } taker) return Fail("resources_not_initialized");
             if (Flow(state, donor, giver, given, donor == casting.CharacterId ? casting.Paid : 0, casting.ExecutionMinutes) is { } refusal) return Fail(refusal);
-            var gain = Received(definition, given); var reserve = EnergyRules.Derive(state, taker);
+            var gain = Received(casting.Terms, given); var reserve = EnergyRules.Derive(state, taker);
             if (!reserve.IsSuccess) return Fail(reserve.Error!); if (held + gain > reserve.Value!.Reserve) return Fail("ritual_receiver_full");
             state = Store(Store(state, donor, giver with { CurrentEnergy = giver.CurrentEnergy - given }), receiver, taker with { CurrentEnergy = held + gain });
         }

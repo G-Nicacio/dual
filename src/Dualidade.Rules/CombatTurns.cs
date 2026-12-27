@@ -219,7 +219,7 @@ public static class CombatTurns
     public static void Heal(CombatSession s, CombatChange c)
     {
         s.Require(ValidateHeal(s.State, s.Encounter, c)); var heal = s.Participant(c.ActorId!.Value).Profile.Heals!.Single(h => h.Id == c.HealId);
-        s.SetSheet(c.ActorId.Value, CombatValidation.Payment(s.Sheet(c.ActorId.Value), heal.EnergyPolicyIds, s.Participant(c.ActorId.Value).CrimsonRounds > 0, s.State).Value!); s.Spend(heal.Cost);
+        s.SetSheet(c.ActorId.Value, CombatValidation.Payment(s.Sheet(c.ActorId.Value), heal.EnergyPolicyIds, s.Participant(c.ActorId.Value).CrimsonRounds > 0, s.State).Value!); s.Spend(heal.Cost); MasteryLearningAwards.Healed(s, c.ActorId.Value, heal);
         var before = s.Sheet(c.TargetId!.Value).CurrentHp; var amount = PerkRules.Treatment(s, c.TargetId.Value, heal);
         s.ApplyResource(c.TargetId, new(ResourceAction.Health, Health: new(HealthAction.Heal, amount, Method: heal.Method, ParcelIds: c.ParcelIds), Reason: heal.Source));
         s.SetSheet(c.TargetId.Value, VitalJournal.Credit(s.Sheet(c.TargetId.Value), s.CommandId.ToString("N"), VitalCause.Healing, c.ActorId.Value));

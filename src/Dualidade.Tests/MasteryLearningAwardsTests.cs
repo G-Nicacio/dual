@@ -78,4 +78,59 @@ public sealed partial class CombatTalentsTests
         }
         Assert.NotEqual(24m, Character(MasteryLearningAwards.Settle(Gift(changed with { Encounters = [.. changed.Encounters!.Select(e => e with { Learning = [e.Learning![0] with { Context = null }] })] }, A, "vox", MasteryLearningAptitude.Prodigy), A, "vox"), A).Masteries.Single(m => m.GroupId == "vox").LearningPercent);
     }
+
+    private static string[] Trained(CampaignState s, Guid id) => Encounter(s).Participants.Single(p => p.Profile.CharacterId == id).Practised ?? [];
+
+    // Quem bloqueia pelo aliado treina o próprio escudo. O aliado não fez nada, e a recompensa sai uma vez.
+    [Fact]
+    public void TheGuardianLearnsFromTheBlockMadeForTheAlly()
+    {
+        CampaignState Guarded(CampaignState s) { s = Assault(s); while (Encounter(s).Pending!.ReactorId != Ally) s = Do(s, new(CombatAction.React, ActorId: A)); s = Do(s, new(CombatAction.GuardAlly, ActorId: Ally)); while (Encounter(s).Pending is not null) s = Do(s, new(CombatAction.React, ActorId: A)); return s; }
+        var s = Guarded(Paid(Learn(Trio(), Ally, Talent(TalentEffectKind.AllyBlock)))); Assert.Equal(["shields"], Trained(s, Ally)); Assert.Empty(Trained(s, A));
+        var before = Points(s, Ally, "shields"); var done = Do(Gift(s, Ally, "shields", MasteryLearningAptitude.Conventional), new(CombatAction.End, Reason: "Fixture"));
+        var once = MasteryLearningAwards.Learn(Gift(s, Ally, "shields", MasteryLearningAptitude.Conventional), Ally, Character(s, Ally), "shields", 10, MasteryLearningUnit.PercentagePoints, null, false).Value!.Masteries.Single(m => m.GroupId == "shields");
+        Assert.True(Points(done, Ally, "shields") > before); Assert.Equal(once.Rank * 1000 + once.LearningPercent, Points(done, Ally, "shields"));
+        // Oferecer-se sem que o golpe aconteça não ensina.
+        var offered = Assault(Paid(Learn(Trio(), Ally, Talent(TalentEffectKind.AllyBlock)))); while (Encounter(offered).Pending!.ReactorId != Ally) offered = Do(offered, new(CombatAction.React, ActorId: A)); offered = Do(offered, new(CombatAction.GuardAlly, ActorId: Ally));
+        if (Encounter(offered).Pending is not null) Assert.Empty(Trained(Do(offered, new(CombatAction.CancelPending, Reason: "Fixture")), Ally));
+    }
+
+    // A cura por manifestação treina a maestria dela, curando duas vezes ou uma.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void TheHealerLearnsTheMasteryOfTheManifestationOnce(int times)
+    {
+        var mending = TrwanieLifecycleTests.Definition with { Id = "mending", Name = "Cura sintética", Access = new([], MasteryId: "mending-mastery"), Targeting = new("ally") };
+        var sheet = Sheet(); sheet = sheet with { CurrentEnergy = 500, Resources = sheet.Resources! with { ControlOverride = 1, Policies = [new("mend", "Cura", V, EnergyCategory.Conventional, 5, KnownToController: true, ManifestationId: "mending", Source: "fixture")] } };
+        var s = Setup(a: sheet, pa: Profile(A) with { Heals = [new("cure", "Cura", "fixture", 5, EnergyPolicyIds: ["mend"]), new("bandage", "Curativo", "fixture", 5)] });
+        s = Paid(s) with { MasteryCatalog = [new("mending-mastery", "Cura sintética", false, Public: true)], Assets = (s.Assets ?? new()) with { Catalog = new(Manifestations: [mending]) } };
+        s = s with { Characters = [.. s.Characters.Select(c => c.Id == B ? c with { Sheet = HealthRules.Damage(c.Sheet!, new(HealthAction.Damage, 20, Origin: "fixture"), "wound", 0).Value! } : c)] };
+        CampaignState Mend(CampaignState x, string id) => Do(Fresh(x), new(CombatAction.Heal, ActorId: A, TargetId: B, HealId: id, ParcelIds: ["wound"]));
+        // A maestria escrita na própria cura vale primeiro, e uma que não existe é recusada ao criar o encontro.
+        Assert.Equal(["martial-arts"], Trained(Mend(With(s, A, p => p with { Profile = p.Profile with { Heals = [p.Profile.Heals![0] with { MasteryId = "martial-arts" }] } }), "cure"), A));
+        CombatProfile[] Healer(string mastery) => [Profile(A) with { Heals = [new("cure", "Cura", "fixture", 5, MasteryId: mastery)] }, Profile(B)]; Result<CampaignState> Create(string mastery) => CombatEngine.Apply(s with { Encounters = [] }, Guid.NewGuid(), new(CombatAction.Create, Name: "Cura", Reason: "Fixture", Profiles: Healer(mastery)), "seed");
+        Assert.Equal("invalid_combat_heal", Create("nenhuma").Error); Assert.True(Create("mending-mastery").IsSuccess, Create("mending-mastery").Error);
+        // Curativo sem técnica por trás não treina maestria nenhuma: nada é adivinhado.
+        Assert.Empty(Trained(Mend(s, "bandage"), A));
+        var healed = s; for (var i = 0; i < times; i++) healed = Mend(healed, "cure"); Assert.Equal(["mending-mastery"], Trained(healed, A)); Assert.Empty(Trained(healed, B));
+        CampaignState Give(CampaignState x) => Gift(x, A, "mending-mastery", MasteryLearningAptitude.Conventional); CampaignState End(CampaignState x) => Do(x, new(CombatAction.End, Reason: "Fixture"));
+        var now = Points(End(Give(healed)), A, "mending-mastery"); Assert.True(now > 0); Assert.Equal(now, Points(End(Give(Mend(s, "cure"))), A, "mending-mastery"));
+        // Paga na hora ou depois, dá o mesmo, uma vez só.
+        var late = MasteryLearningAwards.Settle(Give(End(healed)), A, "mending-mastery"); Assert.Equal(now, Points(late, A, "mending-mastery")); Assert.Same(late, MasteryLearningAwards.Settle(late, A, "mending-mastery"));
+    }
+
+    // Imediata ou adiada, com qualquer mudança na ficha no meio, a mesma luta paga o mesmo.
+    [Fact]
+    public void TheDelayedRewardEqualsTheImmediateOneEvenIfTheSheetChanges()
+    {
+        CampaignState Smart(CampaignState x) => x with { Characters = [.. x.Characters.Select(c => c.Id == A ? c with { Sheet = c.Sheet! with { Attributes = [.. c.Sheet.Attributes.Select(a => a.Kind == AttributeKind.Intelligence ? a with { NaturalValue = 160 } : a)], Masteries = [.. c.Sheet.Masteries.Where(m => m.GroupId == "long-blades"), new("short-blades", 5, 0), new("polearms", 4, 0)] } } : c)] };
+        foreach (var unit in Enum.GetValues<MasteryLearningUnit>())
+        {
+            var s = Paid(Scene()); s = s with { Encounters = [Encounter(s) with { Reward = new(unit, unit == MasteryLearningUnit.RawExperience ? 500 : 10) }] };
+            var now = Learned(Fight(Apt(s, A)), A); var late = MasteryLearningAwards.Settle(Apt(Smart(Fight(s)), A), A, "long-blades"); Assert.True(now > Learned(s, A)); Assert.Equal(now, Learned(late, A)); Assert.Same(late, MasteryLearningAwards.Settle(late, A, "long-blades"));
+            // A mudança pesa de verdade quando vem antes da luta.
+            Assert.NotEqual(now, Learned(Fight(Apt(Smart(s), A)), A));
+        }
+    }
 }
