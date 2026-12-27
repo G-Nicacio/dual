@@ -35,7 +35,8 @@ public static class CatalogImportReports
             var diagnostics = new List<string>();
             if (prepared.Error is { } error) diagnostics.Add(error);
             if (talent.Prerequisites is null) diagnostics.Add("prerequisites: obrigatório");
-            else foreach (var dependency in talent.Prerequisites.Where(id => !incoming.Any(t => t is not null && t.Id == id)))
+            else
+                foreach (var dependency in talent.Prerequisites.Where(id => !incoming.Any(t => t is not null && t.Id == id)))
                     diagnostics.Add($"prerequisites: referência ausente {dependency}");
             rows.Add(new("talent", talent.Id, talent.Version, talent.Source, change,
                 prepared.IsSuccess && SheetCatalog.IsPublishedTalent(talent) ? "Campaign" : "MasterOnly", TalentExecutorRules.Status(proposed, talent), Gates(talent), diagnostics.ToArray()));

@@ -207,7 +207,8 @@ public static class TrwanieCombatRules
 
     public static Result<CampaignState> Reconcile(CampaignState state)
     {
-        foreach (var e in state.Encounters ?? []) foreach (var p in e.Participants)
+        foreach (var e in state.Encounters ?? [])
+            foreach (var p in e.Participants)
             {
                 if (p.Trwanie is not { } a) continue;
                 if (p.Profile.Trwanie != a.Binding.Definition) return Result<CampaignState>.Fail("trwanie_binding_requires_arbitration");

@@ -130,7 +130,8 @@ public static class TrwanieRules
             c.Kind, c.Origin, c.Amount, c.Amount, c.Restrictions | (c.Kind == HealthParcelKind.Solar ? HealingRestriction.NoRegeneration : 0), i.At,
             new(i.Id, c.Type, c.Direct, c.Source)))).Where(p => p.Applied > 0).ToArray();
         var injuries = (h.Injuries ?? []).ToList();
-        foreach (var impact in active.Impacts) foreach (var a in impact.Anatomy ?? [])
+        foreach (var impact in active.Impacts)
+            foreach (var a in impact.Anatomy ?? [])
             {
                 var injury = new InjuryRecord(impact.Id + ":injury:" + a.RegionId, a.RegionId, a.Severity == 3 ? "destruída" : a.Severity == 2 ? "incapacitada" : "comprometida");
                 injuries.RemoveAll(i => i.Id == injury.Id); injuries.Add(injury);
