@@ -22,7 +22,7 @@ public static class HealthRules
         if (!TrwanieMaximumRules.PermittedChange(before, after)) return Result<SheetState>.Fail("trwanie_new_maximum_interaction_requires_arbitration");
         health = health with
         {
-            MaximumNeutralizations = health.MaximumNeutralizations?.Select(n => !n.Released && TrwanieMaximumRules.Active(before, n.Source)
+            MaximumNeutralizations = health.MaximumNeutralizations?.Select(n => !n.Released && !(health.Frozen && n.Source.Automatic is not null) && TrwanieMaximumRules.Active(before, n.Source)
             && !TrwanieMaximumRules.Active(after, n.Source) ? n with { Released = true } : n).ToArray()
         };
         if (health.Frozen) return Result<SheetState>.Success(after with { Resources = after.Resources with { Health = health with { LastMaximum = maximum } } });
