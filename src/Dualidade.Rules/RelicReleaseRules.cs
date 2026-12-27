@@ -153,7 +153,7 @@ public static class RelicReleaseRules
         {
             Encounters = spent.Value!.Encounters!.Select(e => e.Id == encounterId ? e with
             {
-                Turn = e.Turn! with { MovementSpent = checked(e.Turn!.MovementSpent + cost), MovementRemaining = remaining - cost }
+                Turn = e.Turn! with { ImpactOpening = null, MovementSpent = checked(e.Turn!.MovementSpent + cost), MovementRemaining = remaining - cost }
             } : e).ToArray()
         };
         // A flag e a instância paga existem apenas no candidato; falha de pagamento,

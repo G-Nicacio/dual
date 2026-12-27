@@ -51,9 +51,10 @@ public static class ConventionalMasteryRules
         Has(attack, "bows", Master) && Steady(actor, attack) ? penalty / 2 : penalty;
     public static bool TracksMovement(CombatProfile profile) => profile.Attacks.Any(a => Has(a, "bows", Expert));
 
+    private static bool Heavy(CombatAttack attack, decimal diceTotal, decimal final) => final > 0 && diceTotal > attack.Dice.Sum(d => d.Count * (d.Sides + 1) / 2m);
     // Contundentes, Expert: a rolagem precisa passar da média dos dados e o golpe precisa ferir.
     public static ConditionInstance? Impact(CombatAttack attack, decimal diceTotal, decimal final, string id, Guid actor) =>
-        Has(attack, "blunt", Expert) && final > 0 && diceTotal > attack.Dice.Sum(d => d.Count * (d.Sides + 1) / 2m)
+        Has(attack, "blunt", Expert) && Heavy(attack, diceTotal, final)
             ? new(id, SlowedByImpact, "Maestria Expert em Contundentes", actor, MovementMultiplier: .5m, KnownToController: true, Nature: ConditionNature.BodilyConsequence) : null;
 
     // Artes Marciais, Expert: toda manobra que age sobre o adversário. Escapar não é ofensiva.
@@ -66,14 +67,22 @@ public static class ConventionalMasteryRules
             new ActionPlan(planId, defender.CharacterId, attacker, a.Id, Counter: true), true).IsSuccess)
         .OrderByDescending(a => a.Id == defender.CounterAttackId).Select(a => a.Id).FirstOrDefault();
 
-    // Contundentes, Mestre: um acerto que fere no próprio turno abre uma tentativa gratuita, uma vez por turno.
+    // Contundentes, Mestre: o golpe que cumpre a condição do Expert abre, logo em seguida, uma tentativa gratuita. Uma vez por turno normal.
     public static bool FreeManeuver(TurnState? turn, Guid? target, ManeuverKind? maneuver) => turn is { ImpactOpening: { } struck, ImpactUsed: false }
         && struck == target && maneuver is ManeuverKind.Push or ManeuverKind.Trip;
     public static CombatCost ManeuverCost(TurnState? turn, Guid? target, ManeuverKind? maneuver) => FreeManeuver(turn, target, maneuver) ? CombatCost.Free : CombatCost.Main;
-    public static void Landed(CombatSession s, ActionPlan plan, CombatAttack attack, decimal final)
+    public static void Landed(CombatSession s, ActionPlan plan, CombatAttack attack, decimal diceTotal, decimal final)
     {
-        if (final > 0 && !plan.Counter && Has(attack, "blunt", Master) && s.Encounter.Turn is { ImpactUsed: false } turn && turn.CharacterId == plan.ActorId)
+        if (Heavy(attack, diceTotal, final) && !plan.Counter && !plan.Interruption && plan.OpportunityPosition is null && Has(attack, "blunt", Master)
+            && s.Encounter.Turn is { ImpactUsed: false, Extra: false } turn && turn.CharacterId == plan.ActorId)
             s.Encounter = s.Encounter with { Turn = turn with { ImpactOpening = plan.TargetId } };
+    }
+    // A tentativa é imediata: qualquer outra coisa que a pessoa faça no turno fecha a oportunidade, e ela não se guarda para o golpe seguinte.
+    public static CampaignState CloseOpening(CampaignState state, CombatChange change)
+    {
+        if (CombatEngine.Find(state, change.EncounterId) is not { Turn: { ImpactOpening: not null } turn, Pending: null, RegenerationWindow: null, AnatomyProtections: null, RacialInterruption: null } e || change.ActorId != turn.CharacterId
+            || change is { Action: CombatAction.Maneuver, UsePerk: false } && FreeManeuver(turn, change.TargetId, change.Maneuver)) return state;
+        return state with { Encounters = state.Encounters!.Select(n => n.Id == e.Id ? e with { Turn = turn with { ImpactOpening = null } } : n).ToArray() };
     }
 
     // Bestas, Mestre: atirou antes de andar, andou, e troca a reação da rodada por mais um disparo.
@@ -111,7 +120,7 @@ public static class ConventionalMasteryRules
     // Armas de fogo, Expert.
     public static bool FreeReload(SheetState sheet, string family) => family == "firearms" && CombatMath.Mastery(sheet, family) >= Expert;
 
-    private static bool Interruptible(PendingResolution? pending) => pending is { Kind: "attack", RacialResponse: null, PrimaryRacial: null, VoxReactionUsed: false, TrwanieReactionUsed: false, Plan: { Counter: false, OpportunityPosition: null } };
+    private static bool Interruptible(PendingResolution? pending) => pending is { Kind: "attack", RacialResponse: null, PrimaryRacial: null, VoxReactionUsed: false, TrwanieReactionUsed: false, Plan: { Counter: false, OpportunityPosition: null, Interruption: false } };
     // Lâminas longas, Mestre: entrar na frente de alguém do mesmo grupo e virar o alvo do golpe.
     public static Result<ActionPlan> Intercept(CampaignState state, Encounter e, Guid actor, Position3? destination)
     {
@@ -169,16 +178,26 @@ public static class ConventionalMasteryRules
     {
         var actor = c.ActorId!.Value; var shot = Interrupt(s.State, s.Encounter, actor, c.AttackId);
         if (!shot.IsSuccess) throw new InvalidOperationException(shot.Error);
-        var pending = s.Encounter.Pending!;
+        var pending = s.Encounter.Pending!; var plan = shot.Value!; var target = plan.TargetId!.Value;
         s.SetParticipant(actor, p => p with { ReactionsUsed = checked(p.ReactionsUsed + 1) });
-        CombatAttackResolution.Resolve(s, shot.Value!, DefenseChoice.None, opportunity: true);
-        // O ataque original não custou nada ainda. Se deixou de ser possível, a ação declarada foi perdida.
-        if (s.Encounter.RegenerationWindow is null && !CombatValidation.Attack(s.State, s.Encounter, pending.Plan).IsSuccess)
-        {
-            var attacker = s.Participant(pending.Plan.ActorId);
-            Spend(s, pending.Plan.ActorId, attacker.Profile.Attacks.Single(a => a.Id == pending.Plan.AttackId));
-            s.Encounter = s.Encounter with { Pending = null };
-            s.Event("attack_interrupted", actor, pending.Plan.ActorId, "O disparo impediu o ataque; a ação declarada foi perdida.");
-        }
+        // O golpe original fica guardado. O disparo é um ataque comum: quem o recebe ainda pode se defender, se tiver reação.
+        // Um disparo de interrupção não pode ser interrompido nem interceptado, então a cadeia sempre termina.
+        s.Encounter = s.Encounter with { Interrupted = pending, Pending = new(plan, target, "attack", PriorityCompleted: true) };
+        s.State = s.State with { Encounters = s.State.Encounters!.Select(e => e.Id == s.Encounter.Id ? s.Encounter : e).ToArray() };
+        if (CombatAttackResolution.CanReact(s, s.Participant(target))) { s.Event("interrupt_declared", actor, target, "Disparo de interrupção declarado; quem ataca ainda pode se defender."); return; }
+        CombatAttackResolution.Resolve(s, plan, DefenseChoice.None, opportunity: true);
+        s.Encounter = s.Encounter with { Pending = null };
+    }
+    // Volta ao golpe original quando o disparo e tudo o que ele abriu terminou. O golpe ainda não custou nada;
+    // se deixou de ser possível, a ação declarada foi perdida. Acertar o disparo, sozinho, não cancela nada.
+    public static void Resume(CombatSession s)
+    {
+        if (s.Encounter is not { Interrupted: { } original, Pending: null, RegenerationWindow: null, AnatomyProtections: null, RacialInterruption: null }) return;
+        s.Encounter = s.Encounter with { Interrupted = null, Pending = original };
+        if (CombatValidation.Attack(s.State, s.Encounter, original.Plan).IsSuccess) return;
+        var attacker = original.Plan.ActorId;
+        Spend(s, attacker, s.Participant(attacker).Profile.Attacks.Single(a => a.Id == original.Plan.AttackId));
+        s.Encounter = s.Encounter with { Pending = null };
+        s.Event("attack_interrupted", attacker, original.Plan.TargetId, "O disparo impediu o ataque; a ação declarada foi perdida.");
     }
 }

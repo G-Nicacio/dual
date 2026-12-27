@@ -122,7 +122,35 @@ public sealed class CandidateCyberneticsTests
         Assert.NotEmpty(plan.Quickhacks);
         var installed = CandidateCybernetics.Install(state with { Characters = [new(id, "NPC", "", "", "", false, null, Sheet: Strong())] }, id, plan); Assert.True(installed.IsSuccess, installed.Error);
         var body = CyberneticsRules.Body(installed.Value!, id)!;
-        Assert.Equal(plan.Quickhacks, body.System.Quickhacks!.Select(p => p.Id)); Assert.Equal(plan.Charge, body.Charge); Assert.Equal(plan.Implants.Select(p => p.ModelId), (body.Implants ?? []).Select(i => i.ModelId));
+        Assert.Equal(plan.Quickhacks.Select(h => h.Id), body.System.Quickhacks!.Select(p => p.Id)); Assert.Equal(plan.Charge, body.Charge); Assert.Equal(plan.Implants.Select(p => p.ModelId), (body.Implants ?? []).Select(i => i.ModelId));
+    }
+
+    // Entre a prévia e a confirmação o acervo ganhou operações e uma revisão nova. O que nasce é o que o mestre leu.
+    [Fact]
+    public void Acervo_que_mudou_depois_da_previa_nao_troca_a_biblioteca()
+    {
+        QuickhackModel Hack(string id, string version = V, decimal charge = 10) => new(id, version, id, 2, charge, CyberCost.Main, true, [new(QuickhackStepKind.DrainCharge, .2m)], "fixture", 1, "Texto", Verified: true);
+        var state = Campaign(So("deck", CyberArchitecture.Intrusion, slots: new(3, 0, 0))); state = state with { Cybernetics = new(state.Cybernetics!.Catalog with { Quickhacks = [.. Enumerable.Range(0, 6).Select(i => Hack($"h{i}"))] }) };
+        var plan = Plan(state, Recipe()); var id = Guid.NewGuid(); CampaignState Born(QuickhackModel[] hacks) => state with { Cybernetics = new(state.Cybernetics!.Catalog with { Quickhacks = hacks }), Characters = [new(id, "NPC", "", "", "", false, null, Sheet: Strong())] };
+        var grown = Born([.. Enumerable.Range(0, 60).Select(i => Hack($"new{i}")), .. state.Cybernetics!.Catalog.Quickhacks!, .. plan.Quickhacks.Select(h => Hack(h.Id, "test-2", 90))]);
+        var body = CyberneticsRules.Body(CandidateCybernetics.Install(grown, id, plan).Value!, id)!; Assert.Equal(plan.Quickhacks.Select(h => new DefinitionPin(h.Id, h.Version)), body.System.Quickhacks);
+        Assert.Equal(3, plan.Quickhacks.Length); Assert.All(plan.Quickhacks, h => Assert.Equal(V, h.Version));
+        // Sem uma das escolhidas, recusa inteira: nada de completar com outra.
+        Assert.Equal("cyber_quickhack_invalid", CandidateCybernetics.Install(Born([.. state.Cybernetics.Catalog.Quickhacks!.Where(h => h.Id != plan.Quickhacks[0].Id)]), id, plan).Error);
+        Assert.Equal("cyber_quickhack_invalid", CandidateCybernetics.Install(grown, id, plan with { Quickhacks = plan.Quickhacks[1..] }).Error);
+    }
+
+    // A sorte é só da seed: quem não pode ter cibernética continua sorteado, e a recusa aparece como recusa.
+    [Fact]
+    public void Sorte_favoravel_recusada_nao_vira_instalacao_nem_some()
+    {
+        var state = Campaign(So("a", CyberArchitecture.Neutral)); var recipe = Recipe() with { Percent = 40 }; var demon = Strong() with { RacialIdentity = new(RacialOrigin.PureDemon, null, null, "Fixture") };
+        for (ulong slot = 0; slot < 120; slot++)
+        {
+            var (human, pure) = (CandidateCybernetics.Draw(state, Strong(), recipe, Seed(), slot), CandidateCybernetics.Draw(state, demon, recipe, Seed(), slot));
+            Assert.Equal(human is null, pure is null); if (human is null) continue;
+            Assert.NotNull(human.Plan); Assert.Null(pure!.Plan); Assert.Equal("cyber_origin_incompatible", pure.Problem);
+        }
     }
 
     [Theory]
@@ -179,5 +207,23 @@ public sealed class CandidateCyberneticsTests
         }
         // Não vira peça de mochila nem lançamento na carteira de ninguém.
         Assert.Empty(after.Assets?.Items ?? []); Assert.Null(after.Economy);
+
+        // Fluxo inteiro com acervo que muda no meio: a prévia guarda as revisões, e a confirmação dela é recusada depois da importação.
+        QuickhackModel Hack(string id, string version, decimal charge) => new(id, version, id, 2, charge, CyberCost.Main, true, [new(QuickhackStepKind.DrainCharge, .2m)], "fixture", 1, "Texto", Verified: true);
+        CampaignCommand Pack(CyberCatalog catalog) => new(default, 0, CampaignAction.Cybernetics, CyberChange: new(CyberAction.Import, "Fixture", Catalog: catalog));
+        await Do(Pack(new([So("deck", CyberArchitecture.Intrusion, slots: new(2, 0, 0))], Quickhacks: [.. Enumerable.Range(0, 5).Select(i => Hack($"h{i}", "1", 10))])));
+        async Task<(Guid Draft, GenerationStarterRequest Selection, GenerationStarterPreview Preview)> Ready()
+        {
+            var now = await State(); var id = Guid.NewGuid(); GenerationQuickReviewRow[] rows = [new(0, true, true, false, $"Hacker {id:N}")];
+            Assert.True((await new GenerationQuickDrafts(new GenerationDraftService(store)).Save(campaign, gm, new(id, 0, GenerationQuickPreview.Version, GenerationSeed.CurrentAlgorithmVersion, new(now.Revision, "7", 1, 3, 1, 10000, .25m), rows, SheetRules.MasteryBudgetVersion))).IsSuccess);
+            var picked = new GenerationStarterRequest(1, now.Revision, rows) { Cybernetics = Recipe() with { Architectures = [CyberArchitecture.Intrusion] } }; return (id, picked, (await service.Prepare(campaign, gm, id, picked)).Value!);
+        }
+        var stale = await Ready(); Assert.All(stale.Preview.Candidates.Single().Cybernetics!.Plan!.Quickhacks, h => Assert.Equal("1", h.Version));
+        await Do(Pack(new(Quickhacks: [.. Enumerable.Range(0, 5).Select(i => Hack($"h{i}", "2", 90))]))); var count = (await State()).Characters.Count;
+        Assert.False((await service.Confirm(campaign, gm, stale.Draft, new(Guid.NewGuid(), stale.Preview.Seal, stale.Selection))).IsSuccess); Assert.Equal(count, (await State()).Characters.Count);
+        // Preparar de novo mostra as revisões atuais, e o corpo nasce com elas.
+        var fresh = await Ready(); var shown = fresh.Preview.Candidates.Single().Cybernetics!.Plan!; Assert.All(shown.Quickhacks, h => Assert.Equal("2", h.Version));
+        var born = await service.Confirm(campaign, gm, fresh.Draft, new(Guid.NewGuid(), fresh.Preview.Seal, fresh.Selection)); Assert.True(born.IsSuccess, born.Error);
+        after = await State(); Assert.Equal(shown.Quickhacks.Select(h => new DefinitionPin(h.Id, h.Version)), CyberneticsRules.Body(after, after.Characters.Single(c => c.Name.StartsWith("Hacker", StringComparison.Ordinal)).Id)!.System.Quickhacks);
     }
 }

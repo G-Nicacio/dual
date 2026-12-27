@@ -157,7 +157,7 @@ public static class VoxRecitationRules
         if (r.UseMovement)
         {
             var turn = s.Encounter.Turn!;
-            s.Encounter = s.Encounter with { Turn = turn with { MovementSpent = checked(turn.MovementSpent + movement.Value) } };
+            s.Encounter = s.Encounter with { Turn = turn with { ImpactOpening = null, MovementSpent = checked(turn.MovementSpent + movement.Value) } };
         }
         var next = r with { LastCommittedRound = s.Encounter.Round, CommittedActions = checked(r.CommittedActions + 1) };
         var a = s.State.Assets!;

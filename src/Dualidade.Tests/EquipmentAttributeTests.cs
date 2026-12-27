@@ -44,7 +44,7 @@ public sealed class EquipmentAttributeTests
     public void Guardada_no_chao_quebrada_ou_de_outra_pessoa_nao_ajuda()
     {
         var ring = Model("anel", ItemKind.Accessory, 4, AttributeKind.Strength, "dedos", 10);
-        foreach (var position in new[] { "mochila", "cinto", "chão", "ground" }) Assert.Equal(100, Of(Wear(100, (ring, Own(ring, position)))));
+        foreach (var position in new[] { "mochila", "cinto", "chão", "ground", "bainha", "cofre da base" }) Assert.Equal(100, Of(Wear(100, (ring, Own(ring, position)))));
         Assert.Equal(100, Of(Wear(100, (ring, Own(ring, integrity: 0))))); Assert.Equal(100, Of(Wear(100, (ring, Own(ring) with { OwnerCharacterId = B }))));
         // Arma no lugar de roupa, ou no cinto, também não: só na mão.
         var sword = Model("espada", ItemKind.Weapon, 4, AttributeKind.Strength); Assert.Equal(100, Of(Wear(100, (sword, Own(sword, "cinto"))))); Assert.Equal(115, Of(Wear(100, (sword, Own(sword, "mão")))));
@@ -55,9 +55,9 @@ public sealed class EquipmentAttributeTests
     {
         var earring = Model("brinco", ItemKind.Accessory, 3, AttributeKind.Strength, "orelhas", 2);
         Assert.Equal(120, Of(Wear(100, [.. Enumerable.Range(0, 5).Select(i => (earring, Own(earring, suffix: $"-{i}")))])));
-        // Dois modelos diferentes no mesmo lugar disputam a vaga, e a peça mais rara fica com ela.
+        // Dois modelos no mesmo lugar disputam a vaga. Fica a que veio antes no inventário, rara ou não.
         var (hood, helm) = (Model("capuz", ItemKind.Accessory, 2, AttributeKind.Strength, "cabeça"), Model("elmo", ItemKind.Accessory, 4, AttributeKind.Strength, "cabeça"));
-        Assert.Equal(115, Of(Wear(100, (hood, Own(hood)), (helm, Own(helm)))));
+        Assert.Equal(105, Of(Wear(100, (hood, Own(hood)), (helm, Own(helm))))); Assert.Equal(115, Of(Wear(100, (helm, Own(helm)), (hood, Own(hood)))));
         var (sword, great) = (Model("espada", ItemKind.Weapon, 2, AttributeKind.Strength), Model("montante", ItemKind.Weapon, 3, AttributeKind.Strength, hands: 2));
         Assert.Equal(110, Of(Wear(100, [.. Enumerable.Range(0, 4).Select(i => (sword, Own(sword, "mão", suffix: $"-{i}")))])));
         Assert.Equal(110, Of(Wear(100, (great, Own(great, "mão")), (sword, Own(sword, "mão")))));
@@ -65,7 +65,7 @@ public sealed class EquipmentAttributeTests
         var glove = Model("luva", ItemKind.Weapon, 2, AttributeKind.Strength, "mãos") with { Weapon = null }; var shield = Model("escudo", ItemKind.Shield, 2, AttributeKind.Strength);
         Assert.Equal(115, Of(Wear(100, (glove, Own(glove, "equipado")), (glove, Own(glove, "equipado", suffix: "-2")), (sword, Own(sword, "mão")), (shield, Own(shield, "mão")))));
         var (plate, mail) = (Model("placas", ItemKind.Armor, 4, AttributeKind.Strength), Model("malha", ItemKind.Armor, 2, AttributeKind.Strength));
-        Assert.Equal(115, Of(Wear(100, (plate, Own(plate)), (mail, Own(mail)))));
+        Assert.Equal(115, Of(Wear(100, (plate, Own(plate)), (mail, Own(mail))))); Assert.Equal(105, Of(Wear(100, (mail, Own(mail)), (plate, Own(plate)))));
     }
 
     [Fact]
@@ -105,8 +105,80 @@ public sealed class EquipmentAttributeTests
     {
         bool Valid(ItemModel model) => EquipmentAttributeRules.Valid(model); var good = Model("anel", ItemKind.Accessory, 2, AttributeKind.Will, "dedos", 10);
         Assert.True(Valid(good)); Assert.True(Valid(good with { Attribute = null, Rarity = 0 })); Assert.True(Valid(Model("espada", ItemKind.Weapon, 4, AttributeKind.Strength)));
-        foreach (var bad in new[] { good with { Rarity = 1 }, good with { Rarity = 0 }, good with { Attribute = new(AttributeKind.Constitution, "dedos", 10) }, good with { Attribute = new((AttributeKind)99, "dedos") }, good with { Attribute = new(AttributeKind.Will, "dedos", 0) },
+        foreach (var bad in new[] { good with { Rarity = 1 }, good with { Rarity = 0 }, good with { Attribute = new((AttributeKind)99, "dedos") }, good with { Attribute = new(AttributeKind.Will, "dedos", 0) },
             good with { Attribute = new(AttributeKind.Will, null, 2) }, Model("faca", ItemKind.Tool, 2, AttributeKind.Strength), Model("espada", ItemKind.Weapon, 4, AttributeKind.Strength, "mão") }) Assert.False(Valid(bad));
         Assert.Equal("equipment_attribute_incompatible", AssetCatalogRules.Import(new(), new(Items: [good with { Rarity = 0 }])).Error); Assert.True(AssetCatalogRules.Import(new(), new(Items: [good])).IsSuccess);
+    }
+
+    // ---- Constituição
+
+    private static SheetState Of(CampaignState s, Guid id) => s.Characters.Single(c => c.Id == id).Sheet!;
+    private static CampaignState Close(CampaignState s) => AttributeBonusRules.Settle(s, s);
+    private static CampaignState Hp(CampaignState s, decimal hp) { var r = HealthRules.Apply(Of(s, A), new(HealthAction.Damage, Of(s, A).CurrentHp!.Value - hp, Origin: "Fixture"), "hit", 0); Assert.True(r.IsSuccess, r.Error); return s with { Characters = [s.Characters[0] with { Sheet = r.Value! }] }; }
+    private static CampaignState Bag(CampaignState s, string position) => s with { Assets = s.Assets! with { Items = [.. s.Assets.Items!.Select(i => i with { Position = position })] } };
+    private static CampaignState Tough(string position = "vestido")
+    {
+        var belt = Model("cinturao", ItemKind.Accessory, 4, AttributeKind.Constitution, "corpo"); var s = Raw(100, (belt, Own(belt, "mochila"))); var sheet = Of(s, A);
+        sheet = sheet with { CurrentHp = SheetRules.HpMaximum(sheet) }; sheet = sheet with { Resources = new(ControlOverride: 1, Policies: [], Health: HealthRules.Initialize(sheet)) };
+        return Close(Bag(s with { Characters = [s.Characters[0] with { Sheet = sheet }] }, position));
+    }
+
+    [Fact]
+    public void Constituicao_da_peca_leva_o_HP_junto_e_o_deficit_nao_muda()
+    {
+        var bare = Tough("mochila"); var full = Of(bare, A).CurrentHp!.Value; Assert.Equal(full, SheetRules.HpMaximum(Of(bare, A)));
+        // 15% de 100 são 15 de CON, 45 de HP.
+        var worn = Close(Bag(bare, "vestido")); Assert.Equal((full + 45, full + 45), (Of(worn, A).CurrentHp!.Value, SheetRules.HpMaximum(Of(worn, A)))); Assert.Same(worn, Close(worn));
+        var hurt = Hp(worn, 100); Assert.Equal(55, Of(Close(Bag(hurt, "mochila")), A).CurrentHp);
+        // Vestir e tirar várias vezes não cura nem fere.
+        for (var i = 0; i < 5; i++) hurt = Close(Bag(Close(Bag(hurt, "mochila")), "vestido")); Assert.Equal(100, Of(hurt, A).CurrentHp); Assert.Equal(LifeState.Alive, Of(hurt, A).Resources!.Health!.Life);
+    }
+    [Fact]
+    public void Tirar_a_peca_pode_derrubar_e_vestir_de_novo_nao_levanta()
+    {
+        var hurt = Hp(Tough(), 40); var survivor = hurt with { Characters = [hurt.Characters[0] with { Sheet = Of(hurt, A) with { Survival = new(SurvivalCategory.Player) } }] };
+        var down = Close(Bag(survivor, "mochila")); Assert.Equal((0m, LifeState.Dying), (Of(down, A).CurrentHp!.Value, Of(down, A).Resources!.Health!.Life));
+        var up = Close(Bag(down, "vestido")); Assert.Equal((0m, LifeState.Dying), (Of(up, A).CurrentHp!.Value, Of(up, A).Resources!.Health!.Life));
+        // NPC comum segue a regra de morte a 0 HP, uma vez só.
+        var common = hurt with { Characters = [hurt.Characters[0] with { Sheet = Of(hurt, A) with { Survival = new(SurvivalCategory.CommonNpc) } }] };
+        Assert.Equal(LifeState.Dead, Of(Close(Bag(common, "mochila")), A).Resources!.Health!.Life);
+        // Quebrar vale o mesmo que tirar.
+        var broken = survivor with { Assets = survivor.Assets! with { Items = [survivor.Assets.Items![0] with { Integrity = 0 }] } }; Assert.Equal(LifeState.Dying, Of(Close(broken), A).Resources!.Health!.Life);
+    }
+    [Fact]
+    public void Trwanie_segura_o_HP_e_a_troca_vale_quando_ela_termina()
+    {
+        var s = Hp(Tough(), 100); var frozen = s with { Characters = [s.Characters[0] with { Sheet = TrwanieRules.Begin(Of(s, A), "Fixture", 0).Value! }] };
+        var off = Close(Bag(frozen, "mochila")); Assert.Equal((100m, SheetRules.HpMaximum(Of(s, A))), (Of(off, A).CurrentHp!.Value, SheetRules.HpMaximum(Of(off, A))));
+        var ended = TrwanieRules.End(Of(off, A), "fim", 1); Assert.True(ended.IsSuccess, ended.Error);
+        Assert.Equal(55, Of(Close(off with { Characters = [off.Characters[0] with { Sheet = ended.Value! }] }), A).CurrentHp);
+    }
+    [Fact]
+    public void Peca_e_implante_trocados_juntos_contam_uma_vez_so()
+    {
+        // Sai a peça e entra o implante no mesmo comando: 45 a menos e 60 a mais. Com 30 de HP, a conta em partes derrubaria a pessoa no meio.
+        var s = Hp(Tough(), 30);
+        foreach (var change in new CyberChange[] { new(CyberAction.Import, "Fixture", Catalog: new([new("so", V, "so", CyberKind.OperatingSystem, "fixture", [0], 100, 10, [new(CyberPropertyKind.AttributeFraction, .2m, Attribute: AttributeKind.Constitution)], true, CyberArchitecture.Neutral, 100)])),
+            new(CyberAction.InstallSystem, "Fixture", A, ModelId: "so", ModelVersion: V) }) { var r = CyberneticsEngine.Apply(s, Guid.NewGuid(), change); Assert.True(r.IsSuccess, r.Error); s = r.Value!; }
+        var done = Close(Bag(s, "mochila")); Assert.Equal((45m, LifeState.Alive), (Of(done, A).CurrentHp!.Value, Of(done, A).Resources!.Health!.Life));
+    }
+
+    // ---- O corpo e o encontro decidem o que está em uso
+
+    [Fact]
+    public void Braco_perdido_tira_a_mao_e_metade_dos_aneis()
+    {
+        var ring = Model("anel", ItemKind.Accessory, 2, AttributeKind.Strength, "dedos", 10); var (sword, great) = (Model("espada", ItemKind.Weapon, 2, AttributeKind.Strength), Model("montante", ItemKind.Weapon, 3, AttributeKind.Strength, hands: 2));
+        CampaignState Lost(CampaignState s, params InjuryRecord[] injuries) { var sheet = Of(s, A); return EquipmentAttributeRules.Settle(s with { Characters = [s.Characters[0] with { Sheet = sheet with { Resources = new(Health: HealthRules.Initialize(sheet) with { Injuries = injuries }) } }] }); }
+        var gone = new InjuryRecord("a", "left-arm", "destruída"); var rings = Raw(100, [.. Enumerable.Range(0, 8).Select(i => (ring, Own(ring, suffix: $"-{i}")))]); Assert.Equal(140, Of(Lost(rings))); Assert.Equal(125, Of(Lost(rings, gone)));
+        Assert.Equal(100, Of(Lost(rings, gone, new("b", "right-arm", "destruída")))); Assert.Equal(140, Of(Lost(rings, gone with { Regeneration = new(ReconstructionKind.Limb, RecoveryOrigin.Divine, true) })));
+        Assert.Equal(110, Of(Lost(Raw(100, (great, Own(great, "mão")))))); Assert.Equal(100, Of(Lost(Raw(100, (great, Own(great, "mão"))), gone))); Assert.Equal(105, Of(Lost(Raw(100, (sword, Own(sword, "mão")), (sword, Own(sword, "mão", suffix: "-2"))), gone)));
+    }
+    [Fact]
+    public void No_encontro_vale_a_armadura_do_perfil()
+    {
+        var (plate, mail) = (Model("placas", ItemKind.Armor, 4, AttributeKind.Strength), Model("malha", ItemKind.Armor, 2, AttributeKind.Strength)); var s = Raw(100, (plate, Own(plate)), (mail, Own(mail)));
+        CampaignState In(string? armor) => EquipmentAttributeRules.Settle(s with { Encounters = [new Encounter("e", "e", "v", "s", 0, [new Participant(Profile(A) with { ArmorId = armor }, Anatomy: [])], [A], Started: true)] });
+        Assert.Equal(105, Of(In("malha"))); Assert.Equal(115, Of(In("placas"))); Assert.Equal(100, Of(In(null)));
     }
 }

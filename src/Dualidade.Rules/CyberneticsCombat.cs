@@ -117,7 +117,7 @@ public static class CyberneticsCombat
     {
         s.State = CyberneticsRules.Store(s.State, body);
         var sheet = s.Sheet(body.CharacterId); var next = CyberneticsRules.Attributes(s.State, body, sheet, s.Encounter);
-        if (!ReferenceEquals(sheet, next)) s.SetSheet(body.CharacterId, next);
+        if (!ReferenceEquals(sheet, next)) s.SetSheet(body.CharacterId, AttributeBonusRules.Vitality(sheet, next));
     }
 
     // ---- Orçamento de ações

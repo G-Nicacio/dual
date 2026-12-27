@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import type { Command, Mesa } from './mesa';
+import { cyberProblems } from './cyberRecipe';
 import { act, amount, architectures, conditions, cyberCommand, latest, price, rarities, type CyberBody, type CyberModel, type CyberUnit, type Cybernetics } from './cybernetics';
 
 type Send = (change: Record<string, unknown>, character?: string) => Promise<boolean>;
@@ -29,7 +30,7 @@ function Form({ label, button, busy, build, send, character, children }: { label
 
 function Unit({ unit, system }: { unit: CyberUnit; system?: boolean }) {
   return <li><strong>{unit.name}</strong> ({rarities[unit.rarity].toLowerCase()}{!system && `, ocupa ${amount(unit.integration)}`}){!unit.working && ' · desligado'}
-    <br /><span className="muted">Integridade {amount(unit.integrity)} de {amount(unit.maximumIntegrity)} · {conditions[unit.condition].toLowerCase()}{unit.manufacturer && ` · ${unit.manufacturer}`}{unit.provenance && ` · ${unit.provenance}`}</span>
+    <br /><span className="muted">Estado: {unit.integrityBand}{unit.integrity !== undefined && ` (${amount(unit.integrity)} de ${amount(unit.maximumIntegrity ?? 0)})`}{unit.condition !== undefined && ` · ${conditions[unit.condition].toLowerCase()}`}{unit.manufacturer && ` · ${unit.manufacturer}`}{unit.provenance && ` · ${unit.provenance}`}</span>
     {unit.effects.length > 0 ? <><br />{unit.effects.join('; ')}</> : unit.description && <><br />{unit.description}</>}
     {unit.defects.length > 0 && <><br />Defeitos: {unit.defects.join(', ')}</>}</li>;
 }
@@ -40,6 +41,8 @@ function Body({ mesa, cyber, body, busy, send }: { mesa: Mesa; cyber: Cybernetic
   return <article className="panel" aria-label={`Cibernética de ${name}`}><h3>{name}</h3>
     <dl><dt>Sistema</dt><dd>{body.system.name}, {architectures[body.architecture]}</dd><dt>Carga</dt><dd>{amount(body.charge)} de {amount(body.maximumCharge)}</dd><dt>Capacidade de integração</dt><dd>{amount(body.integrationUsed)} de {amount(body.integrationMaximum)}</dd>
       <dt>Maestria em Sistemas Operacionais</dt><dd>Rank {body.masteryRank}{body.costReduction > 0 && `, custo ${amount(body.costReduction * 100)}% menor`}{body.canPayWithEnergy && ', pode pagar com Energy'}</dd></dl>
+    {body.blocked && <div role="note"><p>O sistema não responde a este corpo: {cyberProblems[body.blocked] ?? 'a ficha deixou de ser compatível'}. Nada foi removido, e volta a funcionar se a ficha voltar a ser compatível.</p>
+      {body.blocked === 'cyber_origin_requires_gm' && !fighting && <Form label={`Autorizar cibernética de ${name}`} button="Autorizar nesta origem" busy={busy} send={send} character={id} build={() => ({ action: act.approveOrigin })} />}</div>}
     <ul><Unit unit={body.system} system />{body.implants.map(u => <Unit key={u.id} unit={u} />)}</ul>
     {body.effects.length > 0 && <p>Agora: {body.effects.join('; ')}</p>}
     {body.mind && <p>Mente: <strong>{body.mind.name}</strong>, {body.mind.contained ? 'contida' : 'independente'}. INT {amount(body.mind.intelligence)}, PRE {amount(body.mind.precision)}, VON {amount(body.mind.will)}. Integridade digital {amount(body.mind.integrity)} de {amount(body.mind.maximumIntegrity)}, carga própria {amount(body.mind.charge)} de {amount(body.mind.maximumCharge)}.{body.mind.personality && ` ${body.mind.personality}`}</p>}

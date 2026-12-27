@@ -34,41 +34,39 @@ public static class CyberneticsEngine
         };
     }
 
-    // Demônio e Deusa puros e quem usa técnica inata não têm onde instalar. Origem que a fonte não fechou depende do mestre dizer sim.
-    public static string? Eligibility(CampaignState state, SheetState sheet, bool approved)
-    {
-        if (sheet.RacialIdentity?.Origin is RacialOrigin.PureDemon or RacialOrigin.PureGoddess) return "cyber_origin_incompatible";
-        if (sheet.ManagedAccess?.Innate ?? sheet.Secrets.Access?.Innate ?? false) return "cyber_innate_active";
-        return sheet.RacialIdentity?.Origin is RacialOrigin.Hybrid or RacialOrigin.Profane && !approved ? "cyber_origin_requires_gm" : null;
-    }
     private static CyberModel? Find(CampaignState state, CyberChange c, CyberKind kind) =>
         (state.Cybernetics!.Catalog.Models ?? []).FirstOrDefault(m => m.Id == c.ModelId && m.Version == c.ModelVersion && m.Kind == kind && m.Verified);
     // Instalar a partir de uma peça da mochila gasta a peça, da mesma raridade que está na etiqueta.
-    private static Result<CampaignState> Consume(CampaignState state, Guid commandId, CyberChange c, CyberModel model, Guid character)
+    private static Result<CampaignState> Consume(CampaignState state, CyberChange c, CyberModel model, Guid character)
     {
         if (c.ItemId is null) return Ok(state);
         var item = (state.Assets?.Items ?? []).FirstOrDefault(i => i.Id == c.ItemId && i.OwnerCharacterId == character && i.Quantity > 0 && !InventoryRules.IsDestroyed(i));
-        if (item is null || model.ItemModelId is null || !item.ModelId.StartsWith(model.ItemModelId, StringComparison.Ordinal)
-            || (state.Assets!.Catalog?.Items ?? []).FirstOrDefault(m => m.Id == item.ModelId && m.Version == item.ModelVersion)?.Rarity != c.Rarity) return Fail("cyber_item_incompatible");
-        return AssetEngine.Apply(state, commandId, new(AssetAction.ConsumeItem, Id: item.Id, Reason: c.Reason), DateTimeOffset.UnixEpoch);
+        // Nome parecido não basta: vale a ligação que o catálogo escreveu, na revisão e na raridade certas.
+        if (item is null || !(model.Items ?? []).Contains(new(item.ModelId ?? "", item.ModelVersion ?? "", c.Rarity))) return Fail("cyber_item_incompatible");
+        // A peça vira parte do corpo: sai do inventário aqui, porque consumir pelo comando de item é só para o que empilha.
+        return Ok(state with { Assets = state.Assets! with { Items = [.. state.Assets.Items!.Select(i => i.Id == item.Id ? i with { Quantity = i.Quantity - 1, Position = i.Quantity == 1 ? "instalado" : i.Position, Slot = null, History = [.. i.History ?? [], "Instalado no corpo: " + c.Reason] } : i)] } });
     }
     private static Result<CampaignState> System(CampaignState state, Guid commandId, CyberChange c, Guid id, SheetState sheet)
     {
         if (Find(state, c, CyberKind.OperatingSystem) is not { } model || !model.Rarities.Contains(c.Rarity)) return Fail("cyber_model_unknown");
-        if (Eligibility(state, sheet, c.ApproveOrigin) is { } refusal) return Fail(refusal);
+        var old = CyberneticsRules.Body(state, id); var origin = sheet.RacialIdentity?.Origin; var approved = c.ApproveOrigin || old?.ApprovedOrigin is { } said && said == origin;
+        if (CyberneticsRules.Eligibility(sheet, approved) is { } refusal) return Fail(refusal);
         if (!Text(c.Manufacturer ?? "", 200, false) || !Text(c.Provenance ?? "", 1000, false) || !Enum.IsDefined(c.Condition)) return Fail("invalid_cyber_command");
-        var old = CyberneticsRules.Body(state, id); var unit = new CyberUnit(commandId.ToString("N"), model.Id, model.Version, c.Rarity, 1, c.Condition, null, c.Manufacturer, c.Provenance);
+        var unit = new CyberUnit(commandId.ToString("N"), model.Id, model.Version, c.Rarity, 1, c.Condition, null, c.Manufacturer, c.Provenance);
         unit = unit with { Integrity = CyberneticsRules.IntegrityMaximum(state, unit) };
         if (model.Slots is { } slots && model.Architecture == CyberArchitecture.Intrusion)
         {
-            var drawn = Quickhacks.Draw(state.Cybernetics!.Catalog, slots, $"{state.Id:N}|{unit.Id}", _ => true); if (!drawn.IsSuccess) return Fail(drawn.Error!);
+            // Biblioteca já escolhida, como a da prévia do gerador, precisa preencher as vagas exatas do sistema. Sem ela, o sorteio.
+            if (c.Quickhacks is not null && !Quickhacks.Fills(state, slots, c.Quickhacks)) return Fail("cyber_quickhack_invalid");
+            var drawn = c.Quickhacks is not null ? Result<DefinitionPin[]>.Success(c.Quickhacks) : Quickhacks.Draw(state.Cybernetics!.Catalog, slots, $"{state.Id:N}|{unit.Id}", _ => true); if (!drawn.IsSuccess) return Fail(drawn.Error!);
             unit = unit with { Quickhacks = drawn.Value };
         }
+        else if (c.Quickhacks is not null) return Fail("cyber_quickhack_invalid");
         // Trocar por um sistema menor não arranca implante de ninguém: primeiro remove, depois troca.
         if (CyberneticsRules.IntegrationUsed(state, unit, old?.Implants ?? []) > CyberneticsRules.IntegrationMaximum(state, unit)) return Fail("cyber_capacity_short");
-        var consumed = Consume(state, commandId, c, model, id); if (!consumed.IsSuccess) return consumed;
+        var consumed = Consume(state, c, model, id); if (!consumed.IsSuccess) return consumed;
         state = consumed.Value!;
-        var body = new CyberBody(id, unit, old?.Implants, RevealedTo: null) { }; var maximum = CyberneticsRules.ChargeMaximum(state, body);
+        var body = new CyberBody(id, unit, old?.Implants, RevealedTo: null, ApprovedOrigin: approved && origin is RacialOrigin.Hybrid or RacialOrigin.Profane ? origin : null); var maximum = CyberneticsRules.ChargeMaximum(state, body);
         // O primeiro sistema sai carregado. A troca leva só a carga que já existia.
         body = body with { Charge = old is null ? maximum : Math.Min(old.Charge, maximum) };
         return Ok(state with { Cybernetics = state.Cybernetics! with { Bodies = [.. (state.Cybernetics.Bodies ?? []).Where(b => b.CharacterId != id), body] } });
@@ -76,6 +74,7 @@ public static class CyberneticsEngine
     private static Result<CampaignState> Implant(CampaignState state, Guid commandId, CyberChange c, Guid id)
     {
         if (CyberneticsRules.Body(state, id) is not { } body) return Fail("cyber_system_required");
+        if (CyberneticsRules.Blocked(state, c.ApproveOrigin ? body = Approve(state, body) : body) is { } refusal) return Fail(refusal);
         if (Find(state, c, CyberKind.Implant) is not { } model || !model.Rarities.Contains(c.Rarity)) return Fail("cyber_model_unknown");
         if (!Text(c.Manufacturer ?? "", 200, false) || !Text(c.Provenance ?? "", 1000, false) || !Enum.IsDefined(c.Condition)) return Fail("invalid_cyber_command");
         if ((body.Implants ?? []).Length >= 100) return Fail("cyber_capacity_short");
@@ -83,9 +82,11 @@ public static class CyberneticsEngine
         var unit = new CyberUnit(commandId.ToString("N"), model.Id, model.Version, c.Rarity, 1, c.Condition, null, c.Manufacturer, c.Provenance);
         unit = unit with { Integrity = CyberneticsRules.IntegrityMaximum(state, unit) };
         if (CyberneticsRules.IntegrationUsed(state, body.System, [.. body.Implants ?? [], unit]) > CyberneticsRules.IntegrationMaximum(state, body.System)) return Fail("cyber_capacity_short");
-        var consumed = Consume(state, commandId, c, model, id);
+        var consumed = Consume(state, c, model, id);
         return consumed.IsSuccess ? Ok(CyberneticsRules.Store(consumed.Value!, body with { Implants = [.. body.Implants ?? [], unit] })) : consumed;
     }
+    private static CyberBody Approve(CampaignState state, CyberBody body) => state.Characters.First(c => c.Id == body.CharacterId).Sheet!.RacialIdentity?.Origin is { } origin and (RacialOrigin.Hybrid or RacialOrigin.Profane)
+        ? body with { ApprovedOrigin = origin } : body;
     private static Result<CampaignState> Change(CampaignState state, CyberChange c, CyberBody body, SheetState sheet)
     {
         var unit = CyberneticsRules.Units(body).FirstOrDefault(u => u.Id == c.UnitId);
@@ -116,6 +117,8 @@ public static class CyberneticsEngine
                     Defects = c.Action == CyberAction.RemoveDefect ? unit.Defects!.Where(d => d.DefectId != c.DefectId).ToArray() is { Length: > 0 } left ? left : null
                     : unit.Defects!.Select(d => d.DefectId == c.DefectId ? d with { Known = true } : d).ToArray()
                 }));
+            case CyberAction.ApproveOrigin:
+                return Approve(state, body) is var approved && approved.ApprovedOrigin is not null && approved != body ? Ok(CyberneticsRules.Store(state, approved)) : Fail("cyber_origin_not_pending");
             case CyberAction.LearnQuickhack: return Learn(state, c, body);
             case CyberAction.SetMind: return Mind(state, c, body);
             case CyberAction.Use:
@@ -125,8 +128,8 @@ public static class CyberneticsEngine
                     var readings = CyberneticsRules.Read(state, body, null); decimal charge;
                     if (unit is not null && CyberneticsRules.Model(state, unit) is { Activation: { } activation } model && CyberneticsRules.UnitWorks(state, body, unit, null))
                         charge = CyberneticsRules.Cost(state, sheet, readings, activation.Charge, CyberneticsCombat.Specific(model));
-                    else if ((body.System.Quickhacks ?? []).Any(h => h.Id == c.UnitId))
-                        charge = CyberneticsRules.Cost(state, sheet, readings, state.Cybernetics!.Catalog.Quickhacks!.Last(h => h.Id == c.UnitId).Charge, CyberPropertyKind.QuickhackCost);
+                    else if (Quickhacks.Installed(state, body, c.UnitId) is { } hack)
+                        charge = CyberneticsRules.Cost(state, sheet, readings, hack.Charge, CyberPropertyKind.QuickhackCost);
                     else return Fail("cyber_unavailable");
                     var paid = CyberneticsRules.Pay(state, sheet, body, charge, c.PayWithEnergy); if (!paid.IsSuccess) return Fail(paid.Error!);
                     state = CyberneticsRules.Store(state, paid.Value.Body);
@@ -168,16 +171,17 @@ public static class CyberneticsEngine
     private static CyberBodyView View(CampaignState state, CyberBody body, bool gm)
     {
         var sheet = CombatValidation.Sheet(state, body.CharacterId); var e = CyberneticsRules.Fight(state, body.CharacterId); var system = CyberneticsRules.Model(state, body.System);
+        bool Diagnosed(CyberEffect x) => CyberneticsRules.Diagnosed(body, x);
         CyberUnitView Unit(CyberUnit u)
         {
             var model = CyberneticsRules.Model(state, u);
-            return new(u.Id, model.Name, u.Rarity, model.Kind == CyberKind.Implant ? model.Integration : 0, u.Integrity, CyberneticsRules.IntegrityMaximum(state, u), CyberneticsRules.UnitWorks(state, body, u, e), model.Description,
+            return new(u.Id, model.Name, u.Rarity, model.Kind == CyberKind.Implant ? model.Integration : 0, AssetEngine.IntegrityBand(u.Integrity, CyberneticsRules.IntegrityMaximum(state, u)), CyberneticsRules.UnitWorks(state, body, u, e), model.Description,
                 [.. model.Properties.Select(Describe)], [.. (u.Defects ?? []).Where(d => gm || d.Known).Select(d => (state.Cybernetics!.Catalog.Defects!.First(x => x.Id == d.DefectId && x.Version == d.DefectVersion).Name) + (gm && !d.Known ? " (oculto)" : ""))],
-                u.Condition, u.Manufacturer, gm ? u.Provenance : null);
+                u.Manufacturer, gm ? u.Integrity : null, gm ? CyberneticsRules.IntegrityMaximum(state, u) : null, gm ? u.Condition : null, gm ? u.Provenance : null);
         }
         return new(body.CharacterId, system.Architecture!.Value, Unit(body.System), [.. (body.Implants ?? []).Select(Unit)], body.Charge, CyberneticsRules.ChargeMaximum(state, body),
             CyberneticsRules.IntegrationUsed(state, body.System, body.Implants ?? []), CyberneticsRules.IntegrationMaximum(state, body.System), CyberneticsRules.Rank(sheet), CyberneticsRules.Reduction(state, sheet),
-            CyberneticsRules.Rank(sheet) >= ConventionalMasteryRules.Master, CyberneticsCombat.Options(state, e, body), [.. (body.Effects ?? []).Where(x => CyberneticsRules.Now(x, e)).Select(x => $"{x.Name}: {Describe(x.Property)}")], body.Mind);
+            CyberneticsRules.Rank(sheet) >= ConventionalMasteryRules.Master, CyberneticsCombat.Options(state, e, body), [.. (body.Effects ?? []).Where(x => CyberneticsRules.Now(x, e)).Select(x => $"{(gm || Diagnosed(x) ? x.Name : CyberneticsRules.Undiagnosed)}: {Describe(x.Property, gm || Diagnosed(x))}")], body.Mind, gm ? CyberneticsRules.Blocked(state, body) : null);
     }
     private static string Skill(string id) => id switch
     {
@@ -199,7 +203,8 @@ public static class CyberneticsEngine
         "performance" => "Atuação",
         _ => id
     };
-    public static string Describe(CyberProperty p)
+    public static string Describe(CyberProperty p) => Describe(p, true);
+    private static string Describe(CyberProperty p, bool named)
     {
         static string Number(decimal value) => value.ToString("0.##", global::System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
         static string Percent(decimal value) => (value > 0 ? "+" : "") + Number(value * 100) + "%"; static string Plain(decimal value) => (value > 0 ? "+" : "") + Number(value);
@@ -250,6 +255,8 @@ public static class CyberneticsEngine
             _ => $"{Plain(p.Value)} contra rastreamento"
         };
         var when = p.Phase switch { CyberPhase.Active => "ativo: ", CyberPhase.AfterEnd => "ao encerrar: ", CyberPhase.AfterFull => "na duração máxima: ", _ => "" };
+        // O texto livre de um defeito costuma dizer qual defeito é.
+        if (!named) return p.Kind == CyberPropertyKind.Narrative ? "o corpo responde de um jeito estranho" : main;
         return when + main + (p.Kind != CyberPropertyKind.Narrative && p.Text is { } text ? $" ({text})" : "");
     }
 }

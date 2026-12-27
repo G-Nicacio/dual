@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { CyberPlanView, CyberRecipePanel } from './CyberRecipePanel';
+import { CyberPlanView, CyberRecipePanel, CyberTally } from './CyberRecipePanel';
 import { emptyCyber, matchesCyber, parseCyber, type CyberOutcome, type CyberRecipe } from './cyberRecipe';
 import { api, ApiError } from './api';
 import type { Model, Definition, Assets } from './assets';
@@ -1376,7 +1376,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         {starter.selection.legendaryEquipment && <p>Peça lendária, {starter.selection.legendaryEquipment.percent.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}% por NPC: {rareCount(starter.report.candidates.map(row => row.equipment?.legendary))}. Chance de sair ao menos uma vez neste lote: {atLeastOne(starter.selection.legendaryEquipment.percent, starter.report.candidates.length)}.</p>}
         {starter.selection.priorInjury && <p>Lesão antiga, {starter.selection.priorInjury.percent.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}% por NPC: {rareCount(starter.report.candidates.map(row => row.priorInjury))}. Chance de ao menos um NPC deste lote ficar com a marca: {injuryAtLeastOne(starter.report.candidates)}. Chance efetiva por NPC: {injuryEffectiveText(starter.report.candidates, starter.selection.priorInjury.percent)}.</p>}
         {starter.selection.voxPercent !== undefined && <p>Conhecimento inicial de Vox, {starter.selection.voxPercent.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}% por NPC: saiu em {starter.report.candidates.filter(row => row.vox).length} de {starter.report.candidates.length}.</p>}
-        {starter.selection.cybernetics?.percent !== undefined && <p>Cibernética, {starter.selection.cybernetics.percent.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}% por NPC: saiu em {starter.report.candidates.filter(row => row.cybernetics).length} de {starter.report.candidates.length}.</p>}
+        {starter.selection.cybernetics && <CyberTally outcomes={starter.report.candidates.map(row => row.cybernetics)} percent={starter.selection.cybernetics.percent} />}
         {starter.report.candidates.map(row => <article key={row.slot} aria-label={`Ficha integral ${row.slot + 1}`}>
           <h5>{row.name}</h5><p>{row.privateDescription}</p>
           {row.body && <p>{bodyText(row.body)}</p>}

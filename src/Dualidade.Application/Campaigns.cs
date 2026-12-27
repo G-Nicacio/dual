@@ -903,6 +903,8 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 state = state with { Name = command.Name.Trim() }; break;
             default: return Result<CampaignAck>.Fail("invalid_command");
         }
+        // Tirar ou quebrar uma peça pode baixar o HP. Vale antes das conferências abaixo, para que elas já vejam quem caiu; o tempo da mesa só conta no fim.
+        state = AttributeBonusRules.Settle(state, state);
         state = VoxOriginalPassiveRules.Reconcile(state, command.CommandId);
         state = VoxRecitationRules.InterruptInvalid(state, command.CommandId);
         state = VoxRecitationRules.FreezeClocksOutsideWindow(state, now);
@@ -917,9 +919,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         state = command.Action == CampaignAction.Table && command.TableChange!.Action == TableAction.Correct
             ? CombatScoreRules.Clear(state) : CombatScoreRules.Commit(previous, state);
         state = EconomyEngine.FollowClock(state);
-        // Antes da cibernética: o implante que soma sobre o atributo efetivo já conta o equipamento.
-        state = EquipmentAttributeRules.Settle(state);
-        state = CyberneticsRules.Settle(previous, state);
+        state = AttributeBonusRules.Settle(previous, state);
         state = CombatProjection.Refresh(previous, state);
         state = ArenaProjection.Refresh(previous, state);
         state = state with { Revision = checked(state.Revision + 1) };

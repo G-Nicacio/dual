@@ -1,7 +1,7 @@
 // Receita de cibernética do gerador: o que o mestre digita, e a conferência do que voltou.
 export type CyberRecipe = { quality: number; maximumRarity: number; maximumImplants: number; architectures?: number[]; purposes?: number[]; maximumPrice?: number; maximumLegendary?: number; percent?: number; approveOrigin?: boolean };
 export type CyberPiece = { modelId: string; name: string; rarity: number; price: number };
-export type CyberOutcome = { problem?: string; plan?: { system: CyberPiece; implants: CyberPiece[]; totalPrice: number; integrationUsed: number; integrationMaximum: number; charge: number; quickhacks: string[]; notEvaluated: string[]; mindPending?: boolean } };
+export type CyberOutcome = { problem?: string; plan?: { system: CyberPiece; implants: CyberPiece[]; totalPrice: number; integrationUsed: number; integrationMaximum: number; charge: number; quickhacks: { id: string; version: string; name: string }[]; notEvaluated: string[]; mindPending?: boolean } };
 export type CyberForm = { on: boolean; quality: string; rarity: number; implants: string; architecture: string; purposes: number[]; price: string; legendary: string; percent: string; approve: boolean };
 export const emptyCyber: CyberForm = { on: false, quality: '0', rarity: 0, implants: '3', architecture: '', purposes: [], price: '', legendary: '1', percent: '', approve: false };
 
@@ -30,4 +30,17 @@ export function matchesCyber(outcome: CyberOutcome | undefined, recipe: CyberRec
   return !outcome.problem && plan.implants.length <= recipe.maximumImplants && pieces.every(piece => piece.rarity <= recipe.maximumRarity)
     && pieces.filter(piece => piece.rarity === 4).length <= (recipe.maximumLegendary ?? 1) && plan.integrationUsed <= plan.integrationMaximum
     && plan.totalPrice === pieces.reduce((sum, piece) => sum + piece.price, 0) && (recipe.maximumPrice === undefined || plan.totalPrice <= recipe.maximumPrice);
+}
+
+export const cyberProblems: Record<string, string> = {
+  generation_cyber_unavailable: 'nada no catálogo cabe na raridade, no preço e nos filtros pedidos',
+  cyber_innate_active: 'técnica inata ativa é incompatível com sistema operacional',
+  cyber_origin_incompatible: 'esta origem não aceita cibernética',
+  cyber_origin_requires_gm: 'esta origem precisa da sua autorização',
+  cyber_quickhack_pool_short: 'o catálogo não tem operações suficientes para o sistema sorteado'
+};
+export function cyberTally(outcomes: (CyberOutcome | undefined)[]) {
+  const reasons = new Map<string, number>(), drawn = outcomes.filter(outcome => outcome !== undefined);
+  for (const outcome of drawn) if (!outcome.plan) { const reason = cyberProblems[outcome.problem ?? ''] ?? 'o conjunto sorteado foi recusado'; reasons.set(reason, (reasons.get(reason) ?? 0) + 1); }
+  return { drawn: drawn.length, installed: drawn.filter(outcome => outcome.plan).length, refused: [...reasons].map(([reason, count]) => ({ reason, count })) };
 }
