@@ -158,7 +158,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 var attack = profile.Profile.Attacks.Single(a => a.Id == c.AttackId); cost = c.Action != CombatAction.Attack || ConventionalMasteryRules.FollowUp(encounter!.Turn, profile, attack) ? null : PerkRules.Cost(tx.State, new("preview", c.ActorId!.Value, c.TargetId, c.AttackId, UsePerk: c.UsePerk), attack);
                 if (attack.Strahl is not null)
                 {
-                    var paid = StrahlRules.Prepare(sheet, attack, profile.CrimsonRounds > 0, tx.State.Timeline?.Seconds ?? 0, TalentExecutorRules.ExecutableRevisions(tx.State), c.StrahlAmplified).Value!;
+                    var paid = StrahlRules.Prepare(sheet, attack, profile.CrimsonRounds > 0, tx.State.Timeline?.Seconds ?? 0, TalentExecutorRules.ExecutableRevisions(tx.State), c.StrahlAmplified, tx.State).Value!;
                     energy = paid.OwnCost; vital = paid.VitalCost; life = StrahlRules.LifeAfter(sheet, vital);
                     var plan = c.Action == CombatAction.Attack ? new ActionPlan("preview", c.ActorId!.Value, c.TargetId, c.AttackId, StrahlAmplified: c.StrahlAmplified)
                         : StrahlMasterRules.ResponsePlan(tx.State, encounter!, encounter!.Pending!, attack, c.StrahlAmplified);
@@ -435,7 +435,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         var permission = SheetPermission(state, actor, command.TargetId); if (permission is not null) return permission;
         if (!gm)
         {
-            if (change.Action is not (ResourceAction.Pay or ResourceAction.AllocatePassive) || change.Configuration is not null || change.Health is not null
+            if (change.Action is not (ResourceAction.Pay or ResourceAction.AllocatePassive or ResourceAction.PrepareEnergy) || change.Configuration is not null || change.Health is not null
                 || change.Effect is not null || change.Rest is not null || change.Approvals is not null || change.Seconds != 0 || change.Reason is not null || change.Balance is not null || change.Overloads is not null || change.Exposure is not null) return "forbidden";
             var policies = state.Characters.Single(c => c.Id == command.TargetId).Sheet?.Resources?.Policies ?? [];
             if (change.PolicyIds?.Any(id => !policies.Any(p => p.Id == id && p.KnownToController)) == true) return "energy_policy_unavailable";

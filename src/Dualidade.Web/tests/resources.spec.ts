@@ -256,6 +256,41 @@ test('reconciliação: sobrecarga por manifestação conserva prévia, cancelame
     expect(JSON.stringify(state)).not.toContain('REST_HIDDEN_POLICY');
   } finally { await f.close(); }
 });
+test('talentos de Energy: preparar é livre, o uso só sai na sobretaxa, e a meditação rende em dobro', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    const talent = (id: string, name: string, kind: number, value: number | null) => ({ id, name, category: 'Fixture', cost: 1, minimumLevel: 1, prerequisites: [], description: 'Fixture', source: 'Fixture', version: 'test-1', verified: true, public: true, maxUses: 1, restRecharge: 1, effects: [{ kind, description: 'Fixture', value }] });
+    const talentCatalog = [talent('waive', 'Dispensa de fixture', 71, null), talent('renew', 'Renovação de fixture', 76, 30)];
+    await f.command(15, { talentCatalog, reason: 'Fixture' });
+    for (const { id } of talentCatalog) { await f.command(23, { talentPin: { id, version: 'test-1' }, reason: 'Autorização de fixture' }); await f.command(14, { targetId: f.owned, sheetChange: { action: 9, talentId: id } }); }
+    expect((await f.resource({ action: 1, configuration: { controlOverride: 1, policies: [{ id: 'a', name: 'Uso A', version: 'fixture-1', category: 0, referenceCost: 100, knownToController: true, surchargeApplies: true, source: 'fixture' }] }, reason: 'Fixture' })).status()).toBe(200);
+    expect((await f.resource({ action: 15, balance: 500, reason: 'Saldo de fixture' })).status()).toBe(200);
+    const page = await f.a.newPage(); await page.goto(`/#campaign/${f.id}/character/${f.owned}`);
+    const panel = page.getByRole('region', { name: 'Energy e saúde' }); const confirm = page.getByRole('button', { name: 'Confirmar recursos', exact: true });
+    const step = async (name: string) => { await panel.getByRole('button', { name, exact: true }).click(); await confirm.click(); await expect(page.getByRole('dialog')).toHaveCount(0); };
+    await expect(panel).toContainText('Dispensa de fixture: ignorar a sobretaxa do próximo uso · 1 uso(s)');
+    await step('Prévia: preparar'); await expect(panel).toContainText('Preparado.');
+    await panel.getByLabel(/Uso A/).check(); await step('Prévia do pagamento');
+    // Sem sobretaxa ainda, o preparo continua valendo e a prévia já mostra o próximo uso sem ela.
+    await expect(panel).toContainText('acúmulos 1 · custo 100'); await expect(panel).toContainText('· 1 uso(s)');
+    await step('Prévia: desistir do preparo'); await expect(panel).toContainText('acúmulos 1 · custo 125');
+    await step('Prévia: preparar'); await step('Prévia do pagamento');
+    await expect(panel).toContainText('acúmulos 2 · custo 150'); await expect(panel).toContainText('· 0 uso(s)'); await expect(panel.getByRole('button', { name: 'Prévia: preparar', exact: true })).toBeDisabled();
+    expect((await f.view(f.a.request)).characters.find(c => c.id === f.owned)!.sheet!.currentEnergy).toBe(300);
+    expect((await f.resource({ action: 15, balance: 0, reason: 'Saldo de fixture' })).status()).toBe(200);
+    const master = await f.gm.newPage(); await master.goto(`/#campaign/${f.id}`);
+    await master.getByRole('button', { name: 'Tempo e descanso', exact: true }).click();
+    const rest = master.getByRole('region', { name: 'Tempo e descanso' }); await rest.getByLabel('Incluir Participante A', { exact: true }).check();
+    await rest.getByLabel('Duração comum em horas').fill('1'); await rest.getByLabel('Atividade padrão').selectOption('meditation'); await rest.getByRole('button', { name: 'Copiar padrão aos selecionados' }).click();
+    await rest.getByLabel('Usar o talento que dobra os primeiros minutos de meditação').check(); await rest.getByLabel('Motivo / contexto do descanso').fill('Fixture');
+    const reserve = (await f.view()).characters.find(c => c.id === f.owned)!.sheet!.resources!.reserve;
+    await rest.getByRole('button', { name: 'Prévia do descanso do grupo' }).click(); await master.getByRole('button', { name: 'Confirmar recursos', exact: true }).click();
+    await expect(master.getByRole('heading', { name: 'DESCANSO CONCLUÍDO!' })).toBeVisible();
+    // 8% por hora, com meia hora em dobro.
+    await expect.poll(async () => (await f.view()).characters.find(c => c.id === f.owned)!.sheet!.currentEnergy).toBe(Math.floor(reserve * .12));
+  } finally { await f.close(); }
+});
+
 test('L07-REG: janela vital, cancelamento, reconexão, Expert e sigilo sem pagamento repetido', async ({ browser }) => {
   const f = await fixture(browser, 1000, 320, 100000);
   try {

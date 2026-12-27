@@ -28,7 +28,7 @@ public static class ResourceTime
             || request.Participants.Any(p => p is null) || request.Participants.Select(p => p.CharacterId).Distinct().Count() != request.Participants.Length) return Result<bool>.Fail("invalid_rest_plan");
         foreach (var person in request.Participants)
         {
-            if (person.RecoveryMultiplier < 0 || person.Activities is null || person.Activities.Length is < 1 or > 1000 || person.Activities.Any(a => a is null)
+            if (person.RecoveryMultiplier < 0 || person.Activities is null || person.Activities.Length is < 1 or > 1000 || person.Activities.Any(a => a is null || a.Renewed)
                 || !Enum.IsDefined(person.Eligibility) || person.Conditions?.Length > 1000 || person.Food?.Length > 1000 || person.Accommodation?.Length > 1000 || person.ApprovalReason?.Length > 1000)
                 return Result<bool>.Fail("invalid_rest_plan");
             decimal end = 0;
@@ -117,9 +117,11 @@ public static class ResourceTime
                     if (sheet.Resources.Health!.Life == LifeState.Dead) return Result<CampaignState>.Fail("dead_cannot_rest");
                     results.Add(new(person.CharacterId, sheet.CurrentEnergy.Value, sheet.CurrentEnergy.Value, sheet.CurrentHp, sheet.CurrentHp, true, false, UseSnapshot(sheet)));
                 }
-                var ended = EndAscensionsForRest(state, change.Rest.Participants);
+                var renewed = EnergyTalents.Renew(state, change.Rest.Participants); if (!renewed.IsSuccess) return Result<CampaignState>.Fail(renewed.Error!);
+                var restPlans = renewed.Value!;
+                var ended = EndAscensionsForRest(state, restPlans);
                 if (!ended.IsSuccess) return Result<CampaignState>.Fail(ended.Error!);
-                var rest = new RestRecord(commandId, timeline.Seconds, checked(timeline.Seconds + change.Rest.DurationSeconds), RestStatus.Active, change.Rest.Participants, results.ToArray());
+                var rest = new RestRecord(commandId, timeline.Seconds, checked(timeline.Seconds + change.Rest.DurationSeconds), RestStatus.Active, restPlans, results.ToArray());
                 state = ReplaceRest(state, rest); state = state with { Timeline = state.Timeline! with { ActiveRestId = commandId } };
                 return Advance(state, rest.TargetEnd, commandId);
             case ResourceAction.ContinueRest:
@@ -278,7 +280,7 @@ public static class ResourceTime
                         var sheet = state.Characters.Single(c => c.Id == person.CharacterId).Sheet!;
                         var derived = EnergyRules.Derive(sheet); if (!derived.IsSuccess) return Result<CampaignState>.Fail(derived.Error!);
                         var balance = sheet.CurrentEnergy!.Value;
-                        var talentFactor = ReviewedReposeRecovery.Factor(state, sheet, interval);
+                        var talentFactor = ReviewedReposeRecovery.Factor(state, sheet, interval) * EnergyTalents.RestFactor(state, sheet, interval);
                         var units = checked(sheet.Resources!.RecoveryRemainder + derived.Value!.Reserve * rate.Value * (next - now) * person.RecoveryMultiplier * talentFactor * PerkRules.Meditation(state, person.CharacterId, interval));
                         var gain = Numbers.Floor(units / EnergyRules.RecoveryDenominator);
                         var reachesCap = units >= (derived.Value.Reserve - balance) * EnergyRules.RecoveryDenominator;

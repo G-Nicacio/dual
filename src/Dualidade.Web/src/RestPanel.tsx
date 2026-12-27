@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Command, Mesa } from './mesa';
+import type { Character, Command, Mesa } from './mesa';
 import type { RestRecord } from './resources';
 import { useResourcePreview } from './ResourcePreview';
 type Row = { included: boolean; sleep: string; meditation: string; repose: string; watch: string; everyday: string; multiplier: string;
-  watchAs: string; eligibility: string; interrupted: boolean; conditions: string; food: string; accommodation: string; approval: string };
-function defaults(hours: string): Row { return { included: false, sleep: hours, meditation: '0', repose: '0', watch: '0', everyday: '0', multiplier: '1', watchAs: '', eligibility: '0', interrupted: false, conditions: '', food: '', accommodation: '', approval: '' }; }
+  watchAs: string; eligibility: string; interrupted: boolean; renewal: boolean; conditions: string; food: string; accommodation: string; approval: string };
+function defaults(hours: string): Row { return { included: false, sleep: hours, meditation: '0', repose: '0', watch: '0', everyday: '0', multiplier: '1', watchAs: '', eligibility: '0', interrupted: false, renewal: false, conditions: '', food: '', accommodation: '', approval: '' }; }
 const status = ['Em andamento', 'Pausado para decisão', 'Concluído', 'Cancelado'];
+// 76: talento que dobra a recuperação nos primeiros minutos de meditação. O servidor confere aprovação e uso restante.
+function renews(mesa: Mesa, character: Character) { return character.sheet?.talents.some(own => mesa.talentCatalog?.find(t => t.id === own.definitionId)?.effects?.some(e => e.kind === 76)) === true; }
 export function RestPanel({ mesa, busy, command }: { mesa: Mesa; busy: boolean; command: (input: Command, revision?: number) => Promise<boolean> }) {
   const [hours, setHours] = useState('8'); const [activity, setActivity] = useState('sleep'); const [rows, setRows] = useState<Record<string, Row>>({});
   const preview = useResourcePreview(mesa, undefined, command, busy); const disabled = busy || preview.loading;
@@ -32,7 +34,7 @@ export function RestPanel({ mesa, busy, command }: { mesa: Mesa; busy: boolean; 
               const seconds = Number(r[key]) * 3600; if (!Number.isFinite(seconds) || seconds < 0) throw new Error('Intervalo inválido');
               if (seconds > 0) { activities.push({ startOffset: start, endOffset: start + seconds, activity: kind, watchAs: kind === 5 && r.watchAs !== '' ? Number(r.watchAs) : null }); start += seconds; }
             }
-            return { characterId: c.id, activities, recoveryMultiplier: Number(r.multiplier), eligibility: Number(r.eligibility), interrupted: r.interrupted, conditions: r.conditions, food: r.food, accommodation: r.accommodation, approvalReason: r.approval };
+            return { characterId: c.id, activities, recoveryMultiplier: Number(r.multiplier), eligibility: Number(r.eligibility), interrupted: r.interrupted, ...(r.renewal ? { renewal: true } : {}), conditions: r.conditions, food: r.food, accommodation: r.accommodation, approvalReason: r.approval };
           });
           void preview.prepare({ action: 10, rest: { durationSeconds: duration, participants }, reason: String(d.get('reason')) }, event.currentTarget.querySelector('button'));
         } catch { preview.setError('Confira duração e intervalos finitos antes de gerar a prévia.'); }
@@ -43,6 +45,7 @@ export function RestPanel({ mesa, busy, command }: { mesa: Mesa; busy: boolean; 
           <label>Modificador manual de recuperação<input type="number" min="0" step="any" value={r.multiplier} onChange={e => update(c.id, 'multiplier', e.target.value)} required /></label>
           <label>Condições do local<input value={r.conditions} onChange={e => update(c.id, 'conditions', e.target.value)} maxLength={1000} /></label><label>Alimentação<input value={r.food} onChange={e => update(c.id, 'food', e.target.value)} maxLength={1000} /></label><label>Acomodação<input value={r.accommodation} onChange={e => update(c.id, 'accommodation', e.target.value)} maxLength={1000} /></label>
           <label className="checkbox"><input type="checkbox" checked={r.interrupted} onChange={e => update(c.id, 'interrupted', e.target.checked)} />Descanso interrompido</label>
+          {renews(mesa, c) && <label className="checkbox"><input type="checkbox" checked={r.renewal} onChange={e => update(c.id, 'renewal', e.target.checked)} />Usar o talento que dobra os primeiros minutos de meditação</label>}
           <label>Autorização individual dos usos<select value={r.eligibility} onChange={e => update(c.id, 'eligibility', e.target.value)}><option value="0">Pendente de decisão</option><option value="1">Não restaurar usos</option><option value="2">Curto autorizado (mínimo 1h)</option><option value="3">Longo autorizado (mínimo 8h)</option></select></label>
           <label>Motivo da elegibilidade individual<input value={r.approval} onChange={e => update(c.id, 'approval', e.target.value)} required={Number(r.eligibility) > 1} maxLength={1000} /></label>
         </>}</fieldset>; })}

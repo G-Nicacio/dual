@@ -23,7 +23,7 @@ public static class RacialReflectionRules
         var ids = attack.EnergyPolicyIds ?? [];
         if (ids.Length == 0 || ids.Any(id => !(attacker.Resources?.Policies ?? []).Any(p => p.Id == id))) return Fail("racial_opponent_cost_requires_definition");
         var opposing = ids.Select(id => attacker.Resources!.Policies!.Single(p => p.Id == id)).ToArray();
-        if (opposing.Any(p => p.Origin != EnergyOrigin.Own) || opposing.Where(p => p.VitalPayment).Sum(p => EnergyRules.Cost(p, EnergyRules.Derive(attacker).Value!, EnergyRules.OverloadFor(attacker.Resources!, p))) > attacker.CurrentEnergy) return Fail("racial_vital_reflection_requires_arbitration");
+        if (opposing.Any(p => p.Origin != EnergyOrigin.Own) || opposing.Where(p => p.VitalPayment).Sum(p => EnergyRules.Cost(p, EnergyRules.Derive(state, attacker).Value!, EnergyRules.OverloadFor(attacker.Resources!, p))) > attacker.CurrentEnergy) return Fail("racial_vital_reflection_requires_arbitration");
         var adjustedReference = attack.Strahl is not null && pending.Plan.StrahlAmplified ? StrahlRules.ReferenceCost * 1.5m : opposing.Sum(p => p.ReferenceCost);
         var reference = Math.Max(400, adjustedReference * .6m);
         var payment = RacialArsenalCommands.Payment(state, actor, d); if (!payment.IsSuccess) return Fail(payment.Error!);

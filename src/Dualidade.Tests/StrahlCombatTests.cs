@@ -179,6 +179,20 @@ public sealed class StrahlCombatTests
     }
 
     [Fact]
+    public void LowerSurchargeTalentReachesTheShotAndItsPreviewAlike()
+    {
+        var talent = new TalentDefinition("rhythm", "Ritmo", "Fixture", 1, 1, [], "Fixture", "fixture", "test-1", true, true, Effects: [new(TalentEffectKind.SurchargeStep, "Fixture", .2m)]);
+        var s = WithCaster(Ready(1000, 20000), x => x with { Secrets = x.Secrets with { EnergyStock = 100000 }, Talents = [.. x.Talents, new(talent.Id, talent.Version, 1)] });
+        s = s with { TalentCatalog = [.. s.TalentCatalog ?? [], talent], TalentRevisionHistory = [], TalentExecutorAuthorizations = s.TalentExecutorAuthorizations ?? [] };
+        s = TalentExecutorRules.SetAuthorization(s, new(talent.Id, talent.Version), A, "fixture", true).Value!;
+        s = Fire(Declare(s), 10); Assert.Equal(13750, Character(s, A).CurrentEnergy);
+        // 5.000 x 1,20 / 0,8, no lugar dos 7.813 da sobretaxa comum.
+        var attack = Encounter(s).Participants.Single(p => p.Profile.CharacterId == A).Profile.Attacks.Single();
+        Assert.Equal(7500, StrahlRules.Prepare(Character(s, A), attack, false, 0, campaign: s).Value!.OwnCost);
+        Assert.Contains("\"Own\":7500", CombatValidation.PaymentFingerprint(Character(s, A), attack, false, s));
+    }
+
+    [Fact]
     public void ProtectedStockCurrentMasteryAndPerManifestationOverloadRemainAuthoritative()
     {
         var s = Ready(1000, 20000);

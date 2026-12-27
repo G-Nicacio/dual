@@ -16,7 +16,7 @@ public enum RestStatus { Active, Paused, Completed, Cancelled }
 public enum ResourceAction
 {
     Initialize, Configure, Pay, AllocatePassive, OpenPassiveWindow, ClosePassiveWindow,
-    Health, RegisterTimedEffect, CancelTimedEffect, AdvanceTime, Rest, ContinueRest, CancelRest, ResolveDecision, ApproveRestUses, SetBalance, ResolveOverloads, SetSolarExposure
+    Health, RegisterTimedEffect, CancelTimedEffect, AdvanceTime, Rest, ContinueRest, CancelRest, ResolveDecision, ApproveRestUses, SetBalance, ResolveOverloads, SetSolarExposure, PrepareEnergy
 }
 public sealed record EnergyPolicy(string Id, string Name, string Version, EnergyCategory Category, decimal ReferenceCost,
     bool KnownToController = false, EnergyOrigin Origin = EnergyOrigin.Own, decimal? ControlOverride = null,
@@ -73,8 +73,17 @@ public sealed record ResourceState(decimal? ControlOverride = null, decimal Limi
     EnergyPolicyBinding[]? PolicyBindings = null, int? ControlLevel = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] RacialEffectsState? RacialEffects = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] RegenerationState? Regeneration = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ImpositionState? Imposition = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] RacialArsenalState? Arsenal = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] AmbientIsolation[]? AmbientIsolation = null);
-public sealed record EnergyDerived(decimal Stock, decimal Protected, decimal Reserve, decimal Limit, decimal Control, decimal PassivePool, decimal CapabilityCostMultiplier = 1);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] AmbientIsolation[]? AmbientIsolation = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] EnergyPreparation? Prepared = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] EnergyRhythm? Rhythm = null);
+// Talento escolhido antes do uso. Só é gasto quando o uso realmente aproveita o efeito.
+public sealed record EnergyPreparation(TalentEffectKind Effect, string TalentId);
+// A última manifestação paga, para quem alterna. Só existe em quem tem o talento.
+public sealed record EnergyRhythm(string Last, decimal? ReliefRound = null);
+// Descontos dos talentos autorizados, já resolvidos. Duas fontes para o mesmo custo não somam.
+public sealed record EnergySavings(decimal Technique = 0, decimal Vox = 0, decimal? Step = null, decimal? VoxStep = null, decimal Upkeep = 0, decimal VoxUpkeep = 0,
+    int Relief = 0, string InnateIds = "");
+public sealed record EnergyDerived(decimal Stock, decimal Protected, decimal Reserve, decimal Limit, decimal Control, decimal PassivePool, decimal CapabilityCostMultiplier = 1,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] EnergySavings? Savings = null);
 public sealed record EnergyUseOutcome(SheetState Sheet, decimal OwnCost, decimal AmbientCost, decimal VitalCost);
 public sealed record HealthCommand(HealthAction Action, decimal Amount = 0, HealthParcelKind Kind = HealthParcelKind.Conventional,
     string Origin = "", HealingRestriction Restrictions = HealingRestriction.None, HealingMethod Method = HealingMethod.Cure,
@@ -88,10 +97,12 @@ public sealed record TimedResourceEffect(string Id, Guid CharacterId, TimedEffec
     decimal? NextMaintenanceAt = null, decimal IntervalSeconds = 10, string? PolicyId = null, string? ModifierId = null,
     bool Dangerous = false, string Source = "", EnergyPolicy? PinnedPolicy = null, string? PropertyId = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ManifestationInstanceId = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] EnergyPolicy[]? MaintenanceGroup = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? RacialInstanceId = null);
-public sealed record ActivityInterval(decimal StartOffset, decimal EndOffset, ActivityKind Activity, ActivityKind? WatchAs = null);
+public sealed record ActivityInterval(decimal StartOffset, decimal EndOffset, ActivityKind Activity, ActivityKind? WatchAs = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Renewed = false);
 public sealed record RestParticipantPlan(Guid CharacterId, ActivityInterval[] Activities, decimal RecoveryMultiplier = 1,
     RestEligibility Eligibility = RestEligibility.Undecided, bool Interrupted = false, string Conditions = "",
-    string Food = "", string Accommodation = "", string ApprovalReason = "");
+    string Food = "", string Accommodation = "", string ApprovalReason = "",
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Renewal = false);
 public sealed record RestRequest(decimal DurationSeconds, RestParticipantPlan[] Participants);
 public sealed record RestApproval(Guid CharacterId, RestEligibility Eligibility, string Reason);
 public sealed record RestUseResult(string Id, string Name, int? Before, int? After, bool KnownToController);
@@ -106,7 +117,8 @@ public sealed record ResourceChange(ResourceAction Action, ResourceState? Config
     bool Simultaneous = false, PassiveAllocation[]? Passive = null, HealthCommand? Health = null,
     TimedResourceEffect? Effect = null, string? EffectId = null, decimal Seconds = 0, RestRequest? Rest = null,
     Guid? RestId = null, RestApproval[]? Approvals = null, bool Approve = false, string? Reason = null, decimal? Balance = null,
-    ManifestationOverload[]? Overloads = null, SolarExposure? Exposure = null);
+    ManifestationOverload[]? Overloads = null, SolarExposure? Exposure = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] TalentEffectKind? Prepare = null);
 public sealed record EnergyPolicyView(string Id, string Name, decimal ReferenceCost, bool Maintenance, string? ManifestationId = null,
     int? Overload = null, decimal? EffectiveCost = null);
 public sealed record ResourcePrivateView(decimal Stock, decimal Protected, HealthState Health, EnergyPolicy[] Policies,
@@ -118,7 +130,9 @@ public sealed record ResourcePrivateView(decimal Stock, decimal Protected, Healt
 public sealed record ResourceView(decimal Reserve, decimal Limit, decimal Control, int Overload, decimal Balance,
     PassiveAllocation[] Passive, decimal PassivePool, bool PassiveWindowOpen, LifeState Life, EnergyPolicyView[] Policies,
     RestUseCounter[] Counters, ResourcePrivateView? Private, int? ControlLevel = null, bool ControlResolutionRequired = false,
-    bool Frozen = false);
+    bool Frozen = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] TalentEffectKind? Prepared = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] EnergyPreparationView[]? Preparations = null);
+public sealed record EnergyPreparationView(TalentEffectKind Effect, string TalentId, int? RemainingUses);
 public sealed record RestResultView(Guid RestId, decimal Start, decimal TargetEnd, RestStatus Status, RestParticipantResult[] Results);
 public sealed record TimelinePrivateView(TimedResourceEffect[] Effects, PendingTimeDecision? Decision, RestRecord[] Rests);
 public sealed record TimelineView(decimal Seconds, RestResultView[] Rests, TimelinePrivateView? Private);

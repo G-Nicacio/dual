@@ -16,7 +16,7 @@ public static class StrahlVariantRules
     public const decimal LebensraubReference = 6500, LebensraubDamage = 600, DrainFraction = .5m;
 
     public static Result<StrahlVariantCandidate> Prepare(SheetState sheet, StrahlVariantKind kind, string policyId,
-        string manifestationId, decimal time, TalentDefinition[]? catalog = null, bool amplified = false, bool crimson = false)
+        string manifestationId, decimal time, TalentDefinition[]? catalog = null, bool amplified = false, bool crimson = false, CampaignState? campaign = null)
     {
         if (!Enum.IsDefined(kind) || string.IsNullOrWhiteSpace(manifestationId) || string.IsNullOrWhiteSpace(policyId) || time < 0)
             return Result<StrahlVariantCandidate>.Fail("invalid_strahl_variant");
@@ -48,7 +48,7 @@ public static class StrahlVariantRules
         }
         policy = policy with { ReferenceCost = reference };
         if (crimson) policy = policy with { ControlOverride = Math.Max(EnergyRules.ControlMultiplier(control), RacialCapabilityRules.Doskonalosc(sheet) ? 1 : .95m) };
-        var payment = EnergyRules.Pay(sheet, [policy], false, time);
+        var payment = EnergyRules.Pay(campaign, sheet, [policy], false, time);
         if (!payment.IsSuccess) return Result<StrahlVariantCandidate>.Fail(payment.Error!);
         var paid = payment.Value!;
         if (use is not null)

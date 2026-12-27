@@ -41,7 +41,7 @@ public static class StrahlSalvoRules
     // O candidato não consome ação/RNG e não dispara. Nenhum chamador de produção nesta etapa.
     public static Result<StrahlSalvoCandidate> Prepare(SheetState sheet, StrahlSalvoKind kind, Guid actor,
         Guid[]? targets, string policyId, string manifestationId, decimal time, TalentDefinition[]? catalog = null,
-        bool amplified = false, bool crimson = false)
+        bool amplified = false, bool crimson = false, CampaignState? campaign = null)
     {
         if (!Enum.IsDefined(kind) || actor == Guid.Empty || targets is not { Length: > 0 }
             || targets.Any(t => t == Guid.Empty || t == actor)
@@ -78,7 +78,7 @@ public static class StrahlSalvoRules
         // A política armazenada não é alterada e nunca se habilita pagamento vital para variantes.
         policy = policy with { ReferenceCost = reference.Value };
         if (crimson) policy = policy with { ControlOverride = Math.Max(EnergyRules.ControlMultiplier(control), RacialCapabilityRules.Doskonalosc(sheet) ? 1 : .95m) };
-        var payment = EnergyRules.Pay(sheet, [policy], false, time);
+        var payment = EnergyRules.Pay(campaign, sheet, [policy], false, time);
         if (!payment.IsSuccess) return Result<StrahlSalvoCandidate>.Fail(payment.Error!);
         var paid = payment.Value!;
         if (use is not null)

@@ -36,9 +36,15 @@ public static class TalentEffects
             or TalentEffectKind.DodgeOpening or TalentEffectKind.DodgeGuard or TalentEffectKind.UnarmedAlternation or TalentEffectKind.UnarmedAlternationDie or TalentEffectKind.GroundStrike
             or TalentEffectKind.FlankAccuracy or TalentEffectKind.ImpulseDie or TalentEffectKind.CoveringFire or TalentEffectKind.HeavyPenalty or TalentEffectKind.HeavySteadyPenalty
             or TalentEffectKind.CommittedPenalty or TalentEffectKind.HeavyWear or TalentEffectKind.HeavyProneDie or TalentEffectKind.HeavyImpulse => Whole(e.Value),
-        TalentEffectKind.BlockResidual or TalentEffectKind.StandUpShare or TalentEffectKind.HeavyDamage or TalentEffectKind.CommittedDamage or TalentEffectKind.HeavyBlockPierce => Share(e.Value),
+        TalentEffectKind.BlockResidual or TalentEffectKind.StandUpShare or TalentEffectKind.TechniqueSaving or TalentEffectKind.VoxSaving or TalentEffectKind.UpkeepSaving or TalentEffectKind.VoxUpkeepSaving or TalentEffectKind.MeditationRecovery or TalentEffectKind.SleepRecovery or TalentEffectKind.HeavyDamage or TalentEffectKind.CommittedDamage or TalentEffectKind.HeavyBlockPierce => Share(e.Value),
         TalentEffectKind.AimIgnoresPartialCover or TalentEffectKind.AimIgnoresHighCover or TalentEffectKind.AimByMovement or TalentEffectKind.MissOpeningPersists
             or TalentEffectKind.IgnoresDifficultTerrain => e.Value is null,
+        // A sobretaxa comum é 25% por uso: o talento só pode baixá-la.
+        TalentEffectKind.SurchargeStep or TalentEffectKind.VoxSurchargeStep => e.Value is >= 0 and < .25m,
+        TalentEffectKind.SurchargeRelief => Whole(e.Value),
+        TalentEffectKind.SurchargeWaiver or TalentEffectKind.VoxSurchargeWaiver or TalentEffectKind.DoubleLimit => e.Value is null && d.MaxUses is not null && d.RestRecharge != RechargeKind.None,
+        // Minutos de meditação em dobro.
+        TalentEffectKind.MeditationRenewal => e.Value is > 0 and <= 240 && d.MaxUses is not null && d.RestRecharge != RechargeKind.None,
         // Sem limite por descanso, a gratuita anularia o preço de Mirar.
         TalentEffectKind.AimAfterMove => e.Value is null && d.MaxUses is not null && d.RestRecharge != RechargeKind.None,
         TalentEffectKind.BonusDash or TalentEffectKind.BonusDisengage or TalentEffectKind.BonusStance => e.Value is null && (d.MaxUses is null || d.RestRecharge != RechargeKind.None),

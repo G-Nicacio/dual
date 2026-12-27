@@ -238,3 +238,22 @@ Valem para o ataque convencional, inclusive com Relíquia ou arma divina. Vox, S
 | 63 | Golpe Pesado que também ganhou o efeito 48 | bônus |
 
 Dado adicional é mais um dado do mesmo tamanho da arma. O jogador declara o Golpe Pesado antes da rolagem.
+
+## Talentos de Energy
+
+Os números são lidos a cada conta, da definição que o mestre autorizou. A prévia e a cobrança usam a mesma leitura. Duas fontes do mesmo desconto não somam: vale a melhor.
+
+| kind | Efeito | value |
+|---|---|---|
+| 64 | Desconto no custo de referência de técnica inata e de Relíquia | fração |
+| 65 | Desconto no custo de referência dos Vox | fração |
+| 66 e 67 | Sobretaxa por uso consecutivo, de qualquer manifestação ou só dos Vox. A comum é 0,25 | fração menor que 0,25 |
+| 68 e 69 | Desconto na manutenção, de qualquer manifestação ou só dos Vox | fração |
+| 70 | Trocar de manifestação alivia o acúmulo da anterior, uma vez por rodada | etapas |
+| 71 e 72 | Um uso ignora a sobretaxa, de qualquer manifestação ou só de um Vox. O acúmulo continua contando | vazio |
+| 73 | Dobra a vazão em uma única manifestação. O saldo continua sendo o limite | vazio |
+| 74 e 75 | Aumento da recuperação na meditação e no sono | fração |
+| 76 | Dobra a recuperação nos primeiros minutos de meditação do descanso | minutos |
+
+Os efeitos 71, 72, 73 e 76 exigem `maxUses` e recarga por descanso. O jogador prepara 71, 72 ou 73 antes de usar. Preparar e desistir são livres: o uso só é gasto quando o pagamento aproveita o efeito. A manutenção não recebe os descontos 64 e 65.
+

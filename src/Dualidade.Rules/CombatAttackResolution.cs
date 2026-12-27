@@ -54,7 +54,7 @@ public static class CombatAttackResolution
             var bound = StrahlRules.Bind(s.State, plan.ActorId, attack, s.Encounter);
             if (!bound.IsSuccess) throw new InvalidOperationException(bound.Error);
             attack = bound.Value!;
-            var prepared = StrahlRules.Prepare(before, attack, actor.CrimsonRounds > 0, s.Time, TalentExecutorRules.ExecutableRevisions(s.State), plan.StrahlAmplified);
+            var prepared = StrahlRules.Prepare(before, attack, actor.CrimsonRounds > 0, s.Time, TalentExecutorRules.ExecutableRevisions(s.State), plan.StrahlAmplified, s.State);
             if (!prepared.IsSuccess) throw new InvalidOperationException(prepared.Error);
             strahl = prepared.Value!;
         }
@@ -135,7 +135,7 @@ public static class CombatAttackResolution
         var echo = eligible && (first ? authorizeFirstEcho : (echoDie = s.Dice.Draw(4)) == 4);
         if (echo)
         {
-            var derived = EnergyRules.Derive(before).Value!;
+            var derived = EnergyRules.Derive(s.State, before).Value!;
             var ownPaid = before.CurrentEnergy!.Value - paid.CurrentEnergy!.Value;
             var recalculated = ownPolicies.Sum(p => EnergyRules.Cost(p with { ControlOverride = 1 }, derived, EnergyRules.OverloadFor(before.Resources!, p)));
             var updated = s.Sheet(plan.ActorId);

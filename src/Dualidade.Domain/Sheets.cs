@@ -33,7 +33,10 @@ public enum TalentEffectKind { Manual, AttributeBudgetPotential, StrahlProjectio
     ExposedCritical, MissOpening, MissOpeningPersists, MissOpeningDie, DefendedOpening, RhythmBreak, ExposedCriticalDie, CounterDie, CounterCritical, DodgeOpening, DodgeGuard, BlockResidual,
     UnarmedAlternation, UnarmedAlternationDie, GroundStrike, FlankAccuracy, ImpulseDie, CoveringFire, StandUpShare, IgnoresDifficultTerrain, BonusDash, BonusDisengage, BonusStance,
     // Golpe Pesado e a modalidade de compromisso total.
-    HeavyPenalty, HeavyDamage, HeavySteadyPenalty, CommittedPenalty, CommittedDamage, HeavyWear, HeavyProneDie, HeavyBlockPierce, HeavyImpulse }
+    HeavyPenalty, HeavyDamage, HeavySteadyPenalty, CommittedPenalty, CommittedDamage, HeavyWear, HeavyProneDie, HeavyBlockPierce, HeavyImpulse,
+    // Energy: custo, sobretaxa, manutenção, vazão e descanso.
+    TechniqueSaving, VoxSaving, SurchargeStep, VoxSurchargeStep, UpkeepSaving, VoxUpkeepSaving, SurchargeRelief, SurchargeWaiver, VoxSurchargeWaiver, DoubleLimit,
+    MeditationRecovery, SleepRecovery, MeditationRenewal }
 public enum ReviewedCheckContext { EnergyAnalysis, DetectableEnergy, DemonicRitualKnowledge, EvidenceConnection, InsightAgainstDeception, MedicalDiagnosis, FalseIdentity, DirectIntimidation, AreaAttackReflex, PhysicalCondition, FallOrForcedMovement, RitualRecords, MentalCondition, SupernaturalFear, MentalManipulation, MentalConditionRecovery, VoxResearch, MovementAcrobatics, EnergyInterferenceResistance }
 public sealed record ReviewedCheckBonus(string TalentId, ReviewedCheckContext Context, string? SkillId, string Label, int Bonus, decimal? SkillTotal);
 public sealed record TalentEffect(TalentEffectKind Kind, string Description, decimal? Value = null);

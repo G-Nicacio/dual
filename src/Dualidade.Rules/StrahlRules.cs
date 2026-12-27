@@ -66,7 +66,7 @@ public static class StrahlRules
     }
 
     public static Result<EnergyUseOutcome> Prepare(SheetState sheet, CombatAttack attack, bool crimson, decimal time,
-        TalentDefinition[]? catalog = null, bool amplified = false)
+        TalentDefinition[]? catalog = null, bool amplified = false, CampaignState? campaign = null)
     {
         var access = RacialAccessRules.Inspect(sheet);
         if (attack.Strahl is null || access.DemonicEnergy != RacialEligibility.Eligible || access.Form == RacialForm.ResurgenceDemonic)
@@ -86,7 +86,7 @@ public static class StrahlRules
         // D04/ADR0016: o acesso legítimo convencional já prova a aptidão vital.
         // Não conceder nem persistir o antigo flag de arbitragem do pagamento avulso.
         var candidate = sheet with { Resources = sheet.Resources! with { VitalPaymentEligible = true } };
-        var prepared = EnergyRules.PrepareJointStrahl(candidate, policy, time);
+        var prepared = EnergyRules.PrepareJointStrahl(candidate, policy, time, campaign);
         if (!prepared.IsSuccess) return prepared;
         var paid = prepared.Value!;
         return Result<EnergyUseOutcome>.Success(paid with

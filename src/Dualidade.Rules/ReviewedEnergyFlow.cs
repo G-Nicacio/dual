@@ -43,18 +43,20 @@ public static class ReviewedEnergyFlow
         (Acquired(state, sheet, "EN06") ? .10m : 0) + (Acquired(state, sheet, "EN07") ? .10m : 0)
         + (Acquired(state, sheet, "EN09") ? .15m : 0);
 
+    internal static EnergyAdjustment Adjust(CampaignState state, SheetState sheet) => new(Fraction(state, sheet), EnergyTalents.Savings(state, sheet), EnergyTalents.PreparationLost(state, sheet));
+
     // The GM chooses the context of an existing resistance check. No automatic test, skill bonus,
     // mitigation, access grant or reduction in the cost of a manifestation is created.
     public static int ResistanceBonus(CampaignState state, SheetState sheet, ReviewedCheckContext context) =>
         context == ReviewedCheckContext.EnergyInterferenceResistance && Acquired(state, sheet, "EN08") ? 3 : 0;
 
     public static Result<EnergyDerived> Derive(CampaignState state, SheetState sheet) =>
-        EnergyRules.DeriveWithReviewedFlow(sheet, Fraction(state, sheet));
+        EnergyRules.DeriveWithReviewedFlow(sheet, Adjust(state, sheet));
 
     public static Result<EnergyUseOutcome> Pay(CampaignState state, SheetState sheet, EnergyPolicy[] policies, bool simultaneous, decimal time) =>
-        EnergyRules.PayWithReviewedFlow(sheet, policies, simultaneous, time, Fraction(state, sheet));
+        EnergyRules.PayWithReviewedFlow(sheet, policies, simultaneous, time, Adjust(state, sheet));
 
     internal static Result<EnergyUseOutcome> Pay(CampaignState state, SheetState sheet, EnergyPolicy[] policies, bool simultaneous, decimal time,
         VitalPaymentProvenance provenance) =>
-        EnergyRules.PayWithReviewedFlow(sheet, policies, simultaneous, time, Fraction(state, sheet), provenance);
+        EnergyRules.PayWithReviewedFlow(sheet, policies, simultaneous, time, Adjust(state, sheet), provenance);
 }

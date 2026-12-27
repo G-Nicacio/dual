@@ -24,6 +24,7 @@ public static class ResourceEngine
     {
         if (!Enum.IsDefined(change.Action) || change.Reason?.Length > 1000) return Result<CampaignState>.Fail("invalid_resource_command");
         if (change.Exposure is not null && change.Action != ResourceAction.SetSolarExposure) return Result<CampaignState>.Fail("invalid_resource_command");
+        if (change.Prepare is not null && change.Action != ResourceAction.PrepareEnergy) return Result<CampaignState>.Fail("invalid_resource_command");
         var state = original with { Characters = original.Characters.ToList(), Timeline = original.Timeline ?? new() };
         try
         {
@@ -48,9 +49,9 @@ public static class ResourceEngine
             var character = state.Characters.Find(c => c.Id == targetId);
             if (character?.Sheet is not { } sheet) return Result<CampaignState>.Fail("sheet_not_initialized");
             var before = sheet; var time = state.Timeline.Seconds;
-            if (state.Table?.Paused == true && change.Action is ResourceAction.Pay or ResourceAction.AllocatePassive && string.IsNullOrWhiteSpace(change.Reason))
+            if (state.Table?.Paused == true && change.Action is ResourceAction.Pay or ResourceAction.AllocatePassive or ResourceAction.PrepareEnergy && string.IsNullOrWhiteSpace(change.Reason))
                 return Result<CampaignState>.Fail("session_paused");
-            if (change.Action is not ResourceAction.Pay and not ResourceAction.AllocatePassive && string.IsNullOrWhiteSpace(change.Reason)) return Result<CampaignState>.Fail("reason_required");
+            if (change.Action is not ResourceAction.Pay and not ResourceAction.AllocatePassive and not ResourceAction.PrepareEnergy && string.IsNullOrWhiteSpace(change.Reason)) return Result<CampaignState>.Fail("reason_required");
             if (change.Action != ResourceAction.Initialize && sheet.Resources is null) return Result<CampaignState>.Fail("resources_not_initialized");
             var observedResources = EnergyPolicyRevisionRules.Observe(state, character.Id, sheet.Resources);
             if (!observedResources.IsSuccess) return Result<CampaignState>.Fail(observedResources.Error!);
@@ -61,7 +62,7 @@ public static class ResourceEngine
                 case ResourceAction.Configure:
                     if (change.Action == ResourceAction.Initialize && sheet.Resources is not null) return Result<CampaignState>.Fail("resources_already_initialized");
                     var input = change.Configuration ?? new();
-                    if (input.AmbientIsolation is not null || input.Arsenal is not null || input.Imposition is not null || input.Regeneration is not null || input.RacialEffects is not null || input.Health is not null || input.Overload != 0 || input.RecoveryRemainder != 0 || input.PaidThisRound || input.ActedThisRound || input.PassiveWindowRound is not null || (input.Passive?.Length ?? 0) != 0 || input.ManifestationOverloads is not null || input.PolicyBindings is not null)
+                    if (input.Prepared is not null || input.Rhythm is not null || input.AmbientIsolation is not null || input.Arsenal is not null || input.Imposition is not null || input.Regeneration is not null || input.RacialEffects is not null || input.Health is not null || input.Overload != 0 || input.RecoveryRemainder != 0 || input.PaidThisRound || input.ActedThisRound || input.PassiveWindowRound is not null || (input.Passive?.Length ?? 0) != 0 || input.ManifestationOverloads is not null || input.PolicyBindings is not null)
                         return Result<CampaignState>.Fail("invalid_resource_configuration");
                     var current = sheet.Resources ?? new(Health: HealthRules.Initialize(sheet));
                     var knownBindings = EnergyPolicyRevisionRules.WithKnownBindings(state, character.Id, current);
@@ -107,6 +108,15 @@ public static class ResourceEngine
                         : EnergyRules.Pay(state, sheet, policies.ToArray(), change.Simultaneous, time);
                     if (!payment.IsSuccess) return Result<CampaignState>.Fail(payment.Error!);
                     sheet = payment.Value!.Sheet; break;
+                case ResourceAction.PrepareEnergy:
+                    // Escolher e desistir são livres: o uso do talento só sai quando o pagamento aproveita o efeito.
+                    if (change.Prepare is { } chosen)
+                    {
+                        if (!EnergyTalents.Preparable(chosen) || !TalentEffects.Ready(state, sheet, chosen)) return Result<CampaignState>.Fail("talent_unavailable");
+                        sheet = sheet with { Resources = sheet.Resources! with { Prepared = new(chosen, TalentEffects.Find(state, sheet, chosen)!.Value.Own.DefinitionId) } };
+                    }
+                    else sheet = sheet with { Resources = sheet.Resources! with { Prepared = null } };
+                    break;
                 case ResourceAction.AllocatePassive:
                     if (sheet.Resources!.PassiveWindowRound != decimal.Floor(time / 10) || sheet.Resources.ActedThisRound) return Result<CampaignState>.Fail("passive_window_closed");
                     if (change.Passive is null) return Result<CampaignState>.Fail("invalid_resource_command");

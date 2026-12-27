@@ -265,6 +265,7 @@ const errors: Record<string, string> = {
   combat_action_unavailable: 'O recurso de ação necessário não está disponível.',
   combat_reaction_unavailable: 'A reação está indisponível nesta rodada ou condição.',
   combat_attack_unavailable: 'Ataque indisponível para este controlador.',
+  renewal_requires_meditation: 'O plano precisa ter meditação para dobrar a recuperação.',
   heavy_strike_unavailable: 'Este golpe pesado não está disponível para esta arma ou personagem.',
   talent_bonus_action_unavailable: 'Nenhum talento disponível permite fazer isso como ação bônus agora.',
   aim_unavailable: 'Esta forma de mirar não está disponível agora.',

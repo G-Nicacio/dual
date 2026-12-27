@@ -8,7 +8,10 @@ export type Health = { life: number; lastMaximum: number; unattributedDeficit: n
   trwanie?: { frozenHp: number; impacts: { id: string; at: number; components: { amount: number; origin: string }[] }[] } | null;
   trwanieSettlements?: { id: string; total: number; applied: number; overkill: number; attributionPending: boolean; discarded?: boolean }[] | null;
   maximumNeutralizations?: { settlementId: string; amount: number; source: { id: string }; released: boolean }[] | null };
+// Talentos escolhidos antes do uso; o servidor só os gasta quando o pagamento aproveita o efeito.
+export const preparationNames: Record<number, string> = { 71: 'ignorar a sobretaxa do próximo uso', 72: 'ignorar a sobretaxa do próximo Vox', 73: 'dobrar a vazão de uma manifestação' };
 export type Resources = { reserve: number; limit: number; control: number; controlLevel: number | null; controlResolutionRequired: boolean; overload: number; balance: number; passivePool: number; passiveWindowOpen: boolean; life: number; frozen?: boolean;
+  prepared?: number | null; preparations?: { effect: number; talentId: string; remainingUses: number | null }[] | null;
   passive: { attribute: number; amount: number }[]; policies: { id: string; name: string; referenceCost: number; maintenance: boolean; manifestationId?: string | null; overload?: number | null; effectiveCost?: number | null }[];
   counters: { id: string; name: string; value: number; maximum: number; recharge: number; reset: number; knownToController: boolean }[];
   private: { stock: number; protected: number; health: Health; policies: Policy[]; controlOverride: number | null; limitAdjustment: number; vitalPaymentEligible: boolean;
