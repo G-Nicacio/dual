@@ -32,6 +32,7 @@ O motor é orientado a dados. O repositório traz as regras e fixtures sintétic
 ## Efeitos
 
 - Bônus de atributo não altera a base. CON é aceita: muda o HP máximo, e o atual acompanha pela mesma reconciliação do restante do sistema, uma vez por comando. Durante a Trwanie o máximo muda na hora e o HP fica congelado; ao encerrar, o teto é acertado antes de a dívida entrar. Cada fonte respeita o próprio teto.
+- Duas Trwanies podem segurar perdas diferentes ao mesmo tempo. Cada uma segura o teto por cima do que a anterior já segurava, e a peça que volta é descontada uma vez só. Devolver uma parte nunca baixa o teto, não cura e não fere; com tudo de volta, vale o teto natural. Peça que volta e sai de novo dentro da mesma Trwanie não encerra o vínculo anterior.
 - Redução de dano corta o que sobrou das defesas, só na parcela física direta. Fontes multiplicam.
 - Crítico garantido exige acerto e não muda o resultado natural.
 - A Integração amplia apenas propriedades marcadas com `amplifiable`, uma vez, com o teto junto. Não amplia ações, integridade, capacidade, custo ou duração.

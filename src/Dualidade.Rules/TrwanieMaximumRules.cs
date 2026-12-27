@@ -23,9 +23,26 @@ public static class TrwanieMaximumRules
         // Uma ficha que não comporta aquela soma não tem como tê-la devolvido.
         return SheetRules.Derive(other).IsSuccess ? SheetRules.NaturalHpMaximum(other) : SheetRules.NaturalHpMaximum(sheet);
     }
-    // O que já voltou da perda reduz a parte neutralizada; o máximo nunca passa do que a pessoa tem de fato.
-    private static decimal Amount(SheetState sheet, MaximumNeutralization n) => n.Source.Automatic is not { } link ? n.Amount
-        : Math.Clamp(n.Amount - (SheetRules.NaturalHpMaximum(sheet) - NaturalWith(sheet, link.Settled)), 0, n.Amount);
+    // Cada Trwanie encerrada com perda segura o máximo em cima do que as anteriores já seguravam. A parte que volta é descontada uma vez só,
+    // na ordem em que os vínculos nasceram: devolver peça ou implante nunca baixa o máximo, e devolver tudo dá o máximo natural.
+    private static decimal Automatic(SheetState sheet, decimal automatic)
+    {
+        var links = Links(sheet).Where(n => Active(sheet, n.Source)).ToArray();
+        if (links.Length == 0) return NaturalWith(sheet, automatic);
+        var held = links.Select(n => n.Source.Automatic!.Settled).Append(automatic).Distinct().ToDictionary(x => x, x => NaturalWith(sheet, x));
+        foreach (var n in links)
+        {
+            var settled = n.Source.Automatic!.Settled; var floor = held[settled] + n.Amount;
+            foreach (var x in held.Keys.ToArray()) held[x] = x <= settled ? held[x] + n.Amount : Math.Max(held[x], floor);
+        }
+        return held[automatic];
+    }
+    private static decimal AutomaticContribution(SheetState sheet) => Links(sheet).Length == 0 ? 0 : Automatic(sheet, Automatic(sheet.Modifiers)) - SheetRules.NaturalHpMaximum(sheet);
+    // Durante a Trwanie a peça pode voltar e sair de novo: o vínculo anterior só acaba se ela estiver de volta no encerramento.
+    public static SheetState ReleaseReturned(SheetState sheet) => Links(sheet).All(n => Active(sheet, n.Source)) ? sheet : sheet with
+    {
+        Resources = sheet.Resources! with { Health = sheet.Resources.Health! with { MaximumNeutralizations = [.. sheet.Resources.Health.MaximumNeutralizations!.Select(n => n.Source.Automatic is not null && !Active(sheet, n.Source) ? n with { Released = true } : n)] } }
+    };
     public static MaximumNeutralization[] Links(SheetState sheet) => [.. (sheet.Resources?.Health?.MaximumNeutralizations ?? []).Where(n => !n.Released && n.Source.Automatic is not null)];
     // Parte do máximo que o HP não acompanhou quando a Trwanie segurou a perda: devolver a peça não cura, e tirar de novo não fere duas vezes.
     public static decimal Held(SheetState sheet, MaximumNeutralization[] links)
@@ -33,8 +50,7 @@ public static class TrwanieMaximumRules
         if (links.Length == 0) return 0;
         decimal low = links.Min(n => n.Source.Automatic!.Settled), high = links.Max(n => n.Source.Automatic!.Entry), now = Automatic(sheet.Modifiers);
         var counted = now <= low ? now : now <= high ? low : low + now - high;
-        return SheetRules.NaturalHpMaximum(sheet) - NaturalWith(sheet, counted)
-            + (sheet.Resources?.Health?.MaximumNeutralizations ?? []).Where(n => !n.Released && n.Source.Automatic is not null && Active(sheet, n.Source)).Sum(n => Amount(sheet, n));
+        return SheetRules.NaturalHpMaximum(sheet) - NaturalWith(sheet, counted) + AutomaticContribution(sheet);
     }
     // Quais origens de CON mudaram entre as duas fichas. Só proveniência: não diz quem as aplicou.
     public static string? Changed(SheetState before, SheetState after)
@@ -44,7 +60,7 @@ public static class TrwanieMaximumRules
         return ids.Length == 0 ? null : string.Join(", ", ids);
     }
     public static bool Active(SheetState sheet, MaximumReductionSource source) => source.Automatic is { } link ? Automatic(sheet.Modifiers) < link.Entry : Sources(sheet).Any(s => s == source with { PreviousConstitution = null });
-    public static decimal Contribution(SheetState sheet) => (sheet.Resources?.Health?.MaximumNeutralizations ?? []).Where(n => !n.Released && Active(sheet, n.Source)).Sum(n => Amount(sheet, n));
+    public static decimal Contribution(SheetState sheet) => (sheet.Resources?.Health?.MaximumNeutralizations ?? []).Where(n => !n.Released && n.Source.Automatic is null && Active(sheet, n.Source)).Sum(n => n.Amount) + AutomaticContribution(sheet);
     private static SheetState Undo(SheetState sheet, MaximumReductionSource source) => sheet with
     {
         Modifiers = sheet.Modifiers.Where(m => source.Modifier is null || m.Id != source.Modifier.Id).ToArray(),
