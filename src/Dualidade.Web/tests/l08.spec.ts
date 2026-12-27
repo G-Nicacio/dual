@@ -144,6 +144,29 @@ test('L08: Imposição sem antecipação, sucesso, recuperação cerebral delibe
   } finally { await f.close(); }
 });
 
+// D09-105: a avaliação da técnica particular é leitura do mestre, à parte de tudo que o jogo executa.
+test('D09-105: o mestre avalia uma técnica particular e nenhum jogador recebe a avaliação', async ({ browser }) => {
+  const f = await fixture(browser);
+  try {
+    const page = await f.gm.newPage(); await f.inventory(page);
+    const before = await f.view();
+    await page.getByText('Avaliar técnica particular', { exact: true }).click();
+    const box = page.locator('details', { hasText: 'Avaliar técnica particular' });
+    await box.getByLabel('Técnica', { exact: true }).selectOption('own');
+    await box.getByLabel('Fonte da avaliação').fill('L08_RESERVED_LEITURA'); await box.getByLabel(/Motivo/).fill('Fixture');
+    await box.getByRole('button', { name: 'Prévia da avaliação' }).click();
+    await expect(page.getByText('Avalie pelo menos um item.')).toBeVisible();
+    await box.getByLabel('Quanto contribui em Ataque').selectOption({ label: 'É o ponto central' }); await box.getByLabel('Quanto contribui em Energy').selectOption({ label: 'Não contribui' });
+    await box.getByLabel('Observação sobre Ataque (opcional)').fill('Só de perto');
+    await box.getByRole('button', { name: 'Prévia da avaliação' }).click();
+    await page.getByRole('button', { name: 'Confirmar patrimônio', exact: true }).click(); await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByText('Avaliação do mestre, 2 de 5 itens: Ataque, é o ponto central (Só de perto); Energy, não contribui. Não avaliado: Resistência, Mobilidade e iniciativa, Perícias. Fonte: L08_RESERVED_LEITURA.')).toBeVisible();
+    const after = await f.view();
+    expect(after.characters.map(item => item.sheet)).toEqual(before.characters.map(item => item.sheet)); expect(after.assets?.definitions).toEqual(before.assets?.definitions);
+    for (const request of [f.owner.request, f.third.request]) expect(JSON.stringify(await f.view(request))).not.toMatch(/L08_RESERVED_LEITURA|techniqueReadings/);
+  } finally { await f.close(); }
+});
+
 test('L08: pausa e revogação invalidam a confirmação sem cobrar ou antecipar o risco', async ({ browser }) => {
   const f = await fixture(browser);
   try {

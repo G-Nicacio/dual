@@ -15,7 +15,7 @@ public enum AssetAction
 {
     ImportCatalog, SaveSoul, SaveTechnique, AssignTechnique, SaveRelic, BindRelic, EndBond, SetConsent,
     Retake, CreateItem, MoveItem, WearItem, RepairItem, ConsumeItem, SaveEntity, RegisterProperty, ChangeProperty,
-    RestoreProperty, StartScope, EndScope, RecordManifestation, EndManifestation, RecordConquest, SetRelease, ApplyManifestationEffect, SeparateEquipment, ResolveManifestationImmediate, RecordScheduledManifestation, CastKnownVox, BeginVoxRecitation, ResolveVoxRecitation, CancelVoxRecitation, StartVoxRecitationClock, PauseVoxRecitationClock, CastReactiveVox, CastOriginalVox, ReleaseCapabilitySeal, RevealRelicManifestation, ActivateRelicRelease, EndRelicRelease, ActivateImposition, RecordBloodSample
+    RestoreProperty, StartScope, EndScope, RecordManifestation, EndManifestation, RecordConquest, SetRelease, ApplyManifestationEffect, SeparateEquipment, ResolveManifestationImmediate, RecordScheduledManifestation, CastKnownVox, BeginVoxRecitation, ResolveVoxRecitation, CancelVoxRecitation, StartVoxRecitationClock, PauseVoxRecitationClock, CastReactiveVox, CastOriginalVox, ReleaseCapabilitySeal, RevealRelicManifestation, ActivateRelicRelease, EndRelicRelease, ActivateImposition, RecordBloodSample, SaveTechniqueReading
 }
 public enum PropertyAction { Erase, Write, EraseAndWrite }
 public sealed record DiceTerm(int Count, int Sides);
@@ -33,6 +33,13 @@ public sealed record ItemInstance(string Id, string ModelId, string ModelVersion
 public sealed record SoulRecord(string Id, string Name, Guid? CharacterId = null, bool FrederickException = false);
 public sealed record Technique(string Id, string Name, string Concept, string Description, string Limitations,
     bool FormerlyOwnedByFrederick = false, AssetVisibility Visibility = AssetVisibility.MasterOnly, bool Sealed = false);
+// D09-105: avaliação qualitativa do mestre para uma técnica particular. Fica à parte da técnica e de qualquer efeito, e nenhum motor a lê.
+// Eixo ausente é não avaliado, nunca zero.
+public enum TechniqueReadingAxis { Attack, Endurance, Energy, Mobility, Skills }
+public enum TechniqueReadingLevel { None, Little, Much, Central }
+public sealed record TechniqueReadingEntry([property: System.Text.Json.Serialization.JsonRequired] TechniqueReadingAxis Axis, [property: System.Text.Json.Serialization.JsonRequired] TechniqueReadingLevel Level,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Note = null);
+public sealed record TechniqueReading(string TechniqueId, string Source, TechniqueReadingEntry[] Axes);
 public sealed record TechniqueOwnership(string TechniqueId, string SoulId);
 public sealed record Relic(string Id, string Name, string OriginalSoulId, string Personality, string History, string InnerWorld,
     string Form, decimal Integrity, decimal MaximumIntegrity, string NarrativeReserve = "", AssetVisibility Visibility = AssetVisibility.MasterOnly,
@@ -186,7 +193,9 @@ public sealed record AssetState(AssetCatalog? Catalog = null, SoulRecord[]? Soul
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     BloodSampleEvidence[]? BloodSamples = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    AssetCatalogOrigins? CatalogOrigins = null);
+    AssetCatalogOrigins? CatalogOrigins = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    TechniqueReading[]? TechniqueReadings = null);
 public sealed record ImmediateEffectTarget(int Order, Guid CharacterId);
 // Entrada de arbitragem explícita; custo, expiração e vínculo são resolvidos pelo servidor.
 public sealed record ManifestationScheduleRequest(decimal? FirstMaintenanceAt = null, decimal? IntervalSeconds = null);
@@ -215,7 +224,8 @@ public sealed record AssetChange(AssetAction Action, string? Id = null, string? 
     VoxAreaSave[]? VoxAreaSaves = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     VoxAreaHealingTarget[]? VoxAreaHealingTargets = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] BloodSampleEvidence? BloodSample = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ArbitrationEvidence? Arbitration = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ArbitrationEvidence? Arbitration = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] TechniqueReading? TechniqueReading = null);
 public sealed record ItemView(string Id, string Name, string ModelId, string ModelVersion, Guid OwnerCharacterId, string Position,
     string? Slot, string IntegrityBand, int Quantity, int Ammunition, decimal? WeightKg, decimal? ExactIntegrity = null, int? AccuracyBonus = null,
     bool Destroyed = false, bool NeedsSeparation = false, decimal? BaseIntegrity = null);

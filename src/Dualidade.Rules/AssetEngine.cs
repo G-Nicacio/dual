@@ -213,6 +213,7 @@ public static class AssetEngine
         var a = state.Assets!; var now = state.Timeline?.Seconds ?? 0; var id = change.Id ?? commandId.ToString("N");
         try
         {
+            if (change.TechniqueReading is not null && change.Action != AssetAction.SaveTechniqueReading) return Result<CampaignState>.Fail("invalid_asset_command");
             if (change.BloodSample is not null && change.Action != AssetAction.RecordBloodSample) return Result<CampaignState>.Fail("invalid_asset_command");
             switch (change.Action)
             {
@@ -264,6 +265,14 @@ public static class AssetEngine
                         || !AssetCatalogRules.Text(technique.Concept, 10000) || !AssetCatalogRules.Text(technique.Description, 20000, false)
                         || !AssetCatalogRules.Text(technique.Limitations, 10000, false) || !Enum.IsDefined(technique.Visibility)) return Result<CampaignState>.Fail("invalid_technique");
                     a = a with { Techniques = Upsert(a.Techniques, technique, t => t.Id) }; id = technique.Id; break;
+                case AssetAction.SaveTechniqueReading:
+                    // Só a avaliação muda: técnica, titularidade, definições e fichas ficam como estão.
+                    if (change.TechniqueReading is not { } reading || change != new AssetChange(AssetAction.SaveTechniqueReading, Reason: change.Reason, TechniqueReading: reading)
+                        || !AssetCatalogRules.Text(reading.Source, 1000) || reading.Axes is not { Length: > 0 }
+                        || reading.Axes.Any(axis => axis is null || !Enum.IsDefined(axis.Axis) || !Enum.IsDefined(axis.Level) || axis.Note is not null && !AssetCatalogRules.Text(axis.Note, 500))
+                        || reading.Axes.Select(axis => axis.Axis).Distinct().Count() != reading.Axes.Length) return Result<CampaignState>.Fail("invalid_technique_reading");
+                    if (!(a.Techniques ?? []).Any(known => known.Id == reading.TechniqueId)) return Result<CampaignState>.Fail("technique_not_found");
+                    a = a with { TechniqueReadings = Upsert(a.TechniqueReadings, reading with { Axes = [.. reading.Axes.OrderBy(axis => axis.Axis)] }, saved => saved.TechniqueId) }; id = reading.TechniqueId; break;
                 case AssetAction.AssignTechnique:
                     if (change.TechniqueId is null || change.SoulId is null || (a.Ownership ?? []).Any(o => o.TechniqueId == change.TechniqueId)) return Result<CampaignState>.Fail("technique_already_owned");
                     a = a with { Ownership = [.. a.Ownership ?? [], new(change.TechniqueId, change.SoulId)] }; id = change.TechniqueId; break;

@@ -3441,9 +3441,10 @@ test('gerador real: a conferência diz quem impede o lote e a seleção segue co
         origin: { entityKind: 0 }, access: { requirements: [], masteryId: 'vox', eligible: true }, activation: { kind: 0, actionCost: 'main', recitation: 'Fixture' }, targeting: {}, duration: {}, effects: [] }] } } })).status()).toBe(200);
     await page.reload(); await page.getByRole('button', { name: 'Gerador de NPCs', exact: true }).click();
     const revision = (await view()).revision, draft = crypto.randomUUID();
-    expect((await post(gm.request, `${path}/generation/quick-drafts`, { draftId: draft, expectedDraftRevision: 0, recipeVersion: 'quick-n1-v4', algorithmVersion: 'generation-seed-v1', masteryBudgetVersion: 'mastery-c1-v2',
+    const stored = await post(gm.request, `${path}/generation/quick-drafts`, { draftId: draft, expectedDraftRevision: 0, recipeVersion: 'quick-human-martial-partial-v2', algorithmVersion: 1, masteryBudgetVersion: 'mastery-budget-n-plus-one-v1',
       recipe: { expectedRevision: revision, seed: '42', quantity: 6, level: 3, potential: 1, energyStock: 10000, variability: .25, specialization: 0, primary: [], secondary: [] },
-      review: [0, 1, 2, 3, 4, 5].map(slot => ({ slot, favorite: false, selected: true, discarded: false, name: `Aprendiz ${slot}` })) })).status()).toBe(200);
+      review: [0, 1, 2, 3, 4, 5].map(slot => ({ slot, favorite: false, selected: true, discarded: false, name: `Aprendiz ${slot}` })) });
+    expect(stored.status(), await stored.text()).toBe(200);
     await panel.getByLabel('ID do rascunho salvo').fill(draft);
     await panel.getByRole('button', { name: 'Reabrir rascunho', exact: true }).click();
     await panel.getByText('Conhecimento inicial de Vox (opcional)', { exact: true }).click();

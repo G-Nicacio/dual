@@ -43,6 +43,8 @@ const errors: Record<string, string> = {
   generation_innate_invalid_plan: 'Falta a Inata de um dos selecionados: nome e conceito são obrigatórios.',
   generation_innate_identity_conflict: 'Já existe uma capacidade com este nome. Dê outro nome à Inata.',
   invalid_acceptance_capacities: 'Confira as Capacidades de Aceitação: nomes diferentes, com fonte e custo dentro do limite.',
+  invalid_technique_reading: 'Confira a avaliação: pelo menos um item, sem repetir, com fonte.',
+  technique_not_found: 'Esta técnica não existe mais nesta campanha.',
   equipment_hands_occupied: 'O conjunto ocupa mais de duas mãos.',
   equipment_load_limit: 'A carga obrigatória passa do que um dos NPCs consegue transportar. Nada foi retirado do conjunto.',
   equipment_load_unknown: 'A carga não pode ser calculada com os dados registrados.',

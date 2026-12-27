@@ -1,3 +1,4 @@
+import type { TechniqueReading } from './techniqueReading.ts';
 export type ArbitrationEvidence = { source: string; revision: string; consequence: string; lifecycle: string; reversal: string };
 export type StructuredEffect = { order: number; operation: number; description: string; onResult: string; amount?: number | null; voxDice?: { count: number; sides: number } | null; referenceId?: string | null; voxIntegrityRepair?: boolean | null; voxCondition?: { definitionId: string; remaining: number; unit: number; remove?: boolean; bleedingGrade?: number | null; periodicDamage?: { dice: { count: number; sides: number }; type: number } | null } | null; propertyAction?: number | null; propertyValue?: { number?: number; text?: string; boolean?: boolean } | null; propertyDurationSeconds?: number | null; capabilitySeal?: { characterId: string; definitionId: string; durationSeconds?: number | null; destructionAnchorItemId?: string | null } | null; targetProperty?: { definitionKey: string; definitionVersion: string } | null };
 export type Model = { id: string; version: string; name: string; source: string; kind: number; verified: boolean; visibility: number; weightKg: number | null; price: number | null; maximumIntegrity: number; rarity: number; weapon?: { family: string; allowedAttributes: number[] } | null };
@@ -17,7 +18,7 @@ export type Assets = { arbitrationAudit?: { id: string; commandId: string | null
   reactiveVoxDefinitions?: { id: string; version: string }[] | null;
   private: { catalog: { items?: Model[]; manifestations?: Definition[]; properties?: PropertyDefinition[] } | null;
     souls: { id: string; name: string; characterId: string | null; frederickException: boolean }[] | null;
-    techniques: { id: string; name: string }[] | null; ownership: { techniqueId: string; soulId: string }[] | null;
+    techniqueReadings?: TechniqueReading[] | null; techniques: { id: string; name: string }[] | null; ownership: { techniqueId: string; soulId: string }[] | null;
     relics: { id: string; name: string; originalSoulId: string }[] | null;
     bonds: { id: string; relicId: string; bearerId: string; end: number | null; consent: boolean; release: boolean; personalizedForm: string; revelations?: { definitionId: string; definitionVersion: string; techniqueId: string | null; commandId: string; at: number }[] | null }[] | null;
     entities: { id: string; name: string; kind: number }[] | null;

@@ -7,6 +7,7 @@ import { GenerationExplanation } from './GenerationExplanation';
 import { GenerationComparison } from './GenerationComparison';
 import { InitialInjuryFields } from './InitialInjuryFields';
 import { PreparedComparison } from './PreparedComparison';
+import { readingText, relicReading } from './techniqueReading';
 import { StarterCheckPanel } from './StarterCheckPanel';
 import { MetricOptions } from './MetricOptions';
 import { alternativePlan, compareAlternatives } from './generationAlternatives';
@@ -113,7 +114,7 @@ type DraftSummary = { draftId: string; draftRevision: number; campaignRevision: 
 type DraftPage = { currentCampaignRevision: number; items: DraftSummary[]; next: string | null };
 const levelWeights = (choices: LevelChoice[]) => choices.map(item => `N${item.level} peso ${item.weight}`).join(', ');
 const fromDraft = (draft: QuickDraft): ReviewRow[] => fromDraftRows(draft.review);
-export function GenerationPanel({ campaign, revision, models = [], definitions = [], relics = [], characters = [], talents = [], authorizations }: { campaign: string; revision: number; characters?: Character[]; talents?: Talent[]; authorizations?: Authorization[] | null; models?: Model[]; definitions?: Definition[]; relics?: Assets['relics'] }) {
+export function GenerationPanel({ campaign, revision, models = [], definitions = [], relics = [], archive, characters = [], talents = [], authorizations }: { archive?: Assets['private']; campaign: string; revision: number; characters?: Character[]; talents?: Talent[]; authorizations?: Authorization[] | null; models?: Model[]; definitions?: Definition[]; relics?: Assets['relics'] }) {
   const [result, setResult] = useState<QuickPreview | null>(null);
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
@@ -618,12 +619,12 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
       <p>Orçamentos preenchidos: {result.levelChoices ? 'conforme o nível de cada candidato, mostrado na ficha dele.' : <>{result.genetics ? 'atributos conforme orçamento individual' : `${result.budget.attributes} atributos`} e {result.budget.skills} perícias{result.masteryStatus === 'conventional_only' && ` e ${result.budget.masteries} maestrias`}. Talentos pendentes: {result.budget.talents}.</>}</p>
       {result.masteryStatus === 'policy_conflict' ? <p role="status">Maestrias pendentes: a política de custos da campanha diverge da política unitária do gerador.</p> : <p className="muted">Maestrias limitadas às famílias convencionais do catálogo-base; Vox e grupos personalizados não são sorteados neste recorte.</p>}
       <p>Etapas pendentes: {result.pending.map(item => item === 'racial_materialization' && result.originPreset?.endsWith('-unawareness') ? 'Forma racial sob arbitragem narrativa' : pendingLabels[item] ?? item).join(', ')}.</p>
-      <GenerationReview kit={kit} onSimilar={(recipe, slot) => fillForm(recipe, `o candidato ${slot + 1}, para gerar parecidos. Escolha outra seed para não repetir o sorteio. O NPC continua na prévia.`)} key={epoch} result={result} campaign={campaign} revision={revision} models={models} definitions={definitions} relics={relics} talents={talents} authorizations={authorizations} loadedDraft={loadedDraft} onBusy={setDraftBusy} library={library} onLibrary={setLibrary} blocked={loadingDraft || pending || !!loadedDraft?.requiresRevalidation} />
+      <GenerationReview kit={kit} onSimilar={(recipe, slot) => fillForm(recipe, `o candidato ${slot + 1}, para gerar parecidos. Escolha outra seed para não repetir o sorteio. O NPC continua na prévia.`)} key={epoch} result={result} campaign={campaign} revision={revision} models={models} definitions={definitions} relics={relics} archive={archive} talents={talents} authorizations={authorizations} loadedDraft={loadedDraft} onBusy={setDraftBusy} library={library} onLibrary={setLibrary} blocked={loadingDraft || pending || !!loadedDraft?.requiresRevalidation} />
     </>}
   </section>;
 }
 
-function GenerationReview({ result: initialResult, campaign, revision, models, definitions, relics, talents, authorizations, loadedDraft, onBusy, library, onLibrary, onSimilar, blocked, kit }: { kit: { name: string; kit: TemplateKit } | null; result: QuickPreview; campaign: string; revision: number; models: Model[]; definitions: Definition[]; relics: Assets['relics']; talents: Talent[]; authorizations?: Authorization[] | null;
+function GenerationReview({ result: initialResult, campaign, revision, models, definitions, relics, archive, talents, authorizations, loadedDraft, onBusy, library, onLibrary, onSimilar, blocked, kit }: { archive?: Assets['private']; kit: { name: string; kit: TemplateKit } | null; result: QuickPreview; campaign: string; revision: number; models: Model[]; definitions: Definition[]; relics: Assets['relics']; talents: Talent[]; authorizations?: Authorization[] | null;
   loadedDraft: QuickDraft | null; onBusy: (busy: boolean) => void; library: TemplatePage | null; onLibrary: (page: TemplatePage) => void; blocked: boolean; onSimilar: (recipe: TemplateRecipe, slot: number) => void }) {
   const [history, setHistory] = useState(() => startReviewHistory({ result: initialResult,
     rows: loadedDraft ? fromDraft(loadedDraft) : initialReview(initialResult),
@@ -749,6 +750,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
   const equipmentRecipe: EquipmentRecipe | null = equipment.length && !missingWeights && !legendaryInvalid
     ? { assisted: assistedEquipment, items: equipment.map(item => ({ ...item })), ...(rarityWeights && { rarityWeights }), ...(legendary && { legendary }) } : null;
   const heldPieces = assistedEquipment ? activeLocks(locks, rows.filter(row => row.selected && !row.discarded).map(row => row.slot), equipment) : [];
+  const readingOf = (relicId: string) => readingText(relicReading(relicId, archive?.relics ?? [], archive?.ownership ?? [], archive?.techniqueReadings ?? []));
   function takeEquipment(recipe: EquipmentRecipe) {
     setAssistedEquipment(recipe.assisted); setEquipment(recipe.items.map(item => ({ ...item }))); setWeighRarity(!!recipe.rarityWeights);
     setRarityText(Object.fromEntries((recipe.rarityWeights ?? []).map(row => [row.rarity, String(row.weight)])));
@@ -1393,9 +1395,11 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
             <p>{row.initialProfane.choice.innate.description}</p><p>{row.initialProfane.choice.innate.limitations}</p>
             <p>{row.initialProfane.relicPlan.name} · Sobrenatural · Cap {row.initialProfane.relicPlan.cap}</p>
             <p>{row.initialProfane.choice.relic.personalizedForm} · Consentimento atestado: {row.initialProfane.choice.relic.source}</p>
+            <p className="muted">Técnica desta Relíquia. {readingOf(row.initialProfane.choice.relic.relicId)}</p>
             <p>Sem manifestação executável, revelação ou Liberação automática.</p></div>}
           {row.initialRelic && <div><h6>Relíquia inicial existente</h6><p>{row.initialRelic.name} · Sobrenatural · Cap {row.avatarAcquisition || row.initialFirstEcho ? 10 : row.initialRelic.cap}</p>
             <p>{row.initialRelic.choice.personalizedForm} · Consentimento atestado: {row.initialRelic.choice.source}</p>
+            <p className="muted">Técnica desta Relíquia. {readingOf(row.initialRelic.choice.relicId)}</p>
             <p>Sem revelação ou Liberação automática.</p></div>}
           {row.initialInnate && <div><h6>Inata narrativa privada</h6><p>{row.initialInnate.name} · {row.initialInnate.concept}</p>
             <p>{row.initialInnate.description}</p><p>{row.initialInnate.limitations}</p><p>Sem manifestação executável.</p></div>}
