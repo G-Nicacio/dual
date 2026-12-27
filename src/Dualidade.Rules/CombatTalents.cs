@@ -184,6 +184,7 @@ public static class CombatTalents
         CombatAction.Dash => TalentEffectKind.BonusDash,
         CombatAction.Disengage => TalentEffectKind.BonusDisengage,
         CombatAction.Stance => TalentEffectKind.BonusStance,
+        CombatAction.Watch => TalentEffectKind.VigilBonus,
         _ => null
     };
     // Com dois talentos para a mesma ação, vale o que não gasta uso.
@@ -197,10 +198,11 @@ public static class CombatTalents
         if (used?.MaxUses is not null) { var sheet = s.Sheet(actor); s.SetSheet(actor, sheet with { Talents = sheet.Talents.Select(t => t == used ? t with { RemainingUses = t.RemainingUses - 1 } : t).ToArray() }); }
     }
     public static CombatAction[] BonusActions(CampaignState state, Encounter e, Guid actor) => e is { Started: true, Ended: false, Pending: null, Turn: { } turn } && turn.CharacterId == actor && (turn.BonusAvailable || turn.ExtraBonus > 0)
-        ? new[] { CombatAction.Stance, CombatAction.Dash, CombatAction.Disengage }.Where(a => Bonus(state, actor, a) is not null).ToArray() : [];
+        ? new[] { CombatAction.Stance, CombatAction.Dash, CombatAction.Disengage, CombatAction.Watch }.Where(a => Bonus(state, actor, a) is not null).ToArray() : [];
 
     public static void BeginNormalTurn(CombatSession s, Guid actor)
     {
+        if (s.Participant(actor).Talents?.Vigil is not null) Update(s, actor, t => t with { Vigil = null });
         foreach (var p in s.Encounter.Participants.Where(p => Openings(p).Any(o => o.UntilTurnOf == actor)).ToArray())
             Update(s, p.Profile.CharacterId, t => t with { Openings = t.Openings!.Where(o => o.UntilTurnOf != actor).ToArray() });
         if (s.Participant(actor).Talents?.Duel is { } duel) Update(s, actor, t => t with { Duel = duel.Now.Length == 0 ? null : new([], duel.Now) });

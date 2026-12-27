@@ -90,7 +90,7 @@ public static class FollowStrikes
         if (s.Encounter.Turn is { } turn && Remembers(s, plan, attack)) s.Encounter = s.Encounter with { Turn = turn with { LastStrike = new(attack.Id, attack.WeaponId, plan.TargetId!.Value, false, Form(attack), Heavy: plan.Heavy, Unresolved: true) } };
     }
     private static bool Remembers(CombatSession s, ActionPlan plan, CombatAttack attack) => plan is { Follow: FollowStrike.None, UsePerk: false } && attack.Cost == CombatCost.Main && s.Sheet(plan.ActorId) is { Talents.Length: > 0 } sheet
-        && TalentEffects.All(s.State, sheet).Any(x => x.Effect.Kind is TalentEffectKind.OffhandShare or TalentEffectKind.SecondAttempt or TalentEffectKind.ComboStrike or TalentEffectKind.Sweep);
+        && TalentEffects.All(s.State, sheet).Any(x => x.Effect.Kind is TalentEffectKind.OffhandShare or TalentEffectKind.SecondAttempt or TalentEffectKind.ComboStrike or TalentEffectKind.Sweep or TalentEffectKind.TargetDance);
     internal static void After(CombatSession s, ActionPlan plan, CombatAttack attack, bool hit, bool sequence, bool opportunity)
     {
         if (s.Encounter.Turn is not { } turn || turn.CharacterId != plan.ActorId || plan.Counter || opportunity) return;

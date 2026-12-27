@@ -206,7 +206,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 variantTargets = prepared.Targets.Length;
                 cost = CombatCost.Main;
             }
-            else if (c.Action is CombatAction.Stance or CombatAction.Dash or CombatAction.Disengage or CombatAction.Help or CombatAction.AssistAwakening) cost = c.AsBonus ? CombatCost.Bonus : CombatCost.Main;
+            else if (c.Action is CombatAction.Stance or CombatAction.Dash or CombatAction.Disengage or CombatAction.Watch or CombatAction.Help or CombatAction.AssistAwakening) cost = c.AsBonus ? CombatCost.Bonus : CombatCost.Main;
             else if (c.Action == CombatAction.Maneuver) cost = TalentManeuvers.Cost(c.Talent) ?? (c.UsePerk ? CombatCost.Bonus : ConventionalMasteryRules.ManeuverCost(encounter!.Turn, c.TargetId, c.Maneuver));
             else if (c.Action == CombatAction.Challenge) cost = c.TargetId is null ? CombatCost.Free : CombatCost.Bonus;
             else if (c.Action == CombatAction.ActivatePerk) cost = PerkRules.Options(tx.State, encounter!, c.ActorId!.Value).Single(o => o.ItemId == c.ItemId).Cost;

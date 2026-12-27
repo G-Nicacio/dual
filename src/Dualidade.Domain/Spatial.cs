@@ -1,7 +1,7 @@
 namespace Dualidade.Domain;
 
 public enum NavigationMode { Walk, Fly, Climb, Swim }
-public enum ArenaAction { SaveMap, OpenMap, UpsertEntity, RemoveEntity, PlaceToken, Move, MoveAndAttack, Continue, Cancel, Teleport }
+public enum ArenaAction { SaveMap, OpenMap, UpsertEntity, RemoveEntity, PlaceToken, Move, MoveAndAttack, Continue, Cancel, Teleport, Jump, Pass }
 public sealed record SpatialBounds(Position3 Minimum, Position3 Maximum);
 public sealed record BodyDimensions(decimal Width, decimal Depth, decimal Height);
 public sealed record SpatialTrigger(string Id, string Source, ConditionInstance? Condition = null, DamageComponent[]? Damage = null, bool Once = true, bool Known = false);
@@ -35,7 +35,11 @@ public sealed record SpatialTrajectory(Guid ActorId, NavigationMode Mode, Positi
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? CyberId = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool CyberEnergy = false,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] HeavyStrike Heavy = HeavyStrike.None,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] FollowStrike Follow = FollowStrike.None);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] FollowStrike Follow = FollowStrike.None,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Jumping = false,
+    // Por dentro de quem se passa, e quem não ganha oportunidade com este trajeto.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Guid? Passing = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Guid[]? Unthreatened = null);
 public sealed record MapInstance(MapDefinition Definition, string EncounterId, NavigationProfile[] Profiles,
     SpatialEntity[] DynamicEntities, long GeometryRevision = 0, SpatialTrajectory? Trajectory = null);
 public sealed record ArenaRevision(Guid ActorId, long Revision);

@@ -135,7 +135,7 @@ public static class CombatEngine
             return Result<bool>.Success(true);
         }
         if (change.HalveBlocked && (change.Action != CombatAction.React || e.Pending?.Kind != "attack")) return Result<bool>.Fail("talent_defense_unavailable");
-        if (change.UsePerk && change.Action is not (CombatAction.Attack or CombatAction.Maneuver) && !(change.Action == CombatAction.React && e.Pending?.Kind == "maneuver") || (change.Heavy != HeavyStrike.None || change.Follow != FollowStrike.None) && change.Action != CombatAction.Attack || change.AsBonus && change.Action is not (CombatAction.Dash or CombatAction.Disengage or CombatAction.Stance) || (change.Talent != TalentManeuver.None || change.Feint != FeintUse.Accuracy || change.Unanswered || change.Projected) && change.Action != CombatAction.Maneuver || change.AmmunitionId is not null && change.Action != CombatAction.Reload
+        if (change.UsePerk && change.Action is not (CombatAction.Attack or CombatAction.Maneuver) && !(change.Action == CombatAction.React && e.Pending?.Kind == "maneuver") || (change.Heavy != HeavyStrike.None || change.Follow != FollowStrike.None) && change.Action != CombatAction.Attack || change.AsBonus && change.Action is not (CombatAction.Dash or CombatAction.Watch or CombatAction.Disengage or CombatAction.Stance) || (change.Talent != TalentManeuver.None || change.Feint != FeintUse.Accuracy || change.Unanswered || change.Projected) && change.Action != CombatAction.Maneuver || change.AmmunitionId is not null && change.Action != CombatAction.Reload
             || (change.CyberId is not null || change.CyberEnergy) && change.Action is not (CombatAction.ActivateCyber or CombatAction.EndCyber or CombatAction.Attack or CombatAction.React)) return Result<bool>.Fail("invalid_combat_command");
         if (change.Action is CombatAction.InterceptAttack or CombatAction.InterruptShot)
         {
@@ -205,9 +205,10 @@ public static class CombatEngine
         {
             if (change.Destination is null || CombatValidation.Restricted(participant, ActionRestriction.Movement)) return Result<bool>.Fail("combat_action_impossible");
             var length = CombatMovement.Cost(e, change.ActorId.Value, change.Destination);
-            return length > 0 && length <= CombatMovement.Remaining(state, e) && CombatMovement.Maximum(state, e, change.ActorId.Value) > 0 ? Result<bool>.Success(true) : Result<bool>.Fail("insufficient_movement");
+            return length > 0 && length <= MovementTalents.HeadlessRemaining(state, e, change.ActorId.Value, change.Destination!) && CombatMovement.Maximum(state, e, change.ActorId.Value) > 0 ? Result<bool>.Success(true) : Result<bool>.Fail("insufficient_movement");
         }
         if (change.Action == CombatAction.Maneuver) return CombatManeuvers.Validate(state, e, change);
+        if (change.Action == CombatAction.Watch) return MovementTalents.ValidateWatch(state, e, change);
         if (change.Action == CombatAction.Help) return GuardTalents.ValidateHelp(state, e, change);
         if (change.Action == CombatAction.Challenge) return TalentManeuvers.ValidateChallenge(state, e, change);
         if (change.Action == CombatAction.Stance && participant.Profile.StanceNormalTurns is not > 0) return Result<bool>.Fail("stance_duration_requires_gm");
@@ -440,6 +441,7 @@ public sealed class CombatSession
                 CombatTalents.PayAction(this, actor, c.Action, c.AsBonus); Encounter = Encounter with { Turn = Encounter.Turn! with { Stance = true } };
                 AddCondition(actor, new("stance", "stance", Participant(actor).Profile.Source, Remaining: checked(Participant(actor).Profile.StanceNormalTurns!.Value + 1), TickOnExtraTurn: Participant(actor).Profile.StanceTickOnExtraTurn, KnownToController: true));
                 Event("stance", actor, message: "Postura assumida com duração aprovada no perfil."); break;
+            case CombatAction.Watch: MovementTalents.Watch(this, actor, c); break;
             case CombatAction.Dash: CombatTalents.PayAction(this, actor, c.Action, c.AsBonus); Encounter = Encounter with { Turn = Encounter.Turn! with { MovementGrants = checked(Encounter.Turn.MovementGrants + 1) } }; Event("dash", actor); break;
             case CombatAction.Disengage: CombatTalents.PayAction(this, actor, c.Action, c.AsBonus); Encounter = Encounter with { Turn = Encounter.Turn! with { Disengaging = true } }; Event("disengage", actor); break;
             case CombatAction.AssistAwakening: CombatAwakeningRules.Assist(this, c); break;

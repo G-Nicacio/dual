@@ -32,29 +32,27 @@ public static class CombatMovement
     public static void Begin(CombatSession s, Guid actor, Position3 destination, Guid[]? resolved = null)
     {
         var p = s.Participant(actor); var reactors = resolved ?? [];
-        if (!s.Encounter.Turn!.Disengaging)
+        foreach (var id in s.Encounter.Order.Where(id => id != actor && !reactors.Contains(id)))
         {
-            foreach (var id in s.Encounter.Order.Where(id => id != actor && !reactors.Contains(id)))
+            var enemy = s.Participant(id); if (p.Profile.Team is not null && p.Profile.Team == enemy.Profile.Team || !CombatAttackResolution.CanReact(s, enemy)) continue;
+            // A região vigiada não olha se quem entra desengajou.
+            var eligible = new List<string>(); if (MovementTalents.Trespass(s, enemy, new(actor, p.Profile.Position, new(0, 0, 0), p.Profile.Team), destination) is { } vigil) eligible.Add(vigil.AttackId);
+            if (!s.Encounter.Turn!.Disengaging && !TalentManeuvers.Slipped(s.Encounter, p, id, Cost(s.Encounter, actor, destination)))
             {
-                var enemy = s.Participant(id); if (p.Profile.Team is not null && p.Profile.Team == enemy.Profile.Team || TalentManeuvers.Slipped(s.Encounter, p, id, Cost(s.Encounter, actor, destination)) || !CombatAttackResolution.CanReact(s, enemy)) continue;
-                var melee = enemy.Profile.Attacks.Where(a => a.Melee && CombatValidation.Equipment(s.State, id, a.WeaponId, ItemKind.Weapon).IsSuccess).ToArray();
-                var triggers = melee.Any(a => CombatMath.Distance(enemy.Profile.Position, p.Profile.Position) <= a.ReachMetres && CombatMath.Distance(enemy.Profile.Position, destination) > a.ReachMetres
-                    || ConventionalMasteryRules.OpensOnEntry(enemy.Profile, a) && CombatMath.Distance(enemy.Profile.Position, p.Profile.Position) > a.ReachMetres && CombatMath.Distance(enemy.Profile.Position, destination) <= a.ReachMetres);
-                var strahls = enemy.Profile.Attacks.Where(a => a.Strahl is not null && Entry(p, enemy, destination) is { } t
-                    && StrahlMasterRules.Candidate(s.State, s.Encounter, id, actor, a, SpatialService.Lerp(p.Profile.Position, destination, t))).Select(a => a.Id).ToArray();
-                triggers |= strahls.Length > 0;
-                if (triggers)
-                {
-                    var eligible = melee.Where(a => CombatMath.Distance(enemy.Profile.Position, p.Profile.Position) <= a.ReachMetres && CombatMath.Distance(enemy.Profile.Position, destination) > a.ReachMetres
-                        || ConventionalMasteryRules.OpensOnEntry(enemy.Profile, a) && CombatMath.Distance(enemy.Profile.Position, p.Profile.Position) > a.ReachMetres && CombatMath.Distance(enemy.Profile.Position, destination) <= a.ReachMetres).Select(a => a.Id).Concat(strahls).ToArray();
-                    s.Encounter = s.Encounter with { Pending = new(new(s.CommandId.ToString("N") + ":move", actor, id, Destination: destination), id, "movement", reactors, eligible) };
-                    s.Event("movement_paused", actor, id, "Movimento interrompido antes de sair/entrar no alcance relevante."); return;
-                }
+                var (before, after) = (CombatMath.Distance(enemy.Profile.Position, p.Profile.Position), CombatMath.Distance(enemy.Profile.Position, destination));
+                eligible.AddRange(enemy.Profile.Attacks.Where(a => a.Melee && CombatValidation.Equipment(s.State, id, a.WeaponId, ItemKind.Weapon).IsSuccess
+                    && (before <= a.ReachMetres && after > a.ReachMetres || ConventionalMasteryRules.OpensOnEntry(enemy.Profile, a) && before > a.ReachMetres && after <= a.ReachMetres)).Select(a => a.Id));
+                eligible.AddRange(enemy.Profile.Attacks.Where(a => a.Strahl is not null && Entry(p, enemy, destination) is { } t
+                    && StrahlMasterRules.Candidate(s.State, s.Encounter, id, actor, a, SpatialService.Lerp(p.Profile.Position, destination, t))).Select(a => a.Id));
             }
+            if (eligible.Count == 0) continue;
+            s.Encounter = s.Encounter with { Pending = new(new(s.CommandId.ToString("N") + ":move", actor, id, Destination: destination), id, "movement", reactors, [.. eligible]) };
+            s.Event("movement_paused", actor, id, "Movimento interrompido antes de sair/entrar no alcance relevante."); return;
         }
         var cost = Cost(s.Encounter, actor, destination);
-        if (!CombatValidation.Living(s.Sheet(actor)) || Maximum(s.State, s.Encounter, actor) == 0 || cost > Remaining(s.State, s.Encounter))
+        if (!CombatValidation.Living(s.Sheet(actor)) || Maximum(s.State, s.Encounter, actor) == 0 || cost > MovementTalents.HeadlessRemaining(s.State, s.Encounter, actor, destination))
         { s.Encounter = s.Encounter with { Pending = null }; s.Event("movement_cancelled", actor, message: "Estado após reação impede completar o movimento; eventos anteriores preservados."); return; }
+        MovementTalents.Grant(s, cost);
         foreach (var dragged in s.Encounter.Participants.Where(other => (other.Conditions ?? []).Any(c => c.DefinitionId == "grappled" && c.SourceCharacter == actor)).ToArray())
         {
             var old = dragged.Profile.Position; var origin = p.Profile.Position;
@@ -62,7 +60,7 @@ public static class CombatMovement
         }
         s.SetParticipant(actor, old => old with { Profile = old.Profile with { Position = destination } });
         var actorSheet = s.Sheet(actor); s.SetSheet(actor, actorSheet with { Resources = actorSheet.Resources! with { ActedThisRound = true, PassiveWindowRound = null } });
-        s.Encounter = s.Encounter with { Turn = s.Encounter.Turn with { MovementSpent = checked(s.Encounter.Turn.MovementSpent + cost), Acted = true }, Pending = null };
+        s.Encounter = s.Encounter with { Turn = s.Encounter.Turn! with { MovementSpent = checked(s.Encounter.Turn.MovementSpent + cost), Acted = true }, Pending = null };
         s.Event("movement", actor, message: "Movimento headless confirmado em espaço manualmente aprovado.");
     }
     private static decimal? Entry(Participant mover, Participant enemy, Position3 destination) => SpatialExecution.Crossing(
@@ -82,6 +80,8 @@ public static class CombatMovement
             return CombatValidation.Attack(state, e, StrahlMasterRules.Plan("master", pending.ReactorId, pending.Plan.ActorId, attack, c.StrahlAmplified,
                 SpatialService.Lerp(mover.Profile.Position, pending.Plan.Destination!, t)), true);
         }
+        if (MovementTalents.Guards(reactor, attack.Id)) return MovementTalents.Trespass(new(state, e, Guid.Empty, null), reactor, new(mover.Profile.CharacterId, mover.Profile.Position, new(0, 0, 0), mover.Profile.Team), pending.Plan.Destination!) is not null
+            ? Result<bool>.Success(true) : Result<bool>.Fail("combat_attack_unavailable");
         if (!attack.Melee) return Result<bool>.Fail("combat_attack_unavailable");
         var payment = CombatValidation.Payment(CombatValidation.Sheet(state, pending.ReactorId), attack.EnergyPolicyIds, reactor.CrimsonRounds > 0, state);
         return payment.IsSuccess ? Result<bool>.Success(true) : Result<bool>.Fail(payment.Error!);
@@ -93,12 +93,14 @@ public static class CombatMovement
         if (c.Defense == DefenseChoice.Opportunity)
         {
             if (!CombatAttackResolution.CanReact(s, reactor)) throw new InvalidOperationException("combat_reaction_unavailable");
-            var attack = reactor.Profile.Attacks.FirstOrDefault(a => a.Id == c.AttackId && (a.Melee || a.Strahl is not null)) ?? throw new InvalidOperationException("combat_attack_unavailable");
+            var attack = reactor.Profile.Attacks.FirstOrDefault(a => a.Id == c.AttackId && (a.Melee || a.Strahl is not null || MovementTalents.Guards(reactor, a.Id))) ?? throw new InvalidOperationException("combat_attack_unavailable");
             var mover = s.Participant(pending.Plan.ActorId).Profile.Position; var destination = pending.Plan.Destination!;
             var before = CombatMath.Distance(reactor.Profile.Position, mover); var after = CombatMath.Distance(reactor.Profile.Position, destination);
             var exits = before <= attack.ReachMetres && after > attack.ReachMetres;
             var enters = attack.Strahl is not null ? Entry(s.Participant(pending.Plan.ActorId), reactor, destination) is not null
                 : ConventionalMasteryRules.OpensOnEntry(reactor.Profile, attack) && before > attack.ReachMetres && after <= attack.ReachMetres;
+            var vigil = !attack.Melee && attack.Strahl is null ? MovementTalents.Trespass(s, reactor, new(pending.Plan.ActorId, mover, new(0, 0, 0), s.Participant(pending.Plan.ActorId).Profile.Team), destination) : null; var events = s.Encounter.Events?.Length ?? 0;
+            if (vigil is not null) (exits, enters) = (true, false);
             if (!exits && !enters) throw new InvalidOperationException("combat_attack_unavailable");
             var impact = mover;
             if (enters)
@@ -112,10 +114,17 @@ public static class CombatMovement
                 impact = new(mover.X + (destination.X - mover.X) * inside, mover.Y + (destination.Y - mover.Y) * inside, mover.Z + (destination.Z - mover.Z) * inside);
             }
             if (attack.Strahl is not null) impact = SpatialService.Lerp(mover, destination, Entry(s.Participant(pending.Plan.ActorId), reactor, destination)!.Value);
+            if (vigil is { } zone) impact = SpatialService.Lerp(mover, destination, zone.T);
             var action = StrahlMasterRules.Plan(pending.Plan.Id + ":opportunity:" + pending.ReactorId.ToString("N"), pending.ReactorId, pending.Plan.ActorId, attack, c.StrahlAmplified, impact);
             s.Require(CombatValidation.Attack(s.State, s.Encounter, action, true));
             s.SetParticipant(pending.ReactorId, p => p with { ReactionsUsed = p.ReactionsUsed + 1 });
             CombatAttackResolution.Resolve(s, action, DefenseChoice.None, opportunity: true); GuardTalents.Twin(s, action, c.UseTalent);
+            if (vigil is not null && MovementTalents.Fired(s, pending.ReactorId, pending.Plan.ActorId, events))
+            {
+                // Parou onde foi atingido, com os metros percorridos até ali.
+                s.SetParticipant(pending.Plan.ActorId, p => p with { Profile = p.Profile with { Position = impact } });
+                s.Encounter = s.Encounter with { Pending = null, Turn = s.Encounter.Turn! with { MovementSpent = checked(s.Encounter.Turn.MovementSpent + CombatMath.Distance(mover, impact)), Acted = true } }; return;
+            }
         }
         s.Encounter = s.Encounter with { Pending = null };
         Begin(s, pending.Plan.ActorId, pending.Plan.Destination!, [.. pending.ResolvedReactors ?? [], pending.ReactorId]);

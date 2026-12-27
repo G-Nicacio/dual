@@ -68,12 +68,17 @@ public static class SpatialExecution
             var conventionalApproval = !plan.Partial && attack is { Strahl: null, EnergyPolicyIds.Length: > 0 }
                 ? CombatValidation.PaymentFingerprint(s.Sheet(plan.ActorId), attack, s.Participant(plan.ActorId).CrimsonRounds > 0, s.State) : null;
             if (conventionalApproval == "unavailable") return Result<CampaignState>.Fail("spatial_action_unavailable");
-            Trajectory(s, new(plan.ActorId, plan.Mode, plan.Path, 1, plan.Partial ? null : plan.TargetId, plan.Partial ? null : plan.AttackId, perceptionFingerprint, resolved,
-                LastLegalPosition: s.Participant(plan.ActorId).Profile.Position, LastLegalMovementSpent: s.Encounter.Turn!.MovementSpent, StrahlPaymentApproval: paymentApproval, StrahlAmplified: change.StrahlAmplified, ConventionalPaymentApproval: conventionalApproval,
+            var before = change.Action == ArenaAction.Continue ? Map(s).Trajectory : null; var path = plan.Path; Guid? passing = before?.Passing;
+            if (change.Action == ArenaAction.Pass) { (path, var passed) = MovementTalents.Pass(s, plan, change.TargetId!.Value); passing = passed ? change.TargetId : null; }
+            if (!plan.Partial) MovementTalents.Grant(s, plan.Cost);
+            var airborne = before is { Jumping: true } or { Passing: not null };
+            Trajectory(s, new(plan.ActorId, plan.Mode, path, 1, plan.Partial ? null : plan.TargetId, plan.Partial ? null : plan.AttackId, perceptionFingerprint, resolved,
+                LastLegalPosition: airborne ? before!.LastLegalPosition : s.Participant(plan.ActorId).Profile.Position, LastLegalMovementSpent: airborne ? before!.LastLegalMovementSpent : s.Encounter.Turn!.MovementSpent, StrahlPaymentApproval: paymentApproval, StrahlAmplified: change.StrahlAmplified, ConventionalPaymentApproval: conventionalApproval,
                 UsePerk: change.UsePerk || change.Action == ArenaAction.Continue && Map(s).Trajectory?.UsePerk == true,
                 CyberId: change.Action == ArenaAction.Continue ? Map(s).Trajectory?.CyberId : change.CyberId, CyberEnergy: change.Action == ArenaAction.Continue ? Map(s).Trajectory?.CyberEnergy == true : change.CyberEnergy,
                 Heavy: change.Action == ArenaAction.Continue ? Map(s).Trajectory?.Heavy ?? HeavyStrike.None : change.Heavy,
-                Follow: change.Action == ArenaAction.Continue ? Map(s).Trajectory?.Follow ?? FollowStrike.None : change.Follow));
+                Follow: change.Action == ArenaAction.Continue ? Map(s).Trajectory?.Follow ?? FollowStrike.None : change.Follow,
+                Jumping: before?.Jumping ?? change.Action == ArenaAction.Jump, Passing: passing, Unthreatened: before is null ? MovementTalents.Unthreatened(s.State, s.Encounter, plan, passing) : before.Unthreatened));
             Run(s); return Result<CampaignState>.Success(s.Finish());
         }
         catch (OverflowException) { return Result<CampaignState>.Fail("numeric_overflow"); }
@@ -121,11 +126,12 @@ public static class SpatialExecution
             }
             if (CombatValidation.Restricted(p, ActionRestriction.Body | ActionRestriction.Movement)) { Interrupt(s, actor); return; }
             var scene = PerceptionService.Scene(s.State, s.Encounter); var profile = ReviewedMobility.Profile(s.State, s.Sheet(actor), RacialCapabilityRules.FlightProfile(s.State, s.Encounter, Map(s).Profiles.Single(n => n.CharacterId == actor)));
-            var dragged = SpatialMovement.Dragged(s.State, s.Encounter, actor, scene, Map(s).Profiles.Select(p => p.CharacterId).ToArray()); var movementScene = SpatialMovement.ForActor(scene, profile, dragged);
+            var open = MovementTalents.Without(scene, trajectory.Passing); var jumping = trajectory.Jumping;
+            var dragged = SpatialMovement.Dragged(s.State, s.Encounter, actor, scene, Map(s).Profiles.Select(p => p.CharacterId).ToArray()); var movementScene = SpatialMovement.ForActor(open, profile, dragged);
             var from = p.Profile.Position; var to = trajectory.Path[trajectory.Index];
             if (from != to && RacialCapabilityRules.FlightLossNeedsArbitration(s.Encounter, profile, scene)) { Interrupt(s, actor); return; }
-            if (!SpatialService.ModeValid(scene, profile, from, to, trajectory.Mode) || !SpatialMovement.DraggedSegments(scene, profile, from, to, dragged)) { Interrupt(s, actor); return; }
-            var factor = NavigationService.ActorFactor(s.Encounter, actor); var cost = SpatialService.Cost(scene, profile, from, to, trajectory.Mode, factor);
+            if (!(jumping ? from.Z == to.Z : SpatialService.ModeValid(open, profile, from, to, trajectory.Mode)) || !SpatialMovement.DraggedSegments(scene, profile, from, to, dragged)) { Interrupt(s, actor); return; }
+            var factor = NavigationService.ActorFactor(s.Encounter, actor); var cost = MovementTalents.Cost(scene, profile, from, to, jumping, factor, trajectory.Mode);
             if (cost > CombatMovement.Remaining(s.State, s.Encounter)) { Interrupt(s, actor); return; }
             var triggers = new List<(decimal T, int Order, Guid? Reactor, SpatialEntity? Hazard, string Key, string? AttackId)>();
             var mover = scene.Tokens.Single(t => t.CharacterId == actor);
@@ -139,7 +145,7 @@ public static class SpatialExecution
             if (!s.Encounter.Turn!.Disengaging)
                 foreach (var enemyId in s.Encounter.Order.Where(id => id != actor && !dragged.Any(d => d.CharacterId == id)))
                 {
-                    var enemy = s.Participant(enemyId); if (p.Profile.Team is not null && p.Profile.Team == enemy.Profile.Team || TalentManeuvers.Slipped(s.Encounter, p, enemyId, cost) || !CombatAttackResolution.CanReact(s, enemy)) continue;
+                    var enemy = s.Participant(enemyId); if (p.Profile.Team is not null && p.Profile.Team == enemy.Profile.Team || (trajectory.Unthreatened ?? []).Contains(enemyId) || TalentManeuvers.Slipped(s.Encounter, p, enemyId, cost) || !CombatAttackResolution.CanReact(s, enemy)) continue;
                     var token = scene.Tokens.Single(t => t.CharacterId == enemyId);
                     foreach (var strahl in enemy.Profile.Attacks.Where(a => a.Strahl is not null))
                     {
@@ -161,24 +167,28 @@ public static class SpatialExecution
                             }
                         }
                 }
+            // A região vigiada não olha se quem entra desengajou.
+            foreach (var watcher in s.Encounter.Participants.Where(n => n.Profile.CharacterId != actor && n.Talents?.Vigil is not null && !trajectory.ResolvedTriggers.Contains($"{trajectory.Index}:{n.Profile.CharacterId}:Vigil") && !trajectory.ResolvedTriggers.Contains($"boundary:{n.Profile.CharacterId}:Vigil")))
+                if (MovementTalents.Trespass(s, watcher, mover, to) is { } entry)
+                    triggers.Add((entry.T, Array.IndexOf(s.Encounter.Order, watcher.Profile.CharacterId), watcher.Profile.CharacterId, null, $"{trajectory.Index}:{watcher.Profile.CharacterId}:Vigil", entry.AttackId));
             foreach (var hazard in scene.Entities.Where(e => SpatialService.Enabled(e) && e.Trigger is not null && (!e.Trigger.Once || !e.Triggered)))
             {
                 var key = "hazard:" + hazard.Id;
                 if (!trajectory.ResolvedTriggers.Contains(key) && !SpatialService.Overlap(SpatialService.Box(from, profile.Body), SpatialService.Box(hazard.Position, hazard.Body), scene.Settings.Tolerance)
-                    && SpatialService.Interval(from, to, SpatialService.Expanded(hazard, profile.Body)) is { } interval)
-                    triggers.Add((interval.Enter, int.MaxValue, null, hazard, key, null));
+                    && SpatialService.Interval(from, to, SpatialService.Expanded(hazard, profile.Body)) is { } interval && (!jumping || MovementTalents.Lands(hazard, profile, to)))
+                    triggers.Add((jumping ? 1 : interval.Enter, int.MaxValue, null, hazard, key, null));
             }
             var trigger = triggers.OrderBy(t => t.T).ThenBy(t => t.Order).ThenBy(t => t.Key, StringComparer.Ordinal).FirstOrDefault();
             if (trigger.Key is not null)
             {
                 var point = SpatialService.Lerp(from, to, trigger.T);
                 // Ocupação final legal; se necessário aguarda imediatamente antes da fronteira.
-                if (!SpatialMovement.Destination(scene, profile, point, dragged)) point = SpatialService.Lerp(from, to, Math.Max(0, trigger.T - scene.Settings.Tolerance));
-                if (!SpatialMovement.Destination(scene, profile, point, dragged))
+                if (!SpatialMovement.Destination(open, profile, point, dragged)) point = SpatialService.Lerp(from, to, Math.Max(0, trigger.T - scene.Settings.Tolerance));
+                if (!SpatialMovement.Destination(open, profile, point, dragged))
                 {
                     Interrupt(s, actor); return;
                 }
-                CommitStep(s, actor, point, SpatialService.Cost(scene, profile, from, point, trajectory.Mode, factor));
+                CommitStep(s, actor, point, MovementTalents.Cost(scene, profile, from, point, jumping, factor, trajectory.Mode));
                 if (trigger.Key == "collision") { Interrupt(s, actor); return; }
                 var boundary = trigger.Reactor is { } boundaryActor ? "boundary:" + boundaryActor + ":" + trigger.Key.Split(':')[^1] : trigger.Key;
                 Trajectory(s, trajectory with { ResolvedTriggers = [.. trajectory.ResolvedTriggers, trigger.Key, boundary], NeedsConfirmation = true });
@@ -228,7 +238,7 @@ public static class SpatialExecution
         if (!(pending.EligibleAttackIds ?? []).Contains(c.AttackId)) return Result<bool>.Fail("combat_attack_unavailable");
         var session = new CombatSession(state, e, Guid.Empty, null); var p = session.Participant(pending.ReactorId);
         if (!CombatAttackResolution.CanReact(session, p)) return Result<bool>.Fail("combat_reaction_unavailable");
-        var attack = p.Profile.Attacks.FirstOrDefault(a => a.Id == c.AttackId && (a.Melee || a.Strahl is not null)); if (attack is null) return Result<bool>.Fail("combat_attack_unavailable");
+        var attack = p.Profile.Attacks.FirstOrDefault(a => a.Id == c.AttackId && (a.Melee || a.Strahl is not null || MovementTalents.Guards(p, a.Id))); if (attack is null) return Result<bool>.Fail("combat_attack_unavailable");
         return CombatValidation.Attack(state, e, StrahlMasterRules.Plan("opportunity", pending.ReactorId, pending.Plan.ActorId, attack, c.StrahlAmplified), true);
     }
     public static void Respond(CombatSession s, PendingResolution pending, CombatChange c)
@@ -238,8 +248,10 @@ public static class SpatialExecution
         {
             s.SetParticipant(pending.ReactorId, p => p with { ReactionsUsed = checked(p.ReactionsUsed + 1) });
             var attack = s.Participant(pending.ReactorId).Profile.Attacks.Single(a => a.Id == c.AttackId);
+            var vigil = !attack.Melee && attack.Strahl is null; var events = s.Encounter.Events?.Length ?? 0;
             CombatAttackResolution.Resolve(s, StrahlMasterRules.Plan(pending.Plan.Id + ":opportunity", pending.ReactorId, pending.Plan.ActorId, attack, c.StrahlAmplified), DefenseChoice.None, opportunity: true);
             GuardTalents.Twin(s, new(pending.Plan.Id + ":opportunity", pending.ReactorId, pending.Plan.ActorId, attack.Id), c.UseTalent);
+            if (vigil && MovementTalents.Fired(s, pending.ReactorId, pending.Plan.ActorId, events)) { Interrupt(s, pending.Plan.ActorId); return; }
         }
         s.Encounter = s.Encounter with { Pending = null };
         if (!CombatValidation.Living(s.Sheet(pending.Plan.ActorId)) || CombatMovement.Maximum(s.State, s.Encounter, pending.Plan.ActorId) == 0) Interrupt(s, pending.Plan.ActorId);
@@ -249,6 +261,8 @@ public static class SpatialExecution
     {
         var map = state.Arena!.Instance!; var e = CombatEngine.Find(state, map.EncounterId)!;
         if (map.Trajectory?.ActorId != actor || e.Pending is not null || e.DamageReroll is not null) throw new InvalidOperationException("spatial_trajectory_pending");
-        var s = new CombatSession(state, e, command, null); Trajectory(s, null); s.Event("spatial_cancelled", actor); return s.Finish();
+        var s = new CombatSession(state, e, command, null);
+        // Desistir no meio de um salto ou de uma passagem devolve ao último lugar em que dava para ficar.
+        if (map.Trajectory is { Jumping: true } or { Passing: not null }) Interrupt(s, actor); else Trajectory(s, null); s.Event("spatial_cancelled", actor); return s.Finish();
     }
 }

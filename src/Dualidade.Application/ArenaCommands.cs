@@ -11,7 +11,7 @@ public sealed partial class CampaignService
         if (command.ArenaChange is not { } c || !Enum.IsDefined(c.Action)) return "invalid_arena_command";
         var gm = AccessPolicy.IsGameMaster(s, actor);
         if (gm) return string.IsNullOrWhiteSpace(c.Reason) ? "reason_required" : null;
-        if (c.Action is not (ArenaAction.Move or ArenaAction.MoveAndAttack or ArenaAction.Continue or ArenaAction.Cancel or ArenaAction.Teleport)) return "forbidden";
+        if (c.Action is not (ArenaAction.Move or ArenaAction.MoveAndAttack or ArenaAction.Continue or ArenaAction.Cancel or ArenaAction.Teleport or ArenaAction.Jump or ArenaAction.Pass)) return "forbidden";
         if (c.ActorId is not { } id || !s.Characters.Any(ch => ch.Id == id && AccessPolicy.CanView(s, actor, ch))) return "not_found";
         if (!AccessPolicy.CanControl(s, actor, id)) return "forbidden";
         if (c.Mode == NavigationMode.Fly && s.Arena?.Instance is { } flightMap && flightMap.Profiles.Single(p => p.CharacterId == id).RacialFlight is { } flightPin

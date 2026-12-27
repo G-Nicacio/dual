@@ -71,7 +71,10 @@ public static class TalentEffects
         TalentEffectKind.InstinctEdge or TalentEffectKind.RoarDifficulty or TalentEffectKind.TrackedAccuracy or TalentEffectKind.RuptureBonus or TalentEffectKind.SilenceBonus or TalentEffectKind.SustainedRounds => Whole(e.Value),
         TalentEffectKind.RegenerationLimit or TalentEffectKind.RegenerationSaving or TalentEffectKind.AnatomySaving or TalentEffectKind.TrackingReach or TalentEffectKind.ForgeIntegrity or TalentEffectKind.FlightMovement
             or TalentEffectKind.LeapReach or TalentEffectKind.BastionResistance or TalentEffectKind.CageIntegrity or TalentEffectKind.ReflectionSaving or TalentEffectKind.PerfectionAmplification => Share(e.Value),
-        TalentEffectKind.EvasiveStep => e.Value is > 0 and <= 10,
+        TalentEffectKind.EvasiveStep or TalentEffectKind.TargetDance or TalentEffectKind.PursuitMovement => e.Value is > 0 and <= 10,
+        TalentEffectKind.Vigil or TalentEffectKind.VigilStops or TalentEffectKind.NarrowPassage or TalentEffectKind.SafePassage => e.Value is null,
+        TalentEffectKind.VigilBonus => e.Value is null && d.MaxUses is not null && d.RestRecharge != RechargeKind.None,
+        TalentEffectKind.JumpReach => Share(e.Value),
         TalentEffectKind.GuardingHelp or TalentEffectKind.GiantManeuver => Whole(e.Value),
         TalentEffectKind.AllyBlock or TalentEffectKind.ImpactTrip => e.Value is null,
         TalentEffectKind.ReflexRetry or TalentEffectKind.DeathGrace or TalentEffectKind.Indomitable or TalentEffectKind.SupernaturalRetry => e.Value is null && d.MaxUses is not null && d.RestRecharge != RechargeKind.None,

@@ -100,6 +100,7 @@ public static class ArenaRules
             if (e.Pending is not null || e.DamageReroll is not null || map.Trajectory is not null && c.Action != ArenaAction.Continue) return Result<SpatialPlan>.Fail("spatial_trajectory_pending");
             if (!CombatValidation.Living(sheet)) return Result<SpatialPlan>.Fail("combat_action_impossible");
             var profile = ReviewedMobility.Profile(state, sheet, RacialCapabilityRules.FlightProfile(state, e, map.Profiles.Single(p => p.CharacterId == actor))); profile = profile with { Source = "", IntangibleObstacleIds = (profile.IntangibleObstacleIds ?? []).Where(id => perceived.Entities.Any(en => en.Id == id)).ToArray(), PositionKnownToCharacters = null };
+            if (c.Action is ArenaAction.Jump or ArenaAction.Pass || c.Action == ArenaAction.Continue && map.Trajectory is { ActorId: var owner } resumed && owner == actor && (resumed.Jumping || resumed.Passing is not null)) return MovementTalents.Direct(state, e, c, perceived, profile);
             var targetId = c.Action == ArenaAction.Continue ? map.Trajectory?.TargetId : c.TargetId;
             var attackId = c.Action == ArenaAction.Continue ? map.Trajectory?.AttackId : c.AttackId;
             var mode = c.Action == ArenaAction.Continue ? map.Trajectory!.Mode : c.Mode;
@@ -131,6 +132,10 @@ public static class ArenaRules
             }
             var result = NavigationService.Plan(perceived, profile, mode, destination, CombatMovement.Remaining(state, e), NavigationService.ActorFactor(e, actor), target, attack, c.AllowPartial,
                 SpatialMovement.Dragged(state, e, actor, perceived, knownProfiles));
+            // A Corrida que só aproxima ganha os metros da perseguição quando eles fazem falta.
+            if (result.IsSuccess && result.Value is { CanComplete: false } && MovementTalents.Pursuit(state, e, actor) is > 0 and var pursuit
+                && NavigationService.Plan(perceived, profile, mode, destination, CombatMovement.Remaining(state, e) + pursuit, NavigationService.ActorFactor(e, actor), target, attack, false, SpatialMovement.Dragged(state, e, actor, perceived, knownProfiles)) is { IsSuccess: true, Value: { CanComplete: true } chase }
+                && MovementTalents.Approaches(e, actor, chase.Path, MovementTalents.Foes(participant, perceived.Tokens.Where(t => t.CharacterId != actor).Select(t => (t.Team, t.Position))))) result = Result<SpatialPlan>.Success(chase);
             if (result.IsSuccess && result.Value!.Path.Any(point => point != participant.Profile.Position)
                 && RacialCapabilityRules.FlightLossNeedsArbitration(e, profile, perceived)) return Result<SpatialPlan>.Fail("racial_flight_loss_requires_arbitration");
             if (result.IsSuccess && attack is not null && (attack.Strahl is not null || attack.EnergyPolicyIds is { Length: > 0 }))
