@@ -36,7 +36,7 @@ public static class CombatMovement
         {
             foreach (var id in s.Encounter.Order.Where(id => id != actor && !reactors.Contains(id)))
             {
-                var enemy = s.Participant(id); if (p.Profile.Team is not null && p.Profile.Team == enemy.Profile.Team || !CombatAttackResolution.CanReact(s, enemy)) continue;
+                var enemy = s.Participant(id); if (p.Profile.Team is not null && p.Profile.Team == enemy.Profile.Team || TalentManeuvers.Slipped(p, id) || !CombatAttackResolution.CanReact(s, enemy)) continue;
                 var melee = enemy.Profile.Attacks.Where(a => a.Melee && CombatValidation.Equipment(s.State, id, a.WeaponId, ItemKind.Weapon).IsSuccess).ToArray();
                 var triggers = melee.Any(a => CombatMath.Distance(enemy.Profile.Position, p.Profile.Position) <= a.ReachMetres && CombatMath.Distance(enemy.Profile.Position, destination) > a.ReachMetres
                     || ConventionalMasteryRules.OpensOnEntry(enemy.Profile, a) && CombatMath.Distance(enemy.Profile.Position, p.Profile.Position) > a.ReachMetres && CombatMath.Distance(enemy.Profile.Position, destination) <= a.ReachMetres);

@@ -1,6 +1,6 @@
 namespace Dualidade.Domain;
 
-public enum CombatAction { Create, Start, Attack, React, EndTurn, Move, Stance, Dash, Disengage, Help, Maneuver, Heal, AddCondition, RemoveCondition, ExtraTurn, Delay, End, CancelPending, ResolveRecovery, Interact, StandUp, AllocatePassive, ContinueRound, ActivateAscension, DeactivateAscension, GrantResurgence, DamageResurgenceIntegrity, AssistAwakening, DeclareStrahlSalvo, DeclareStrahlVariant, ActivateHartowanie, DeactivateHartowanie, ActivateTrwanie, DeactivateTrwanie, ActivateReactiveTrwanie, ChooseDivineMaintenance, Regenerate, ResolveRegeneration, UseRacialCapability, ResolveRacialInterruption, ResolveAnatomyProtection, Reload, InterceptAttack, InterruptShot, ActivatePerk, ActivateCyber, EndCyber, Aim }
+public enum CombatAction { Create, Start, Attack, React, EndTurn, Move, Stance, Dash, Disengage, Help, Maneuver, Heal, AddCondition, RemoveCondition, ExtraTurn, Delay, End, CancelPending, ResolveRecovery, Interact, StandUp, AllocatePassive, ContinueRound, ActivateAscension, DeactivateAscension, GrantResurgence, DamageResurgenceIntegrity, AssistAwakening, DeclareStrahlSalvo, DeclareStrahlVariant, ActivateHartowanie, DeactivateHartowanie, ActivateTrwanie, DeactivateTrwanie, ActivateReactiveTrwanie, ChooseDivineMaintenance, Regenerate, ResolveRegeneration, UseRacialCapability, ResolveRacialInterruption, ResolveAnatomyProtection, Reload, InterceptAttack, InterruptShot, ActivatePerk, ActivateCyber, EndCyber, Aim, Challenge }
 // Como se paga a mira: ação bônus, o movimento que resta ou o uso gratuito depois de se mover.
 public enum AimPayment { Bonus, Movement, AfterMove }
 public enum ArmorKind { None, Light, Medium, Heavy }
@@ -95,7 +95,10 @@ public sealed record TurnState(Guid CharacterId, bool MainAvailable = true, bool
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool MovingShotTaken = false,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Position3? StartedAt = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool ImpulseTaken = false,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] StrikeMemory? LastStrike = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] StrikeMemory? LastStrike = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] HitMemory? LastHit = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool HeldTripUsed = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool FreeFeintUsed = false);
 public sealed record Participant(CombatProfile Profile, decimal Initiative = 0, int ReactionsUsed = 0,
     ConditionInstance[]? Conditions = null, AnatomyRegion[]? Anatomy = null, int DeathSuccesses = 0,
     int CrimsonRounds = 0, Guid? HelpedBy = null, Guid? FeintedBy = null,
@@ -118,7 +121,8 @@ public sealed record Participant(CombatProfile Profile, decimal Initiative = 0, 
     [System.Text.Json.Serialization.JsonIgnore] public int ReactionLimit => Math.Max(0, Profile.ReactionCapacity + ExtraReactions);
 }
 // Missed, Pressed e Dodged ajudam quem as guarda contra Against. Broken e Covered atrapalham quem as guarda. Guard soma à própria CA passiva.
-public enum TalentOpeningKind { Missed, Pressed, Dodged, Broken, Covered, Guard, Crossed }
+// Pierce atravessa parte do Bloqueio, Unanswered tira a defesa do próximo ataque e Slipped evita oportunidade daquele adversário.
+public enum TalentOpeningKind { Missed, Pressed, Dodged, Broken, Covered, Guard, Crossed, Pierce, Unanswered, Slipped }
 public sealed record TalentOpening(TalentOpeningKind Kind, Guid Against, decimal Value,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] int OwnTurnEnds = 0,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Guid? UntilTurnOf = null,
@@ -126,13 +130,27 @@ public sealed record TalentOpening(TalentOpeningKind Kind, Guid Against, decimal
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Persistent = false);
 public sealed record UnarmedStrike(int Round, AttributeKind Attribute, bool Hit);
 public sealed record TalentCombatState([property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] TalentOpening[]? Openings = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] UnarmedStrike? Unarmed = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] UnarmedStrike? Unarmed = null,
+    // O adversário designado e quem foi atacado no turno atual e no anterior.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Guid? Challenge = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DuelMemory? Duel = null);
+public sealed record DuelMemory(Guid[] Now, Guid[] Before);
 public enum HeavyStrike { None, Heavy, Committed }
-// Ataque adicional: com a segunda arma (gastando ação bônus ou não), nova tentativa depois de errar, ou sequência desarmada.
-public enum FollowStrike { None, SecondWeapon, SecondWeaponFree, SecondAttempt, Combo }
-public sealed record FollowOption(FollowStrike Kind, string[] AttackIds);
+// Ataque adicional: com a segunda arma (gastando ação bônus ou não), nova tentativa depois de errar, sequência desarmada,
+// varredura de Golpe Pesado (segundo alvo ou todos), ou a segunda arma dividida entre dois alvos.
+public enum FollowStrike { None, SecondWeapon, SecondWeaponFree, SecondAttempt, Combo, Sweep, SweepAll, SplitFirst, SplitSecond }
+public sealed record FollowOption(FollowStrike Kind, string[] AttackIds, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] HeavyStrike Heavy = HeavyStrike.None);
+// Manobra aberta por talento: finta rápida ou livre, agarrar e derrubar depois do golpe desarmado, derrubar quem está agarrado,
+// derrubar ou empurrar depois do Golpe Pesado, e o par agarrar e derrubar sem gastar ação.
+public enum TalentManeuver { None, QuickFeint, FreeFeint, UnarmedGrapple, UnarmedTrip, HeldTrip, HeavyTrip, HeavyPush, SupremeGrapple, SupremeTrip }
+// O que a finta concede: acerto, sair sem oportunidade do alvo, ou atravessar parte do Bloqueio.
+public enum FeintUse { Accuracy, Slip, Pierce }
+public sealed record ManeuverOption(TalentManeuver Kind, ManeuverKind Maneuver, Guid? Target = null);
+// O último golpe do turno que acertou e as manobras que ele já abriu. Só é anotado para quem tem talento que usa.
+public sealed record HitMemory(Guid Target, bool Unarmed = false, bool Heavy = false, bool Blocked = false, bool Grappled = false, bool Tripped = false, bool Pushed = false, bool Supreme = false);
 // O último ataque comum do turno. Só é anotado para quem tem talento de ataque adicional.
-public sealed record StrikeMemory(string AttackId, string? WeaponId, Guid Target, bool Hit, string Form, bool Sequence = false, bool Followed = false);
+public sealed record StrikeMemory(string AttackId, string? WeaponId, Guid Target, bool Hit, string Form, bool Sequence = false, bool Followed = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] HeavyStrike Heavy = HeavyStrike.None, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Guid[]? Struck = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Sweeping = false, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Splitting = false);
 public sealed record ActionPlan(string Id, Guid ActorId, Guid? TargetId = null, string? AttackId = null,
     ManeuverKind? Maneuver = null, Position3? Destination = null, string? RegionId = null, bool Counter = false, Position3? OpportunityPosition = null, AttributeKind? ManeuverAttribute = null, string? PaymentApproval = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool StrahlAmplified = false,
@@ -143,7 +161,11 @@ public sealed record ActionPlan(string Id, Guid ActorId, Guid? TargetId = null, 
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? CyberId = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool CyberEnergy = false,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] HeavyStrike Heavy = HeavyStrike.None,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] FollowStrike Follow = FollowStrike.None);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] FollowStrike Follow = FollowStrike.None,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] TalentManeuver Talent = TalentManeuver.None,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] FeintUse Feint = FeintUse.Accuracy,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Unanswered = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Projected = false);
 public sealed record StrahlSalvoDeclaration(DefinitionPin Definition, Guid[] Targets);
 public sealed record PendingStrahlSalvo(Guid DeclarationId, StrahlSalvoDeclaration Declaration, bool Amplified, string PaymentApproval,
     DefenseChoice[] Choices, int BeamIndex);
@@ -226,7 +248,11 @@ public sealed record CombatChange(CombatAction Action, string? Reason = null, st
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] AimPayment AimPayment = AimPayment.Bonus,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] HeavyStrike Heavy = HeavyStrike.None,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool AsBonus = false,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] FollowStrike Follow = FollowStrike.None);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] FollowStrike Follow = FollowStrike.None,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] TalentManeuver Talent = TalentManeuver.None,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] FeintUse Feint = FeintUse.Accuracy,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Unanswered = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Projected = false);
 public sealed record StrahlBenefits(int Mastery, bool IgnoresCover, bool EntryReaction, decimal AccuracyBonus, decimal ProximityMultiplier,
     decimal GrossDamage, int? AmplificationRemaining, bool Amplified);
 public sealed record CombatParticipantView(Guid CharacterId, Position3? Position, decimal? Initiative, int? ReactionsRemaining,
@@ -250,6 +276,9 @@ public sealed record CombatView(string Id, string Name, int Round, bool Started,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] AimPayment[]? AimOptions = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] HeavyStrike[]? HeavyOptions = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] CombatAction[]? BonusActions = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] FollowOption[]? FollowOptions = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] FollowOption[]? FollowOptions = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ManeuverOption[]? ManeuverOptions = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] TalentEffectKind[]? ManeuverExtras = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Guid? Challenge = null);
 
 public sealed record ReactionPriority(Guid PrimaryReactorId, Guid[] Order, int Index = 0, CombatChange? PrimaryResponse = null);

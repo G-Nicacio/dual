@@ -43,6 +43,13 @@ public static class TalentEffects
         TalentEffectKind.SurchargeStep or TalentEffectKind.VoxSurchargeStep => e.Value is >= 0 and < .25m,
         TalentEffectKind.SurchargeRelief or TalentEffectKind.OffhandSameTarget or TalentEffectKind.OffhandOtherTarget or TalentEffectKind.OffhandAfterMiss or TalentEffectKind.OffhandContrast or TalentEffectKind.OffhandCross or TalentEffectKind.DualGuard => Whole(e.Value),
         TalentEffectKind.OffhandFree or TalentEffectKind.SecondAttempt => e.Value is null && d.MaxUses is not null && d.RestRecharge != RechargeKind.None,
+        TalentEffectKind.FeintBonus or TalentEffectKind.Challenge or TalentEffectKind.EscapeHardship => Whole(e.Value),
+        TalentEffectKind.FeintPierce or TalentEffectKind.Sweep or TalentEffectKind.SplitStrike => Share(e.Value),
+        // Metros.
+        TalentEffectKind.HeavyPush or TalentEffectKind.ProjectionThrow => e.Value is > 0 and <= 10,
+        TalentEffectKind.QuickFeint or TalentEffectKind.FeintSlip or TalentEffectKind.FreeFeint or TalentEffectKind.UnarmedGrapple or TalentEffectKind.UnarmedTrip or TalentEffectKind.HeldTrip or TalentEffectKind.HeavyTrip
+            or TalentEffectKind.HeldStaysDown or TalentEffectKind.ProjectionDamage or TalentEffectKind.ImpulseSlip or TalentEffectKind.BlockStands => e.Value is null,
+        TalentEffectKind.FeintUnanswered or TalentEffectKind.Supremacy or TalentEffectKind.SweepAll or TalentEffectKind.ParryRecovery => e.Value is null && d.MaxUses is not null && d.RestRecharge != RechargeKind.None,
         TalentEffectKind.ComboStrike => Share(e.Value) && d.MaxUses is not null && d.RestRecharge != RechargeKind.None,
         TalentEffectKind.SurchargeWaiver or TalentEffectKind.VoxSurchargeWaiver or TalentEffectKind.DoubleLimit => e.Value is null && d.MaxUses is not null && d.RestRecharge != RechargeKind.None,
         // Minutos de meditação em dobro.

@@ -254,6 +254,29 @@ Depois de um ataque comum no próprio turno, o jogador pode declarar um ataque a
 | 84 | Novo ataque com a única arma em uso depois de errar | vazio |
 | 85 | Novo ataque desarmado depois de acertar com o efeito 44 | fração do dano |
 | 86 | Aparo em Postura com duas armas de uma mão | bônus |
+| 87 | Finta como ação bônus, valendo só neste turno | vazio |
+| 88 | Bônus de acerto da finta, no lugar de +3 | inteiro |
+| 89 | A finta pode trocar o bônus por sair sem ataque de oportunidade do alvo | vazio |
+| 90 | A finta pode trocar o bônus por atravessar parte do Bloqueio | fração, até 1 |
+| 91 | A finta impede a defesa do próximo ataque; gasta o uso se der certo | vazio, com limite por descanso |
+| 92 | Finta livre, uma por turno, contra quem foi atacado no turno anterior | vazio |
+| 93 | Desafio: bônus contra o adversário designado, a mesma penalidade contra os outros | inteiro |
+| 94 | Agarrar como ação bônus depois de acertar golpe desarmado | vazio |
+| 95 | Derrubar como ação bônus depois de acertar golpe desarmado | vazio |
+| 96 | Derrubar de graça quem já está agarrado, uma vez por turno, depois de acertar golpe desarmado | vazio |
+| 97 | Derrubar como ação bônus depois de acertar Golpe Pesado | vazio |
+| 98 | Empurrar depois de acertar Golpe Pesado; o alvo só resiste com Força | metros, até 10 |
+| 99 | Agarrar e depois derrubar sem gastar ação, com um teste para cada | vazio, com limite por descanso |
+| 100 | Dificuldade a mais para escapar do seu agarrão | inteiro |
+| 101 | Quem está caído e agarrado por você não levanta | vazio |
+| 102 | Derrubar quem está agarrado causa o dano de um golpe desarmado | vazio |
+| 103 | Ao derrubar quem está agarrado, escolher onde ele cai | metros, até 10 |
+| 104 | Golpe Pesado atinge um segundo alvo: parte do dano | fração, até 1 |
+| 105 | A varredura segue para todos ao alcance | vazio, com limite por descanso |
+| 106 | O ataque da segunda arma se divide entre dois alvos: parte do dano em cada | fração, até 1 |
+| 107 | Depois de acertar com Impulso, sair sem ataque de oportunidade daquele alvo | vazio |
+| 108 | Quem bloqueou não é empurrado pelo Golpe Pesado que bloqueou | vazio |
+| 109 | Aparo que deu certo devolve a reação, quando ela era a última | vazio, com limite por descanso |
 
 Os efeitos 83, 84 e 85 exigem `maxUses` e recarga por descanso.
 

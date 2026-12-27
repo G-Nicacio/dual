@@ -2,7 +2,7 @@ using Dualidade.Domain;
 
 namespace Dualidade.Rules;
 
-public readonly record struct TalentStrike(decimal Accuracy = 0, int Margin = 0, int Dice = 0, decimal Damage = 0, decimal BlockPierce = 0, decimal WearFactor = 1, bool Exposed = false, bool Sequence = false);
+public readonly record struct TalentStrike(decimal Accuracy = 0, int Margin = 0, int Dice = 0, decimal Damage = 0, decimal BlockPierce = 0, decimal WearFactor = 1, bool Exposed = false, bool Sequence = false, bool Impulse = false);
 
 // Talentos marciais, defensivos e de mobilidade que o combate resolve sozinho. Valem só para o ataque convencional, inclusive com Relíquia ou arma divina.
 public static class CombatTalents
@@ -15,16 +15,16 @@ public static class CombatTalents
             && (state.Assets!.Catalog?.Items ?? []).Any(m => m.Id == item.ModelId && m.Version == item.ModelVersion && m.Weapon?.Hands == 2));
     private static bool Down(Participant p) => (p.Conditions ?? []).Any(c => c.DefinitionId == "prone");
     private static bool Flanked(Participant target, Guid actor) => (target.Conditions ?? []).Any(c => c.DefinitionId == PerkRules.Flanked && (c.SourceCharacter is null || c.SourceCharacter == Guid.Empty || c.SourceCharacter == actor));
-    private static void Update(CombatSession s, Guid id, Func<TalentCombatState, TalentCombatState> change) => s.SetParticipant(id, p =>
+    internal static void Update(CombatSession s, Guid id, Func<TalentCombatState, TalentCombatState> change) => s.SetParticipant(id, p =>
     {
         var next = change(p.Talents ?? new()); next = next with { Openings = next.Openings is { Length: > 0 } ? next.Openings : null };
         return p with { Talents = next == new TalentCombatState() ? null : next };
     });
     // Os aliados de quem acertou os dois golpes aproveitam a guarda aberta do alvo.
     internal static void Cross(CombatSession s, Guid target, Guid by, decimal value) => Give(s, target, new(TalentOpeningKind.Crossed, by, value, UntilTurnOf: by));
-    private static TalentOpening[] Openings(Participant p) => p.Talents?.Openings ?? [];
+    internal static TalentOpening[] Openings(Participant p) => p.Talents?.Openings ?? [];
     // A mesma fonte não acumula consigo: a abertura nova toma o lugar da anterior.
-    private static void Give(CombatSession s, Guid id, TalentOpening opening) =>
+    internal static void Give(CombatSession s, Guid id, TalentOpening opening) =>
         Update(s, id, t => t with { Openings = [.. (t.Openings ?? []).Where(o => o.Kind != opening.Kind || o.Against != opening.Against), opening] });
 
     // ---- Golpe Pesado: declarado antes da rolagem
@@ -52,12 +52,14 @@ public static class CombatTalents
             TalentOpeningKind.Broken => o.Against == target,
             // Esta marca está no alvo, não em quem ataca.
             TalentOpeningKind.Crossed => false,
+            // Dura o turno inteiro, com ou sem ataque.
+            TalentOpeningKind.Slipped => false,
             TalentOpeningKind.Covered => target != o.Against && s.Participant(o.Against).Profile.Team is { } team && team == foe.Profile.Team,
             _ => o.Against == target
         }).ToArray();
         if (used.Length > 0)
         {
-            result = result with { Accuracy = used.Sum(o => o.Value), Dice = (int)used.Where(o => o.Kind == TalentOpeningKind.Missed).Sum(o => o.Dice) };
+            result = result with { Accuracy = used.Where(o => o.Kind != TalentOpeningKind.Pierce).Sum(o => o.Value), BlockPierce = used.Where(o => o.Kind == TalentOpeningKind.Pierce).Sum(o => o.Value), Dice = (int)used.Where(o => o.Kind == TalentOpeningKind.Missed).Sum(o => o.Dice) };
             Update(s, id, t => t with { Openings = held.Except(used).ToArray() });
         }
         var crossed = Openings(foe).Where(o => o.Kind == TalentOpeningKind.Crossed && o.Against != id && s.Participant(o.Against).Profile.Team is { } side && side == p.Profile.Team).ToArray();
@@ -87,6 +89,7 @@ public static class CombatTalents
         var own = s.Encounter.Turn?.CharacterId == id && !plan.Counter && !opportunity; var impulse = false;
         if (own && attack.Melee && s.Encounter.Turn is { ImpulseTaken: false } turn && Value(TalentEffectKind.ImpulseDie) is > 0 and var rush && Rushed(s, id, foe))
         { impulse = true; dice += rush; s.Encounter = s.Encounter with { Turn = turn with { ImpulseTaken = true } }; }
+        if (p.Talents?.Challenge is { } rival && CombatValidation.Living(s.Sheet(rival)) && Value(TalentEffectKind.Challenge) is > 0 and var duel) accuracy += rival == target ? duel : -duel;
         if (plan.Heavy != HeavyStrike.None)
         {
             var committed = plan.Heavy == HeavyStrike.Committed;
@@ -97,7 +100,7 @@ public static class CombatTalents
             if (Down(foe)) dice += Value(TalentEffectKind.HeavyProneDie);
             if (impulse) accuracy += Value(TalentEffectKind.HeavyImpulse);
         }
-        return new(result.Accuracy + accuracy, margin, result.Dice + dice, damage, pierce, wear, exposed, sequence);
+        return new(result.Accuracy + accuracy, margin, result.Dice + dice, damage, 1 - (1 - pierce) * (1 - result.BlockPierce), wear, exposed, sequence, impulse);
     }
     // Aproximou-se do alvo, em linha reta, ao menos metade do deslocamento de um movimento normal.
     private static bool Rushed(CombatSession s, Guid id, Participant foe)
@@ -110,8 +113,9 @@ public static class CombatTalents
     // Dado adicional é mais um dado da própria arma.
     public static CombatAttack With(CombatAttack attack, int dice) => dice <= 0 || attack.Dice.Length == 0 ? attack : attack with { Dice = [.. attack.Dice, new(dice, attack.Dice[0].Sides)] };
 
-    public static void After(CombatSession s, ActionPlan plan, CombatAttack attack, DefenseChoice defense, bool hit, bool blocked, bool exposed, bool opportunity)
+    public static void After(CombatSession s, ActionPlan plan, CombatAttack attack, DefenseChoice defense, bool hit, bool blocked, TalentStrike strike, bool opportunity)
     {
+        var exposed = strike.Exposed;
         var (id, target) = (plan.ActorId, plan.TargetId!.Value); var e = s.Encounter; var sheet = s.Sheet(id); var ownTurn = e.Turn?.CharacterId == id;
         // Até o fim do próximo turno: fora do próprio turno falta um fim de turno; dentro dele, faltam dois.
         int Next(Guid who) => e.Turn?.CharacterId == who ? 2 : 1;
@@ -131,6 +135,7 @@ public static class CombatTalents
             if (hit && MarksmanRules.Ranged(attack) && Value(TalentEffectKind.CoveringFire) is > 0 and var cover) Give(s, target, new(TalentOpeningKind.Covered, id, -cover, 0, id));
             if (ownTurn && !opportunity && !plan.Counter && ItemMechanicsRules.Unarmed(attack) && Value(TalentEffectKind.UnarmedAlternation) > 0) Update(s, id, t => t with { Unarmed = new(e.Round, attack.Attribute, hit) });
         }
+        TalentManeuvers.Landed(s, plan, attack, hit, blocked, strike.Impulse, opportunity);
         var defender = s.Sheet(target);
         if (hit || defense != DefenseChoice.Dodge || defender.Talents.Length == 0) return;
         if (TalentEffects.Value(s.State, defender, TalentEffectKind.DodgeGuard) is > 0 and var guard) Give(s, target, new(TalentOpeningKind.Guard, target, guard, 0, target));
@@ -138,6 +143,15 @@ public static class CombatTalents
     }
 
     // ---- Defesa, mobilidade e turno
+
+    // Só gasta o uso quando a reação do Aparo era a última: antes disso não faria falta.
+    public static void RecoverParry(CombatSession s, Guid id)
+    {
+        var p = s.Participant(id);
+        if (p.ReactionsUsed < p.ReactionLimit || !TalentEffects.Ready(s.State, s.Sheet(id), TalentEffectKind.ParryRecovery)) return;
+        TalentEffects.Spend(s, id, TalentEffectKind.ParryRecovery); s.SetParticipant(id, x => x with { ReactionsUsed = Math.Max(0, x.ReactionsUsed - 1) });
+        s.Event("parry_recovered", id, message: "Aparo perfeito: a reação gasta voltou.");
+    }
 
     public static decimal PassiveGuard(Participant p) => Openings(p).Where(o => o.Kind == TalentOpeningKind.Guard).Sum(o => o.Value);
     public static MitigationPolicy[] Residual(CombatSession s, Guid target, bool blocked) => blocked && s.Sheet(target).Talents.Length > 0
@@ -168,6 +182,7 @@ public static class CombatTalents
     {
         foreach (var p in s.Encounter.Participants.Where(p => Openings(p).Any(o => o.UntilTurnOf == actor)).ToArray())
             Update(s, p.Profile.CharacterId, t => t with { Openings = t.Openings!.Where(o => o.UntilTurnOf != actor).ToArray() });
+        if (s.Participant(actor).Talents?.Duel is { } duel) Update(s, actor, t => t with { Duel = duel.Now.Length == 0 ? null : new([], duel.Now) });
         if (TalentEffects.Has(s.State, s.Sheet(actor), TalentEffectKind.ImpulseDie)) s.Encounter = s.Encounter with { Turn = s.Encounter.Turn! with { StartedAt = s.Participant(actor).Profile.Position } };
     }
     public static void EndNormalTurn(CombatSession s, Guid actor)

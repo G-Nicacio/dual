@@ -113,7 +113,10 @@ public static class CombatProjection
                 e.Turn is { } marksman && (gm || Control(marksman.CharacterId)) && MarksmanRules.Options(state, e, marksman.CharacterId) is { Length: > 0 } aims ? aims : null,
                 e.Turn is { } heavy && (gm || Control(heavy.CharacterId)) && CombatTalents.HeavyOptions(state, e, heavy.CharacterId) is { Length: > 0 } blows ? blows : null,
                 e.Turn is { } quick && (gm || Control(quick.CharacterId)) && CombatTalents.BonusActions(state, e, quick.CharacterId) is { Length: > 0 } bonuses ? bonuses : null,
-                e.Turn is { } again && (gm || Control(again.CharacterId)) && FollowStrikes.Options(state, e, again.CharacterId) is { Length: > 0 } follows ? follows : null));
+                e.Turn is { } again && (gm || Control(again.CharacterId)) && FollowStrikes.Options(state, e, again.CharacterId) is { Length: > 0 } follows ? follows : null,
+                e.Turn is { } opened && (gm || Control(opened.CharacterId)) && TalentManeuvers.Options(state, e, opened.CharacterId) is { Length: > 0 } maneuvers ? maneuvers : null,
+                e.Turn is { } trained && (gm || Control(trained.CharacterId)) && TalentManeuvers.Extras(state, trained.CharacterId) is { Length: > 0 } extras ? extras : null,
+                e.Turn is { } dueling && (gm || Control(dueling.CharacterId)) ? e.Participants.Single(p => p.Profile.CharacterId == dueling.CharacterId).Talents?.Challenge : null));
         }
         return views.ToArray();
     }

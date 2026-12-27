@@ -11,28 +11,36 @@ public static class FollowStrikes
     private static string Form(CombatAttack attack) => $"{attack.Type}/{attack.Form}";
     private static CombatAttack? Find(Participant p, string id) => p.Profile.Attacks.FirstOrDefault(a => a.Id == id);
 
-    private static bool Offers(CampaignState state, Encounter e, Guid actor, FollowStrike kind, CombatAttack attack)
+    private static bool Offers(CampaignState state, Encounter e, Guid actor, FollowStrike kind, CombatAttack attack, Guid? target = null)
     {
-        if (e.Turn is not { LastStrike: { Followed: false } last } turn || turn.CharacterId != actor || attack.Cost != CombatCost.Main) return false;
+        if (e.Turn is not { LastStrike: { } last } turn || turn.CharacterId != actor || attack.Cost != CombatCost.Main) return false;
+        // Varrer todos e a segunda metade de um ataque dividido são continuação de outro ataque adicional.
+        if (last.Followed != (kind is FollowStrike.SweepAll or FollowStrike.SplitSecond) || target is { } chosen && ((last.Struck ?? []).Contains(chosen) || Sweeps(kind) && chosen == last.Target)) return false;
         var sheet = CombatValidation.Sheet(state, actor); var p = CombatValidation.Participant(e, actor);
         return kind switch
         {
-            FollowStrike.SecondWeapon or FollowStrike.SecondWeaponFree => last.WeaponId is not null && attack.WeaponId is not null && attack.WeaponId != last.WeaponId && OneHanded(state, attack)
+            FollowStrike.SecondWeapon or FollowStrike.SecondWeaponFree or FollowStrike.SplitFirst => last.WeaponId is not null && attack.WeaponId is not null && attack.WeaponId != last.WeaponId && OneHanded(state, attack)
                 && Find(p, last.AttackId) is { } first && OneHanded(state, first) && CombatValidation.Equipment(state, actor, attack.WeaponId, ItemKind.Weapon).IsSuccess
-                && TalentEffects.Has(state, sheet, TalentEffectKind.OffhandShare) && (kind == FollowStrike.SecondWeapon || TalentEffects.Ready(state, sheet, TalentEffectKind.OffhandFree)),
+                && TalentEffects.Has(state, sheet, TalentEffectKind.OffhandShare) && (kind != FollowStrike.SecondWeaponFree || TalentEffects.Ready(state, sheet, TalentEffectKind.OffhandFree)) && (kind != FollowStrike.SplitFirst || TalentEffects.Has(state, sheet, TalentEffectKind.SplitStrike)),
+            FollowStrike.SplitSecond => last.Splitting && attack.Id == last.AttackId,
+            FollowStrike.Sweep => last.Heavy != HeavyStrike.None && attack.Id == last.AttackId && TalentEffects.Has(state, sheet, TalentEffectKind.Sweep),
+            FollowStrike.SweepAll => last.Heavy != HeavyStrike.None && last.Struck is not null && attack.Id == last.AttackId && (last.Sweeping || TalentEffects.Ready(state, sheet, TalentEffectKind.SweepAll)),
             FollowStrike.SecondAttempt => !last.Hit && attack.WeaponId == last.WeaponId && CombatTalents.Dueling(state, p.Profile, attack) && TalentEffects.Ready(state, sheet, TalentEffectKind.SecondAttempt),
             FollowStrike.Combo => last is { Hit: true, Sequence: true } && ItemMechanicsRules.Unarmed(attack) && TalentEffects.Ready(state, sheet, TalentEffectKind.ComboStrike),
             _ => false
         };
     }
     internal static Result<bool> Validate(CampaignState state, Encounter e, ActionPlan plan, CombatAttack attack) => plan.Follow == FollowStrike.None
-        || Enum.IsDefined(plan.Follow) && !plan.UsePerk && Offers(state, e, plan.ActorId, plan.Follow, attack) ? Result<bool>.Success(true) : Result<bool>.Fail("follow_strike_unavailable");
+        || Enum.IsDefined(plan.Follow) && !plan.UsePerk && Offers(state, e, plan.ActorId, plan.Follow, attack, plan.TargetId)
+            // A varredura é o mesmo Golpe Pesado; os outros adicionais podem ser declarados pesados ou não.
+            && (!Sweeps(plan.Follow) || plan.Heavy == e.Turn!.LastStrike!.Heavy) ? Result<bool>.Success(true) : Result<bool>.Fail("follow_strike_unavailable");
+    private static bool Sweeps(FollowStrike follow) => follow is FollowStrike.Sweep or FollowStrike.SweepAll;
     public static FollowOption[] Options(CampaignState state, Encounter e, Guid actor)
     {
-        if (e is not { Started: true, Ended: false, Pending: null, Turn.LastStrike: { Followed: false } }) return [];
+        if (e is not { Started: true, Ended: false, Pending: null, Turn.LastStrike: not null }) return [];
         var p = CombatValidation.Participant(e, actor); var bonus = e.Turn!.BonusAvailable || e.Turn.ExtraBonus > 0;
-        return Enum.GetValues<FollowStrike>().Where(k => k != FollowStrike.None && (bonus || k == FollowStrike.SecondWeaponFree))
-            .Select(k => new FollowOption(k, p.Profile.Attacks.Where(a => Offers(state, e, actor, k, a)).Select(a => a.Id).ToArray())).Where(o => o.AttackIds.Length > 0).ToArray();
+        return Enum.GetValues<FollowStrike>().Where(k => k != FollowStrike.None && (bonus || Cost(k, null) == CombatCost.Free))
+            .Select(k => new FollowOption(k, p.Profile.Attacks.Where(a => Offers(state, e, actor, k, a)).Select(a => a.Id).ToArray(), Sweeps(k) ? e.Turn.LastStrike!.Heavy : HeavyStrike.None)).Where(o => o.AttackIds.Length > 0).ToArray();
     }
 
     // Em Postura, com duas armas de uma mão em uso.
@@ -40,12 +48,12 @@ public static class FollowStrikes
         && TalentEffects.Value(s.State, s.Sheet(p.Profile.CharacterId), TalentEffectKind.DualGuard) is > 0 and var guard
         && p.Profile.Attacks.Where(a => OneHanded(s.State, a) && a.Melee && CombatValidation.Equipment(s.State, p.Profile.CharacterId, a.WeaponId, ItemKind.Weapon).IsSuccess).Select(a => a.WeaponId).Distinct().Count() >= 2 ? guard : 0;
 
-    public static CombatCost? Cost(FollowStrike follow, CombatCost? common) => follow switch { FollowStrike.None => common, FollowStrike.SecondWeaponFree => CombatCost.Free, _ => CombatCost.Bonus };
+    public static CombatCost? Cost(FollowStrike follow, CombatCost? common) => follow switch { FollowStrike.None => common, FollowStrike.SecondWeaponFree or FollowStrike.Sweep or FollowStrike.SweepAll or FollowStrike.SplitSecond => CombatCost.Free, _ => CombatCost.Bonus };
     internal static bool Pay(CombatSession s, ActionPlan plan)
     {
         if (plan.Follow == FollowStrike.None) return false;
-        if (plan.Follow != FollowStrike.SecondWeaponFree) s.Spend(CombatCost.Bonus);
-        if (plan.Follow switch { FollowStrike.SecondWeaponFree => TalentEffectKind.OffhandFree, FollowStrike.SecondAttempt => TalentEffectKind.SecondAttempt, FollowStrike.Combo => TalentEffectKind.ComboStrike, _ => (TalentEffectKind?)null } is { } spent)
+        s.Spend(Cost(plan.Follow, null)!.Value);
+        if (plan.Follow switch { FollowStrike.SecondWeaponFree => TalentEffectKind.OffhandFree, FollowStrike.SecondAttempt => TalentEffectKind.SecondAttempt, FollowStrike.Combo => TalentEffectKind.ComboStrike, FollowStrike.SweepAll when !s.Encounter.Turn!.LastStrike!.Sweeping => TalentEffectKind.SweepAll, _ => (TalentEffectKind?)null } is { } spent)
             TalentEffects.Spend(s, plan.ActorId, spent);
         return true;
     }
@@ -55,9 +63,10 @@ public static class FollowStrikes
         var sheet = s.Sheet(plan.ActorId); decimal Value(TalentEffectKind kind) => TalentEffects.Value(s.State, sheet, kind);
         if (plan.Follow == FollowStrike.SecondAttempt) return (0, 0, 1);
         if (plan.Follow == FollowStrike.Combo) return (0, 0, Value(TalentEffectKind.ComboStrike));
-        var same = last.Target == plan.TargetId;
+        if (Sweeps(plan.Follow)) return (0, 0, Value(TalentEffectKind.Sweep));
+        var same = last.Target == plan.TargetId; var share = Value(plan.Follow is FollowStrike.SplitFirst or FollowStrike.SplitSecond ? TalentEffectKind.SplitStrike : TalentEffectKind.OffhandShare);
         return (Value(!same ? TalentEffectKind.OffhandOtherTarget : last.Hit ? TalentEffectKind.OffhandSameTarget : TalentEffectKind.OffhandAfterMiss),
-            same && last.Hit && last.Form != Form(attack) ? (int)Value(TalentEffectKind.OffhandContrast) : 0, Value(TalentEffectKind.OffhandShare));
+            same && last.Hit && last.Form != Form(attack) ? (int)Value(TalentEffectKind.OffhandContrast) : 0, share);
     }
     internal static void After(CombatSession s, ActionPlan plan, CombatAttack attack, bool hit, bool sequence, bool opportunity)
     {
@@ -65,11 +74,16 @@ public static class FollowStrikes
         var sheet = s.Sheet(plan.ActorId); if (sheet.Talents.Length == 0) return;
         if (plan.Follow != FollowStrike.None)
         {
-            var last = turn.LastStrike!; s.Encounter = s.Encounter with { Turn = turn with { LastStrike = last with { Followed = true } } };
-            if (plan.Follow is FollowStrike.SecondWeapon or FollowStrike.SecondWeaponFree && hit && last.Hit && last.Target == plan.TargetId && TalentEffects.Value(s.State, sheet, TalentEffectKind.OffhandCross) is > 0 and var opened)
+            var last = turn.LastStrike!; s.Encounter = s.Encounter with { Turn = turn with { LastStrike = last with
+            {
+                Followed = true,
+                Struck = Sweeps(plan.Follow) || plan.Follow is FollowStrike.SplitFirst or FollowStrike.SplitSecond ? [.. last.Struck ?? (Sweeps(plan.Follow) ? [last.Target] : []), plan.TargetId!.Value] : last.Struck,
+                Sweeping = last.Sweeping || plan.Follow == FollowStrike.SweepAll, Splitting = plan.Follow == FollowStrike.SplitFirst, AttackId = attack.Id
+            } } };
+            if (plan.Follow is FollowStrike.SecondWeapon or FollowStrike.SecondWeaponFree or FollowStrike.SplitFirst or FollowStrike.SplitSecond && hit && last.Hit && last.Target == plan.TargetId && TalentEffects.Value(s.State, sheet, TalentEffectKind.OffhandCross) is > 0 and var opened)
                 CombatTalents.Cross(s, plan.TargetId!.Value, plan.ActorId, opened);
         }
-        else if (attack.Cost == CombatCost.Main && !plan.UsePerk && TalentEffects.All(s.State, sheet).Any(x => x.Effect.Kind is TalentEffectKind.OffhandShare or TalentEffectKind.SecondAttempt or TalentEffectKind.ComboStrike))
-            s.Encounter = s.Encounter with { Turn = turn with { LastStrike = new(attack.Id, attack.WeaponId, plan.TargetId!.Value, hit, Form(attack), sequence) } };
+        else if (attack.Cost == CombatCost.Main && !plan.UsePerk && TalentEffects.All(s.State, sheet).Any(x => x.Effect.Kind is TalentEffectKind.OffhandShare or TalentEffectKind.SecondAttempt or TalentEffectKind.ComboStrike or TalentEffectKind.Sweep))
+            s.Encounter = s.Encounter with { Turn = turn with { LastStrike = new(attack.Id, attack.WeaponId, plan.TargetId!.Value, hit, Form(attack), sequence, Heavy: plan.Heavy) } };
     }
 }

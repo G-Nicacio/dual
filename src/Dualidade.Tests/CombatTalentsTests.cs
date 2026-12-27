@@ -44,7 +44,7 @@ public sealed partial class CombatTalentsTests
     private sealed record Outcome(CampaignState State, decimal Bonus, int Dice, bool Critical, decimal Gross, decimal Final);
     private static Outcome Strike(CampaignState s, int natural = 15, DefenseChoice defense = DefenseChoice.None, string attack = "swing", HeavyStrike heavy = HeavyStrike.None, Guid? by = null, int counter = 0, FollowStrike follow = FollowStrike.None, Guid? to = null)
     {
-        var actor = by ?? A; var target = to ?? (actor == A ? B : A); s = Fresh(s); var planned = new CombatChange(CombatAction.Attack, EncounterId: Encounter(s).Id, ActorId: actor, TargetId: target, AttackId: attack, Heavy: heavy, Follow: follow, Reason: "Fixture");
+        string? why = null; var actor = by ?? A; var target = to ?? (actor == A ? B : A); s = Fresh(s); var planned = new CombatChange(CombatAction.Attack, EncounterId: Encounter(s).Id, ActorId: actor, TargetId: target, AttackId: attack, Heavy: heavy, Follow: follow, Reason: "Fixture");
         for (var dice = 0; dice <= 8; dice++)
         {
             DiceRoll[] rolls = counter > 0 ? [new(20, natural), new(20, counter), .. Enumerable.Repeat(new DiceRoll(10, 5), dice)] : [new(20, natural), .. Enumerable.Repeat(new DiceRoll(10, 5), dice)];
@@ -55,11 +55,11 @@ public sealed partial class CombatTalentsTests
                 var pending = CombatEngine.Apply(s, Guid.NewGuid(), planned); Assert.True(pending.IsSuccess, pending.Error); if (Encounter(pending.Value!).Pending is null) continue;
                 done = CombatEngine.Apply(pending.Value!, Guid.NewGuid(), new(CombatAction.React, EncounterId: Encounter(s).Id, ActorId: target, Defense: defense, PhysicalRolls: rolls, Reason: "Fixture"));
             }
-            if (!done.IsSuccess) continue;
+            if (!done.IsSuccess) { why = done.Error; continue; }
             var last = Encounter(done.Value!).Events!.Last(e => e.Kind == (counter > 0 ? "counter_attack" : "attack"));
             return new(done.Value!, last.AttackTotal!.Value - last.Natural!.Value, dice, last.Critical == true, last.Damage?.Gross ?? 0, last.Damage?.Final ?? 0);
         }
-        throw new InvalidOperationException("nenhuma quantidade de dados resolveu o golpe");
+        throw new InvalidOperationException("nenhuma quantidade de dados resolveu o golpe: " + why);
     }
 
     [Fact]
@@ -166,8 +166,10 @@ public sealed partial class CombatTalentsTests
         decimal Guard(CampaignState x) => x.Assets!.Items!.Single(i => i.Id == "guard-b").Integrity;
         decimal Worn(CampaignState x, HeavyStrike kind) => Guard(x) - Guard(Strike(x, 8, DefenseChoice.Block, heavy: kind).State);
         var breaker = Trained(Talent(TalentEffectKind.HeavyWear, 2)); Assert.True(Worn(breaker, HeavyStrike.None) > 0); Assert.Equal(Worn(Trained(), HeavyStrike.Heavy) * 2, Worn(breaker, HeavyStrike.Heavy)); Assert.Equal(Worn(Trained(), HeavyStrike.None), Worn(breaker, HeavyStrike.None));
-        var kept = Strike(Trained(), 8, DefenseChoice.Block, heavy: HeavyStrike.Heavy); var pierced = Strike(Trained(Talent(TalentEffectKind.HeavyBlockPierce, .25m)), 8, DefenseChoice.Block, heavy: HeavyStrike.Heavy);
-        Assert.Equal(Math.Floor(kept.Final + (kept.Gross - kept.Final) * .25m), Math.Floor(pierced.Final));
+        // Dano grande de propósito: com pouco, o Bloqueio zera os dois lados e a conta não prova nada.
+        CampaignState Big(CampaignState x) => With(x, A, p => p with { Profile = p.Profile with { Attacks = [.. p.Profile.Attacks.Select(a => a with { DamageBonus = 100 })] } });
+        var kept = Strike(Big(Trained()), 8, DefenseChoice.Block, heavy: HeavyStrike.Heavy); var pierced = Strike(Big(Trained(Talent(TalentEffectKind.HeavyBlockPierce, .25m))), 8, DefenseChoice.Block, heavy: HeavyStrike.Heavy);
+        Assert.True(kept.Final > 0 && pierced.Final > kept.Final); Assert.Equal(Math.Floor(kept.Final + (kept.Gross - kept.Final) * .25m), Math.Floor(pierced.Final));
     }
 
     [Fact]

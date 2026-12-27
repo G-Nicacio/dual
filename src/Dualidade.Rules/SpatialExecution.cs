@@ -113,7 +113,7 @@ public static class SpatialExecution
                         PaymentApproval: trajectory.StrahlPaymentApproval ?? trajectory.ConventionalPaymentApproval ?? CombatValidation.PaymentFingerprint(s.Sheet(actor), declared, p.CrimsonRounds > 0, s.State, trajectory.StrahlAmplified), StrahlAmplified: trajectory.StrahlAmplified, RerollDamage: trajectory.RerollDamage, UsePerk: trajectory.UsePerk, CyberId: trajectory.CyberId, CyberEnergy: trajectory.CyberEnergy, Heavy: trajectory.Heavy, Follow: trajectory.Follow);
                     if (!CombatValidation.Attack(s.State, s.Encounter, action).IsSuccess) { Interrupt(s, actor); return; }
                     s.Event("attack_planned", actor, target);
-                    if (CombatAttackResolution.CanReact(s, s.Participant(target)) || ReactionPriorityRules.HasThird(s.State, s.Encounter, new(action, target, "attack"))) s.Encounter = s.Encounter with { Pending = new(action, target, "attack") };
+                    if (!TalentManeuvers.Unanswered(s.Participant(action.ActorId), target) && (CombatAttackResolution.CanReact(s, s.Participant(target)) || ReactionPriorityRules.HasThird(s.State, s.Encounter, new(action, target, "attack")))) s.Encounter = s.Encounter with { Pending = new(action, target, "attack") };
                     else CombatAttackResolution.Resolve(s, action, DefenseChoice.None);
                 }
                 else s.Event("spatial_movement", actor);
@@ -139,7 +139,7 @@ public static class SpatialExecution
             if (!s.Encounter.Turn!.Disengaging)
                 foreach (var enemyId in s.Encounter.Order.Where(id => id != actor && !dragged.Any(d => d.CharacterId == id)))
                 {
-                    var enemy = s.Participant(enemyId); if (p.Profile.Team is not null && p.Profile.Team == enemy.Profile.Team || !CombatAttackResolution.CanReact(s, enemy)) continue;
+                    var enemy = s.Participant(enemyId); if (p.Profile.Team is not null && p.Profile.Team == enemy.Profile.Team || TalentManeuvers.Slipped(p, enemyId) || !CombatAttackResolution.CanReact(s, enemy)) continue;
                     var token = scene.Tokens.Single(t => t.CharacterId == enemyId);
                     foreach (var strahl in enemy.Profile.Attacks.Where(a => a.Strahl is not null))
                     {

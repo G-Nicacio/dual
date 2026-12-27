@@ -12,8 +12,7 @@ public static class ReactionPriorityRules
     {
         "attack" => CombatValidation.Attack(state, e, p.Plan, p.Plan.Counter || p.Plan.OpportunityPosition is not null || p.Plan.Interruption,
             ignoreRange: (p.PrimaryRacial ?? p.RacialResponse) is { Kind: RacialCapabilityKind.Przeskok, Evaded: true }).IsSuccess,
-        "maneuver" => CombatManeuvers.Validate(state, e, new(CombatAction.Maneuver, ActorId: p.Plan.ActorId, TargetId: p.Plan.TargetId,
-            Maneuver: p.Plan.Maneuver, Destination: p.Plan.Destination, ManeuverAttribute: p.Plan.ManeuverAttribute, UsePerk: p.Plan.UsePerk)).IsSuccess,
+        "maneuver" => CombatManeuvers.Validate(state, e, CombatManeuvers.Command(p.Plan)).IsSuccess,
         _ => true // Janelas pagas/especiais conservam sua revalidação própria.
     };
     private static Result<CampaignState> Invalidate(CampaignState state, Encounter e, Guid command)

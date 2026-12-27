@@ -129,7 +129,7 @@ public static class CombatEngine
             if (change.Action == CombatAction.ExtraTurn && !CombatValidation.Living(CombatValidation.Sheet(state, change.TargetId!.Value))) return Result<bool>.Fail("combat_action_impossible");
             return Result<bool>.Success(true);
         }
-        if (change.UsePerk && change.Action is not (CombatAction.Attack or CombatAction.Maneuver) && !(change.Action == CombatAction.React && e.Pending?.Kind == "maneuver") || (change.RerollDamage || change.Heavy != HeavyStrike.None || change.Follow != FollowStrike.None) && change.Action != CombatAction.Attack || change.AsBonus && change.Action is not (CombatAction.Dash or CombatAction.Disengage or CombatAction.Stance) || change.AmmunitionId is not null && change.Action != CombatAction.Reload
+        if (change.UsePerk && change.Action is not (CombatAction.Attack or CombatAction.Maneuver) && !(change.Action == CombatAction.React && e.Pending?.Kind == "maneuver") || (change.RerollDamage || change.Heavy != HeavyStrike.None || change.Follow != FollowStrike.None) && change.Action != CombatAction.Attack || change.AsBonus && change.Action is not (CombatAction.Dash or CombatAction.Disengage or CombatAction.Stance) || (change.Talent != TalentManeuver.None || change.Feint != FeintUse.Accuracy || change.Unanswered || change.Projected) && change.Action != CombatAction.Maneuver || change.AmmunitionId is not null && change.Action != CombatAction.Reload
             || (change.CyberId is not null || change.CyberEnergy) && change.Action is not (CombatAction.ActivateCyber or CombatAction.EndCyber or CombatAction.Attack or CombatAction.React)) return Result<bool>.Fail("invalid_combat_command");
         if (change.Action is CombatAction.InterceptAttack or CombatAction.InterruptShot)
         {
@@ -191,7 +191,7 @@ public static class CombatEngine
         if (change.Action == CombatAction.Aim) return MarksmanRules.Validate(state, e, change.ActorId.Value, change.AimPayment) is { IsSuccess: false } refused ? Result<bool>.Fail(refused.Error!) : Result<bool>.Success(true);
         if (change.Action == CombatAction.Reload) return CombatInventory.ValidateReload(state, e, change);
         if (change.Action == CombatAction.Interact) return CombatInventory.Validate(state, e, change);
-        if (change.Action == CombatAction.StandUp) return (participant.Conditions ?? []).Any(c => c.DefinitionId == "prone") && CombatMovement.Remaining(state, e) >= CombatMovement.StandUpCost(state, e, change.ActorId.Value) && CombatMovement.Maximum(state, e, change.ActorId.Value) > 0 ? Result<bool>.Success(true) : Result<bool>.Fail("insufficient_movement");
+        if (change.Action == CombatAction.StandUp) return TalentManeuvers.HeldDown(state, participant) ? Result<bool>.Fail("held_on_the_ground") : (participant.Conditions ?? []).Any(c => c.DefinitionId == "prone") && CombatMovement.Remaining(state, e) >= CombatMovement.StandUpCost(state, e, change.ActorId.Value) && CombatMovement.Maximum(state, e, change.ActorId.Value) > 0 ? Result<bool>.Success(true) : Result<bool>.Fail("insufficient_movement");
         if (change.Action == CombatAction.Move)
         {
             if (change.Destination is null || CombatValidation.Restricted(participant, ActionRestriction.Movement)) return Result<bool>.Fail("combat_action_impossible");
@@ -199,6 +199,7 @@ public static class CombatEngine
             return length > 0 && length <= CombatMovement.Remaining(state, e) && CombatMovement.Maximum(state, e, change.ActorId.Value) > 0 ? Result<bool>.Success(true) : Result<bool>.Fail("insufficient_movement");
         }
         if (change.Action == CombatAction.Maneuver) return CombatManeuvers.Validate(state, e, change);
+        if (change.Action == CombatAction.Challenge) return TalentManeuvers.ValidateChallenge(state, e, change);
         if (change.Action == CombatAction.Stance && participant.Profile.StanceNormalTurns is not > 0) return Result<bool>.Fail("stance_duration_requires_gm");
         var price = CombatTalents.ActionCost(state, change.ActorId.Value, change.Action, change.AsBonus);
         return price.IsSuccess ? CombatValidation.Cost(e.Turn!, participant, price.Value) : Result<bool>.Fail(price.Error!);
@@ -365,7 +366,7 @@ public sealed class CombatSession
                 var plan = new ActionPlan(CommandId.ToString("N"), actor, c.TargetId, c.AttackId, RegionId: c.RegionId,
                     PaymentApproval: CombatValidation.PaymentFingerprint(Sheet(actor), declared, Participant(actor).CrimsonRounds > 0, State, c.StrahlAmplified), StrahlAmplified: c.StrahlAmplified, RerollDamage: c.RerollDamage, UsePerk: c.UsePerk, CyberId: c.CyberId, CyberEnergy: c.CyberEnergy, Heavy: c.Heavy, Follow: c.Follow);
                 var target = Participant(c.TargetId!.Value);
-                if (CombatAttackResolution.CanReact(this, target) || ReactionPriorityRules.HasThird(State, Encounter, new(plan, c.TargetId.Value, "attack"))) Encounter = Encounter with { Pending = new(plan, c.TargetId.Value, "attack") };
+                if (!TalentManeuvers.Unanswered(Participant(actor), c.TargetId.Value) && (CombatAttackResolution.CanReact(this, target) || ReactionPriorityRules.HasThird(State, Encounter, new(plan, c.TargetId.Value, "attack")))) Encounter = Encounter with { Pending = new(plan, c.TargetId.Value, "attack") };
                 else CombatAttackResolution.Resolve(this, plan, DefenseChoice.None, c.AuthorizeFirstEcho);
                 Event("attack_planned", actor, c.TargetId, "Ataque confirmado; custos e alvo serão revalidados antes da resolução."); break;
             case CombatAction.React:
@@ -419,8 +420,9 @@ public sealed class CombatSession
             case CombatAction.Help:
                 if (c.TargetId is null || !Encounter.Participants.Any(p => p.Profile.CharacterId == c.TargetId) || c.TargetId == actor) throw new InvalidOperationException("invalid_combat_target");
                 Spend(CombatCost.Main); SetParticipant(c.TargetId.Value, p => p with { HelpedBy = actor }); Event("help", actor, c.TargetId); break;
+            case CombatAction.Challenge: TalentManeuvers.Challenge(this, actor, c.TargetId); break;
             case CombatAction.Maneuver:
-                Encounter = Encounter with { Pending = new(new(CommandId.ToString("N"), actor, c.TargetId, Maneuver: c.Maneuver, Destination: c.Destination, ManeuverAttribute: c.ManeuverAttribute, UsePerk: c.UsePerk), c.TargetId!.Value, "maneuver") }; Event("maneuver_planned", actor, c.TargetId); break;
+                Encounter = Encounter with { Pending = new(new(CommandId.ToString("N"), actor, c.TargetId, Maneuver: c.Maneuver, Destination: c.Destination, ManeuverAttribute: c.ManeuverAttribute, UsePerk: c.UsePerk, Talent: c.Talent, Feint: c.Feint, Unanswered: c.Unanswered, Projected: c.Projected), c.TargetId!.Value, "maneuver") }; Event("maneuver_planned", actor, c.TargetId); break;
             case CombatAction.Heal: CombatTurns.Heal(this, c); break;
             case CombatAction.AddCondition:
                 if (c.TargetId is null || c.Condition is null) throw new InvalidOperationException("invalid_combat_condition");

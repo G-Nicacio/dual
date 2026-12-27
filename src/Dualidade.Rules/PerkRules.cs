@@ -111,7 +111,7 @@ public static class PerkRules
         } ? Result<bool>.Success(true) : refused;
     }
     private static bool Declared(CampaignState state, ActionPlan plan, CombatAttack attack, PerkEffect effect) => plan.UsePerk && OfWeapon(state, plan.ActorId, attack.WeaponId)?.Rule.Effect == effect;
-    public static CombatCost Cost(CampaignState state, ActionPlan plan, CombatAttack attack) => plan.Follow != FollowStrike.None || Declared(state, plan, attack, PerkEffect.SecondTarget) ? CombatCost.Bonus : attack.Cost;
+    public static CombatCost Cost(CampaignState state, ActionPlan plan, CombatAttack attack) => FollowStrikes.Cost(plan.Follow, null) ?? (Declared(state, plan, attack, PerkEffect.SecondTarget) ? CombatCost.Bonus : attack.Cost);
     // Devolve verdadeiro quando o perk já pagou a ação no lugar do custo normal da arma.
     public static bool Pay(CombatSession s, ActionPlan plan, CombatAttack attack)
     {

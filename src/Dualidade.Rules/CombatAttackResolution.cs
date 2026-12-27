@@ -106,7 +106,7 @@ public static class CombatAttackResolution
         var cyber = pinnedRoll is null && strahl is null ? CyberneticsCombat.Strike(s, plan, attack) : new();
         var aimedPenalty = ConventionalMasteryRules.AimedPenalty(actor, attack, RegionPenalty(plan.RegionId)) * perk.AimedFactor * cyber.AimedFactor;
         var advantageBonus = actor.HelpedBy is null ? 0 : 3;
-        if (target.FeintedBy == plan.ActorId) advantageBonus += 3;
+        if (target.FeintedBy == plan.ActorId) advantageBonus += Math.Max(3, (int)TalentEffects.Value(s.State, actorSheet, TalentEffectKind.FeintBonus));
         var prone = (target.Conditions ?? []).Any(c => c.DefinitionId == "prone") ? attack.Melee ? 2 : -2 : 0;
         var riposte = parried && !opportunity ? ReviewedRiposte.Accuracy(s.State, actorSheet) : 0;
         var shot = pinnedRoll is null && strahl is null && !plan.Counter && !opportunity ? MarksmanRules.Take(s, plan.ActorId, targetId, attack) : new();
@@ -210,7 +210,7 @@ public static class CombatAttackResolution
         }
         var blocked = defense == DefenseChoice.HalfBlock || defense == DefenseChoice.Block && total <= defenses.Block;
         PerkRules.After(s, plan, attack, defense, hit, applied, blocked, opportunity);
-        if (conventional) { CombatTalents.After(s, plan, attack, defense, hit, blocked, talent.Exposed, opportunity); FollowStrikes.After(s, plan, attack, hit, talent.Sequence, opportunity); }
+        if (conventional) { CombatTalents.After(s, plan, attack, defense, hit, blocked, talent, opportunity); FollowStrikes.After(s, plan, attack, hit, talent.Sequence, opportunity); }
         s.SetParticipant(plan.ActorId, p => p with { HelpedBy = null }); s.SetParticipant(targetId, p => p with { FeintedBy = p.FeintedBy == plan.ActorId ? null : p.FeintedBy });
         s.Event(s.Encounter.RegenerationWindow?.ImpactId == plan.Id ? "attack_awaits_regeneration" : plan.Counter ? "counter_attack" : plan.Interruption ? "interrupt_shot" : opportunity ? "opportunity_attack" : "attack", reflector ?? plan.ActorId, targetId, s.Encounter.RegenerationWindow?.ImpactId == plan.Id ? "Ataque acertou; impacto aguarda a decisão de regeneração." : hit ? "Ataque acertou." : "Ataque não acertou.",
             new(0, s.CommandId, s.Time, "attack", Rolls: s.Dice.Rolls.Skip(rollStart).ToArray(), Natural: natural, AttackTotal: total, Hit: hit, Critical: critical,
@@ -226,6 +226,7 @@ public static class CombatAttackResolution
         if (defense is DefenseChoice.Block or DefenseChoice.HalfBlock && target.Profile.ShieldId is { } shield && CombatValidation.ShieldAvailable(s.State, target.Profile))
             WearDefensive(s, targetId, shield, ItemKind.Shield, actorSheet.Level * (total > defenses.Block && defense != DefenseChoice.HalfBlock ? 2 : 1) * (target.Profile.ShieldExpert ? .5m : 1) * (1 + attack.ExtraDefensiveWear) * talent.WearFactor, blocked);
         if (hit && (applied > 0 || impact?.Deferred == true)) WearDefensive(s, targetId, target.Profile.ArmorId, ItemKind.Armor, actorSheet.Level * (1 + attack.ExtraDefensiveWear) * talent.WearFactor);
+        if (defense == DefenseChoice.Parry && !hit) CombatTalents.RecoverParry(s, targetId);
         if (defense == DefenseChoice.Parry && !hit && !plan.Counter && natural != 20 && target.Profile.CounterAttackId is { } counter)
         {
             var counterPlan = new ActionPlan(plan.Id + ":counter", targetId, plan.ActorId, counter, Counter: true);

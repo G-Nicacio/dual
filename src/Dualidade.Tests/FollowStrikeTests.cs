@@ -70,6 +70,9 @@ public sealed partial class CombatTalentsTests
         var free = Strike(first.State, attack: "off", follow: FollowStrike.SecondWeaponFree); Assert.True(Encounter(free.State).Turn!.BonusAvailable); Assert.Equal(first.Gross, free.Gross); Assert.Equal(0, Left(free.State, TalentEffectKind.OffhandFree));
         Assert.Equal([FollowStrike.SecondWeapon], Offered(Strike(free.State).State));
 
+        // Livre de verdade: sai mesmo com a ação bônus já gasta.
+        Assert.Null(CombatEngine.Apply(Spent(first.State, false), Guid.NewGuid(), new(CombatAction.Attack, EncounterId: Encounter(s).Id, ActorId: A, TargetId: B, AttackId: "off", Follow: FollowStrike.SecondWeaponFree, Reason: "Fixture")).Error);
+
         var retry = Learn(Scene(), A, Talent(TalentEffectKind.SecondAttempt, uses: 1)); Assert.Empty(Offered(Strike(retry).State)); var missed = Strike(retry, 2).State; Assert.Equal([FollowStrike.SecondAttempt], Offered(missed));
         var again = Strike(missed, follow: FollowStrike.SecondAttempt); Assert.Equal(Strike(retry).Gross, again.Gross); Assert.False(Encounter(again.State).Turn!.BonusAvailable); Assert.Equal(0, Left(again.State, TalentEffectKind.SecondAttempt));
         // Com duas armas em uso não é duelo.
