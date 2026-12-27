@@ -112,7 +112,8 @@ public static class CombatProjection
                 e.Turn is { } attacker && (gm || Control(attacker.CharacterId)) && PerkRules.Declarable(state, e.Participants.Single(p => p.Profile.CharacterId == attacker.CharacterId).Profile) is { Length: > 0 } declared ? declared : null,
                 e.Turn is { } marksman && (gm || Control(marksman.CharacterId)) && MarksmanRules.Options(state, e, marksman.CharacterId) is { Length: > 0 } aims ? aims : null,
                 e.Turn is { } heavy && (gm || Control(heavy.CharacterId)) && CombatTalents.HeavyOptions(state, e, heavy.CharacterId) is { Length: > 0 } blows ? blows : null,
-                e.Turn is { } quick && (gm || Control(quick.CharacterId)) && CombatTalents.BonusActions(state, e, quick.CharacterId) is { Length: > 0 } bonuses ? bonuses : null));
+                e.Turn is { } quick && (gm || Control(quick.CharacterId)) && CombatTalents.BonusActions(state, e, quick.CharacterId) is { Length: > 0 } bonuses ? bonuses : null,
+                e.Turn is { } again && (gm || Control(again.CharacterId)) && FollowStrikes.Options(state, e, again.CharacterId) is { Length: > 0 } follows ? follows : null));
         }
         return views.ToArray();
     }

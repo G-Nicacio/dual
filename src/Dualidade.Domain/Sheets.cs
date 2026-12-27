@@ -36,7 +36,9 @@ public enum TalentEffectKind { Manual, AttributeBudgetPotential, StrahlProjectio
     HeavyPenalty, HeavyDamage, HeavySteadyPenalty, CommittedPenalty, CommittedDamage, HeavyWear, HeavyProneDie, HeavyBlockPierce, HeavyImpulse,
     // Energy: custo, sobretaxa, manutenção, vazão e descanso.
     TechniqueSaving, VoxSaving, SurchargeStep, VoxSurchargeStep, UpkeepSaving, VoxUpkeepSaving, SurchargeRelief, SurchargeWaiver, VoxSurchargeWaiver, DoubleLimit,
-    MeditationRecovery, SleepRecovery, MeditationRenewal }
+    MeditationRecovery, SleepRecovery, MeditationRenewal,
+    // Ataque adicional no próprio turno: a segunda arma, a nova tentativa e a sequência desarmada.
+    OffhandShare, OffhandSameTarget, OffhandOtherTarget, OffhandAfterMiss, OffhandContrast, OffhandCross, OffhandFree, SecondAttempt, ComboStrike, DualGuard }
 public enum ReviewedCheckContext { EnergyAnalysis, DetectableEnergy, DemonicRitualKnowledge, EvidenceConnection, InsightAgainstDeception, MedicalDiagnosis, FalseIdentity, DirectIntimidation, AreaAttackReflex, PhysicalCondition, FallOrForcedMovement, RitualRecords, MentalCondition, SupernaturalFear, MentalManipulation, MentalConditionRecovery, VoxResearch, MovementAcrobatics, EnergyInterferenceResistance }
 public sealed record ReviewedCheckBonus(string TalentId, ReviewedCheckContext Context, string? SkillId, string Label, int Bonus, decimal? SkillTotal);
 public sealed record TalentEffect(TalentEffectKind Kind, string Description, decimal? Value = null);

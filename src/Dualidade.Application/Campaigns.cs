@@ -155,7 +155,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
             var sheet = CombatValidation.Sheet(tx.State, c.ActorId!.Value);
             if (c.Action == CombatAction.Attack || c.Action == CombatAction.React && c.Defense == DefenseChoice.Opportunity)
             {
-                var attack = profile.Profile.Attacks.Single(a => a.Id == c.AttackId); cost = c.Action != CombatAction.Attack || ConventionalMasteryRules.FollowUp(encounter!.Turn, profile, attack) ? null : PerkRules.Cost(tx.State, new("preview", c.ActorId!.Value, c.TargetId, c.AttackId, UsePerk: c.UsePerk), attack);
+                var attack = profile.Profile.Attacks.Single(a => a.Id == c.AttackId); cost = c.Action != CombatAction.Attack || ConventionalMasteryRules.FollowUp(encounter!.Turn, profile, attack) ? null : PerkRules.Cost(tx.State, new("preview", c.ActorId!.Value, c.TargetId, c.AttackId, UsePerk: c.UsePerk), attack); if (c.Action == CombatAction.Attack) cost = FollowStrikes.Cost(c.Follow, cost);
                 if (attack.Strahl is not null)
                 {
                     var paid = StrahlRules.Prepare(sheet, attack, profile.CrimsonRounds > 0, tx.State.Timeline?.Seconds ?? 0, TalentExecutorRules.ExecutableRevisions(tx.State), c.StrahlAmplified, tx.State).Value!;

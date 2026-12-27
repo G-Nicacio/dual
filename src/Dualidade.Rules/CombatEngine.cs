@@ -129,7 +129,7 @@ public static class CombatEngine
             if (change.Action == CombatAction.ExtraTurn && !CombatValidation.Living(CombatValidation.Sheet(state, change.TargetId!.Value))) return Result<bool>.Fail("combat_action_impossible");
             return Result<bool>.Success(true);
         }
-        if (change.UsePerk && change.Action is not (CombatAction.Attack or CombatAction.Maneuver) && !(change.Action == CombatAction.React && e.Pending?.Kind == "maneuver") || (change.RerollDamage || change.Heavy != HeavyStrike.None) && change.Action != CombatAction.Attack || change.AsBonus && change.Action is not (CombatAction.Dash or CombatAction.Disengage or CombatAction.Stance) || change.AmmunitionId is not null && change.Action != CombatAction.Reload
+        if (change.UsePerk && change.Action is not (CombatAction.Attack or CombatAction.Maneuver) && !(change.Action == CombatAction.React && e.Pending?.Kind == "maneuver") || (change.RerollDamage || change.Heavy != HeavyStrike.None || change.Follow != FollowStrike.None) && change.Action != CombatAction.Attack || change.AsBonus && change.Action is not (CombatAction.Dash or CombatAction.Disengage or CombatAction.Stance) || change.AmmunitionId is not null && change.Action != CombatAction.Reload
             || (change.CyberId is not null || change.CyberEnergy) && change.Action is not (CombatAction.ActivateCyber or CombatAction.EndCyber or CombatAction.Attack or CombatAction.React)) return Result<bool>.Fail("invalid_combat_command");
         if (change.Action is CombatAction.InterceptAttack or CombatAction.InterruptShot)
         {
@@ -183,7 +183,7 @@ public static class CombatEngine
             var passive = ResourceEngine.Apply(state, Guid.Empty, change.ActorId, new(ResourceAction.AllocatePassive, Passive: change.Passive));
             return passive.IsSuccess ? Result<bool>.Success(true) : Result<bool>.Fail(passive.Error!);
         }
-        if (change.Action == CombatAction.Attack) return CombatValidation.Attack(state, e, new("preview", change.ActorId.Value, change.TargetId, change.AttackId, RegionId: change.RegionId, StrahlAmplified: change.StrahlAmplified, RerollDamage: change.RerollDamage, UsePerk: change.UsePerk, CyberId: change.CyberId, CyberEnergy: change.CyberEnergy, Heavy: change.Heavy));
+        if (change.Action == CombatAction.Attack) return CombatValidation.Attack(state, e, new("preview", change.ActorId.Value, change.TargetId, change.AttackId, RegionId: change.RegionId, StrahlAmplified: change.StrahlAmplified, RerollDamage: change.RerollDamage, UsePerk: change.UsePerk, CyberId: change.CyberId, CyberEnergy: change.CyberEnergy, Heavy: change.Heavy, Follow: change.Follow));
         if (change.Action == CombatAction.Heal) return CombatTurns.ValidateHeal(state, e, change);
         if (CombatValidation.Restricted(participant, ActionRestriction.Body)) return Result<bool>.Fail("combat_action_impossible");
         if (change.Action == CombatAction.AssistAwakening) return CombatAwakeningRules.ValidateAssist(state, e, change);
@@ -361,7 +361,7 @@ public sealed class CombatSession
             case CombatAction.Attack:
                 var declared = Participant(actor).Profile.Attacks.Single(a => a.Id == c.AttackId);
                 var plan = new ActionPlan(CommandId.ToString("N"), actor, c.TargetId, c.AttackId, RegionId: c.RegionId,
-                    PaymentApproval: CombatValidation.PaymentFingerprint(Sheet(actor), declared, Participant(actor).CrimsonRounds > 0, State, c.StrahlAmplified), StrahlAmplified: c.StrahlAmplified, RerollDamage: c.RerollDamage, UsePerk: c.UsePerk, CyberId: c.CyberId, CyberEnergy: c.CyberEnergy, Heavy: c.Heavy);
+                    PaymentApproval: CombatValidation.PaymentFingerprint(Sheet(actor), declared, Participant(actor).CrimsonRounds > 0, State, c.StrahlAmplified), StrahlAmplified: c.StrahlAmplified, RerollDamage: c.RerollDamage, UsePerk: c.UsePerk, CyberId: c.CyberId, CyberEnergy: c.CyberEnergy, Heavy: c.Heavy, Follow: c.Follow);
                 var target = Participant(c.TargetId!.Value);
                 if (CombatAttackResolution.CanReact(this, target) || ReactionPriorityRules.HasThird(State, Encounter, new(plan, c.TargetId.Value, "attack"))) Encounter = Encounter with { Pending = new(plan, c.TargetId.Value, "attack") };
                 else CombatAttackResolution.Resolve(this, plan, DefenseChoice.None, c.AuthorizeFirstEcho);

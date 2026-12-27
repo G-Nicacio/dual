@@ -179,8 +179,10 @@ public static class CombatValidation
         if (!reaction)
         {
             if (encounter.Turn?.CharacterId != plan.ActorId) return Result<bool>.Fail("not_your_turn");
-            var cost = Cost(encounter.Turn, actor, PerkRules.Cost(state, plan, attack), attack.RequiresBody); if (!cost.IsSuccess && !ConventionalMasteryRules.FollowUp(encounter.Turn, actor, attack)) return cost;
+            var follow = FollowStrikes.Validate(state, encounter, plan, attack); if (!follow.IsSuccess) return follow;
+            var cost = plan.Follow == FollowStrike.SecondWeaponFree ? Result<bool>.Success(true) : Cost(encounter.Turn, actor, PerkRules.Cost(state, plan, attack), attack.RequiresBody); if (!cost.IsSuccess && !ConventionalMasteryRules.FollowUp(encounter.Turn, actor, attack)) return cost;
         }
+        else if (plan.Follow != FollowStrike.None) return Result<bool>.Fail("follow_strike_unavailable");
         var perk = PerkRules.ValidateDeclared(state, encounter, plan, attack, reaction); if (!perk.IsSuccess) return perk;
         var cyber = CyberneticsCombat.ValidateStrike(state, encounter, plan, attack); if (!cyber.IsSuccess) return cyber;
         var heavy = CombatTalents.ValidateHeavy(state, encounter, plan, attack, reaction); if (!heavy.IsSuccess) return heavy;

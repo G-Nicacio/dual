@@ -2,13 +2,13 @@ using Dualidade.Domain;
 
 namespace Dualidade.Rules;
 
-public readonly record struct TalentStrike(decimal Accuracy = 0, int Margin = 0, int Dice = 0, decimal Damage = 0, decimal BlockPierce = 0, decimal WearFactor = 1, bool Exposed = false);
+public readonly record struct TalentStrike(decimal Accuracy = 0, int Margin = 0, int Dice = 0, decimal Damage = 0, decimal BlockPierce = 0, decimal WearFactor = 1, bool Exposed = false, bool Sequence = false);
 
 // Talentos marciais, defensivos e de mobilidade que o combate resolve sozinho. Valem só para o ataque convencional, inclusive com Relíquia ou arma divina.
 public static class CombatTalents
 {
     // Combate com uma única arma corpo a corpo, com ou sem escudo.
-    private static bool Dueling(CampaignState state, CombatProfile profile, CombatAttack attack) => attack is { Melee: true, WeaponId: not null, Strahl: null }
+    internal static bool Dueling(CampaignState state, CombatProfile profile, CombatAttack attack) => attack is { Melee: true, WeaponId: not null, Strahl: null }
         && !profile.Attacks.Any(a => a.WeaponId is not null && a.WeaponId != attack.WeaponId && CombatValidation.Equipment(state, profile.CharacterId, a.WeaponId, ItemKind.Weapon).IsSuccess);
     private static bool TwoHanded(CampaignState state, CombatAttack attack) => attack is { Melee: true, WeaponId: not null, Strahl: null }
         && (attack.TwoHanded || (state.Assets?.Items ?? []).FirstOrDefault(i => i.Id == attack.WeaponId) is { } item
@@ -20,6 +20,8 @@ public static class CombatTalents
         var next = change(p.Talents ?? new()); next = next with { Openings = next.Openings is { Length: > 0 } ? next.Openings : null };
         return p with { Talents = next == new TalentCombatState() ? null : next };
     });
+    // Os aliados de quem acertou os dois golpes aproveitam a guarda aberta do alvo.
+    internal static void Cross(CombatSession s, Guid target, Guid by, decimal value) => Give(s, target, new(TalentOpeningKind.Crossed, by, value, UntilTurnOf: by));
     private static TalentOpening[] Openings(Participant p) => p.Talents?.Openings ?? [];
     // A mesma fonte não acumula consigo: a abertura nova toma o lugar da anterior.
     private static void Give(CombatSession s, Guid id, TalentOpening opening) =>
@@ -48,6 +50,8 @@ public static class CombatTalents
         var held = Openings(p); var used = held.Where(o => o.Kind switch
         {
             TalentOpeningKind.Broken => o.Against == target,
+            // Esta marca está no alvo, não em quem ataca.
+            TalentOpeningKind.Crossed => false,
             TalentOpeningKind.Covered => target != o.Against && s.Participant(o.Against).Profile.Team is { } team && team == foe.Profile.Team,
             _ => o.Against == target
         }).ToArray();
@@ -56,13 +60,19 @@ public static class CombatTalents
             result = result with { Accuracy = used.Sum(o => o.Value), Dice = (int)used.Where(o => o.Kind == TalentOpeningKind.Missed).Sum(o => o.Dice) };
             Update(s, id, t => t with { Openings = held.Except(used).ToArray() });
         }
+        var crossed = Openings(foe).Where(o => o.Kind == TalentOpeningKind.Crossed && o.Against != id && s.Participant(o.Against).Profile.Team is { } side && side == p.Profile.Team).ToArray();
+        if (crossed.Length > 0)
+        {
+            result = result with { Accuracy = result.Accuracy + crossed.Max(o => o.Value) };
+            Update(s, target, t => t with { Openings = t.Openings!.Except(crossed).ToArray() });
+        }
         // Trocar de alvo encerra a leitura que só terminaria acertando.
         if (Openings(s.Participant(id)).Any(o => o.Persistent)) Update(s, id, t => t with { Openings = t.Openings!.Where(o => !o.Persistent).ToArray() });
         var sheet = s.Sheet(id); if (sheet.Talents.Length == 0) return result;
         var effects = TalentEffects.All(s.State, sheet).Select(x => x.Effect).ToArray(); if (effects.Length == 0) return result;
         int Value(TalentEffectKind kind) => (int)Share(kind);
         decimal Share(TalentEffectKind kind) => effects.Where(e => e.Kind == kind).Select(e => e.Value ?? 0).DefaultIfEmpty(0).Max();
-        decimal accuracy = 0; int margin = 0, dice = 0; decimal damage = 0, pierce = 0, wear = 1;
+        decimal accuracy = 0; int margin = 0, dice = 0; decimal damage = 0, pierce = 0, wear = 1; var sequence = false;
         var exposed = defense == DefenseChoice.None && !CombatAttackResolution.CanReact(s, foe);
         if (exposed && Dueling(s.State, p.Profile, attack)) margin += Value(TalentEffectKind.ExposedCritical);
         if (parried) { margin += Value(TalentEffectKind.CounterCritical); dice += Value(TalentEffectKind.CounterDie); }
@@ -72,7 +82,7 @@ public static class CombatTalents
             if (Down(foe)) accuracy += Value(TalentEffectKind.GroundStrike);
             // Turnos consecutivos: o golpe comparado é o último da rodada anterior.
             if (!opportunity && !plan.Counter && p.Talents?.Unarmed is { } last && last.Round == s.Encounter.Round - 1 && last.Attribute != attack.Attribute && Value(TalentEffectKind.UnarmedAlternation) is > 0 and var alternate)
-            { accuracy += alternate; if (last.Hit) dice += Value(TalentEffectKind.UnarmedAlternationDie); }
+            { sequence = true; accuracy += alternate; if (last.Hit) dice += Value(TalentEffectKind.UnarmedAlternationDie); }
         }
         var own = s.Encounter.Turn?.CharacterId == id && !plan.Counter && !opportunity; var impulse = false;
         if (own && attack.Melee && s.Encounter.Turn is { ImpulseTaken: false } turn && Value(TalentEffectKind.ImpulseDie) is > 0 and var rush && Rushed(s, id, foe))
@@ -87,7 +97,7 @@ public static class CombatTalents
             if (Down(foe)) dice += Value(TalentEffectKind.HeavyProneDie);
             if (impulse) accuracy += Value(TalentEffectKind.HeavyImpulse);
         }
-        return new(result.Accuracy + accuracy, margin, result.Dice + dice, damage, pierce, wear, exposed);
+        return new(result.Accuracy + accuracy, margin, result.Dice + dice, damage, pierce, wear, exposed, sequence);
     }
     // Aproximou-se do alvo, em linha reta, ao menos metade do deslocamento de um movimento normal.
     private static bool Rushed(CombatSession s, Guid id, Participant foe)

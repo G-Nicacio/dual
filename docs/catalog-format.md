@@ -239,6 +239,23 @@ Valem para o ataque convencional, inclusive com Relíquia ou arma divina. Vox, S
 
 Dado adicional é mais um dado do mesmo tamanho da arma. O jogador declara o Golpe Pesado antes da rolagem.
 
+## Ataques adicionais
+
+Depois de um ataque comum no próprio turno, o jogador pode declarar um ataque adicional que o talento oferece. É um só por ataque comum, gasta a ação bônus (menos o 83) e não aceita perk declarado junto. O servidor diz quais estão disponíveis e com quais armas.
+
+| kind | Efeito | value |
+|---|---|---|
+| 77 | Ataque com a segunda arma, sendo as duas de uma mão: parte do dano | fração, até 1 |
+| 78, 79 e 80 | Acerto do segundo ataque: o primeiro acertou o mesmo alvo, o alvo é outro, ou o primeiro errou o mesmo alvo | bônus |
+| 81 | Tipos de dano diferentes e os dois acertos no mesmo alvo | dados |
+| 82 | Os dois acertos no mesmo alvo abrem a guarda dele para o próximo ataque de um aliado, até o próximo turno de quem abriu | bônus |
+| 83 | O ataque da segunda arma não gasta a ação bônus | vazio |
+| 84 | Novo ataque com a única arma em uso depois de errar | vazio |
+| 85 | Novo ataque desarmado depois de acertar com o efeito 44 | fração do dano |
+| 86 | Aparo em Postura com duas armas de uma mão | bônus |
+
+Os efeitos 83, 84 e 85 exigem `maxUses` e recarga por descanso.
+
 ## Talentos de Energy
 
 Os números são lidos a cada conta, da definição que o mestre autorizou. A prévia e a cobrança usam a mesma leitura. Duas fontes do mesmo desconto não somam: vale a melhor.

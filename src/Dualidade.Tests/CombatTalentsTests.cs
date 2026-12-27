@@ -6,7 +6,7 @@ using static Dualidade.Tests.CombatEngineTests;
 
 namespace Dualidade.Tests;
 
-public sealed class CombatTalentsTests
+public sealed partial class CombatTalentsTests
 {
     private const string V = "test-1";
     private static TalentDefinition Talent(TalentEffectKind kind, decimal? value = null, int? uses = null) => Talent("fx-" + kind, uses, new TalentEffect(kind, "Fixture", value));
@@ -42,9 +42,9 @@ public sealed class CombatTalentsTests
 
     // O total sem o dado e a quantidade de dados de dano: tudo que um talento muda no golpe aparece aqui.
     private sealed record Outcome(CampaignState State, decimal Bonus, int Dice, bool Critical, decimal Gross, decimal Final);
-    private static Outcome Strike(CampaignState s, int natural = 15, DefenseChoice defense = DefenseChoice.None, string attack = "swing", HeavyStrike heavy = HeavyStrike.None, Guid? by = null, int counter = 0)
+    private static Outcome Strike(CampaignState s, int natural = 15, DefenseChoice defense = DefenseChoice.None, string attack = "swing", HeavyStrike heavy = HeavyStrike.None, Guid? by = null, int counter = 0, FollowStrike follow = FollowStrike.None, Guid? to = null)
     {
-        var actor = by ?? A; var target = actor == A ? B : A; s = Fresh(s); var planned = new CombatChange(CombatAction.Attack, EncounterId: Encounter(s).Id, ActorId: actor, TargetId: target, AttackId: attack, Heavy: heavy, Reason: "Fixture");
+        var actor = by ?? A; var target = to ?? (actor == A ? B : A); s = Fresh(s); var planned = new CombatChange(CombatAction.Attack, EncounterId: Encounter(s).Id, ActorId: actor, TargetId: target, AttackId: attack, Heavy: heavy, Follow: follow, Reason: "Fixture");
         for (var dice = 0; dice <= 8; dice++)
         {
             DiceRoll[] rolls = counter > 0 ? [new(20, natural), new(20, counter), .. Enumerable.Repeat(new DiceRoll(10, 5), dice)] : [new(20, natural), .. Enumerable.Repeat(new DiceRoll(10, 5), dice)];

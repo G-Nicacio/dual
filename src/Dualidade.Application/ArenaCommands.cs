@@ -55,7 +55,7 @@ public sealed partial class CampaignService
         }
         else if (planned.Value.AttackId is { } attackId && !planned.Value.Partial)
         {
-            var attack = participant.Profile.Attacks.Single(a => a.Id == attackId); actionCost = attack.Cost;
+            var attack = participant.Profile.Attacks.Single(a => a.Id == attackId); actionCost = FollowStrikes.Cost(c.Follow, attack.Cost);
             if (attack.Strahl is not null)
             {
                 var paid = StrahlRules.Prepare(sheet, attack, participant.CrimsonRounds > 0, s.Timeline?.Seconds ?? 0, TalentExecutorRules.ExecutableRevisions(s), c.StrahlAmplified, s).Value!;
