@@ -4,24 +4,29 @@ import { login, post } from './helpers';
 import type { Mesa } from '../src/mesa';
 
 const id = '00000000-0000-4000-8000-000000000072';
+const other = '00000000-0000-4000-8000-000000000073';
 const view: Mesa = { id, name: 'Mesa que voltou', isGameMaster: false, revision: null, characters: [], entries: [], notifications: [], members: [], invites: [], talentCatalog: [], masteryRankCosts: null, masteryCatalog: null } as unknown as Mesa;
 // refuse decide, a cada tentativa, se a entrada falha: 503, 401 ou nada.
 async function table(page: Page, refuse: (attempt: number) => number) {
-  const seen = { attempts: 0 };
+  const seen = { attempts: 0, sockets: 0, open: 0, subscriptions: [] as string[] };
   await page.route('**/api/auth/me', route => route.fulfill({ json: { id: 'fixture-user', displayName: 'Fixture', email: 'fixture@dualidade.test' } }));
-  await page.route('**/api/campaigns', route => route.fulfill({ json: [{ id, name: 'Fixture' }] }));
+  await page.route('**/api/campaigns', route => route.fulfill({ json: [{ id, name: 'Fixture' }, { id: other, name: 'Outra' }] }));
+  await page.route('**/api/auth/logout', route => route.fulfill({ status: 204 }));
   await page.route('**/hubs/campaigns/negotiate*', route => {
     const status = refuse(++seen.attempts);
     return status ? route.fulfill({ status, body: '' }) : route.fulfill({ json: { negotiateVersion: 1, connectionId: 'fixture', connectionToken: 'fixture', availableTransports: [{ transport: 'WebSockets', transferFormats: ['Text'] }] } });
   });
   await page.routeWebSocket('**/hubs/campaigns*', socket => {
+    seen.sockets++; seen.open++; socket.onClose(() => { seen.open--; });
     const raw = (value: unknown) => socket.send(JSON.stringify(value) + '\u001e');
     socket.onMessage(message => {
       for (const part of String(message).split('\u001e').filter(Boolean)) {
-        const input = JSON.parse(part) as { protocol?: string; target?: string; invocationId?: string };
+        const input = JSON.parse(part) as { protocol?: string; target?: string; invocationId?: string; arguments?: string[] };
         if (input.protocol) { raw({}); continue; }
         if (input.target !== 'SubscribeStream') continue;
-        raw({ type: 1, target: 'SessionProjection', arguments: [{ streamId: 'one', sequence: 0, reset: true, snapshot: view, events: [] }] }); raw({ type: 3, invocationId: input.invocationId, result: null });
+        const campaign = String(input.arguments?.[0]); seen.subscriptions.push(campaign);
+        const snapshot = campaign === id ? view : { ...view, id: other, name: 'Outra mesa' };
+        raw({ type: 1, target: 'SessionProjection', arguments: [{ streamId: campaign, sequence: 0, reset: true, snapshot, events: [] }] }); raw({ type: 3, invocationId: input.invocationId, result: null });
       }
     });
   });
@@ -58,6 +63,44 @@ test('conexão: esgotadas as tentativas o erro fica na tela, e reconectar à mã
   await page.clock.runFor(120_000); expect(seen.attempts).toBe(5);
   down = false; await page.getByRole('button', { name: 'Reconectar' }).click();
   await expect(heading(page)).toBeVisible(); await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+// Entra com o servidor fora e para no meio da espera de 2 s, com uma tentativa já marcada.
+// Os 20 s seguintes passam dela e ficam abaixo dos 30 s sem ping em que o SignalR desiste.
+async function waiting(page: Page, seen: { attempts: number }) {
+  await page.clock.install(); await page.goto(`/#campaign/${id}`);
+  await expect.poll(async () => { await page.clock.runFor(1); return seen.attempts; }).toBe(2);
+  await expect(page.getByRole('alert')).toContainText('Tentando de novo…');
+}
+
+test('conexão: trocar de campanha durante a espera cancela a tentativa da antiga', async ({ page }) => {
+  let down = true; const seen = await table(page, () => down ? 503 : 0);
+  await waiting(page, seen); down = false;
+  await page.getByRole('button', { name: 'Outra', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Outra mesa', exact: true })).toBeVisible();
+  await expect(page.getByLabel('Sincronização da mesa')).toHaveText('Sincronizada');
+  await page.clock.runFor(20_000);
+  await expect(page.getByRole('heading', { name: 'Outra mesa', exact: true })).toBeVisible();
+  await expect(heading(page)).toHaveCount(0); await expect(page.getByRole('alert')).toHaveCount(0);
+  expect(seen).toEqual({ attempts: 3, sockets: 1, open: 1, subscriptions: [other] });
+});
+
+test('conexão: reconectar à mão durante a espera deixa uma conexão e uma assinatura', async ({ page }) => {
+  let down = true; const seen = await table(page, () => down ? 503 : 0);
+  await waiting(page, seen); down = false;
+  await page.getByRole('button', { name: 'Reconectar' }).click(); await expect(heading(page)).toBeVisible();
+  await page.clock.runFor(20_000);
+  await expect(heading(page)).toBeVisible(); await expect(page.getByRole('alert')).toHaveCount(0);
+  expect(seen).toEqual({ attempts: 3, sockets: 1, open: 1, subscriptions: [id] });
+});
+
+test('conexão: sair durante a espera encerra as tentativas', async ({ page }) => {
+  let down = true; const seen = await table(page, () => down ? 503 : 0);
+  await waiting(page, seen); down = false;
+  await page.getByRole('button', { name: 'Sair' }).click(); await expect(page.getByLabel('E-mail')).toBeVisible();
+  await page.clock.runFor(20_000);
+  await expect(page.getByLabel('E-mail')).toBeVisible(); await expect(page.getByRole('alert')).toHaveCount(0);
+  expect(seen).toEqual({ attempts: 2, sockets: 0, open: 0, subscriptions: [] });
 });
 
 test('conexão: com o servidor de verdade, a queda na entrada se resolve sem recarregar a página', async ({ page }) => {
