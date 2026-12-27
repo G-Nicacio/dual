@@ -8,6 +8,8 @@ const FoundationApp = lazy(() => import('./Foundation').then(module => ({ defaul
 const CampaignPanel = lazy(() => import('./CampaignPanel').then(module => ({ default: module.CampaignPanel })));
 type Summary = { id: string; name: string };
 const message = (e: unknown) => e instanceof Error ? e.message : 'Não foi possível concluir.';
+// Os mesmos intervalos da reconexão automática do SignalR.
+const retryDelays = [0, 2000, 10000, 30000];
 export function Portal() {
   const route = /^#campaign\/([a-f0-9-]+)(?:\/character\/([a-f0-9-]+))?$/i.exec(location.hash);
   const [user, setUser] = useState<User | null>(null);
@@ -62,14 +64,23 @@ export function Portal() {
     connection.onreconnecting(() => { if (active) { setLive(false); setSync('Reconectando'); setError('Reconectando à mesa…'); } });
     connection.onreconnected(() => { void subscribe(); });
     connection.onclose(() => { if (active) { setLive(false); setError('Conexão encerrada. Entre novamente ou reconecte.'); } });
-    void connection.start().then(() => active ? subscribe() : undefined)
-      .catch(e => {
+    // A reconexão automática só cobre quem já entrou. A primeira entrada tenta nos mesmos intervalos, com o erro na tela, e para na mesma hora se a sessão acabou.
+    let wait: number | undefined;
+    async function connect(attempt: number) {
+      try { await connection.start(); }
+      catch (e) {
         if (!active) return; setLive(false);
         // Sessão encerrada enquanto estava fora: a visão antiga não pode esperar na memória pelo próximo usuário.
-        if (/\b401\b/.test(String(e))) { setMesa(null); setUser(null); setSelected(''); setCampaigns([]); setError(''); }
-        else setError('Não foi possível conectar à mesa. Reconecte para continuar.');
-      });
-    return () => { active = false; void connection.stop(); };
+        if (/\b401\b/.test(String(e))) { setMesa(null); setUser(null); setSelected(''); setCampaigns([]); setError(''); return; }
+        if (attempt >= retryDelays.length) { setSync('Sem conexão'); setError('Não foi possível conectar à mesa. Reconecte para continuar.'); return; }
+        setSync('Reconectando'); setError('Não foi possível conectar à mesa. Tentando de novo…');
+        wait = window.setTimeout(() => { if (active) void connect(attempt + 1); }, retryDelays[attempt]);
+        return;
+      }
+      if (active) await subscribe();
+    }
+    void connect(0);
+    return () => { active = false; window.clearTimeout(wait); void connection.stop(); };
   }, [selected, user, epoch]);
   async function login(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); const form = new FormData(event.currentTarget); setBusy(true); setError('');
