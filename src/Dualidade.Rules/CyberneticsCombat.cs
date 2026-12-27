@@ -317,13 +317,15 @@ public static class CyberneticsCombat
     // ---- Armas embutidas
 
     // A arma vem do implante instalado, nunca do pedido. Usa a família convencional e os dados da maestria como qualquer outra.
-    public static CombatAttack[] Weapons(CampaignState state, SheetState sheet, Guid character)
+    public static CombatAttack[] Weapons(CampaignState state, SheetState sheet, Guid character, CombatAttack[] own)
     {
         if (CyberneticsRules.Body(state, character) is not { } body) return [];
         var attacks = new List<CombatAttack>();
         foreach (var unit in body.Implants ?? [])
         {
-            var model = CyberneticsRules.Model(state, unit); if (model.Weapon is not { } w || unit.Integrity <= 0) continue;
+            var model = CyberneticsRules.Model(state, unit); if (unit.Integrity <= 0) continue;
+            if (model.Unarmed is { } claw) attacks.AddRange(Claws(unit, model, claw, own));
+            if (model.Weapon is not { } w) continue;
             var rank = CombatMath.Mastery(sheet, w.Family);
             var stack = w.AmmunitionType is null ? null : (state.Assets?.Items ?? []).FirstOrDefault(i => i.OwnerCharacterId == character && i.Quantity > 0
                 && (state.Assets!.Catalog?.Items ?? []).Any(m => m.Id == i.ModelId && m.Version == i.ModelVersion && m.Kind == ItemKind.Ammunition && m.Mechanics?.AmmunitionType == w.AmmunitionType))?.Id;
@@ -334,6 +336,24 @@ public static class CyberneticsCombat
                     DamageBonus: ItemMechanicsRules.RarityShare(unit.Rarity), ImplantId: unit.Id)));
         }
         return attacks.ToArray();
+    }
+    // Cada golpe desarmado que ainda não leva uma peça ganha uma versão por forma da garra. O golpe original continua disponível.
+    private static IEnumerable<CombatAttack> Claws(CyberUnit unit, CyberModel model, UnarmedRule rule, CombatAttack[] own) => own.Where(a => ItemMechanicsRules.Unarmed(a) && a.GearId is null)
+        .SelectMany(a => (rule.Forms is { } forms ? forms.Select(f => (PhysicalForm?)f) : [a.Form]).Select(form => a with
+        {
+            Id = $"{AttackPrefix}{unit.Id}:{a.Id}:{form}",
+            Name = $"{a.Name} com {model.Name}{(form is { } shape ? $" ({ShapeName(shape)})" : "")}",
+            GearId = AttackPrefix + unit.Id,
+            Form = form
+        }));
+    private static string ShapeName(PhysicalForm form) => form switch { PhysicalForm.Slashing => "cortante", PhysicalForm.Piercing => "perfurante", PhysicalForm.Blunt => "contundente", _ => "projétil" };
+    // Lida na hora do golpe: implante desligado ou quebrado deixa de ajudar, e o soco continua sendo o soco.
+    internal static (UnarmedRule? Rule, int Rarity)? Claw(CampaignState state, Guid character, string gear)
+    {
+        if (!gear.StartsWith(AttackPrefix, StringComparison.Ordinal)) return null;
+        var body = CyberneticsRules.Body(state, character); var unit = (body?.Implants ?? []).FirstOrDefault(u => u.Id == gear[AttackPrefix.Length..]);
+        var fight = (state.Encounters ?? []).FirstOrDefault(e => e.Started && !e.Ended && e.Participants.Any(p => p.Profile.CharacterId == character));
+        return unit is null || !CyberneticsRules.UnitWorks(state, body!, unit, fight) ? (null, 0) : (CyberneticsRules.Model(state, unit).Unarmed, unit.Rarity);
     }
     internal static string Label(AttributeKind kind) => kind switch
     { AttributeKind.Strength => "FOR", AttributeKind.Speed => "VEL", AttributeKind.Constitution => "CON", AttributeKind.Precision => "PRE", AttributeKind.Intelligence => "INT", _ => "VON" };

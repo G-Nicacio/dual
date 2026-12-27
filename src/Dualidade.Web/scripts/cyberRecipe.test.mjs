@@ -35,3 +35,11 @@ test('sorte, recusa e instalação são contadas separadas', () => {
   assert.deepEqual([out.drawn, out.installed], [5, 2]); assert.deepEqual(out.refused.map(row => row.count), [2, 1]); assert.match(out.refused[0].reason, /inata/); assert.match(out.refused[1].reason, /recusado/);
   assert.deepEqual(cyberTally([]), { drawn: 0, installed: 0, refused: [] });
 });
+
+test('receita de elite fixa o sistema lendário e muda o teto de lendárias', () => {
+  const { recipe } = on({ quality: '100', rarity: 4, architecture: '5', system: 'alvo', systemRarity: '4', legendary: '4', price: '400000' });
+  assert.deepEqual(recipe, { quality: 100, maximumRarity: 4, maximumImplants: 3, architectures: [5], maximumPrice: 400000, maximumLegendary: 4, system: { modelId: 'alvo', rarity: 4 } });
+  const back = system => plan({ system: { ...piece(1000, 4), ...system } });
+  assert.ok(matchesCyber(back({ modelId: 'alvo' }), recipe)); assert.ok(!matchesCyber(back({}), recipe)); assert.ok(!matchesCyber(back({ modelId: 'alvo', rarity: 3 }), recipe));
+  assert.equal(on({ rarity: 3, system: 'alvo', systemRarity: '4' }).recipe, null);
+});

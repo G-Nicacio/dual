@@ -37,6 +37,7 @@ public static class CombatTurns
         CombatResurgenceRules.EnsureAwakeningCondition(s, actor);
         s.SetParticipant(actor, p => p with { Conditions = (p.Conditions ?? []).Where(c => c.RemoveAtTurnStart != true).ToArray() });
         s.Encounter = s.Encounter with { Turn = new(actor, Extra: extra) };
+        EnergyTalents.BeginTurn(s, actor);
         if (!extra) PerkRules.BeginNormalTurn(s, actor);
         if (!extra) CombatTalents.BeginNormalTurn(s, actor);
         if (!extra) CyberneticsCombat.BeginNormalTurn(s, actor);
@@ -244,6 +245,7 @@ public static class CombatTurns
             foreach (var active in (sheet.Resources?.Arsenal?.Active ?? []).Where(a => a.Kind == RacialCapabilityKind.Cisza).ToArray())
                 s.State = RacialArsenalCommands.End(s.State, id, active.Id);
         }
+        EnergyTalents.EndCombat(s);
         var ending = s.Encounter.Participants.Where(p => p.Trwanie is not null
             || s.Sheet(p.Profile.CharacterId).Resources?.Health is { Frozen: true, Trwanie: not null }).Select(p => p.Profile.CharacterId).ToArray();
         var snapshot = s.State with { Encounters = s.State.Encounters!.Select(e => e.Id == s.Encounter.Id ? s.Encounter : e).ToArray() };

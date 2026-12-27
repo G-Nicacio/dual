@@ -1,10 +1,12 @@
-import { architectures, rarities, amount } from './cybernetics';
+import { architectures, rarities, amount, type CyberModel } from './cybernetics';
 import { cyberProblems, cyberTally, type CyberForm, type CyberOutcome, type CyberPiece as Piece } from './cyberRecipe';
 
 const purposes = ['Civil', 'Profissional', 'Militar', 'Estético'];
 
-export function CyberRecipePanel({ form, problem, disabled, onChange }: { form: CyberForm; problem: string; disabled: boolean; onChange: (next: CyberForm) => void }) {
+export function CyberRecipePanel({ models, form, problem, disabled, onChange }: { models: CyberModel[]; form: CyberForm; problem: string; disabled: boolean; onChange: (next: CyberForm) => void }) {
   const set = (next: Partial<CyberForm>) => onChange({ ...form, ...next });
+  // A última revisão conferida de cada sistema, como no sorteio.
+  const systems = [...new Map(models.filter(m => m.kind === 0 && m.verified).map(m => [m.id, m])).values()];
   return <details>
     <summary>Cibernética dos NPCs</summary>
     <fieldset disabled={disabled}>
@@ -12,8 +14,10 @@ export function CyberRecipePanel({ form, problem, disabled, onChange }: { form: 
       {form.on && <>
         <label>Raridade máxima da cibernética<select value={form.rarity} onChange={e => set({ rarity: Number(e.target.value) })}>{rarities.map((name, i) => <option key={name} value={i}>{name}</option>)}</select></label>
         <label>Arquitetura do sistema<select value={form.architecture} onChange={e => set({ architecture: e.target.value })}><option value="">Qualquer uma</option>{architectures.map((name, i) => <option key={name} value={i}>{name}</option>)}</select></label>
+        <label>Sistema operacional<select value={form.system} onChange={e => set({ system: e.target.value, systemRarity: '' })}><option value="">Sortear</option>{systems.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
+        {form.system !== '' && <label>Raridade do sistema<select value={form.systemRarity} onChange={e => set({ systemRarity: e.target.value })}><option value="">Sortear</option>{(systems.find(m => m.id === form.system)?.rarities ?? []).map(r => <option key={r} value={r}>{rarities[r]}</option>)}</select></label>}
         <label>Implantes, no máximo<input inputMode="numeric" value={form.implants} onChange={e => set({ implants: e.target.value })} /></label>
-        <label>Peças lendárias, no máximo<input inputMode="numeric" value={form.legendary} onChange={e => set({ legendary: e.target.value })} /></label>
+        <label>Peças lendárias, no máximo, contando o sistema<input inputMode="numeric" value={form.legendary} onChange={e => set({ legendary: e.target.value })} /></label>
         <label>Preço máximo do conjunto de cada NPC em CR, opcional<input inputMode="decimal" value={form.price} onChange={e => set({ price: e.target.value })} /></label>
         <label>Chance de cibernética por NPC em %, em branco para todos<input inputMode="decimal" value={form.percent} onChange={e => set({ percent: e.target.value })} /></label>
         <label>Qualidade da busca da cibernética, de 0 a 100<input inputMode="numeric" value={form.quality} onChange={e => set({ quality: e.target.value })} /></label>

@@ -110,7 +110,7 @@ internal static class VoxDamageRules
         var encounter = (state.Encounters ?? []).SingleOrDefault(e => e.Id == cast.EncounterId && e.Started && !e.Ended);
         if (state.Table?.Paused == true || encounter is null || encounter.Round != cast.Round || encounter.RoundDue
             || TurnSequence(encounter) != cast.TurnSequence || instance.ActivationTrace?.ScopeId != encounter.ScopeId
-            || encounter.Pending is not null || encounter.Turn is not { } turn || turn.CharacterId != instance.CasterId || turn.Extra != cast.ExtraTurn
+            || encounter.Pending is not null || encounter.DamageReroll is not null || encounter.Turn is not { } turn || turn.CharacterId != instance.CasterId || turn.Extra != cast.ExtraTurn
             || state.Timeline?.Decision is not null || state.Timeline?.ActiveRestId is not null || state.Arena?.Instance?.Trajectory is not null
             || instance.Targets.Any(t => !encounter.Participants.Any(p => p.Profile.CharacterId == t))
             || !(state.Assets?.Scopes ?? []).Any(s => s.Id == encounter.ScopeId && s.End is null))

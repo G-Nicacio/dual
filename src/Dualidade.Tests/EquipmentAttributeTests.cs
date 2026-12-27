@@ -110,6 +110,18 @@ public sealed class EquipmentAttributeTests
         Assert.Equal("equipment_attribute_incompatible", AssetCatalogRules.Import(new(), new(Items: [good with { Rarity = 0 }])).Error); Assert.True(AssetCatalogRules.Import(new(), new(Items: [good])).IsSuccess);
     }
 
+    // O atributo é propriedade do modelo, não da categoria: o mesmo tipo de peça aceita qualquer um dos seis, e revisões diferentes convivem.
+    [Fact]
+    public void Qualquer_atributo_serve_em_qualquer_tipo_de_equipamento()
+    {
+        foreach (var kind in Enum.GetValues<AttributeKind>())
+        {
+            var ring = Model("anel-" + kind, ItemKind.Accessory, 4, kind, "dedos", 10); Assert.True(AssetCatalogRules.Import(new(), new(Items: [ring])).IsSuccess);
+            foreach (var piece in new[] { ItemKind.Weapon, ItemKind.Shield, ItemKind.Armor }) Assert.True(EquipmentAttributeRules.Valid(Model("peca", piece, 2, kind)));
+            var worn = Wear(100, (ring, Own(ring))); foreach (var other in Enum.GetValues<AttributeKind>()) Assert.Equal(other == kind ? 1 : 0, Of(worn, A).Modifiers.Count(m => m.Id == EquipmentAttributeRules.ModifierPrefix + other));
+        }
+    }
+
     // ---- Constituição
 
     private static SheetState Of(CampaignState s, Guid id) => s.Characters.Single(c => c.Id == id).Sheet!;

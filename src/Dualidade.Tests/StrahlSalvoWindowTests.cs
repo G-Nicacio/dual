@@ -121,13 +121,26 @@ public sealed class StrahlSalvoWindowTests
     [Fact]
     public void ACheckmateMarkIsSpentByTheNextSalvoWhoeverItHits()
     {
-        // A salva é o próximo ataque: gasta a marca seja quem for o alvo, sem tirar a defesa que o Strahl permite.
-        CampaignState Marked(Guid against) { var s = Learned(Fixture()); var e = Encounter(s); return s with { Encounters = [e with { Participants = [.. e.Participants.Select(p => p.Profile.CharacterId == A
-            ? p with { Talents = new(Openings: [new(TalentOpeningKind.Unanswered, against, e.Round + 5)]) } : p)] }] }; }
+        // A salva é o próximo ataque: gasta a marca seja quem for o alvo. Quem caiu na finta não é perguntado; os outros se defendem.
+        var third = Guid.NewGuid();
+        CampaignState Marked(Guid against, StrahlSalvoKind kind = StrahlSalvoKind.Salvenstrahl)
+        {
+            var s = Learned(Fixture(kind)); var e = Encounter(s);
+            return s with
+            {
+                Characters = [.. s.Characters, s.Characters.Single(x => x.Id == B) with { Id = third, Name = "C" }],
+                Encounters = [e with { Order = [.. e.Order, third], Participants = [.. e.Participants.Select(p => p.Profile.CharacterId == A
+                    ? p with { Talents = new(Openings: [new(TalentOpeningKind.Unanswered, against, e.Round + 5)]) } : p), new Participant(Profile(third, x: 10))] }]
+            };
+        }
         TalentOpening[] Marks(CampaignState s) => Encounter(s).Participants.Single(p => p.Profile.CharacterId == A).Talents?.Openings ?? [];
-        var s = Do(Marked(B), DeclareSalvo(B, B)); Assert.Equal(B, Encounter(s).Pending!.ReactorId); Assert.Single(Marks(s)); Assert.Single(Marks(Do(s, new(CombatAction.CancelPending))));
-        while (Encounter(s).Pending is not null) s = Do(s, Reply(s)); Assert.Empty(Marks(s));
-        var other = Do(Marked(A), DeclareSalvo(B, B)); while (Encounter(other).Pending is not null) other = Do(other, Reply(other)); Assert.Empty(Marks(other));
+        // Só o enganado na mira: não sobra ninguém para responder, e os feixes saem na hora.
+        var alone = Do(Marked(B), DeclareSalvo(B, B)); Assert.Null(Encounter(alone).Pending); Assert.Empty(Marks(alone)); Assert.Equal(2, Encounter(alone).Events!.Count(x => x.Kind == "attack")); Assert.Equal(0, CombatValidation.Participant(Encounter(alone), B).ReactionsUsed);
+        // Mira dividida: a janela é só do outro alvo, e cancelar antes de pagar preserva a marca.
+        var split = Do(Marked(B, StrahlSalvoKind.Splitterstrahl), DeclareSalvo(B, third, B)); Assert.Equal(third, Encounter(split).Pending!.ReactorId); Assert.Single(Marks(split)); Assert.Single(Marks(Do(split, new(CombatAction.CancelPending))));
+        split = Do(split, Reply(split)); Assert.Null(Encounter(split).Pending); Assert.Empty(Marks(split));
+        // Contra outra pessoa a marca é gasta sem tirar a defesa de ninguém.
+        var other = Do(Marked(third), DeclareSalvo(B, B)); Assert.Equal(B, Encounter(other).Pending!.ReactorId); while (Encounter(other).Pending is not null) other = Do(other, Reply(other)); Assert.Empty(Marks(other));
     }
 
     [Theory]

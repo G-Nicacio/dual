@@ -26,7 +26,9 @@ public sealed record MasteryProgress(string GroupId, int Rank, long Experience, 
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     decimal LearningPercent = 0);
 public sealed record MasteryDefinition(string Id, string Name, bool Conventional, bool Shared = true, string Source = "01_REGRAS_NORMATIVAS + 04_CATALOGO_E_IMPORTACAO", bool Public = false);
-public enum TalentEffectKind { Manual, AttributeBudgetPotential, StrahlProjection, StrahlConcentratedDamage, StrahlProximity, StrahlDevastation, PassiveDodge, PassiveBlock, PassiveParry, PassiveMovement, StarterDash, StarterFirstTurnMovement, StarterObservation, StarterEloquence, ReviewedContextualCheck, ReviewedDefensiveWear, ReviewedRiposte, ReviewedObstinacy, ReviewedVoxLearningSlots, ReviewedReposeRecovery, ReviewedItinerantRecitation, ReviewedDifficultTerrain, ReviewedFallDamage, ReviewedEnergyFlow, ReviewedMasteryLearning,
+public enum TalentEffectKind
+{
+    Manual, AttributeBudgetPotential, StrahlProjection, StrahlConcentratedDamage, StrahlProximity, StrahlDevastation, PassiveDodge, PassiveBlock, PassiveParry, PassiveMovement, StarterDash, StarterFirstTurnMovement, StarterObservation, StarterEloquence, ReviewedContextualCheck, ReviewedDefensiveWear, ReviewedRiposte, ReviewedObstinacy, ReviewedVoxLearningSlots, ReviewedReposeRecovery, ReviewedItinerantRecitation, ReviewedDifficultTerrain, ReviewedFallDamage, ReviewedEnergyFlow, ReviewedMasteryLearning,
     // Mirar e os talentos de atirador. Os números vêm da definição.
     Aim, AimIgnoresPartialCover, AimCriticalMargin, AimByMovement, AimIgnoresHighCover, AimAfterMove, MovingShot,
     // Duelista, defesa, desarmado, distância e mobilidade: gatilhos que o combate reconhece sozinho.
@@ -44,7 +46,8 @@ public enum TalentEffectKind { Manual, AttributeBudgetPotential, StrahlProjectio
     UnarmedGrapple, UnarmedTrip, HeldTrip, HeavyTrip, HeavyPush, Supremacy, EscapeHardship, HeldStaysDown, ProjectionDamage, ProjectionThrow,
     Sweep, SweepAll, SplitStrike, ImpulseSlip, BlockStands, ParryRecovery,
     // Passo curto depois de atacar, movimento devolvido, Bloqueio reforçado e acerto dos Vox.
-    RecoilStep, DanceStep, MovementRecovery, BlockHalving, VoxStrike, VoxRecited }
+    RecoilStep, DanceStep, MovementRecovery, BlockHalving, VoxStrike, VoxRecited
+}
 public enum ReviewedCheckContext { EnergyAnalysis, DetectableEnergy, DemonicRitualKnowledge, EvidenceConnection, InsightAgainstDeception, MedicalDiagnosis, FalseIdentity, DirectIntimidation, AreaAttackReflex, PhysicalCondition, FallOrForcedMovement, RitualRecords, MentalCondition, SupernaturalFear, MentalManipulation, MentalConditionRecovery, VoxResearch, MovementAcrobatics, EnergyInterferenceResistance }
 public sealed record ReviewedCheckBonus(string TalentId, ReviewedCheckContext Context, string? SkillId, string Label, int Bonus, decimal? SkillTotal);
 public sealed record TalentEffect(TalentEffectKind Kind, string Description, decimal? Value = null);

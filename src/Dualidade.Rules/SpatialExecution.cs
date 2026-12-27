@@ -43,7 +43,7 @@ public static class SpatialExecution
         {
             if (change.PlanFingerprint != plan.Fingerprint) return Result<CampaignState>.Fail("spatial_plan_changed");
             if (!plan.CanComplete && !plan.Partial) return Result<CampaignState>.Fail("insufficient_movement");
-            var e = CombatEngine.Find(state, state.Arena!.Instance!.EncounterId)!; var s = new CombatSession(state, e, commandId, null);
+            var e = CombatEngine.Find(state, state.Arena!.Instance!.EncounterId)!; var s = new CombatSession(state, e, commandId, null) { Rerolls = new() };
             var profile = Map(s).Profiles.Single(p => p.CharacterId == plan.ActorId);
             if (change.Action == ArenaAction.Teleport)
             {
@@ -69,7 +69,7 @@ public static class SpatialExecution
                 ? CombatValidation.PaymentFingerprint(s.Sheet(plan.ActorId), attack, s.Participant(plan.ActorId).CrimsonRounds > 0, s.State) : null;
             if (conventionalApproval == "unavailable") return Result<CampaignState>.Fail("spatial_action_unavailable");
             Trajectory(s, new(plan.ActorId, plan.Mode, plan.Path, 1, plan.Partial ? null : plan.TargetId, plan.Partial ? null : plan.AttackId, perceptionFingerprint, resolved,
-                LastLegalPosition: s.Participant(plan.ActorId).Profile.Position, LastLegalMovementSpent: s.Encounter.Turn!.MovementSpent, StrahlPaymentApproval: paymentApproval, StrahlAmplified: change.StrahlAmplified, ConventionalPaymentApproval: conventionalApproval, RerollDamage: change.RerollDamage || change.Action == ArenaAction.Continue && Map(s).Trajectory?.RerollDamage == true,
+                LastLegalPosition: s.Participant(plan.ActorId).Profile.Position, LastLegalMovementSpent: s.Encounter.Turn!.MovementSpent, StrahlPaymentApproval: paymentApproval, StrahlAmplified: change.StrahlAmplified, ConventionalPaymentApproval: conventionalApproval,
                 UsePerk: change.UsePerk || change.Action == ArenaAction.Continue && Map(s).Trajectory?.UsePerk == true,
                 CyberId: change.Action == ArenaAction.Continue ? Map(s).Trajectory?.CyberId : change.CyberId, CyberEnergy: change.Action == ArenaAction.Continue ? Map(s).Trajectory?.CyberEnergy == true : change.CyberEnergy,
                 Heavy: change.Action == ArenaAction.Continue ? Map(s).Trajectory?.Heavy ?? HeavyStrike.None : change.Heavy,
@@ -110,11 +110,11 @@ public static class SpatialExecution
                 {
                     var declared = p.Profile.Attacks.Single(a => a.Id == attack);
                     var action = new ActionPlan(s.CommandId.ToString("N") + ":attack", actor, target, attack,
-                        PaymentApproval: trajectory.StrahlPaymentApproval ?? trajectory.ConventionalPaymentApproval ?? CombatValidation.PaymentFingerprint(s.Sheet(actor), declared, p.CrimsonRounds > 0, s.State, trajectory.StrahlAmplified), StrahlAmplified: trajectory.StrahlAmplified, RerollDamage: trajectory.RerollDamage, UsePerk: trajectory.UsePerk, CyberId: trajectory.CyberId, CyberEnergy: trajectory.CyberEnergy, Heavy: trajectory.Heavy, Follow: trajectory.Follow);
+                        PaymentApproval: trajectory.StrahlPaymentApproval ?? trajectory.ConventionalPaymentApproval ?? CombatValidation.PaymentFingerprint(s.Sheet(actor), declared, p.CrimsonRounds > 0, s.State, trajectory.StrahlAmplified), StrahlAmplified: trajectory.StrahlAmplified, UsePerk: trajectory.UsePerk, CyberId: trajectory.CyberId, CyberEnergy: trajectory.CyberEnergy, Heavy: trajectory.Heavy, Follow: trajectory.Follow);
                     if (!CombatValidation.Attack(s.State, s.Encounter, action).IsSuccess) { Interrupt(s, actor); return; }
                     s.Event("attack_planned", actor, target);
                     action = TalentManeuvers.Deny(s, action); if (TalentManeuvers.Answerable(s, action)) s.Encounter = s.Encounter with { Pending = new(action, target, "attack") };
-                    else CombatAttackResolution.Resolve(s, action, DefenseChoice.None);
+                    else DamageRerollRules.Strike(s, action);
                 }
                 else s.Event("spatial_movement", actor);
                 return;
@@ -247,7 +247,7 @@ public static class SpatialExecution
     public static CampaignState Cancel(CampaignState state, Guid command, Guid actor)
     {
         var map = state.Arena!.Instance!; var e = CombatEngine.Find(state, map.EncounterId)!;
-        if (map.Trajectory?.ActorId != actor || e.Pending is not null) throw new InvalidOperationException("spatial_trajectory_pending");
+        if (map.Trajectory?.ActorId != actor || e.Pending is not null || e.DamageReroll is not null) throw new InvalidOperationException("spatial_trajectory_pending");
         var s = new CombatSession(state, e, command, null); Trajectory(s, null); s.Event("spatial_cancelled", actor); return s.Finish();
     }
 }

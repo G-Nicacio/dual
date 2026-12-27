@@ -66,17 +66,29 @@ public static class EnergyTalents
     internal static bool PreparationLost(CampaignState state, SheetState sheet) => sheet.Resources?.Prepared is { } prepared
         && !TalentEffects.All(state, sheet).Any(x => x.Effect.Kind == prepared.Effect && x.Own.DefinitionId == prepared.TalentId && x.Own.Version == prepared.Version && TalentEffects.Left(x.Own));
 
-    // Trocar de manifestação alivia a anterior em mais uma etapa, uma vez por rodada.
+    // Turno extra é turno próprio; ação adicional dentro do mesmo turno não chama isto (decisão do CCO de 27/12/2026).
+    internal static void BeginTurn(CombatSession s, Guid actor)
+    {
+        var sheet = s.Sheet(actor); if (sheet.Resources is not { } resources || sheet.Talents.Length == 0 || !TalentEffects.Has(s.State, sheet, TalentEffectKind.SurchargeRelief)) return;
+        s.SetSheet(actor, sheet with { Resources = resources with { Rhythm = new(resources.Rhythm?.Last ?? "", OwnTurn: true) } });
+    }
+    internal static void EndCombat(CombatSession s)
+    {
+        foreach (var id in s.Encounter.Participants.Select(p => p.Profile.CharacterId))
+            if (s.Sheet(id) is { Resources: { Rhythm: { OwnTurn: true } rhythm } resources } sheet) s.SetSheet(id, sheet with { Resources = resources with { Rhythm = rhythm with { OwnTurn = false } } });
+    }
+    // Trocar de manifestação alivia a anterior em mais uma etapa: uma vez por turno próprio em combate, uma vez a cada 10 segundos fora dele.
     internal static SheetState Alternate(SheetState sheet, string current, int steps, decimal time)
     {
         var resources = sheet.Resources!; var round = decimal.Floor(time / 10); var rhythm = resources.Rhythm;
         if (rhythm?.Last == current) return sheet;
-        var relieved = rhythm is not null && rhythm.ReliefRound != round && (resources.ManifestationOverloads ?? []).Any(o => o.ManifestationId == rhythm.Last && o.Accumulations > 0);
+        var spent = rhythm?.ReliefRound is { } at && (rhythm.OwnTurn || at == round);
+        var relieved = rhythm is not null && !spent && (resources.ManifestationOverloads ?? []).Any(o => o.ManifestationId == rhythm.Last && o.Accumulations > 0);
         return sheet with
         {
             Resources = resources with
             {
-                Rhythm = new(current, relieved ? round : rhythm?.ReliefRound),
+                Rhythm = new(current, relieved ? round : rhythm?.ReliefRound, rhythm?.OwnTurn ?? false),
                 ManifestationOverloads = !relieved ? resources.ManifestationOverloads : [.. resources.ManifestationOverloads!.Select(o => o.ManifestationId == rhythm!.Last
                     ? o with { Accumulations = Math.Max(0, o.Accumulations - steps) } : o)]
             }

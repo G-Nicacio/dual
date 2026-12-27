@@ -60,8 +60,9 @@ Ficha à parte: INT, PRE, VON, integridade e carga próprias. Uma ação e uma r
 
 - A receita é opcional. Sem ela, pedido, linha e selo continuam idênticos aos de antes.
 - Arquitetura e raridade de cada vaga saem antes da busca. A qualidade (0 a 100) compara mais conjuntos dentro delas e nunca deixa o conjunto mais raro, mais caro ou maior. O resultado é o melhor encontrado, não um ótimo provado.
-- Um sistema por ficha, sempre antes dos implantes. Capacidade, lugar do corpo, teto de preço e limite de lendárias (uma, por padrão) valem em todas as tentativas. Vaga sem peça que caiba fica vazia.
+- Um sistema por ficha, sempre antes dos implantes. Capacidade, lugar do corpo, teto de preço e limite de lendárias (uma por padrão, contando o sistema; o mestre muda na receita, de 0 a 61) valem em todas as tentativas. Vaga sem peça que caiba fica vazia.
 - O preço é o de tabela com o fator de raridade uma vez. `maximumPrice` limita a combinação de cada NPC: não é orçamento, reserva nem compra. O teto é separado do equipamento e do dinheiro da ficha, e a cirurgia fica fora.
+- O mestre pode escolher o sistema operacional e a raridade dele. Os outros limites da receita continuam valendo para a peça escolhida.
 - A prévia instala numa cópia descartada, pelas mesmas recusas da cirurgia. A confirmação repete a preparação, confere o selo e grava o lote inteiro ou nada. Não compra, não debita e não tira peça de estoque.
 - Origem incompatível ou técnica inata ativa: a ficha nasce sem cibernética e a prévia diz por quê. Híbrido e Profano dependem de autorização na receita.
 - Operações vêm da mesma biblioteca sorteada na instalação, em sorteio uniforme, que é o ponto de partida experimental e ainda não o sorteio ponderado por modelo e corporação, e a prévia as mostra com ID e versão. A confirmação instala exatamente essas ou recusa. A tela separa quantos NPCs foram sorteados, quantos receberam e quantos foram recusados, com o motivo. Mente digital não é criada pelo gerador.

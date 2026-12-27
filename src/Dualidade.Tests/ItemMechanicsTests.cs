@@ -77,6 +77,15 @@ public sealed class ItemMechanicsTests
         Assert.True(ItemMechanicsRules.Valid(claws)); Assert.False(ItemMechanicsRules.Valid(Weapon(0, new(Unarmed: new(1))))); Assert.False(ItemMechanicsRules.Valid(claws with { Mechanics = claws.Mechanics! with { ParryBonus = 1 } }));
     }
 
+    // Bandagem declara quanto do dano de retorno evita. Nada executa isso: a conta do golpe fica igual.
+    [Fact]
+    public void WrapsDeclareTheReturnReductionWithoutChangingThePunch()
+    {
+        Assert.True(ItemMechanicsRules.Valid(Glove(new(ReturnReduction: .25m)))); Assert.False(ItemMechanicsRules.Valid(Glove(new(ReturnReduction: 1.1m)))); Assert.False(ItemMechanicsRules.Valid(Glove(new(ReturnReduction: -.1m))));
+        Assert.Contains("ReturnReduction", JsonSerializer.Serialize(new UnarmedRule(ReturnReduction: .25m))); Assert.DoesNotContain("ReturnReduction", JsonSerializer.Serialize(new UnarmedRule()));
+        Assert.Equal(Hit(Duel(Glove(new()), swing: Punch()), 5).Damage!.Gross, Hit(Duel(Glove(new(ReturnReduction: .25m)), swing: Punch()), 5).Damage!.Gross);
+    }
+
     // Sabre e arco curto: metade do deslocamento gasto no próprio turno. O sabre só ajuda o primeiro ataque.
     [Theory]
     [InlineData(AccuracyCondition.AfterMove, 1, 1)]

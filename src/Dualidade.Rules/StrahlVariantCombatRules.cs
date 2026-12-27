@@ -150,7 +150,7 @@ public static class StrahlVariantCombatRules
                 || drainParcels.Any(id => !(before.Resources!.Health!.Parcels ?? []).Any(p => p.Id == id && p.Remaining > 0
                     && (p.Restrictions & (HealingRestriction.NoCure | HealingRestriction.MasterDecision)) == 0))))
                 return Result<CampaignState>.Fail("healing_allocation_required");
-            ActionPlan Plan(Guid id) => new(commandId.ToString("N") + ":variant:" + id.ToString("N"), actorId, id, attack.Id, StrahlAmplified: amplified);
+            ActionPlan Plan(Guid id) => new(commandId.ToString("N") + ":variant:" + id.ToString("N"), actorId, id, attack.Id, StrahlAmplified: amplified, Unanswered: TalentManeuvers.Checkmated(encounter, actorId, id));
             foreach (var id in targets)
             {
                 var valid = CombatAttackResolution.ValidateDefenseForAttack(original, encounter, new(Plan(id), id, "attack"), defenses[id], attack);

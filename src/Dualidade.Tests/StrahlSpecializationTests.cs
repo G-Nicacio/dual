@@ -18,7 +18,7 @@ public sealed class StrahlSpecializationTests
         {
             var locked = sheet.AllocationLocked; sheet = sheet with { AllocationLocked = false };
             for (var i = 0; i < 4; i++) if ((mask & (1 << i)) != 0)
-            { var result = SheetRules.Change(sheet, new(SheetAction.AcquireTalent, TalentId: Catalog[i].Id), true, Catalog, null); Assert.True(result.IsSuccess, result.Error); sheet = result.Value!; }
+                { var result = SheetRules.Change(sheet, new(SheetAction.AcquireTalent, TalentId: Catalog[i].Id), true, Catalog, null); Assert.True(result.IsSuccess, result.Error); sheet = result.Value!; }
             return sheet with { AllocationLocked = locked, Talents = sheet.Talents.Select(t => t.DefinitionId == Catalog[3].Id ? t with { RemainingUses = uses } : t).ToArray() };
         });
     }

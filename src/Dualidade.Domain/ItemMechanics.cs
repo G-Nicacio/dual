@@ -19,7 +19,9 @@ public sealed record ManeuverRule([property: JsonRequired] ManeuverKind[] Kinds,
 // Luva, manopla, garra ou greva: o que ela soma ao golpe do próprio corpo. Forms são as formas em que o golpe pode ser convertido.
 public sealed record UnarmedRule([property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] decimal Accuracy = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DiceTerm[]? Dice = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PhysicalForm[]? Forms = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PhysicalForm[]? Forms = null,
+    // Parte do dano de retorno que a peça evita ao golpear superfície resistente. Nenhum executor calcula esse retorno: quem aplica é o mestre.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] decimal ReturnReduction = 0);
 
 // Regras executáveis do modelo. Um modelo sem este bloco mantém exatamente as contas anteriores a ele.
 public sealed record ItemMechanics(

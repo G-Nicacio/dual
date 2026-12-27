@@ -117,10 +117,11 @@ public static class TalentManeuvers
         if (plan.Feint == FeintUse.Pierce) CombatTalents.Give(s, id, new(TalentOpeningKind.Pierce, target, TalentEffects.Value(s.State, s.Sheet(id), TalentEffectKind.FeintPierce), turns));
         if (plan.Unanswered) { CombatTalents.Give(s, id, new(TalentOpeningKind.Unanswered, target, 0, turns)); TalentEffects.Spend(s, id, TalentEffectKind.FeintUnanswered); }
     }
-    // Só o ataque convencional tira a defesa do alvo. Outro tipo de ataque gasta a marca sem esse benefício.
-    internal static ActionPlan Deny(CombatSession s, ActionPlan plan) => s.Participant(plan.ActorId).Profile.Attacks.Single(a => a.Id == plan.AttackId).Strahl is null && Unanswered(s.Participant(plan.ActorId), plan.TargetId!.Value) ? plan with { Unanswered = true } : plan;
+    // O benefício é só contra quem caiu na finta, com ataque convencional, Strahl ou Vox de ataque (decisão do CCO de 27/12/2026).
+    // O Vox de ataque já rola contra a defesa passiva e não abre janela para o alvo: nele a marca só é gasta.
+    internal static ActionPlan Deny(CombatSession s, ActionPlan plan) => Checkmated(s.Encounter, plan.ActorId, plan.TargetId!.Value) ? plan with { Unanswered = true } : plan;
     internal static bool Answerable(CombatSession s, ActionPlan plan) => !plan.Unanswered && CombatAttackResolution.CanReact(s, s.Participant(plan.TargetId!.Value)) || ReactionPriorityRules.HasThird(s.State, s.Encounter, new(plan, plan.TargetId!.Value, "attack"));
-    private static bool Unanswered(Participant actor, Guid target) => CombatTalents.Openings(actor).Any(o => o.Kind == TalentOpeningKind.Unanswered && o.Against == target);
+    internal static bool Checkmated(Encounter e, Guid actor, Guid target) => CombatTalents.Openings(CombatValidation.Participant(e, actor)).Any(o => o.Kind == TalentOpeningKind.Unanswered && o.Against == target);
     // Valor zero vale o turno todo. Outro valor é até onde o movimento gasto pode ir: o passo curto cobre só ele.
     internal static bool Slipped(Encounter e, Participant mover, Guid enemy, decimal cost) => CombatTalents.Openings(mover).Any(o => o.Kind == TalentOpeningKind.Slipped && o.Against == enemy
         && (o.Value == 0 || e.Turn is { } turn && turn.MovementSpent + cost <= o.Value));

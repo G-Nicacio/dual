@@ -80,7 +80,7 @@ public static class ConventionalMasteryRules
     // A tentativa é imediata: qualquer outra coisa que a pessoa faça no turno fecha a oportunidade, e ela não se guarda para o golpe seguinte.
     public static CampaignState CloseOpening(CampaignState state, CombatChange change)
     {
-        if (CombatEngine.Find(state, change.EncounterId) is not { Turn: { ImpactOpening: not null } turn, Pending: null, RegenerationWindow: null, AnatomyProtections: null, RacialInterruption: null } e || change.ActorId != turn.CharacterId
+        if (CombatEngine.Find(state, change.EncounterId) is not { Turn: { ImpactOpening: not null } turn, Pending: null, RegenerationWindow: null, AnatomyProtections: null, DamageReroll: null, RacialInterruption: null } e || change.ActorId != turn.CharacterId
             || change is { Action: CombatAction.Maneuver, UsePerk: false } && FreeManeuver(turn, change.TargetId, change.Maneuver)) return state;
         return state with { Encounters = state.Encounters!.Select(n => n.Id == e.Id ? e with { Turn = turn with { ImpactOpening = null } } : n).ToArray() };
     }
@@ -101,20 +101,17 @@ public static class ConventionalMasteryRules
         if (Has(attack, "crossbows", Master) && s.Encounter.Turn is { MovementSpent: 0 } turn) s.Encounter = s.Encounter with { Turn = turn with { CrossbowOpening = true } };
     }
 
-    // Lâminas longas, Expert: duas vezes por descanso curto. O uso só é gasto quando a primeira rolagem fica abaixo da média.
+    // Lâminas longas, Expert: duas vezes por descanso curto, depois de ver a primeira rolagem. DamageRerollRules conduz a escolha.
     public const int Rerolls = 2;
     private static RestUseCounter Counter(SheetState sheet) => (sheet.Resources?.Counters ?? []).FirstOrDefault(c => c.Id == RerollCounter)
         ?? new(RerollCounter, "Lâminas longas: rerrolar o dano", Rerolls, Rerolls, RechargeKind.Short, KnownToController: true);
-    public static bool CanReroll(SheetState sheet, CombatAttack attack) => Has(attack, "long-blades", Expert) && attack.Dice.Length > 0 && sheet.Resources is not null && Counter(sheet).Value > 0;
-    public static decimal Reroll(CombatSession s, ActionPlan plan, CombatAttack attack, decimal first)
+    public static int RerollsLeft(SheetState sheet) => sheet.Resources is null ? 0 : Counter(sheet).Value;
+    public static bool CanReroll(SheetState sheet, CombatAttack attack) => Has(attack, "long-blades", Expert) && attack.Dice.Length > 0 && RerollsLeft(sheet) > 0;
+    internal static void SpendReroll(CombatSession s, Guid actor)
     {
-        var sheet = s.Sheet(plan.ActorId);
-        if (!plan.RerollDamage || !CanReroll(sheet, attack) || first >= attack.Dice.Sum(d => d.Count * (d.Sides + 1) / 2m)) return first;
-        var counter = Counter(sheet); decimal second = 0;
-        foreach (var term in attack.Dice) for (var n = 0; n < term.Count; n++) second = checked(second + s.Dice.Draw(term.Sides));
-        s.SetSheet(plan.ActorId, sheet with { Resources = sheet.Resources! with { Counters = [.. (sheet.Resources.Counters ?? []).Where(c => c.Id != RerollCounter), counter with { Value = counter.Value - 1 }] } });
-        s.Event("mastery_reroll", plan.ActorId, message: "Dano rerrolado; vale o melhor total.");
-        return Math.Max(first, second);
+        var sheet = s.Sheet(actor); var counter = Counter(sheet);
+        s.SetSheet(actor, sheet with { Resources = sheet.Resources! with { Counters = [.. (sheet.Resources.Counters ?? []).Where(c => c.Id != RerollCounter), counter with { Value = counter.Value - 1 }] } });
+        s.Event("mastery_reroll", actor, message: "Dano rerrolado; vale o melhor total.");
     }
 
     // Armas de fogo, Expert.
@@ -140,7 +137,7 @@ public static class ConventionalMasteryRules
             var scene = PerceptionService.Scene(state, e); var navigation = state.Arena!.Instance!.Profiles.Single(n => n.CharacterId == actor);
             if (destination != p.Profile.Position && !SpatialService.Segment(scene, navigation, p.Profile.Position, destination, true)) return Result<ActionPlan>.Fail("spatial_action_unavailable");
         }
-        var plan = pending.Plan with { TargetId = actor, RegionId = null };
+        var plan = pending.Plan with { TargetId = actor, RegionId = null, Unanswered = false };
         var moved = e with { Participants = e.Participants.Select(n => n.Profile.CharacterId == actor ? n with { Profile = n.Profile with { Position = destination } } : n).ToArray() };
         var valid = CombatValidation.Attack(state with { Encounters = state.Encounters!.Select(n => n.Id == e.Id ? moved : n).ToArray() }, moved, plan);
         return valid.IsSuccess ? Result<ActionPlan>.Success(plan) : Result<ActionPlan>.Fail(valid.Error!);
@@ -192,7 +189,7 @@ public static class ConventionalMasteryRules
     // se deixou de ser possível, a ação declarada foi perdida. Acertar o disparo, sozinho, não cancela nada.
     public static void Resume(CombatSession s)
     {
-        if (s.Encounter is not { Interrupted: { } original, Pending: null, RegenerationWindow: null, AnatomyProtections: null, RacialInterruption: null }) return;
+        if (s.Encounter is not { Interrupted: { } original, Pending: null, RegenerationWindow: null, AnatomyProtections: null, DamageReroll: null, RacialInterruption: null }) return;
         s.Encounter = s.Encounter with { Interrupted = null, Pending = original };
         if (CombatValidation.Attack(s.State, s.Encounter, original.Plan).IsSuccess) return;
         var attacker = original.Plan.ActorId;

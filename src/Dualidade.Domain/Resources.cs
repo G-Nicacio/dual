@@ -82,7 +82,9 @@ public sealed record ResourceState(decimal? ControlOverride = null, decimal Limi
 // Fica preso à aquisição e à revisão escolhidas: outro talento com o mesmo efeito não a sustenta nem paga por ela.
 public sealed record EnergyPreparation(TalentEffectKind Effect, string TalentId, string Version);
 // A última manifestação paga, para quem alterna. Só existe em quem tem o talento.
-public sealed record EnergyRhythm(string Last, decimal? ReliefRound = null);
+// OwnTurn: em combate, o alívio só volta quando começa outro turno da própria pessoa, normal ou extra.
+public sealed record EnergyRhythm(string Last, decimal? ReliefRound = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool OwnTurn = false);
 // Descontos dos talentos autorizados, já resolvidos. Duas fontes para o mesmo custo não somam.
 public sealed record EnergySavings(decimal Technique = 0, decimal Vox = 0, decimal? Step = null, decimal? VoxStep = null, decimal Upkeep = 0, decimal VoxUpkeep = 0,
     int Relief = 0, string InnateIds = "");

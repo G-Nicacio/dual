@@ -136,7 +136,7 @@ public static class StrahlSalvoCombatRules
             var (encounter, before, attack, salvo) = prepared.Value!;
             if ((encounter.Events ?? []).Any(e => e.CommandId == commandId)) return Result<CampaignState>.Fail("combat_command_already_applied");
             var rank = attack.MasteryRank;
-            ActionPlan Plan(int index) => new(commandId.ToString("N") + ":beam:" + index, actorId, salvo.Targets[index], attack.Id, StrahlAmplified: amplified);
+            ActionPlan Plan(int index) => new(commandId.ToString("N") + ":beam:" + index, actorId, salvo.Targets[index], attack.Id, StrahlAmplified: amplified, Unanswered: TalentManeuvers.Checkmated(encounter, actorId, salvo.Targets[index]));
             var selected = new Dictionary<Guid, int>();
             for (var i = 0; i < salvo.Targets.Length; i++)
             {

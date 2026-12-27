@@ -51,6 +51,8 @@ public sealed record CyberModel(string Id, string Version, string Name, CyberKin
     decimal Charge = 0, CyberPurpose Purpose = CyberPurpose.Civil,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CyberActivation? Activation = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CyberWeapon? Weapon = null,
+    // Garra e semelhantes: não são arma com dano próprio, somam ao golpe desarmado como a peça de vestir.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UnarmedRule? Unarmed = null,
     // Dois implantes que ocupam o mesmo lugar não coexistem. Regions é só descrição do corpo.
     string[]? Occupies = null, string[]? Regions = null, decimal MaximumIntegrity = 100, string Description = "",
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] QuickhackSlots? Slots = null,

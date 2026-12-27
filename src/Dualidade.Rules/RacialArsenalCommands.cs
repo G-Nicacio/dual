@@ -20,13 +20,13 @@ public static class RacialArsenalCommands
         if (c.ActorId is not { } actor || c.Racial is not { } r
             || c != new CombatChange(CombatAction.UseRacialCapability, Reason: c.Reason, EncounterId: c.EncounterId,
                 ActorId: actor, TargetId: c.TargetId, Racial: r, PhysicalRolls: c.PhysicalRolls)) return Fail("invalid_combat_command");
-        if (e.RegenerationWindow is not null || e.AnatomyProtections is not null || e.DivineMaintenance is not null || e.RoundDue || e.RacialInterruption is not null || e.Pending?.Kind is "racial-enclosure" or "racial-fall-arbitration")
+        if (e.RegenerationWindow is not null || e.AnatomyProtections is not null || e.DamageReroll is not null || e.DivineMaintenance is not null || e.RoundDue || e.RacialInterruption is not null || e.Pending?.Kind is "racial-enclosure" or "racial-fall-arbitration")
             return Fail("combat_resolution_pending");
         if (e.Pending?.Priority is not null && e.Pending.ReactorId != actor) return Fail("reaction_priority_unavailable");
         var bound = RacialCapabilityRules.Bind(state, e, actor, r.Definition, !r.End);
         if (!bound.IsSuccess) return Fail(bound.Error!); var d = bound.Value!; var kind = d.Targeting.Racial!.Kind;
-        // Proteger, ancorar, refletir ou saltar é defesa; o grito que interrompe não é.
-        if (!r.End && e.Pending is { Kind: "attack", Plan.Unanswered: true } && kind is RacialCapabilityKind.Bastion or RacialCapabilityKind.Kotwica or RacialCapabilityKind.Odbicie or RacialCapabilityKind.Przeskok) return Fail("combat_reaction_unavailable");
+        // Proteger, ancorar, refletir ou saltar é defesa do alvo da finta; o grito que interrompe não é, e quem está de fora responde normalmente.
+        if (!r.End && e.Pending is { Plan.Unanswered: true } && e.Pending.Plan.TargetId == actor && kind is RacialCapabilityKind.Bastion or RacialCapabilityKind.Kotwica or RacialCapabilityKind.Odbicie or RacialCapabilityKind.Przeskok) return Fail("combat_reaction_unavailable");
         if (c.PhysicalRolls is not null && (r.End || kind is not (RacialCapabilityKind.Hollenschrei or RacialCapabilityKind.Rozbicie or RacialCapabilityKind.Klatka))) return Fail("invalid_physical_rolls");
         var original = CombatValidation.Sheet(state, actor); var active = original.Resources?.Arsenal?.Active ?? [];
         if (r.End)

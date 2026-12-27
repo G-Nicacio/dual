@@ -306,6 +306,29 @@ public sealed class CyberneticsTests
         Assert.True(Last(Hit(s, attacks[0].Id, dice: 4, region: "head")).Hit);
         s = Hit(s, attacks[1].Id, dice: 2, region: "head"); Assert.Equal(115, Body(s, A).Charge); s = Round(s); Assert.Equal("cyber_cooling_down", Refused(s, new(CombatAction.Attack, ActorId: A, TargetId: B, AttackId: attacks[1].Id)));
     }
+    // Garra implantada soma ao soco e escolhe a forma, como a de vestir. O soco simples continua ali, e a luva não acumula.
+    [Fact]
+    public void Garra_implantada_soma_ao_golpe_desarmado()
+    {
+        var claw = Part("claw", []) with { Unarmed = new(Dice: [new(1, 4)], Forms: [PhysicalForm.Slashing, PhysicalForm.Piercing]) };
+        var s = Fight(new(Plain, Parts: [claw])); var attacks = P(s, A).Profile.Attacks; var made = attacks.Where(a => a.GearId is not null).ToArray();
+        Assert.Equal([PhysicalForm.Slashing, PhysicalForm.Piercing], made.Select(a => a.Form!.Value)); Assert.All(made, a => { Assert.Equal([new DiceTerm(1, 10)], a.Dice); Assert.Null(a.ImplantId); Assert.Equal("martial-arts", a.MasteryId); });
+        Assert.Contains(attacks, a => a.Id == "fist" && a.GearId is null);
+        var plain = Hurt(Hit(s));
+        var open = Do(s, new(CombatAction.Attack, ActorId: A, TargetId: B, AttackId: made[0].Id)); var clawed = Hurt(Do(open, new(CombatAction.React, EncounterId: Encounter(open).Id, ActorId: B, Defense: DefenseChoice.None, PhysicalRolls: [new(20, 15), new(10, 5), new(4, 3)], Reason: "Fixture"))); Assert.True(clawed > plain);
+        // Peça quebrada para de ajudar; o golpe segue como soco.
+        var broken = s with { Cybernetics = s.Cybernetics! with { Bodies = [.. s.Cybernetics.Bodies!.Select(b => b.CharacterId == A ? b with { Implants = [.. b.Implants!.Select(i => i with { Integrity = 0 })] } : b)] } }; Assert.Equal(plain, Hurt(Hit(broken, made[0].Id)));
+        foreach (var bad in new[] { claw with { Id = "bad", Weapon = new("long-blades", [new(1, 4)], [AttributeKind.Strength], 2) }, claw with { Id = "bad", Unarmed = new(-1) } }) Assert.NotNull(No(s, new(CyberAction.Import, "Fixture", Catalog: new([bad]))));
+        Assert.DoesNotContain("Unarmed", System.Text.Json.JsonSerializer.Serialize(Part("plain-part", [])));
+    }
+    // A região descreve; só o lugar declarado pelo modelo exclui. Camadas diferentes do mesmo membro convivem.
+    [Fact]
+    public void Implantes_da_mesma_regiao_convivem_quando_nao_disputam_o_lugar()
+    {
+        var bone = Part("bone", [], place: "osso") with { Regions = ["Pernas"] }; var skin = Part("skin", []) with { Regions = ["Pernas"] }; var other = Part("other", [], place: "osso") with { Regions = ["Pernas"] };
+        var s = Import(Table(new(Plain, Parts: [bone, skin]), new()), Plain, bone, skin, other); Assert.Equal(2, Body(s, A).Implants!.Length);
+        Assert.NotNull(No(s, new(CyberAction.InstallImplant, "x", A, ModelId: "other", ModelVersion: V, Rarity: 4)));
+    }
     [Fact]
     public void Desligar_o_sistema_para_a_assistencia_e_deixa_a_materia()
     {

@@ -9,12 +9,15 @@ public sealed record CandidateCyberRecipe([property: JsonRequired] int Quality, 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CyberPurpose[]? Purposes = null,
     // Teto de preço do conjunto, à parte do teto de equipamento e do dinheiro da ficha.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? MaximumPrice = null,
-    // Peças lendárias no conjunto, contando o sistema. Ausente, uma, como no equipamento.
+    // Peças lendárias no conjunto, contando o sistema. Ausente, uma: é o padrão da receita, que o mestre muda à vontade, e não um limite do sistema.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MaximumLegendary = null,
     // Chance por candidato, em porcentagem. Ausente, todos recebem.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Percent = null,
     // O sim do mestre para Híbrido e Profano, igual ao da cirurgia na ficha.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool ApproveOrigin = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool ApproveOrigin = false,
+    // Sistema escolhido pelo mestre, com raridade fixa ou sorteada. Os outros limites da receita continuam valendo para ele.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CandidateCyberSystem? System = null);
+public sealed record CandidateCyberSystem([property: JsonRequired] string ModelId, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Rarity = null);
 public sealed record CandidateCyberPiece(Guid Installation, string ModelId, string Version, string Name, int Rarity, decimal Price);
 public sealed record CandidateCyberHack(string Id, string Version, string Name);
 public sealed record CandidateCyberPlan(CandidateCyberPiece System, CandidateCyberPiece[] Implants, decimal TotalPrice, decimal IntegrationUsed, decimal IntegrationMaximum,
@@ -35,6 +38,7 @@ public static class CandidateCybernetics
 
     public static bool Valid(CandidateCyberRecipe? r) => r is null || r.Quality is >= 0 and <= 100 && r.MaximumRarity is >= 0 and <= 4 && r.MaximumImplants is >= 0 and <= 60
         && r.MaximumPrice is null or >= 0 && r.MaximumLegendary is null or >= 0 and <= 61 && (r.Percent is not { } percent || RareEvent.ValidPercent(percent))
+        && (r.System is not { } s || AssetCatalogRules.Text(s.ModelId, 100) && s.Rarity is null or >= 0 and <= 4)
         && (r.Architectures is not { } a || a.Length > 0 && a.All(Enum.IsDefined) && a.Distinct().Count() == a.Length)
         && (r.Purposes is not { } p || p.Length > 0 && p.All(Enum.IsDefined) && p.Distinct().Count() == p.Length);
 
@@ -49,7 +53,8 @@ public static class CandidateCybernetics
             .OrderBy(m => m.Id, StringComparer.Ordinal).SelectMany(m => m.Rarities.Where(r => r <= recipe.MaximumRarity).Order().Select(r => new Offer(m, r, CyberneticsRules.Price(m, r)))).ToArray();
         var legendary = recipe.MaximumLegendary ?? 1;
         bool Pays(decimal total) => recipe.MaximumPrice is not { } ceiling || total <= ceiling;
-        var systems = offers.Where(o => o.Model.Kind == CyberKind.OperatingSystem && Pays(o.Price) && (o.Rarity < 4 || legendary > 0) && (recipe.Architectures?.Contains(o.Model.Architecture!.Value) ?? true)).ToArray();
+        var systems = offers.Where(o => o.Model.Kind == CyberKind.OperatingSystem && Pays(o.Price) && (o.Rarity < 4 || legendary > 0) && (recipe.Architectures?.Contains(o.Model.Architecture!.Value) ?? true)
+            && (recipe.System is not { } chosen || o.Model.Id == chosen.ModelId && (chosen.Rarity ?? o.Rarity) == o.Rarity)).ToArray();
         if (systems.Length == 0) return new(null, "generation_cyber_unavailable");
         // A arquitetura é da sorte ou do mestre: a busca compara conjuntos da mesma arquitetura, não decide que uma vale mais que a outra.
         var architectures = systems.Select(o => o.Model.Architecture!.Value).Distinct().Order().ToArray(); var architecture = architectures[Next(architectures.Length)];

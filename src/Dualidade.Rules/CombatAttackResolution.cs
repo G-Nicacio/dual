@@ -10,14 +10,14 @@ public static class CombatAttackResolution
     {
         if (choice == DefenseChoice.None) return Result<bool>.Success(true);
         if (pending.RacialResponse is { Kind: RacialCapabilityKind.Bastion } guard && (guard.ActorId == pending.ReactorId || choice is not DefenseChoice.Dodge)) return Result<bool>.Fail("racial_absorption_order_requires_arbitration");
-        if (pending.VoxReactionUsed || pending.TrwanieReactionUsed || pending.Plan.Unanswered) return Result<bool>.Fail("combat_reaction_unavailable");
+        if (pending.VoxReactionUsed || pending.TrwanieReactionUsed) return Result<bool>.Fail("combat_reaction_unavailable");
         var attack = CombatValidation.Participant(e, pending.Plan.ActorId).Profile.Attacks.Single(a => a.Id == pending.Plan.AttackId);
         return ValidateDefenseForAttack(state, e, pending, choice, attack);
     }
     internal static Result<bool> ValidateDefenseForAttack(CampaignState state, Encounter e, PendingResolution pending, DefenseChoice choice, CombatAttack attack)
     {
         if (choice == DefenseChoice.None) return Result<bool>.Success(true);
-        if (pending.VoxReactionUsed || pending.TrwanieReactionUsed) return Result<bool>.Fail("combat_reaction_unavailable");
+        if (pending.VoxReactionUsed || pending.TrwanieReactionUsed || pending.Plan.Unanswered) return Result<bool>.Fail("combat_reaction_unavailable");
         var p = CombatValidation.Participant(e, pending.ReactorId); var sheet = CombatValidation.Sheet(state, pending.ReactorId);
         p = TrwanieRules.Effective(sheet, p);
         if (!CombatValidation.Living(sheet) || CombatValidation.Restricted(p, ActionRestriction.Reaction | ActionRestriction.Body) || p.ReactionsUsed >= p.ReactionLimit) return Result<bool>.Fail("combat_reaction_unavailable");
@@ -161,9 +161,8 @@ public static class CombatAttackResolution
         AnatomyProtectionWindow? wound = null; var protectable = false;
         if (hit)
         {
-            decimal diceTotal = 0; attack = CombatTalents.With(attack, talent.Dice + CombatTalents.CriticalDice(s, plan.ActorId, attack, talent, critical));
-            foreach (var term in attack.Dice) for (var n = 0; n < term.Count; n++) diceTotal = checked(diceTotal + s.Dice.Draw(term.Sides));
-            diceTotal = ConventionalMasteryRules.Reroll(s, plan, attack, diceTotal);
+            attack = CombatTalents.With(attack, talent.Dice + CombatTalents.CriticalDice(s, plan.ActorId, attack, talent, critical));
+            var diceTotal = DamageRerollRules.Roll(s, plan, attack, conventional);
             var components = (attack.FixedDamage ?? []).ToList();
             if (benefits is not null) components = [new(DamageType.Cursed, benefits.GrossDamage)];
             if (attack.Dice.Length > 0)

@@ -16,7 +16,7 @@ public static class CombatActionRules
         if (matches.Length != 1 || matches[0].Ended || !matches[0].Started || matches[0].RuleVersion != CombatEngine.Version)
             return Result<CampaignState>.Fail("encounter_unavailable");
         var encounter = matches[0];
-        if (encounter.Pending is not null || encounter.RoundDue || original.Timeline?.Decision is not null
+        if (encounter.Pending is not null || encounter.DamageReroll is not null || encounter.RoundDue || original.Timeline?.Decision is not null
             || original.Timeline?.ActiveRestId is not null || original.Arena?.Instance?.Trajectory is not null)
             return Result<CampaignState>.Fail("combat_resolution_pending");
         if (encounter.Turn is not { } turn || turn.CharacterId != actorId)

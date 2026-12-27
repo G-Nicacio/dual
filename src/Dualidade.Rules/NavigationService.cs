@@ -86,7 +86,7 @@ public static class NavigationService
                 for (var x = ix - 1; x <= ix + 1; x++) for (var y = iy - 1; y <= iy + 1; y++) for (var z = vertical ? iz - 1 : 0; z <= (vertical ? iz + 1 : 0); z++) neighbours.Add(new(x, y, z));
             }
             else for (var x = -1; x <= 1; x++) for (var y = -1; y <= 1; y++) for (var z = vertical ? -1 : 0; z <= (vertical ? 1 : 0); z++)
-                if (x != 0 || y != 0 || z != 0) neighbours.Add(new(current.X + x, current.Y + y, current.Z + z));
+                            if (x != 0 || y != 0 || z != 0) neighbours.Add(new(current.X + x, current.Y + y, current.Z + z));
             if (!region && destination is not null && CombatMath.Distance(at, destination) <= step * 2) neighbours.Add(end);
             foreach (var next in neighbours.Distinct())
             {

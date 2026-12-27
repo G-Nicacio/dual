@@ -23,5 +23,7 @@ public sealed class CombatDice(string seed, long cursor, DiceRoll[]? physical = 
         do { var bytes = SHA256.HashData(Encoding.UTF8.GetBytes($"{seed}:{Cursor}:{sides}")); Cursor = checked(Cursor + 1); sample = BinaryPrimitives.ReadUInt32LittleEndian(bytes); } while (sample < threshold);
         var value = (int)(sample % bound) + 1; Rolls.Add(new(sides, value)); return value;
     }
+    // Volta a um ponto anterior: o que foi rolado depois dele deixa de existir e sairá igual de novo.
+    internal void Rewind(long cursor, int rolls) { manualIndex -= Rolls.Count - rolls; Cursor = cursor; Rolls.RemoveRange(rolls, Rolls.Count - rolls); }
     public bool Complete => physical is null || manualIndex == physical.Length;
 }

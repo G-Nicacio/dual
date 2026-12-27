@@ -23,7 +23,7 @@ export type Economy = { day: number; people: Person[]; offers: Offer[]; full: Fu
 export const act = { enable: 0, setMode: 1, saveParameters: 2, saveCountry: 3, saveIndex: 4, saveCorporation: 5, saveProduct: 6, saveFactory: 7, saveRoute: 8, saveMarket: 9, saveEvent: 10, endEvent: 11, advance: 12, adjustWallet: 13,
   transfer: 14, convert: 15, borrow: 16, payDebt: 17, saveLoan: 18, endLoan: 19, buy: 20, sell: 21, repair: 22, remove: 23 } as const;
 export const economyCommand = 28;
-export const modes = ['Manual', 'Semiautomático', 'Automático'], legalities = ['Não configurada', 'Legal', 'Restrita', 'Proibida', 'Fora do comércio'], availabilities = ['Não configurado', 'Não ofertado', 'Sem estoque', 'Em estoque'],
+export const modes = ['Manual', 'Semiautomático', 'Automático'], legalities = ['Não configurada', 'Legal', 'Restrita', 'Proibida', 'Fora do comércio'], availabilities = ['Não configurado', 'Não ofertado', 'Sem estoque', 'Em estoque', 'Poucas unidades'],
   valuations = ['Não configurado', 'Calculável', 'Negociado', 'Incalculável', 'Não se aplica'], transactionKinds = ['Compra', 'Venda', 'Reparo', 'Transferência', 'Saque ou depósito', 'Ajuste do mestre', 'Dívida assumida', 'Pagamento de dívida'],
   eventKinds = ['Procura', 'Produção', 'Custo da rota', 'Custo da cesta', 'Faixa da corporação', 'Rota fechada'], services = ['Próprio (10%)', 'Artesão (20%)', 'Especialista (30%)', 'Corporativo (40%)', 'Fator individual'], buyers = ['Loja (50%)', 'Revendedor especializado (65%)', 'Particular (80%)', 'Fator individual'],
   periods = ['Dia', 'Semana', 'Mês', 'Ano'];

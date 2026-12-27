@@ -13,7 +13,7 @@ public readonly record struct EconomyValue(EconomyValueState State, decimal? Amo
 // Valor, legalidade e disponibilidade são eixos independentes: um item pode ter preço e ser proibido, ou ser legal e não ter preço.
 public enum ValuationState { NotConfigured, Calculable, Negotiated, Priceless, NotApplicable }
 public enum TradeLegality { NotConfigured, Legal, Restricted, Prohibited, Excluded }
-public enum MarketAvailability { NotConfigured, NotOffered, OutOfStock, InStock }
+public enum MarketAvailability { NotConfigured, NotOffered, OutOfStock, InStock, LowStock }
 
 public sealed record BasketWeight(string Group, decimal Percent);
 public sealed record BasketCost(string Group, decimal Reference, decimal Current);

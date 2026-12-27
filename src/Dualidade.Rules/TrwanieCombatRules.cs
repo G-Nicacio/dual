@@ -112,6 +112,7 @@ public static class TrwanieCombatRules
 
     internal static bool CanReactivate(CampaignState state, Encounter e, PendingResolution pending)
     {
+        if (pending.Plan.Unanswered) return false;
         e = e with { Pending = pending };
         var candidate = state with { Encounters = state.Encounters!.Select(x => x.Id == e.Id ? e : x).ToArray() };
         return Prepare(candidate, e, new(CombatAction.ActivateReactiveTrwanie, ActorId: pending.ReactorId, TrwanieWindowId: pending.Plan.Id)).IsSuccess;

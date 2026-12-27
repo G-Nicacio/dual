@@ -53,6 +53,19 @@ public sealed class StrahlCombatTests
         Characters = state.Characters.Select(c => c.Id == A ? c with { Sheet = update(c.Sheet!) } : c).ToList()
     };
 
+    // Xeque-Mate vale também para o Strahl comum: o enganado não responde; a marca contra outro só é gasta.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CheckmateReachesTheOrdinaryShot(bool fooled)
+    {
+        var s = Ready(energy: 6000); var e = Encounter(s); var against = fooled ? B : Guid.NewGuid();
+        s = s with { Encounters = [e with { Participants = [.. e.Participants.Select(p => p.Profile.CharacterId == A ? p with { Talents = new(Openings: [new(TalentOpeningKind.Unanswered, against, e.Round + 5)]) } : p)] }] };
+        s = Declare(s); Assert.Equal(fooled, Encounter(s).Pending is null); if (!fooled) s = Fire(s);
+        Assert.Single(Encounter(s).Events!, x => x.Kind == "attack"); Assert.Empty(CombatValidation.Participant(Encounter(s), A).Talents?.Openings ?? []);
+        Assert.Equal(0, CombatValidation.Participant(Encounter(s), B).ReactionsUsed);
+    }
+
     [Theory]
     [InlineData(500, LifeState.Alive, 50)]
     [InlineData(450, LifeState.Dying, 0)]

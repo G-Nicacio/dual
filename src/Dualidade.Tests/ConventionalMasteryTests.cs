@@ -39,8 +39,10 @@ public sealed class ConventionalMasteryTests
     private static CampaignState Swing(CampaignState s, int natural = 15, int die = 5, string? region = null, int rank = 3, DefenseChoice defense = DefenseChoice.None)
     {
         s = Do(s, new(CombatAction.Attack, ActorId: A, TargetId: B, AttackId: "swing", RegionId: region));
-        return Do(s, new(CombatAction.React, ActorId: B, Defense: defense, PhysicalRolls: [new(20, natural), .. Enumerable.Repeat(new DiceRoll(10, die), 1 + Math.Min(rank, 3))]));
+        return Keep(Do(s, new(CombatAction.React, ActorId: B, Defense: defense, PhysicalRolls: [new(20, natural), .. Enumerable.Repeat(new DiceRoll(10, die), 1 + Math.Min(rank, 3))])));
     }
+    // Fica com a primeira rolagem quando há o que escolher.
+    private static CampaignState Keep(CampaignState s) => Encounter(s).DamageReroll is { } w ? Do(s, new(CombatAction.ResolveDamageReroll, ActorId: w.ActorId, DamageWindowId: w.Id)) : s;
     private static CombatEvent Last(CampaignState s, string kind = "attack") => Encounter(s).Events!.Last(e => e.Kind == kind);
     private static CampaignState Pass(CampaignState s, Guid actor) => Do(s, new(CombatAction.EndTurn, ActorId: actor));
 
@@ -130,7 +132,7 @@ public sealed class ConventionalMasteryTests
         {
             s = Do(s, new(CombatAction.Move, ActorId: A, Destination: new(-5)));
             s = Do(s, new(CombatAction.React, ActorId: B, Defense: DefenseChoice.Opportunity, AttackId: attack, PhysicalRolls: [new(20, 15), .. Enumerable.Repeat(new DiceRoll(10, 1), dice)]));
-            return Last(s, "opportunity_attack");
+            return Last(Keep(s), "opportunity_attack");
         }
         Assert.Equal(bonus, Leave(Duel("polearms", rank, B), "swing", 4).AttackTotal - Leave(Duel("long-blades", rank, B), "swing", 4).AttackTotal);
         var archer = Duel("crossbows", rank);
@@ -185,24 +187,73 @@ public sealed class ConventionalMasteryTests
         Assert.Equal(critical, Last(turned).Critical);
     }
 
+    // Aceita o golpe com estes dados e para na escolha.
+    private static CampaignState Cut(CampaignState s, DefenseChoice defense = DefenseChoice.None, params int[] dice) =>
+        Do(Do(s, new(CombatAction.Attack, ActorId: A, TargetId: B, AttackId: "swing")), new(CombatAction.React, ActorId: B, Defense: defense, PhysicalRolls: [new(20, 15), .. dice.Select(d => new DiceRoll(10, d))]));
+    private static CampaignState Choose(CampaignState s, bool again, params int[] dice) => Do(s, Answer(s, again) with { PhysicalRolls = dice.Length == 0 ? null : [.. dice.Select(d => new DiceRoll(10, d))] });
+    private static CombatChange Answer(CampaignState s, bool again) => new(CombatAction.ResolveDamageReroll, Reason: "Fixture", EncounterId: Encounter(s).Id, ActorId: A, DamageWindowId: Encounter(s).DamageReroll!.Id, RerollDamage: again);
+    private static RestUseCounter? Uses(CampaignState s) => s.Characters.Single(c => c.Id == A).Sheet!.Resources!.Counters?.SingleOrDefault(c => c.Id == ConventionalMasteryRules.RerollCounter);
+
     [Fact]
-    public void LongBladesRerollKeepsTheBestAndSpendsOnlyBelowAverage()
+    public void LongBladesChooseAfterSeeingTheRollAndPayOnlyWhenTheyReroll()
     {
-        CampaignState Cut(CampaignState s, params int[] dice)
+        // Rolagem boa também pode ser rerrolada: não existe mais exigência de ficar abaixo da média.
+        var before = Duel("long-blades", 4); var seen = Cut(before, dice: [6, 6, 6, 6]);
+        var window = Encounter(seen).DamageReroll!; Assert.Equal((24m, 4), (window.Total, window.Rolls.Length));
+        Assert.Null(Uses(seen)); Assert.NotNull(Encounter(seen).Pending); Assert.DoesNotContain(Encounter(seen).Events!, e => e.Kind == "attack");
+        Assert.Equal(before.Characters.Single(c => c.Id == B).Sheet!.CurrentHp, seen.Characters.Single(c => c.Id == B).Sheet!.CurrentHp);
+
+        var kept = Choose(seen, false); Assert.Null(Uses(kept)); Assert.Equal(240, Last(kept).Damage!.Gross); Assert.Null(Encounter(kept).DamageReroll); Assert.Null(Encounter(kept).Pending);
+        var better = Choose(seen, true, 7, 7, 7, 7);
+        Assert.Equal((1, 2, RechargeKind.Short), (Uses(better)!.Value, Uses(better)!.Maximum, Uses(better)!.Recharge)); Assert.Equal(280, Last(better).Damage!.Gross);
+        // A segunda pior não vale, mas foi rolada: o uso sai do mesmo jeito.
+        var worse = Choose(seen, true, 1, 1, 1, 1); Assert.Equal((1, 240m), (Uses(worse)!.Value, Last(worse).Damage!.Gross));
+        Assert.Single(Encounter(better).Events!, e => e.Kind == "attack");
+    }
+
+    [Fact]
+    public void TheRerollWaitIsOnlyForWhoStruckAndHoldsTheRestOfTheTable()
+    {
+        Assert.Null(Encounter(Cut(Duel("long-blades", 3), dice: [2, 2, 2, 2])).DamageReroll);
+        Assert.Null(Encounter(Cut(Duel("long-blades", 4), dice: [10, 10, 10, 10])).DamageReroll);
+        Assert.Null(Encounter(Cut(Duel("blunt", 4), dice: [2, 2, 2, 2])).DamageReroll);
+        var s = Cut(Duel("long-blades", 4), dice: [2, 2, 2, 2]);
+        void Refused(CombatChange change, string error) => Assert.Equal(error, CombatEngine.Apply(s, Guid.NewGuid(), change with { EncounterId = Encounter(s).Id }).Error);
+        Refused(new(CombatAction.EndTurn, ActorId: A), "damage_reroll_pending"); Refused(new(CombatAction.React, ActorId: B), "damage_reroll_pending");
+        Refused(Answer(s, true) with { ActorId = B }, "damage_reroll_unavailable"); Refused(Answer(s, true) with { DamageWindowId = "outra" }, "damage_reroll_unavailable");
+        Refused(Answer(s, true) with { UsePerk = true }, "invalid_combat_command"); Refused(new(CombatAction.Attack, ActorId: A, TargetId: B, AttackId: "swing", RerollDamage: true), "invalid_combat_command");
+        // Desfeita pelo mestre, a defesa volta a esperar e nada foi gasto.
+        var undone = Do(s, new(CombatAction.CancelPending, Reason: "Fixture")); Assert.Null(Encounter(undone).DamageReroll); Assert.Equal("attack", Encounter(undone).Pending!.Kind);
+        s = Choose(s, true, 3, 3, 3, 3); Assert.Equal(120, Last(s).Damage!.Gross);
+    }
+
+    [Fact]
+    public void ADigitalRerollRepeatsTheVeryRollThatWasShownAndSurvivesStorage()
+    {
+        CampaignState s = Duel("long-blades", 4);
+        for (var i = 0; Encounter(s).DamageReroll is null && i < 40; i++)
         {
-            s = Do(s, new(CombatAction.Attack, ActorId: A, TargetId: B, AttackId: "swing", RerollDamage: true));
-            return Do(s, new(CombatAction.React, ActorId: B, PhysicalRolls: [new(20, 15), .. dice.Select(d => new DiceRoll(10, d))]));
+            s = Do(Do(Duel("long-blades", 4), new(CombatAction.Attack, ActorId: A, TargetId: B, AttackId: "swing")), new(CombatAction.React, ActorId: B));
+            if (Encounter(s).DamageReroll is null) s = s with { Encounters = [Encounter(s) with { RandomCursor = Encounter(s).RandomCursor + 1 }] };
         }
-        RestUseCounter? Uses(CampaignState s) => s.Characters.Single(c => c.Id == A).Sheet!.Resources!.Counters?.SingleOrDefault(c => c.Id == ConventionalMasteryRules.RerollCounter);
-        var good = Cut(Duel("long-blades", 4), 6, 6, 6, 6);
-        Assert.Null(Uses(good));
-        var better = Cut(Duel("long-blades", 4), 1, 1, 1, 1, 5, 5, 5, 5);
-        Assert.Equal((1, 2, RechargeKind.Short), (Uses(better)!.Value, Uses(better)!.Maximum, Uses(better)!.Recharge));
-        Assert.Equal(200, Last(better).Damage!.Gross);
-        var worse = Cut(Duel("long-blades", 4), 2, 2, 2, 2, 1, 1, 1, 1);
-        Assert.Equal(80, Last(worse).Damage!.Gross);
-        var untrained = Duel("long-blades", 3);
-        Assert.Equal("mastery_use_unavailable", CombatEngine.Validate(untrained, new(CombatAction.Attack, EncounterId: Encounter(untrained).Id, ActorId: A, TargetId: B, AttackId: "swing", RerollDamage: true)).Error);
+        var window = Encounter(s).DamageReroll!; Assert.Null(window.Drawn);
+        s = System.Text.Json.JsonSerializer.Deserialize<CampaignState>(System.Text.Json.JsonSerializer.Serialize(s))!;
+        var kept = Choose(s, false); Assert.Equal(window.Rolls, Last(kept).Rolls!.Skip(1).Take(4));
+        var again = Choose(s, true); Assert.Equal(window.Rolls, Last(again).Rolls!.Skip(1).Take(4)); Assert.Equal(1, Uses(again)!.Value);
+        Assert.Equal(Math.Max(window.Total, Last(again).Rolls!.Skip(5).Take(4).Sum(r => r.Value)) * 10, Last(again).Damage!.Gross);
+        Assert.Equal("invalid_combat_command", CombatEngine.Validate(s, Answer(s, true) with { PhysicalRolls = [new(10, 9)] }).Error);
+    }
+
+    [Fact]
+    public void WithoutAnyoneToReactTheStrikeStillWaitsAndPaysOnce()
+    {
+        var s = Duel("long-blades", 4);
+        s = s with { Encounters = [Encounter(s) with { Participants = [.. Encounter(s).Participants.Select(p => p.Profile.CharacterId == B ? p with { ReactionsUsed = p.ReactionLimit } : p)] }] };
+        s = Do(s, new(CombatAction.Attack, ActorId: A, TargetId: B, AttackId: "swing", PhysicalRolls: [new(20, 15), .. Enumerable.Repeat(new DiceRoll(10, 4), 4)]));
+        Assert.True(Encounter(s).Turn!.MainAvailable); Assert.Null(Encounter(s).Pending);
+        // Quem rerrola sem informar dado físico rola na mesa digital, e a primeira rolagem continua a mesma.
+        var digital = Choose(s, true); Assert.Equal((9, 1), (Last(digital).Rolls!.Length, Uses(digital)!.Value)); Assert.Equal(Enumerable.Repeat(4, 4), Last(digital).Rolls!.Skip(1).Take(4).Select(r => r.Value)); Assert.True(Last(digital).Damage!.Gross >= 160);
+        s = Choose(s, true, 5, 5, 5, 5); Assert.False(Encounter(s).Turn!.MainAvailable); Assert.Equal((200m, 1), (Last(s).Damage!.Gross, Uses(s)!.Value));
     }
 
     [Fact]
@@ -338,8 +389,11 @@ public sealed class ConventionalMasteryTests
     public void Disparo_de_interrupcao_respeita_a_defesa_e_devolve_o_golpe(DefenseChoice defense)
     {
         var s = Trio("firearms", 5);
-        s = Strike(s with { Characters = [.. s.Characters.Select(c => c.Id == C ? c with { Sheet = Trained("firearms", 5, 100) }
-            : c.Id == B ? c with { Sheet = c.Sheet! with { Attributes = [.. c.Sheet.Attributes.Select(a => a.Kind == AttributeKind.Speed ? a with { NaturalValue = 1000 } : a)] } } : c)] });
+        s = Strike(s with
+        {
+            Characters = [.. s.Characters.Select(c => c.Id == C ? c with { Sheet = Trained("firearms", 5, 100) }
+            : c.Id == B ? c with { Sheet = c.Sheet! with { Attributes = [.. c.Sheet.Attributes.Select(a => a.Kind == AttributeKind.Speed ? a with { NaturalValue = 1000 } : a)] } } : c)]
+        });
         while (Encounter(s).Pending!.ReactorId != C) s = Do(s, new(CombatAction.React, ActorId: Encounter(s).Pending!.ReactorId));
         var original = Encounter(s).Pending!.Plan;
         s = Do(s, new(CombatAction.InterruptShot, ActorId: C, AttackId: "swing"));

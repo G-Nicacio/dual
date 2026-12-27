@@ -56,12 +56,21 @@ public static class FollowStrikes
         if (plan.Follow switch { FollowStrike.SecondWeaponFree => TalentEffectKind.OffhandFree, FollowStrike.SecondAttempt => TalentEffectKind.SecondAttempt, FollowStrike.Combo => TalentEffectKind.ComboStrike, FollowStrike.SweepAll when !last.Sweeping => TalentEffectKind.SweepAll, _ => (TalentEffectKind?)null } is { } spent)
             share = TalentEffects.Spend(s, plan.ActorId, spent)?.Value;
         // Pagou, gastou: a abertura e o alvo saem daqui, e não do desfecho. Evitado também conta.
-        s.Encounter = s.Encounter with { Turn = s.Encounter.Turn! with { LastStrike = last with
+        s.Encounter = s.Encounter with
         {
-            Followed = true,
-            Struck = Sweeps(plan.Follow) || plan.Follow is FollowStrike.SplitFirst or FollowStrike.SplitSecond ? [.. last.Struck ?? (Sweeps(plan.Follow) ? [last.Target] : []), plan.TargetId!.Value] : last.Struck,
-            Sweeping = last.Sweeping || plan.Follow == FollowStrike.SweepAll, Splitting = plan.Follow == FollowStrike.SplitFirst, AttackId = plan.AttackId!, Share = share
-        } } };
+            Turn = s.Encounter.Turn! with
+            {
+                LastStrike = last with
+                {
+                    Followed = true,
+                    Struck = Sweeps(plan.Follow) || plan.Follow is FollowStrike.SplitFirst or FollowStrike.SplitSecond ? [.. last.Struck ?? (Sweeps(plan.Follow) ? [last.Target] : []), plan.TargetId!.Value] : last.Struck,
+                    Sweeping = last.Sweeping || plan.Follow == FollowStrike.SweepAll,
+                    Splitting = plan.Follow == FollowStrike.SplitFirst,
+                    AttackId = plan.AttackId!,
+                    Share = share
+                }
+            }
+        };
         return true;
     }
     internal static (decimal Accuracy, int Dice, decimal Share) Before(CombatSession s, ActionPlan plan, CombatAttack attack)

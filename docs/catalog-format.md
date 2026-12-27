@@ -172,7 +172,7 @@ O flanco é uma condição que o mestre marca no alvo, com `definitionId` igual 
 
 ### Arma de vestir
 
-Luva, manopla, garra e greva são arma (`kind` 0) sem `weapon`, com `mechanics.unarmed`: `accuracy`, `dice` e `forms`, todos opcionais. No perfil de combate, o golpe desarmado de Artes Marciais aponta para a peça em `gearId`, uma por golpe. O ataque soma o dado, o acerto, a raridade e, sem `form` escolhida, usa a primeira forma da peça. Os números são lidos na hora do golpe: peça quebrada ou guardada deixa de ajudar, e o golpe segue sem ela. O desgaste vai para a peça.
+Luva, manopla, garra e greva são arma (`kind` 0) sem `weapon`, com `mechanics.unarmed`: `accuracy`, `dice`, `forms` e `returnReduction`, todos opcionais. `returnReduction` é a parte do dano de retorno que a peça evita ao golpear superfície resistente (0,25 para 25%): aparece no item e o mestre aplica, porque nenhum executor calcula esse retorno. No perfil de combate, o golpe desarmado de Artes Marciais aponta para a peça em `gearId`, uma por golpe. O ataque soma o dado, o acerto, a raridade e, sem `form` escolhida, usa a primeira forma da peça. Os números são lidos na hora do golpe: peça quebrada ou guardada deixa de ajudar, e o golpe segue sem ela. O desgaste vai para a peça.
 
 ### Bônus de atributo por raridade
 
@@ -288,7 +288,7 @@ O ataque adicional é gasto quando é pago, e não quando se sabe o desfecho. Ac
 
 Os efeitos 83, 84 e 85 exigem `maxUses` e recarga por descanso.
 
-O 91 vale só para quem foi enganado: um terceiro com reação própria ainda pode interromper, e continua sendo perguntado. A marca acaba no próximo ataque pago, contra quem for, e só tira as reações se ele for no alvo da finta. Strahl e Vox com teste de acerto também contam como o próximo ataque: gastam a marca e não mudam a defesa que já permitem. Vox com teste de resistência não é ataque e não gasta.
+O 91 vale só para quem foi enganado: um terceiro com reação própria ainda pode interromper, e continua sendo perguntado. A marca acaba no próximo ataque pago, contra quem for, e só tira as reações se ele for no alvo da finta. Strahl e Vox com teste de acerto também contam como o próximo ataque: gastam a marca. No Strahl comum, na salva e na variante, o alvo enganado não é perguntado; numa mira dividida, os outros alvos respondem normalmente, e a salva inteira conta como um ataque. O Vox com teste de acerto já rola contra a defesa passiva, sem janela para o alvo, então nele só a marca muda. Vox com teste de resistência não é ataque e não gasta.
 
 Quando dois talentos dão o mesmo efeito com limite de uso, o número aplicado é sempre o da fonte que gastou o uso.
 
@@ -302,7 +302,7 @@ Os números são lidos a cada conta, da definição que o mestre autorizou. A pr
 | 65 | Desconto no custo de referência dos Vox | fração |
 | 66 e 67 | Sobretaxa por uso consecutivo, de qualquer manifestação ou só dos Vox. A comum é 0,25 | fração menor que 0,25 |
 | 68 e 69 | Desconto na manutenção, de qualquer manifestação ou só dos Vox | fração |
-| 70 | Trocar de manifestação alivia o acúmulo da anterior, uma vez por rodada de 10 segundos, mesmo que a pessoa ganhe turno extra | etapas |
+| 70 | Trocar de manifestação alivia o acúmulo da anterior, uma vez por turno próprio em combate, inclusive o turno extra; ação adicional no mesmo turno não conta de novo. Fora de combate, uma vez a cada 10 segundos | etapas |
 | 71 e 72 | Um uso ignora a sobretaxa, de qualquer manifestação ou só de um Vox. O acúmulo continua contando | vazio |
 | 73 | Dobra a vazão em uma única manifestação. O saldo continua sendo o limite | vazio |
 | 74 e 75 | Aumento da recuperação na meditação e no sono | fração |

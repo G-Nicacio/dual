@@ -20,7 +20,7 @@ public sealed partial class CampaignService
     {
         if ((s.Encounters ?? []).Any(e => e.Pending?.Kind == "racial-enclosure") && AccessPolicy.IsGameMaster(s, actor)
             && c.Action == CampaignAction.Arena && c.ArenaChange?.Action is ArenaAction.UpsertEntity or ArenaAction.RemoveEntity or ArenaAction.PlaceToken) return null;
-        if ((s.Encounters ?? []).Any(e => e.DivineMaintenance is not null || e.RegenerationWindow is not null || e.AnatomyProtections is not null || e.Pending?.Kind is "racial-enclosure" or "racial-manifestation")
+        if ((s.Encounters ?? []).Any(e => e.DivineMaintenance is not null || e.RegenerationWindow is not null || e.AnatomyProtections is not null || e.DamageReroll is not null || e.Pending?.Kind is "racial-enclosure" or "racial-manifestation")
             && c.Action is CampaignAction.Resources or CampaignAction.Assets or CampaignAction.ChangeSheet or CampaignAction.Arena or CampaignAction.Economy or CampaignAction.Cybernetics
                 or CampaignAction.ImportTalents or CampaignAction.ImportMasteries or CampaignAction.SetMasteryCosts)
             return "combat_resolution_pending";

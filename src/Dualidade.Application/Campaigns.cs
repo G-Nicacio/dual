@@ -61,7 +61,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         if (state.Arena?.Instance is { } map && map.EncounterId == CombatEngine.Find(state, c.EncounterId)?.Id)
         {
             if (c.Action is CombatAction.Move or CombatAction.Attack) return "use_arena_planner";
-            if (map.Trajectory is not null && c.Action is not (CombatAction.React or CombatAction.CancelPending or CombatAction.AddCondition or CombatAction.RemoveCondition or CombatAction.ExtraTurn or CombatAction.ResolveRecovery or CombatAction.UseRacialCapability or CombatAction.ResolveRacialInterruption or CombatAction.ResolveAnatomyProtection or CombatAction.InterceptAttack or CombatAction.InterruptShot)) return "spatial_trajectory_pending";
+            if (map.Trajectory is not null && c.Action is not (CombatAction.React or CombatAction.CancelPending or CombatAction.AddCondition or CombatAction.RemoveCondition or CombatAction.ExtraTurn or CombatAction.ResolveRecovery or CombatAction.UseRacialCapability or CombatAction.ResolveRacialInterruption or CombatAction.ResolveAnatomyProtection or CombatAction.ResolveDamageReroll or CombatAction.InterceptAttack or CombatAction.InterruptShot)) return "spatial_trajectory_pending";
         }
         if (AccessPolicy.IsGameMaster(state, actor)) return string.IsNullOrWhiteSpace(c.Reason) ? "reason_required" : null;
         if (c.Action is CombatAction.Create or CombatAction.Start or CombatAction.End or CombatAction.CancelPending or CombatAction.ExtraTurn
@@ -230,6 +230,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         return Result<CombatPreview>.Success(new(AccessPolicy.Project(tx.State, actor.Id)!,
             c.Action == CombatAction.Create ? "O encontro será criado; nenhum dado foi rolado. " + (c.Reward is not { } reward ? "Recompensa de maestria: não configurada."
                     : $"Recompensa de maestria: {reward.Amount.ToString("0.############################", CultureInfo.GetCultureInfo("pt-BR"))}{(reward.Unit == MasteryLearningUnit.RawExperience ? " XP bruto (boss)" : "%")}, a base de cada maestria relevante.") + " Ela não muda depois da criação e ainda não é paga."
+                : c.Action == CombatAction.ResolveDamageReroll ? c.RerollDamage ? "Rerrolar todos os dados de dano e ficar com o melhor total. Gasta um uso." : "Ficar com a primeira rolagem. Nenhum uso é gasto."
                 : c.Action == CombatAction.ResolveAnatomyProtection ? c.RegionId is null ? "Deixar passar: o ferimento fica na região atingida. O HP não muda."
                 : "Pôr o membro na frente: 1d20 + VEL + Reflexos contra o acerto. Se conseguir, o ferimento vai para o membro escolhido. Não gasta reação e o HP não muda."
                 : c.Action is (CombatAction.Regenerate or CombatAction.ResolveRegeneration) ? "Regeneração: cura e custo calculados pelo servidor. Taxas fixas exigem pagamento integral; janela vital sem bônus, antes da sobrevivência. Recusa ou insuficiência vital prossegue para o teste normal."
@@ -749,6 +750,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 state = operated with { Characters = operated.Characters.Select(c => JsonSerializer.Serialize(CyberneticsRules.Body(state, c.Id)) != JsonSerializer.Serialize(CyberneticsRules.Body(operated, c.Id)) ? c with { Revision = checked(c.Revision + 1) } : c).ToList() };
                 auditTarget = command.CyberChange!.CharacterId ?? auditTarget; break;
             case CampaignAction.Economy:
+                if (!gm && EconomyEngine.PlayerOrder(state, command.EconomyChange!) is { IsSuccess: false } order) return Result<CampaignAck>.Fail(order.Error!);
                 var economy = EconomyEngine.Apply(state, command.CommandId, command.EconomyChange!);
                 if (!economy.IsSuccess) return Result<CampaignAck>.Fail(gm || economy.Error is "economy_funds_short" or "economy_out_of_stock" or "economy_quote_changed" or "economy_payment_mismatch" or "economy_debt_invalid" or "economy_amount_invalid" or "economy_quantity_invalid" or "economy_overflow" or "reason_required" or "economy_character_unknown" ? economy.Error! : "economy_price_unavailable");
                 // Dinheiro ou mochila que mudou envelhece a ficha: duas compras com a mesma leitura não passam as duas.

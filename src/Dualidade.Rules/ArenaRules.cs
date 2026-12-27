@@ -27,7 +27,7 @@ public static class ArenaRules
         {
             if (!Enum.IsDefined(c.Action) || !AssetCatalogRules.Text(c.Reason)) return Result<CampaignState>.Fail("invalid_arena_command");
             if (c.StrahlAmplified) return Result<CampaignState>.Fail("invalid_strahl_choice");
-            if (c.RerollDamage || c.UsePerk || c.CyberId is not null || c.CyberEnergy || c.Heavy != HeavyStrike.None || c.Follow != FollowStrike.None) return Result<CampaignState>.Fail("invalid_arena_command");
+            if (c.UsePerk || c.CyberId is not null || c.CyberEnergy || c.Heavy != HeavyStrike.None || c.Follow != FollowStrike.None) return Result<CampaignState>.Fail("invalid_arena_command");
             var arena = original.Arena ?? new([]);
             if (c.Action == ArenaAction.SaveMap)
             {
@@ -91,13 +91,13 @@ public static class ArenaRules
         try
         {
             if (c.StrahlAmplified && c.Action is not (ArenaAction.MoveAndAttack or ArenaAction.Continue)) return Result<SpatialPlan>.Fail("invalid_strahl_choice");
-            if ((c.RerollDamage || c.UsePerk || c.CyberId is not null || c.CyberEnergy || c.Heavy != HeavyStrike.None || c.Follow != FollowStrike.None) && c.Action != ArenaAction.MoveAndAttack) return Result<SpatialPlan>.Fail("invalid_arena_command");
+            if ((c.UsePerk || c.CyberId is not null || c.CyberEnergy || c.Heavy != HeavyStrike.None || c.Follow != FollowStrike.None) && c.Action != ArenaAction.MoveAndAttack) return Result<SpatialPlan>.Fail("invalid_arena_command");
             if (state.Table?.Paused == true) return Result<SpatialPlan>.Fail("session_paused");
             var map = state.Arena?.Instance; var e = CombatEngine.Find(state, map?.EncounterId);
             if (map is null || e is null || !e.Started || e.Ended) return Result<SpatialPlan>.Fail("spatial_map_unavailable");
             if (c.ActorId is not { } actor || e.Turn?.CharacterId != actor || !map.Profiles.Any(p => p.CharacterId == actor)) return Result<SpatialPlan>.Fail("not_your_turn");
             var participant = CombatValidation.Participant(state, e, actor); var sheet = CombatValidation.Sheet(state, actor);
-            if (e.Pending is not null || map.Trajectory is not null && c.Action != ArenaAction.Continue) return Result<SpatialPlan>.Fail("spatial_trajectory_pending");
+            if (e.Pending is not null || e.DamageReroll is not null || map.Trajectory is not null && c.Action != ArenaAction.Continue) return Result<SpatialPlan>.Fail("spatial_trajectory_pending");
             if (!CombatValidation.Living(sheet)) return Result<SpatialPlan>.Fail("combat_action_impossible");
             var profile = ReviewedMobility.Profile(state, sheet, RacialCapabilityRules.FlightProfile(state, e, map.Profiles.Single(p => p.CharacterId == actor))); profile = profile with { Source = "", IntangibleObstacleIds = (profile.IntangibleObstacleIds ?? []).Where(id => perceived.Entities.Any(en => en.Id == id)).ToArray(), PositionKnownToCharacters = null };
             var targetId = c.Action == ArenaAction.Continue ? map.Trajectory?.TargetId : c.TargetId;
@@ -109,7 +109,7 @@ public static class ArenaRules
             {
                 target = perceived.Tokens.FirstOrDefault(t => t.CharacterId == id); if (target is null) return Result<SpatialPlan>.Fail("not_found");
                 if (c.Action == ArenaAction.Continue && c.StrahlAmplified != map.Trajectory!.StrahlAmplified) return Result<SpatialPlan>.Fail("invalid_strahl_choice");
-                var requirements = CombatValidation.Attack(state, e, new("preview", actor, id, attackId, StrahlAmplified: c.StrahlAmplified, RerollDamage: c.RerollDamage || c.Action == ArenaAction.Continue && map.Trajectory!.RerollDamage, UsePerk: c.UsePerk || c.Action == ArenaAction.Continue && map.Trajectory!.UsePerk,
+                var requirements = CombatValidation.Attack(state, e, new("preview", actor, id, attackId, StrahlAmplified: c.StrahlAmplified, UsePerk: c.UsePerk || c.Action == ArenaAction.Continue && map.Trajectory!.UsePerk,
                     CyberId: c.Action == ArenaAction.Continue ? map.Trajectory!.CyberId : c.CyberId, CyberEnergy: c.Action == ArenaAction.Continue ? map.Trajectory!.CyberEnergy : c.CyberEnergy, Heavy: c.Action == ArenaAction.Continue ? map.Trajectory!.Heavy : c.Heavy, Follow: c.Action == ArenaAction.Continue ? map.Trajectory!.Follow : c.Follow), ignoreRange: true);
                 if (!requirements.IsSuccess) return Result<SpatialPlan>.Fail(requirements.Error!); attack = participant.Profile.Attacks.Single(a => a.Id == attackId);
             }

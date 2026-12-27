@@ -52,7 +52,7 @@ Escolhas técnicas, todas mudáveis em `EconomyParameters` ou no cadastro:
 - Evento de produção limita a saída do mês sem apagar o ritmo da linha. Evento de cesta encarece enquanto dura.
 - Modo manual não simula o passado: os dias só ficam registrados. Ligar o automático depois não refaz esses dias.
 - Conta impossível no modo automático para a economia e mostra o motivo. O relógio da mesa continua.
-- Falta de estoque só é informada a quem tem saldo para tudo o que pediu. Quem não pode pagar não conta a prateleira pelo pedido. Quem pode pagar ainda descobre se a quantidade pedida existe, porque a compra responde sim ou não: o número exato não aparece na tela do jogador, mas não é segredo contra um comprador com saldo. Tornar o estoque só qualitativo seria uma regra nova, do CCO.
+- O jogador lê o estoque em faixas: sem estoque, poucas unidades (1 a 9) e em estoque (10 ou mais). O mestre vê o número. O pedido do jogador é respondido pela faixa, antes de olhar a prateleira: uma unidade quando há poucas, até dez quando há bastante. Pedido maior é recusado sempre do mesmo jeito, havendo ou não unidades, e o mestre faz a venda. Assim nenhuma recusa conta a prateleira. O limite de dez é calibração.
 - Peça vendida fica no registro com quantidade zero e não volta ao estoque de novas.
 - Uma correção da mesa não atravessa um comando de economia: a transação não some sem ninguém ver.
 - Relíquia não é item de catálogo e não entra em produto, mercado ou compra.

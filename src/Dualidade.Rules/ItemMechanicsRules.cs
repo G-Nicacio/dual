@@ -23,6 +23,9 @@ public static class ItemMechanicsRules
         _ => null
     };
 
+    internal static bool Valid(UnarmedRule rule) => rule.Accuracy is >= 0 and <= 20 && rule.ReturnReduction is >= 0 and <= 1
+        && (rule.Dice is null || rule.Dice.Length == 1 && rule.Dice.All(d => d is not null && d.Count is > 0 and <= 20 && d.Sides is > 0 and <= 100))
+        && (rule.Forms is null || rule.Forms.Length > 0 && rule.Forms.All(Enum.IsDefined) && rule.Forms.Distinct().Count() == rule.Forms.Length);
     public static bool Valid(ItemModel model)
     {
         if (model.Mechanics is not { } m) return true;
@@ -30,9 +33,7 @@ public static class ItemMechanicsRules
         var armor = model.Kind == ItemKind.Armor && model.Defense is not null;
         var shield = model.Kind == ItemKind.Shield && model.Defense is not null;
         // Arma de vestir não tem ataque próprio: só leva a regra do golpe desarmado.
-        if (m.Unarmed is { } unarmed) return model is { Kind: ItemKind.Weapon, Weapon: null } && m == new ItemMechanics(Unarmed: unarmed) && unarmed.Accuracy is >= 0 and <= 20
-            && (unarmed.Dice is null || unarmed.Dice.Length == 1 && unarmed.Dice.All(d => d is not null && d.Count is > 0 and <= 20 && d.Sides is > 0 and <= 100))
-            && (unarmed.Forms is null || unarmed.Forms.Length > 0 && unarmed.Forms.All(Enum.IsDefined) && unarmed.Forms.Distinct().Count() == unarmed.Forms.Length);
+        if (m.Unarmed is { } unarmed) return model is { Kind: ItemKind.Weapon, Weapon: null } && m == new ItemMechanics(Unarmed: unarmed) && Valid(unarmed);
         return (weapon || armor || shield || model.Kind == ItemKind.Ammunition)
             && m.BaseStrength is not <= 0 && m.MovementPenalty >= 0 && m.ArmorPenetration is >= 0 and <= 1
             && m.ParryBonus >= 0 && m.ExtraDefensiveWear >= 0 && m.ProjectileBlockBonus >= 0
@@ -93,15 +94,19 @@ public static class ItemMechanicsRules
         : Unarmed(attack) && Model(state, character, attack.GearId, ItemKind.Weapon)?.Mechanics?.Unarmed is { } rule && (attack.Form is not { } form || rule.Forms?.Contains(form) != false)
             ? Result<bool>.Success(true) : Result<bool>.Fail("combat_gear_incompatible");
     // Lido na hora do golpe: peça quebrada ou guardada deixa de ajudar, e o soco continua sendo o soco.
-    public static CombatAttack Geared(CampaignState state, Guid character, CombatAttack attack) =>
-        attack.GearId is null || !Unarmed(attack) || Model(state, character, attack.GearId, ItemKind.Weapon) is not { Mechanics.Unarmed: { } rule } model ? attack
-            : attack with
-            {
-                Dice = [.. attack.Dice, .. rule.Dice ?? []],
-                AccuracyBonus = attack.AccuracyBonus + rule.Accuracy + model.Rarity,
-                DamageBonus = attack.DamageBonus + RarityShare(model.Rarity),
-                Form = attack.Form ?? rule.Forms?[0]
-            };
+    public static CombatAttack Geared(CampaignState state, Guid character, CombatAttack attack)
+    {
+        if (attack.GearId is null || !Unarmed(attack)) return attack;
+        // A peça pode ser vestida ou implantada; a conta é a mesma.
+        var (rule, rarity) = CyberneticsCombat.Claw(state, character, attack.GearId) is { } claw ? claw : Model(state, character, attack.GearId, ItemKind.Weapon) is { Mechanics.Unarmed: { } worn } model ? (worn, model.Rarity) : (null, 0);
+        return rule is null ? attack : attack with
+        {
+            Dice = [.. attack.Dice, .. rule.Dice ?? []],
+            AccuracyBonus = attack.AccuracyBonus + rule.Accuracy + rarity,
+            DamageBonus = attack.DamageBonus + RarityShare(rarity),
+            Form = attack.Form ?? rule.Forms?[0]
+        };
+    }
 
     // Arma com tipo de munição declarado recusa pilha de outro tipo. Com carregador, só a carga da própria arma dispara.
     public static bool Feeds(AssetState assets, ItemModel weapon, string? ammunitionId)

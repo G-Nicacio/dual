@@ -131,10 +131,10 @@ public static class TrwanieRules
             new(i.Id, c.Type, c.Direct, c.Source)))).Where(p => p.Applied > 0).ToArray();
         var injuries = (h.Injuries ?? []).ToList();
         foreach (var impact in active.Impacts) foreach (var a in impact.Anatomy ?? [])
-        {
-            var injury = new InjuryRecord(impact.Id + ":injury:" + a.RegionId, a.RegionId, a.Severity == 3 ? "destruída" : a.Severity == 2 ? "incapacitada" : "comprometida");
-            injuries.RemoveAll(i => i.Id == injury.Id); injuries.Add(injury);
-        }
+            {
+                var injury = new InjuryRecord(impact.Id + ":injury:" + a.RegionId, a.RegionId, a.Severity == 3 ? "destruída" : a.Severity == 2 ? "incapacitada" : "comprometida");
+                injuries.RemoveAll(i => i.Id == injury.Id); injuries.Add(injury);
+            }
         var settled = candidate.Resources!.Health! with
         {
             Parcels = [.. before.Parcels ?? [], .. parcels],
@@ -155,7 +155,7 @@ public static class TrwanieRules
         var encounter = (state.Encounters ?? []).FirstOrDefault(e => !e.Ended && e.Participants.Any(p => p.Profile.CharacterId == actor));
         if (encounter?.Participants.Any(p => p.Profile.CharacterId == actor && p.Trwanie is not null) == true)
             return Result<CampaignState>.Fail("use_trwanie_combat_command");
-        if (state.Timeline?.Decision is not null || state.Timeline?.ActiveRestId is not null || encounter?.Pending is not null
+        if (state.Timeline?.Decision is not null || state.Timeline?.ActiveRestId is not null || encounter?.Pending is not null || encounter?.DamageReroll is not null
             || encounter?.RoundDue == true || state.Arena?.Instance?.Trajectory is not null)
             return Result<CampaignState>.Fail("trwanie_transition_requires_arbitration");
         var sheet = state.Characters.Single(c => c.Id == actor).Sheet!;

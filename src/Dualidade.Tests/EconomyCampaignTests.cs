@@ -233,7 +233,20 @@ public sealed class EconomyCampaignTests
         var s = Rich(Campaign()); Assert.Empty(EconomyEngine.Project(s, false, id => id == Buyer)!.Offers);
         s = Try(s, new(EconomyAction.SaveMarket, Market: Shelf() with { OpenToPlayers = true })); s = Try(s, new(EconomyAction.SaveMarket, Market: Shelf("secreta"))); s = Try(s, new(EconomyAction.AdjustWallet, CharacterId: Other, Digital: 777_123));
         var seen = EconomyEngine.Project(s, false, id => id == Buyer)!; Assert.Null(seen.Full); Assert.Equal(Buyer, Assert.Single(seen.People).CharacterId);
-        var offer = Assert.Single(seen.Offers); Assert.Equal((468_000L, MarketAvailability.InStock), (offer.Price, offer.Availability)); Assert.DoesNotContain("777123", JsonSerializer.Serialize(seen));
+        var offer = Assert.Single(seen.Offers); Assert.Equal((468_000L, MarketAvailability.LowStock), (offer.Price, offer.Availability)); Assert.DoesNotContain("777123", JsonSerializer.Serialize(seen));
         var master = EconomyEngine.Project(s, true, _ => true)!; Assert.Equal(2, master.Offers.Length); Assert.DoesNotContain("semente", JsonSerializer.Serialize(master));
+    }
+
+    // A resposta ao pedido do jogador só pode depender da faixa: com 1 ou 9 unidades é a mesma, com 10 ou 500 também.
+    [Fact]
+    public void ThePlayerCannotCountTheShelfByAsking()
+    {
+        string? Ask(decimal stock, int quantity) => EconomyEngine.PlayerOrder(Try(Rich(Campaign()), new(EconomyAction.SaveMarket, Market: Shelf(stock: stock) with { OpenToPlayers = true })), new(EconomyAction.Buy, CharacterId: Buyer, MarketId: "loja", Quantity: quantity)).Error;
+        foreach (var quantity in new[] { 1, 2, 9, 10, 11, 50 })
+        {
+            Assert.Equal(quantity == 1 ? null : "economy_order_needs_master", Assert.Single(new[] { 1, 2, 5, 9 }.Select(stock => Ask(stock, quantity)).Distinct()));
+            Assert.Equal(quantity <= 10 ? null : "economy_order_needs_master", Assert.Single(new[] { 10, 11, 49, 500 }.Select(stock => Ask(stock, quantity)).Distinct()));
+            Assert.Equal("economy_out_of_stock", Ask(0, quantity));
+        }
     }
 }

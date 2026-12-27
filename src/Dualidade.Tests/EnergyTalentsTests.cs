@@ -27,7 +27,7 @@ public sealed class EnergyTalentsTests
         foreach (var t in talents) state = TalentExecutorRules.SetAuthorization(state, new(t.Id, t.Version), Hero, "fixture", true).Value!;
         return state;
     }
-    private static SheetState Sheet(CampaignState s) => s.Characters.Single().Sheet!;
+    private static SheetState Sheet(CampaignState s) => s.Characters.Single(c => c.Id == Hero).Sheet!;
     private static Result<CampaignState> Try(CampaignState s, ResourceChange change) => ResourceEngine.Apply(s, Guid.NewGuid(), Hero, change);
     private static CampaignState Do(CampaignState s, ResourceChange change) { var done = Try(s, change); Assert.True(done.IsSuccess, done.Error); return done.Value!; }
     // Paga, confere que a prévia disse o mesmo valor e devolve o custo.
@@ -84,6 +84,31 @@ public sealed class EnergyTalentsTests
         s = Pay(s, "common").State; Assert.Equal((2, 1), (Steps(s, "common"), Steps(s, "relic")));
         s = Do(s, new(ResourceAction.AdvanceTime, Seconds: 10, Reason: "Fixture")); s = Pay(s, "relic").State; Assert.Equal((1, 2), (Steps(s, "common"), Steps(s, "relic")));
         var plain = Pay(Pay(Scene(), "common").State, "relic").State; Assert.Equal(1, Steps(plain, "common"));
+    }
+
+    // Em combate conta o turno próprio, inclusive o extra. Reagir no turno alheio ou ganhar ação não abre outro alívio.
+    [Fact]
+    public void InCombatTheReliefFollowsTheOwnTurnAndNotTheRound()
+    {
+        int Steps(CampaignState s, string id) => (Sheet(s).Resources!.ManifestationOverloads ?? []).SingleOrDefault(o => o.ManifestationId == id)?.Accumulations ?? 0;
+        CampaignState Fight(CampaignState s, CombatChange c) { var done = CombatEngine.Apply(s, Guid.NewGuid(), c); Assert.True(done.IsSuccess, done.Error); return done.Value!; }
+        CampaignState Turns(CampaignState s, Guid until) { do s = Fight(s, new(CombatAction.EndTurn, ActorId: s.Encounters!.Single().Turn!.CharacterId)); while (s.Encounters!.Single().Turn!.CharacterId != until); return s; }
+        // Paga outra manifestação e confere quantas etapas a anterior perdeu.
+        CampaignState Swap(CampaignState s, string id, int relieved) { var from = Sheet(s).Resources!.Rhythm!.Last; var before = Steps(s, from); s = Pay(s, id).State; Assert.Equal(before - relieved, Steps(s, from)); return s; }
+        var foe = Guid.NewGuid(); var s = Scene(Talent(TalentEffectKind.SurchargeRelief, 1));
+        for (var i = 0; i < 4; i++) s = Pay(Pay(s, "common").State, "vox").State;
+        s = s with { Characters = [.. s.Characters, new(foe, "Outro", "", "", "", false, null, Sheet: CombatEngineTests.Sheet(20))] };
+        s = Fight(s, new(CombatAction.Create, Name: "Ritmo", Reason: "Fixture", Profiles: [CombatEngineTests.Profile(Hero), CombatEngineTests.Profile(foe, x: 3)]));
+        s = Fight(s, new(CombatAction.Start, PhysicalRolls: [new(20, 20), new(20, 1)])); if (s.Encounters!.Single().Turn!.CharacterId != Hero) s = Turns(s, Hero);
+        s = Swap(s, "common", 1); s = Swap(s, "vox", 0);
+        // No turno do outro, ainda é o mesmo turno próprio.
+        s = Turns(s, foe); Assert.True(Sheet(s).Resources!.Rhythm is { OwnTurn: true, ReliefRound: not null });
+        s = Turns(s, Hero); s = Swap(s, "common", 1); s = Swap(s, "vox", 0);
+        // Turno extra genuíno é turno próprio, na mesma rodada.
+        s = Fight(s, new(CombatAction.ExtraTurn, TargetId: Hero, Reason: "Fixture")); var now = s.Timeline!.Seconds; s = Turns(s, Hero); Assert.True(s.Encounters!.Single().Turn!.Extra); Assert.Equal(now, s.Timeline!.Seconds);
+        s = Swap(s, "common", 1);
+        // Fora de combate volta a contagem de tempo.
+        s = Fight(s, new(CombatAction.End, Reason: "Fixture")); Assert.False(Sheet(s).Resources!.Rhythm!.OwnTurn);
     }
 
     [Fact]

@@ -60,7 +60,7 @@ public static class CombatProjection
                 };
             }).ToArray();
             ReactionWindow? window = null;
-            if (e.Pending is { } pending && (gm || Control(pending.ReactorId))
+            if (e.DamageReroll is null && e.Pending is { } pending && (gm || Control(pending.ReactorId))
                 && (gm || Visible(pending.Plan.ActorId) || !(pending.EligibleAttackIds ?? []).Any(id =>
                     e.Participants.Single(p => p.Profile.CharacterId == pending.ReactorId).Profile.Attacks.Any(a => a.Id == id && a.Strahl is not null))))
             {
@@ -117,7 +117,8 @@ public static class CombatProjection
                 e.Turn is { } again && (gm || Control(again.CharacterId)) && FollowStrikes.Options(state, e, again.CharacterId) is { Length: > 0 } follows ? follows : null,
                 e.Turn is { } opened && (gm || Control(opened.CharacterId)) && TalentManeuvers.Options(state, e, opened.CharacterId) is { Length: > 0 } maneuvers ? maneuvers : null,
                 e.Turn is { } trained && (gm || Control(trained.CharacterId)) && TalentManeuvers.Extras(state, trained.CharacterId) is { Length: > 0 } extras ? extras : null,
-                e.Turn is { } dueling && (gm || Control(dueling.CharacterId)) ? e.Participants.Single(p => p.Profile.CharacterId == dueling.CharacterId).Talents?.Challenge : null));
+                e.Turn is { } dueling && (gm || Control(dueling.CharacterId)) ? e.Participants.Single(p => p.Profile.CharacterId == dueling.CharacterId).Talents?.Challenge : null,
+                e.DamageReroll is { } blow && (gm || Control(blow.ActorId)) ? DamageRerollRules.View(state, blow, gm || Visible(blow.TargetId)) : null));
         }
         return views.ToArray();
     }

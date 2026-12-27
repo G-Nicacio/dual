@@ -36,11 +36,11 @@ public static class CyberneticsRules
         && Enum.IsDefined(m.Kind) && Enum.IsDefined(m.Purpose) && m.Rarities is { Length: > 0 and <= 5 } && m.Rarities.All(r => r is >= 0 and <= 4) && m.Rarities.Distinct().Count() == m.Rarities.Length
         && m.Integration is > 0 and <= 10000 && m.BasePrice is >= 0 and <= 1_000_000_000 && m.MaximumIntegrity is > 0 and <= 1_000_000 && m.Charge is >= 0 and <= 10000
         && (m.Kind == CyberKind.OperatingSystem) == m.Architecture is not null && (m.Architecture is not { } a || Enum.IsDefined(a))
-        && (m.Kind == CyberKind.OperatingSystem ? m.Charge > 0 && m.Weapon is null && m.Occupies is null : m.Charge == 0 && m.Slots is null && !m.Mind && !m.AmbientControl)
+        && (m.Kind == CyberKind.OperatingSystem ? m.Charge > 0 && m.Weapon is null && m.Unarmed is null && m.Occupies is null : m.Charge == 0 && m.Slots is null && !m.Mind && !m.AmbientControl)
         && (m.Occupies ?? []).All(o => Text(o, 100)) && (m.Regions ?? []).All(r => Text(r, 100))
         && (m.Items ?? []).All(i => i is not null && Text(i.ModelId, 100) && Text(i.Version, 100) && m.Rarities.Contains(i.Rarity)) && (m.Items ?? []).DistinctBy(i => (i.ModelId, i.Version)).Count() == (m.Items ?? []).Length
         && (m.Slots is not { } s || s is { Rare: >= 0 and <= 50, Epic: >= 0 and <= 50, Legendary: >= 0 and <= 50 })
-        && Valid(m.Properties) && (m.Activation is not { } act || Valid(act, m.Properties)) && (m.Weapon is not { } w || Valid(w))
+        && Valid(m.Properties) && (m.Activation is not { } act || Valid(act, m.Properties)) && (m.Weapon is not { } w || Valid(w)) && (m.Unarmed is not { } u || m.Weapon is null && ItemMechanicsRules.Valid(u))
         && (m.Activation is not null || !m.Properties.Any(p => p.Phase != CyberPhase.Passive));
     private static bool Valid(CyberActivation a, CyberProperty[] properties) => Enum.IsDefined(a.Cost) && a.Charge is >= 0 and <= 10000 && a.Maintenance is >= 0 and <= 10000
         && a.Rounds is >= 0 and <= 100 && a.Cooldown is >= 0 and <= 100 && (a.Rounds > 0 || a.Maintenance == 0) && a.Radius is null or > 0 and <= 10000

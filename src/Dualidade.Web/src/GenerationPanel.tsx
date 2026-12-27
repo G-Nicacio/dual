@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import type { CyberModel } from './cybernetics';
 import { CyberPlanView, CyberRecipePanel, CyberTally } from './CyberRecipePanel';
 import { emptyCyber, matchesCyber, parseCyber, type CyberOutcome, type CyberRecipe } from './cyberRecipe';
 import { api, ApiError } from './api';
@@ -116,7 +117,7 @@ type DraftSummary = { draftId: string; draftRevision: number; campaignRevision: 
 type DraftPage = { currentCampaignRevision: number; items: DraftSummary[]; next: string | null };
 const levelWeights = (choices: LevelChoice[]) => choices.map(item => `N${item.level} peso ${item.weight}`).join(', ');
 const fromDraft = (draft: QuickDraft): ReviewRow[] => fromDraftRows(draft.review);
-export function GenerationPanel({ campaign, revision, models = [], definitions = [], relics = [], archive, characters = [], talents = [], authorizations }: { archive?: Assets['private']; campaign: string; revision: number; characters?: Character[]; talents?: Talent[]; authorizations?: Authorization[] | null; models?: Model[]; definitions?: Definition[]; relics?: Assets['relics'] }) {
+export function GenerationPanel({ campaign, revision, models = [], definitions = [], relics = [], archive, characters = [], talents = [], cyberModels = [], authorizations }: { cyberModels?: CyberModel[]; archive?: Assets['private']; campaign: string; revision: number; characters?: Character[]; talents?: Talent[]; authorizations?: Authorization[] | null; models?: Model[]; definitions?: Definition[]; relics?: Assets['relics'] }) {
   const [result, setResult] = useState<QuickPreview | null>(null);
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
@@ -625,12 +626,12 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
       <p>Orçamentos preenchidos: {result.levelChoices ? 'conforme o nível de cada candidato, mostrado na ficha dele.' : <>{result.genetics ? 'atributos conforme orçamento individual' : `${result.budget.attributes} atributos`} e {result.budget.skills} perícias{result.masteryStatus === 'conventional_only' && ` e ${result.budget.masteries} maestrias`}. Talentos pendentes: {result.budget.talents}.</>}</p>
       {result.masteryStatus === 'policy_conflict' ? <p role="status">Maestrias pendentes: a política de custos da campanha diverge da política unitária do gerador.</p> : <p className="muted">Maestrias limitadas às famílias convencionais do catálogo-base; Vox e grupos personalizados não são sorteados neste recorte.</p>}
       <p>Etapas pendentes: {result.pending.map(item => item === 'racial_materialization' && result.originPreset?.endsWith('-unawareness') ? 'Forma racial sob arbitragem narrativa' : pendingLabels[item] ?? item).join(', ')}.</p>
-      <GenerationReview kit={kit} onSimilar={(recipe, slot) => fillForm(recipe, `o candidato ${slot + 1}, para gerar parecidos. Escolha outra seed para não repetir o sorteio. O NPC continua na prévia.`)} key={epoch} result={result} campaign={campaign} revision={revision} models={models} definitions={definitions} relics={relics} archive={archive} talents={talents} authorizations={authorizations} loadedDraft={loadedDraft} onBusy={setDraftBusy} library={library} onLibrary={setLibrary} blocked={loadingDraft || pending || !!loadedDraft?.requiresRevalidation} />
+      <GenerationReview cyberModels={cyberModels} kit={kit} onSimilar={(recipe, slot) => fillForm(recipe, `o candidato ${slot + 1}, para gerar parecidos. Escolha outra seed para não repetir o sorteio. O NPC continua na prévia.`)} key={epoch} result={result} campaign={campaign} revision={revision} models={models} definitions={definitions} relics={relics} archive={archive} talents={talents} authorizations={authorizations} loadedDraft={loadedDraft} onBusy={setDraftBusy} library={library} onLibrary={setLibrary} blocked={loadingDraft || pending || !!loadedDraft?.requiresRevalidation} />
     </>}
   </section>;
 }
 
-function GenerationReview({ result: initialResult, campaign, revision, models, definitions, relics, archive, talents, authorizations, loadedDraft, onBusy, library, onLibrary, onSimilar, blocked, kit }: { archive?: Assets['private']; kit: { name: string; kit: TemplateKit } | null; result: QuickPreview; campaign: string; revision: number; models: Model[]; definitions: Definition[]; relics: Assets['relics']; talents: Talent[]; authorizations?: Authorization[] | null;
+function GenerationReview({ result: initialResult, campaign, revision, models, definitions, relics, archive, talents, authorizations, loadedDraft, onBusy, library, onLibrary, onSimilar, blocked, kit, cyberModels }: { cyberModels: CyberModel[]; archive?: Assets['private']; kit: { name: string; kit: TemplateKit } | null; result: QuickPreview; campaign: string; revision: number; models: Model[]; definitions: Definition[]; relics: Assets['relics']; talents: Talent[]; authorizations?: Authorization[] | null;
   loadedDraft: QuickDraft | null; onBusy: (busy: boolean) => void; library: TemplatePage | null; onLibrary: (page: TemplatePage) => void; blocked: boolean; onSimilar: (recipe: TemplateRecipe, slot: number) => void }) {
   const [history, setHistory] = useState(() => startReviewHistory({ result: initialResult,
     rows: loadedDraft ? fromDraft(loadedDraft) : initialReview(initialResult),
@@ -1366,7 +1367,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         <p className="muted">Os pesos dividem o evento que já saiu e começam nos valores experimentais aprovados, que somam 100. Mude como quiser; zero tira a condição.</p>
         {priorInjury && <p>Chance nominal por NPC: {injuryShares(priorInjury.percent, priorInjury.weights).map((share, kind) => `${injuryKinds[kind].toLowerCase()} ${share.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}%`).join(' · ')}. A efetiva aparece depois de preparar, porque depende do corpo e das lesões já digitadas de cada NPC.</p>}
       </details>
-      <CyberRecipePanel form={cyberForm} problem={cyberProblem} disabled={saving || blocked} onChange={form => { setCyberForm(form); setStarter(null); }} />
+      <CyberRecipePanel models={cyberModels} form={cyberForm} problem={cyberProblem} disabled={saving || blocked} onChange={form => { setCyberForm(form); setStarter(null); }} />
       <NarrativePanel campaign={campaign} revision={result.campaignRevision} disabled={saving || blocked} form={narrativeText} problem={narrativeProblem} recipe={narrative ?? null}
         onChange={form => { setNarrativeText(form); setStarter(null); }} />
       <button type="button" disabled={!draftId || draftRevision < 1 || saving || blocked || invalidRelics || pureOrigin && (!selected.length || selected.some(row => !innateFor(row.slot).name.trim() || !innateFor(row.slot).concept.trim()))} onClick={() => void prepareStarter()}>Preparar fichas integrais{result.levelChoices ? '' : ` N${result.level}`}</button>

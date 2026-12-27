@@ -210,7 +210,22 @@ public static class EconomyEngine
     internal static IEnumerable<EconomyEvent> Live(EconomyState e, EconomyEventKind kind, long day) => (e.Events ?? []).Where(v => v.Kind == kind && v.StartDay <= day && (v.EndDay is null || day < v.EndDay));
 
     public static MarketAvailability Availability(EconomyMarket m) => m.Stock.State switch
-    { EconomyValueState.NotConfigured => MarketAvailability.NotConfigured, EconomyValueState.NotApplicable => MarketAvailability.NotOffered, _ => m.Stock.Amount > 0 ? MarketAvailability.InStock : MarketAvailability.OutOfStock };
+    { EconomyValueState.NotConfigured => MarketAvailability.NotConfigured, EconomyValueState.NotApplicable => MarketAvailability.NotOffered, _ => m.Stock.Amount switch { >= PlentyFrom => MarketAvailability.InStock, > 0 => MarketAvailability.LowStock, _ => MarketAvailability.OutOfStock } };
+
+    // Jogador lê o estoque em faixas (decisão do CCO de 27/12/2026). O pedido dele é respondido pela faixa, que já está à vista:
+    // se dependesse da prateleira, tentar quantidades diferentes contaria as unidades. Pedido maior passa pelo mestre, que vê o número.
+    public const int PlentyFrom = 10;
+    public static Result<bool> PlayerOrder(CampaignState state, EconomyChange c)
+    {
+        if (c.Action != EconomyAction.Buy || Array.Find(state.Economy?.Markets ?? [], m => m.Id == c.MarketId) is not { } market) return Result<bool>.Success(true);
+        return Availability(market) switch
+        {
+            MarketAvailability.InStock when c.Quantity > PlentyFrom => Result<bool>.Fail("economy_order_needs_master"),
+            MarketAvailability.LowStock when c.Quantity > 1 => Result<bool>.Fail("economy_order_needs_master"),
+            MarketAvailability.OutOfStock => Result<bool>.Fail("economy_out_of_stock"),
+            _ => Result<bool>.Success(true)
+        };
+    }
 
     // ---- Dinheiro ----
     private static Result<CampaignState> Money(CampaignState state, EconomyState e, Guid commandId, EconomyChange c)
@@ -296,7 +311,6 @@ public static class EconomyEngine
         if (market.Stock.Amount is not { } stock) return Fail("economy_market_incomplete");
         var quote = Price(state, c); if (!quote.IsSuccess) return Fail(quote.Error!);
         if (Settles(c, quote.Value!.Total) is { } error) return Fail(error);
-        // Só quem pode pagar por tudo o que pediu descobre que não há tanto. Sem isso, pedir quantidades ao acaso contaria a prateleira.
         var wallet = Array.Find(e.Wallets ?? [], w => w.CharacterId == who); if ((wallet?.Physical ?? 0) < c.Physical || (wallet?.Digital ?? 0) < c.Digital) return Fail("economy_funds_short");
         if (stock < c.Quantity) return Fail("economy_out_of_stock");
         // Uma cópia por compra para o que tem integridade própria; munição e consumível podem vir em pilha.

@@ -33,6 +33,16 @@ public sealed partial class StrahlVariantCombatTests
         Assert.Equal(frozen, JsonSerializer.Serialize(s));
     }
 
+    // Marca da finta contra o alvo: ele não é perguntado, e o disparo pago a consome.
+    [Fact]
+    public void CheckmateDeniesTheVariantTargetAndIsSpent()
+    {
+        var s = LearnedVariant(Wound(Fixture())); var e = Encounter(s);
+        s = s with { Encounters = [e with { Participants = [.. e.Participants.Select(p => p.Profile.CharacterId == A ? p with { Talents = new(Openings: [new(TalentOpeningKind.Unanswered, B, e.Round + 5)]) } : p)] }] };
+        s = Do(s, DeclareDrain(["wound"])); Assert.Null(Encounter(s).Pending); Assert.Equal(21875, Character(s, A).CurrentEnergy);
+        Assert.Empty(Encounter(s).Participants.Single(p => p.Profile.CharacterId == A).Talents?.Openings ?? []); Assert.Equal(0, CombatValidation.Participant(Encounter(s), B).ReactionsUsed);
+    }
+
     [Fact]
     public void VariantWindowReconnectsAndCommitsDrainExactlyOnce()
     {

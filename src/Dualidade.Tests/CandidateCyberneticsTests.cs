@@ -100,6 +100,23 @@ public sealed class CandidateCyberneticsTests
         Assert.Contains(Enumerable.Range(0, 50).Select(slot => Plan(state, Recipe(0, 0), (ulong)slot)), plan => plan.NotEvaluated.SequenceEqual(["odd"]));
     }
 
+    // Mercenário de elite: sistema lendário escolhido, teto de lendárias e orçamento do mestre, busca no máximo. Uma lendária por ficha é só o padrão.
+    [Fact]
+    public void Receita_do_mestre_escolhe_o_sistema_e_passa_do_padrao_de_uma_lendaria()
+    {
+        var state = Campaign([So("alvo", CyberArchitecture.Integration, 400), So("outro", CyberArchitecture.Integration, 400), So("rapido", CyberArchitecture.Acceleration, 400), .. Enumerable.Range(0, 8).Select(i => Part($"l{i}", 20, null, [4]))]);
+        var elite = Recipe(100, 4, 5) with { Architectures = [CyberArchitecture.Integration], System = new("alvo", 4), MaximumLegendary = 4, MaximumPrice = 400_000 };
+        Assert.True(CandidateCybernetics.Valid(elite)); Assert.False(CandidateCybernetics.Valid(elite with { System = new("alvo", 5) })); Assert.False(CandidateCybernetics.Valid(elite with { System = new(" ") }));
+        for (ulong slot = 0; slot < 20; slot++)
+        {
+            var plan = Plan(state, elite, slot); Assert.Equal(("alvo", 4), (plan.System.ModelId, plan.System.Rarity)); Assert.Equal(3, plan.Implants.Count(p => p.Rarity == 4)); Assert.True(plan.TotalPrice <= 400_000 && plan.IntegrationUsed <= plan.IntegrationMaximum);
+            Assert.Empty(Plan(state, elite with { MaximumLegendary = null }, slot).Implants);
+        }
+        // Escolher o sistema não dispensa os outros limites.
+        foreach (var refused in new[] { elite with { MaximumRarity = 3 }, elite with { MaximumLegendary = 0 }, elite with { MaximumPrice = 1 }, elite with { Architectures = [CyberArchitecture.Acceleration] }, elite with { System = new("nenhum") } })
+            Assert.Equal("generation_cyber_unavailable", CandidateCybernetics.Draw(state, Strong(), refused, Seed(), 0)!.Problem);
+    }
+
     [Fact]
     public void Procurar_melhor_nao_deixa_o_conjunto_mais_raro()
     {

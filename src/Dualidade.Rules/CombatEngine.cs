@@ -40,7 +40,7 @@ public static class CombatEngine
         if (ArenaRules.Attached(state, e))
         {
             if (change.Action is CombatAction.Move or CombatAction.Attack) return Result<bool>.Fail("use_arena_planner");
-            if (state.Arena!.Instance!.Trajectory is not null && change.Action is not (CombatAction.React or CombatAction.CancelPending or CombatAction.AddCondition or CombatAction.RemoveCondition or CombatAction.ExtraTurn or CombatAction.ResolveRecovery or CombatAction.UseRacialCapability or CombatAction.ResolveRacialInterruption or CombatAction.ResolveAnatomyProtection or CombatAction.InterceptAttack or CombatAction.InterruptShot)) return Result<bool>.Fail("spatial_trajectory_pending");
+            if (state.Arena!.Instance!.Trajectory is not null && change.Action is not (CombatAction.React or CombatAction.CancelPending or CombatAction.AddCondition or CombatAction.RemoveCondition or CombatAction.ExtraTurn or CombatAction.ResolveRecovery or CombatAction.UseRacialCapability or CombatAction.ResolveRacialInterruption or CombatAction.ResolveAnatomyProtection or CombatAction.ResolveDamageReroll or CombatAction.InterceptAttack or CombatAction.InterruptShot)) return Result<bool>.Fail("spatial_trajectory_pending");
         }
         if (change.Action == CombatAction.Start)
         {
@@ -55,6 +55,10 @@ public static class CombatEngine
             return Result<bool>.Success(true);
         }
         if (!e.Started) return Result<bool>.Fail("encounter_not_started");
+        if ((change.DamageWindowId is not null || change.RerollDamage) && change.Action != CombatAction.ResolveDamageReroll) return Result<bool>.Fail("invalid_combat_command");
+        if (change.Action == CombatAction.ResolveDamageReroll) return DamageRerollRules.Validate(e, change);
+        // O mestre pode desfazer a espera; o golpe volta ao ponto anterior à rolagem.
+        if (e.DamageReroll is not null) return change.Action == CombatAction.CancelPending ? Result<bool>.Success(true) : Result<bool>.Fail("damage_reroll_pending");
         if (change.AnatomyWindowId is not null && change.Action != CombatAction.ResolveAnatomyProtection) return Result<bool>.Fail("invalid_combat_command");
         if (change.Action == CombatAction.ResolveAnatomyProtection) return AnatomyProtectionRules.Validate(e, change);
         if (e.AnatomyProtections is not null) return Result<bool>.Fail("anatomy_protection_pending");
@@ -130,7 +134,7 @@ public static class CombatEngine
             return Result<bool>.Success(true);
         }
         if (change.HalveBlocked && (change.Action != CombatAction.React || e.Pending?.Kind != "attack")) return Result<bool>.Fail("talent_defense_unavailable");
-        if (change.UsePerk && change.Action is not (CombatAction.Attack or CombatAction.Maneuver) && !(change.Action == CombatAction.React && e.Pending?.Kind == "maneuver") || (change.RerollDamage || change.Heavy != HeavyStrike.None || change.Follow != FollowStrike.None) && change.Action != CombatAction.Attack || change.AsBonus && change.Action is not (CombatAction.Dash or CombatAction.Disengage or CombatAction.Stance) || (change.Talent != TalentManeuver.None || change.Feint != FeintUse.Accuracy || change.Unanswered || change.Projected) && change.Action != CombatAction.Maneuver || change.AmmunitionId is not null && change.Action != CombatAction.Reload
+        if (change.UsePerk && change.Action is not (CombatAction.Attack or CombatAction.Maneuver) && !(change.Action == CombatAction.React && e.Pending?.Kind == "maneuver") || (change.Heavy != HeavyStrike.None || change.Follow != FollowStrike.None) && change.Action != CombatAction.Attack || change.AsBonus && change.Action is not (CombatAction.Dash or CombatAction.Disengage or CombatAction.Stance) || (change.Talent != TalentManeuver.None || change.Feint != FeintUse.Accuracy || change.Unanswered || change.Projected) && change.Action != CombatAction.Maneuver || change.AmmunitionId is not null && change.Action != CombatAction.Reload
             || (change.CyberId is not null || change.CyberEnergy) && change.Action is not (CombatAction.ActivateCyber or CombatAction.EndCyber or CombatAction.Attack or CombatAction.React)) return Result<bool>.Fail("invalid_combat_command");
         if (change.Action is CombatAction.InterceptAttack or CombatAction.InterruptShot)
         {
@@ -184,7 +188,7 @@ public static class CombatEngine
             var passive = ResourceEngine.Apply(state, Guid.Empty, change.ActorId, new(ResourceAction.AllocatePassive, Passive: change.Passive));
             return passive.IsSuccess ? Result<bool>.Success(true) : Result<bool>.Fail(passive.Error!);
         }
-        if (change.Action == CombatAction.Attack) return CombatValidation.Attack(state, e, new("preview", change.ActorId.Value, change.TargetId, change.AttackId, RegionId: change.RegionId, StrahlAmplified: change.StrahlAmplified, RerollDamage: change.RerollDamage, UsePerk: change.UsePerk, CyberId: change.CyberId, CyberEnergy: change.CyberEnergy, Heavy: change.Heavy, Follow: change.Follow));
+        if (change.Action == CombatAction.Attack) return CombatValidation.Attack(state, e, new("preview", change.ActorId.Value, change.TargetId, change.AttackId, RegionId: change.RegionId, StrahlAmplified: change.StrahlAmplified, UsePerk: change.UsePerk, CyberId: change.CyberId, CyberEnergy: change.CyberEnergy, Heavy: change.Heavy, Follow: change.Follow));
         if (change.Action == CombatAction.Heal) return CombatTurns.ValidateHeal(state, e, change);
         if (CombatValidation.Restricted(participant, ActionRestriction.Body)) return Result<bool>.Fail("combat_action_impossible");
         if (change.Action == CombatAction.AssistAwakening) return CombatAwakeningRules.ValidateAssist(state, e, change);
@@ -211,7 +215,7 @@ public static class CombatEngine
         var applied = ApplyCore(original, commandId, change, creationSeed);
         return applied.IsSuccess ? Result<CampaignState>.Success(SurvivalRules.Settle(original, applied.Value!)) : applied;
     }
-    private static Result<CampaignState> ApplyCore(CampaignState original, Guid commandId, CombatChange change, string? creationSeed)
+    private static Result<CampaignState> ApplyCore(CampaignState original, Guid commandId, CombatChange change, string? creationSeed, bool[]? rerolls = null)
     {
         try
         {
@@ -228,6 +232,11 @@ public static class CombatEngine
                 return Result<CampaignState>.Success(original with { Encounters = [.. original.Encounters ?? [], encounter] });
             }
             var current = Find(original, change.EncounterId)!;
+            if (change.Action == CombatAction.ResolveDamageReroll)
+            {
+                var (window, clean, choices) = DamageRerollRules.Reopen(original, current, change);
+                return window.Replay is { } replay ? ApplyCore(clean, window.CommandId, DamageRerollRules.Replay(current, window, replay, change), null, choices) : DamageRerollRules.Finish(clean, Find(clean, current.Id)!, window, choices);
+            }
             if (change.Action == CombatAction.React && current.Pending?.Priority is not null) return ReactionPriorityRules.Respond(original, current, commandId, change);
             if (change.Action is CombatAction.UseRacialCapability or CombatAction.ResolveRacialInterruption) return RacialArsenalExecution.Execute(original, current, change, commandId);
             if (change.Action is CombatAction.ActivateTrwanie or CombatAction.DeactivateTrwanie or CombatAction.ActivateReactiveTrwanie)
@@ -262,8 +271,11 @@ public static class CombatEngine
             if (change.Action == CombatAction.DeclareStrahlVariant) return StrahlVariantWindowRules.Begin(original, current, commandId, change);
             if (change.Action == CombatAction.React && current.Pending?.Kind == StrahlVariantWindowRules.Kind)
                 return StrahlVariantWindowRules.Respond(original, current, commandId, change);
-            var session = new CombatSession(original, current, commandId, change.PhysicalRolls);
-            session.Run(change); if (!session.Dice.Complete) return Result<CampaignState>.Fail("invalid_physical_rolls");
+            var session = new CombatSession(original, current, commandId, change.PhysicalRolls) { Rerolls = new(rerolls ?? []) };
+            try { session.Run(change); }
+            // Nada do comando vale ainda: a mesa guarda só o que falta decidir e refaz tudo com a escolha.
+            catch (DamageRerollPause pause) { return Result<CampaignState>.Success(DamageRerollRules.Wait(original, current, pause.Window(commandId, rerolls) with { Replay = change, Drawn = change.PhysicalRolls is null ? null : [.. session.Dice.Rolls], Unused = change.PhysicalRolls?[session.Dice.Rolls.Count..] })); }
+            if (!session.Dice.Complete) return Result<CampaignState>.Fail("invalid_physical_rolls");
             return Result<CampaignState>.Success(session.Finish());
         }
         catch (OverflowException) { return Result<CampaignState>.Fail("numeric_overflow"); }
@@ -277,6 +289,8 @@ public sealed class CombatSession
     public Encounter Encounter { get; set; }
     public CombatDice Dice { get; }
     public Guid CommandId { get; }
+    // Escolhas de rerrolagem já feitas, na ordem. Nulo: esta sessão não para para perguntar.
+    public Queue<bool>? Rerolls { get; init; }
     private readonly Guid? supreme;
     public decimal Time => State.Timeline?.Seconds ?? 0;
     public CombatSession(CampaignState state, Encounter encounter, Guid commandId, DiceRoll[]? physical)
@@ -369,7 +383,7 @@ public sealed class CombatSession
             case CombatAction.Attack:
                 var declared = Participant(actor).Profile.Attacks.Single(a => a.Id == c.AttackId);
                 var plan = new ActionPlan(CommandId.ToString("N"), actor, c.TargetId, c.AttackId, RegionId: c.RegionId,
-                    PaymentApproval: CombatValidation.PaymentFingerprint(Sheet(actor), declared, Participant(actor).CrimsonRounds > 0, State, c.StrahlAmplified), StrahlAmplified: c.StrahlAmplified, RerollDamage: c.RerollDamage, UsePerk: c.UsePerk, CyberId: c.CyberId, CyberEnergy: c.CyberEnergy, Heavy: c.Heavy, Follow: c.Follow);
+                    PaymentApproval: CombatValidation.PaymentFingerprint(Sheet(actor), declared, Participant(actor).CrimsonRounds > 0, State, c.StrahlAmplified), StrahlAmplified: c.StrahlAmplified, UsePerk: c.UsePerk, CyberId: c.CyberId, CyberEnergy: c.CyberEnergy, Heavy: c.Heavy, Follow: c.Follow);
                 plan = TalentManeuvers.Deny(this, plan);
                 if (TalentManeuvers.Answerable(this, plan)) Encounter = Encounter with { Pending = new(plan, c.TargetId!.Value, "attack") };
                 else CombatAttackResolution.Resolve(this, plan, DefenseChoice.None, c.AuthorizeFirstEcho);
@@ -440,6 +454,8 @@ public sealed class CombatSession
                 Encounter = Encounter with { ExtraTurns = [.. Encounter.ExtraTurns ?? [], c.TargetId.Value] }; Event("extra_turn_granted", target: c.TargetId, message: c.Reason!); break;
             case CombatAction.Delay: CombatTurns.Delay(this); break;
             case CombatAction.End: CombatTurns.End(this, c); break;
+            case CombatAction.CancelPending when Encounter.DamageReroll is not null:
+                Encounter = Encounter with { DamageReroll = null }; Event("pending_cancelled", message: c.Reason!); break;
             case CombatAction.CancelPending:
                 if (Encounter.Pending is { Kind: "racial-enclosure", Formation: { } formation } && RacialArsenalStructures.Find(State, formation.RootId) is { } enclosure)
                     State = RacialArsenalCommands.End(State, enclosure.Actor, enclosure.Active.Id);
