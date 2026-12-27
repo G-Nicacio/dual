@@ -10,6 +10,7 @@ const SheetEditor = lazy(() => import('./SheetEditor').then(module => ({ default
 const SheetCatalogEditor = lazy(() => import('./SheetCatalogEditor').then(module => ({ default: module.SheetCatalogEditor })));
 const GenerationPanel = lazy(() => import('./GenerationPanel').then(module => ({ default: module.GenerationPanel })));
 const CharacterPowerPanel = lazy(() => import('./SheetPowerPanel').then(module => ({ default: module.CharacterPowerPanel })));
+const EconomyPanel = lazy(() => import('./EconomyPanel').then(module => ({ default: module.EconomyPanel })));
 const AssetPanel = lazy(() => import('./AssetPanel').then(module => ({ default: module.AssetPanel })));
 function form(event: FormEvent<HTMLFormElement>) { event.preventDefault(); return new FormData(event.currentTarget); }
 function val(data: FormData, name: string) { return String(data.get(name) ?? ''); }
@@ -26,7 +27,7 @@ export function CampaignPanel({ mesa, busy, command, inviteLink, initialCharacte
     : [...new Map(definitions.map(d => [d.id, d])).values()];
   return <>
     <div className="intro"><p className="eyebrow">{mesa.isGameMaster ? 'VISÃO DO MESTRE' : 'VISÃO DO JOGADOR'}</p><h1>{mesa.name}</h1></div>
-    <nav className="tabs" aria-label="Seções da campanha">{['Mesa', 'Fichas', 'Arena', 'Combate', 'Inventário e catálogos', 'Registros', 'Ajuda', ...(mesa.isGameMaster ? ['Tempo e descanso', 'Gerador de NPCs', 'Administração'] : [])].map(item => <button aria-current={tab === item ? 'page' : undefined} key={item} onClick={() => { setTab(item); setSelected(''); }}>{item}</button>)}<a href={`/api/campaigns/${mesa.id}/export`} download>Exportar minha visão</a></nav>
+    <nav className="tabs" aria-label="Seções da campanha">{['Mesa', 'Fichas', 'Arena', 'Combate', 'Inventário e catálogos', ...(mesa.isGameMaster || mesa.economy ? ['Economia'] : []), 'Registros', 'Ajuda', ...(mesa.isGameMaster ? ['Tempo e descanso', 'Gerador de NPCs', 'Administração'] : [])].map(item => <button aria-current={tab === item ? 'page' : undefined} key={item} onClick={() => { setTab(item); setSelected(''); }}>{item}</button>)}<a href={`/api/campaigns/${mesa.id}/export`} download>Exportar minha visão</a></nav>
     {mesa.table?.paused && <p className="table-status">Mesa pausada · reações e planos conservados.</p>}
     <PersistentReaction mesa={mesa} busy={busy} command={command} inline={['Mesa', 'Arena', 'Combate'].includes(tab)} />
     <label>Buscar no conteúdo disponível<input type="search" value={query} onChange={e => setQuery(e.target.value)} /></label>
@@ -57,6 +58,7 @@ export function CampaignPanel({ mesa, busy, command, inviteLink, initialCharacte
     {(tab === 'Registros' || tab === 'Ajuda') && <div className="cards">{mesa.entries.filter(e => (tab === 'Ajuda' ? e.surface === 4 : e.surface !== 4) && e.title.toLowerCase().includes(query.toLowerCase())).map(e => <article className="panel" key={e.id}><p className="eyebrow">{surfaces[e.surface]}</p><h2>{e.title}</h2><p className="multiline">{e.body}</p></article>)}<p className="muted">Apenas informações disponíveis para você aparecem aqui.</p></div>}
     {tab === 'Tempo e descanso' && mesa.isGameMaster && <RestPanel mesa={mesa} busy={busy} command={command} />}
     {tab === 'Inventário e catálogos' && <DeferredPanel label="inventário e catálogos"><AssetPanel mesa={mesa} busy={busy} command={command} /></DeferredPanel>}
+    {tab === 'Economia' && <DeferredPanel label="economia"><EconomyPanel mesa={mesa} busy={busy} command={command} /></DeferredPanel>}
     {tab === 'Arena' && <ArenaPanel mesa={mesa} busy={busy} command={command} />}
     {tab === 'Mesa' && <TablePanel mesa={mesa} busy={busy} command={command} navigate={(section, character) => { setTab(section); setSelected(character ?? ''); }} />}
     {tab === 'Combate' && <CombatPanel mesa={mesa} busy={busy} command={command} />}

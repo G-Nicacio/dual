@@ -11,7 +11,7 @@ public enum CampaignAction
 {
     CreateCharacter, EditCharacter, AssignCharacter, GrantVisibility, RevokeCharacter,
     RemoveMember, CreateEntry, GrantKnowledge, RevokeKnowledge, CreateInvite, AcceptInvite, RenameCampaign, RevokeInvite, EditEntry,
-    ChangeSheet, ImportTalents, SetMasteryCosts, ImportMasteries, Resources, Assets, Combat, Arena, Table, AuthorizeTalentExecutor, RevokeTalentExecutor, SetPowerIndexDisclosure, InstallReviewedStarterTalents, SetMasteryAptitude
+    ChangeSheet, ImportTalents, SetMasteryCosts, ImportMasteries, Resources, Assets, Combat, Arena, Table, AuthorizeTalentExecutor, RevokeTalentExecutor, SetPowerIndexDisclosure, InstallReviewedStarterTalents, SetMasteryAptitude, Economy
 }
 public sealed record CampaignCommand(Guid CommandId, long ExpectedRevision, CampaignAction Action,
     Guid? TargetId = null, Guid? UserId = null, string? Name = null, string? PublicNotes = null,
@@ -21,7 +21,8 @@ public sealed record CampaignCommand(Guid CommandId, long ExpectedRevision, Camp
     TalentDefinition[]? TalentCatalog = null, int[]? MasteryRankCosts = null, string? Reason = null, MasteryDefinition[]? MasteryCatalog = null, ResourceChange? ResourceChange = null, AssetChange? AssetChange = null, CombatChange? CombatChange = null, ArenaChange? ArenaChange = null, TableChange? TableChange = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DefinitionPin? TalentPin = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] PowerIndexDisclosureChange? PowerIndexDisclosure = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] MasteryAptitudeChange? MasteryAptitude = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] MasteryAptitudeChange? MasteryAptitude = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] EconomyChange? EconomyChange = null);
 public sealed record CampaignAck(Guid CommandId, Guid? CreatedId = null, string? ProtectedInviteCode = null);
 public sealed record CampaignReceipt(string Fingerprint, CampaignAck Ack);
 public sealed record CombatPreview(CampaignView View, string Summary, CombatCost? ActionCost, decimal EnergyCost, decimal MovementCost, bool SpendsReaction,
@@ -319,6 +320,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         if (command.CommandId == Guid.Empty || !Enum.IsDefined(command.Action) || !Enum.IsDefined(command.Surface)) return "invalid_command";
         if (command.PowerIndexDisclosure is not null && command.Action != CampaignAction.SetPowerIndexDisclosure) return "invalid_command";
         if (command.MasteryAptitude is not null && command.Action != CampaignAction.SetMasteryAptitude) return "invalid_command";
+        if ((command.EconomyChange is not null) != (command.Action == CampaignAction.Economy)) return "invalid_command";
         if (new[] { command.Name, command.PublicNotes, command.PlayerNotes, command.GmNotes, command.Body, command.Email, command.InviteCode }.Any(value => value?.Length > 10000)
             || command.Name?.Length > 100 || command.Email?.Length > 254) return "invalid_command";
         return null;
@@ -357,6 +359,55 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
             : AssetEngine.Apply(tx.State, command.CommandId, resolved, clock.GetUtcNow());
         return result.IsSuccess ? Result<CampaignView>.Success(AccessPolicy.Project(result.Value!, actor.Id)!)
             : Result<CampaignView>.Fail(!gm && ImpositionCommand(command.AssetChange) ? "imposition_unavailable" : !gm && ReleaseCommand(command.AssetChange) ? "relic_release_unavailable" : result.Error!);
+    }
+    // Jogador só mexe no dinheiro da própria ficha e só compra no mercado que o mestre abriu. Todo o resto é do mestre.
+    private static string? EconomyPermission(CampaignState state, Guid actor, CampaignCommand command)
+    {
+        if (!AccessPolicy.IsMember(state, actor)) return "not_found";
+        if (command.EconomyChange is not { } change) return "invalid_economy_command";
+        if (AccessPolicy.IsGameMaster(state, actor)) return null;
+        if (command.TargetId is not { } id || change.CharacterId != id || state.Characters.All(c => c.Id != id) || !AccessPolicy.CanControl(state, actor, id)) return "forbidden";
+        return change.Action switch
+        {
+            EconomyAction.Convert or EconomyAction.PayDebt => null,
+            // Uma ficha que a pessoa não vê responde igual a uma que não existe.
+            EconomyAction.Transfer => state.Characters.Any(c => c.Id == change.CounterpartId && AccessPolicy.CanView(state, actor, c)) ? null : "economy_character_unknown",
+            EconomyAction.Buy => (state.Economy?.Markets ?? []).Any(m => m.Id == change.MarketId && m.OpenToPlayers && m.Legality == TradeLegality.Legal) ? InCombat(state, id) ? "use_combat_command" : null : "economy_market_unknown",
+            _ => "forbidden"
+        };
+    }
+    private static string EconomyFingerprint(CampaignState state, Guid character) => JsonSerializer.Serialize(new
+    {
+        Wallet = (state.Economy?.Wallets ?? []).FirstOrDefault(w => w.CharacterId == character),
+        Debts = (state.Economy?.Debts ?? []).Where(d => d.CharacterId == character),
+        Transactions = (state.Economy?.Transactions ?? []).Count(t => t.CharacterId == character)
+    });
+
+    // Preço exato antes de confirmar, sem reservar unidade nem encostar em saldo.
+    public async Task<Result<EconomyQuote>> QuoteEconomy(Guid campaign, UserIdentity actor, CampaignCommand command, CancellationToken ct = default)
+    {
+        await using var tx = await store.Begin(campaign, ct);
+        if (EconomyPermission(tx.State, actor.Id, command) is { } error) return Result<EconomyQuote>.Fail(error);
+        if (CommandEnvelopeError(command) is { } envelope) return Result<EconomyQuote>.Fail(envelope);
+        var gm = AccessPolicy.IsGameMaster(tx.State, actor.Id);
+        if (command.ExpectedRevision != (gm ? tx.State.Revision : tx.State.Characters.Single(c => c.Id == command.TargetId).Revision)) return Result<EconomyQuote>.Fail("stale_revision");
+        var quote = EconomyEngine.Price(tx.State, command.EconomyChange!);
+        if (gm) return quote;
+        // A composição do preço conta sobre estoque e marca; quem compra vê só quanto custa.
+        return quote.IsSuccess ? Result<EconomyQuote>.Success(new(quote.Value!.MarketId, quote.Value.ModelId, quote.Value.ModelVersion, quote.Value.Day, quote.Value.UnitPrice, quote.Value.Total, quote.Value.Quantity, 0, 0, 0, 0, 0, 0, 0))
+            : Result<EconomyQuote>.Fail("economy_price_unavailable");
+    }
+
+    // O que o avanço faria, para o mestre conferir antes. Nada é gravado.
+    public async Task<Result<EconomyView>> PreviewEconomy(Guid campaign, UserIdentity actor, CampaignCommand command, CancellationToken ct = default)
+    {
+        await using var tx = await store.Begin(campaign, ct);
+        if (!AccessPolicy.IsMember(tx.State, actor.Id)) return Result<EconomyView>.Fail("not_found");
+        if (!AccessPolicy.IsGameMaster(tx.State, actor.Id)) return Result<EconomyView>.Fail("forbidden");
+        if (CommandEnvelopeError(command) is { } envelope || command.EconomyChange is null) return Result<EconomyView>.Fail("invalid_economy_command");
+        if (command.ExpectedRevision != tx.State.Revision) return Result<EconomyView>.Fail("stale_revision");
+        var result = EconomyEngine.Apply(tx.State, command.CommandId, command.EconomyChange);
+        return result.IsSuccess ? Result<EconomyView>.Success(EconomyEngine.Project(result.Value!, true, _ => true)!) : Result<EconomyView>.Fail(result.Error!);
     }
     private static string? ResourcePermission(CampaignState state, Guid actor, CampaignCommand command)
     {
@@ -554,6 +605,10 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
             var permission = AssetPermission(state, actor.Id, command);
             if (permission is not null) return Result<CampaignAck>.Fail(permission);
         }
+        else if (command.Action == CampaignAction.Economy)
+        {
+            var permission = EconomyPermission(state, actor.Id, command); if (permission is not null) return Result<CampaignAck>.Fail(permission);
+        }
         else if (command.Action == CampaignAction.Resources)
         {
             var permission = ResourcePermission(state, actor.Id, command);
@@ -585,7 +640,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         var paused = PauseGuard(state, actor.Id, command); if (paused is not null) return Result<CampaignAck>.Fail(paused);
         var expected = command.Action == CampaignAction.Arena ? ArenaProjection.Revision(state, actor.Id) : command.Action == CampaignAction.Combat ? CombatProjection.Revision(state, actor.Id, command.CombatChange!.EncounterId)
             : command.Action == CampaignAction.Assets ? AssetRevision(state, actor.Id, command)
-            : command.Action is (CampaignAction.EditCharacter or CampaignAction.ChangeSheet or CampaignAction.Resources) && !gm ? character!.Revision : state.Revision;
+            : command.Action is (CampaignAction.EditCharacter or CampaignAction.ChangeSheet or CampaignAction.Resources or CampaignAction.Economy) && !gm ? character!.Revision : state.Revision;
         if (!accepting && command.ExpectedRevision != expected) return Result<CampaignAck>.Fail("stale_revision");
         // Private metadata has no combat, resource, sheet, or public projection reconciliation side effects.
         if (command.Action == CampaignAction.SetMasteryAptitude)
@@ -665,6 +720,17 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                         nextAssets.Characters[index] = next with { Revision = checked(old.Revision + 1) };
                 }
                 state = nextAssets; break;
+            case CampaignAction.Economy:
+                var economy = EconomyEngine.Apply(state, command.CommandId, command.EconomyChange!);
+                if (!economy.IsSuccess) return Result<CampaignAck>.Fail(gm || economy.Error is "economy_funds_short" or "economy_out_of_stock" or "economy_quote_changed" or "economy_payment_mismatch" or "economy_debt_invalid" or "economy_amount_invalid" or "economy_quantity_invalid" or "economy_overflow" or "reason_required" or "economy_character_unknown" ? economy.Error! : "economy_price_unavailable");
+                // Dinheiro ou mochila que mudou envelhece a ficha: duas compras com a mesma leitura não passam as duas.
+                var settled = economy.Value!;
+                settled = settled with
+                {
+                    Characters = [.. settled.Characters.Select(c => AssetProjection.CharacterFingerprint(state, c.Id) != AssetProjection.CharacterFingerprint(settled, c.Id)
+                        || EconomyFingerprint(state, c.Id) != EconomyFingerprint(settled, c.Id) ? c with { Revision = checked(c.Revision + 1) } : c)]
+                };
+                state = settled; auditTarget = command.EconomyChange!.CharacterId ?? auditTarget; break;
             case CampaignAction.Resources:
                 var resources = ApplyResourceCommand(state, actor.Id, command);
                 if (!resources.IsSuccess) return Result<CampaignAck>.Fail(resources.Error!);
@@ -826,11 +892,12 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         // Correção devolve o placar salvo: a volta do HP não é dano nem cura.
         state = command.Action == CampaignAction.Table && command.TableChange!.Action == TableAction.Correct
             ? CombatScoreRules.Clear(state) : CombatScoreRules.Commit(previous, state);
+        state = EconomyEngine.FollowClock(state);
         state = CombatProjection.Refresh(previous, state);
         state = ArenaProjection.Refresh(previous, state);
         state = state with { Revision = checked(state.Revision + 1) };
-        state.Audit.Add(new(Guid.NewGuid(), state.Revision, actor.Id, command.Action == CampaignAction.Table ? "Table." + command.TableChange!.Action : command.Action.ToString(), auditTarget ?? created, now, command.TableChange?.UserId ?? command.UserId, command.TableChange?.Reason ?? command.ArenaChange?.Reason ?? command.CombatChange?.Reason ?? command.AssetChange?.Reason ?? command.ResourceChange?.Reason ?? command.SheetChange?.Reason ?? command.Reason,
-            auditDetail ?? command.ArenaChange?.Action.ToString() ?? command.CombatChange?.Action.ToString() ?? command.AssetChange?.Action.ToString() ?? command.ResourceChange?.Action.ToString() ?? command.SheetChange?.Action.ToString(),
+        state.Audit.Add(new(Guid.NewGuid(), state.Revision, actor.Id, command.Action == CampaignAction.Table ? "Table." + command.TableChange!.Action : command.Action.ToString(), auditTarget ?? created, now, command.TableChange?.UserId ?? command.UserId, command.TableChange?.Reason ?? command.ArenaChange?.Reason ?? command.CombatChange?.Reason ?? command.AssetChange?.Reason ?? command.ResourceChange?.Reason ?? command.EconomyChange?.Reason ?? command.SheetChange?.Reason ?? command.Reason,
+            auditDetail ?? command.ArenaChange?.Action.ToString() ?? command.CombatChange?.Action.ToString() ?? command.AssetChange?.Action.ToString() ?? command.ResourceChange?.Action.ToString() ?? command.EconomyChange?.Action.ToString() ?? command.SheetChange?.Action.ToString(),
             Arbitration: command.Action == CampaignAction.Assets ? command.AssetChange?.Arbitration : null, CommandId: command.CommandId));
         var ack = new CampaignAck(command.CommandId, created, protectedCode);
         if (TableRules.SafeBoundary(previous) && (Undone(command.Action.ToString()) || command.TableChange?.Action == TableAction.Correct))

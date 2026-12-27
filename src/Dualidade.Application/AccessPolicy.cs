@@ -43,6 +43,6 @@ public static class AccessPolicy
             (state.TalentCatalog ?? []).Where(t => gm || SheetCatalog.IsPublishedTalent(t)).ToArray(), state.MasteryRankCosts,
             [.. SheetCatalog.Masteries, .. (state.MasteryCatalog ?? []).Where(m => m.Public)], ResourceTime.Project(state, actor, gm), AssetProjection.Project(state, actor, gm), CombatProjection.Project(state, actor), ArenaProjection.Project(state, actor),
             new(state.Table?.Paused ?? false, gm ? TableRules.SafeBoundary(state) : null, gm ? state.Table?.Corrections ?? [] : null), gm ? state.TalentRevisionHistory : null, gm ? state.TalentExecutorAuthorizations : null,
-            executablePins, gm ? state.MasteryAptitudes : null);
+            executablePins, gm ? state.MasteryAptitudes : null, EconomyEngine.Project(state, gm, id => HasAssignedControl(state, actor, id)));
     }
 }

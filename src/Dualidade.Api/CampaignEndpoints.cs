@@ -489,6 +489,28 @@ public static class CampaignEndpoints
                 _ => 400
             });
         });
+        app.MapPost("/api/campaigns/{campaign:guid}/economy-quote", async (Guid campaign, CampaignCommand command, ClaimsPrincipal user, CampaignService service, CancellationToken ct) =>
+        {
+            var result = await service.QuoteEconomy(campaign, SessionIdentity.User(user), command, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : Results.Json(new { error = result.Error }, statusCode: result.Error switch
+            {
+                "not_found" => 404,
+                "forbidden" => 403,
+                "stale_revision" => 409,
+                _ => 400
+            });
+        });
+        app.MapPost("/api/campaigns/{campaign:guid}/economy-preview", async (Guid campaign, CampaignCommand command, ClaimsPrincipal user, CampaignService service, CancellationToken ct) =>
+        {
+            var result = await service.PreviewEconomy(campaign, SessionIdentity.User(user), command, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : Results.Json(new { error = result.Error }, statusCode: result.Error switch
+            {
+                "not_found" => 404,
+                "forbidden" => 403,
+                "stale_revision" => 409,
+                _ => 400
+            });
+        });
         app.MapPost("/api/campaigns/{campaign:guid}/asset-preview", async (Guid campaign, CampaignCommand command, ClaimsPrincipal user, CampaignService service, CancellationToken ct) =>
         {
             var result = await service.PreviewAssets(campaign, SessionIdentity.User(user), command, ct);

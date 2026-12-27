@@ -33,6 +33,30 @@ A potência da elasticidade é calculada em decimal, porque a função nativa po
 
 Corrigir depressa corta a produção até faltar mercadoria. O laboratório usa 12 meses; o valor é parâmetro, sem número oficial. Prazo longo demora mais a sair da falta: com 24 meses, o pico da escassez foi 1.500, contra 1.078 com 1 mês. Calibração continua pendente.
 
+## Etapas 2 a 5 na campanha
+
+`Domain/Economy.cs` guarda tudo num bloco opcional da campanha (`CampaignState.Economy`). Sem o mestre ligar, ele não existe e nada muda.
+
+| Parte | Onde | O que garante |
+| --- | --- | --- |
+| Cadastro, carteiras e comércio | `Rules/EconomyEngine.cs` | Dinheiro, item e estoque mudam juntos ou não mudam |
+| Virada dos períodos | `Rules/EconomyCalendar.cs` | Um ano de uma vez é igual a dia por dia, no Windows e no Linux |
+| Permissão, cotação e prévia | `Application/Campaigns.cs` | Jogador só mexe na própria carteira e só compra em mercado aberto e legal |
+| Tela | `Web/src/EconomyPanel.tsx` | Finanças, mercado e cadastro do mestre |
+
+Escolhas técnicas, todas mudáveis em `EconomyParameters` ou no cadastro:
+
+- Semana de 7 dias, mês de 30 e ano de 12 meses. A correção da produção mira 12 meses, com tolerância de 10% e amortecimento de 0,5 na pressão.
+- Fábricas do mesmo produto dividem a procura pela capacidade de cada uma.
+- O catálogo já guarda o preço com a raridade. A conta tira a raridade antes de aplicar os fatores.
+- Evento de produção limita a saída do mês sem apagar o ritmo da linha. Evento de cesta encarece enquanto dura.
+- Modo manual não simula o passado: os dias só ficam registrados. Ligar o automático depois não refaz esses dias.
+- Conta impossível no modo automático para a economia e mostra o motivo. O relógio da mesa continua.
+- Peça vendida fica no registro com quantidade zero e não volta ao estoque de novas.
+- Uma correção da mesa não atravessa um comando de economia: a transação não some sem ninguém ver.
+- Relíquia não é item de catálogo e não entra em produto, mercado ou compra.
+
+Falta para o mundo andar: população, renda, corporações, rotas e estoques, que são da autoria. A ativação continua com o CEO.
 ## Plano
 
 | Etapa | Entrega | Depende de |
@@ -43,4 +67,4 @@ Corrigir depressa corta a produção até faltar mercadoria. O laboratório usa 
 | 5 | Telas do mestre e do jogador, laboratório e uso opcional no gerador | Etapas 2 a 4 |
 | 6 | Auditoria, calibração e ativação pelo CEO | Todas |
 
-ECO-01 a 11 e 16 têm só a parte de cálculo. Concorrência, histórico, privacidade e tela entram nas etapas seguintes. ECO-12 a 15 e 17 a 20 não começaram.
+ECO-01 a 17 têm teste. Do ECO-18 falta a aquisição explícita pelo gerador; hoje confirmar uma ficha nunca compra nem tira estoque. ECO-19 usa o laboratório das contas puras. O ECO-20 depende da rodada no Windows.
