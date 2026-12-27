@@ -154,7 +154,7 @@ public static class StrahlSalvoCombatRules
             // Apenas depois de todas as validações. Falhas tardias descartam a sessão inteira.
             var s = new CombatSession(original, encounter, commandId, physical);
             s.SetSheet(actorId, salvo.Payment.Sheet);
-            s.Spend(CombatCost.Main); foreach (var id in salvo.Targets) CombatTalents.Attacked(s, actorId, id);
+            s.Spend(CombatCost.Main); CombatTalents.Attacked(s, actorId);
             s.Event("strahl_energy_committed", actorId, message: $"Energy comprometida: {salvo.Payment.OwnCost}; feixes: {salvo.Targets.Length}.");
             for (var i = 0; i < salvo.Targets.Length; i++)
             {

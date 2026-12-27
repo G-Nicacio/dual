@@ -15,11 +15,8 @@ public static class CombatTalents
             && (state.Assets!.Catalog?.Items ?? []).Any(m => m.Id == item.ModelId && m.Version == item.ModelVersion && m.Weapon?.Hands == 2));
     private static bool Down(Participant p) => (p.Conditions ?? []).Any(c => c.DefinitionId == "prone");
     private static bool Flanked(Participant target, Guid actor) => (target.Conditions ?? []).Any(c => c.DefinitionId == PerkRules.Flanked && (c.SourceCharacter is null || c.SourceCharacter == Guid.Empty || c.SourceCharacter == actor));
-    internal static void Update(CombatSession s, Guid id, Func<TalentCombatState, TalentCombatState> change) => s.SetParticipant(id, p =>
-    {
-        var next = change(p.Talents ?? new()); next = next with { Openings = next.Openings is { Length: > 0 } ? next.Openings : null };
-        return p with { Talents = next == new TalentCombatState() ? null : next };
-    });
+    internal static void Update(CombatSession s, Guid id, Func<TalentCombatState, TalentCombatState> change) => s.SetParticipant(id, p => p with { Talents = Clean(change(p.Talents ?? new())) });
+    private static TalentCombatState? Clean(TalentCombatState next) => (next with { Openings = next.Openings is { Length: > 0 } ? next.Openings : null }) is var left && left == new TalentCombatState() ? null : left;
     // Os aliados de quem acertou os dois golpes aproveitam a guarda aberta do alvo.
     internal static void Cross(CombatSession s, Guid target, Guid by, decimal value) => Give(s, target, new(TalentOpeningKind.Crossed, by, value, UntilTurnOf: by));
     internal static TalentOpening[] Openings(Participant p) => p.Talents?.Openings ?? [];
@@ -46,15 +43,18 @@ public static class CombatTalents
     internal static void Commit(CombatSession s, ActionPlan plan, CombatAttack attack, bool opportunity)
     {
         var (id, target) = (plan.ActorId, plan.TargetId!.Value);
-        Attacked(s, id, target);
+        Attacked(s, id);
         if (s.Encounter.Turn is not { } turn || turn.CharacterId != id || plan.Counter || opportunity || attack.Strahl is not null) return;
         FollowStrikes.Commit(s, plan, attack); if (turn.LastHit is not null && plan.Follow is not (FollowStrike.Sweep or FollowStrike.SweepAll)) s.Encounter = s.Encounter with { Turn = s.Encounter.Turn! with { LastHit = null } };
     }
 
-    internal static void Attacked(CombatSession s, Guid id, Guid target)
+    // "Seu próximo ataque" é o próximo que a pessoa pagar, contra quem for: a marca não espera o alvo da finta.
+    internal static void Attacked(CombatSession s, Guid id) => s.Encounter = Attacked(s.Encounter, id);
+    internal static CampaignState Attacked(CampaignState state, Guid id) => state.Encounters is not { } all ? state : state with { Encounters = [.. all.Select(e => e is { Started: true, Ended: false } ? Attacked(e, id) : e)] };
+    internal static Encounter Attacked(Encounter e, Guid id) => !e.Participants.Any(p => p.Profile.CharacterId == id && Openings(p).Any(o => o.Kind == TalentOpeningKind.Unanswered)) ? e : e with
     {
-        if (Openings(s.Participant(id)).Any(o => o.Kind == TalentOpeningKind.Unanswered && o.Against == target)) Update(s, id, t => t with { Openings = [.. t.Openings!.Where(o => o.Kind != TalentOpeningKind.Unanswered || o.Against != target)] });
-    }
+        Participants = [.. e.Participants.Select(p => p.Profile.CharacterId != id ? p : p with { Talents = Clean(p.Talents! with { Openings = [.. p.Talents!.Openings!.Where(o => o.Kind != TalentOpeningKind.Unanswered)] }) })]
+    };
 
     // Antes da rolagem e antes de contar a reação deste golpe. Consome as aberturas que ele aproveita.
     public static TalentStrike Before(CombatSession s, ActionPlan plan, CombatAttack attack, DefenseChoice defense, bool opportunity, bool parried)
@@ -174,8 +174,7 @@ public static class CombatTalents
         && TalentEffects.Ready(state, CombatValidation.Sheet(state, pending.ReactorId), TalentEffectKind.BlockHalving);
     public static MitigationPolicy[] Halve(CombatSession s, Guid target, ActionPlan plan, bool blocked)
     {
-        if (!plan.HalveBlocked || !blocked || !TalentEffects.Ready(s.State, s.Sheet(target), TalentEffectKind.BlockHalving)) return [];
-        var share = TalentEffects.Value(s.State, s.Sheet(target), TalentEffectKind.BlockHalving); TalentEffects.Spend(s, target, TalentEffectKind.BlockHalving);
+        if (!plan.HalveBlocked || !blocked || TalentEffects.Spend(s, target, TalentEffectKind.BlockHalving) is not { Value: { } share }) return [];
         s.Event("block_reinforced", target, plan.ActorId, "Muralha: o dano que passou do Bloqueio caiu."); return [new("talent:block-halving", "Talento defensivo", share, DirectOnly: true)];
     }
     public static decimal? StandUpShare(CampaignState state, Guid actor) => TalentEffects.Find(state, CombatValidation.Sheet(state, actor), TalentEffectKind.StandUpShare)?.Effect.Value;

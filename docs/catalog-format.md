@@ -288,7 +288,9 @@ O ataque adicional é gasto quando é pago, e não quando se sabe o desfecho. Ac
 
 Os efeitos 83, 84 e 85 exigem `maxUses` e recarga por descanso.
 
-O 91 vale só para quem foi enganado: um terceiro com reação própria ainda pode interromper, e continua sendo perguntado. Um Strahl também é o próximo ataque, então gasta a marca contra quem ele mira, mas não tira a defesa que o Strahl permite.
+O 91 vale só para quem foi enganado: um terceiro com reação própria ainda pode interromper, e continua sendo perguntado. A marca acaba no próximo ataque pago, contra quem for, e só tira as reações se ele for no alvo da finta. Strahl e Vox com teste de acerto também contam como o próximo ataque: gastam a marca e não mudam a defesa que já permitem. Vox com teste de resistência não é ataque e não gasta.
+
+Quando dois talentos dão o mesmo efeito com limite de uso, o número aplicado é sempre o da fonte que gastou o uso.
 
 ## Talentos de Energy
 

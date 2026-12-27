@@ -567,6 +567,8 @@ public static class AssetEngine
                             Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(definition))), paidPolicies), Recitation: recitation, VoxReaction: change.VoxReaction,
                         VoxOriginalMasteryRank: originalVox ? CombatMath.Mastery(caster.Sheet!, definition.Access.MasteryId) : null, VoxHealing: healingCast, VoxDamage: damageCast, VoxIntegrity: integrityCast, VoxCondition: conditionCast)]
                     };
+                    // Pago e com teste de acerto, é um ataque como outro para o que valia só para o próximo.
+                    if (definition.Targeting?.Resolution == ResolutionKind.Attack) state = CombatTalents.Attacked(state, caster.Id);
                     if (manifestationBond is not null && !NeedsRelease(definition)
                         && RelicManifestationKnown(a, manifestationBond, definition))
                     {

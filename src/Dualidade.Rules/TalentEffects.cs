@@ -22,13 +22,16 @@ public static class TalentEffects
     // Sem limite declarado, o talento está sempre pronto.
     internal static bool Left(TalentAcquisition own) => own.MaxUses is null || own.RemainingUses > 0;
     // Com duas fontes, a esgotada não esconde a que ainda tem uso.
-    internal static TalentAcquisition? Usable(CampaignState state, SheetState sheet, TalentEffectKind kind) =>
-        All(state, sheet).Where(x => x.Effect.Kind == kind && Left(x.Own)).OrderByDescending(x => x.Effect.Value).Select(x => x.Own).FirstOrDefault();
+    private static (TalentAcquisition Own, TalentEffect Effect)? Source(CampaignState state, SheetState sheet, TalentEffectKind kind) =>
+        All(state, sheet).Where(x => x.Effect.Kind == kind && Left(x.Own)).OrderByDescending(x => x.Effect.Value).Select(x => ((TalentAcquisition, TalentEffect)?)x).FirstOrDefault();
+    internal static TalentAcquisition? Usable(CampaignState state, SheetState sheet, TalentEffectKind kind) => Source(state, sheet, kind)?.Own;
     internal static bool Ready(CampaignState state, SheetState sheet, TalentEffectKind kind) => Usable(state, sheet, kind) is not null;
-    internal static void Spend(CombatSession s, Guid actor, TalentEffectKind kind)
+    // Quem gasta o uso é quem dá o número: o efeito devolvido é o da fonte que pagou.
+    internal static TalentEffect? Spend(CombatSession s, Guid actor, TalentEffectKind kind)
     {
-        var sheet = s.Sheet(actor);
-        if (Usable(s.State, sheet, kind) is { MaxUses: not null } own) s.SetSheet(actor, sheet with { Talents = sheet.Talents.Select(t => t == own ? t with { RemainingUses = t.RemainingUses - 1 } : t).ToArray() });
+        var sheet = s.Sheet(actor); if (Source(s.State, sheet, kind) is not { } source) return null;
+        if (source.Own.MaxUses is not null) s.SetSheet(actor, sheet with { Talents = sheet.Talents.Select(t => t == source.Own ? t with { RemainingUses = t.RemainingUses - 1 } : t).ToArray() });
+        return source.Effect;
     }
 
     private static bool Whole(decimal? value) => value is > 0 and <= 20 && value == decimal.Truncate(value.Value);

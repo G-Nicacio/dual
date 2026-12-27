@@ -156,6 +156,18 @@ public sealed partial class VoxInstantTests
     private static AssetChange DamageVox(int natural, string id = "cast") => new(AssetAction.ApplyManifestationEffect,
         Id: id, Reason: "Fixture", CharacterId: B, EffectOrder: 0, ManualAcknowledgement: true, VoxRolls: [10, 10], VoxResolutionRoll: natural);
 
+    // Só o que rola acerto é ataque: gasta a marca da finta ao ser pago, contra quem for. Resistência e recusa não gastam.
+    [Theory]
+    [InlineData(ResolutionKind.Attack, 0)]
+    [InlineData(ResolutionKind.Save, 1)]
+    public void AnAttackVoxIsTheNextAttack(ResolutionKind resolution, int left)
+    {
+        var d = DamageDefinition(resolution); var state = Fixture(d, combat: true); var e = state.Encounters!.Single();
+        state = state with { Encounters = [e with { Participants = [.. e.Participants.Select(p => p.Profile.CharacterId == A ? p with { Talents = new(Openings: [new(TalentOpeningKind.Unanswered, C, 0, 2)]) } : p)] }] };
+        int Marks(CampaignState at) => at.Encounters!.Single().Participants.Single(p => p.Profile.CharacterId == A).Talents?.Openings?.Length ?? 0;
+        Assert.Equal(1, Marks(state)); Assert.Equal(left, Marks(Apply(state, Cast(state, d))));
+    }
+
     private static ManifestationDefinition AreaDamageDefinition()
     {
         var d = DamageDefinition(ResolutionKind.Save);
