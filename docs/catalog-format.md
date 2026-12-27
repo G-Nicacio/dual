@@ -163,3 +163,21 @@ O modelo aponta para um perk em `perk` (`id` e `version`), da mesma raridade del
 Regras comuns: só vale peça vestida ou na mão, inteira, com a pessoa certa; duas peças com o mesmo perk contam uma vez; "1 por rodada" é a rodada global, mesmo com turno extra; bônus de dano de perks entram separados da raridade; reduções entram depois das defesas e multiplicam o que sobrou.
 
 O flanco é uma condição que o mestre marca no alvo, com `definitionId` igual a `flanked`. Sem origem vale para todos; com origem, só para aquela pessoa.
+
+### Arma em movimento e manobra favorecida
+
+- Em `mechanics.accuracy`, a condição 7 vale depois de gastar metade do deslocamento no próprio turno, e a 8 só no primeiro ataque desse turno. A metade usa o deslocamento de um movimento normal, já com carga, condição e armadura. Reação e contra-ataque não contam.
+- `mechanics.maneuver` traz `kinds` (0 agarrar, 1 derrubar, 2 empurrar, 3 puxar, 4 desarmar) e `value`. Com a arma na mão, a manobra soma `value` no teste e pode ser tentada até o alcance da arma. Duas armas que ajudam na mesma manobra não somam. `value` zero só estende o alcance.
+
+### Bônus de atributo por raridade
+
+O modelo raro, épico ou lendário pode trazer `attribute`: `kind` (0 Força, 1 Velocidade, 3 Precisão, 4 Inteligência, 5 Vontade), `place` e `limit`. A raridade dá a parte e o teto de cada peça: 5% até 25, 10% até 75 e 15% até 150, sempre sobre a base. As peças somam entre si, sem teto global.
+
+- Vale só enquanto a peça está em uso e inteira: arma e escudo na mão, armadura e acessório vestidos. Mochila, cinto e chão não contam.
+- Duas mãos seguram duas peças de uma mão ou uma de duas. Só uma armadura conta. Acessórios e armas de vestir (sem `weapon`) com o mesmo `place` disputam as `limit` vagas, e a mais rara fica.
+- A base não muda, então a peça não ajuda a cumprir o próprio requisito.
+- Constituição é recusada por enquanto, porque mudaria o HP máximo no meio de um saque ou de uma quebra.
+
+### Cibernética
+
+Sistemas, implantes e operações têm catálogo próprio. Veja [cibernetica/regras.md](cibernetica/regras.md).

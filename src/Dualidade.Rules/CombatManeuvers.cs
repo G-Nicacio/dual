@@ -13,7 +13,7 @@ public static class CombatManeuvers
         var cost = CombatValidation.Cost(e.Turn!, actor, c.UsePerk ? CombatCost.Bonus : ConventionalMasteryRules.ManeuverCost(e.Turn, c.TargetId, c.Maneuver)); if (!cost.IsSuccess) return cost;
         if (c.ManeuverAttribute is { } requested && (c.Maneuver != ManeuverKind.Escape || requested is not (AttributeKind.Strength or AttributeKind.Speed))) return Result<bool>.Fail("invalid_combat_maneuver");
         var sheet = CombatValidation.Sheet(state, c.ActorId.Value); var attr = c.Maneuver == ManeuverKind.Escape ? c.ManeuverAttribute ?? AttributeKind.Strength : c.Maneuver is ManeuverKind.Disarm or ManeuverKind.Feint ? AttributeKind.Precision : AttributeKind.Strength;
-        if (!CombatMath.Available(sheet, attr) || !CombatValidation.Living(CombatValidation.Sheet(state, c.TargetId.Value)) || CombatMath.Distance(actor.Profile.Position, target.Profile.Position) > 2) return Result<bool>.Fail("combat_action_impossible");
+        if (!CombatMath.Available(sheet, attr) || !CombatValidation.Living(CombatValidation.Sheet(state, c.TargetId.Value)) || CombatMath.Distance(actor.Profile.Position, target.Profile.Position) > ItemMechanicsRules.Maneuver(state, actor.Profile, c.Maneuver.Value).Reach) return Result<bool>.Fail("combat_action_impossible");
         if (c.ActorId == c.TargetId && c.Maneuver != ManeuverKind.Escape) return Result<bool>.Fail("invalid_combat_target");
         if (c.Maneuver is ManeuverKind.Immobilize or ManeuverKind.Throw && !(target.Conditions ?? []).Any(x => x.DefinitionId == "grappled" && x.SourceCharacter == c.ActorId)) return Result<bool>.Fail("maneuver_requires_grapple");
         if (c.Maneuver == ManeuverKind.Escape && !(actor.Conditions ?? []).Any(x => x.DefinitionId is "grappled" or "immobilized" && x.SourceCharacter == c.TargetId)) return Result<bool>.Fail("not_grappled");
@@ -65,6 +65,7 @@ public static class CombatManeuvers
             kotwicaStability = anchor.StabilityBonus;
 
         var disarmed = maneuver == ManeuverKind.Disarm ? DisarmedWeapon(s, plan.TargetId.Value) : null;
+        var weapon = ItemMechanicsRules.Maneuver(s.State, s.Participant(plan.ActorId).Profile, maneuver).Bonus;
         var perks = PerkRules.Maneuver(s, plan, anchored, disarmed);
         var rollStart = s.Dice.Rolls.Count;
         int attackNatural;
@@ -75,7 +76,7 @@ public static class CombatManeuvers
         {
             attackNatural = s.Dice.Draw(20);
             targetNatural = s.Dice.Draw(20);
-            attack = attackNatural + attackAttributeModifier + attackSkillModifier + attackPenalty + ConventionalMasteryRules.Maneuver(actorSheet, maneuver) + perks.Attack;
+            attack = attackNatural + attackAttributeModifier + attackSkillModifier + attackPenalty + ConventionalMasteryRules.Maneuver(actorSheet, maneuver) + perks.Attack + weapon;
             opposed = targetNatural + opposedAttributeModifier + opposedSkillModifier + opposedPenalty;
             opposed += kotwicaStability + perks.Opposed;
         } while (attack == opposed);

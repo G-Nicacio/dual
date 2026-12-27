@@ -37,6 +37,8 @@ public static class ItemMechanicsRules
             && (m.Accuracy is not { } accuracy || accuracy.Length is > 0 and <= 10 && accuracy.All(r => r is not null && Enum.IsDefined(r.Condition)
                 && (r.Condition == AccuracyCondition.Beyond) == r.Metres is > 0 && (r.Condition == AccuracyCondition.Beyond || r.Metres is null)
                 && (r.Condition != AccuracyCondition.TwoHanded || m.TwoHandedDice is not null)))
+            && (m.Maneuver is not { } maneuver || weapon && maneuver.Value is >= 0 and <= 20 && maneuver.Kinds is { Length: > 0 and <= 5 } kinds && kinds.Distinct().Count() == kinds.Length
+                && kinds.All(k => k is ManeuverKind.Grapple or ManeuverKind.Trip or ManeuverKind.Push or ManeuverKind.Pull or ManeuverKind.Disarm))
             && (m.Reductions is not { } reductions || reductions.Length is > 0 and <= 5 && reductions.All(r => r is not null && r.Fraction is > 0 and <= 1
                 && (r.Form is null || Enum.IsDefined(r.Form.Value))) && reductions.Select(r => r.Form).Distinct().Count() == reductions.Length)
             // Cada peça só recebe as regras da própria função. A armadura escolhe entre a fração geral antiga e as reduções por forma.
@@ -105,7 +107,7 @@ public static class ItemMechanicsRules
             : i.Id == stack.Id ? i with { Quantity = i.Quantity - amount, History = [.. i.History ?? [], reason] } : i).ToArray());
     }
 
-    public static decimal Accuracy(CombatAttack attack, decimal distance, DefenseChoice defense, bool opportunity) => (attack.AccuracyRules ?? [])
+    public static decimal Accuracy(CombatAttack attack, decimal distance, DefenseChoice defense, bool opportunity, bool moved = false, bool first = false) => (attack.AccuracyRules ?? [])
         .Where(r => r.Condition switch
         {
             AccuracyCondition.Adjacent => distance <= AdjacentMetres,
@@ -113,8 +115,25 @@ public static class ItemMechanicsRules
             AccuracyCondition.FarHalf => distance > attack.ReachMetres / 2,
             AccuracyCondition.Opportunity => opportunity,
             AccuracyCondition.AgainstParry => defense == DefenseChoice.Parry,
+            AccuracyCondition.AfterMove => moved,
+            AccuracyCondition.FirstAfterMove => moved && first,
             _ => false
         }).Sum(r => r.Value);
+
+    // Metade do deslocamento de um movimento normal, já com carga, condição e armadura.
+    public static bool Moved(CampaignState state, Encounter e, Guid actor) => e.Turn is { } turn && turn.CharacterId == actor
+        && CombatMovement.Maximum(state, e, actor) is > 0 and var maximum && turn.MovementSpent >= maximum / 2;
+    public static bool FavorsFirst(CombatProfile profile) => profile.Attacks.Any(a => a.AccuracyRules?.Any(r => r.Condition == AccuracyCondition.FirstAfterMove) == true);
+
+    // A melhor arma na mão para esta manobra. Duas armas que ajudam não somam. Sem nenhuma, valem os 2 m de sempre.
+    public static (decimal Bonus, decimal Reach) Maneuver(CampaignState state, CombatProfile profile, ManeuverKind kind)
+    {
+        var (bonus, reach) = (0m, 2m);
+        foreach (var id in profile.Attacks.Select(a => a.WeaponId).OfType<string>().Distinct())
+            if (Model(state, profile.CharacterId, id, ItemKind.Weapon) is { Mechanics.Maneuver: { } rule, Weapon: { } weapon } && rule.Kinds.Contains(kind))
+                (bonus, reach) = (Math.Max(bonus, rule.Value), Math.Max(reach, weapon.ReachMetres));
+        return (bonus, reach);
+    }
 
     public static MitigationPolicy? Armor(ItemModel model, string id, decimal penetration = 0)
     {

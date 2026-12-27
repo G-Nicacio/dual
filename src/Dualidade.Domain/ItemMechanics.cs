@@ -7,10 +7,14 @@ public enum PhysicalForm { Slashing, Piercing, Blunt, Projectile }
 // Sem forma, vale para o dano físico que não tem linha própria na mesma armadura.
 public sealed record ArmorReduction([property: JsonRequired] decimal Fraction,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PhysicalForm? Form = null);
-public enum AccuracyCondition { Always, Adjacent, Beyond, FarHalf, Opportunity, AgainstParry, TwoHanded }
+// AfterMove pede metade do deslocamento gasto no próprio turno; FirstAfterMove vale só no primeiro ataque dele.
+public enum AccuracyCondition { Always, Adjacent, Beyond, FarHalf, Opportunity, AgainstParry, TwoHanded, AfterMove, FirstAfterMove }
 // Metres só existe em Beyond: o alvo precisa estar além dessa distância.
 public sealed record AccuracyRule([property: JsonRequired] AccuracyCondition Condition, [property: JsonRequired] decimal Value,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Metres = null);
+
+// Manobras que a arma favorece, no alcance dela. Value zero só estende o alcance.
+public sealed record ManeuverRule([property: JsonRequired] ManeuverKind[] Kinds, [property: JsonRequired] decimal Value);
 
 // Regras executáveis do modelo. Um modelo sem este bloco mantém exatamente as contas anteriores a ele.
 public sealed record ItemMechanics(
@@ -27,4 +31,5 @@ public sealed record ItemMechanics(
     // Arma e munição só combinam quando declaram o mesmo tipo. Com carregador, o ataque gasta carga da própria arma.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AmmunitionType = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Magazine = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CombatCost? ReloadCost = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CombatCost? ReloadCost = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ManeuverRule? Maneuver = null);

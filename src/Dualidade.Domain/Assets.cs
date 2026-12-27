@@ -29,7 +29,11 @@ public sealed record ItemModel(string Id, string Version, string Name, ItemKind 
     string Interaction = "", string Description = "",
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ItemMechanics? Mechanics = null,
     // Um perk por peça, da mesma raridade, fixado na criação do modelo.
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DefinitionPin? Perk = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DefinitionPin? Perk = null,
+    // Só raro, épico e lendário: o atributo que a raridade desta peça aumenta. A parte e o teto são da raridade, não do modelo.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] EquipmentAttribute? Attribute = null);
+// Place é o lugar do corpo que a peça disputa, e Limit quantas cabem nele, como dez anéis nos dedos.
+public sealed record EquipmentAttribute(AttributeKind Kind, string? Place = null, int Limit = 1);
 public sealed record ItemInstance(string Id, string ModelId, string ModelVersion, string Name, Guid OwnerCharacterId,
     string Position, string? Slot, decimal Integrity, int Quantity = 1, int Ammunition = 0, decimal? WeightKg = null,
     string[]? History = null, PhysicalPropertyOverlay[]? Overlays = null, bool? Destroyed = null,

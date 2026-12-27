@@ -47,6 +47,47 @@ public sealed class ItemMechanicsTests
         return Encounter(s).Events!.Last(e => e.Kind == "attack");
     }
 
+    // Sabre e arco curto: metade do deslocamento gasto no próprio turno. O sabre só ajuda o primeiro ataque.
+    [Theory]
+    [InlineData(AccuracyCondition.AfterMove, 1, 1)]
+    [InlineData(AccuracyCondition.FirstAfterMove, 1, 0)]
+    public void MovingHalfTheAllowanceHelpsTheAttack(AccuracyCondition condition, int first, int second)
+    {
+        decimal[] Totals(decimal share)
+        {
+            var s = Duel(Weapon(0, new(Accuracy: [new(condition, 1)]), reach: 1000), distance: 500); var half = CombatMovement.Maximum(s, Encounter(s), A) / 2;
+            if (share > 0) s = Do(s, new(CombatAction.Move, ActorId: A, Destination: new(half * share, 0)));
+            Assert.False(Encounter(s).Turn!.Struck); var totals = new List<decimal>();
+            for (var i = 0; i < 2; i++)
+            {
+                s = Do(s, new(CombatAction.Attack, ActorId: A, TargetId: B, AttackId: "swing")); s = Do(s, new(CombatAction.React, ActorId: B, Defense: DefenseChoice.None, PhysicalRolls: [new(20, 15), new(10, 5)]));
+                totals.Add(Encounter(s).Events!.Last(e => e.Kind == "attack").AttackTotal!.Value);
+                var e = Encounter(s); Assert.Equal(condition == AccuracyCondition.FirstAfterMove, e.Turn!.Struck);
+                s = s with { Encounters = [e with { Turn = e.Turn with { MainAvailable = true } }] };
+            }
+            return [.. totals];
+        }
+        var still = Totals(0); Assert.Equal(still, Totals(.99m)); Assert.Equal([still[0] + first, still[1] + second], Totals(1));
+    }
+
+    // Alabarda, chicote e semelhantes: soma no teste só da manobra que a arma favorece, no alcance dela.
+    [Fact]
+    public void WeaponFavorsOnlyItsManeuversWithinItsReach()
+    {
+        (Result<bool> Valid, decimal Total) Try(ManeuverRule? rule, ManeuverKind kind, decimal distance = 1)
+        {
+            var s = Duel(Weapon(0, new(Maneuver: rule), reach: 5), distance: distance); var e = Encounter(s);
+            s = s with { Encounters = [e with { Participants = [.. e.Participants.Select(p => p.Profile.CharacterId == A ? p with { Profile = p.Profile with { ManeuverApprovals = [new(kind, B, "Fixture")] } } : p)] }] };
+            var change = new CombatChange(CombatAction.Maneuver, EncounterId: e.Id, ActorId: A, TargetId: B, Maneuver: kind); var valid = CombatEngine.Validate(s, change); if (!valid.IsSuccess) return (valid, 0);
+            s = Do(s, change); s = Do(s, new(CombatAction.React, ActorId: B, Defense: DefenseChoice.Strength, PhysicalRolls: [new(20, 10), new(20, 9)])); return (valid, Encounter(s).Events!.Last(x => x.Kind == "maneuver").AttackTotal!.Value);
+        }
+        var trip = new ManeuverRule([ManeuverKind.Trip], 2);
+        Assert.Equal(Try(null, ManeuverKind.Trip).Total + 2, Try(trip, ManeuverKind.Trip).Total); Assert.Equal(Try(null, ManeuverKind.Grapple).Total, Try(trip, ManeuverKind.Grapple).Total);
+        Assert.Equal("combat_action_impossible", Try(null, ManeuverKind.Trip, 5).Valid.Error); Assert.True(Try(trip, ManeuverKind.Trip, 5).Valid.IsSuccess);
+        Assert.Equal("combat_action_impossible", Try(trip, ManeuverKind.Trip, 5.1m).Valid.Error); Assert.Equal("combat_action_impossible", Try(trip, ManeuverKind.Grapple, 5).Valid.Error);
+        foreach (var bad in new ManeuverRule[] { new([], 2), new([ManeuverKind.Trip, ManeuverKind.Trip], 2), new([ManeuverKind.Feint], 2), new([ManeuverKind.Trip], -1) }) Assert.False(ItemMechanicsRules.Valid(Weapon(0, new(Maneuver: bad))));
+    }
+
     [Theory]
     [InlineData(0, 100)]
     [InlineData(1, 105)]

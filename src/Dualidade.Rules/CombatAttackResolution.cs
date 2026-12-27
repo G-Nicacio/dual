@@ -109,8 +109,11 @@ public static class CombatAttackResolution
         if (attack.AccuracyRules is not null || attack.MasteryRank >= ConventionalMasteryRules.Expert)
         {
             var distance = StrahlTalentRules.Distance(s.State, s.Encounter, plan.ActorId, targetId, plan.OpportunityPosition);
-            situational = ItemMechanicsRules.Accuracy(attack, distance, defense, opportunity) + ConventionalMasteryRules.Accuracy(attack, distance, opportunity) + ConventionalMasteryRules.BehindAccuracy(actor, target, attack);
+            var own = s.Encounter.Turn?.CharacterId == plan.ActorId && !plan.Counter && !opportunity;
+            situational = ItemMechanicsRules.Accuracy(attack, distance, defense, opportunity, own && ItemMechanicsRules.Moved(s.State, s.Encounter, plan.ActorId), s.Encounter.Turn?.Struck != true) + ConventionalMasteryRules.Accuracy(attack, distance, opportunity) + ConventionalMasteryRules.BehindAccuracy(actor, target, attack);
         }
+        if (s.Encounter.Turn is { Struck: false } turn && turn.CharacterId == plan.ActorId && !plan.Counter && !opportunity && ItemMechanicsRules.FavorsFirst(actor.Profile))
+            s.Encounter = s.Encounter with { Turn = turn with { Struck = true } };
         var total = CombatMath.AttackTotal(natural, CombatMath.Mod(actorSheet, attack.Attribute), rank, attack.AccuracyBonus,
             (benefits?.AccuracyBonus ?? 0) + riposte + situational + perk.Accuracy + cyber.Accuracy, penalty, aimedPenalty, advantageBonus, prone);
         if (pinnedRoll is not null) total = pinnedRoll.Total;

@@ -295,7 +295,9 @@ public static class SheetRules
                     }
                     break;
                 case SheetAction.AddModifier:
-                    if (change.Modifier is null || string.IsNullOrWhiteSpace(change.Reason) || sheet.Modifiers.Any(m => m.Id == change.Modifier.Id)) return Result<SheetState>.Fail("invalid_modifier");
+                    if (change.Modifier is null || string.IsNullOrWhiteSpace(change.Reason) || sheet.Modifiers.Any(m => m.Id == change.Modifier.Id)
+                        // Estes dois prefixos são refeitos a cada comando: um modificador do mestre com eles sumiria sozinho.
+                        || change.Modifier.Id is { } id && (id.StartsWith(CyberneticsRules.ModifierPrefix, StringComparison.Ordinal) || id.StartsWith(EquipmentAttributeRules.ModifierPrefix, StringComparison.Ordinal))) return Result<SheetState>.Fail("invalid_modifier");
                     sheet = sheet with { Modifiers = [.. sheet.Modifiers, change.Modifier] }; break;
                 case SheetAction.ExpireModifier:
                     if (!sheet.Modifiers.Any(m => m.Id == change.ModifierId)) return Result<SheetState>.Fail("invalid_modifier");

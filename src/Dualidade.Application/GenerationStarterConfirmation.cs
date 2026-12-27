@@ -745,7 +745,8 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
                 if (!installed.IsSuccess) return Fail<GenerationConfirmationAck>(installed.Error!);
                 next = installed.Value!;
             }
-            // Atributo passivo de implante já vale na ficha criada, sem esperar o próximo comando da mesa.
+            // Atributo de peça vestida e de implante já vale na ficha criada, sem esperar o próximo comando da mesa.
+            next = EquipmentAttributeRules.Settle(next);
             next = CyberneticsRules.Settle(next, next);
             var ack = new GenerationConfirmationAck(input.CommandId, draft, value.Preview.DraftRevision, revision, mapping.ToArray());
             await tx.CommitConfirmation(next, actor.Id, new(fingerprint, ack), ct);

@@ -148,6 +148,7 @@ public static class AssetCatalogRules
             var manifests = Merge(previous.Manifestations ?? [], definitions.Select(Resolve).ToArray(), m => m.Id + "\n" + m.Version);
             if (!VoxOriginalRules.ValidCatalog(manifests)) return Result<AssetCatalog>.Fail("invalid_vox_original_catalog");
             var library = Merge(previous.Perks ?? [], perks, p => p.Id + "\n" + p.Version);
+            if (items.Any(i => !EquipmentAttributeRules.Valid(i))) return Result<AssetCatalog>.Fail("equipment_attribute_incompatible");
             foreach (var item in items.Where(i => i.Perk is not null))
             {
                 if (library.FirstOrDefault(p => p.Id == item.Perk!.Id && p.Version == item.Perk.Version) is not { } perk) return Result<AssetCatalog>.Fail("catalog_reference_missing");

@@ -917,6 +917,8 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         state = command.Action == CampaignAction.Table && command.TableChange!.Action == TableAction.Correct
             ? CombatScoreRules.Clear(state) : CombatScoreRules.Commit(previous, state);
         state = EconomyEngine.FollowClock(state);
+        // Antes da cibernética: o implante que soma sobre o atributo efetivo já conta o equipamento.
+        state = EquipmentAttributeRules.Settle(state);
         state = CyberneticsRules.Settle(previous, state);
         state = CombatProjection.Refresh(previous, state);
         state = ArenaProjection.Refresh(previous, state);
