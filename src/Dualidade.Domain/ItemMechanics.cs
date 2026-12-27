@@ -7,8 +7,8 @@ public enum PhysicalForm { Slashing, Piercing, Blunt, Projectile }
 // Sem forma, vale para o dano físico que não tem linha própria na mesma armadura.
 public sealed record ArmorReduction([property: JsonRequired] decimal Fraction,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PhysicalForm? Form = null);
-// AfterMove pede metade do deslocamento gasto no próprio turno; FirstAfterMove vale só no primeiro ataque dele.
-public enum AccuracyCondition { Always, Adjacent, Beyond, FarHalf, Opportunity, AgainstParry, TwoHanded, AfterMove, FirstAfterMove }
+// AfterMove pede metade do deslocamento gasto no próprio turno; FirstAfterMove vale só no primeiro ataque dele. Aimed soma quando o tiro se beneficia de Mirar.
+public enum AccuracyCondition { Always, Adjacent, Beyond, FarHalf, Opportunity, AgainstParry, TwoHanded, AfterMove, FirstAfterMove, Aimed }
 // Metres só existe em Beyond: o alvo precisa estar além dessa distância.
 public sealed record AccuracyRule([property: JsonRequired] AccuracyCondition Condition, [property: JsonRequired] decimal Value,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Metres = null);

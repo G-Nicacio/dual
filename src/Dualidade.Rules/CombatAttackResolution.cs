@@ -106,22 +106,23 @@ public static class CombatAttackResolution
         if (target.FeintedBy == plan.ActorId) advantageBonus += 3;
         var prone = (target.Conditions ?? []).Any(c => c.DefinitionId == "prone") ? attack.Melee ? 2 : -2 : 0;
         var riposte = plan.Counter && !opportunity ? ReviewedRiposte.Accuracy(s.State, actorSheet) : 0;
+        var shot = pinnedRoll is null && strahl is null && !plan.Counter && !opportunity ? MarksmanRules.Take(s, plan.ActorId, targetId, attack) : new();
         var situational = 0m;
         if (attack.AccuracyRules is not null || attack.MasteryRank >= ConventionalMasteryRules.Expert)
         {
             var distance = StrahlTalentRules.Distance(s.State, s.Encounter, plan.ActorId, targetId, plan.OpportunityPosition);
             var own = s.Encounter.Turn?.CharacterId == plan.ActorId && !plan.Counter && !opportunity;
-            situational = ItemMechanicsRules.Accuracy(attack, distance, defense, opportunity, own && ItemMechanicsRules.Moved(s.State, s.Encounter, plan.ActorId), s.Encounter.Turn?.Struck != true) + ConventionalMasteryRules.Accuracy(attack, distance, opportunity) + ConventionalMasteryRules.BehindAccuracy(actor, target, attack);
+            situational = ItemMechanicsRules.Accuracy(attack, distance, defense, opportunity, own && ItemMechanicsRules.Moved(s.State, s.Encounter, plan.ActorId), s.Encounter.Turn?.Struck != true, shot.Aimed) + ConventionalMasteryRules.Accuracy(attack, distance, opportunity) + ConventionalMasteryRules.BehindAccuracy(actor, target, attack);
         }
         if (s.Encounter.Turn is { Struck: false } turn && turn.CharacterId == plan.ActorId && !plan.Counter && !opportunity && ItemMechanicsRules.FavorsFirst(actor.Profile))
             s.Encounter = s.Encounter with { Turn = turn with { Struck = true } };
         var total = CombatMath.AttackTotal(natural, CombatMath.Mod(actorSheet, attack.Attribute), rank, attack.AccuracyBonus,
-            (benefits?.AccuracyBonus ?? 0) + riposte + situational + perk.Accuracy + cyber.Accuracy, penalty, aimedPenalty, advantageBonus, prone);
+            (benefits?.AccuracyBonus ?? 0) + riposte + situational + shot.Accuracy + perk.Accuracy + cyber.Accuracy, penalty, aimedPenalty, advantageBonus, prone);
         if (pinnedRoll is not null) total = pinnedRoll.Total;
         if (pinnedRoll is null && RacialReflectionRules.TryReflect(s, plan, attack, before, paid, new(natural, total), strahl, benefits)) return null;
-        var defenses = Defenses(s, targetId, reflector ?? plan.ActorId, benefits?.IgnoresCover == true, attack.Form, opportunity && !plan.Interruption);
+        var defenses = Defenses(s, targetId, reflector ?? plan.ActorId, benefits?.IgnoresCover == true || shot.IgnoresCover, attack.Form, opportunity && !plan.Interruption);
         defenses = PerkRules.Defend(s, targetId, defense, defenses);
-        var (hit, critical) = CombatMath.AttackOutcome(natural, total, defenses, defense, actor.CrimsonRounds > 0, ConventionalMasteryRules.CriticalMargin(actor, target, attack) + perk.Margin + cyber.Margin);
+        var (hit, critical) = CombatMath.AttackOutcome(natural, total, defenses, defense, actor.CrimsonRounds > 0, ConventionalMasteryRules.CriticalMargin(actor, target, attack) + shot.Margin + perk.Margin + cyber.Margin);
         // Garantido é o crítico, nunca o acerto: o natural continua o mesmo e quem errou continua errando.
         critical |= hit && cyber.Guaranteed;
         var ownPolicies = (attack.EnergyPolicyIds ?? []).Select(id => before.Resources!.Policies!.Single(p => p.Id == id)).ToArray();

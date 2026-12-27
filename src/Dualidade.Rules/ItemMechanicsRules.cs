@@ -40,7 +40,8 @@ public static class ItemMechanicsRules
             && (m.TwoHandedDice is not { } dice || model.Weapon?.Hands == 1 && dice.Length == 1 && dice.All(d => d is not null && d.Count > 0 && d.Sides > 0))
             && (m.Accuracy is not { } accuracy || accuracy.Length is > 0 and <= 10 && accuracy.All(r => r is not null && Enum.IsDefined(r.Condition)
                 && (r.Condition == AccuracyCondition.Beyond) == r.Metres is > 0 && (r.Condition == AccuracyCondition.Beyond || r.Metres is null)
-                && (r.Condition != AccuracyCondition.TwoHanded || m.TwoHandedDice is not null)))
+                && (r.Condition != AccuracyCondition.TwoHanded || m.TwoHandedDice is not null)
+                && (r.Condition != AccuracyCondition.Aimed || model.Weapon?.Family is "bows" or "crossbows" or "firearms")))
             && (m.Maneuver is not { } maneuver || weapon && maneuver.Value is >= 0 and <= 20 && maneuver.Kinds is { Length: > 0 and <= 5 } kinds && kinds.Distinct().Count() == kinds.Length
                 && kinds.All(k => k is ManeuverKind.Grapple or ManeuverKind.Trip or ManeuverKind.Push or ManeuverKind.Pull or ManeuverKind.Disarm))
             && (m.Reductions is not { } reductions || reductions.Length is > 0 and <= 5 && reductions.All(r => r is not null && r.Fraction is > 0 and <= 1
@@ -126,7 +127,7 @@ public static class ItemMechanicsRules
             : i.Id == stack.Id ? i with { Quantity = i.Quantity - amount, History = [.. i.History ?? [], reason] } : i).ToArray());
     }
 
-    public static decimal Accuracy(CombatAttack attack, decimal distance, DefenseChoice defense, bool opportunity, bool moved = false, bool first = false) => (attack.AccuracyRules ?? [])
+    public static decimal Accuracy(CombatAttack attack, decimal distance, DefenseChoice defense, bool opportunity, bool moved = false, bool first = false, bool aimed = false) => (attack.AccuracyRules ?? [])
         .Where(r => r.Condition switch
         {
             AccuracyCondition.Adjacent => distance <= AdjacentMetres,
@@ -136,6 +137,7 @@ public static class ItemMechanicsRules
             AccuracyCondition.AgainstParry => defense == DefenseChoice.Parry,
             AccuracyCondition.AfterMove => moved,
             AccuracyCondition.FirstAfterMove => moved && first,
+            AccuracyCondition.Aimed => aimed,
             _ => false
         }).Sum(r => r.Value);
 

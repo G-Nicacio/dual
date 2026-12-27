@@ -210,6 +210,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
             else if (c.Action == CombatAction.Maneuver) cost = c.UsePerk ? CombatCost.Bonus : ConventionalMasteryRules.ManeuverCost(encounter!.Turn, c.TargetId, c.Maneuver);
             else if (c.Action == CombatAction.ActivatePerk) cost = PerkRules.Options(tx.State, encounter!, c.ActorId!.Value).Single(o => o.ItemId == c.ItemId).Cost;
             else if (c.Action == CombatAction.ActivateCyber) (cost, energy) = CyberneticsCombat.Quote(tx.State, encounter!, c);
+            else if (c.Action == CombatAction.Aim) cost = MarksmanRules.Validate(tx.State, encounter!, c.ActorId!.Value, c.AimPayment).Value;
             else if (c.Action == CombatAction.Reload) cost = ItemMechanicsRules.ReloadCost(tx.State.Assets, sheet, c.ItemId);
             else if (c.Action == CombatAction.Move && c.Destination is not null) movement = CombatMovement.Cost(encounter!, c.ActorId!.Value, c.Destination);
             else if (c.Action is CombatAction.ActivateAscension or CombatAction.DeactivateAscension)
@@ -246,6 +247,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 : c.Action == CombatAction.React && encounter?.Pending?.Kind == StrahlSalvoWindowRules.Kind ? "Escolha para um único feixe. Nenhuma rolagem foi antecipada; a reação só é debitada se disponível na resolução conjunta."
                 : c.Action == CombatAction.InterceptAttack ? "Lâminas longas, Mestre: gasta a reação, leva você até o ponto escolhido e o golpe passa a ter você como alvo."
                 : c.Action == CombatAction.InterruptShot ? "Armas de fogo, Mestre: gasta a reação e um disparo antes do golpe. O ataque só é impedido se quem ataca ficar incapaz de agir."
+                : c.Action == CombatAction.Aim ? "Mirar: o próximo ataque à distância deste turno recebe o benefício. Mover-se antes dele cancela." + (c.AimPayment == AimPayment.Movement ? " O movimento que resta neste turno será perdido." : c.AimPayment == AimPayment.AfterMove ? " Gasta o uso gratuito até o próximo descanso." : "")
                 : c.Action == CombatAction.ActivatePerk ? "Perk do equipamento: " + PerkRules.Options(tx.State, encounter!, c.ActorId!.Value).Single(o => o.ItemId == c.ItemId).Effect
                 : c.Action is CombatAction.ActivateCyber or CombatAction.EndCyber ? CyberneticsCombat.Preview(tx.State, encounter!, c)
                 : "A confirmação revalida o estado. Nenhum dado foi rolado. Ataques aguardam a reação antes de cobrar e resolver; consequências de dados físicos só entram pelo mestre.", cost, energy, movement,

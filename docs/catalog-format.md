@@ -167,6 +167,7 @@ O flanco é uma condição que o mestre marca no alvo, com `definitionId` igual 
 ### Arma em movimento e manobra favorecida
 
 - Em `mechanics.accuracy`, a condição 7 vale depois de gastar metade do deslocamento no próprio turno, e a 8 só no primeiro ataque desse turno. A metade usa o deslocamento de um movimento normal, já com carga, condição e armadura. Reação e contra-ataque não contam.
+- A condição 9 soma quando o tiro se beneficia de Mirar. Só vale em arcos, bestas e armas de fogo.
 - `mechanics.maneuver` traz `kinds` (0 agarrar, 1 derrubar, 2 empurrar, 3 puxar, 4 desarmar) e `value`. Com a arma na mão, a manobra soma `value` no teste e pode ser tentada até o alcance da arma. Duas armas que ajudam na mesma manobra não somam. `value` zero só estende o alcance.
 
 ### Arma de vestir
@@ -185,3 +186,20 @@ O modelo raro, épico ou lendário pode trazer `attribute`: `kind` (0 Força, 1 
 ### Cibernética
 
 Sistemas, implantes e operações têm catálogo próprio. Veja [cibernetica/regras.md](cibernetica/regras.md).
+
+
+## Talentos de atirador
+
+O efeito tipado (`effects[].kind`) liga o talento à regra. Os números ficam na definição e o mestre autoriza o executor, como nos outros talentos com efeito automático.
+
+| kind | Efeito | value |
+|---|---|---|
+| 25 | Mirar, com ação bônus: soma no próximo ataque à distância do turno | bônus |
+| 26 | O tiro mirado ignora cobertura parcial | vazio |
+| 27 | O tiro mirado amplia a margem de crítico | pontos |
+| 28 | Mirar gastando o movimento que resta, com ao menos metade dele | vazio |
+| 29 | O tiro mirado ignora também a cobertura elevada | vazio |
+| 30 | Mirar sem custo depois de percorrer metade do deslocamento. Exige `maxUses` e recarga por descanso | vazio |
+| 31 | Primeiro ataque à distância depois de percorrer metade do deslocamento | bônus |
+
+Mover-se depois de mirar cancela o benefício. O ataque gasta a mira, acertando ou não. Reação e contra-ataque não usam nenhum dos dois.

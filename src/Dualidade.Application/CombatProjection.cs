@@ -109,7 +109,8 @@ public static class CombatProjection
                 e.DivineMaintenance is { } decision && (gm || Control(decision.ActorId) && profiles.Any(p => p.CharacterId == decision.ActorId && p.Hartowanie is not null && p.Trwanie is not null)) ? decision : null, RegenerationAccess.Window(state, e, gm, Control), RacialArsenalProjection.Project(state, e, actor), RacialArsenalProjection.Interruption(state, e, actor),
                 e.AnatomyProtections is [var wound, ..] && (gm || Control(wound.DefenderId)) ? Protection(e, wound) : null,
                 e.Turn is { } active && (gm || Control(active.CharacterId)) && PerkRules.Options(state, e, active.CharacterId) is { Length: > 0 } options ? options : null,
-                e.Turn is { } attacker && (gm || Control(attacker.CharacterId)) && PerkRules.Declarable(state, e.Participants.Single(p => p.Profile.CharacterId == attacker.CharacterId).Profile) is { Length: > 0 } declared ? declared : null));
+                e.Turn is { } attacker && (gm || Control(attacker.CharacterId)) && PerkRules.Declarable(state, e.Participants.Single(p => p.Profile.CharacterId == attacker.CharacterId).Profile) is { Length: > 0 } declared ? declared : null,
+                e.Turn is { } marksman && (gm || Control(marksman.CharacterId)) && MarksmanRules.Options(state, e, marksman.CharacterId) is { Length: > 0 } aims ? aims : null));
         }
         return views.ToArray();
     }

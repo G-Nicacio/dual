@@ -188,6 +188,7 @@ public static class CombatEngine
         if (CombatValidation.Restricted(participant, ActionRestriction.Body)) return Result<bool>.Fail("combat_action_impossible");
         if (change.Action == CombatAction.AssistAwakening) return CombatAwakeningRules.ValidateAssist(state, e, change);
         if (change.Action == CombatAction.ActivatePerk) return PerkRules.ValidateActivation(state, e, change);
+        if (change.Action == CombatAction.Aim) return MarksmanRules.Validate(state, e, change.ActorId.Value, change.AimPayment) is { IsSuccess: false } refused ? Result<bool>.Fail(refused.Error!) : Result<bool>.Success(true);
         if (change.Action == CombatAction.Reload) return CombatInventory.ValidateReload(state, e, change);
         if (change.Action == CombatAction.Interact) return CombatInventory.Validate(state, e, change);
         if (change.Action == CombatAction.StandUp) return (participant.Conditions ?? []).Any(c => c.DefinitionId == "prone") && CombatMovement.Remaining(state, e) >= CombatMovement.StandUpCost(state, e, change.ActorId.Value) && CombatMovement.Maximum(state, e, change.ActorId.Value) > 0 ? Result<bool>.Success(true) : Result<bool>.Fail("insufficient_movement");
@@ -394,6 +395,7 @@ public sealed class CombatSession
             case CombatAction.ActivatePerk: PerkRules.Activate(this, c); break;
             case CombatAction.ActivateCyber: CyberneticsCombat.Activate(this, c); break;
             case CombatAction.EndCyber: CyberneticsCombat.End(this, c); break;
+            case CombatAction.Aim: MarksmanRules.Aim(this, actor, c.AimPayment); break;
             case CombatAction.Reload: CombatInventory.Reload(this, c); break;
             case CombatAction.InterceptAttack: ConventionalMasteryRules.Intercept(this, c); break;
             case CombatAction.InterruptShot: ConventionalMasteryRules.Interrupt(this, c); break;

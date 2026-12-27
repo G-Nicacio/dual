@@ -32,6 +32,8 @@ public static class SpatialExecution
     }
     private static void CommitStep(CombatSession s, Guid actor, Position3 point, decimal cost)
     {
+        // Um deslocamento sem custo em metros também desfaz a mira.
+        if (s.Encounter.Turn is { AimedAt: not null } turn && s.Participant(actor).Profile.Position != point) s.Encounter = s.Encounter with { Turn = turn with { AimedAt = null } };
         SetPosition(s, actor, point);
         s.Spend(CombatCost.Free); s.Encounter = s.Encounter with { Turn = s.Encounter.Turn! with { MovementSpent = checked(s.Encounter.Turn.MovementSpent + cost) } };
     }
