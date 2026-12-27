@@ -4,7 +4,7 @@
 
 - Na prévia rápida, o mestre escreve um nível e um peso por linha. Cada candidato recebe um desses níveis. Campo vazio é o nível fixo de sempre.
 - **Nenhum peso vem sugerido.** Não há distribuição padrão, exemplo numérico na tela nem percentual. A proporção é decisão do mestre.
-- Valem de um a quatro níveis distintos, de N1 a N4, com peso inteiro de 1 a 1.000.000. Fora disso, a receita é recusada, e nada é ajustado. O teto do peso é operacional.
+- Valem níveis distintos de N1 até o teto da origem escolhida: N4 para humano e híbrido, N6 para demônio e deusa puros. O peso é inteiro, de 1 a 1.000.000. Fora disso, a receita é recusada, e nada é ajustado. O teto do peso é operacional.
 - O candidato que sai no N3 é exatamente o que a mesma receita daria naquela posição com nível fixo 3: o sorteio de nível tem sequência própria e não desloca nenhuma outra.
 - Cada candidato mostra o próprio nível e o próprio orçamento. A confirmação usa os dois, inclusive para os pontos de talento.
 - Regenerar atributos, perícias ou maestrias, comparar alternativas e transferir pontos não muda o nível.
@@ -27,4 +27,4 @@ A Relíquia opcional, escolhida só na confirmação, continua permitida: ali o 
 - A chance das perícias não é calculada com nível sorteado, porque cada nível tem outro número de pontos. A tela diz isso, em vez de mostrar a conta de um nível só.
 - O sorteio não desvia de um nível que não cabe nos limites. Se ele sair para qualquer candidato, a geração inteira é recusada, e a tela avisa.
 
-**Fora desta fatia.** N5 e acima, cotas exatas por nível, faixa com distribuição numérica, combinação com planos por candidato e chance das perícias por mistura de níveis. Por isso a decisão fica Parcial.
+**Limites.** Acima do teto da própria origem, o nível depende de Relíquia ou de outro plano individual, e por isso não é sorteado. A chance das perícias com nível sorteado sai pela [estimativa por amostra](mega3-probabilidades-188-193.md#estimativa-por-amostra).

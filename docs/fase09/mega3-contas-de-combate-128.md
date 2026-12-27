@@ -35,8 +35,9 @@ Só o mestre lê; jogador recebe 404. O pedido leva o selo da ficha integral, e 
 ## Limites
 
 - **Sem nota e sem comparação automática (D09-127, 131 e 132).** Pesos por arquétipo e escalas de comparação são decisão de autor e continuam sem fonte.
-- **Sem cenários prontos.** D09-129 fica parcial: o cenário é o que o mestre digita, sem calibração.
-- **Um golpe só.** Custo de Energy, sobrecarga e horizontes de várias rodadas (D09-130) não entram.
+- **Oponente de referência.** O mestre pode partir de uma ficha do nível pedido com os pontos divididos por igual, e ajustar. É régua, não inimigo típico, e não foi calibrada.
+- **Vários turnos (D09-130).** De 1 a 20, repetindo o mesmo golpe ou a mesma capacidade. O dano acumulado sai da distribuição exata do golpe, e o custo passa pelo motor de Energy da ficha, com Vazão, Controle, manutenção e sobrecarga. Quando a conta exata seria grande demais, a tela recusa em vez de aproximar.
+- **O alvo não reage.** Nos vários turnos, ele não se cura, não muda de defesa e não contra-ataca. Alternar capacidades é decisão tática, da F10.
 - O Índice de Poder não usa estas contas.
 
 ## Testes

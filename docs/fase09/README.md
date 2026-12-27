@@ -42,6 +42,14 @@
 - [Seleção por métrica, D09-155](mega3-selecao-155.md).
 - [Atributo natural extraordinário, D09-027](mega3-natural-extraordinario-027.md).
 - [Nível sorteado com pesos do mestre, D09-014](mega3-nivel-sorteado-014.md).
+- [Curvas e mistura no estoque, D09-022](mega3-curvas-estoque-022.md).
+- [Editar todos os valores e gerar parecidos, D09-008, 161 e 168](mega3-edicao-e-parecidos-008-161-168.md).
+- [Arquétipos próprios e template com kit, D09-035 e 158](mega3-arquetipos-proprios-e-kit-035-158.md).
+- [Rebalanceamento sugerido, D09-164 e 171](mega3-rebalanceamento-164-171.md).
+- [Travar peça e montar em torno de uma arma, D09-162, 031, 032 e 064](mega3-travas-e-arma-162-031-032-064.md).
+- [Quem impede o lote, D09-153](mega3-lote-parcial-153.md).
+- [Avaliação de técnicas particulares, D09-105](mega3-tecnica-particular-105.md).
+- [Resumo comum da ficha e maestria de Vox, D09-190, 120 e 061](mega3-resumo-da-ficha-e-vox-190-061.md).
 - [Ápice não abre Imposição nem Liberação, D09-176](mega3-apice-proibicoes-176.md).
 - [Decisões aprovadas](01-decisoes.md) e [matriz de rastreabilidade](06-matriz-decisoes.md).
 - [Contratos gerais](02-contratos.md), [entregas e QA](03-entregas-e-qa.md) e [protocolo de retomada](04-operacao-e-retomada.md).

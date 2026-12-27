@@ -14,7 +14,7 @@
 - Receitas, rascunhos, selos e recibos sem concessão ficam idênticos aos anteriores.
 - Os tetos de 1.000.000 para valor e custo e de 300 caracteres para a fonte são operacionais.
 
-**O que falta para a decisão ficar completa.** Somar a concessão a Relíquia, Profano, Avatar, Primeiro Eco ou Imortalidade no mesmo lote, ou a uma Relíquia escolhida na confirmação do mesmo NPC. Hoje isso é recusado, porque nenhuma decisão diz como as concessões se combinam. É limitação da implementação, não regra do cânone. Enquanto faltar, D09-027 continua Parcial.
+**Junto de outra condição (26/12).** A concessão pode acompanhar Relíquia, Profano, Avatar, Primeiro Eco ou Imortalidade do mesmo NPC. Nenhuma regra nova foi criada: cada decisão traz só o que já trazia. A condição define classe, cap e acesso; a concessão muda só o natural e o custo dele. O teste cria cada condição com e sem a concessão e compara as duas fichas.
 
 **Limites desta fatia.** Vale para a criação pelo gerador rápido; não edita personagens já existentes.
 

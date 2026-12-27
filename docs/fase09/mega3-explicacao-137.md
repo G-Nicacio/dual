@@ -44,4 +44,4 @@ Com as fichas integrais preparadas, o mestre clica em "Explicar as fichas". Para
 
 ## Limites
 
-"Pesos sorteados" não garante que outro sorteio mudaria aquele valor. Na ficha integral, Vox e concessões especiais não são explicados, e a tela não mostra a conta da porcentagem de Energy acessível. Quando a política de maestrias da campanha impede a etapa, não há linha de maestria.
+"Pesos sorteados" não garante que outro sorteio mudaria aquele valor. Na ficha integral, cada Vox diz se foi indicado pelo mestre ou saiu da lista, com a chance de entrar nela. Cada concessão (Inata, Relíquia, Profano, Avatar, Primeiro Eco, Imortalidade, natural extraordinário e Aceitação) aparece como escolha do mestre, com a fonte. A tela não mostra a conta da porcentagem de Energy acessível. Quando a política de maestrias da campanha impede a etapa, não há linha de maestria.
