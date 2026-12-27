@@ -6,7 +6,7 @@ using static Dualidade.Tests.CombatEngineTests;
 namespace Dualidade.Tests;
 
 // Modelos sintéticos: nenhum nome ou número do catálogo da campanha aparece aqui.
-public sealed class CyberneticsTests
+public sealed partial class CyberneticsTests
 {
     private const string V = "test-1";
     private static CyberProperty On(CyberPropertyKind kind, decimal value = 0, AttributeKind? attribute = null, decimal? cap = null, bool grow = false) => new(kind, value, CyberPhase.Active, attribute, cap, Amplifiable: grow);

@@ -75,6 +75,8 @@ public static class CyberneticsCombat
         var (body, unit, model, charge) = ready.Value; var e = s.Encounter; var activation = model.Activation!;
         var paid = CyberneticsRules.Pay(s.State, s.Sheet(actor), body, charge, energy).Value; s.SetSheet(actor, paid.Sheet); body = paid.Body;
         var budget = Budget(s.State, e, actor);
+        if (unit.Id != body.System.Id && (body.Active ?? []).Any(a => a.UnitId == body.System.Id) && CyberneticsRules.Sum(Read(s.State, e, actor), CyberPropertyKind.ImplantUseWear) is > 0 and var strain)
+            body = Strained(s.State, body, u => u.Id == unit.Id, CyberneticsRules.IntegrityMaximum(s.State, unit) * strain);
         if (activation.Rounds > 0)
             body = body with { Active = [.. body.Active ?? [], new(unit.Id, e.Id, e.Round, e.Round, checked(e.Round + activation.Rounds - 1), energy, choice)] };
         else
@@ -108,8 +110,18 @@ public static class CyberneticsCombat
         var budget = Budget(s.State, s.Encounter, body.CharacterId); var name = CyberneticsRules.Model(s.State, CyberneticsRules.Units(body).First(u => u.Id == active.UnitId)).Name;
         Store(s, CyberneticsRules.End(s.State, body, active, s.Encounter, lastRound, full), settle);
         Grant(s, body.CharacterId, budget);
+        if (full && CyberneticsRules.Defects(s.State, CyberneticsRules.Units(body).First(u => u.Id == active.UnitId), CyberPropertyKind.Overheat) is > 0 and var heat) Quickhacks.Hurt(s, body.CharacterId, heat, "Superaquecimento");
         s.Event("cyber_ended", body.CharacterId, message: full ? $"{name}: duração máxima atingida." : $"{name}: encerrado.");
         if (Read(s.State, s.Encounter, body.CharacterId).Any(r => r.Property is { Kind: CyberPropertyKind.Incapacitated })) Stun(s, body.CharacterId, name, 1);
+    }
+    private static CyberBody Strained(CampaignState state, CyberBody body, Func<CyberUnit, bool> which, decimal amount) =>
+        body with { Implants = [.. (body.Implants ?? []).Select(u => which(u) ? u with { Integrity = Math.Max(0, u.Integrity - Numbers.Ceil(amount)) } : u)] };
+    // Só com o defeito: o que segura o golpe gasta como a armadura gasta, na proporção que o catálogo escreveu.
+    public static void WearDefenders(CombatSession s, Guid target, decimal armorWear)
+    {
+        if (CyberneticsRules.Body(s.State, target) is not { } body || CyberneticsRules.Sum(Read(s.State, s.Encounter, target), CyberPropertyKind.DefensiveImplantWear) is not (> 0 and var share)) return;
+        bool Holds(CyberUnit u) => u.Integrity > 0 && CyberneticsRules.Model(s.State, u).Properties.Any(p => p.Kind == CyberPropertyKind.PhysicalReduction && (p.Phase == CyberPhase.Passive || p.Phase == CyberPhase.Active && (body.Active ?? []).Any(a => a.UnitId == u.Id)));
+        Store(s, Strained(s.State, body, Holds, armorWear * share)); Settle(s);
     }
     internal static void Stun(CombatSession s, Guid target, string source, int rounds) => s.AddCondition(target, new($"{Collapse}:{s.CommandId:N}:{target:N}", Collapse, source, Remaining: rounds, Unit: TickUnit.GlobalRound,
         Restrictions: ActionRestriction.Main | ActionRestriction.Bonus | ActionRestriction.Movement | ActionRestriction.Reaction, KnownToController: true, Nature: ConditionNature.Neurological));

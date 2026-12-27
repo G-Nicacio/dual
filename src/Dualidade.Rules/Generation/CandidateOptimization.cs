@@ -24,6 +24,8 @@ public sealed record OptimizationOutcome(OptimizationStatus Status, int Operatio
 public sealed record PowerReference(int Level, decimal Potential, decimal EnergyStock);
 public sealed record PowerDimension(OptimizationMeasure Measure, decimal Value, decimal Reference,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Index);
+// O que o corpo modificado muda sem ninguém ligar nada: a ficha com os atributos do implante, perícias, defesa e deslocamento.
+internal sealed record PowerCybernetics(SheetState Sheet, IReadOnlyDictionary<string, int> Skills, int Defense, decimal Movement);
 public sealed record PowerReading(AttributeKind Attribute, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Mastery, PowerDimension[] Dimensions);
 // O que a referência traz para uma luta, sem equipamento.
 public sealed record ReferenceOpponent(int Level, decimal Potential, decimal Hp, decimal Attack, decimal Passive, decimal Dodge, decimal Block, decimal Parry);
@@ -120,7 +122,7 @@ public static class CandidateOptimization
     }
 
     // D09-126, 128, 169, 170 e 195: a mesma régua para uma ficha inteira. Cada camada soma o que a anterior não tinha: ficha, talentos, proteção.
-    internal static Result<PowerReading[]> Read(SheetState sheet, PowerReference reference, PassiveCombatBonuses talents, IReadOnlyDictionary<string, int>? talentSkills, EquipmentDefenseProfile? protection)
+    internal static Result<PowerReading[]> Read(SheetState sheet, PowerReference reference, PassiveCombatBonuses talents, IReadOnlyDictionary<string, int>? talentSkills, EquipmentDefenseProfile? protection, PowerCybernetics? cybernetics = null)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         if (!Valid(reference))
@@ -128,12 +130,21 @@ public static class CandidateOptimization
         try
         {
             var opponent = ReferenceSheet(reference);
-            var trained = sheet with
+            SheetState Trained(SheetState current, IReadOnlyDictionary<string, int>? extra) => current with
             {
-                Skills = [.. sheet.Skills.Select(skill => skill with { ExternalBonus = checked(skill.ExternalBonus + (talentSkills?.GetValueOrDefault(skill.Id) ?? 0)) })]
+                Skills = [.. current.Skills.Select(skill => skill with { ExternalBonus = checked(skill.ExternalBonus + (talentSkills?.GetValueOrDefault(skill.Id) ?? 0) + (extra?.GetValueOrDefault(skill.Id) ?? 0)) })]
             };
+            var trained = Trained(sheet, null);
             PowerReading Layer(SheetState current, PassiveCombatBonuses bonuses, EquipmentDefenseProfile? worn) => new Search(current, opponent, new(0, 0, false, new()), null, bonuses, worn).Compare();
-            return Result<PowerReading[]>.Success([Layer(sheet, default, null), Layer(trained, talents, null), Layer(trained, talents, protection)]);
+            var layers = new List<PowerReading> { Layer(sheet, default, null), Layer(trained, talents, null), Layer(trained, talents, protection) };
+            if (cybernetics is { } body)
+            {
+                // O deslocamento do implante multiplica o total, e não só a base: vira a diferença que o combate mostraria.
+                var ground = Math.Max(1, 9 + CombatMath.Mod(body.Sheet, AttributeKind.Speed));
+                layers.Add(Layer(Trained(body.Sheet, body.Skills), talents with { MovementBeforeConditionMultiplier = (ground + talents.MovementBeforeConditionMultiplier) * body.Movement - ground },
+                    body.Defense == 0 ? protection : (protection ?? new(ArmorKind.None, 0, 0)) with { DefenseBonus = checked((protection?.DefenseBonus ?? 0) + body.Defense) }));
+            }
+            return Result<PowerReading[]>.Success([.. layers]);
         }
         catch (OverflowException)
         {

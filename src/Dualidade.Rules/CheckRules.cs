@@ -76,6 +76,7 @@ public static class CheckRules
         {
             var dice = new CombatDice(seed, 0); var natural = dice.Draw(20); int? again = null;
             var bonus = Bonus(state, sheet, c.Skill, c.Attribute!.Value, c.Context) + (c.Kind == CheckKind.Incantation ? TalentEffects.Value(state, sheet, TalentEffectKind.IncantationGuard) + RacialTalents.Interruption(state, sheet, at) : 0);
+            if (c.Skill is { } trained) bonus += CyberneticsRules.Skill(state, c.CharacterId, trained, c.Implants);
             decimal? difficulty = c.Difficulty; var opposed = c.OpponentId is { } foe ? state.Characters.Single(n => n.Id == foe).Sheet : null;
             if (opposed is not null) difficulty = dice.Draw(20) + Bonus(state, opposed, c.OpponentSkill, c.OpponentAttribute!.Value, null);
             // Contra alguém, o empate é de quem resiste; contra uma dificuldade, alcançar basta.

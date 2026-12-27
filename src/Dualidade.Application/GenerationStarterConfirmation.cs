@@ -55,7 +55,10 @@ public sealed record GenerationStarterRequest(long ExpectedDraftRevision, long E
     EquipmentLock[]? EquipmentLocks = null,
     // Sistema e implantes sorteados do catálogo da campanha. Não passa pelo equipamento nem pelo dinheiro da ficha.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    CandidateCyberRecipe? Cybernetics = null);
+    CandidateCyberRecipe? Cybernetics = null,
+    // Sem este pedido, confirmar não compra nada nem mexe em estoque.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    StarterPurchaseRecipe? Purchase = null);
 public sealed record GenerationStarterTalent(string Id, string Name, string Effect, string Version);
 public sealed record GenerationStarterRow(int Slot, string Name, string PrivateDescription, GenerationStarterTalent[] Talents,
     SheetSpent Spent, decimal? Hp, decimal? Energy, PassiveCombatBonuses Bonuses,
@@ -105,7 +108,9 @@ public sealed record GenerationStarterRow(int Slot, string Name, string PrivateD
     NarrativeBody? Body = null,
     // Só com a receita pedida e a sorte favorável: o conjunto, ou o motivo de este candidato ficar sem.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    CandidateCyberOutcome? Cybernetics = null);
+    CandidateCyberOutcome? Cybernetics = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    StarterPurchasePlan? Purchase = null);
 public sealed record GenerationStarterDeficits(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] InitialResourceDeficit? Hp,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] InitialResourceDeficit? Energy);
@@ -258,6 +263,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
         if (input.EquipmentLocks is { } locks && (!input.AssistedEquipment || !AssistedCandidateEquipment.ValidLocks(locks, input.Equipment!, input.Review.Select(row => row.Slot))))
             return Fail<Prepared>(AssistedCandidateEquipment.InvalidLock);
         if (!CandidateCybernetics.Valid(input.Cybernetics)) return Fail<Prepared>("generation_cyber_invalid");
+        if (StarterPurchases.Error(state, input.Purchase) is { } purchaseError) return Fail<Prepared>(purchaseError);
         if (input.PriorInjury is { } asked && !PriorInjury.Valid(asked)) return Fail<Prepared>("generation_prior_injury_invalid");
         if (input.AssistedVoxLimit is not null && (input.AssistedVoxLimit is < 1 or > 28 || input.InitialVox is not { Length: > 0 }))
             return Fail<Prepared>("generation_vox_invalid_plan");
@@ -480,6 +486,17 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             seals.Add(seal.Value!);
             sources.Add(new(mastery, authority.Value!, seed));
         }
+        if (input.Purchase is { } shopping)
+        {
+            // Uma cópia só para o lote: o segundo candidato encontra a prateleira como o primeiro a deixou.
+            var market = state;
+            for (var i = 0; i < rows.Count; i++)
+            {
+                var trial = Guid.NewGuid();
+                var bought = StarterPurchases.Buy(market with { Characters = [.. market.Characters, new(trial, "Prévia", "", "", "", false, null, Sheet: sheets[i])] }, trial, shopping, rows[i].Equipment?.Items ?? [], rows[i].Cybernetics?.Plan);
+                market = bought.State; rows[i] = rows[i] with { Purchase = bought.Plan };
+            }
+        }
         var fingerprint = Digest(new
         {
             campaign,
@@ -586,8 +603,10 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             {
                 bool Has(EquipmentPlacement placement) => row.Equipment?.Items.Any(item => item.Placement == placement) == true;
                 var (armor, shield) = (Typed(input.Selection, row, EquipmentPlacement.WornArmor), Typed(input.Selection, row, EquipmentPlacement.ShieldHand));
-                var read = SheetPowerReading.Read(tx.State, sheets[index], input.Reference, new(armor, shield, Has(EquipmentPlacement.WornArmor) && armor is null,
-                    Has(EquipmentPlacement.ShieldHand) && shield is null), Has(EquipmentPlacement.PrimaryHand) || Has(EquipmentPlacement.SecondaryHand));
+                var modified = row.Cybernetics?.Plan is { } cyber ? CandidateCybernetics.Preview(tx.State, sheets[index], cyber, input.Selection.Cybernetics!.ApproveOrigin).Value : null;
+                var read = SheetPowerReading.Read(modified?.State ?? tx.State, sheets[index], input.Reference, new(armor, shield, Has(EquipmentPlacement.WornArmor) && armor is null,
+                    Has(EquipmentPlacement.ShieldHand) && shield is null), Has(EquipmentPlacement.PrimaryHand) || Has(EquipmentPlacement.SecondaryHand),
+                    modified?.Body);
                 if (!read.IsSuccess) return Fail<GenerationStarterPower>(read.Error!);
                 rows.Add(new(row.Slot, row.Name, read.Value!));
             }
@@ -672,7 +691,8 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
                     if (!registered.IsSuccess) return Fail<GenerationConfirmationAck>(registered.Error!);
                     assets = registered.Value!;
                 }
-                foreach (var equipment in row.Equipment?.Items ?? [])
+                // Com compra, quem cria as peças é o estoque, mais adiante e na mesma gravação.
+                foreach (var equipment in input.Selection.Purchase is null ? row.Equipment?.Items ?? [] : [])
                 {
                     var itemId = Guid.NewGuid().ToString("N");
                     const string reason = "G09: equipamento convencional inicial aprovado explicitamente pelo mestre";
@@ -740,8 +760,15 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             // Entra depois de todos, na mesma gravação: ou o lote inteiro nasce com a cibernética conferida, ou ninguém nasce.
             foreach (var (row, i) in value.Preview.Candidates.Select((row, i) => (row, i)))
             {
+                IReadOnlyDictionary<Guid, string>? purchased = null;
+                if (input.Selection.Purchase is { } shopping)
+                {
+                    var bought = StarterPurchases.Buy(next, characters[i].Id, shopping, row.Equipment?.Items ?? [], row.Cybernetics?.Plan);
+                    if (bought.Plan.Problem is { } problem) return Fail<GenerationConfirmationAck>(problem);
+                    next = bought.State; purchased = bought.Implants;
+                }
                 if (row.Cybernetics?.Plan is not { } cyber) continue;
-                var installed = CandidateCybernetics.Install(next, characters[i].Id, cyber, input.Selection.Cybernetics!.ApproveOrigin);
+                var installed = CandidateCybernetics.Install(next, characters[i].Id, cyber, input.Selection.Cybernetics!.ApproveOrigin, purchased);
                 if (!installed.IsSuccess) return Fail<GenerationConfirmationAck>(installed.Error!);
                 next = installed.Value!;
             }

@@ -12,7 +12,7 @@ public static class PerkRules
     // O mestre marca no alvo que ele está flanqueado, como já faz com as costas. Sem origem, vale para todos.
     public const string Flanked = "flanked";
     public const int MaximumStrikes = 200;
-    private sealed record Worn(ItemInstance Item, ItemModel Model, PerkDefinition Perk)
+    private sealed record Worn(string ItemId, ItemKind Kind, PerkDefinition Perk)
     {
         public PerkRule Rule => Perk.Rule!;
     }
@@ -48,19 +48,40 @@ public static class PerkRules
         && (perk.Fit.Forms is null || model.Kind != ItemKind.Weapon || model.Mechanics?.Forms?.Intersect(perk.Fit.Forms).Any() == true);
 
     private static Worn? Resolve(CampaignState state, ItemInstance item) => (state.Assets?.Catalog?.Items ?? []).FirstOrDefault(m => m.Id == item.ModelId && m.Version == item.ModelVersion) is { Perk: { } pin, Verified: true } model
-        && (state.Assets!.Catalog!.Perks ?? []).FirstOrDefault(p => p.Id == pin.Id && p.Version == pin.Version) is { Rule: not null } perk ? new(item, model, perk) : null;
+        && (state.Assets!.Catalog!.Perks ?? []).FirstOrDefault(p => p.Id == pin.Id && p.Version == pin.Version) is { Rule: not null } perk ? new(item.Id, model.Kind, perk) : null;
     // Só o que está vestido ou na mão, inteiro e com a pessoa. Duas peças com o mesmo perk contam uma vez.
     private static Worn[] Equipped(CampaignState state, Guid character, CombatProfile? profile = null)
     {
         if (state.Assets?.Catalog?.Perks is not { Length: > 0 }) return [];
         return (state.Assets.Items ?? []).Where(i => i.OwnerCharacterId == character).Select(i => Resolve(state, i)).OfType<Worn>()
-            .Where(w => CombatValidation.Equipment(state, character, w.Item.Id, w.Model.Kind).IsSuccess && (profile is null || w.Model.Kind switch
+            .Where(w => CombatValidation.Equipment(state, character, w.ItemId, w.Kind).IsSuccess && (profile is null || w.Kind switch
             {
-                ItemKind.Armor => profile.ArmorId == w.Item.Id,
-                ItemKind.Shield => profile.ShieldId == w.Item.Id,
-                ItemKind.Weapon => profile.Attacks.Any(a => a.WeaponId == w.Item.Id),
+                ItemKind.Armor => profile.ArmorId == w.ItemId,
+                ItemKind.Shield => profile.ShieldId == w.ItemId,
+                ItemKind.Weapon => profile.Attacks.Any(a => a.WeaponId == w.ItemId),
                 _ => true
-            })).DistinctBy(w => w.Perk.Id).ToArray();
+            })).Concat(Implanted(state, character)).DistinctBy(w => w.Perk.Id).ToArray();
+    }
+    // Peça do corpo conta como acessório enquanto o sistema a sustenta e ninguém calou os perks dela.
+    private static IEnumerable<Worn> Implanted(CampaignState state, Guid character)
+    {
+        if (CyberneticsRules.Body(state, character) is not { } body) return [];
+        var fight = CyberneticsRules.Fight(state, character);
+        return CyberneticsRules.Units(body).Where(u => CyberneticsRules.UnitWorks(state, body, u, fight)
+                && !(body.Effects ?? []).Any(x => x.Property.Kind == CyberPropertyKind.PerksSuppressed && x.UnitId == u.Id && CyberneticsRules.Now(x, fight)))
+            .Select(u => (Unit: u, Perk: OfUnit(state, u))).Where(x => x.Perk is { Rule: not null }).Select(x => new Worn(CyberneticsCombat.UnitPrefix + x.Unit.Id, ItemKind.Accessory, x.Perk!));
+    }
+    public static PerkDefinition? OfUnit(CampaignState state, CyberUnit unit) => (CyberneticsRules.Model(state, unit).Perks ?? [])
+        .Select(pin => (state.Assets?.Catalog?.Perks ?? []).FirstOrDefault(p => p.Id == pin.Id && p.Version == pin.Version)).FirstOrDefault(p => p is { Fit.Cybernetic: true, Blocked: null } && p.Rarity == unit.Rarity);
+    // O pacote de cibernética só entra apontando perk que a campanha já conhece, da raridade de alguma cópia do modelo.
+    public static bool FitsCybernetics(CampaignState state, CyberModel model) => (model.Perks ?? []).All(pin => (state.Assets?.Catalog?.Perks ?? [])
+        .Any(p => p.Id == pin.Id && p.Version == pin.Version && p.Blocked is null && p.Fit.Cybernetic && model.Rarities.Contains(p.Rarity)));
+    // Uma vez por rodada, na defesa contra a primeira operação que chegar.
+    public static decimal Firmware(CombatSession s, Guid target)
+    {
+        var p = s.Participant(target);
+        if (Find(s.State, p.Profile, PerkEffect.FirmwareGuard) is not { } w || !Fresh(s.Encounter, p, w.Perk.Id)) return 0;
+        Use(s, target, w); return w.Rule.Value;
     }
     private static Worn? Find(CampaignState state, CombatProfile profile, PerkEffect effect) => Equipped(state, profile.CharacterId, profile).FirstOrDefault(w => w.Rule.Effect == effect);
     private static Worn? OfWeapon(CampaignState state, Guid character, string? weaponId) => weaponId is not null && (state.Assets?.Items ?? []).FirstOrDefault(i => i.Id == weaponId && i.OwnerCharacterId == character) is { } item
@@ -134,7 +155,7 @@ public static class PerkRules
             result = result with { Accuracy = ready.Sum(b => b.Value) }; Consume(s, plan.ActorId, ready);
         }
         if (opportunity && !plan.Interruption && Find(s.State, p.Profile, PerkEffect.OpportunityAccuracy) is { } foothold && Fresh(e, p, foothold.Perk.Id)
-            && (foothold.Model.Kind != ItemKind.Weapon || foothold.Item.Id == attack.WeaponId))
+            && (foothold.Kind != ItemKind.Weapon || foothold.ItemId == attack.WeaponId))
         { result = result with { Accuracy = result.Accuracy + foothold.Rule.Value }; Use(s, plan.ActorId, foothold); }
         if (OfWeapon(s.State, plan.ActorId, attack.WeaponId) is not { } w) return result;
         var rule = w.Rule; var fresh = Fresh(e, p, w.Perk.Id); var strikes = p.Perks?.Strikes ?? [];
@@ -271,7 +292,7 @@ public static class PerkRules
     public static decimal Wear(CombatSession s, Guid owner, string itemId, decimal amount, bool blocked)
     {
         if ((s.State.Assets?.Items ?? []).FirstOrDefault(i => i.Id == itemId && i.OwnerCharacterId == owner) is not { } item || Resolve(s.State, item) is not { } w
-            || !CombatValidation.Equipment(s.State, owner, itemId, w.Model.Kind).IsSuccess) return amount;
+            || !CombatValidation.Equipment(s.State, owner, itemId, w.Kind).IsSuccess) return amount;
         var p = s.Participant(owner);
         switch (w.Rule.Effect)
         {
@@ -292,7 +313,7 @@ public static class PerkRules
         if (!c.UsePerk) return Result<bool>.Success(true);
         var p = CombatValidation.Participant(e, c.ActorId!.Value);
         return c.Maneuver == ManeuverKind.Push && Find(state, p.Profile, PerkEffect.DistanceControl) is { } w && Fresh(e, p, w.Perk.Id)
-            && (ThisRound(e, p).Any(x => x.OwnTurn && x.TargetId == c.TargetId && (w.Model.Kind != ItemKind.Weapon || x.WeaponId == w.Item.Id)) || (p.Perks?.Blocked ?? []).Contains(c.TargetId!.Value))
+            && (ThisRound(e, p).Any(x => x.OwnTurn && x.TargetId == c.TargetId && (w.Kind != ItemKind.Weapon || x.WeaponId == w.ItemId)) || (p.Perks?.Blocked ?? []).Contains(c.TargetId!.Value))
             ? Result<bool>.Success(true) : Result<bool>.Fail("perk_unavailable");
     }
     // Firmar os pés troca a reação por um teste melhor. Só existe onde já há teste contra empurrão ou queda.
@@ -312,7 +333,7 @@ public static class PerkRules
             { attack += w.Rule.Value; Use(s, plan.ActorId, w); }
         foreach (var w in Equipped(s.State, plan.TargetId.Value, target.Profile))
             // Quem segura com esta arma dificulta a fuga enquanto a arma continuar em uso.
-            if (w.Rule.Effect == PerkEffect.SecureGrip && maneuver == ManeuverKind.Disarm && (w.Item.Id == disarmed || w.Model.Kind == ItemKind.Accessory)
+            if (w.Rule.Effect == PerkEffect.SecureGrip && maneuver == ManeuverKind.Disarm && (w.ItemId == disarmed || w.Kind == ItemKind.Accessory)
                 || w.Rule.Effect == PerkEffect.ReversibleLink && maneuver == ManeuverKind.Escape) opposed += w.Rule.Value;
             else if (w.Rule.Effect == PerkEffect.ImpactAnchor && anchored)
             { opposed += w.Rule.Value; Use(s, plan.TargetId.Value, w); s.SetParticipant(plan.TargetId.Value, n => n with { ReactionsUsed = checked(n.ReactionsUsed + 1) }); }
@@ -331,7 +352,7 @@ public static class PerkRules
 
     public static decimal ExtraMovement(CampaignState state, Encounter e, Guid actor) => Find(state, CombatValidation.Participant(e, actor).Profile, PerkEffect.ExtraMovement)?.Rule.Value ?? 0;
     public static decimal PenaltyRelief(CampaignState state, CombatProfile profile, string? itemId) => itemId is null ? 0
-        : Equipped(state, profile.CharacterId, profile).FirstOrDefault(w => w.Rule.Effect == PerkEffect.PenaltyRelief && w.Item.Id == itemId)?.Rule.Value ?? 0;
+        : Equipped(state, profile.CharacterId, profile).FirstOrDefault(w => w.Rule.Effect == PerkEffect.PenaltyRelief && w.ItemId == itemId)?.Rule.Value ?? 0;
     public static decimal StandUpFactor(CampaignState state, Encounter e, Guid actor) => CombatValidation.Participant(e, actor) is var p
         && Find(state, p.Profile, PerkEffect.PosturalRecovery) is { } w && Fresh(e, p, w.Perk.Id) ? 1 - w.Rule.Value : 1;
     public static void StoodUp(CombatSession s, Guid actor)
@@ -398,7 +419,7 @@ public static class PerkRules
         var refused = Result<Worn>.Fail("perk_unavailable");
         if (e.Turn is not { } turn || turn.CharacterId != actor) return refused;
         var p = CombatValidation.Participant(state, e, actor);
-        if (Equipped(state, actor, p.Profile).FirstOrDefault(w => w.Item.Id == itemId) is not { } worn || ActivationCost(worn.Rule.Effect) is not { } cost || !Fresh(e, p, worn.Perk.Id)) return refused;
+        if (Equipped(state, actor, p.Profile).FirstOrDefault(w => w.ItemId == itemId) is not { } worn || ActivationCost(worn.Rule.Effect) is not { } cost || !Fresh(e, p, worn.Perk.Id)) return refused;
         var paid = CombatValidation.Cost(turn, p, cost); if (!paid.IsSuccess) return Result<Worn>.Fail(paid.Error!);
         var opening = turn is { Acted: false, Extra: false };
         return worn.Rule.Effect switch
@@ -454,7 +475,7 @@ public static class PerkRules
         s.Event("perk_activated", actor, c.TargetId, w.Perk.Name);
     }
     public static PerkOption[] Options(CampaignState state, Encounter e, Guid actor) => e is { Started: true, Ended: false, Pending: null, Turn: { } turn } && turn.CharacterId == actor && CombatValidation.Living(CombatValidation.Sheet(state, actor))
-        ? Equipped(state, actor, CombatValidation.Participant(e, actor).Profile).Where(w => Activation(state, e, actor, w.Item.Id).IsSuccess).Select(w => new PerkOption(actor, w.Item.Id, w.Perk.Id, w.Perk.Name, w.Perk.Effect,
+        ? Equipped(state, actor, CombatValidation.Participant(e, actor).Profile).Where(w => Activation(state, e, actor, w.ItemId).IsSuccess).Select(w => new PerkOption(actor, w.ItemId, w.Perk.Id, w.Perk.Name, w.Perk.Effect,
             ActivationCost(w.Rule.Effect)!.Value, NeedsAlly(w.Rule.Effect), w.Rule.Effect == PerkEffect.PreparedResponse, w.Rule.Effect == PerkEffect.Contingency)).ToArray() : [];
     // Armas cujo perk é declarado antes do ataque. A tela só oferece a caixa; o servidor confere na hora.
     public static string[] Declarable(CampaignState state, CombatProfile profile) => profile.Attacks.Where(a => OfWeapon(state, profile.CharacterId, a.WeaponId)?.Rule.Effect

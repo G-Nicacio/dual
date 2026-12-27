@@ -18,7 +18,9 @@ public enum PerkEffect
     // Recuperação
     TreatmentBonus, BleedingCompression, AwakeningSupport, RecoveryCircuit, MeditationRate,
     // Tática
-    Initiative, Contingency, CoverCoordination, PreparedResponse, OpeningSignal, RetreatProtocol, DefensivePriority
+    Initiative, Contingency, CoverCoordination, PreparedResponse, OpeningSignal, RetreatProtocol, DefensivePriority,
+    // Cibernética
+    FirmwareGuard
 }
 // Em que modelo o perk cabe. Lista ausente não restringe; o que restringe vem do catálogo, não de palpite pelo nome da peça.
 public sealed record PerkFit([property: JsonRequired] ItemKind[] Kinds,
@@ -29,7 +31,9 @@ public sealed record PerkFit([property: JsonRequired] ItemKind[] Kinds,
     // Peças que só o autor do catálogo sabe dizer que servem, como um acessório com sensor. Identificador do modelo, sem a revisão.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? Models = null,
     // O que a peça precisa ter e nenhuma ficha declara por si, como sensor ou canal de comunicação. Sem modelos listados, ninguém recebe ainda.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Requires = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Requires = null,
+    // Também cabe em sistema operacional ou implante que o catálogo de cibernética apontar.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Cybernetic = false);
 public sealed record PerkRule([property: JsonRequired] PerkEffect Effect, [property: JsonRequired] decimal Value,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] decimal Secondary = 0);
 // Sem Rule, o perk existe, aparece na peça e é aplicado pelo mestre. Com Blocked, nenhum modelo pode recebê-lo.

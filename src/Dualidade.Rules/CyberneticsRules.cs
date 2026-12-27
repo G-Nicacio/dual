@@ -40,8 +40,13 @@ public static class CyberneticsRules
         && (m.Occupies ?? []).All(o => Text(o, 100)) && (m.Regions ?? []).All(r => Text(r, 100))
         && (m.Items ?? []).All(i => i is not null && Text(i.ModelId, 100) && Text(i.Version, 100) && m.Rarities.Contains(i.Rarity)) && (m.Items ?? []).DistinctBy(i => (i.ModelId, i.Version)).Count() == (m.Items ?? []).Length
         && (m.Slots is not { } s || s is { Rare: >= 0 and <= 50, Epic: >= 0 and <= 50, Legendary: >= 0 and <= 50 })
+        && (m.Perks is not { } perks || perks.Length is > 0 and <= 5 && perks.All(p => p is not null && Text(p.Id, 100) && Text(p.Version, 100)) && perks.DistinctBy(p => p.Id).Count() == perks.Length)
+        && (m.Libraries is not { } l || m.Slots is not null && l.Length is > 0 and <= 100 && l.All(Valid) && l.DistinctBy(x => x.Manufacturer).Count() == l.Length)
         && Valid(m.Properties) && (m.Activation is not { } act || Valid(act, m.Properties)) && (m.Weapon is not { } w || Valid(w)) && (m.Unarmed is not { } u || m.Weapon is null && ItemMechanicsRules.Valid(u))
         && (m.Activation is not null || !m.Properties.Any(p => p.Phase != CyberPhase.Passive));
+    private static bool Valid(QuickhackLibrary? l) => l is not null && (l.Manufacturer is null || Text(l.Manufacturer, 200)) && (l.Weights is not null || l.Guaranteed is not null)
+        && (l.Weights ?? []).All(w => w is not null && Text(w.Id, 100) && w.Weight is >= 0 and <= 1000) && (l.Weights ?? []).DistinctBy(w => w.Id).Count() == (l.Weights ?? []).Length
+        && (l.Guaranteed ?? []).All(id => Text(id, 100)) && (l.Guaranteed ?? []).Distinct().Count() == (l.Guaranteed ?? []).Length;
     private static bool Valid(CyberActivation a, CyberProperty[] properties) => Enum.IsDefined(a.Cost) && a.Charge is >= 0 and <= 10000 && a.Maintenance is >= 0 and <= 10000
         && a.Rounds is >= 0 and <= 100 && a.Cooldown is >= 0 and <= 100 && (a.Rounds > 0 || a.Maintenance == 0) && a.Radius is null or > 0 and <= 10000
         && (a.QuickhackVersion is null || a.QuickhackId is not null && Text(a.QuickhackVersion, 100))
@@ -59,7 +64,8 @@ public static class CyberneticsRules
         && p.Kind switch
         {
             CyberPropertyKind.AttributeFraction or CyberPropertyKind.EffectiveAttributeFraction => p.Value > -1,
-            CyberPropertyKind.PhysicalReduction or CyberPropertyKind.AimedRelief or CyberPropertyKind.ForcedMovementReduction or CyberPropertyKind.HealFraction => p.Value is > 0 and <= 1,
+            CyberPropertyKind.PhysicalReduction or CyberPropertyKind.AimedRelief or CyberPropertyKind.ForcedMovementReduction or CyberPropertyKind.HealFraction
+                or CyberPropertyKind.DefensiveImplantWear or CyberPropertyKind.ImplantUseWear or CyberPropertyKind.Overheat => p.Value is > 0 and <= 1,
             CyberPropertyKind.SkillBonus => p.SkillId is not null,
             CyberPropertyKind.MovementMultiplier or CyberPropertyKind.IntegrationMultiplier or CyberPropertyKind.LeapMultiplier => p.Value is > 0 and <= 20,
             CyberPropertyKind.SystemCost or CyberPropertyKind.ImplantCost or CyberPropertyKind.QuickhackCost or CyberPropertyKind.IntegrationCost or CyberPropertyKind.MovementFraction => p.Value > -1,
@@ -153,6 +159,9 @@ public static class CyberneticsRules
         return result.ToArray();
     }
     private static AttributeKind? Chosen(CyberBody body, CyberUnit unit) => (body.Active ?? []).FirstOrDefault(a => a.UnitId == unit.Id)?.Attribute;
+    // Bônus que diz em que situação vale só entra quando a mesa confirma que é ela.
+    public static decimal Skill(CampaignState state, Guid character, string skill, bool described) => Body(state, character) is not { } body ? 0
+        : Read(state, body, Fight(state, character)).Where(r => r.Property.Kind == CyberPropertyKind.SkillBonus && r.Property.SkillId == skill && (described || r.Property.Text is null)).Sum(r => r.Value);
     public static decimal Sum(Reading[] readings, CyberPropertyKind kind) => readings.Where(r => r.Property.Kind == kind).Sum(r => r.Value);
     // Fontes independentes multiplicam entre si: 20% e 30% de desconto deixam 56% do custo.
     public static decimal Product(Reading[] readings, CyberPropertyKind kind) => readings.Where(r => r.Property.Kind == kind).Aggregate(1m, (total, r) => total * (1 + r.Value));
@@ -169,6 +178,7 @@ public static class CyberneticsRules
             * own.Where(p => p.Kind == CyberPropertyKind.IntegrationMultiplier).Aggregate(1m, (total, p) => total * p.Value)
             * (1 + Defects(state, system).Where(p => p.Kind == CyberPropertyKind.IntegrationFraction).Sum(p => p.Value));
     }
+    public static decimal Defects(CampaignState state, CyberUnit unit, CyberPropertyKind kind) => (unit.Defects ?? []).SelectMany(d => Defect(state, d).Properties).Where(p => p.Kind == kind).Sum(p => p.Value);
     private static IEnumerable<CyberProperty> Defects(CampaignState state, CyberUnit unit) => (unit.Defects ?? []).SelectMany(d => Defect(state, d).Properties).Where(p => p.Phase == CyberPhase.Passive);
     public static decimal IntegrationUsed(CampaignState state, CyberUnit system, IEnumerable<CyberUnit> implants) =>
         implants.Sum(i => Model(state, i).Integration) * (1 + Defects(state, system).Where(p => p.Kind == CyberPropertyKind.IntegrationCost).Sum(p => p.Value));

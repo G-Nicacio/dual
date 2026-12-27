@@ -1,4 +1,5 @@
 using Dualidade.Domain;
+using Dualidade.Rules;
 using Dualidade.Rules.Generation;
 
 namespace Dualidade.Application;
@@ -24,7 +25,7 @@ public static class SheetPower
     {
         if (!AccessPolicy.IsGameMaster(state, actor) || state.Characters.SingleOrDefault(item => item.Id == character) is not { Sheet: { } sheet })
             return Result<CharacterPower>.Fail("not_found");
-        var read = SheetPowerReading.Read(state, sheet, reference, Protection(state, character), Armed(state, character));
+        var read = SheetPowerReading.Read(state, sheet, reference, Protection(state, character), Armed(state, character), CyberneticsRules.Body(state, character));
         if (!read.IsSuccess)
             return Result<CharacterPower>.Fail(read.Error!);
         var fingerprint = SheetPowerReading.Fingerprint(reference);
@@ -46,7 +47,7 @@ public static class SheetPower
         var own = new List<OwnPower>();
         foreach (var reference in allowed)
         {
-            var read = SheetPowerReading.Read(state, sheet, reference, protection, armed);
+            var read = SheetPowerReading.Read(state, sheet, reference, protection, armed, CyberneticsRules.Body(state, character));
             if (!read.IsSuccess)
                 return Result<OwnPower[]>.Fail("not_found");
             own.Add(new(character, SheetPowerReading.Version, reference, [.. read.Value!.Dimensions.Select(item => new OwnPowerDimension(item.Measure, item.Index))]));

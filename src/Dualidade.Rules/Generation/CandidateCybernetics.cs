@@ -31,6 +31,9 @@ public sealed record CandidateCyberPlan(CandidateCyberPiece System, CandidateCyb
 public sealed record CandidateCyberOutcome([property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CandidateCyberPlan? Plan,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Problem = null);
 
+// A cópia descartada em que a prévia instalou de verdade, para quem precisa ler o corpo pronto.
+public sealed record CyberPreview(CampaignState State, CyberBody Body);
+
 public static class CandidateCybernetics
 {
     public const string Reason = "Geração: cibernética sorteada e confirmada pelo mestre";
@@ -88,28 +91,32 @@ public static class CandidateCybernetics
         CandidateCyberPiece Piece(Offer o) => new(Id(o.Model.Id), o.Model.Id, o.Model.Version, o.Model.Name, o.Rarity, o.Price);
         var plan = new CandidateCyberPlan(Piece(system), [.. parts.Select(Piece)], system.Price + parts.Sum(p => p.Price), 0, 0, 0, [],
             [.. parts.Prepend(system).Where(o => o.Model.Slots is not null || o.Model.Mind || o.Model.QuickhackActivation() || o.Model.Weapon is not null || o.Model.Properties.Any(p => !Measured(p.Kind))).Select(o => o.Model.Name)], system.Model.Mind);
-        var trial = Guid.NewGuid(); var installed = Install(state with { Characters = [.. state.Characters, new(trial, "Prévia", "", "", "", false, null, Sheet: sheet)] }, trial, plan, approved);
-        if (!installed.IsSuccess) return new(null, installed.Error);
-        var body = CyberneticsRules.Body(installed.Value!, trial)!; var catalog = installed.Value!.Cybernetics!.Catalog;
+        var installed = Preview(state, sheet, plan, approved); if (!installed.IsSuccess) return new(null, installed.Error);
+        var body = installed.Value!.Body; state = installed.Value.State; var catalog = state.Cybernetics!.Catalog;
         return new(plan with
         {
-            IntegrationUsed = CyberneticsRules.IntegrationUsed(installed.Value!, body.System, body.Implants ?? []),
-            IntegrationMaximum = CyberneticsRules.IntegrationMaximum(installed.Value!, body.System),
+            IntegrationUsed = CyberneticsRules.IntegrationUsed(state, body.System, body.Implants ?? []),
+            IntegrationMaximum = CyberneticsRules.IntegrationMaximum(state, body.System),
             Charge = body.Charge,
             Quickhacks = [.. (body.System.Quickhacks ?? []).Select(pin => new CandidateCyberHack(pin.Id, pin.Version, catalog.Quickhacks!.First(h => h.Id == pin.Id && h.Version == pin.Version).Name))]
         });
     }
+    public static Result<CyberPreview> Preview(CampaignState state, SheetState sheet, CandidateCyberPlan plan, bool approved)
+    {
+        var trial = Guid.NewGuid(); var installed = Install(state with { Characters = [.. state.Characters, new(trial, "Prévia", "", "", "", false, null, Sheet: sheet)] }, trial, plan, approved);
+        return installed.IsSuccess ? Result<CyberPreview>.Success(new(installed.Value!, CyberneticsRules.Body(installed.Value!, trial)!)) : Result<CyberPreview>.Fail(installed.Error!);
+    }
     private static bool QuickhackActivation(this CyberModel model) => model.Activation?.QuickhackId is not null;
 
-    // Mesmos identificadores e mesmas operações da prévia. Se o acervo perdeu uma delas, a instalação é recusada em vez de trocar por outra. Não compra nada: nem estoque nem carteira mudam.
-    public static Result<CampaignState> Install(CampaignState state, Guid character, CandidateCyberPlan plan, bool approved = false)
+    // Mesmos identificadores e mesmas operações da prévia. Se o acervo perdeu uma delas, a instalação é recusada em vez de trocar por outra. Quando o mestre mandou comprar, cada peça instalada é a que saiu do estoque.
+    public static Result<CampaignState> Install(CampaignState state, Guid character, CandidateCyberPlan plan, bool approved = false, IReadOnlyDictionary<Guid, string>? purchased = null)
     {
-        var next = CyberneticsEngine.Apply(state, plan.System.Installation, new(CyberAction.InstallSystem, Reason, character, ModelId: plan.System.ModelId, ModelVersion: plan.System.Version, Rarity: plan.System.Rarity, ApproveOrigin: approved,
+        var next = CyberneticsEngine.Apply(state, plan.System.Installation, new(CyberAction.InstallSystem, Reason, character, ModelId: plan.System.ModelId, ModelVersion: plan.System.Version, Rarity: plan.System.Rarity, ApproveOrigin: approved, ItemId: purchased?.GetValueOrDefault(plan.System.Installation),
             Quickhacks: plan.Quickhacks.Length == 0 ? null : [.. plan.Quickhacks.Select(h => new DefinitionPin(h.Id, h.Version))]));
         foreach (var piece in plan.Implants)
         {
             if (!next.IsSuccess) return next;
-            next = CyberneticsEngine.Apply(next.Value!, piece.Installation, new(CyberAction.InstallImplant, Reason, character, ModelId: piece.ModelId, ModelVersion: piece.Version, Rarity: piece.Rarity));
+            next = CyberneticsEngine.Apply(next.Value!, piece.Installation, new(CyberAction.InstallImplant, Reason, character, ModelId: piece.ModelId, ModelVersion: piece.Version, Rarity: piece.Rarity, ItemId: purchased?.GetValueOrDefault(piece.Installation)));
         }
         return next;
     }

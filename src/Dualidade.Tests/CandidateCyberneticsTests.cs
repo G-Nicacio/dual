@@ -179,6 +179,38 @@ public sealed class CandidateCyberneticsTests
     public void Receita_fora_do_limite_e_recusada(int quality, int rarity, int implants, int? price) =>
         Assert.False(CandidateCybernetics.Valid(new(quality, rarity, implants, MaximumPrice: price)));
 
+    // ---- Compra do estoque do mundo
+
+    private static (CampaignState State, Guid Id) Shop(decimal stock, params CyberModel[] models)
+    {
+        var chip = new ItemModel("chip", "1", "Chip", ItemKind.Tool, "fixture", true, WeightKg: 1, Price: 100, MaximumIntegrity: 10, Rarity: 0); var s = EconomyCampaignTests.Campaign(chip);
+        s = EconomyCampaignTests.Try(s, new(EconomyAction.SaveProduct, Product: new("chip", "chip", "1", "marca"))); s = EconomyCampaignTests.Try(s, new(EconomyAction.SaveMarket, Market: EconomyCampaignTests.Shelf("clinica", "chip", stock)));
+        s = EconomyCampaignTests.Try(s, new(EconomyAction.SaveMarket, Market: EconomyCampaignTests.Shelf("cara", "espada", 5) with { Scarcity = 4 })); var id = Guid.NewGuid();
+        return (s with { Characters = [.. s.Characters, new(id, "NPC", "", "", "", false, null, Sheet: Strong())], Cybernetics = new(new(models)) }, id);
+    }
+    private static ManualEquipmentRow Blade(decimal? maximum = null) => new("sword", "1", "Espada de teste", EquipmentPlacement.PrimaryHand, 1, 1600, 1, 50000, "", maximum);
+    [Fact]
+    public void Compra_tira_do_estoque_mais_barato_paga_com_o_dinheiro_inicial_e_entrega_a_peca_no_lugar()
+    {
+        var (s, id) = Shop(1, So("so", CyberArchitecture.Neutral, rarities: [0]) with { Items = [new("chip", "1", 0)] }); var before = JsonSerializer.Serialize(s);
+        var plan = CandidateCybernetics.Draw(s, Strong(), Recipe(), Seed(), 0)!.Plan!; var done = StarterPurchases.Buy(s, id, new(["cara", "loja", "clinica"], 10_000_000), [Blade()], plan);
+        Assert.Null(done.Plan.Problem); Assert.Equal(before, JsonSerializer.Serialize(s)); Assert.Equal(["loja", "clinica"], done.Plan.Lines.Select(l => l.MarketId)); Assert.Equal(10_000_000, done.Plan.Total + done.Plan.Left);
+        Assert.Equal(done.Plan.Left, done.State.Economy!.Wallets!.Single(w => w.CharacterId == id).Digital); Assert.Equal([2m, 0m, 5m], new[] { "loja", "clinica", "cara" }.Select(m => done.State.Economy.Markets!.Single(x => x.Id == m).Stock.Amount!.Value));
+        var blade = done.State.Assets!.Items!.Single(i => i.ModelId == "sword"); Assert.Equal((id, "mão", "principal"), (blade.OwnerCharacterId, blade.Position, blade.Slot));
+        // A peça comprada é a que vai para o corpo, e a mesma compra sem estoque não acontece.
+        var installed = CandidateCybernetics.Install(done.State, id, plan, purchased: done.Implants); Assert.True(installed.IsSuccess, installed.Error); Assert.Equal(0, installed.Value!.Assets!.Items!.Single(i => i.ModelId == "chip").Quantity);
+        Assert.Equal("generation_purchase_unavailable", StarterPurchases.Buy(done.State, id, new(["cara", "loja", "clinica"], 10_000_000), [], plan).Plan.Problem);
+    }
+    [Fact]
+    public void Compra_impossivel_diz_o_motivo()
+    {
+        var (s, id) = Shop(1); string? Why(StarterPurchaseRecipe r, ManualEquipmentRow row) => StarterPurchases.Buy(s, id, r, [row], null).Plan.Problem;
+        Assert.Equal("generation_purchase_over_budget", Why(new(["loja"], 10), Blade())); Assert.Equal("generation_purchase_over_budget", Why(new(["loja"], 0), Blade())); Assert.Equal("generation_purchase_unavailable", Why(new(["clinica"], 10_000_000), Blade()));
+        Assert.Equal("generation_purchase_new_only", Why(new(["loja"], 10_000_000), Blade(3200))); Assert.Equal("generation_purchase_unavailable", Why(new(["loja"], 10_000_000), Blade() with { Quantity = 9 }));
+        Assert.Null(StarterPurchases.Error(s, null)); Assert.Null(StarterPurchases.Error(s, new(["loja"], 0))); Assert.Equal("economy_market_unknown", StarterPurchases.Error(s, new(["nada"], 0))); Assert.Equal("economy_not_enabled", StarterPurchases.Error(s with { Economy = null }, new(["loja"], 0)));
+        foreach (var bad in new StarterPurchaseRecipe[] { new([], 0), new(["loja"], -1), new(["loja", "loja"], 0) }) Assert.Equal("generation_purchase_invalid", StarterPurchases.Error(s, bad));
+    }
+
     [PostgresFact]
     public async Task Lote_nasce_com_a_cibernetica_da_previa_ou_nao_nasce()
     {
@@ -224,6 +256,25 @@ public sealed class CandidateCyberneticsTests
         }
         // Não vira peça de mochila nem lançamento na carteira de ninguém.
         Assert.Empty(after.Assets?.Items ?? []); Assert.Null(after.Economy);
+
+        // Com a compra pedida, a prévia não toca no estoque, o lote disputa a mesma prateleira e a confirmação grava tudo junto.
+        await Do(new(default, 0, CampaignAction.Assets, AssetChange: new(AssetAction.ImportCatalog, Catalog: new(Items: [new ItemModel("chip", "1", "Chip", ItemKind.Tool, "fixture", true, WeightKg: 1, Price: 100, MaximumIntegrity: 10)]), Reason: "Fixture")));
+        await Do(new(default, 0, CampaignAction.Cybernetics, CyberChange: new(CyberAction.Import, "Fixture", Catalog: new([So("vendido", CyberArchitecture.Synchrony, rarities: [0]) with { Items = [new("chip", "1", 0)] }]))));
+        async Task Trade(EconomyChange change) => await Do(new(default, 0, CampaignAction.Economy, EconomyChange: change with { Reason = "Fixture" }));
+        await Trade(new(EconomyAction.Enable, "semente")); var land = (await State()).Economy!.Configuration.Countries[1]; await Trade(new(EconomyAction.SaveCountry, Country: land with { InitialPriceLevel = EconomyValue.Of(1.2m), Basket = [new("tudo", 100)] }));
+        await Trade(new(EconomyAction.SaveCorporation, Corporation: new("marca", "Marca", new("marca", 2.5m, 2.7m, 2.6m, .05m, 0)))); await Trade(new(EconomyAction.SaveProduct, Product: new("chip", "chip", "1", "marca")));
+        async Task<(Guid Draft, GenerationStarterRequest Selection, GenerationStarterPreview Preview)> Buying(decimal stock)
+        {
+            await Trade(new(EconomyAction.SaveMarket, Market: EconomyCampaignTests.Shelf("clinica", "chip", stock) with { CountryId = land.Id })); var now = await State(); var id = Guid.NewGuid();
+            GenerationQuickReviewRow[] rows = [.. Enumerable.Range(0, 2).Select(slot => new GenerationQuickReviewRow(slot, true, true, false, $"Cliente {slot}"))];
+            Assert.True((await new GenerationQuickDrafts(new GenerationDraftService(store)).Save(campaign, gm, new(id, 0, GenerationQuickPreview.Version, GenerationSeed.CurrentAlgorithmVersion, new(now.Revision, "9", 2, 3, 1, 10000, .25m), rows, SheetRules.MasteryBudgetVersion))).IsSuccess);
+            var picked = new GenerationStarterRequest(1, now.Revision, rows) { Cybernetics = Recipe(implants: 0) with { Architectures = [CyberArchitecture.Synchrony] }, Purchase = new(["clinica"], 100_000) }; var ready = await service.Prepare(campaign, gm, id, picked); Assert.True(ready.IsSuccess, ready.Error); return (id, picked, ready.Value!);
+        }
+        var thin = await Buying(1); Assert.Equal([null, "generation_purchase_unavailable"], thin.Preview.Candidates.Select(c => c.Purchase!.Problem)); var crowd = (await State()).Characters.Count;
+        Assert.Equal("generation_purchase_unavailable", (await service.Confirm(campaign, gm, thin.Draft, new(Guid.NewGuid(), thin.Preview.Seal, thin.Selection))).Error); Assert.Equal(crowd, (await State()).Characters.Count);
+        var full = await Buying(2); var commit = new GenerationStarterCommit(Guid.NewGuid(), full.Preview.Seal, full.Selection); Assert.Equal(2, (await State()).Economy!.Markets!.Single().Stock.Amount);
+        var sold = await service.Confirm(campaign, gm, full.Draft, commit); Assert.True(sold.IsSuccess, sold.Error); await service.Confirm(campaign, gm, full.Draft, commit);
+        var shelf = await State(); Assert.Equal(0, shelf.Economy!.Markets!.Single().Stock.Amount); Assert.Equal(crowd + 2, shelf.Characters.Count); Assert.Equal(full.Preview.Candidates.Select(c => c.Purchase!.Left), shelf.Economy.Wallets!.Select(w => w.Digital)); Assert.All(shelf.Assets!.Items!, i => Assert.Equal(0, i.Quantity));
 
         // Fluxo inteiro com acervo que muda no meio: a prévia guarda as revisões, e a confirmação dela é recusada depois da importação.
         QuickhackModel Hack(string id, string version, decimal charge) => new(id, version, id, 2, charge, CyberCost.Main, true, [new(QuickhackStepKind.DrainCharge, .2m)], "fixture", 1, "Texto", Verified: true);

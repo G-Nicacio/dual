@@ -243,6 +243,7 @@ public static class CombatAttackResolution
         if (defense is DefenseChoice.Block or DefenseChoice.HalfBlock && s.Participant(bearer).Profile is { ShieldId: { } shield } held && CombatValidation.ShieldAvailable(s.State, held))
             WearDefensive(s, bearer, shield, ItemKind.Shield, actorSheet.Level * (total > defenses.Block && defense != DefenseChoice.HalfBlock ? 2 : 1) * (held.ShieldExpert ? .5m : 1) * (1 + attack.ExtraDefensiveWear) * talent.WearFactor, blocked);
         if (hit && (applied > 0 || impact?.Deferred == true)) WearDefensive(s, targetId, target.Profile.ArmorId, ItemKind.Armor, actorSheet.Level * (1 + attack.ExtraDefensiveWear) * talent.WearFactor);
+        if (hit && applied > 0 && attack.Type == DamageType.Physical) CyberneticsCombat.WearDefenders(s, targetId, actorSheet.Level);
         if (defense == DefenseChoice.Parry && !hit) CombatTalents.RecoverParry(s, targetId);
         if (defense == DefenseChoice.Parry && !hit && !plan.Counter && natural != 20 && target.Profile.CounterAttackId is { } counter)
         {

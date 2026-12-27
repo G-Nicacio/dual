@@ -16,6 +16,7 @@ public static class CyberneticsEngine
         var cyber = state.Cybernetics ?? new(new());
         if (c.Action == CyberAction.Import)
         {
+            if ((c.Catalog?.Models ?? []).Any(m => m is not null && !PerkRules.FitsCybernetics(state, m))) return Fail("cyber_catalog_perk_unknown");
             var merged = CyberneticsRules.Merge(cyber.Catalog, c.Catalog ?? new());
             return merged.IsSuccess ? Ok(state with { Cybernetics = cyber with { Catalog = merged.Value! } }) : Fail(merged.Error!);
         }
@@ -58,7 +59,7 @@ public static class CyberneticsEngine
         {
             // Biblioteca já escolhida, como a da prévia do gerador, precisa preencher as vagas exatas do sistema. Sem ela, o sorteio.
             if (c.Quickhacks is not null && !Quickhacks.Fills(state, slots, c.Quickhacks)) return Fail("cyber_quickhack_invalid");
-            var drawn = c.Quickhacks is not null ? Result<DefinitionPin[]>.Success(c.Quickhacks) : Quickhacks.Draw(state.Cybernetics!.Catalog, slots, $"{state.Id:N}|{unit.Id}", _ => true); if (!drawn.IsSuccess) return Fail(drawn.Error!);
+            var drawn = c.Quickhacks is not null ? Result<DefinitionPin[]>.Success(c.Quickhacks) : Quickhacks.Draw(state.Cybernetics!.Catalog, slots, $"{state.Id:N}|{unit.Id}", _ => true, Quickhacks.Library(model, c.Manufacturer)); if (!drawn.IsSuccess) return Fail(drawn.Error!);
             unit = unit with { Quickhacks = drawn.Value };
         }
         else if (c.Quickhacks is not null) return Fail("cyber_quickhack_invalid");
@@ -176,7 +177,7 @@ public static class CyberneticsEngine
         {
             var model = CyberneticsRules.Model(state, u);
             return new(u.Id, model.Name, u.Rarity, model.Kind == CyberKind.Implant ? model.Integration : 0, AssetEngine.IntegrityBand(u.Integrity, CyberneticsRules.IntegrityMaximum(state, u)), CyberneticsRules.UnitWorks(state, body, u, e), model.Description,
-                [.. model.Properties.Select(Describe)], [.. (u.Defects ?? []).Where(d => gm || d.Known).Select(d => (state.Cybernetics!.Catalog.Defects!.First(x => x.Id == d.DefectId && x.Version == d.DefectVersion).Name) + (gm && !d.Known ? " (oculto)" : ""))],
+                [.. model.Properties.Select(Describe), .. PerkRules.OfUnit(state, u) is { } perk ? new[] { $"{perk.Name}: {perk.Effect}" } : []], [.. (u.Defects ?? []).Where(d => gm || d.Known).Select(d => (state.Cybernetics!.Catalog.Defects!.First(x => x.Id == d.DefectId && x.Version == d.DefectVersion).Name) + (gm && !d.Known ? " (oculto)" : ""))],
                 u.Manufacturer, gm ? u.Integrity : null, gm ? CyberneticsRules.IntegrityMaximum(state, u) : null, gm ? u.Condition : null, gm ? u.Provenance : null);
         }
         return new(body.CharacterId, system.Architecture!.Value, Unit(body.System), [.. (body.Implants ?? []).Select(Unit)], body.Charge, CyberneticsRules.ChargeMaximum(state, body),
@@ -252,6 +253,10 @@ public static class CyberneticsEngine
             CyberPropertyKind.SystemDisabled => "sistema desligado",
             CyberPropertyKind.ImplantDisabled => "implante desligado",
             CyberPropertyKind.ImplantActivationBlocked => "não pode ativar implantes",
+            CyberPropertyKind.PerksSuppressed => "perks da peça suprimidos",
+            CyberPropertyKind.DefensiveImplantWear => $"implante defensivo gasta {Number(p.Value * 100)}% do desgaste de uma armadura a cada golpe físico sofrido",
+            CyberPropertyKind.ImplantUseWear => $"implante ligado durante a ativação do sistema perde {Number(p.Value * 100)}% da integridade",
+            CyberPropertyKind.Overheat => $"chegar à duração máxima causa {Number(p.Value * 100)}% do HP máximo",
             _ => $"{Plain(p.Value)} contra rastreamento"
         };
         var when = p.Phase switch { CyberPhase.Active => "ativo: ", CyberPhase.AfterEnd => "ao encerrar: ", CyberPhase.AfterFull => "na duração máxima: ", _ => "" };

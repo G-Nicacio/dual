@@ -27,7 +27,7 @@ public static class Quickhacks
     private static QuickhackModel? Definition(CampaignState state, DefinitionPin pin) => (state.Cybernetics?.Catalog.Quickhacks ?? []).FirstOrDefault(h => h.Id == pin.Id && h.Version == pin.Version);
     private static bool Has(QuickhackModel hack, QuickhackStepKind kind) => hack.Steps.Any(s => s.Kind == kind);
     private static bool Answers(QuickhackModel hack) => Has(hack, QuickhackStepKind.Counter) || Has(hack, QuickhackStepKind.Reflect);
-    private static bool NeedsUnit(QuickhackModel hack) => hack.Steps.Any(s => s.Kind is QuickhackStepKind.DisableImplant or QuickhackStepKind.WearImplant or QuickhackStepKind.Command);
+    private static bool NeedsUnit(QuickhackModel hack) => hack.Steps.Any(s => s.Kind is QuickhackStepKind.DisableImplant or QuickhackStepKind.WearImplant or QuickhackStepKind.Command || s.Property?.Kind == CyberPropertyKind.PerksSuppressed);
     private static int Reach(QuickhackModel hack) => (int)(hack.Steps.FirstOrDefault(s => s.Kind == QuickhackStepKind.Spread)?.Value ?? 1);
     // Espalhar sem efeito próprio quer dizer executar outra operação conhecida em cada alvo.
     private static bool NeedsInner(QuickhackModel hack) => hack.Steps is [{ Kind: QuickhackStepKind.Spread }];
@@ -113,14 +113,23 @@ public static class Quickhacks
         for (var i = play.Index; i < play.Targets.Length; i++)
         {
             var target = play.Targets[i];
-            if (Responses(s.State, s.Encounter, target).Length > 0)
+            if (Defenders(s.State, s.Encounter, actor, target).FirstOrDefault(d => !(play.Asked ?? []).Contains(d) && Responses(s.State, s.Encounter, d, target).Length > 0) is var defender && defender != Guid.Empty)
             {
-                s.Encounter = s.Encounter with { Pending = new(new($"{s.CommandId:N}:{i}", actor, target), target, Window, Quickhack: play with { Index = i }) };
+                s.Encounter = s.Encounter with { Pending = new(new($"{s.CommandId:N}:{i}", actor, target), defender, Window, Quickhack: play with { Index = i }) };
                 return;
             }
-            Resolve(s, actor, target, play);
+            Resolve(s, actor, target, play); play = play with { Asked = null };
         }
         if (s.Encounter.Pending?.Kind == Window) s.Encounter = s.Encounter with { Pending = null };
+    }
+    // O alvo responde primeiro. Depois, quem é da mesma equipe, tem sistema funcionando e alcança o alvo com ele: é isso que conta como estar conectado.
+    private static IEnumerable<Guid> Defenders(CampaignState state, Encounter e, Guid actor, Guid target)
+    {
+        yield return target;
+        var there = CombatValidation.Participant(e, target).Profile;
+        if (there.Team is null || CyberneticsRules.Body(state, target) is not { } body || !CyberneticsRules.SystemWorks(state, body, e)) yield break;
+        foreach (var p in e.Participants.Select(p => p.Profile).Where(p => p.Team == there.Team && p.CharacterId != target && p.CharacterId != actor))
+            if (CyberneticsRules.Body(state, p.CharacterId) is { } ally && CombatMath.Distance(p.Position, there.Position) <= Range[ally.System.Rarity]) yield return p.CharacterId;
     }
     private static decimal Modifier(decimal value) => Numbers.AttributeModifier(new(value));
     private static decimal Bonus(CampaignState state, Encounter e, CyberBody body, bool mind) => mind ? Modifier(body.Mind!.Intelligence)
@@ -135,7 +144,7 @@ public static class Quickhacks
         var hack = Definition(s.State, play.Definition)!; var own = CyberneticsRules.Body(s.State, actor); var body = CyberneticsRules.Body(s.State, target);
         // Depois da janela o alvo pode ter mudado; a tentativa já foi paga e apenas não encontra nada.
         if (own is null || body is null || !Target(s.State, s.Encounter, actor, own, hack, target, play.UnitId).IsSuccess) { s.Event("quickhack_failed", actor, target, $"{hack.Name}: alvo indisponível."); return; }
-        var start = s.Dice.Rolls.Count; var natural = s.Dice.Draw(20); var total = natural + Bonus(s.State, s.Encounter, own, play.ByMind); var defense = s.Dice.Draw(20) + Defense(s.State, s.Encounter, body);
+        var start = s.Dice.Rolls.Count; var natural = s.Dice.Draw(20); var total = natural + Bonus(s.State, s.Encounter, own, play.ByMind); var defense = s.Dice.Draw(20) + Defense(s.State, s.Encounter, body) + PerkRules.Firmware(s, target);
         // Empate favorece a defesa.
         var success = total > defense;
         s.Event(success ? "quickhack_landed" : "quickhack_failed", actor, target, success ? $"{hack.Name} passou pela proteção." : $"{hack.Name} foi barrado pela proteção.",
@@ -176,7 +185,7 @@ public static class Quickhacks
         switch (step.Kind)
         {
             case QuickhackStepKind.Reveal: CyberneticsCombat.Store(s, body with { RevealedTo = [.. (body.RevealedTo ?? []).Where(id => id != actor), actor] }); break;
-            case QuickhackStepKind.Impose: case QuickhackStepKind.Fortify: Effect(step.Property!); break;
+            case QuickhackStepKind.Impose: case QuickhackStepKind.Fortify: Effect(step.Property!, step.Property!.Kind == CyberPropertyKind.PerksSuppressed ? unit : null); break;
             case QuickhackStepKind.DisableImplant: Effect(new(CyberPropertyKind.ImplantDisabled), unit); CyberneticsCombat.Settle(s); break;
             case QuickhackStepKind.DisableSystem: Effect(new(CyberPropertyKind.SystemDisabled)); CyberneticsCombat.Settle(s); break;
             case QuickhackStepKind.DrainCharge: CyberneticsCombat.Store(s, body with { Charge = body.Charge * (1 - step.Value) }); break;
@@ -192,7 +201,7 @@ public static class Quickhacks
     }
     private static CyberUnit Worn(CampaignState state, CyberUnit unit, decimal fraction) => unit with { Integrity = Math.Max(0, unit.Integrity - Numbers.Ceil(CyberneticsRules.IntegrityMaximum(state, unit) * fraction)) };
     // Dano tecnológico: fração do HP máximo, sem bloqueio nem crítico, ainda sujeito ao que o alvo mitiga por natureza.
-    private static void Hurt(CombatSession s, Guid target, decimal fraction, string source, Guid? actor = null)
+    internal static void Hurt(CombatSession s, Guid target, decimal fraction, string source, Guid? actor = null)
     {
         var maximum = SheetRules.HpMaximum(s.Sheet(target)); var profile = s.Participant(target).Profile;
         var damage = CombatMath.Damage([new(DamageType.Other, Numbers.Floor(maximum * fraction), false)], profile.Traits ?? [], profile.Mitigations ?? [], maximum);
@@ -203,13 +212,15 @@ public static class Quickhacks
 
     // ---- Resposta
 
-    public static string[] Responses(CampaignState state, Encounter e, Guid target)
+    public static string[] Responses(CampaignState state, Encounter e, Guid target, Guid? attacked = null)
     {
+        // Devolver ao emissor só serve a quem foi atacado; pelo aliado, só dá para barrar.
+        var ally = (attacked ?? (e.Pending is { Kind: Window } open ? open.Plan.TargetId : null)) is { } victim && victim != target;
         if (CyberneticsRules.Body(state, target) is not { } body || e.Participants.FirstOrDefault(p => p.Profile.CharacterId == target) is null) return [];
         var p = CombatValidation.Participant(state, e, target);
         var host = CombatValidation.Living(CombatValidation.Sheet(state, target)) && !CombatValidation.Restricted(p, ActionRestriction.Reaction) && p.ReactionsUsed < p.ReactionLimit;
         return [.. (body.System.Quickhacks ?? []).Select(h => HostPrefix + h.Id).Where(_ => host).Concat((body.Mind?.Quickhacks ?? []).Select(h => MindPrefix + h.Id).Where(_ => !p.MindReacted))
-            .Where(id => Known(state, body, id) is { } hack && Answers(hack) && (Ready(state, e, target, id, false).IsSuccess || Ready(state, e, target, id, true).IsSuccess))];
+            .Where(id => Known(state, body, id) is { } hack && (ally ? Has(hack, QuickhackStepKind.Counter) : Answers(hack)) && (Ready(state, e, target, id, false).IsSuccess || Ready(state, e, target, id, true).IsSuccess))];
     }
     public static Result<bool> ValidateResponse(CampaignState state, Encounter e, CombatChange c)
     {
@@ -220,10 +231,12 @@ public static class Quickhacks
     }
     public static void Respond(CombatSession s, PendingResolution pending, CombatChange c)
     {
-        s.Require(ValidateResponse(s.State, s.Encounter, c)); var play = pending.Quickhack!; var actor = pending.Plan.ActorId; var target = pending.ReactorId;
+        s.Require(ValidateResponse(s.State, s.Encounter, c)); var play = pending.Quickhack!; var actor = pending.Plan.ActorId; var target = pending.Plan.TargetId!.Value; var defender = pending.ReactorId;
         s.Encounter = s.Encounter with { Pending = null };
-        if (c.CyberId is not { } id || !Answered(s, actor, target, play, id, c.CyberEnergy)) Resolve(s, actor, target, play);
-        Next(s, play with { Index = play.Index + 1 }, actor);
+        // Quem deixa passar libera a vez do próximo que ainda pode defender o mesmo alvo.
+        if (c.CyberId is not { } id) { Next(s, play with { Asked = [.. play.Asked ?? [], defender] }, actor); return; }
+        if (!Answered(s, actor, defender, play, id, c.CyberEnergy)) Resolve(s, actor, target, play);
+        Next(s, play with { Index = play.Index + 1, Asked = null }, actor);
     }
     // Devolver acontece uma vez: quem emitiu recebe o próprio efeito, sem nova janela e sem nova disputa.
     private static bool Answered(CombatSession s, Guid actor, Guid target, PendingQuickhack play, string id, bool energy)
@@ -285,15 +298,38 @@ public static class Quickhacks
         return hacks.All(h => h is { Verified: true }) && pins.DistinctBy(p => p.Id).Count() == pins.Length
             && hacks.Count(h => h!.Tier == 2) == slots.Rare && hacks.Count(h => h!.Tier == 3) == slots.Epic && hacks.Count(h => h!.Tier == 4) == slots.Legendary;
     }
-    // Sorteio sem reposição por raridade, com a mesma chance para cada operação da raridade, preso à semente. Acervo que não alcança a quantidade é recusado, nunca completado com o que não serve.
-    public static Result<DefinitionPin[]> Draw(CyberCatalog catalog, QuickhackSlots slots, string seed, Func<QuickhackModel, bool> eligible)
+    // Sorteio sem reposição por raridade, preso à semente. Acervo que não alcança a quantidade é recusado, nunca completado com o que não serve.
+    // Sem perfil, todas as operações da raridade têm a mesma chance. Com perfil, as garantidas entram primeiro e o resto sai pelo peso.
+    public static Result<DefinitionPin[]> Draw(CyberCatalog catalog, QuickhackSlots slots, string seed, Func<QuickhackModel, bool> eligible, QuickhackLibrary? library = null)
     {
+        static byte[] Hash(string text) => System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text));
+        static DefinitionPin Pin(QuickhackModel h) => new(h.Id, h.Version);
+        static Result<DefinitionPin[]> Short() => Result<DefinitionPin[]>.Fail("cyber_quickhack_pool_short");
         var pool = (catalog.Quickhacks ?? []).Where(h => h.Verified && eligible(h)).GroupBy(h => h.Id).Select(g => g.Last()).ToArray(); var picked = new List<DefinitionPin>();
+        if ((library?.Guaranteed ?? []).Any(id => pool.All(h => h.Id != id))) return Short();
         foreach (var (tier, count) in new[] { (2, slots.Rare), (3, slots.Epic), (4, slots.Legendary) })
         {
-            var options = pool.Where(h => h.Tier == tier).ToArray(); if (options.Length < count) return Result<DefinitionPin[]>.Fail("cyber_quickhack_pool_short");
-            picked.AddRange(options.OrderBy(h => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{seed}|{h.Id}"))), StringComparer.Ordinal).Take(count).Select(h => new DefinitionPin(h.Id, h.Version)));
+            var options = pool.Where(h => h.Tier == tier).ToArray();
+            if (library is null)
+            {
+                if (options.Length < count) return Short();
+                picked.AddRange(options.OrderBy(h => Convert.ToHexString(Hash($"{seed}|{h.Id}")), StringComparer.Ordinal).Take(count).Select(Pin));
+                continue;
+            }
+            var certain = options.Where(h => (library.Guaranteed ?? []).Contains(h.Id)).ToArray(); if (certain.Length > count) return Short();
+            picked.AddRange(certain.Select(Pin));
+            var open = options.Except(certain).Select(h => (Hack: h, Weight: (library.Weights ?? []).FirstOrDefault(w => w.Id == h.Id)?.Weight ?? 1)).Where(x => x.Weight > 0).OrderBy(x => x.Hack.Id, StringComparer.Ordinal).ToList();
+            for (var draw = certain.Length; draw < count; draw++)
+            {
+                if (open.Count == 0) return Short();
+                var ticket = (long)(System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(Hash($"{seed}|{tier}|{draw}")) % (ulong)open.Sum(x => (long)x.Weight)); var at = 0;
+                while (ticket >= open[at].Weight) ticket -= open[at++].Weight;
+                picked.Add(Pin(open[at].Hack)); open.RemoveAt(at);
+            }
         }
         return Result<DefinitionPin[]>.Success(picked.ToArray());
     }
+    // O perfil do fabricante, quando o modelo tem um; senão o geral do modelo.
+    public static QuickhackLibrary? Library(CyberModel model, string? manufacturer) => (model.Libraries ?? []).FirstOrDefault(l => l.Manufacturer is not null && l.Manufacturer == manufacturer)
+        ?? (model.Libraries ?? []).FirstOrDefault(l => l.Manufacturer is null);
 }

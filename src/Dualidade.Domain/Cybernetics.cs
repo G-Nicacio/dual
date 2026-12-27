@@ -21,7 +21,9 @@ public enum CyberPropertyKind
     MainActions, BonusActions, MovementActions, Reactions, HealFraction,
     IntegrationFraction, IntegrationMultiplier, IntegrationCost, ChargeMaximum, ChargePerTurn, SystemCost, ImplantCost, QuickhackCost, QuickhackCooldown,
     AmplifyPassive, AmplifyActive, DigitalAttack, DigitalDefense, DigitalDefenseAfterHack, HackBacklash, WeaponWear, Incapacitated,
-    SystemDisabled, ImplantDisabled, ImplantActivationBlocked, TrackingDefense
+    SystemDisabled, ImplantDisabled, ImplantActivationBlocked, TrackingDefense,
+    // Desligam os perks de uma peça; gastam implantes defensivos quando seguram um golpe; gastam o implante ligado no meio da ativação do sistema; ferem quem vai até a duração máxima.
+    PerksSuppressed, DefensiveImplantWear, ImplantUseWear, Overheat
 }
 public sealed record CyberProperty(CyberPropertyKind Kind, decimal Value = 0, CyberPhase Phase = CyberPhase.Passive,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AttributeKind? Attribute = null,
@@ -44,6 +46,12 @@ public sealed record CyberActivation(CyberCost Cost, decimal Charge, decimal Mai
 public sealed record CyberWeapon(string Family, DiceTerm[] Dice, AttributeKind[] Attributes, decimal ReachMetres, bool Melee = true,
     PhysicalForm? Form = null, DamageType Type = DamageType.Physical, string? AmmunitionType = null);
 public sealed record QuickhackSlots(int Rare, int Epic, int Legendary);
+// Peso zero tira a operação do sorteio; quem não aparece pesa 1. Guaranteed entra antes, ocupando vaga da própria raridade.
+public sealed record QuickhackWeight(string Id, int Weight);
+// Perfil de sorteio do modelo. Com Manufacturer, vale só para cópias daquele fabricante e substitui o perfil geral.
+public sealed record QuickhackLibrary([property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] QuickhackWeight[]? Weights = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? Guaranteed = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Manufacturer = null);
 public sealed record CyberModel(string Id, string Version, string Name, CyberKind Kind, string Source, int[] Rarities, decimal Integration, decimal BasePrice,
     CyberProperty[] Properties, bool Verified = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CyberArchitecture? Architecture = null,
@@ -59,7 +67,10 @@ public sealed record CyberModel(string Id, string Version, string Name, CyberKin
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AmbientControl = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Mind = false,
     // Peças do comércio que viram este modelo, uma por raridade e revisão exatas. Instalar a partir de uma delas consome a unidade.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CyberItem[]? Items = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CyberItem[]? Items = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] QuickhackLibrary[]? Libraries = null,
+    // Perks da biblioteca de equipamento que este modelo carrega. Vale o da mesma raridade da cópia instalada.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DefinitionPin[]? Perks = null);
 public sealed record CyberItem(string ModelId, string Version, int Rarity);
 public sealed record CyberDefect(string Id, string Version, string Name, string Source, CyberProperty[] Properties, string Description = "",
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CyberArchitecture? Architecture = null);
@@ -129,7 +140,9 @@ public sealed record CyberOption(string Id, string Name, string UnitId, CyberCos
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Reach = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool NeedsInner = false);
 // Operação paga, aguardando a resposta do alvo da vez.
-public sealed record PendingQuickhack(DefinitionPin Definition, Guid[] Targets, int Index, string? UnitId = null, bool ByMind = false);
+public sealed record PendingQuickhack(DefinitionPin Definition, Guid[] Targets, int Index, string? UnitId = null, bool ByMind = false,
+    // Quem já teve a chance de defender o alvo da vez e deixou passar.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid[]? Asked = null);
 public sealed record CyberUnitView(string Id, string Name, int Rarity, decimal Integration, string IntegrityBand, bool Working, string Description,
     string[] Effects, string[] Defects, string? Manufacturer = null,
     // Só para o mestre, como a integridade exata de qualquer peça. Dizer "contrafeito" ou "defeituoso" ao jogador entregaria o que ainda não foi diagnosticado.
