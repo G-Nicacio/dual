@@ -52,15 +52,15 @@ public static class FollowStrikes
     internal static bool Pay(CombatSession s, ActionPlan plan)
     {
         if (plan.Follow == FollowStrike.None) return false;
-        s.Spend(Cost(plan.Follow, null)!.Value); var last = s.Encounter.Turn!.LastStrike!;
+        s.Spend(Cost(plan.Follow, null)!.Value); var last = s.Encounter.Turn!.LastStrike!; decimal? share = null;
         if (plan.Follow switch { FollowStrike.SecondWeaponFree => TalentEffectKind.OffhandFree, FollowStrike.SecondAttempt => TalentEffectKind.SecondAttempt, FollowStrike.Combo => TalentEffectKind.ComboStrike, FollowStrike.SweepAll when !last.Sweeping => TalentEffectKind.SweepAll, _ => (TalentEffectKind?)null } is { } spent)
-            TalentEffects.Spend(s, plan.ActorId, spent);
+            share = TalentEffects.Spend(s, plan.ActorId, spent)?.Value;
         // Pagou, gastou: a abertura e o alvo saem daqui, e não do desfecho. Evitado também conta.
         s.Encounter = s.Encounter with { Turn = s.Encounter.Turn! with { LastStrike = last with
         {
             Followed = true,
             Struck = Sweeps(plan.Follow) || plan.Follow is FollowStrike.SplitFirst or FollowStrike.SplitSecond ? [.. last.Struck ?? (Sweeps(plan.Follow) ? [last.Target] : []), plan.TargetId!.Value] : last.Struck,
-            Sweeping = last.Sweeping || plan.Follow == FollowStrike.SweepAll, Splitting = plan.Follow == FollowStrike.SplitFirst, AttackId = plan.AttackId!
+            Sweeping = last.Sweeping || plan.Follow == FollowStrike.SweepAll, Splitting = plan.Follow == FollowStrike.SplitFirst, AttackId = plan.AttackId!, Share = share
         } } };
         return true;
     }
@@ -69,7 +69,7 @@ public static class FollowStrikes
         if (plan.Follow == FollowStrike.None || s.Encounter.Turn?.LastStrike is not { } last) return (0, 0, 1);
         var sheet = s.Sheet(plan.ActorId); decimal Value(TalentEffectKind kind) => TalentEffects.Value(s.State, sheet, kind);
         if (plan.Follow == FollowStrike.SecondAttempt) return (0, 0, 1);
-        if (plan.Follow == FollowStrike.Combo) return (0, 0, Value(TalentEffectKind.ComboStrike));
+        if (plan.Follow == FollowStrike.Combo) return (0, 0, last.Share ?? 1);
         if (Sweeps(plan.Follow)) return (0, 0, Value(TalentEffectKind.Sweep));
         var same = last.Target == plan.TargetId; var share = Value(plan.Follow is FollowStrike.SplitFirst or FollowStrike.SplitSecond ? TalentEffectKind.SplitStrike : TalentEffectKind.OffhandShare);
         return (Value(!same ? TalentEffectKind.OffhandOtherTarget : last.Hit ? TalentEffectKind.OffhandSameTarget : TalentEffectKind.OffhandAfterMiss) * (same && last.Unresolved ? 0 : 1),

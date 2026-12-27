@@ -113,10 +113,36 @@ public sealed partial class CombatTalentsTests
         // O disparo continua dele, e o golpe volta sem devolver a defesa ao alvo.
         var shot = Do(asked, new(CombatAction.InterruptShot, ActorId: C, AttackId: "gun")); shot = Do(shot, new(CombatAction.React, ActorId: A, PhysicalRolls: [new(20, 2)])); while (Encounter(shot).Pending is { } still) { Assert.NotEqual(B, still.ReactorId); shot = Do(shot, new(CombatAction.React, ActorId: still.ReactorId)); }
         Assert.Equal((1, 0, 0), (Who(shot, C).ReactionsUsed, Who(shot, B).ReactionsUsed, Marks(shot).Length));
-        // O golpe seguinte volta a ser defensável, e atacar outra pessoa não gasta nem usa a marca.
-        Assert.Contains(B, Encounter(Do(Fresh(passed), Swing())).Pending!.Priority!.Order); Assert.Contains(C, new[] { Encounter(Do(open, Swing(to: C))).Pending!.ReactorId });
+        // O golpe seguinte volta a ser defensável.
+        Assert.Contains(B, Encounter(Do(Fresh(passed), Swing())).Pending!.Priority!.Order);
+        // Golpear outra pessoa é o próximo ataque: ela se defende, a marca sai ao pagar e o golpe seguinte no alvo da finta é comum.
+        var elsewhere = Do(open, Swing(to: C)); Assert.Equal(C, Encounter(elsewhere).Pending!.ReactorId); Assert.Single(Marks(elsewhere)); Assert.Single(Marks(Do(elsewhere, new(CombatAction.CancelPending, Reason: "Fixture"))));
+        var wasted = elsewhere; while (Encounter(wasted).Pending is { } asks) wasted = Do(wasted, new(CombatAction.React, ActorId: asks.ReactorId)); Assert.Empty(Marks(wasted)); Assert.Contains(B, Encounter(Do(Fresh(wasted), Swing())).Pending!.Priority!.Order);
+        // Recusado antes de pagar não gasta.
+        Assert.NotNull(Refusal(open, Swing("nao-existe", to: C))); Assert.Single(Marks(open));
         // Cancelado antes de pagar, a marca fica.
         Assert.Single(Marks(Do(asked, new(CombatAction.CancelPending, Reason: "Fixture"))));
+    }
+
+    [Fact]
+    public void TheSourceThatPaysIsTheOneThatSetsTheNumber()
+    {
+        static TalentDefinition Source(TalentEffectKind kind, decimal value, string id) => Talent(kind, value, 1) with { Id = id, Name = id };
+        CampaignState Left(CampaignState at, Guid who, string id, int uses) => at with { Characters = [.. at.Characters.Select(c => c.Id == who ? c with { Sheet = c.Sheet! with { Talents = [.. c.Sheet.Talents.Select(t => t.DefinitionId == id ? t with { RemainingUses = uses } : t)] } } : c)] };
+        int? Of(CampaignState at, Guid who, string id) => at.Characters.Single(c => c.Id == who).Sheet!.Talents.Single(t => t.DefinitionId == id).RemainingUses;
+        // Golpe a mais da sequência: a metade está gasta, então vale o quarto, e é dele que sai o uso.
+        var quick = Punch with { Id = "quick", Attribute = AttributeKind.Speed }; TalentDefinition half = Source(TalentEffectKind.ComboStrike, .5m, "metade"), quarter = Source(TalentEffectKind.ComboStrike, .25m, "quarto");
+        var ready = Strike(Round(Strike(Learn(Scene(own: [Punch, quick]), A, Talent(TalentEffectKind.UnarmedAlternation, 2), half, quarter), attack: "punch").State), attack: "quick");
+        var first = Strike(ready.State, attack: "quick", follow: FollowStrike.Combo); Assert.Equal((ready.Gross / 2, 0, 1), (first.Gross, Of(first.State, A, "metade"), Of(first.State, A, "quarto")));
+        var second = Strike(Left(ready.State, A, "metade", 0), attack: "quick", follow: FollowStrike.Combo); Assert.Equal((ready.Gross / 4, 0, 0), (second.Gross, Of(second.State, A, "metade"), Of(second.State, A, "quarto")));
+        Assert.Empty(Offered(Left(Left(ready.State, A, "metade", 0), A, "quarto", 0)));
+        // Bloqueio reforçado: a mesma conta do lado de quem se defende.
+        half = Source(TalentEffectKind.BlockHalving, .5m, "metade"); quarter = Source(TalentEffectKind.BlockHalving, .25m, "quarto");
+        var known = Learn(Scene(shield: true, own: [Punch with { Id = "swing", FixedDamage = [new(DamageType.Physical, 60)] }]), B, half, quarter);
+        CampaignState Block(CampaignState at, bool halve = true) => Do(Do(at, Swing()), new(CombatAction.React, ActorId: B, Defense: DefenseChoice.Block, HalveBlocked: halve, PhysicalRolls: [new(20, 8), new(10, 5)]));
+        decimal Final(CampaignState at) => Encounter(at).Events!.Last(e => e.Kind == "attack").Damage!.Final; var plain = Final(Block(known, false));
+        var strong = Block(known); Assert.InRange(Final(strong), plain * .5m - 1, plain * .5m + 1); Assert.Equal((0, 1), (Of(strong, B, "metade"), Of(strong, B, "quarto")));
+        var weak = Block(Left(known, B, "metade", 0)); Assert.InRange(Final(weak), plain * .75m - 1, plain * .75m + 1); Assert.Equal((0, 0), (Of(weak, B, "metade"), Of(weak, B, "quarto")));
     }
 
     [Fact]
