@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyCyber, matchesCyber, parseCyber } from '../src/cyberRecipe.ts';
+import { cyberTally, emptyCyber, matchesCyber, parseCyber } from '../src/cyberRecipe.ts';
 
 const on = extra => parseCyber({ ...emptyCyber, on: true, ...extra });
 const piece = (price, rarity = 0) => ({ modelId: `${price}`, name: 'Peça', rarity, price });
@@ -28,4 +28,10 @@ test('o que volta precisa caber no que foi pedido', () => {
   assert.ok(!matchesCyber(plan({ integrationUsed: 101 }), recipe)); assert.ok(!matchesCyber(plan({ implants: [piece(100, 1)] }), recipe));
   const legends = plan({ system: piece(1000, 4), implants: [piece(100, 4)] });
   assert.ok(!matchesCyber(legends, { ...recipe, maximumRarity: 4 })); assert.ok(matchesCyber(legends, { ...recipe, maximumRarity: 4, maximumLegendary: 2 }));
+});
+
+test('sorte, recusa e instalação são contadas separadas', () => {
+  const out = cyberTally([undefined, plan({}), { problem: 'cyber_innate_active' }, plan({}), { problem: 'cyber_innate_active' }, { problem: 'novo' }, undefined]);
+  assert.deepEqual([out.drawn, out.installed], [5, 2]); assert.deepEqual(out.refused.map(row => row.count), [2, 1]); assert.match(out.refused[0].reason, /inata/); assert.match(out.refused[1].reason, /recusado/);
+  assert.deepEqual(cyberTally([]), { drawn: 0, installed: 0, refused: [] });
 });

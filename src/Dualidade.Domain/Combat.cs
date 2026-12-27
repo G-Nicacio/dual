@@ -157,7 +157,9 @@ public sealed record ReactionWindow(string Id, Guid ReactorId, Guid? ActorId, Gu
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool CanIntercept = false,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string[]? InterruptAttackIds = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool CanAnchor = false,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] CyberOption[]? CyberOptions = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] CyberOption[]? CyberOptions = null,
+    // A defesa é contra um disparo de interrupção; o golpe de quem responde continua guardado.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Interruption = false);
 public sealed record PendingRecovery(string Id, Guid CharacterId, decimal Amount, string Source);
 public sealed record EncounterRevision(Guid ActorId, long Revision);
 public sealed record CombatEvent(long Sequence, Guid CommandId, decimal At, string Kind, Guid? ActorId = null, Guid? TargetId = null,
@@ -173,7 +175,9 @@ public sealed record Encounter(string Id, string Name, string RuleVersion, strin
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] AnatomyProtectionWindow[]? AnatomyProtections = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] CombatScore? Score = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] CombatReward? Reward = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool ZeroHpPolicy = false);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool ZeroHpPolicy = false,
+    // Golpe que espera o desfecho de um disparo de interrupção.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] PendingResolution? Interrupted = null);
 public sealed record CombatChange(CombatAction Action, string? Reason = null, string? EncounterId = null, string? Name = null,
     CombatProfile[]? Profiles = null, Guid? ActorId = null, Guid? TargetId = null, string? AttackId = null,
     DefenseChoice Defense = DefenseChoice.None, Position3? Destination = null, ManeuverKind? Maneuver = null,

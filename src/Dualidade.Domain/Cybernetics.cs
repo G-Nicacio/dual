@@ -38,7 +38,9 @@ public sealed record CyberActivation(CyberCost Cost, decimal Charge, decimal Mai
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? QuickhackId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Radius = null,
     // Quem ativa escolhe um destes atributos; as propriedades sem atributo usam a escolha.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AttributeKind[]? Choices = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AttributeKind[]? Choices = null,
+    // Revisão da operação. Em branco no pacote, a importação carimba a única que veio com ele; duas revisões sem dizer qual é recusado.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? QuickhackVersion = null);
 public sealed record CyberWeapon(string Family, DiceTerm[] Dice, AttributeKind[] Attributes, decimal ReachMetres, bool Melee = true,
     PhysicalForm? Form = null, DamageType Type = DamageType.Physical, string? AmmunitionType = null);
 public sealed record QuickhackSlots(int Rare, int Epic, int Legendary);
@@ -54,8 +56,9 @@ public sealed record CyberModel(string Id, string Version, string Name, CyberKin
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] QuickhackSlots? Slots = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AmbientControl = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Mind = false,
-    // Peça vendida no comércio. Instalar a partir dela consome a unidade.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ItemModelId = null);
+    // Peças do comércio que viram este modelo, uma por raridade e revisão exatas. Instalar a partir de uma delas consome a unidade.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CyberItem[]? Items = null);
+public sealed record CyberItem(string ModelId, string Version, int Rarity);
 public sealed record CyberDefect(string Id, string Version, string Name, string Source, CyberProperty[] Properties, string Description = "",
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CyberArchitecture? Architecture = null);
 
@@ -88,19 +91,25 @@ public sealed record CyberEffect(string Id, string Name, string EncounterId, int
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? UnitId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? QuickhackId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? SourceCharacter = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? WillDifficulty = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? WillDifficulty = null,
+    // Defeito que causou o efeito. Enquanto não for diagnosticado, quem joga sente o efeito sem saber o nome.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DefectId = null);
 // Mente digital: entidade à parte do corpo que a hospeda. Sem HP biológico, alma, Energy, FOR ou CON.
 public sealed record CyberMind(string Name, bool Contained, decimal Intelligence, decimal Precision, decimal Will, decimal Integrity, decimal MaximumIntegrity,
     decimal Charge, decimal MaximumCharge, DefinitionPin[]? Quickhacks = null, string Personality = "", bool MayAttack = false, string[]? Capabilities = null);
 public sealed record CyberBody(Guid CharacterId, CyberUnit System, CyberUnit[]? Implants = null, decimal Charge = 0, CyberActive[]? Active = null,
-    CyberCooldown[]? Cooldowns = null, CyberEffect[]? Effects = null, CyberMind? Mind = null, Guid[]? RevealedTo = null);
+    CyberCooldown[]? Cooldowns = null, CyberEffect[]? Effects = null, CyberMind? Mind = null, Guid[]? RevealedTo = null,
+    // Origem que o mestre autorizou. Se a pessoa mudar de origem, a autorização não vai junto.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RacialOrigin? ApprovedOrigin = null);
 // Números de referência que o CCO pode calibrar sem mexer no motor.
 public sealed record CyberSettings(decimal EnergyPerCharge = 100, decimal RecoveryPerMinute = .10m, decimal[]? MasteryReduction = null);
 public sealed record CyberneticsState(CyberCatalog Catalog, CyberBody[]? Bodies = null, CyberSettings? Settings = null);
 
 public enum CyberAction
 {
-    Import, Configure, InstallSystem, InstallImplant, RemoveImplant, SetCharge, AddDefect, RemoveDefect, RevealDefect, SetIntegrity, SetMind, LearnQuickhack, Use, Recharge
+    Import, Configure, InstallSystem, InstallImplant, RemoveImplant, SetCharge, AddDefect, RemoveDefect, RevealDefect, SetIntegrity, SetMind, LearnQuickhack, Use, Recharge,
+    // O sim do mestre depois da cirurgia, para quem virou Híbrido ou Profano com o corpo já modificado.
+    ApproveOrigin
 }
 public sealed record CyberChange(CyberAction Action, string Reason, Guid? CharacterId = null, CyberCatalog? Catalog = null, CyberSettings? Settings = null,
     string? ModelId = null, string? ModelVersion = null, string? UnitId = null, int Rarity = 0, CyberCondition Condition = CyberCondition.Certified,
@@ -119,9 +128,14 @@ public sealed record CyberOption(string Id, string Name, string UnitId, CyberCos
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool NeedsInner = false);
 // Operação paga, aguardando a resposta do alvo da vez.
 public sealed record PendingQuickhack(DefinitionPin Definition, Guid[] Targets, int Index, string? UnitId = null, bool ByMind = false);
-public sealed record CyberUnitView(string Id, string Name, int Rarity, decimal Integration, decimal Integrity, decimal MaximumIntegrity, bool Working, string Description,
-    string[] Effects, string[] Defects, CyberCondition Condition, string? Manufacturer = null, string? Provenance = null);
+public sealed record CyberUnitView(string Id, string Name, int Rarity, decimal Integration, string IntegrityBand, bool Working, string Description,
+    string[] Effects, string[] Defects, string? Manufacturer = null,
+    // Só para o mestre, como a integridade exata de qualquer peça. Dizer "contrafeito" ou "defeituoso" ao jogador entregaria o que ainda não foi diagnosticado.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Integrity = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? MaximumIntegrity = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CyberCondition? Condition = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Provenance = null);
 public sealed record CyberBodyView(Guid CharacterId, CyberArchitecture Architecture, CyberUnitView System, CyberUnitView[] Implants, decimal Charge, decimal MaximumCharge,
-    decimal IntegrationUsed, decimal IntegrationMaximum, int MasteryRank, decimal CostReduction, bool CanPayWithEnergy, CyberOption[] Options, string[] Effects, CyberMind? Mind = null);
+    decimal IntegrationUsed, decimal IntegrationMaximum, int MasteryRank, decimal CostReduction, bool CanPayWithEnergy, CyberOption[] Options, string[] Effects, CyberMind? Mind = null,
+    // Por que o sistema não responde a este corpo. Só o mestre recebe: a razão pode ser um segredo da ficha.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Blocked = null);
 public sealed record CyberSightView(Guid CharacterId, string System, string[] Implants);
 public sealed record CyberneticsView(CyberBodyView[] Bodies, CyberSightView[] Scanned, CyberCatalog? Catalog = null, CyberSettings? Settings = null);

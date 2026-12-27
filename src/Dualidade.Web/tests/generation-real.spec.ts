@@ -3329,14 +3329,15 @@ test('gerador real: cibernética sorteada aparece na prévia e chega igual ao co
     await panel.getByText('Cibernética dos NPCs', { exact: true }).click(); await panel.getByLabel('Sortear sistema e implantes do catálogo da campanha').check();
     const prepare = panel.getByRole('button', { name: 'Preparar fichas integrais N2' }), full = panel.getByRole('article', { name: /^Ficha integral/ });
 
-    await panel.getByLabel('Teto de preço da cibernética em CR, opcional').fill('-1'); await expect(panel.getByText('O teto de preço da cibernética não pode ser negativo.')).toBeVisible();
-    await panel.getByLabel('Teto de preço da cibernética em CR, opcional').fill('500'); await prepare.click();
+    await panel.getByLabel('Preço máximo do conjunto de cada NPC em CR, opcional').fill('-1'); await expect(panel.getByText('O teto de preço da cibernética não pode ser negativo.')).toBeVisible();
+    await panel.getByLabel('Preço máximo do conjunto de cada NPC em CR, opcional').fill('500'); await prepare.click();
     await expect(full.first()).toContainText('Sem cibernética: nada no catálogo cabe na raridade, no preço e nos filtros pedidos.');
-    await panel.getByLabel('Teto de preço da cibernética em CR, opcional').fill('1100'); await panel.getByLabel('Qualidade da busca da cibernética, de 0 a 100').fill('20'); await prepare.click();
+    await panel.getByLabel('Preço máximo do conjunto de cada NPC em CR, opcional').fill('1100'); await panel.getByLabel('Qualidade da busca da cibernética, de 0 a 100').fill('20'); await prepare.click();
     // Raridade máxima começa em comum: 1.000 do sistema e 100 do único implante que cabe no teto.
     await expect(full.first()).toContainText('Sistema: Sistema QA, comum, 1.000 CR. Integração 40 de 100. Carga 100. Total 1.100 CR, sem a cirurgia.');
     await expect(full.first().getByRole('listitem').filter({ hasText: /^Implante .*, comum, 100 CR$/ })).toHaveCount(1);
     const shown = await full.first().getByRole('listitem').filter({ hasText: /^Implante / }).innerText();
+    await expect(panel.getByText('Cibernética: sorteada para 2 de 2, instalada em 2.', { exact: true })).toBeVisible();
     expect((await view()).characters).toHaveLength(0);
     page.once('dialog', dialog => dialog.accept()); await panel.getByRole('button', { name: 'Confirmar NPCs privados na campanha' }).click();
     await expect.poll(async () => (await view()).characters.length).toBe(2);

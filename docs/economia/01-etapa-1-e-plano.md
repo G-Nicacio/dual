@@ -52,6 +52,7 @@ Escolhas técnicas, todas mudáveis em `EconomyParameters` ou no cadastro:
 - Evento de produção limita a saída do mês sem apagar o ritmo da linha. Evento de cesta encarece enquanto dura.
 - Modo manual não simula o passado: os dias só ficam registrados. Ligar o automático depois não refaz esses dias.
 - Conta impossível no modo automático para a economia e mostra o motivo. O relógio da mesa continua.
+- Falta de estoque só é informada a quem tem saldo para tudo o que pediu. Assim o pedido não serve para contar a prateleira.
 - Peça vendida fica no registro com quantidade zero e não volta ao estoque de novas.
 - Uma correção da mesa não atravessa um comando de economia: a transação não some sem ninguém ver.
 - Relíquia não é item de catálogo e não entra em produto, mercado ou compra.

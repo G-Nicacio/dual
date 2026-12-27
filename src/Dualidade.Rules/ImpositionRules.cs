@@ -118,7 +118,7 @@ public static class ImpositionRules
         var moved = spent.Value! with
         {
             Encounters = spent.Value!.Encounters!.Select(e => e.Id == encounter.Id ? e with
-            { Turn = e.Turn! with { MovementSpent = checked(e.Turn!.MovementSpent + cost), MovementRemaining = remaining - cost } } : e).ToArray()
+            { Turn = e.Turn! with { ImpactOpening = null, MovementSpent = checked(e.Turn!.MovementSpent + cost), MovementRemaining = remaining - cost } } : e).ToArray()
         };
         // Validar todo o candidato antes do sorteio; uma tentativa inválida não gasta
         // Energy, ação, contador ou cursor. A ativação provisória nunca é publicada.
@@ -178,7 +178,7 @@ public static class ImpositionRules
         {
             RandomCursor = dice.Cursor,
             Turn = current.Turn! with
-            { MainAvailable = false, BonusAvailable = false, FreeInteractionAvailable = false, MovementSpent = CombatMovement.TotalAllowance(original, encounter), MovementRemaining = 0 }
+            { ImpactOpening = null, MainAvailable = false, BonusAvailable = false, FreeInteractionAvailable = false, MovementSpent = CombatMovement.TotalAllowance(original, encounter), MovementRemaining = 0 }
         }, commandId, null);
         failedSession.Event("imposition_injury", actor);
         CombatTurns.EndTurn(failedSession);

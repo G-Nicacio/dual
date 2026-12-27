@@ -5,12 +5,15 @@ O motor é orientado a dados. O repositório traz as regras e fixtures sintétic
 ## Corpo
 
 - Um sistema por pessoa. Sem sistema não há implante. Origem pura demoníaca ou divina e técnica inata ativa são recusadas; origem híbrida ou profana pede autorização explícita do mestre.
+- A mesma conferência vale depois da cirurgia. Se a ficha deixar de ser compatível, ou se a origem nova precisar de autorização que ninguém deu, sistema e implantes param de responder. Nada é removido: carga, defeitos e peças ficam, e a matéria (`structural`) continua valendo. Voltando a compatibilidade, ou autorizada a origem com `ApproveOrigin`, tudo volta. Ficha híbrida ou profana instalada antes desta regra espera essa autorização.
+- Peça vinda da mochila é achada por `items`: modelo, revisão e raridade exatos do comércio. A instalação consome uma unidade e deixa registro.
 - Capacidade de integração e carga são recursos diferentes. Escala por raridade: 1, 1,05, 1,10, 1,20 e 1,35 sobre a base do modelo.
 - Dois implantes do mesmo modelo, ou que declarem o mesmo lugar em `occupies`, não coexistem.
 - Trocar de sistema leva os implantes e a carga existentes. Se não couberem, a troca é recusada inteira.
 - Cirurgia e ajustes do mestre esperam o fim do combate.
 - Integridade máxima: a do modelo, dobrada a cada raridade. Zero desliga a peça.
-- Defeito nasce oculto. Quem controla a ficha só o vê depois que o mestre revela, mas sente o efeito.
+- Defeito nasce oculto. Quem controla a ficha só o vê depois que o mestre revela, mas sente o efeito, sem o nome dele.
+- Integridade exata, condição e procedência são do mestre. Quem joga vê a faixa (intacto, desgastado, danificado, grave, crítico, destruído). A integridade da mente digital aparece, porque é a vida dela.
 
 ## Carga e maestria
 
@@ -28,7 +31,7 @@ O motor é orientado a dados. O repositório traz as regras e fixtures sintétic
 
 ## Efeitos
 
-- Bônus de atributo não altera a base nem alcança CON. Cada fonte respeita o próprio teto.
+- Bônus de atributo não altera a base. CON é aceita: muda o HP máximo, e o atual acompanha pela mesma reconciliação do restante do sistema, uma vez por comando. Durante a Trwanie a mudança de CON espera. Cada fonte respeita o próprio teto.
 - Redução de dano corta o que sobrou das defesas, só na parcela física direta. Fontes multiplicam.
 - Crítico garantido exige acerto e não muda o resultado natural.
 - A Integração amplia apenas propriedades marcadas com `amplifiable`, uma vez, com o teto junto. Não amplia ações, integridade, capacidade, custo ou duração.
@@ -50,17 +53,17 @@ Ficha à parte: INT, PRE, VON, integridade e carga próprias. Uma ação e uma r
 
 ## Formato
 
-`CyberCatalog` tem `models`, `defects` e `quickhacks`. Enums são números na ordem de `Domain/Cybernetics.cs`. A revisão `(id, version)` publicada é imutável. Modelo com `verified: false` não instala; operação com `verified: false` não entra em sorteio nem em biblioteca.
+`CyberCatalog` tem `models`, `defects` e `quickhacks`. Enums são números na ordem de `Domain/Cybernetics.cs`. A revisão `(id, version)` publicada é imutável. Peça que traz uma operação guarda também a revisão dela em `quickhackVersion`; se o pacote não disser qual e trouxer mais de uma, a importação é recusada. Modelo com `verified: false` não instala; operação com `verified: false` não entra em sorteio nem em biblioteca.
 
 ## Gerador de NPCs
 
 - A receita é opcional. Sem ela, pedido, linha e selo continuam idênticos aos de antes.
 - Arquitetura e raridade de cada vaga saem antes da busca. A qualidade (0 a 100) compara mais conjuntos dentro delas e nunca deixa o conjunto mais raro, mais caro ou maior. O resultado é o melhor encontrado, não um ótimo provado.
 - Um sistema por ficha, sempre antes dos implantes. Capacidade, lugar do corpo, teto de preço e limite de lendárias (uma, por padrão) valem em todas as tentativas. Vaga sem peça que caiba fica vazia.
-- O preço é o de tabela com o fator de raridade uma vez. O teto é separado do equipamento e do dinheiro da ficha, e a cirurgia fica fora.
+- O preço é o de tabela com o fator de raridade uma vez. `maximumPrice` limita a combinação de cada NPC: não é orçamento, reserva nem compra. O teto é separado do equipamento e do dinheiro da ficha, e a cirurgia fica fora.
 - A prévia instala numa cópia descartada, pelas mesmas recusas da cirurgia. A confirmação repete a preparação, confere o selo e grava o lote inteiro ou nada. Não compra, não debita e não tira peça de estoque.
 - Origem incompatível ou técnica inata ativa: a ficha nasce sem cibernética e a prévia diz por quê. Híbrido e Profano dependem de autorização na receita.
-- Operações vêm da mesma biblioteca sorteada na instalação. Mente digital não é criada pelo gerador.
+- Operações vêm da mesma biblioteca sorteada na instalação, em sorteio uniforme, e a prévia as mostra com ID e versão. A confirmação instala exatamente essas ou recusa. A tela separa quantos NPCs foram sorteados, quantos receberam e quantos foram recusados, com o motivo. Mente digital não é criada pelo gerador.
 - O que a busca não sabe medir aparece como não avaliado. O Índice de Poder ainda não conta a cibernética.
 
 ## O que ainda não executa

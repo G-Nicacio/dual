@@ -135,7 +135,7 @@ public sealed class CyberneticsTests
     {
         var s = Table(new(), new()); Assert.Equal("cyber_revision_immutable", No(s, new(CyberAction.Import, "x", Catalog: new([Plain with { BasePrice = 2 }]))));
         Assert.Null(No(s, new(CyberAction.Import, "x", Catalog: new([Plain])))); Assert.Null(No(s, new(CyberAction.Import, "x", Catalog: new([Plain with { Version = "test-2", BasePrice = 2 }]))));
-        Assert.Equal("cyber_catalog_invalid", No(s, new(CyberAction.Import, "x", Catalog: new([Part("con", [Always(AttributeFraction, .1m, AttributeKind.Constitution)])]))));
+        Assert.Equal("cyber_catalog_invalid", No(s, new(CyberAction.Import, "x", Catalog: new([Part("skill", [Always(SkillBonus, 1)])]))));
         Assert.Equal("cyber_catalog_reference_unknown", No(s, new(CyberAction.Import, "x", Catalog: new([Part("pulse", [], new(CyberCost.Main, 20, QuickhackId: "missing", Radius: 5))]))));
         Assert.Equal("cyber_model_unknown", No(s, new(CyberAction.InstallSystem, "x", A, ModelId: "plain", ModelVersion: "outra")));
     }
@@ -405,5 +405,115 @@ public sealed class CyberneticsTests
         var s = Table(new(Host), new()); CyberChange Put(CyberMind mind) => new(CyberAction.SetMind, "x", A, Mind: mind);
         Assert.Equal("cyber_mind_library_invalid", No(s, Put(Mind(true, true, "lethal")))); Assert.Null(No(s, Put(Mind(false, true, "lethal")))); Assert.Equal("cyber_mind_library_invalid", No(s, Put(Mind(true, false, "drain")))); Assert.Null(No(s, Put(Mind(true, false, "wall"))));
         Assert.Equal("cyber_mind_library_invalid", No(s, Put(Mind(false, true, "drain", "block", "jam", "wall")))); Assert.Equal("cyber_mind_invalid", No(Table(new(Plain), new()), Put(Mind())));
+    }
+
+    // ---- Revisões e compatibilidade depois da cirurgia
+
+    private static CampaignState Turned(CampaignState s) => s with { Cybernetics = s.Cybernetics! with { Catalog = s.Cybernetics.Catalog with { Models = [.. s.Cybernetics.Catalog.Models!.Reverse()], Quickhacks = [.. s.Cybernetics.Catalog.Quickhacks!.Reverse()] } } };
+    [Fact]
+    public void Quickhack_instalado_cobra_e_executa_a_propria_revisao()
+    {
+        var old = Fight(new(Intruder, Hacks: Know("drain")), new(Plain));
+        // A revisão nova custa e drena muito mais. Quem já tinha a antiga continua com a antiga.
+        var next = Cy(old, new(CyberAction.Import, "Fixture", Catalog: new(Quickhacks: [Hack("drain", 2, [new(QuickhackStepKind.DrainCharge, .9m)], charge: 70) with { Version = "test-2" }])));
+        foreach (var s in new[] { old, next, Turned(next) })
+        {
+            var done = Turn(s, "hack:drain", target: B, rolls: D20(20, 1)); Assert.Equal((125m, 108m), (Body(done, A).Charge, Body(done, B).Charge));
+            var rest = s with { Encounters = [Encounter(s) with { Ended = true }] };
+            Assert.Equal(125, Body(Cy(rest, new(CyberAction.Use, "Fixture", A, UnitId: "drain")), A).Charge);
+        }
+        // Só quem escreve a revisão nova na biblioteca passa a pagar por ela.
+        var updated = Cy(Turned(next) with { Encounters = null }, new(CyberAction.LearnQuickhack, "Fixture", A, Quickhacks: [new("drain", "test-2")]));
+        Assert.Equal(65, Body(Cy(updated, new(CyberAction.Use, "Fixture", A, UnitId: "drain")), A).Charge);
+    }
+    [Fact]
+    public void Ativacao_em_area_fica_presa_a_revisao_do_pacote_que_a_trouxe()
+    {
+        var pulse = Part("pulse", [], new(CyberCost.Main, 20, QuickhackId: "drain", Radius: 5));
+        var old = Fight(new(Plain, Parts: [pulse]), new(Plain)); Assert.Equal(V, CyberneticsRules.Model(old, Body(old, A).Implants![0]).Activation!.QuickhackVersion);
+        var strong = Hack("drain", 2, [new(QuickhackStepKind.DrainCharge, .9m)]) with { Version = "test-2" };
+        var next = Cy(old, new(CyberAction.Import, "Fixture", Catalog: new(Quickhacks: [strong])));
+        foreach (var s in new[] { old, next, Turned(next) }) Assert.Equal(108, Body(Turn(s, Unit(s, A, "pulse"), rolls: D20(20, 1)), B).Charge);
+        // O pacote com duas revisões precisa dizer qual delas a peça usa.
+        CyberChange Pack(string? version) => new(CyberAction.Import, "Fixture", Catalog: new([pulse with { Version = "test-2", Activation = pulse.Activation! with { QuickhackVersion = version } }], Quickhacks: [Hacks[0], strong]));
+        Assert.Equal("cyber_catalog_reference_ambiguous", No(next, Pack(null))); Assert.Null(No(next, Pack("test-2"))); Assert.Equal("cyber_catalog_reference_unknown", No(next, Pack("test-9")));
+        // Repetir a importação antiga, ainda sem a revisão escrita, é aceito.
+        Assert.Null(No(next, new(CyberAction.Import, "Fixture", Catalog: new([pulse], Quickhacks: [Hacks[0]]))));
+        // Peça gravada antes desta regra: com uma revisão só, resolve; com duas, não adivinha.
+        CampaignState Legacy(CampaignState s) => s with { Cybernetics = s.Cybernetics! with { Catalog = s.Cybernetics.Catalog with { Models = [.. s.Cybernetics.Catalog.Models!.Select(m => m.Id == "pulse" ? m with { Activation = m.Activation! with { QuickhackVersion = null } } : m)] } } };
+        Assert.Null(Refused(Legacy(old), Unit(old, A, "pulse"))); Assert.Equal("cyber_unavailable", Refused(Legacy(next), Unit(next, A, "pulse")));
+    }
+
+    private static CampaignState With(CampaignState s, Func<SheetState, SheetState> change) => s with { Characters = [.. s.Characters.Select(c => c.Id == A ? c with { Sheet = change(c.Sheet!) } : c)] };
+    private static CampaignState Identity(CampaignState s, RacialOrigin origin)
+    { var r = SheetRules.Change(CombatValidation.Sheet(s, A), new(SheetAction.RecordRacialIdentity, RacialIdentity: new(origin, null, null, "Fixture"), Reason: "Fixture"), true, [], null); Assert.True(r.IsSuccess, r.Error); return With(s, _ => r.Value!); }
+    [Fact]
+    public void Tecnica_inata_que_chega_depois_desliga_sem_apagar_e_volta_quando_e_selada()
+    {
+        var arm = Part("arm", [Always(AttributeFraction, .1m, AttributeKind.Strength), Always(CarryFraction, .5m, matter: true)]); var s = Cy(Table(new(Plain, Parts: [arm], Defects: ["leak"]), new()), new(CyberAction.SetCharge, "x", A, Amount: 50)); s = Import(s, Part("leg", []));
+        Assert.Equal(1100, Attribute(s, A, AttributeKind.Strength)); var body = Body(s, A);
+        var gifted = With(s, x => x with { ManagedAccess = new(true, false) }); gifted = CyberneticsRules.Settle(gifted, gifted);
+        // Cirurgia, carga, integridade e defeito ficam; a assistência para, a matéria continua no lugar.
+        Assert.Equal(body, Body(gifted, A)); Assert.Equal(1000, Attribute(gifted, A, AttributeKind.Strength)); Assert.Contains(CyberneticsRules.Read(gifted, body, null), r => r.Property.Kind == CarryFraction);
+        Assert.Equal("cyber_innate_active", CyberneticsEngine.Project(gifted, true, _ => true)!.Bodies[0].Blocked);
+        // Quem joga vê desligado, sem a razão: ela pode ser um segredo da ficha.
+        var seen = CyberneticsEngine.Project(gifted, false, id => id == A)!.Bodies[0]; Assert.Null(seen.Blocked); Assert.False(seen.System.Working); Assert.False(seen.Implants[0].Working);
+        Assert.Equal("cyber_innate_active", No(gifted, new(CyberAction.InstallImplant, "x", A, ModelId: "leg", ModelVersion: V))); Assert.Equal("cyber_innate_active", No(gifted, new(CyberAction.InstallSystem, "x", A, ModelId: "plain", ModelVersion: V, ApproveOrigin: true)));
+        // Remover continua possível, e selar a técnica devolve tudo como estava.
+        Assert.Null(No(gifted, new(CyberAction.RemoveImplant, "x", A, UnitId: body.Implants![0].Id)));
+        var sealed_ = With(gifted, x => x with { ManagedAccess = new(false, false) }); Assert.Equal(1100, Attribute(CyberneticsRules.Settle(sealed_, sealed_), A, AttributeKind.Strength));
+    }
+    [Fact]
+    public void Origem_registrada_depois_da_cirurgia_segue_a_mesma_regra()
+    {
+        var s = Table(new(Double), new()); var hybrid = Identity(s, RacialOrigin.Hybrid);
+        Assert.Equal("cyber_origin_requires_gm", CyberneticsEngine.Project(hybrid, true, _ => true)!.Bodies[0].Blocked); Assert.False(CyberneticsRules.SystemWorks(hybrid, Body(hybrid, A), null));
+        Assert.Contains(Refused(Clash(hybrid), Sys(hybrid, A)), new[] { "cyber_unavailable" });
+        var approved = Cy(hybrid, new(CyberAction.ApproveOrigin, "Confirmado pelo mestre", A)); Assert.True(CyberneticsRules.SystemWorks(approved, Body(approved, A), null)); Assert.Equal("cyber_origin_not_pending", No(approved, new(CyberAction.ApproveOrigin, "x", A)));
+        // A troca de sistema mantém o que o mestre já autorizou, e a autorização vale só para aquela origem.
+        Assert.Null(No(approved, new(CyberAction.InstallSystem, "x", A, ModelId: "plain", ModelVersion: V, Rarity: 4)));
+        Assert.NotNull(CyberneticsRules.Blocked(With(approved, x => x with { RacialIdentity = x.RacialIdentity! with { Origin = RacialOrigin.Profane } }), Body(approved, A)));
+        foreach (var pure in new[] { RacialOrigin.PureDemon, RacialOrigin.PureGoddess })
+        { var turned = Identity(s, pure); Assert.Equal("cyber_origin_incompatible", CyberneticsRules.Blocked(turned, Body(turned, A))); Assert.Equal("cyber_origin_not_pending", No(turned, new(CyberAction.ApproveOrigin, "x", A))); }
+        Assert.Null(CyberneticsRules.Blocked(Identity(s, RacialOrigin.Human), Body(s, A)));
+    }
+    [Fact]
+    public void Ativacao_em_curso_termina_quando_o_corpo_deixa_de_ser_compativel()
+    {
+        var s = Fight(new(Double)); s = Turn(s, Sys(s, A)); Assert.Single(Body(s, A).Active!);
+        s = Pass(With(s, x => x with { ManagedAccess = new(true, false) })); Assert.Empty(Body(s, A).Active ?? []); Assert.NotNull(Body(s, A).System);
+    }
+
+    // ---- O que quem joga não descobre
+
+    [Fact]
+    public void Defeito_oculto_nao_aparece_no_efeito_nem_na_condicao_e_a_integridade_e_so_uma_faixa()
+    {
+        var s = Fight(new(Double, Defects: ["tired"])); var unit = Body(s, A).System with { Condition = CyberCondition.Counterfeit, Integrity = 700, Provenance = "desmanche" }; s = CyberneticsRules.Store(s, Body(s, A) with { System = unit });
+        s = Do(Turn(s, Sys(s, A)), new(CombatAction.EndCyber, ActorId: A, CyberId: Sys(s, A)));
+        CyberBodyView See(CampaignState at, bool gm) => CyberneticsEngine.Project(at, gm, id => id == A)!.Bodies.First(b => b.CharacterId == A);
+        var player = See(s, false); var json = System.Text.Json.JsonSerializer.Serialize(player); Assert.DoesNotContain("tired", json); Assert.DoesNotContain("700", json); Assert.DoesNotContain("desmanche", json);
+        Assert.Equal("danificado", player.System.IntegrityBand); Assert.Null(player.System.Integrity); Assert.Null(player.System.Condition); Assert.StartsWith("Reação inesperada: ", Assert.Single(player.Effects), StringComparison.Ordinal);
+        // O registro do combate também não conta.
+        Assert.DoesNotContain("tired", System.Text.Json.JsonSerializer.Serialize(Encounter(s).Events));
+        var gm = See(s, true); Assert.Equal((700m, CyberCondition.Counterfeit), (gm.System.Integrity!.Value, gm.System.Condition!.Value)); Assert.StartsWith("tired: ", Assert.Single(gm.Effects), StringComparison.Ordinal);
+        // Diagnosticado, o nome aparece para os dois.
+        var known = CyberneticsRules.Store(s, Body(s, A) with { System = Body(s, A).System with { Defects = [.. Body(s, A).System.Defects!.Select(d => d with { Known = true })] } }); Assert.StartsWith("tired: ", Assert.Single(See(known, false).Effects), StringComparison.Ordinal);
+    }
+
+    // ---- Peça do comércio
+
+    [Fact]
+    public void Instalar_da_mochila_exige_a_peca_exata()
+    {
+        ItemModel Box(string id, string version, int rarity) => new(id, version, id, ItemKind.Tool, "fixture", true, MaximumIntegrity: 10, Rarity: rarity); var arm = Part("arm", []) with { Items = [new("kit-raro", "1", 2)] };
+        var boxes = new[] { Box("kit-raro", "1", 2), Box("kit-raro", "2", 2), Box("kit-raro-falso", "1", 2), Box("kit", "1", 2) }; var s = Import(Table(new(Plain), new()), arm);
+        s = s with { Assets = new(Catalog: new(Items: boxes), Items: [.. boxes.Select((m, i) => new ItemInstance("i" + i, m.Id, m.Version, m.Name, A, "mochila", null, 10))]) };
+        CyberChange From(string item, int rarity = 2) => new(CyberAction.InstallImplant, "x", A, ModelId: "arm", ModelVersion: V, Rarity: rarity, ItemId: item);
+        foreach (var wrong in new[] { From("i1"), From("i2"), From("i3"), From("i0", 3), From("nada") }) Assert.Equal("cyber_item_incompatible", No(s, wrong));
+        Assert.All(s.Assets!.Items!, i => Assert.Equal(1, i.Quantity));
+        var done = Cy(s, From("i0")); Assert.Equal([0, 1, 1, 1], done.Assets!.Items!.Select(i => i.Quantity)); Assert.Equal(2, Body(done, A).Implants![0].Rarity);
+        // Sem peça, é a instalação direta do mestre, em qualquer raridade do modelo.
+        Assert.Null(No(s, new(CyberAction.InstallImplant, "x", A, ModelId: "arm", ModelVersion: V, Rarity: 4)));
     }
 }

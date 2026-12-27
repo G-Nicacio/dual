@@ -208,20 +208,68 @@ public sealed class ConventionalMasteryTests
     [Fact]
     public void BluntMasterOpensOneFreeShoveAfterTheActionIsGone()
     {
-        CampaignState Approved(CampaignState s) => s with
+        CampaignState Approved(CampaignState raw)
         {
-            Encounters = [Encounter(s) with { Participants = Encounter(s).Participants.Select(p => p.Profile.CharacterId == A
-            ? p with { Profile = p.Profile with { ManeuverApprovals = [new(ManeuverKind.Trip, B, "Fixture"), new(ManeuverKind.Grapple, B, "Fixture")] } } : p).ToArray() }]
-        };
+            var s = Shovable(raw); var e = Encounter(s);
+            return s with { Encounters = [e with { Participants = [.. e.Participants.Select(p => p.Profile.CharacterId == A ? p with { Profile = p.Profile with { ManeuverApprovals = [.. p.Profile.ManeuverApprovals!, new(ManeuverKind.Grapple, B, "Fixture")] } } : p)] }] };
+        }
         CombatChange Try(CampaignState s, ManeuverKind kind) => new(CombatAction.Maneuver, EncounterId: Encounter(s).Id, ActorId: A, TargetId: B, Maneuver: kind);
-        var expert = Swing(Approved(Duel("blunt", 4)), die: 1);
+        var expert = Swing(Approved(Duel("blunt", 4)), die: 6);
         Assert.Equal("combat_action_unavailable", CombatEngine.Validate(expert, Try(expert, ManeuverKind.Trip)).Error);
-        var master = Swing(Approved(Duel("blunt", 5)), die: 1);
+        var master = Swing(Approved(Duel("blunt", 5)), die: 6);
         Assert.Equal("combat_action_unavailable", CombatEngine.Validate(master, Try(master, ManeuverKind.Grapple)).Error);
         master = Do(master, Try(master, ManeuverKind.Trip));
         master = Do(master, new(CombatAction.React, ActorId: B, Defense: DefenseChoice.Strength, PhysicalRolls: [new(20, 20), new(20, 1)]));
         Assert.Contains(P(master, B).Conditions!, c => c.DefinitionId == "prone");
         Assert.Equal("combat_action_unavailable", CombatEngine.Validate(master, Try(master, ManeuverKind.Trip)).Error);
+    }
+
+    private static CampaignState Shovable(CampaignState s, params CombatCost[] costs)
+    {
+        // Força baixa: o golpe fere sem derrubar, e a pergunta fica só na abertura.
+        var e = Encounter(s);
+        return s with
+        {
+            Characters = [.. s.Characters.Select(c => c.Id == A ? c with { Sheet = c.Sheet! with { Attributes = [.. c.Sheet.Attributes.Select(a => a.Kind == AttributeKind.Strength ? a with { NaturalValue = 100 } : a)] } } : c)],
+            Encounters = [e with { Participants = [.. e.Participants.Select(p => p.Profile.CharacterId == A ? p with { Profile = p.Profile with {
+                ManeuverApprovals = [new(ManeuverKind.Trip, B, "Fixture")],
+                Attacks = [.. p.Profile.Attacks, .. costs.Select((cost, i) => p.Profile.Attacks[0] with { Id = "extra-" + i, Cost = cost })] } } : p)] }]
+        };
+    }
+    private static string? FreeTrip(CampaignState s) => CombatEngine.Validate(s, new(CombatAction.Maneuver, EncounterId: Encounter(s).Id, ActorId: A, TargetId: B, Maneuver: ManeuverKind.Trip)).Error;
+
+    // A tentativa do Mestre pede a condição do Expert: dado acima da média, não só um acerto que fere.
+    [Theory]
+    [InlineData(6, true)]
+    [InlineData(5, false)]
+    [InlineData(1, false)]
+    public void Contundente_Mestre_so_abre_acima_da_media(int die, bool open) =>
+        Assert.Equal(open ? null : "combat_action_unavailable", FreeTrip(Swing(Shovable(Duel("blunt", 5)), die: die)));
+
+    [Fact]
+    public void Contundente_Mestre_nao_abre_em_turno_extra()
+    {
+        var s = Shovable(Duel("blunt", 5)); s = s with { Encounters = [Encounter(s) with { Turn = Encounter(s).Turn! with { Extra = true } }] };
+        Assert.Equal("combat_action_unavailable", FreeTrip(Swing(s, die: 10)));
+    }
+
+    [Fact]
+    public void Contundente_Mestre_a_abertura_e_imediata_e_nao_se_guarda()
+    {
+        var open = Swing(Shovable(Duel("blunt", 5), CombatCost.Bonus), die: 6); Assert.Null(FreeTrip(open));
+        // Andar já é outra coisa.
+        var walked = Do(open, new(CombatAction.Move, ActorId: A, Destination: new(.5m)));
+        Assert.Equal("combat_action_unavailable", FreeTrip(walked));
+        // Um golpe fraco depois do forte não herda a abertura.
+        var weak = Do(open, new(CombatAction.Attack, ActorId: A, TargetId: B, AttackId: "extra-0"));
+        weak = Do(weak, new(CombatAction.React, ActorId: B, PhysicalRolls: [new(20, 15), .. Enumerable.Repeat(new DiceRoll(10, 1), 4)]));
+        Assert.Equal("combat_action_unavailable", FreeTrip(weak));
+        // Quem usou a do turno não abre outra, nem com novo golpe forte.
+        var used = Do(open, new(CombatAction.Maneuver, ActorId: A, TargetId: B, Maneuver: ManeuverKind.Trip));
+        used = Do(used, new(CombatAction.React, ActorId: B, Defense: DefenseChoice.Strength, PhysicalRolls: [new(20, 1), new(20, 20)]));
+        used = Do(used, new(CombatAction.Attack, ActorId: A, TargetId: B, AttackId: "extra-0"));
+        used = Do(used, new(CombatAction.React, ActorId: B, PhysicalRolls: [new(20, 15), .. Enumerable.Repeat(new DiceRoll(10, 10), 4)]));
+        Assert.Equal("combat_action_unavailable", FreeTrip(used));
     }
 
     [Theory]
@@ -285,6 +333,36 @@ public sealed class ConventionalMasteryTests
     }
 
     [Theory]
+    [InlineData(DefenseChoice.None)]
+    [InlineData(DefenseChoice.Block)]
+    public void Disparo_de_interrupcao_respeita_a_defesa_e_devolve_o_golpe(DefenseChoice defense)
+    {
+        var s = Trio("firearms", 5);
+        s = Strike(s with { Characters = [.. s.Characters.Select(c => c.Id == C ? c with { Sheet = Trained("firearms", 5, 100) }
+            : c.Id == B ? c with { Sheet = c.Sheet! with { Attributes = [.. c.Sheet.Attributes.Select(a => a.Kind == AttributeKind.Speed ? a with { NaturalValue = 1000 } : a)] } } : c)] });
+        while (Encounter(s).Pending!.ReactorId != C) s = Do(s, new(CombatAction.React, ActorId: Encounter(s).Pending!.ReactorId));
+        var original = Encounter(s).Pending!.Plan;
+        s = Do(s, new(CombatAction.InterruptShot, ActorId: C, AttackId: "swing"));
+        // Nem interrupção da interrupção, nem interceptar, nem aparar bala; a cadeia termina aqui.
+        foreach (var id in new[] { A, B, C }) Assert.Empty(ConventionalMasteryRules.InterruptAttacks(s, Encounter(s), id));
+        Assert.False(CombatEngine.Validate(s, new(CombatAction.React, EncounterId: Encounter(s).Id, ActorId: B, Defense: DefenseChoice.Parry)).IsSuccess);
+        Assert.Equal(8 + 1, s.Assets!.Items!.Single().Ammunition);
+        var dice = Enumerable.Repeat(new DiceRoll(10, 1), 4);
+        // Fixture: natural que acerta em cheio, no limite em que o Bloqueio ainda segura.
+        var defenses = CombatAttackResolution.Defenses(new(s, Encounter(s), Guid.NewGuid(), null), B, C); var probe = Do(s, new(CombatAction.React, ActorId: B, PhysicalRolls: [new(20, 2)]));
+        var needed = (int)(2 + Math.Ceiling(defenses.Passive) - Last(probe, "interrupt_shot").AttackTotal!.Value); Assert.InRange(needed, 3, 19);
+        CampaignState Answer(DefenseChoice choice) => Do(s, new(CombatAction.React, ActorId: B, Defense: choice, PhysicalRolls: [new(20, needed), .. dice]));
+        var open = Last(Answer(DefenseChoice.None), "interrupt_shot"); s = Answer(defense);
+        var blocked = defense == DefenseChoice.Block; Assert.True(open.Hit); Assert.Equal(blocked, Last(s, "interrupt_shot").Effective < open.Effective);
+        Assert.Equal((blocked ? 1 : 0, 1), (P(s, B).ReactionsUsed, P(s, C).ReactionsUsed));
+        Assert.DoesNotContain(Encounter(s).Events!, e => e.Kind == "attack_interrupted");
+        // O golpe original volta inteiro: mesmo alvo, mesma ação, ainda não paga.
+        Assert.Equal((original.Id, true), (Encounter(s).Pending!.Plan.Id, Encounter(s).Turn!.MainAvailable));
+        s = ReactionPriorityRules.Reconcile(s, Guid.NewGuid()).Value!;
+        Assert.Single(Encounter(s).Events!, e => e.Kind == "attack"); Assert.Null(Encounter(s).Pending); Assert.False(Encounter(s).Turn!.MainAvailable);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void FirearmMasterOnlyStopsWhoeverCannotActAnymore(bool lethal)
@@ -293,7 +371,11 @@ public sealed class ConventionalMasteryTests
         if (lethal) s = s with { Characters = [.. s.Characters.Select(c => c.Id == B ? c with { Sheet = c.Sheet! with { CurrentHp = 1 } } : c)] };
         s = Strike(s);
         while (Encounter(s).Pending!.ReactorId != C) s = Do(s, new(CombatAction.React, ActorId: Encounter(s).Pending!.ReactorId));
-        s = Do(s, new(CombatAction.InterruptShot, ActorId: C, AttackId: "swing", PhysicalRolls: [new(20, 15), .. Enumerable.Repeat(new DiceRoll(10, 1), 4)]));
+        s = Do(s, new(CombatAction.InterruptShot, ActorId: C, AttackId: "swing"));
+        // Quem ataca recebe o disparo como qualquer ataque e escolhe se defende.
+        Assert.Equal((B, true), (Encounter(s).Pending!.ReactorId, Encounter(s).Interrupted is not null));
+        s = Do(s, new(CombatAction.React, ActorId: B, PhysicalRolls: [new(20, 15), .. Enumerable.Repeat(new DiceRoll(10, 1), 4)]));
+        Assert.Null(Encounter(s).Interrupted);
         s = ReactionPriorityRules.Reconcile(s, Guid.NewGuid()).Value!;
         Assert.Equal(B, Last(s, "interrupt_shot").TargetId);
         Assert.Equal((1, 8), (P(s, C).ReactionsUsed, s.Assets!.Items!.Single().Ammunition));

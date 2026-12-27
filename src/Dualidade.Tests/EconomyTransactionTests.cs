@@ -47,6 +47,10 @@ public sealed class EconomyTransactionTests
         Assert.Equal("forbidden", (await service.Execute(campaign, players[0], (await Buy(0)) with { EconomyChange = new(EconomyAction.AdjustWallet, CharacterId: people[0], Digital: 1, Reason: "Trapaça") })).Error);
         Assert.Equal("forbidden", (await service.PreviewEconomy(campaign, players[0], await Buy(0))).Error); Assert.Equal("economy_quote_changed", (await service.Execute(campaign, players[0], await Buy(0, 1))).Error);
 
+        // Pedir quantidades ao acaso não conta a prateleira: sem dinheiro para tudo o que pediu, a resposta fala do dinheiro.
+        foreach (var many in new[] { 2, 3, 50 })
+        { var ask = await Buy(0, 180_000 * many); Assert.Equal("economy_funds_short", (await service.Execute(campaign, players[0], ask with { EconomyChange = ask.EconomyChange! with { Quantity = many } })).Error); }
+
         // Gravação que falha no fim não deixa saldo, prateleira nem item pela metade.
         var stable = JsonSerializer.Serialize(await Read()); var first = await Buy(0);
         await using (var fail = db.CreateCommand("ALTER TABLE campaign_outbox ADD CONSTRAINT fixture_economy_reject CHECK(false) NOT VALID")) await fail.ExecuteNonQueryAsync();

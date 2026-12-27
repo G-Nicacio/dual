@@ -24,7 +24,12 @@ public static class CyberneticsRules
         if (models.Length + defects.Length + hacks.Length is 0 or > 5000 || models.Any(m => !Valid(m)) || defects.Any(d => !Valid(d)) || hacks.Any(h => !Valid(h))) return "cyber_catalog_invalid";
         if (models.DistinctBy(m => (m.Id, m.Version)).Count() != models.Length || defects.DistinctBy(d => (d.Id, d.Version)).Count() != defects.Length
             || hacks.DistinctBy(h => (h.Id, h.Version)).Count() != hacks.Length) return "cyber_catalog_duplicate";
-        return models.Any(m => m.Activation?.QuickhackId is { } id && hacks.All(h => h.Id != id)) ? "cyber_catalog_reference_unknown" : null;
+        foreach (var a in models.Select(m => m.Activation).Where(a => a?.QuickhackId is not null))
+        {
+            var known = hacks.Count(h => h.Id == a!.QuickhackId && (a.QuickhackVersion is null || h.Version == a.QuickhackVersion));
+            if (known != 1) return known == 0 ? "cyber_catalog_reference_unknown" : "cyber_catalog_reference_ambiguous";
+        }
+        return null;
     }
     private static bool Text(string? value, int maximum = 1000, bool required = true) => AssetCatalogRules.Text(value, maximum, required);
     private static bool Valid(CyberModel? m) => m is not null && Text(m.Id, 100) && Text(m.Version, 100) && Text(m.Name, 100) && Text(m.Source) && Text(m.Description, 10000, false)
@@ -32,12 +37,14 @@ public static class CyberneticsRules
         && m.Integration is > 0 and <= 10000 && m.BasePrice is >= 0 and <= 1_000_000_000 && m.MaximumIntegrity is > 0 and <= 1_000_000 && m.Charge is >= 0 and <= 10000
         && (m.Kind == CyberKind.OperatingSystem) == m.Architecture is not null && (m.Architecture is not { } a || Enum.IsDefined(a))
         && (m.Kind == CyberKind.OperatingSystem ? m.Charge > 0 && m.Weapon is null && m.Occupies is null : m.Charge == 0 && m.Slots is null && !m.Mind && !m.AmbientControl)
-        && (m.Occupies ?? []).All(o => Text(o, 100)) && (m.Regions ?? []).All(r => Text(r, 100)) && (m.ItemModelId is null || Text(m.ItemModelId, 100))
+        && (m.Occupies ?? []).All(o => Text(o, 100)) && (m.Regions ?? []).All(r => Text(r, 100))
+        && (m.Items ?? []).All(i => i is not null && Text(i.ModelId, 100) && Text(i.Version, 100) && m.Rarities.Contains(i.Rarity)) && (m.Items ?? []).DistinctBy(i => (i.ModelId, i.Version)).Count() == (m.Items ?? []).Length
         && (m.Slots is not { } s || s is { Rare: >= 0 and <= 50, Epic: >= 0 and <= 50, Legendary: >= 0 and <= 50 })
         && Valid(m.Properties) && (m.Activation is not { } act || Valid(act, m.Properties)) && (m.Weapon is not { } w || Valid(w))
         && (m.Activation is not null || !m.Properties.Any(p => p.Phase != CyberPhase.Passive));
     private static bool Valid(CyberActivation a, CyberProperty[] properties) => Enum.IsDefined(a.Cost) && a.Charge is >= 0 and <= 10000 && a.Maintenance is >= 0 and <= 10000
         && a.Rounds is >= 0 and <= 100 && a.Cooldown is >= 0 and <= 100 && (a.Rounds > 0 || a.Maintenance == 0) && a.Radius is null or > 0 and <= 10000
+        && (a.QuickhackVersion is null || a.QuickhackId is not null && Text(a.QuickhackVersion, 100))
         && (a.Choices is not { } c || c.Length is > 0 and <= 6 && c.All(Enum.IsDefined) && c.Distinct().Count() == c.Length)
         // Atributo em branco só faz sentido quando quem ativa escolhe qual.
         && properties.All(p => p.Kind is not (CyberPropertyKind.AttributeFraction or CyberPropertyKind.EffectiveAttributeFraction) || p.Attribute is not null || a.Choices is not null && p.Phase == CyberPhase.Active);
@@ -51,8 +58,7 @@ public static class CyberneticsRules
         && (p.Attribute is not { } a || Enum.IsDefined(a)) && (p.Form is not { } f || Enum.IsDefined(f)) && (p.SkillId is null || Text(p.SkillId, 100)) && Text(p.Text ?? "", 1000, p.Kind == CyberPropertyKind.Narrative)
         && p.Kind switch
         {
-            // CON mudaria o HP máximo no meio do combate; nenhum modelo pede isso e o motor não finge que resolve.
-            CyberPropertyKind.AttributeFraction or CyberPropertyKind.EffectiveAttributeFraction => p.Attribute != AttributeKind.Constitution && p.Value > -1,
+            CyberPropertyKind.AttributeFraction or CyberPropertyKind.EffectiveAttributeFraction => p.Value > -1,
             CyberPropertyKind.PhysicalReduction or CyberPropertyKind.AimedRelief or CyberPropertyKind.ForcedMovementReduction or CyberPropertyKind.HealFraction => p.Value is > 0 and <= 1,
             CyberPropertyKind.SkillBonus => p.SkillId is not null,
             CyberPropertyKind.MovementMultiplier or CyberPropertyKind.IntegrationMultiplier or CyberPropertyKind.LeapMultiplier => p.Value is > 0 and <= 20,
@@ -80,7 +86,10 @@ public static class CyberneticsRules
                 else all.Add(item);
             return all.ToArray();
         }
-        var models = Join(current.Models, incoming.Models, m => (m.Id, m.Version)); var defects = Join(current.Defects, incoming.Defects, d => (d.Id, d.Version));
+        // A operação de uma ativação fica presa à revisão do próprio pacote: importar uma revisão nova depois não muda a peça já publicada.
+        var stamped = (incoming.Models ?? []).Select(m => m.Activation is { QuickhackId: { } id, QuickhackVersion: null } a
+            ? m with { Activation = a with { QuickhackVersion = incoming.Quickhacks!.Single(h => h.Id == id).Version } } : m).ToArray();
+        var models = Join(current.Models, stamped, m => (m.Id, m.Version)); var defects = Join(current.Defects, incoming.Defects, d => (d.Id, d.Version));
         var hacks = Join(current.Quickhacks, incoming.Quickhacks, h => (h.Id, h.Version));
         return models is null || defects is null || hacks is null ? Result<CyberCatalog>.Fail("cyber_revision_immutable") : Result<CyberCatalog>.Success(new(models, defects, hacks));
     }
@@ -96,8 +105,19 @@ public static class CyberneticsRules
     public static Encounter? Fight(CampaignState state, Guid character) => (state.Encounters ?? []).FirstOrDefault(e => e.Started && !e.Ended && e.Participants.Any(p => p.Profile.CharacterId == character));
     public static bool Now(CyberEffect effect, Encounter? e) => e is not null && effect.EncounterId == e.Id && effect.FromRound <= e.Round && effect.ThroughRound >= e.Round;
 
+    // Demônio e Deusa puros e quem usa técnica inata não têm onde instalar. Origem que a fonte não fechou depende do mestre dizer sim.
+    public static string? Eligibility(SheetState sheet, bool approved)
+    {
+        if (sheet.RacialIdentity?.Origin is RacialOrigin.PureDemon or RacialOrigin.PureGoddess) return "cyber_origin_incompatible";
+        if (sheet.ManagedAccess?.Innate ?? sheet.Secrets.Access?.Innate ?? false) return "cyber_innate_active";
+        return sheet.RacialIdentity?.Origin is RacialOrigin.Hybrid or RacialOrigin.Profane && !approved ? "cyber_origin_requires_gm" : null;
+    }
+    // A mesma pergunta depois da cirurgia: a ficha mudou, o corpo continua modificado, o sistema só deixa de responder.
+    public static string? Blocked(CampaignState state, CyberBody body) => state.Characters.FirstOrDefault(c => c.Id == body.CharacterId)?.Sheet is { } sheet
+        ? Eligibility(sheet, body.ApprovedOrigin is { } origin && origin == sheet.RacialIdentity?.Origin) : null;
+
     // Durante o Ressurgimento a tecnologia não responde. Destruído ou derrubado também não.
-    public static bool SystemWorks(CampaignState state, CyberBody body, Encounter? e) => body.System.Integrity > 0
+    public static bool SystemWorks(CampaignState state, CyberBody body, Encounter? e) => body.System.Integrity > 0 && Blocked(state, body) is null
         && state.Characters.FirstOrDefault(c => c.Id == body.CharacterId)?.Sheet?.Resurgence is not { RemainingIntegrity: > 0 }
         && !(body.Effects ?? []).Any(x => x.Property.Kind == CyberPropertyKind.SystemDisabled && Now(x, e));
     public static bool UnitWorks(CampaignState state, CyberBody body, CyberUnit unit, Encounter? e) => SystemWorks(state, body, e) && unit.Integrity > 0
@@ -112,8 +132,11 @@ public static class CyberneticsRules
             if (p.Phase == CyberPhase.Passive && (works || p.Structural) || p.Phase == CyberPhase.Active && active) yield return (p, model.Name);
         foreach (var defect in unit.Defects ?? [])
             foreach (var p in Defect(state, defect).Properties)
-                if (p.Phase == CyberPhase.Passive && works || p.Phase == CyberPhase.Active && active) yield return (p, Defect(state, defect).Name);
+                if (p.Phase == CyberPhase.Passive && works || p.Phase == CyberPhase.Active && active) yield return (p, defect.Known ? Defect(state, defect).Name : Undiagnosed);
     }
+    // Nome de tudo que vem de defeito ainda oculto. Vale também para a fonte escrita no golpe, que quem joga pode ler.
+    public const string Undiagnosed = "Reação inesperada";
+    public static bool Diagnosed(CyberBody body, CyberEffect x) => x.DefectId is null || Units(body).Any(u => u.Id == x.UnitId && (u.Defects ?? []).Any(d => d.DefectId == x.DefectId && d.Known));
     // Tudo que vale agora. A Integração amplia só benefício marcado como ampliável, uma vez, e nunca a si mesma.
     public static Reading[] Read(CampaignState state, CyberBody body, Encounter? e, string? strikeUnit = null)
     {
@@ -126,7 +149,7 @@ public static class CyberneticsRules
                 var factor = p.Amplifiable && p.Value > 0 ? p.Phase == CyberPhase.Active ? active : passive : 1;
                 result.Add(new(p, p.Value * factor, p.Cap * factor, source, p.Attribute ?? Chosen(body, unit)));
             }
-        result.AddRange((body.Effects ?? []).Where(x => Now(x, e)).Select(x => new Reading(x.Property, x.Property.Value, x.Property.Cap, x.Name, x.Property.Attribute)));
+        result.AddRange((body.Effects ?? []).Where(x => Now(x, e)).Select(x => new Reading(x.Property, x.Property.Value, x.Property.Cap, Diagnosed(body, x) ? x.Name : Undiagnosed, x.Property.Attribute)));
         return result.ToArray();
     }
     private static AttributeKind? Chosen(CyberBody body, CyberUnit unit) => (body.Active ?? []).FirstOrDefault(a => a.UnitId == unit.Id)?.Attribute;
@@ -184,9 +207,9 @@ public static class CyberneticsRules
             Active = (body.Active ?? []).Where(a => a.UnitId != active.UnitId).ToArray(),
             Cooldowns = Cool(body, unit.Id, e, lastRound + (model.Activation?.Cooldown ?? 0) + 1)
         };
-        var after = model.Properties.Select(p => (Property: p, model.Name)).Concat((unit.Defects ?? []).SelectMany(d => Defect(state, d).Properties.Select(p => (Property: p, Defect(state, d).Name))))
+        var after = model.Properties.Select(p => (Property: p, model.Name, Defect: (string?)null)).Concat((unit.Defects ?? []).SelectMany(d => Defect(state, d).Properties.Select(p => (Property: p, Defect(state, d).Name, Defect: (string?)d.DefectId))))
             .Where(p => p.Property.Phase == CyberPhase.AfterEnd || full && p.Property.Phase == CyberPhase.AfterFull)
-            .Select((p, i) => new CyberEffect($"after:{unit.Id}:{e.Round}:{i}", p.Name, e.Id, e.Round, lastRound + 1, p.Property, unit.Id)).ToArray();
+            .Select((p, i) => new CyberEffect($"after:{unit.Id}:{e.Round}:{i}", p.Name, e.Id, e.Round, lastRound + 1, p.Property, unit.Id, DefectId: p.Defect)).ToArray();
         return after.Length == 0 ? body : body with { Effects = [.. body.Effects ?? [], .. after] };
     }
     public static CyberCooldown[] Cool(CyberBody body, string id, Encounter e, int ready) => [.. (body.Cooldowns ?? []).Where(c => c.Id != id), new(id, e.Id, ready)];
