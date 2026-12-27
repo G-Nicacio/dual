@@ -26,7 +26,7 @@ import { VariabilityFields } from './VariabilityFields';
 import { presetInitial, statePresetOf, statePresets, type StatePreset } from './statePresets';
 import { TalentPreferencePanel } from './TalentPreferencePanel';
 import { TalentSetPanel } from './TalentSetPanel';
-import { groupSlots } from './groupsAndTraining';
+import { groupSlots, groupText, trainingText } from './groupsAndTraining';
 import { depthText, formOf, generatorTalents, matchesTalentPlan, pairText, parsePreferences, strandedPreferences, talentModes, unrecognized, type Authorization, type TalentForm, type TalentPlan, type TalentPreference } from './talentPreferences';
 import { CharacterRecipePanel } from './CharacterRecipePanel';
 import { ArchetypePanel } from './ArchetypePanel';
@@ -618,7 +618,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
       {result.limits && <p>Limites pedidos: {[...(result.limits.attributes ?? []).map(limit => `${attributes[limit.kind]} ${limitText(limit)}`),
         ...(result.limits.skills ?? []).map(limit => `${skillNames[limit.id] ?? limit.id} ${limitText(limit)}`),
         ...(result.limits.masteries ?? []).map(limit => `${conventionalMasteries[limit.id] ?? limit.id} ${limitText(limit)}`),
-        ...(result.limits.secondary ? [secondaryText(result.limits.secondary)] : [])].join(' · ')}</p>}
+        ...(result.limits.secondary ? [secondaryText(result.limits.secondary)] : []), ...(result.limits.skillGroups ?? []).map(item => groupText(item, skillNames)), ...(result.limits.training ?? []).map(item => trainingText(item, conventionalMasteries)), ...(result.limits.voxRank ? [`maestria de Vox no posto ${result.limits.voxRank}`] : [])].join(' · ')}</p>}
       {archetypeOf(result) && <p>Preferências do arquétipo {archetypeOf(result)}</p>}
       <p>Orçamentos preenchidos: {result.levelChoices ? 'conforme o nível de cada candidato, mostrado na ficha dele.' : <>{result.genetics ? 'atributos conforme orçamento individual' : `${result.budget.attributes} atributos`} e {result.budget.skills} perícias{result.masteryStatus === 'conventional_only' && ` e ${result.budget.masteries} maestrias`}. Talentos pendentes: {result.budget.talents}.</>}</p>
       {result.masteryStatus === 'policy_conflict' ? <p role="status">Maestrias pendentes: a política de custos da campanha diverge da política unitária do gerador.</p> : <p className="muted">Maestrias limitadas às famílias convencionais do catálogo-base; Vox e grupos personalizados não são sorteados neste recorte.</p>}
