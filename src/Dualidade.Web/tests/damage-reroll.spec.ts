@@ -54,6 +54,11 @@ test('lâminas longas: o atacante vê o dano e só então decide rerrolar; o alv
     await expect(popup.getByRole('button', { name: 'Voltar ao passo anterior' })).toHaveCount(0);
     await popup.getByRole('button', { name: 'Rerrolar o dano' }).click();
     await page.getByRole('dialog', { name: 'Confirmar ação de combate?' }).getByRole('button', { name: 'Confirmar ação' }).click();
-    await expect(popup).toHaveCount(0); expect((await view(a.request)).encounters![0].damageReroll ?? null).toBeNull(); expect(await health()).toBeLessThan(70);
+    await expect(popup).toHaveCount(0); expect((await view(a.request)).encounters![0].damageReroll ?? null).toBeNull();
+    // A rerrolagem é sorteada, então a conta usa os dados que saíram. Com FOR 10, total abaixo de 10 dá menos de 1 de dano e não tira PV.
+    const last = (await view()).encounters![0].private!.events.at(-1) as { rolls: { value: number }[]; damage: { gross: number; final: number } };
+    const sum = (from: number) => last.rolls.slice(from, from + 4).reduce((total, roll) => total + roll.value, 0);
+    expect(last.rolls).toHaveLength(9); expect(sum(1)).toBe(6); const best = Math.max(sum(1), sum(5));
+    expect(last.damage.gross).toBeCloseTo(best / 10, 6); expect(last.damage.final).toBe(Math.floor(best / 10)); expect(await health()).toBe(70 - last.damage.final);
   } finally { await gm.close(); await a.close(); await b.close(); }
 });
