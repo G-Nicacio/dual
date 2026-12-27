@@ -856,7 +856,7 @@ test('gerador real: probabilidade pedida, efetiva e observada aparece ao mestre 
     await expect(forecast.getByText(/Não há chance calculada para os atributos/)).toBeVisible();
     // O que não tem fórmula é estimado por amostra, com margem, sem gerar o lote.
     const estimate = forecast.getByRole('region', { name: 'Estimativa por amostra' }); await estimate.getByRole('button', { name: 'Estimar por amostra' }).click();
-    await expect(estimate.getByRole('status')).toContainText(/na amostra|couberam nos limites/, { timeout: 20_000 }); await expect(estimate.getByRole('region', { name: 'Maestrias na amostra' }).getByRole('row')).toHaveCount(11);
+    await expect(estimate.getByRole('status')).toContainText(/na amostra|couberam na receita/, { timeout: 20_000 }); await expect(estimate.getByRole('region', { name: 'Maestrias na amostra' }).getByRole('row')).toHaveCount(11);
     await expect(estimate.getByRole('region', { name: 'Atributos na amostra' }).getByRole('row')).toHaveCount(7);
     await expect(forecast.getByText(/não use como estimativa da chance/)).toHaveCount(0);
     await forecast.screenshot({ path: '../../.tools/generation-odds-skills-before.png' });
@@ -3467,6 +3467,43 @@ test('gerador real: a conferência diz quem impede o lote e a seleção segue co
     await expect(panel.getByText(` · ${6 - wrong.length} selecionados · `, { exact: false })).toBeVisible(); await expect(panel.getByText('6 visíveis de 6', { exact: false })).toBeVisible();
     await panel.getByRole('button', { name: 'Salvar rascunho privado' }).click(); await expect(panel.getByText(/salvo/i).first()).toBeVisible();
     await prepare.click(); await expect(full).toHaveCount(6 - wrong.length); await expect(check).toHaveCount(0);
+  } finally { await gm.close(); }
+});
+
+test('gerador real: nome em branco e posto de Vox caro demais apontam só o candidato e o nível que têm o problema', async ({ browser }) => {
+  const gm = await browser.newContext();
+  try {
+    const { path, panel, view } = await equipmentTable(gm);
+    // N1 compra 2 postos de maestria e N3 compra 4: Vox 3 tira só o N1 da conta, sem derrubar a consulta.
+    await panel.getByText('Nível sorteado (opcional)', { exact: true }).click();
+    await panel.getByLabel('Níveis e pesos (nível;peso por linha)').fill('1;1\n3;1');
+    const vox = panel.getByLabel('Posto de Vox, de 1 a 5');
+    await vox.evaluate(input => { for (let node = input.parentElement; node; node = node.parentElement) if (node instanceof HTMLDetailsElement) node.open = true; });
+    await vox.fill('3');
+    await panel.getByRole('button', { name: 'Conferir probabilidades sem gerar' }).click();
+    const forecast = panel.getByRole('region', { name: 'Probabilidades antes de gerar' }), levels = forecast.getByRole('region', { name: 'Probabilidades do nível' });
+    await expect(levels.getByRole('row', { name: '1 1 · 50% excluído: o posto de Vox pedido não cabe no orçamento de maestrias', exact: true })).toBeVisible();
+    await expect(levels.getByRole('row', { name: '3 1 · 50% 1 · 100%', exact: true })).toBeVisible();
+    const sample = forecast.getByRole('region', { name: 'Estimativa por amostra' }); await sample.getByRole('button', { name: 'Estimar por amostra' }).click();
+    await expect(sample.getByRole('list', { name: 'Recusas da amostra' }).getByRole('listitem')).toHaveText(/^\d+ de 400: o posto de Vox pedido não cabe no orçamento de maestrias\.$/, { timeout: 20_000 });
+    await expect(sample.getByRole('row', { name: /^Vox \(posto pedido\) 100% .* 3$/ })).toBeVisible();
+    await forecast.screenshot({ path: '../../.tools/generation-odds-vox-level.png' });
+
+    const revision = (await view()).revision, draft = crypto.randomUUID();
+    const stored = await post(gm.request, `${path}/generation/quick-drafts`, { draftId: draft, expectedDraftRevision: 0, recipeVersion: 'quick-human-martial-partial-v2', algorithmVersion: 1, masteryBudgetVersion: 'mastery-budget-n-plus-one-v1',
+      recipe: { expectedRevision: revision, seed: '42', quantity: 3, level: 2, potential: 1, energyStock: 10000, variability: .25, specialization: 0, primary: [], secondary: [] },
+      review: [0, 1, 2].map(slot => ({ slot, favorite: false, selected: true, discarded: false, name: slot === 1 ? '' : `Guarda ${slot}` })) });
+    expect(stored.status(), await stored.text()).toBe(200);
+    await panel.getByLabel('ID do rascunho salvo').fill(draft);
+    await panel.getByRole('button', { name: 'Reabrir rascunho', exact: true }).click();
+    const prepare = panel.getByRole('button', { name: 'Preparar fichas integrais N2' }), check = panel.getByRole('region', { name: 'Quem impede o lote' });
+    await prepare.click(); await check.getByRole('button', { name: 'Conferir um por um' }).click();
+    await expect(check.getByRole('status')).toHaveText('2 de 3 fecham com este pedido, e um não fecha.');
+    await expect(check.getByRole('list', { name: 'Quem não fecha' }).getByRole('listitem')).toHaveText([/^Candidato 2:/]);
+    await check.screenshot({ path: '../../.tools/generation-starter-check-name.png' });
+    await check.getByRole('button', { name: 'Tirar da seleção quem não fecha' }).click();
+    await panel.getByRole('button', { name: 'Salvar rascunho privado' }).click(); await expect(panel.getByText(/salvo/i).first()).toBeVisible();
+    await prepare.click(); await expect(panel.getByRole('article', { name: /^Ficha integral/ })).toHaveCount(2);
   } finally { await gm.close(); }
 });
 

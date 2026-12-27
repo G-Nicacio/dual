@@ -113,7 +113,9 @@ public sealed record GenerationStarterPreview(Guid DraftId, long DraftRevision, 
 // Sem Error, este candidato sozinho fecharia com o mesmo pedido.
 public sealed record GenerationStarterCheckRow(int Slot,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Error = null);
-public sealed record GenerationStarterCheck(long DraftRevision, GenerationStarterCheckRow[] Candidates);
+// Together: os que fecham sozinhos não fecham juntos, e este é o motivo. É do conjunto, então não vai para ninguém em particular.
+public sealed record GenerationStarterCheck(long DraftRevision, GenerationStarterCheckRow[] Candidates,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Together = null);
 public sealed record GenerationStarterCommit(Guid CommandId, string Seal, GenerationStarterRequest Selection);
 public sealed record GenerationStarterScenarioRequest([property: System.Text.Json.Serialization.JsonRequired] string Seal,
     [property: System.Text.Json.Serialization.JsonRequired] GenerationStarterRequest Selection, [property: System.Text.Json.Serialization.JsonRequired] ScenarioInput Scenario);
@@ -131,7 +133,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
     private static GenerationQuickReviewRow Normalize(GenerationQuickReviewRow row) => row with { Name = row.Name ?? "", Description = row.Description ?? "" };
 
     private static async Task<Result<Prepared>> PrepareLocked(IGenerationConfirmationTransaction tx, Guid campaign, UserIdentity actor,
-        Guid draft, GenerationStarterRequest input, CancellationToken ct, int? only = null)
+        Guid draft, GenerationStarterRequest input, CancellationToken ct, IReadOnlySet<int>? only = null)
     {
         var state = tx.State;
         if (!AccessPolicy.IsGameMaster(state, actor.Id)) return Fail<Prepared>("not_found");
@@ -170,6 +172,9 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             return Fail<Prepared>("generation_quick_readiness_unsaved_review");
         var selected = snapshot.Review.Where(row => row.Selected && !row.Discarded).OrderBy(row => row.Slot).ToArray();
         if (selected.Length == 0) return Fail<Prepared>("selection_empty");
+        // D09-153: a conferência um por um julga só estes. O pedido é lido contra a seleção inteira, como sempre: forma, posições e planos salvos
+        // valem para todos. O que é de um candidato (nome, uso anterior, concessão, Relíquia escolhida, nível) só pesa sobre ele.
+        var judged = only is null ? selected : [.. selected.Where(row => only.Contains(row.Slot))];
         if (immortal)
         {
             if (input.ImmortalCommand is not { } immortalCommand || immortalCommand == Guid.Empty
@@ -214,8 +219,8 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
         if (pure || immortal)
         {
             if (input.InitialInnates is not { } innates || innates.Length != selected.Length
-                || innates.Any(choice => !InitialNarrativeInnateRules.Valid(choice))
-                || !innates.Select(choice => choice.Slot).Order().SequenceEqual(selected.Select(row => row.Slot)))
+                || innates.Any(choice => choice is null) || !innates.Select(choice => choice.Slot).Order().SequenceEqual(selected.Select(row => row.Slot))
+                || innates.Any(choice => judged.Any(row => row.Slot == choice.Slot) && !InitialNarrativeInnateRules.Valid(choice)))
                 return Fail<Prepared>("generation_innate_invalid_plan");
             // Only pure demons lack conventional Vox eligibility. Pure goddesses use the existing resolver.
             if (old.OriginPreset == "pure-demon" && input.InitialVox is not null)
@@ -224,21 +229,22 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
         else if (input.InitialInnates is not null) return Fail<Prepared>("generation_innate_invalid_plan");
         if (input.InitialRelics is { } relicChoices
             && (!QuickOriginRules.SupportsInitialRelic(old.OriginPreset) || relicChoices.Length == 0 || relicChoices.Length > selected.Length
-                || relicChoices.Any(choice => !InitialCandidateRelicRules.Valid(choice) || !selected.Any(row => row.Slot == choice.Slot))
+                || relicChoices.Any(choice => choice is null || !selected.Any(row => row.Slot == choice.Slot))
                 || relicChoices.Select(choice => choice.Slot).Distinct().Count() != relicChoices.Length
-                || relicChoices.Select(choice => choice.RelicId).Distinct(StringComparer.Ordinal).Count() != relicChoices.Length))
+                || relicChoices.Where(choice => judged.Any(row => row.Slot == choice.Slot)).ToArray() is var own
+                    && (own.Any(choice => !InitialCandidateRelicRules.Valid(choice)) || own.Select(choice => choice.RelicId).Distinct(StringComparer.Ordinal).Count() != own.Length)))
             return Fail<Prepared>("generation_relic_invalid_plan");
         if (highRelic && (input.InitialRelics is not { } confirmedRelics
             || !confirmedRelics.OrderBy(choice => choice.Slot).SequenceEqual(old.RelicPlans!
                 .Where(plan => selected.Any(row => row.Slot == plan.Choice.Slot)).Select(plan => plan.Choice).OrderBy(choice => choice.Slot))))
             return Fail<Prepared>("generation_relic_invalid_plan");
         // Nome digitado vale como está. Em branco só passa quando há lista para sortear.
-        if (selected.Any(row => !(string.IsNullOrWhiteSpace(row.Name) && input.Narrative?.Names is not null) && !NarrativeTraits.ValidName(row.Name)))
+        if (judged.Any(row => !(string.IsNullOrWhiteSpace(row.Name) && input.Narrative?.Names is not null) && !NarrativeTraits.ValidName(row.Name)))
             return Fail<Prepared>("generation_confirmation_name_required");
         if (input.Narrative is { } described && NarrativeTraits.Error(described) is { } narrativeError) return Fail<Prepared>(narrativeError);
         var consumed = (await tx.ConfirmedCandidates(draft, ct)).ToHashSet(StringComparer.Ordinal);
-        if (selected.Any(row => consumed.Contains($"quick-{row.Slot}"))) return Fail<Prepared>("generation_candidate_already_confirmed");
-        var grants = (old.InitialNaturals ?? []).Where(grant => selected.Any(row => row.Slot == grant.Slot)).Select(grant => grant.Id).ToArray();
+        if (judged.Any(row => consumed.Contains($"quick-{row.Slot}"))) return Fail<Prepared>("generation_candidate_already_confirmed");
+        var grants = (old.InitialNaturals ?? []).Where(grant => judged.Any(row => row.Slot == grant.Slot)).Select(grant => grant.Id).ToArray();
         if (grants.Length > 0 && (await tx.UsedNaturalGrants(grants, ct)).Length > 0) return Fail<Prepared>("generation_natural_already_used");
         if (input.AssistedEquipment && input.Equipment is not { Length: > 0 }) return Fail<Prepared>("generation_equipment_invalid_plan");
         if (input.AssistedRarityWeights is not null && !input.AssistedEquipment) return Fail<Prepared>("generation_equipment_rarity_weights_invalid");
@@ -259,7 +265,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
                 || immortal && choices.Length > 0 || !AcceptanceCapacityRules.ValidSelection(choices)))
             return Fail<Prepared>("invalid_acceptance_capacities");
         var policies = ReviewedStarterTalents.Policies(state);
-        var highest = selected.Max(row => old.Candidates.Single(candidate => candidate.Slot == row.Slot).Level ?? old.Level);
+        var highest = judged.Max(row => old.Candidates.Single(candidate => candidate.Slot == row.Slot).Level ?? old.Level);
         if (policies.Length < highest * 4) return Fail<Prepared>("starter_catalog_not_ready");
         StarterTalentPreference[]? preferences = null;
         if (!StarterTalentPreferences.ValidDepth(input.TalentDepth)) return Fail<Prepared>(StarterTalentPreferences.InvalidDepth);
@@ -279,7 +285,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
         var quick = GenerationQuickPreview.BuildCore(state, actor.Id, recipe, (slot, build) => builds.Add(slot, build), old, consumed, isolateRelicFailures: true);
         if (!quick.IsSuccess) return Fail<Prepared>(quick.Error!);
         if (!GenerationQuickDrafts.SamePreview(old, quick.Value!)) return Fail<Prepared>("generation_quick_draft_content_changed");
-        if (quick.Value!.RelicFailures?.FirstOrDefault(failure => selected.Any(row => row.Slot == failure.Slot)) is { } failed)
+        if (quick.Value!.RelicFailures?.FirstOrDefault(failure => judged.Any(row => row.Slot == failure.Slot)) is { } failed)
             return Fail<Prepared>(failed.Error);
         var seed = new GenerationSeed(ulong.Parse(old.Seed, CultureInfo.InvariantCulture), old.AlgorithmVersion,
             SheetRules.GenerationSeedVersion, policies.Any(p => p.Definition.Version == ReviewedStarterTalents.ExtendedContextVersion)
@@ -289,7 +295,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
         IReadOnlyDictionary<int, string>? names = null;
         if (input.Narrative?.Names is not null)
         {
-            var drawn = NarrativeTraits.Names(input.Narrative, [.. selected.Select(row => (row.Slot, row.Name))], state.Characters.Select(character => character.Name), seed, "starter");
+            var drawn = NarrativeTraits.Names(input.Narrative, [.. judged.Select(row => (row.Slot, row.Name))], state.Characters.Select(character => character.Name), seed, "starter");
             if (!drawn.IsSuccess) return Fail<Prepared>(drawn.Error!);
             names = drawn.Value;
         }
@@ -298,7 +304,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
         var profaneAttributes = new List<CandidateAttributes?>();
         var seals = new List<string>();
         var sources = new List<GenerationSheetExplanation.Source>();
-        foreach (var row in selected.Where(row => only is null || row.Slot == only))
+        foreach (var row in judged)
         {
             ct.ThrowIfCancellationRequested();
             if (!builds.TryGetValue(row.Slot, out var mastery)) return Fail<Prepared>("generation_stage_masteries_unavailable");
@@ -513,13 +519,18 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             var rows = new List<GenerationStarterCheckRow>();
             foreach (var row in (input?.Review ?? []).Where(row => row is { Selected: true, Discarded: false }).OrderBy(row => row.Slot))
             {
-                var prepared = await PrepareLocked(tx, campaign, actor, draft, input!, ct, row.Slot);
+                var prepared = await PrepareLocked(tx, campaign, actor, draft, input!, ct, new HashSet<int> { row.Slot });
                 // Rascunho ou campanha que mudou não é problema de um candidato.
-                if (prepared.Error is "not_found" or "stale_revision" or "stale_generation_draft_revision" or "generation_quick_readiness_unsaved_review")
+                if (prepared.Error is "not_found" or "stale_revision" or "stale_generation_draft_revision" or "generation_quick_readiness_unsaved_review"
+                    or "generation_confirmation_unsafe_boundary" or "generation_draft_integrity_invalid" or "generation_quick_draft_format_invalid")
                     return Fail<GenerationStarterCheck>(prepared.Error);
                 rows.Add(new(row.Slot, prepared.Error));
             }
-            return rows.Count == 0 ? Fail<GenerationStarterCheck>("selection_empty") : Result<GenerationStarterCheck>.Success(new(input!.ExpectedDraftRevision, [.. rows]));
+            if (rows.Count == 0)
+                return Fail<GenerationStarterCheck>("selection_empty");
+            var closing = rows.Where(row => row.Error is null).Select(row => row.Slot).ToHashSet();
+            var together = closing.Count < 2 ? null : (await PrepareLocked(tx, campaign, actor, draft, input!, ct, closing)).Error;
+            return Result<GenerationStarterCheck>.Success(new(input!.ExpectedDraftRevision, [.. rows], together));
         }
         catch (KeyNotFoundException) { return Fail<GenerationStarterCheck>("not_found"); }
     }

@@ -24,6 +24,7 @@ export function StarterCheckPanel({ path, selection, slots, disabled, onUnselect
     {error && <p className="error" role="alert">{error}</p>}
     {answer && <><p role="status">{checkSummary(answer)}</p>
       {wrong.length > 0 && <ul aria-label="Quem não fecha">{wrong.map(row => <li key={row.slot}>Candidato {row.slot + 1}: {refusal(row.error!)}</li>)}</ul>}
-      {wrong.length > 0 && wrong.length < answer.candidates.length && <button type="button" disabled={disabled} onClick={() => onUnselect(wrong.map(row => row.slot))}>Tirar da seleção quem não fecha</button>}</>}
+      {wrong.length > 0 && wrong.length < answer.candidates.length && <button type="button" disabled={disabled} onClick={() => onUnselect(wrong.map(row => row.slot))}>Tirar da seleção quem não fecha</button>}
+      {answer.together && <p role="status">Motivo do conjunto: {refusal(answer.together)}</p>}</>}
   </section>;
 }

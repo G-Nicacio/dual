@@ -9,5 +9,8 @@ test('a conferência só vale para esta seleção e esta revisão', () => {
 });
 test('o resumo diz se o problema é de alguns, de todos ou do conjunto', () => {
   assert.match(checkSummary(answer('x', undefined, undefined)), /^2 de 3 fecham com este pedido, e um não fecha/); assert.match(checkSummary(answer('x', 'y', undefined)), /e 2 não fecham/);
-  assert.match(checkSummary(answer('x', 'x')), /^Nenhum/); assert.match(checkSummary(answer(undefined, undefined)), /conjunto/);
+  assert.match(checkSummary(answer('x', 'x')), /^Nenhum/); assert.match(checkSummary(answer(undefined, undefined)), /^Todos fecham/);
+  const joint = { ...answer(undefined, undefined, 'x'), together: 'y' };
+  assert.ok(matchesCheck(joint, 3, [0, 1, 2])); assert.equal(matchesCheck({ ...answer(undefined, 'x'), together: 'y' }, 3, [0, 1]), false); assert.equal(matchesCheck({ ...joint, together: '' }, 3, [0, 1, 2]), false);
+  assert.match(checkSummary(joint), /^2 de 3 fecham.*um não fecha\. Os que fecham sozinhos ainda não fecham juntos\.$/); assert.match(checkSummary({ ...answer(undefined, undefined), together: 'y' }), /não fecha é o conjunto/);
 });
