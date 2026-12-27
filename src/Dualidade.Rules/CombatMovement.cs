@@ -17,7 +17,7 @@ public static class CombatMovement
         if (encounter.Started && !encounter.Ended && encounter.Turn?.CharacterId == actor
             && !(encounter.Events ?? []).Any(ev => ev.Kind == "turn_ended" && ev.ActorId == actor))
             bonuses = bonuses with { MovementBeforeConditionMultiplier = bonuses.MovementBeforeConditionMultiplier + ReviewedStarterTalents.FirstTurnMovement(state, sheet) };
-        return CombatMath.Movement(sheet, p, bonuses) * multiplier;
+        return ItemMechanicsRules.Movement(state, sheet, p.Profile, CombatMath.Movement(sheet, p, bonuses)) * multiplier;
     }
     public static decimal Cost(Encounter e, Guid actor, Position3 destination)
     {
@@ -35,14 +35,14 @@ public static class CombatMovement
                 var enemy = s.Participant(id); if (p.Profile.Team is not null && p.Profile.Team == enemy.Profile.Team || !CombatAttackResolution.CanReact(s, enemy)) continue;
                 var melee = enemy.Profile.Attacks.Where(a => a.Melee && CombatValidation.Equipment(s.State, id, a.WeaponId, ItemKind.Weapon).IsSuccess).ToArray();
                 var triggers = melee.Any(a => CombatMath.Distance(enemy.Profile.Position, p.Profile.Position) <= a.ReachMetres && CombatMath.Distance(enemy.Profile.Position, destination) > a.ReachMetres
-                    || enemy.Profile.OpportunityOnEntry && CombatMath.Distance(enemy.Profile.Position, p.Profile.Position) > a.ReachMetres && CombatMath.Distance(enemy.Profile.Position, destination) <= a.ReachMetres);
+                    || ConventionalMasteryRules.OpensOnEntry(enemy.Profile, a) && CombatMath.Distance(enemy.Profile.Position, p.Profile.Position) > a.ReachMetres && CombatMath.Distance(enemy.Profile.Position, destination) <= a.ReachMetres);
                 var strahls = enemy.Profile.Attacks.Where(a => a.Strahl is not null && Entry(p, enemy, destination) is { } t
                     && StrahlMasterRules.Candidate(s.State, s.Encounter, id, actor, a, SpatialService.Lerp(p.Profile.Position, destination, t))).Select(a => a.Id).ToArray();
                 triggers |= strahls.Length > 0;
                 if (triggers)
                 {
                     var eligible = melee.Where(a => CombatMath.Distance(enemy.Profile.Position, p.Profile.Position) <= a.ReachMetres && CombatMath.Distance(enemy.Profile.Position, destination) > a.ReachMetres
-                        || enemy.Profile.OpportunityOnEntry && CombatMath.Distance(enemy.Profile.Position, p.Profile.Position) > a.ReachMetres && CombatMath.Distance(enemy.Profile.Position, destination) <= a.ReachMetres).Select(a => a.Id).Concat(strahls).ToArray();
+                        || ConventionalMasteryRules.OpensOnEntry(enemy.Profile, a) && CombatMath.Distance(enemy.Profile.Position, p.Profile.Position) > a.ReachMetres && CombatMath.Distance(enemy.Profile.Position, destination) <= a.ReachMetres).Select(a => a.Id).Concat(strahls).ToArray();
                     s.Encounter = s.Encounter with { Pending = new(new(s.CommandId.ToString("N") + ":move", actor, id, Destination: destination), id, "movement", reactors, eligible) };
                     s.Event("movement_paused", actor, id, "Movimento interrompido antes de sair/entrar no alcance relevante."); return;
                 }
@@ -94,7 +94,7 @@ public static class CombatMovement
             var before = CombatMath.Distance(reactor.Profile.Position, mover); var after = CombatMath.Distance(reactor.Profile.Position, destination);
             var exits = before <= attack.ReachMetres && after > attack.ReachMetres;
             var enters = attack.Strahl is not null ? Entry(s.Participant(pending.Plan.ActorId), reactor, destination) is not null
-                : reactor.Profile.OpportunityOnEntry && before > attack.ReachMetres && after <= attack.ReachMetres;
+                : ConventionalMasteryRules.OpensOnEntry(reactor.Profile, attack) && before > attack.ReachMetres && after <= attack.ReachMetres;
             if (!exits && !enters) throw new InvalidOperationException("combat_attack_unavailable");
             var impact = mover;
             if (enters)

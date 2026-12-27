@@ -123,6 +123,8 @@ public static class CombatTurns
                     ? a with { RemainingOwnTurns = a.RemainingOwnTurns - (a.SkipActivationTurn ? 0 : 1), SkipActivationTurn = false } : a).ToArray());
             }
         }
+        if (!s.Encounter.Turn.Extra && ConventionalMasteryRules.TracksMovement(s.Participant(actor).Profile))
+            s.SetParticipant(actor, p => p with { LastTurnMovement = s.Encounter.Turn.MovementSpent });
         s.Event("turn_ended", actor);
         Next(s);
     }

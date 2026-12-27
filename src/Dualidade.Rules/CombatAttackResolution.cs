@@ -29,15 +29,16 @@ public static class CombatAttackResolution
         if (choice == DefenseChoice.HalfBlock && (!p.Profile.ShieldMasterHalfBlock || !CombatValidation.ShieldAvailable(state, p.Profile))) return Result<bool>.Fail("combat_defense_unavailable");
         return choice is DefenseChoice.Dodge or DefenseChoice.Block or DefenseChoice.Parry or DefenseChoice.HalfBlock ? Result<bool>.Success(true) : Result<bool>.Fail("invalid_combat_defense");
     }
-    public static DefenseValues Defenses(CombatSession s, Guid target, Guid? actor = null, bool ignoreCover = false)
+    public static DefenseValues Defenses(CombatSession s, Guid target, Guid? actor = null, bool ignoreCover = false, PhysicalForm? incoming = null, bool opportunity = false)
     {
         var p = s.Participant(target); var profile = p.Profile;
         var zero = (s.State.Assets?.Properties ?? []).Any(property => property.EntityKind == EntityKind.Character && property.EntityId == target.ToString()
             && property.DefinitionKey == "armor-class" && (s.State.Assets?.Conquests ?? []).Any(c => c.PropertyId == property.Id)
             && PropertyRules.Read(s.State, property)?.Number == 0);
         var armor = CombatValidation.Equipment(s.State, target, profile.ArmorId, ItemKind.Armor).IsSuccess ? profile.Armor : ArmorKind.None;
+        var equipment = ItemMechanicsRules.Defense(s.State, s.Sheet(target), profile, incoming); armor = equipment.Armor ?? armor;
         var shield = CombatValidation.ShieldAvailable(s.State, profile);
-        return CombatMath.Defense(s.Sheet(target), armor, profile.DefenseBonus + (!ignoreCover && actor is { } attacker ? SpatialCombat.Cover(s.State, s.Encounter, attacker, target) : 0), shield ? profile.BlockBonus : 0, profile.ParryBonus, zero, ReviewedStarterTalents.Bonuses(s.State, s.Sheet(target)));
+        return CombatMath.Defense(s.Sheet(target), armor, profile.DefenseBonus + equipment.Passive + (opportunity ? ConventionalMasteryRules.OpportunityDefense(s.State, profile) : 0) + (!ignoreCover && actor is { } attacker ? SpatialCombat.Cover(s.State, s.Encounter, attacker, target) : 0), (shield ? profile.BlockBonus : 0) + equipment.Block, profile.ParryBonus + equipment.Parry, zero, ReviewedStarterTalents.Bonuses(s.State, s.Sheet(target)));
     }
     private static decimal RegionPenalty(string? id) => id is null ? 0 : id.Contains("head", StringComparison.OrdinalIgnoreCase) || id.Contains("hand", StringComparison.OrdinalIgnoreCase) || id.Contains("foot", StringComparison.OrdinalIgnoreCase) ? -5 : id.Contains("torso", StringComparison.OrdinalIgnoreCase) ? -1 : -3;
     public static void Resolve(CombatSession s, ActionPlan plan, DefenseChoice defense, bool authorizeFirstEcho = false, bool opportunity = false)
@@ -96,17 +97,23 @@ public static class CombatAttackResolution
         var rollStart = s.Dice.Rolls.Count; var natural = pinnedRoll?.Natural ?? s.Dice.Draw(20);
         var actorSheet = s.Sheet(plan.ActorId); var rank = attack.MasteryRank;
         var penalty = attack.Attribute <= AttributeKind.Precision ? (actor.Conditions ?? []).Sum(c => c.PhysicalPenalty) : 0;
-        var aimedPenalty = RegionPenalty(plan.RegionId);
+        var aimedPenalty = ConventionalMasteryRules.AimedPenalty(actor, attack, RegionPenalty(plan.RegionId));
         var advantageBonus = actor.HelpedBy is null ? 0 : 3;
         if (target.FeintedBy == plan.ActorId) advantageBonus += 3;
         var prone = (target.Conditions ?? []).Any(c => c.DefinitionId == "prone") ? attack.Melee ? 2 : -2 : 0;
         var riposte = plan.Counter && !opportunity ? ReviewedRiposte.Accuracy(s.State, actorSheet) : 0;
+        var situational = 0m;
+        if (attack.AccuracyRules is not null || attack.MasteryRank >= ConventionalMasteryRules.Expert)
+        {
+            var distance = StrahlTalentRules.Distance(s.State, s.Encounter, plan.ActorId, targetId, plan.OpportunityPosition);
+            situational = ItemMechanicsRules.Accuracy(attack, distance, defense, opportunity) + ConventionalMasteryRules.Accuracy(attack, distance, opportunity);
+        }
         var total = CombatMath.AttackTotal(natural, CombatMath.Mod(actorSheet, attack.Attribute), rank, attack.AccuracyBonus,
-            (benefits?.AccuracyBonus ?? 0) + riposte, penalty, aimedPenalty, advantageBonus, prone);
+            (benefits?.AccuracyBonus ?? 0) + riposte + situational, penalty, aimedPenalty, advantageBonus, prone);
         if (pinnedRoll is not null) total = pinnedRoll.Total;
         if (pinnedRoll is null && RacialReflectionRules.TryReflect(s, plan, attack, before, paid, new(natural, total), strahl, benefits)) return null;
-        var defenses = Defenses(s, targetId, reflector ?? plan.ActorId, benefits?.IgnoresCover == true);
-        var (hit, critical) = CombatMath.AttackOutcome(natural, total, defenses, defense, actor.CrimsonRounds > 0);
+        var defenses = Defenses(s, targetId, reflector ?? plan.ActorId, benefits?.IgnoresCover == true, attack.Form, opportunity);
+        var (hit, critical) = CombatMath.AttackOutcome(natural, total, defenses, defense, actor.CrimsonRounds > 0, ConventionalMasteryRules.CriticalMargin(actor, attack));
         var ownPolicies = (attack.EnergyPolicyIds ?? []).Select(id => before.Resources!.Policies!.Single(p => p.Id == id)).ToArray();
         var ownMaterialized = CombatEquipmentRules.MaterializedSource(s.State, attack)?.CreatorId == plan.ActorId;
         var eligible = critical && (attack.EchoEligible || ownMaterialized) && !attack.Area && actor.Profile.MortalPlane
@@ -146,11 +153,7 @@ public static class CombatAttackResolution
             if (attack.Dice.Length > 0) components.Add(CombatMath.AttackDiceDamage(attack, diceTotal, CombatMath.Attribute(actorSheet, attack.Attribute)));
             if (echo) components = components.Select(c => c with { Type = DamageType.Primordial }).ToList();
             var mitigation = HartowanieCombatRules.RequireMitigations(s, targetId, components.Any(c => c.Direct)).ToList();
-            if (target.Profile.ArmorId is { } armorId && CombatValidation.Equipment(s.State, targetId, armorId, ItemKind.Armor).IsSuccess)
-            {
-                var armor = s.State.Assets!.Items!.Single(i => i.Id == armorId); var model = s.State.Assets.Catalog!.Items!.Single(m => m.Id == armor.ModelId && m.Version == armor.ModelVersion);
-                if (model.Defense is { } d) mitigation.Add(new("armor:" + armorId, model.Source, d.MitigationFraction));
-            }
+            if (ItemMechanicsRules.Armor(s.State, targetId, target.Profile.ArmorId, attack.ArmorPenetration) is { } armor) mitigation.Add(armor);
             var result = BastionImpactRules.Resolve(s, targetId, components.ToArray(), target.Profile.Traits ?? [], mitigation.ToArray(), SheetRules.HpMaximum(s.Sheet(targetId)),
                 total, defense == DefenseChoice.Block ? defenses.Block : null, defense == DefenseChoice.HalfBlock,
                 critical ? CombatMath.CriticalMultiplier(actorSheet.Level, echo, target.Profile.CriticalExtraResistance) : 1, impactId: plan.Id);
@@ -175,6 +178,7 @@ public static class CombatAttackResolution
                 s.Encounter = s.Encounter with { RegenerationWindow = window with { Wound = wound, WoundProtectable = protectable } };
             else if (wound is not null) AnatomyProtectionRules.Settle(s, wound, protectable);
             (applied, excess) = (impact?.Applied ?? 0, impact?.Overkill ?? 0);
+            if (ConventionalMasteryRules.Impact(attack, diceTotal, resolved.Final, plan.Id + ":impact", plan.ActorId) is { } slowed) s.AddCondition(targetId, slowed);
             foreach (var condition in attack.OnHitConditions ?? []) s.AddCondition(targetId, condition with { Id = plan.Id + ":" + condition.Id, SourceCharacter = plan.ActorId });
         }
         s.SetParticipant(plan.ActorId, p => p with { HelpedBy = null }); s.SetParticipant(targetId, p => p with { FeintedBy = p.FeintedBy == plan.ActorId ? null : p.FeintedBy });
@@ -190,14 +194,17 @@ public static class CombatAttackResolution
         }
         Wear(s, plan.ActorId, attack.WeaponId, actorSheet.Level);
         if (defense is DefenseChoice.Block or DefenseChoice.HalfBlock && target.Profile.ShieldId is { } shield && CombatValidation.ShieldAvailable(s.State, target.Profile))
-            WearDefensive(s, targetId, shield, ItemKind.Shield, actorSheet.Level * (total > defenses.Block && defense != DefenseChoice.HalfBlock ? 2 : 1) * (target.Profile.ShieldExpert ? .5m : 1));
-        if (hit && (applied > 0 || impact?.Deferred == true)) WearDefensive(s, targetId, target.Profile.ArmorId, ItemKind.Armor, actorSheet.Level);
+            WearDefensive(s, targetId, shield, ItemKind.Shield, actorSheet.Level * (total > defenses.Block && defense != DefenseChoice.HalfBlock ? 2 : 1) * (target.Profile.ShieldExpert ? .5m : 1) * (1 + attack.ExtraDefensiveWear));
+        if (hit && (applied > 0 || impact?.Deferred == true)) WearDefensive(s, targetId, target.Profile.ArmorId, ItemKind.Armor, actorSheet.Level * (1 + attack.ExtraDefensiveWear));
         if (defense == DefenseChoice.Parry && !hit && !plan.Counter && natural != 20 && target.Profile.CounterAttackId is { } counter)
         {
             var counterPlan = new ActionPlan(plan.Id + ":counter", targetId, plan.ActorId, counter, Counter: true);
             if (CombatValidation.Attack(s.State, s.Encounter, counterPlan, true).IsSuccess) Resolve(s, counterPlan, DefenseChoice.None);
             else s.Event("counter_unavailable", targetId, plan.ActorId, "Contra-ataque impossível no estado atual; nenhuma rolagem adicional.");
         }
+        if (defense == DefenseChoice.Dodge && !hit && !plan.Counter && reflector is null
+            && ConventionalMasteryRules.DodgeCounter(s.State, s.Encounter, target.Profile, plan.ActorId, plan.Id + ":counter") is { } reply)
+            Resolve(s, new(plan.Id + ":counter", targetId, plan.ActorId, reply, Counter: true), DefenseChoice.None);
         return impact;
     }
     private static string RandomRegion(int value, AnatomyRegion[] anatomy)

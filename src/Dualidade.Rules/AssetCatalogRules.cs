@@ -31,7 +31,8 @@ public static class AssetCatalogRules
         && m.Rarity is >= 0 and <= 4 && Text(m.Interaction, 1000, false) && Text(m.Description, 10000, false)
         && (m.Weapon is not { } w || Text(w.Family, 100) && w.Dice is { Length: > 0 and <= 100 } && w.Dice.All(d => d is not null && d.Count > 0 && d.Sides > 0)
             && w.AllowedAttributes is { Length: > 0 and <= 6 } && w.AllowedAttributes.All(Enum.IsDefined) && w.ReachMetres >= 0 && w.Hands is >= 1 and <= 2)
-        && (m.Defense is not { } d || Text(d.Category, 100) && d.PassiveBonus >= 0 && d.BlockBonus >= 0 && d.ParryBonus >= 0 && d.MitigationFraction is >= 0 and <= 1);
+        && (m.Defense is not { } d || Text(d.Category, 100) && d.PassiveBonus >= 0 && d.BlockBonus >= 0 && d.ParryBonus >= 0 && d.MitigationFraction is >= 0 and <= 1)
+        && ItemMechanicsRules.Valid(m);
     public static bool ValidManifestation(ManifestationDefinition d) => TechniqueAmplificationRules.Valid(d) && Text(d.Id, 100) && Text(d.Version, 100) && Text(d.Name, 100)
         && (d.Targeting.Racial is null || RacialCapabilityRules.ValidDefinition(d))
         && Text(d.Source) && Text(d.PublicDescription, 10000, false) && Text(d.Mechanics, 20000, false) && Enum.IsDefined(d.Category) && Enum.IsDefined(d.Visibility)

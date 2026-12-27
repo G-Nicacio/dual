@@ -26,7 +26,8 @@ public sealed record DefenseDefinition(string Category, decimal PassiveBonus, de
 public sealed record ItemModel(string Id, string Version, string Name, ItemKind Kind, string Source, bool Verified = false,
     AssetVisibility Visibility = AssetVisibility.MasterOnly, decimal? WeightKg = null, decimal? Price = null,
     decimal MaximumIntegrity = 0, int Rarity = 0, WeaponDefinition? Weapon = null, DefenseDefinition? Defense = null,
-    string Interaction = "", string Description = "");
+    string Interaction = "", string Description = "",
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ItemMechanics? Mechanics = null);
 public sealed record ItemInstance(string Id, string ModelId, string ModelVersion, string Name, Guid OwnerCharacterId,
     string Position, string? Slot, decimal Integrity, int Quantity = 1, int Ammunition = 0, decimal? WeightKg = null,
     string[]? History = null, PhysicalPropertyOverlay[]? Overlays = null, bool? Destroyed = null);

@@ -81,7 +81,7 @@ public static class CombatValidation
                     attacks.Add(bound.Value!); continue;
                 }
                 if (attack.Recovery is { } recovery && !Enum.IsDefined(recovery) || !AssetCatalogRules.Text(attack.Id, 100) || !AssetCatalogRules.Text(attack.Name, 100) || !AssetCatalogRules.Text(attack.Source) || !AssetCatalogRules.Text(attack.Version, 100)
-                    || !Enum.IsDefined(attack.Attribute) || !Enum.IsDefined(attack.Cost) || !Enum.IsDefined(attack.Type) || attack.ReachMetres < 0 || attack.Dice is null
+                    || !Enum.IsDefined(attack.Attribute) || !Enum.IsDefined(attack.Cost) || !Enum.IsDefined(attack.Type) || attack.Form is { } form && !Enum.IsDefined(form) || attack.ReachMetres < 0 || attack.Dice is null
                     || attack.Dice.Length > 32 || attack.Dice.Any(d => d is null || d.Count is <= 0 or > 1000 || d.Sides <= 0)
                     || (attack.FixedDamage ?? []).Any(d => d is null || d.Amount < 0 || !Enum.IsDefined(d.Type)) || (attack.FixedDamage?.Length ?? 0) > 32
                     || attack.WeaponId is null && attack.Dice.Length == 0 && (attack.FixedDamage?.Length ?? 0) == 0
@@ -90,9 +90,10 @@ public static class CombatValidation
                 {
                     var bound = CombatEquipmentRules.BindWeapon(state, p.CharacterId, attack);
                     if (!bound.IsSuccess) return Result<CombatProfile[]>.Fail(bound.Error!);
-                    attacks.Add(bound.Value!);
+                    if (bound.Value!.TwoHanded && p.ShieldId is not null) return Result<CombatProfile[]>.Fail("combat_two_hands_required");
+                    attacks.Add(ConventionalMasteryRules.Bind(bound.Value!));
                 }
-                else attacks.Add(attack with { MasteryRank = CombatMath.Mastery(sheet, attack.MasteryId) });
+                else attacks.Add(attack with { MasteryRank = CombatMath.Mastery(sheet, attack.MasteryId), TwoHanded = false, DamageBonus = 0, ArmorPenetration = 0, ExtraDefensiveWear = 0, AccuracyRules = null });
             }
             if (p.CounterAttackId is not null && !attacks.Any(a => a.Id == p.CounterAttackId)) return Result<CombatProfile[]>.Fail("invalid_combat_attack");
             if ((p.Heals ?? []).Any(h => h is null || !AssetCatalogRules.Text(h.Id, 100) || !AssetCatalogRules.Text(h.Name, 100) || !AssetCatalogRules.Text(h.Source)
@@ -124,7 +125,7 @@ public static class CombatValidation
             if (p.Trwanie is { } trwanie && !(state.Assets?.Catalog?.Manifestations ?? []).Any(d => d.Id == trwanie.Id && d.Version == trwanie.Version
                 && d.Verified && d.Access.Known && d.Access.Eligible && AssetCatalogRules.ValidManifestation(d) && d.Targeting.Trwanie))
                 return Result<CombatProfile[]>.Fail("trwanie_definition_unavailable");
-            pinned.Add(p with { Attacks = attacks.ToArray() });
+            pinned.Add(ConventionalMasteryRules.Bind(sheet, p) with { Attacks = attacks.ToArray() });
         }
         return Result<CombatProfile[]>.Success(pinned.ToArray());
     }
@@ -182,7 +183,7 @@ public static class CombatValidation
         {
             var instance = state.Assets!.Items!.Single(i => i.Id == weaponId);
             var hands = state.Assets.Catalog!.Items!.Single(m => m.Id == instance.ModelId && m.Version == instance.ModelVersion).Weapon!.Hands;
-            if (hands > 1 && encounter.Participants.Any(p => (p.Conditions ?? []).Any(c => c.DefinitionId == "grappled" && c.SourceCharacter == plan.ActorId))) return Result<bool>.Fail("combat_hands_occupied");
+            if ((hands > 1 || attack.TwoHanded) && encounter.Participants.Any(p => (p.Conditions ?? []).Any(c => c.DefinitionId == "grappled" && c.SourceCharacter == plan.ActorId))) return Result<bool>.Fail("combat_hands_occupied");
         }
         if (attack.RequiresAmmunition)
         {

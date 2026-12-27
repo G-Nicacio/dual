@@ -99,7 +99,7 @@ public static class AssistedCandidateEquipment
                     ? Damage(sheet, option.Placement, option.Model, defense, recipe.Attribute)
                     : option.Profile is not { } profile ? null : -CandidateOptimization.BlowShare(sheet, recipe, profile, talents)
                         // Só a armadura vestida reduz o dano pela fração do modelo, como no combate.
-                        * (option.Placement == EquipmentPlacement.WornArmor ? 1 - option.Model.Defense!.MitigationFraction : 1))).ToArray();
+                        * (option.Placement == EquipmentPlacement.WornArmor ? 1 - ItemMechanicsRules.TypicalReduction(option.Model) : 1))).ToArray();
                 // Peça sem conta não é peça ruim: com uma desconhecida, comparar as outras seria punir a que o gerador não sabe medir.
                 if (pieces.Any(piece => piece.Value is null))
                     return [];

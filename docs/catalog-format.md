@@ -52,6 +52,24 @@ Contrato opcional da revisão: `approvedDurationSeconds`+`durationSource` para d
 
 Definições podem marcar `duration.requiresConcentration` explicitamente; Höllenschrei não infere concentração por categoria/nome. Um projétil convencional só é refletível quando `CombatAttack.reflectable` está explicitamente aprovado, além do Strahl convencional suportado. Origem/natureza e refletor ficam separados no histórico; não expor esse estado bruto em projeção de jogador. [Inventário, limites e parâmetros](l09-inventario.md).
 
+## Regras executáveis do modelo de equipamento
+
+`mechanics` é um bloco opcional do item. Sem ele, o modelo mantém exatamente as contas anteriores, e nenhum valor é deduzido pelo nome ou pela família. Campos:
+
+- `baseStrength`: FOR pedida. Abaixo dela, a arma perde 3 de acerto e 2 m; o escudo, 3 de Bloqueio e 2 m; a armadura, 3 de CA passiva e metade do movimento.
+- `movementPenalty`: metros descontados enquanto a peça está equipada.
+- `forms`: formas do dano físico, 0 cortante, 1 perfurante, 2 contundente e 3 projétil. A primeira é a padrão; o ataque pode escolher outra da lista com `form`.
+- `twoHandedDice`: dados da empunhadura de duas mãos, pedida no ataque com `twoHanded`. Recusada com escudo equipado.
+- `accuracy`: lista de `condition`, `value` e, só em 2, `metres`. Condições: 0 sempre, 1 adjacente, 2 além da distância, 3 metade final do alcance, 4 oportunidade, 5 contra Aparo, 6 em duas mãos.
+- `armorPenetration`: fração da redução convencional ignorada. `parryBonus`: bônus no Aparo feito com a arma. `extraDefensiveWear`: fração a mais de desgaste imposto à defesa.
+- `reductions`: linhas de `fraction` por `form` na armadura; a linha sem forma vale para o que não tem linha própria. `projectileBlockBonus`: Bloqueio extra do escudo contra projétil.
+
+Com o bloco presente, a faixa de armadura e o bônus de escudo do modelo somam aos bônus digitados no perfil do participante, que passam a significar valor adicional.
+
+## Vox por ação bônus e por acontecimento declarado
+
+`activation.actionCost` igual a `bonus` gasta a ação bônus do turno. Uma reação (`actionCost` igual a `reaction`) com `trigger` igual a `declared-event` é usada fora de uma janela de ataque: o mestre declara o acontecimento que a provocou, e a reação da rodada é gasta normalmente. Os outros gatilhos continuam exigindo a janela correspondente.
+
 ## Extensões L08-QA FINAL
 
 Liberação mantém instância genérica e origem Relic; Imposição mantém o valor serializado Expansion e origem da técnica própria. Controlador só executa diretamente o recorte self conhecido sem efeitos/manutenção e com custos conhecidos; o servidor resolve contexto e revalida todas as referências. Prévia de Imposição não sorteia ou expõe tentativa futura.

@@ -1,0 +1,26 @@
+using System.Text.Json.Serialization;
+
+namespace Dualidade.Domain;
+
+// Como o dano físico chega ao corpo. Ausente quer dizer não informado, e nenhuma redução específica se aplica por palpite.
+public enum PhysicalForm { Slashing, Piercing, Blunt, Projectile }
+// Sem forma, vale para o dano físico que não tem linha própria na mesma armadura.
+public sealed record ArmorReduction([property: JsonRequired] decimal Fraction,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PhysicalForm? Form = null);
+public enum AccuracyCondition { Always, Adjacent, Beyond, FarHalf, Opportunity, AgainstParry, TwoHanded }
+// Metres só existe em Beyond: o alvo precisa estar além dessa distância.
+public sealed record AccuracyRule([property: JsonRequired] AccuracyCondition Condition, [property: JsonRequired] decimal Value,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Metres = null);
+
+// Regras executáveis do modelo. Um modelo sem este bloco mantém exatamente as contas anteriores a ele.
+public sealed record ItemMechanics(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? BaseStrength = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] decimal MovementPenalty = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PhysicalForm[]? Forms = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DiceTerm[]? TwoHandedDice = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AccuracyRule[]? Accuracy = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] decimal ArmorPenetration = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] decimal ParryBonus = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] decimal ExtraDefensiveWear = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ArmorReduction[]? Reductions = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] decimal ProjectileBlockBonus = 0);

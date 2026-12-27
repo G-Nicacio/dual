@@ -125,9 +125,11 @@ public static class CandidateMechanicalEvaluation
         var penalty = attack.Attribute <= AttributeKind.Precision ? conditions.Sum(condition => condition.PhysicalPenalty) : 0;
         var modifier = CombatMath.Mod(sheet, attack.Attribute);
         var rank = attack.MasteryRank;
+        // Sem distância no cenário, nenhuma regra de posição da arma entra na conta.
+        var situational = scenario.DistanceMetres is { } metres ? ItemMechanicsRules.Accuracy(attack, metres, scenario.Defense, false) : 0;
         var rolls = Enumerable.Range(1, 20).Select(face =>
         {
-            var total = CombatMath.AttackTotal(face, modifier, rank, attack.AccuracyBonus, 0, penalty, 0, scenario.AccuracyContext, 0);
+            var total = CombatMath.AttackTotal(face, modifier, rank, attack.AccuracyBonus, situational, penalty, 0, scenario.AccuracyContext, 0);
             return (Total: total, Outcome: CombatMath.AttackOutcome(face, total, scenario.Defenses, scenario.Defense, scenario.Crimson == true));
         }).ToArray();
         var partial = scenario.DistanceMetres is null || scenario.AvailableActions is null
@@ -255,8 +257,8 @@ public static class CandidateMechanicalEvaluation
             metrics.Add(Metric("defense.recovery", "hp", reference, scenario.Recovery,
                 scenario.Recovery is null ? MetricCoverage.Unknown : coverage));
             var policies = (scenario.Mitigations ?? []).ToList();
-            if (armor?.ModelSnapshot?.Defense is { } armorProfile)
-                policies.Add(new("reference-armor", armor.Source, armorProfile.MitigationFraction));
+            if (armor?.ModelSnapshot is { } armorModel && ItemMechanicsRules.Armor(armorModel, "reference-armor") is { } armorPolicy)
+                policies.Add(armorPolicy with { Source = armor.Source });
             var participant = new Participant(new(Guid.Empty, new(0), "reference", []), Conditions: build.Resources.Conditions.ToArray());
             metrics.Add(Metric("mobility.base", "metres", reference, CombatMath.Movement(sheet, participant), MetricCoverage.Complete,
                 "before load and arena adjustments"));

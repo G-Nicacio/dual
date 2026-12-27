@@ -55,6 +55,25 @@ public sealed class VoxReactionTests
     private static int Used(CampaignState s) => CombatEngineTests.Encounter(s).Participants.Single(p => p.Profile.CharacterId == B).ReactionsUsed;
 
     [Fact]
+    public void DeclaredEventReactsWithoutAnAttackAndNeverInsideOne()
+    {
+        var falling = Definition() with { Activation = Definition().Activation with { Trigger = VoxInstantRules.DeclaredEvent } };
+        var pending = Fixture(definition: falling);
+        var cast = Cast(pending) with { VoxReaction = new("Queda da torre") };
+        Reject(pending, cast, "reaction_window_unavailable");
+        var free = CombatEngineTests.Do(pending, new(CombatAction.React, ActorId: B, PhysicalRolls: [new(20, 2)]));
+        var next = Apply(free, cast);
+        Assert.Equal((1, 900m), (Used(next), CombatEngineTests.Character(next, B).CurrentEnergy!.Value));
+        Assert.Null(CombatEngineTests.Encounter(next).Pending);
+        Assert.Single(next.Assets!.Instances!, i => i.VoxReaction?.WindowId == "Queda da torre");
+        var tired = free with { Encounters = [CombatEngineTests.Encounter(free) with { Participants = [.. CombatEngineTests.Encounter(free).Participants.Select(p => p with { ReactionsUsed = 2 })] }] };
+        Reject(tired, cast, "combat_reaction_unavailable");
+        // O gatilho de ataque continua exigindo o ataque.
+        var attackOnly = CombatEngineTests.Do(Fixture(), new(CombatAction.React, ActorId: B, PhysicalRolls: [new(20, 2)]));
+        Reject(attackOnly, cast with { ScopeId = CombatEngineTests.Encounter(attackOnly).ScopeId }, "reaction_window_unavailable");
+    }
+
+    [Fact]
     public void R011_EightSecondRecitationCannotCompleteInThreeSecondWindow()
     {
         var state = Fixture(known: false);

@@ -40,15 +40,17 @@ public static class CombatMath
         natural + modifier + rank + accuracy + specialAccuracy + physicalPenalty + aimedPenalty + assistance + prone;
 
     public static (bool Hit, bool Critical) AttackOutcome(int natural, decimal total, DefenseValues defenses,
-        DefenseChoice defense, bool crimson)
+        DefenseChoice defense, bool crimson, int margin = 0)
     {
         var target = defense switch { DefenseChoice.Dodge => defenses.Dodge, DefenseChoice.Parry => defenses.Parry, _ => defenses.Passive };
         var hit = defense is DefenseChoice.Block or DefenseChoice.HalfBlock ? natural != 1 : Hit(natural, total, target);
-        return (hit, hit && (natural == 20 || natural >= 19 && crimson));
+        return (hit, hit && (natural == 20 || natural >= 19 && crimson || natural >= 20 - margin));
     }
 
     public static DamageComponent AttackDiceDamage(CombatAttack attack, decimal diceTotal, decimal attribute) =>
-        new(attack.Type, checked(diceTotal * attribute / 100), attack.Blockable);
+        new(attack.Type, attack.DamageBonus == 0 ? checked(diceTotal * attribute / 100) : checked(diceTotal * attribute / 100 * (1 + attack.DamageBonus)), attack.Blockable, Form: attack.Form);
+    private static decimal Reduction(MitigationPolicy policy, DamageComponent component) => policy.ByForm is not { } lines ? policy.Reduction
+        : (lines.FirstOrDefault(r => r.Form is not null && r.Form == component.Form) ?? lines.FirstOrDefault(r => r.Form is null))?.Fraction ?? 0;
 
     public static bool Hit(int natural, decimal total, decimal defense) => natural != 1 && (natural == 20 || total >= defense);
     public static decimal CriticalMultiplier(int level, bool echo, decimal extraResistance = 0) => echo ? 1 + 2m / (decimal)Math.Sqrt(level) : 1 + .5m * (1 - extraResistance);
@@ -67,7 +69,7 @@ public static class CombatMath
         try
         {
             if (source.Length is < 1 or > 32 || source.Any(c => c is null || c.Amount < 0 || !Enum.IsDefined(c.Type)) || offensiveMultiplier < 0 || absorption < 0 || persistentAbsorption < 0
-                || traits.Any(t => t is null || !Enum.IsDefined(t.Type)) || mitigation.Any(m => m is null || m.Reduction is < 0 or > 1 || m.FlatReduction < 0 || m.NullBelowAmount < 0 || m.NullBelowHpFraction is < 0 or > 1)) return Result<DamageResolution>.Fail("invalid_combat_damage");
+                || traits.Any(t => t is null || !Enum.IsDefined(t.Type)) || mitigation.Any(m => m is null || m.Reduction is < 0 or > 1 || (m.ByForm ?? []).Any(r => r is null || r.Fraction is < 0 or > 1) || m.FlatReduction < 0 || m.NullBelowAmount < 0 || m.NullBelowHpFraction is < 0 or > 1)) return Result<DamageResolution>.Fail("invalid_combat_damage");
             var gross = source.Sum(c => checked(c.Amount * offensiveMultiplier));
             var incoming = source.Select(c => c with { Amount = checked(c.Amount * offensiveMultiplier) }).ToArray();
             var stages = new List<PreventionStage>();
@@ -114,7 +116,7 @@ public static class CombatMath
             foreach (var policy in mitigation)
             {
                 var reaching = components.Sum(c => c.Amount);
-                components = components.Select(c => (!policy.DirectOnly || c.Direct) && (policy.Type is null || c.Type == policy.Type) ? c with { Amount = checked(Math.Max(0, c.Amount - policy.FlatReduction) * (1 - policy.Reduction)) } : c).ToArray();
+                components = components.Select(c => (!policy.DirectOnly || c.Direct) && (policy.Type is null || c.Type == policy.Type) ? c with { Amount = checked(Math.Max(0, c.Amount - policy.FlatReduction) * (1 - Reduction(policy, c))) } : c).ToArray();
                 Removed(PreventionKind.Mitigation, reaching - components.Sum(c => c.Amount), policy.Id);
             }
             var mitigated = components.Sum(c => c.Amount);

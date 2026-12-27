@@ -159,12 +159,7 @@ internal static class VoxDamageRules
             var protection = HartowanieCombatRules.Mitigations(state, encounter, targetId, true);
             if (!protection.IsSuccess) return Result<Candidate>.Fail(protection.Error!);
             var mitigation = protection.Value!.ToList();
-            if (profile.ArmorId is { } armorId && CombatValidation.Equipment(state, targetId, armorId, ItemKind.Armor).IsSuccess)
-            {
-                var armor = state.Assets!.Items!.Single(i => i.Id == armorId);
-                var model = state.Assets!.Catalog!.Items!.Single(m => m.Id == armor.ModelId && m.Version == armor.ModelVersion);
-                if (model.Defense is { } defense) mitigation.Add(new("armor:" + armorId, model.Source, defense.MitigationFraction));
-            }
+            if (ItemMechanicsRules.Armor(state, targetId, profile.ArmorId) is { } armor) mitigation.Add(armor);
             var barrierSession = new CombatSession(state, encounter, Guid.Empty, null);
             var damage = BastionImpactRules.Resolve(barrierSession, targetId, [new(type, magnitude)], profile.Traits ?? [], mitigation.ToArray(), SheetRules.HpMaximum(target),
                 offensiveMultiplier: partial ? .5m : critical ? CombatMath.CriticalMultiplier(cast.Level, false, profile.CriticalExtraResistance) : 1);

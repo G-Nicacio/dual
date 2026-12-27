@@ -72,7 +72,7 @@ public static class CombatManeuvers
         {
             attackNatural = s.Dice.Draw(20);
             targetNatural = s.Dice.Draw(20);
-            attack = attackNatural + attackAttributeModifier + attackSkillModifier + attackPenalty;
+            attack = attackNatural + attackAttributeModifier + attackSkillModifier + attackPenalty + ConventionalMasteryRules.Maneuver(actorSheet, maneuver);
             opposed = targetNatural + opposedAttributeModifier + opposedSkillModifier + opposedPenalty;
             opposed += kotwicaStability;
         } while (attack == opposed);

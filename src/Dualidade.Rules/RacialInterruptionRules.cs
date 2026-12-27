@@ -99,12 +99,7 @@ public static class RacialInterruptionRules
             var v = resolution.Victims[resolution.Index]; var before = s.Sheet(v.CharacterId);
             if (!v.Passed && !v.Decided && Cisza(before, s.Time) is not null) return;
             var mitigations = HartowanieCombatRules.RequireMitigations(s, v.CharacterId, true).ToList();
-            if (s.Participant(v.CharacterId).Profile.ArmorId is { } armorId && CombatValidation.Equipment(s.State, v.CharacterId, armorId, ItemKind.Armor).IsSuccess)
-            {
-                var armor = s.State.Assets!.Items!.Single(i => i.Id == armorId);
-                var model = s.State.Assets.Catalog!.Items!.Single(m => m.Id == armor.ModelId && m.Version == armor.ModelVersion);
-                if (model.Defense is { } defense) mitigations.Add(new("armor:" + armorId, model.Source, defense.MitigationFraction));
-            }
+            if (ItemMechanicsRules.Armor(s.State, v.CharacterId, s.Participant(v.CharacterId).Profile.ArmorId) is { } armor) mitigations.Add(armor);
             var damage = BastionImpactRules.Resolve(s, v.CharacterId, [new(DamageType.Cursed, resolution.Magnitude * (v.Passed ? .5m : 1))],
                 s.Participant(v.CharacterId).Profile.Traits ?? [], mitigations.ToArray(), SheetRules.HpMaximum(before));
             if (!damage.IsSuccess) throw new InvalidOperationException(damage.Error);

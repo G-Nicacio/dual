@@ -144,7 +144,7 @@ public static class SpatialExecution
                             triggers.Add((entry, Array.IndexOf(s.Encounter.Order, enemyId), enemyId, null, key, strahl.Id));
                     }
                     foreach (var attack in enemy.Profile.Attacks.Where(a => a.Melee && CombatValidation.Equipment(s.State, enemyId, a.WeaponId, ItemKind.Weapon).IsSuccess))
-                        foreach (var entry in enemy.Profile.OpportunityOnEntry ? new[] { false, true } : new[] { false })
+                        foreach (var entry in ConventionalMasteryRules.OpensOnEntry(enemy.Profile, attack) ? new[] { false, true } : new[] { false })
                         {
                             var key = $"{trajectory.Index}:{enemyId}:{entry}";
                             if (!trajectory.ResolvedTriggers.Contains(key) && Crossing(mover, token, to, attack.ReachMetres, entry) is { } t

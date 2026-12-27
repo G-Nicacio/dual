@@ -22,17 +22,19 @@ public static class VoxReactionRules
         if (recite && (request.ElapsedSeconds is not > 0 || request.WindowSeconds is not (> 0 and <= 10) || request.Correct is null))
             return Result<Candidate>.Fail("invalid_vox_reaction_timing");
         if (state.Table?.Paused == true) return Result<Candidate>.Fail("session_paused");
+        // Num fato declarado, WindowId é só o nome do fato; não existe ataque pendente para conferir.
+        var declared = definition.Activation.Trigger == VoxInstantRules.DeclaredEvent;
         var active = (state.Encounters ?? []).Where(e => e.Started && !e.Ended).ToArray();
         if (active.Length != 1 || active[0].RuleVersion != CombatEngine.Version || active[0].ScopeId != change.ScopeId
-            || active[0].Pending is not { Kind: "attack", VoxReactionUsed: false, TrwanieReactionUsed: false } pending
-            || pending.Plan.Id != request.WindowId || pending.ReactorId != caster || pending.Plan.TargetId != caster)
+            || (declared ? active[0].Pending is not null : active[0].Pending is not { Kind: "attack", VoxReactionUsed: false, TrwanieReactionUsed: false } window
+                || window.Plan.Id != request.WindowId || window.ReactorId != caster || window.Plan.TargetId != caster))
             return Result<Candidate>.Fail("reaction_window_unavailable");
         var encounter = active[0];
         // Retira a janela só desta cópia de verificação; não libera trajetória, descanso,
         // efeitos anteriores ou outras decisões pendentes no estado que será confirmado.
         if (!TableRules.SafeBoundary(state with { Encounters = state.Encounters!.Select(e => e.Id == encounter.Id ? e with { Pending = null } : e).ToArray() }))
             return Result<Candidate>.Fail("combat_resolution_pending");
-        if (!CombatEngine.Validate(state, new(CombatAction.React, EncounterId: encounter.Id, ActorId: caster)).IsSuccess)
+        if (!declared && !CombatEngine.Validate(state, new(CombatAction.React, EncounterId: encounter.Id, ActorId: caster)).IsSuccess)
             return Result<Candidate>.Fail("reaction_window_unavailable");
         if ((change.Targets ?? []).Any(id => !encounter.Participants.Any(p => p.Profile.CharacterId == id)))
             return Result<Candidate>.Fail("invalid_manifestation_target");
@@ -68,7 +70,7 @@ public static class VoxReactionRules
             } : c).ToList(),
             Encounters = state.Encounters!.Select(e => e.Id != encounter.Id ? e : e with
             {
-                Pending = pending with { VoxReactionUsed = true },
+                Pending = e.Pending is { } pending ? pending with { VoxReactionUsed = true } : null,
                 Participants = e.Participants.Select(x => x.Profile.CharacterId == caster ? x with { ReactionsUsed = checked(x.ReactionsUsed + 1) } : x).ToArray()
             }).ToArray()
         };

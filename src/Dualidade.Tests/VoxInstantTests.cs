@@ -50,6 +50,17 @@ public sealed partial class VoxInstantTests
     }
 
     [Fact]
+    public void BonusActionVoxSpendsTheBonusActionAndNeverTheMasterUse()
+    {
+        var d = Definition() with { Activation = Definition().Activation with { ActionCost = "bonus" } };
+        var state = Fixture(d, combat: true); var next = Apply(state, Cast(state, d));
+        var turn = CombatEngineTests.Encounter(next).Turn!;
+        Assert.Equal((true, false), (turn.MainAvailable, turn.BonusAvailable));
+        Reject(next, Cast(next, d, "again"), "combat_action_unavailable");
+        Reject(state, Cast(state, d) with { VoxUseMasterBonus = true }, "vox_master_bonus_unavailable");
+    }
+
+    [Fact]
     public void KnownCastUsesOnePaymentAndPerManifestationOverloadWithoutLearningIntelligenceGate()
     {
         var d = Definition(); var state = Fixture(d);

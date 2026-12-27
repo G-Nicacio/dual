@@ -265,6 +265,7 @@ const errors: Record<string, string> = {
   combat_action_unavailable: 'O recurso de ação necessário não está disponível.',
   combat_reaction_unavailable: 'A reação está indisponível nesta rodada ou condição.',
   combat_attack_unavailable: 'Ataque indisponível para este controlador.',
+  combat_two_hands_required: 'Usar a arma com as duas mãos exige soltar o escudo.',
   combat_defense_unavailable: 'Esta defesa exige uma capacidade aprovada no perfil.',
   combat_heal_unavailable: 'Cura indisponível neste perfil.',
   combat_recovery_unavailable: 'Recuperação pendente indisponível.',

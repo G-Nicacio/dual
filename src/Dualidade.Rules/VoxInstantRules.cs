@@ -8,15 +8,18 @@ namespace Dualidade.Rules;
 // dados declarados pelo mestre; não interpretam texto nem habilitam Eco.
 public static class VoxInstantRules
 {
-    public static bool Supported(ManifestationDefinition d) => SupportedManual(d) && d.Activation.ActionCost == "main"
+    public static bool Supported(ManifestationDefinition d) => SupportedManual(d) && (d.Activation.ActionCost is "main" or "bonus")
         && string.IsNullOrWhiteSpace(d.Activation.Trigger)
         && (!d.Targeting.VoxHalfDamageOnSave || VoxDamageRules.Supported(d))
         && (d.Targeting.Resolution == ResolutionKind.Manual && (VoxTargetingRules.Arbitrated(d.Targeting) && d.Effects.All(e => e.Operation == EffectOperation.Manual) || VoxHealingRules.Supported(d) || VoxIntegrityRules.Supported(d))
             || VoxDamageRules.Supported(d) || VoxConditionRules.Supported(d) || VoxCompositeRules.Supported(d));
 
+    // Reação a algo que o combate não registra como janela: uma queda, um Vox sendo conjurado. O mestre declara o fato e aplica o efeito.
+    public const string DeclaredEvent = "declared-event";
+
     public static bool SupportedReaction(ManifestationDefinition d) => SupportedManual(d)
         && !d.Targeting.VoxHalfDamageOnSave
-        && d.Targeting.Resolution == ResolutionKind.Manual && d.Activation.ActionCost == "reaction" && d.Activation.Trigger == "incoming-attack"
+        && d.Targeting.Resolution == ResolutionKind.Manual && d.Activation.ActionCost == "reaction" && (d.Activation.Trigger is "incoming-attack" or DeclaredEvent)
         && (VoxTargetingRules.Arbitrated(d.Targeting) && d.Effects.All(e => e.Operation == EffectOperation.Manual) || VoxHealingRules.SupportedReaction(d));
 
     private static bool SupportedManual(ManifestationDefinition d) => VoxLearningRules.Published(d)
@@ -79,7 +82,9 @@ public static class VoxInstantRules
         if (!CombatValidation.Living(sheet)
             || sheet.Resurgence is { AwaitingAwakening: true } or { RemainingIntegrity: > 0 })
             return Result<CampaignState>.Fail("combat_action_impossible");
-        if (change.VoxUseMasterBonus && (!VoxRules.IsMaster(sheet) || definition.VoxGrade is not (>= 0 and <= 3) || sheet.VoxMasterBonusUsed))
+        // Quem já é ação bônus não gasta o uso especial do Mestre para virar o que já é.
+        var bonus = definition.Activation.ActionCost == "bonus";
+        if (change.VoxUseMasterBonus && (bonus || !VoxRules.IsMaster(sheet) || definition.VoxGrade is not (>= 0 and <= 3) || sheet.VoxMasterBonusUsed))
             return Result<CampaignState>.Fail("vox_master_bonus_unavailable");
         if (state.Table?.Paused == true) return Result<CampaignState>.Fail("session_paused");
         if (!TableRules.SafeBoundary(state)) return Result<CampaignState>.Fail("combat_resolution_pending");
@@ -96,7 +101,7 @@ public static class VoxInstantRules
         if (!useMovement)
         {
             var spent = CombatActionRules.PrepareTurnAction(state, state.Revision, active[0].Id, casterId,
-                change.VoxUseMasterBonus ? CombatCost.Bonus : CombatCost.Main, requiresSpeech: recite);
+                change.VoxUseMasterBonus || bonus ? CombatCost.Bonus : CombatCost.Main, requiresSpeech: recite);
             if (!spent.IsSuccess || !change.VoxUseMasterBonus) return spent;
             var next = spent.Value!;
             return Result<CampaignState>.Success(next with

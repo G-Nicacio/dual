@@ -1,0 +1,140 @@
+using Dualidade.Domain;
+
+namespace Dualidade.Rules;
+
+// O que o modelo acrescenta à defesa do conjunto vestido. Tudo zero quando nenhum modelo traz o bloco de regras.
+public readonly record struct EquipmentDefense(decimal Passive = 0, decimal Block = 0, decimal Parry = 0, ArmorKind? Armor = null);
+
+public static class ItemMechanicsRules
+{
+    // Dano de arma e mitigação de armadura usam a mesma escala: comum, incomum, raro, épico, lendário.
+    private static readonly decimal[] RarityShares = [0, .05m, .10m, .20m, .35m];
+    private const decimal UnmetStrength = -3;
+    private const decimal UnmetStrengthMovement = 2;
+    public const decimal AdjacentMetres = 1.5m;
+
+    public static decimal RarityShare(int rarity) => RarityShares[rarity];
+
+    public static ArmorKind? Category(ItemModel model) => model.Defense?.Category switch
+    {
+        "light" => ArmorKind.Light,
+        "medium" => ArmorKind.Medium,
+        "heavy" => ArmorKind.Heavy,
+        _ => null
+    };
+
+    public static bool Valid(ItemModel model)
+    {
+        if (model.Mechanics is not { } m) return true;
+        var weapon = model.Kind == ItemKind.Weapon && model.Weapon is not null;
+        var armor = model.Kind == ItemKind.Armor && model.Defense is not null;
+        var shield = model.Kind == ItemKind.Shield && model.Defense is not null;
+        return (weapon || armor || shield)
+            && m.BaseStrength is not <= 0 && m.MovementPenalty >= 0 && m.ArmorPenetration is >= 0 and <= 1
+            && m.ParryBonus >= 0 && m.ExtraDefensiveWear >= 0 && m.ProjectileBlockBonus >= 0
+            && (m.Forms is not { } forms || forms.Length is > 0 and <= 4 && forms.All(Enum.IsDefined) && forms.Distinct().Count() == forms.Length)
+            && (m.TwoHandedDice is not { } dice || model.Weapon?.Hands == 1 && dice.Length == 1 && dice.All(d => d is not null && d.Count > 0 && d.Sides > 0))
+            && (m.Accuracy is not { } accuracy || accuracy.Length is > 0 and <= 10 && accuracy.All(r => r is not null && Enum.IsDefined(r.Condition)
+                && (r.Condition == AccuracyCondition.Beyond) == r.Metres is > 0 && (r.Condition == AccuracyCondition.Beyond || r.Metres is null)
+                && (r.Condition != AccuracyCondition.TwoHanded || m.TwoHandedDice is not null)))
+            && (m.Reductions is not { } reductions || reductions.Length is > 0 and <= 5 && reductions.All(r => r is not null && r.Fraction is > 0 and <= 1
+                && (r.Form is null || Enum.IsDefined(r.Form.Value))) && reductions.Select(r => r.Form).Distinct().Count() == reductions.Length)
+            // Cada peça só recebe as regras da própria função. A armadura escolhe entre a fração geral antiga e as reduções por forma.
+            && (weapon || m.Forms is null && m.TwoHandedDice is null && m.Accuracy is null && m.ArmorPenetration == 0 && m.ParryBonus == 0 && m.ExtraDefensiveWear == 0)
+            && (armor || m.Reductions is null) && (shield || m.ProjectileBlockBonus == 0)
+            && (!armor || Category(model) is not null && model.Defense!.MitigationFraction == 0);
+    }
+
+    // Requisito usa o atributo-base, para que nenhum bônus de equipamento ajude a cumprir o próprio requisito.
+    private static bool Unmet(SheetState sheet, ItemMechanics mechanics) => mechanics.BaseStrength is { } required
+        && SheetRules.Derive(sheet).Value!.Single(a => a.Kind == AttributeKind.Strength).Base < required;
+
+    private static ItemModel? Model(CampaignState state, Guid character, string? itemId, ItemKind kind)
+    {
+        if (itemId is null || !CombatValidation.Equipment(state, character, itemId, kind).IsSuccess) return null;
+        var item = state.Assets!.Items!.Single(i => i.Id == itemId);
+        return state.Assets.Catalog!.Items!.Single(m => m.Id == item.ModelId && m.Version == item.ModelVersion);
+    }
+
+    public static Result<CombatAttack> Bind(SheetState sheet, CombatAttack attack, ItemModel model)
+    {
+        // Os números vêm do modelo. O que o pedido trouxer nesses campos é descartado.
+        attack = attack with { DamageBonus = 0, ArmorPenetration = 0, AccuracyRules = null, ExtraDefensiveWear = 0 };
+        if (model.Mechanics is not { } m)
+            return attack.TwoHanded ? Result<CombatAttack>.Fail("weapon_profile_requires_arbitration") : Result<CombatAttack>.Success(attack with { Form = null });
+        if (attack.TwoHanded && m.TwoHandedDice is null || attack.Form is { } form && m.Forms?.Contains(form) != true)
+            return Result<CombatAttack>.Fail("weapon_profile_requires_arbitration");
+        var rank = Math.Min(CombatMath.Mastery(sheet, model.Weapon!.Family), 3);
+        return Result<CombatAttack>.Success(attack with
+        {
+            Dice = attack.TwoHanded ? m.TwoHandedDice!.Select(d => d with { Count = checked(d.Count + rank) }).ToArray() : attack.Dice,
+            AccuracyBonus = attack.AccuracyBonus + (Unmet(sheet, m) ? UnmetStrength : 0)
+                + (m.Accuracy ?? []).Where(r => r.Condition == AccuracyCondition.Always || r.Condition == AccuracyCondition.TwoHanded && attack.TwoHanded).Sum(r => r.Value),
+            AccuracyRules = (m.Accuracy ?? []).Where(r => r.Condition is not (AccuracyCondition.Always or AccuracyCondition.TwoHanded)).ToArray() is { Length: > 0 } rules ? rules : null,
+            // A primeira forma do modelo vale quando ninguém escolheu outra.
+            Form = attack.Form ?? m.Forms?[0],
+            DamageBonus = RarityShare(model.Rarity),
+            ArmorPenetration = m.ArmorPenetration,
+            ExtraDefensiveWear = m.ExtraDefensiveWear
+        });
+    }
+
+    public static decimal Accuracy(CombatAttack attack, decimal distance, DefenseChoice defense, bool opportunity) => (attack.AccuracyRules ?? [])
+        .Where(r => r.Condition switch
+        {
+            AccuracyCondition.Adjacent => distance <= AdjacentMetres,
+            AccuracyCondition.Beyond => distance > r.Metres,
+            AccuracyCondition.FarHalf => distance > attack.ReachMetres / 2,
+            AccuracyCondition.Opportunity => opportunity,
+            AccuracyCondition.AgainstParry => defense == DefenseChoice.Parry,
+            _ => false
+        }).Sum(r => r.Value);
+
+    public static MitigationPolicy? Armor(ItemModel model, string id, decimal penetration = 0)
+    {
+        if (model.Mechanics is null) return model.Defense is { } legacy ? new(id, model.Source, legacy.MitigationFraction) : null;
+        if (model.Mechanics.Reductions is not { } reductions) return null;
+        var scale = (1 + RarityShare(model.Rarity)) * (1 - penetration);
+        return new(id, model.Source, Type: DamageType.Physical, ByForm: [.. reductions.Select(r => r with { Fraction = Math.Min(1, r.Fraction * scale) })]);
+    }
+
+    // Para comparar armaduras sem saber quem ataca: a média das quatro formas, com o mesmo peso para cada uma.
+    public static decimal TypicalReduction(ItemModel model) => Armor(model, "typical") is { ByForm: { } lines }
+        ? Enum.GetValues<PhysicalForm>().Average(form => (lines.FirstOrDefault(r => r.Form == form) ?? lines.FirstOrDefault(r => r.Form is null))?.Fraction ?? 0)
+        : model.Defense?.MitigationFraction ?? 0;
+
+    public static MitigationPolicy? Armor(CampaignState state, Guid character, string? armorId, decimal penetration = 0) =>
+        Model(state, character, armorId, ItemKind.Armor) is { } model ? Armor(model, "armor:" + armorId, penetration) : null;
+
+    public static EquipmentDefense Defense(CampaignState state, SheetState sheet, CombatProfile profile, PhysicalForm? incoming = null)
+    {
+        decimal passive = 0, block = 0, parry = 0; ArmorKind? kind = null;
+        if (Model(state, profile.CharacterId, profile.ArmorId, ItemKind.Armor) is { Mechanics: { } worn } armor)
+        {
+            kind = Category(armor);
+            if (Unmet(sheet, worn)) passive += UnmetStrength;
+        }
+        if (Model(state, profile.CharacterId, profile.ShieldId, ItemKind.Shield) is { Mechanics: { } held, Defense: { } data })
+        {
+            passive += data.PassiveBonus;
+            block += data.BlockBonus + (Unmet(sheet, held) ? UnmetStrength : 0) + (incoming == PhysicalForm.Projectile ? held.ProjectileBlockBonus : 0);
+            parry += data.ParryBonus;
+        }
+        // O Aparo responde com o contra-ataque declarado; a arma dele é a que está aparando.
+        if (profile.CounterAttackId is { } counter && profile.Attacks.FirstOrDefault(a => a.Id == counter)?.WeaponId is { } weapon)
+            parry += Model(state, profile.CharacterId, weapon, ItemKind.Weapon)?.Mechanics?.ParryBonus ?? 0;
+        return new(passive, block, parry, kind);
+    }
+
+    // Primeiro os metros perdidos, depois a metade da armadura pesada demais para quem veste.
+    public static decimal Movement(CampaignState state, SheetState sheet, CombatProfile profile, decimal amount)
+    {
+        var armor = Model(state, profile.CharacterId, profile.ArmorId, ItemKind.Armor)?.Mechanics;
+        var shield = Model(state, profile.CharacterId, profile.ShieldId, ItemKind.Shield)?.Mechanics;
+        var lost = (armor?.MovementPenalty ?? 0) + (shield?.MovementPenalty ?? 0) + (shield is not null && Unmet(sheet, shield) ? UnmetStrengthMovement : 0);
+        if (profile.Attacks.Where(a => a.WeaponId is not null).Select(a => a.WeaponId).Distinct()
+            .Any(id => Model(state, profile.CharacterId, id, ItemKind.Weapon)?.Mechanics is { } weapon && Unmet(sheet, weapon))) lost += UnmetStrengthMovement;
+        if (lost == 0 && armor?.BaseStrength is null) return amount;
+        return Math.Max(0, amount - lost) * (armor is not null && Unmet(sheet, armor) ? .5m : 1);
+    }
+}

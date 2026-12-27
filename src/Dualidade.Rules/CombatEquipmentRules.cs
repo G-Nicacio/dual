@@ -23,7 +23,7 @@ public static class CombatEquipmentRules
         if (model.Weapon is not { } data || !data.AllowedAttributes.Contains(attack.Attribute) || data.Dice.Length != 1)
             return Result<CombatAttack>.Fail("weapon_profile_requires_arbitration");
         var rank = CombatMath.Mastery(sheet, data.Family);
-        return Result<CombatAttack>.Success(attack with
+        return ItemMechanicsRules.Bind(sheet, attack with
         {
             Dice = data.Dice.Select(d => d with { Count = checked(d.Count + Math.Min(rank, 3)) }).ToArray(),
             FixedDamage = [],
@@ -37,6 +37,6 @@ public static class CombatEquipmentRules
             Version = model.Version,
             Type = materialized ? DamageType.Radiant : attack.Type,
             Recovery = materialized ? RecoveryOrigin.Divine : attack.Recovery
-        });
+        }, model);
     }
 }
