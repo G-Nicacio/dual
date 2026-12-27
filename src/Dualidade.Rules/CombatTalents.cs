@@ -68,6 +68,7 @@ public static class CombatTalents
             TalentOpeningKind.Crossed => false,
             // Dura o turno inteiro, com ou sem ataque.
             TalentOpeningKind.Slipped or TalentOpeningKind.Shielded or TalentOpeningKind.Guard => false,
+            TalentOpeningKind.Suppressed => true,
             TalentOpeningKind.Covered => target != o.Against && s.Participant(o.Against).Profile.Team is { } team && team == foe.Profile.Team,
             _ => o.Against == target
         }).ToArray();

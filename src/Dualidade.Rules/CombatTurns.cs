@@ -45,6 +45,7 @@ public static class CombatTurns
         VoxRecitationRules.CommitRound(s, actor, extra);
         s.Event(extra ? "extra_turn_started" : "turn_started", actor);
         if (!extra) VoxOriginalAutomaticRules.BeginNormalTurn(s, actor);
+        if (!extra) BlastRules.Linger(s, actor);
     }
     public static void Tick(CombatSession s, TickUnit unit, Guid? actor = null, bool extra = false)
     {
@@ -163,7 +164,7 @@ public static class CombatTurns
             HartowanieCombatRules.AtBoundary(s);
             s.Encounter = s.Encounter with { Round = checked(e.Round + 1), NextIndex = 0, RoundDue = false, RoundTargetTime = null, Participants = s.Encounter.Participants.Select(p => p with { ReactionsUsed = 0, MindReacted = false, CrimsonRounds = Math.Max(0, p.CrimsonRounds - 1) }).ToArray() };
             s.Event("round_started", message: "Rodada global: +10 segundos, reações renovadas uma vez.");
-            CyberneticsCombat.RoundStarted(s);
+            CyberneticsCombat.RoundStarted(s); BlastRules.Fade(s);
         }
         var index = s.Encounter.NextIndex; var next = s.Encounter.Order[index]; s.Encounter = s.Encounter with { NextIndex = index + 1 };
         BeginTurn(s, next, false);

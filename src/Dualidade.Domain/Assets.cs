@@ -38,7 +38,9 @@ public sealed record ItemInstance(string Id, string ModelId, string ModelVersion
     string Position, string? Slot, decimal Integrity, int Quantity = 1, int Ammunition = 0, decimal? WeightKg = null,
     string[]? History = null, PhysicalPropertyOverlay[]? Overlays = null, bool? Destroyed = null,
     // O perk de uso único desta cópia já foi gasto. Só uma reparação de metade da integridade o devolve; trocar de dono não.
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool PerkSpent = false);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool PerkSpent = false,
+    // Que munição está no carregador, quando ela é especial.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DefinitionPin? Loaded = null);
 public sealed record SoulRecord(string Id, string Name, Guid? CharacterId = null, bool FrederickException = false);
 public sealed record Technique(string Id, string Name, string Concept, string Description, string Limitations,
     bool FormerlyOwnedByFrederick = false, AssetVisibility Visibility = AssetVisibility.MasterOnly, bool Sealed = false);

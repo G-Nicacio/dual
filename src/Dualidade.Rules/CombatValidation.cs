@@ -204,7 +204,9 @@ public static class CombatValidation
         var perk = PerkRules.ValidateDeclared(state, encounter, plan, attack, reaction); if (!perk.IsSuccess) return perk;
         var cyber = CyberneticsCombat.ValidateStrike(state, encounter, plan, attack); if (!cyber.IsSuccess) return cyber;
         var heavy = CombatTalents.ValidateHeavy(state, encounter, plan, attack, reaction); if (!heavy.IsSuccess) return heavy;
-        var ready = Weaponry(state, encounter, plan.ActorId, attack); if (!ready.IsSuccess) return ready;
+        if (BlastRules.AreaOnly(state, attack)) return Result<bool>.Fail("weapon_requires_area");
+        // A segunda metade da rajada é o mesmo disparo.
+        var ready = Weaponry(state, encounter, plan.ActorId, plan.Follow == FollowStrike.BurstSecond ? attack with { RequiresAmmunition = false } : attack); if (!ready.IsSuccess) return ready;
         if (!ignoreRange && !ArenaRules.Attached(state, encounter) && CombatMath.Distance(actor.Profile.Position, plan.OpportunityPosition ?? target.Profile.Position) > attack.ReachMetres) return Result<bool>.Fail("combat_target_out_of_range");
         if (plan.RegionId is { } region && !(target.Anatomy ?? []).Any(r => r.Id == region)) return Result<bool>.Fail("invalid_anatomy_region");
         if (!ignoreRange && ArenaRules.Attached(state, encounter)) { var spatial = SpatialCombat.Attack(state, encounter, plan, attack); if (!spatial.IsSuccess) return spatial; }

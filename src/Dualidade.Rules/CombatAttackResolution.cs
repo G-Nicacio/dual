@@ -71,7 +71,7 @@ public static class CombatAttackResolution
         if (!payment.IsSuccess) throw new InvalidOperationException(payment.Error);
         s.SetSheet(plan.ActorId, payment.Value!);
         if (strahl is not null) s.Event("strahl_energy_committed", plan.ActorId, message: $"Energy comprometida: {strahl.OwnCost}; sacrifício: {strahl.VitalCost}.");
-        Load(s, attack);
+        attack = ItemMechanicsRules.Chamber(s.State, attack); if (plan.Follow != FollowStrike.BurstSecond) Load(s, attack);
         CyberneticsCombat.PayStrike(s, plan, attack);
         if (!plan.Counter && !opportunity && !FollowStrikes.Pay(s, plan) && !PerkRules.Pay(s, plan, attack)) ConventionalMasteryRules.Spend(s, plan.ActorId, attack);
         MasteryLearningAwards.Practise(s, plan.ActorId, attack.MasteryId);
@@ -184,6 +184,7 @@ public static class CombatAttackResolution
                 var boosted = cyber.Damage * (critical ? cyber.CriticalDamage : 1);
                 components.Add(perkDamage == 0 && boosted == 1 && follow.Share == 1 && plan.Share is null ? weapon : weapon with { Amount = checked(weapon.Amount * (1 + perkDamage) * boosted * follow.Share * (plan.Share ?? 1)) });
             }
+            components = Burn(components, attack);
             if (echo) components = components.Select(c => c with { Type = DamageType.Primordial }).ToList();
             var mitigation = HartowanieCombatRules.RequireMitigations(s, targetId, components.Any(c => c.Direct)).ToList();
             var penetration = perk.Pierce == 0 ? attack.ArmorPenetration : 1 - (1 - attack.ArmorPenetration) * (1 - perk.Pierce);
@@ -208,7 +209,7 @@ public static class CombatAttackResolution
                     protectable = AnatomyProtectionRules.CanAttempt(s, targetId, plan.ActorId, region);
                 }
             }
-            impact = ApplyImpact(s, targetId, resolved, plan.Id, critical, lethal: wound is { Severity: 3 } && AnatomyProtectionRules.CoreRegion(wound.RegionId), source: new(CharacterId: plan.ActorId,
+            impact = ApplyImpact(s, targetId, resolved, plan.Id, critical, lethal: wound is { Severity: 3 } && AnatomyProtectionRules.CoreRegion(wound.RegionId), spare: attack.Round == AmmunitionEffect.NonLethal, source: new(CharacterId: plan.ActorId,
                 DefinitionId: attack.Strahl?.Id, DefinitionVersion: attack.Strahl?.Version,
                 Nature: attack.Strahl is not null ? DamageSourceNature.Demonic : CombatEquipmentRules.MaterializedSource(s.State, attack) is not null ? DamageSourceNature.Divine : DamageSourceNature.Unspecified, Recovery: attack.Recovery, ReflectorId: reflector));
             // HP primeiro, ferimento depois: a escolha do membro nunca muda o dano sofrido.
@@ -254,17 +255,23 @@ public static class CombatAttackResolution
             Resolve(s, new(plan.Id + ":counter", targetId, plan.ActorId, reply, Counter: true), DefenseChoice.None);
         return impact;
     }
+    // Munição incendiária: um dos dados do disparo vira fogo. Fogo comum não tem tipo próprio no sistema, então entra como "outro".
+    internal static List<DamageComponent> Burn(List<DamageComponent> components, CombatAttack attack)
+    {
+        if (attack.Round != AmmunitionEffect.Incendiary || attack.Dice.Sum(d => d.Count) is not (> 0 and var dice) || components.Count == 0) return components;
+        var shot = components[^1]; var fire = shot.Amount / dice; return [.. components[..^1], .. dice == 1 ? Array.Empty<DamageComponent>() : [shot with { Amount = shot.Amount - fire }], new(DamageType.Other, fire, shot.Blockable)];
+    }
     private static string RandomRegion(int value, AnatomyRegion[] anatomy)
     {
         var preferred = value <= 2 ? "head" : value <= 6 ? "torso" : value <= 10 ? "abdomen" : value <= 12 ? "right-arm" : value <= 14 ? "left-arm" : value <= 17 ? "right-leg" : "left-leg";
         return anatomy.FirstOrDefault(r => r.Id == preferred)?.Id ?? anatomy[(value - 1) % anatomy.Length].Id;
     }
-    public static (decimal Applied, decimal Excess) ApplyDamage(CombatSession s, Guid target, DamageResolution damage, string id, bool critical = false, DamageComponentSource? source = null)
+    public static (decimal Applied, decimal Excess) ApplyDamage(CombatSession s, Guid target, DamageResolution damage, string id, bool critical = false, DamageComponentSource? source = null, bool spare = false)
     {
-        var impact = ApplyImpact(s, target, damage, id, critical, source);
+        var impact = ApplyImpact(s, target, damage, id, critical, source, spare: spare);
         return (impact?.Applied ?? 0, impact?.Overkill ?? 0);
     }
-    private static CombatImpactCandidate? ApplyImpact(CombatSession s, Guid target, DamageResolution damage, string id, bool critical, DamageComponentSource? source, bool lethal = false)
+    private static CombatImpactCandidate? ApplyImpact(CombatSession s, Guid target, DamageResolution damage, string id, bool critical, DamageComponentSource? source, bool lethal = false, bool spare = false)
     {
         if (damage.Final <= 0)
         {
@@ -274,6 +281,7 @@ public static class CombatAttackResolution
         var sources = source is null ? null : damage.Components.Select(_ => (DamageComponentSource?)source).ToArray();
         if (RegenerationCombatRules.TryExpert(s, target, damage, id, critical, sources))
             return new(s.Sheet(target), id, s.Time, 0, 0, damage.Components.Select((c, i) => new AppliedImpactComponent(c, 0, sources?[i], true)).ToArray(), true);
+        if (spare) damage = GuardTalents.Subdue(s, target, damage);
         damage = GuardTalents.Endure(s, target, damage, lethal); if (damage.Final <= 0) return null;
         sources = source is null ? null : damage.Components!.Select(_ => (DamageComponentSource?)source).ToArray();
         var result = CombatImpactRules.ApplyResolved(s.Sheet(target), damage, id, s.Time, critical, sources, campaign: s.State, receiver: target);

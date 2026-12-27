@@ -119,4 +119,11 @@ public sealed partial class CombatTalentsTests
         Assert.Equal("object_unavailable", CombatEngine.Validate(broken, strike).Error); Assert.Equal("combat_attack_unavailable", CombatEngine.Validate(s, strike with { AttackId = "paid" }).Error); Assert.Equal("object_unavailable", CombatEngine.Validate(s, strike with { ObjectId = "wall" }).Error);
         Assert.Equal("combat_target_out_of_range", CombatEngine.Validate(With(s, A, p => p with { Profile = p.Profile with { Attacks = [Attack() with { ReachMetres = .5m }] } }), strike).Error);
     }
+
+    [Fact]
+    public void TheMasterAuthorizesEveryTalentAtOnce()
+    {
+        var known = new[] { Talent(TalentEffectKind.InsightRetry, null, 1) with { RestRecharge = RechargeKind.Scene }, Talent(TalentEffectKind.SenseBand, 1), Talent(TalentEffectKind.StructureDamage, .5m) with { Verified = false } }; var s = Setup() with { TalentCatalog = known, TalentExecutorAuthorizations = [] };
+        var all = TalentExecutorRules.AuthorizeAll(s, A, "Fixture"); Assert.Equal([true, true, false], known.Select(t => TalentExecutorRules.Authorized(all, t))); Assert.Equal(all.TalentExecutorAuthorizations, TalentExecutorRules.AuthorizeAll(all, A, "Fixture").TalentExecutorAuthorizations);
+    }
 }

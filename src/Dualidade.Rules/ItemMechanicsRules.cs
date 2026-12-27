@@ -34,7 +34,9 @@ public static class ItemMechanicsRules
         var shield = model.Kind == ItemKind.Shield && model.Defense is not null;
         // Arma de vestir não tem ataque próprio: só leva a regra do golpe desarmado.
         if (m.Unarmed is { } unarmed) return model is { Kind: ItemKind.Weapon, Weapon: null } && m == new ItemMechanics(Unarmed: unarmed) && Valid(unarmed);
+        if (model.Kind == ItemKind.Consumable) return m.Blast is { } thrown && m == new ItemMechanics(Blast: thrown) && BlastRules.Valid(thrown) && !thrown.WeaponDamage;
         return (weapon || armor || shield || model.Kind == ItemKind.Ammunition)
+            && (m.Round is null || model.Kind == ItemKind.Ammunition && Enum.IsDefined(m.Round.Value)) && (!m.Split || weapon && m.Blast is null) && (m.Blast is null || weapon && BlastRules.Valid(m.Blast))
             && m.BaseStrength is not <= 0 && m.MovementPenalty >= 0 && m.ArmorPenetration is >= 0 and <= 1
             && m.ParryBonus >= 0 && m.ExtraDefensiveWear >= 0 && m.ProjectileBlockBonus >= 0
             && (m.Forms is not { } forms || forms.Length is > 0 and <= 4 && forms.All(Enum.IsDefined) && forms.Distinct().Count() == forms.Length)
@@ -69,7 +71,7 @@ public static class ItemMechanicsRules
     public static Result<CombatAttack> Bind(SheetState sheet, CombatAttack attack, ItemModel model)
     {
         // Os números vêm do modelo. O que o pedido trouxer nesses campos é descartado.
-        attack = attack with { DamageBonus = 0, ArmorPenetration = 0, AccuracyRules = null, ExtraDefensiveWear = 0 };
+        attack = attack with { Round = null, DamageBonus = 0, ArmorPenetration = 0, AccuracyRules = null, ExtraDefensiveWear = 0 };
         if (model.Mechanics is not { } m)
             return attack.TwoHanded ? Result<CombatAttack>.Fail("weapon_profile_requires_arbitration") : Result<CombatAttack>.Success(attack with { Form = null });
         if (attack.TwoHanded && m.TwoHandedDice is null || attack.Form is { } form && m.Forms?.Contains(form) != true)
@@ -118,6 +120,20 @@ public static class ItemMechanicsRules
         if (ammunitionId is null) return weapon.Mechanics.Magazine > 0;
         return weapon.Mechanics.Magazine == 0 && (assets.Items ?? []).FirstOrDefault(i => i.Id == ammunitionId) is { } stack && Model(assets, stack)?.Mechanics?.AmmunitionType == type;
     }
+    // A munição da pilha, ou a que está no carregador.
+    public static CombatAttack Chamber(CampaignState state, CombatAttack attack)
+    {
+        if (!attack.RequiresAmmunition || state.Assets is not { } assets) return attack; var held = (assets.Items ?? []).FirstOrDefault(i => i.Id == (attack.AmmunitionItemId ?? attack.WeaponId)); if (held is null) return attack;
+        var round = attack.AmmunitionItemId is not null ? Model(assets, held)?.Mechanics?.Round : held.Loaded is { } pin ? (assets.Catalog?.Items ?? []).FirstOrDefault(m => m.Id == pin.Id && m.Version == pin.Version)?.Mechanics?.Round : null;
+        return round switch
+        {
+            null => attack,
+            AmmunitionEffect.Piercing => attack with { Round = round, ArmorPenetration = 1 - (1 - attack.ArmorPenetration) * (1 - RoundPenetration) },
+            AmmunitionEffect.Blunt => attack with { Round = round, Form = PhysicalForm.Blunt },
+            _ => attack with { Round = round }
+        };
+    }
+    public const decimal RoundPenetration = .1m;
     private static ItemModel? Model(AssetState assets, ItemInstance item) => (assets.Catalog?.Items ?? []).FirstOrDefault(m => m.Id == item.ModelId && m.Version == item.ModelVersion);
     public static CombatCost? ReloadCost(AssetState? assets, SheetState sheet, string? weaponId) =>
         (assets?.Items ?? []).FirstOrDefault(i => i.Id == weaponId) is { } item && Model(assets!, item) is { Weapon: { } weapon, Mechanics.ReloadCost: { } cost }
@@ -129,9 +145,11 @@ public static class ItemMechanicsRules
         if (weapon is null || stack is null || Model(assets, weapon) is not { Mechanics: { Magazine: > 0 } rules } || weapon.OwnerCharacterId != stack.OwnerCharacterId
             || InventoryRules.EffectiveIntegrity(weapon) is not > 0 || InventoryRules.IsDestroyed(stack) || Model(assets, stack) is not { Kind: ItemKind.Ammunition } ammo || ammo.Mechanics?.AmmunitionType != rules.AmmunitionType)
             return Result<ItemInstance[]>.Fail("combat_ammunition_unavailable");
+        // Um carregador, uma munição: misturar tiraria de quem atira a escolha do próximo disparo.
+        var loaded = ammo.Mechanics!.Round is null ? null : new DefinitionPin(ammo.Id, ammo.Version); if (weapon.Ammunition > 0 && weapon.Loaded != loaded) return Result<ItemInstance[]>.Fail("weapon_loaded_with_other");
         var amount = Math.Min(rules.Magazine - weapon.Ammunition, stack.Quantity);
         if (amount <= 0) return Result<ItemInstance[]>.Fail(stack.Quantity <= 0 ? "combat_ammunition_unavailable" : "weapon_already_loaded");
-        return Result<ItemInstance[]>.Success(assets.Items!.Select(i => i.Id == weapon.Id ? i with { Ammunition = i.Ammunition + amount, History = [.. i.History ?? [], reason] }
+        return Result<ItemInstance[]>.Success(assets.Items!.Select(i => i.Id == weapon.Id ? i with { Ammunition = i.Ammunition + amount, Loaded = loaded, History = [.. i.History ?? [], reason] }
             : i.Id == stack.Id ? i with { Quantity = i.Quantity - amount, History = [.. i.History ?? [], reason] } : i).ToArray());
     }
 

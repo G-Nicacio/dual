@@ -10,7 +10,9 @@ public sealed record SpatialEntity(string Id, string Name, Position3 Position, B
     decimal TerrainMultiplier = 1, int CoverBonus = 0, decimal? Integrity = null, bool Active = true,
     bool Public = false, Guid[]? KnownToCharacters = null, SpatialTrigger? Trigger = null,
     NavigationMode? TerrainMode = null, string Source = "", string[]? Properties = null, bool Triggered = false, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] MundaneRuptureApproval? Rupture = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool ConventionalDifficultTerrain = false);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool ConventionalDifficultTerrain = false,
+    // Some quando esta rodada do encontro começa.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? UntilRound = null);
 public sealed record NavigationSettings(decimal Resolution, decimal Tolerance = .00001m, int MaximumNodes = 100000);
 public sealed record MapDefinition(string Id, string Version, string Name, string Source, SpatialBounds Bounds,
     NavigationSettings Settings, SpatialEntity[] Entities);

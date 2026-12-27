@@ -36,4 +36,10 @@ public static class TalentExecutorRules
             ? [.. remaining, new(pin, Fingerprint(definition), actor, reason)] : remaining
         });
     }
+    public static CampaignState AuthorizeAll(CampaignState state, Guid actor, string reason)
+    {
+        foreach (var definition in SheetCatalog.Revisions(state).Where(d => d.Verified && NeedsAuthorization(d) && !Authorized(state, d)).ToArray())
+            if (SetAuthorization(state, new(definition.Id, definition.Version), actor, reason, true) is { IsSuccess: true } done) state = done.Value!;
+        return state;
+    }
 }

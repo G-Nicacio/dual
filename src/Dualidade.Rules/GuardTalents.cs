@@ -78,7 +78,15 @@ public static class GuardTalents
         var sheet = s.Sheet(target); var hp = sheet.CurrentHp ?? 0;
         if (lethal || hp <= 0 || !damage.Components.Any(c => c.Direct) || damage.Final < hp || sheet.Talents.Length == 0 || sheet.Resources?.Health is not { Life: LifeState.Alive, Frozen: false } || TalentEffects.Spend(s, target, TalentEffectKind.Indomitable) is null) return damage;
         s.Event("indomitable", target, message: "Vontade indomável: ficou de pé com 1 HP.");
-        return damage with { Final = hp - 1, Prevented = damage.Prevented + damage.Final - (hp - 1), Components = hp == 1 ? [] : CombatImpactRules.AllocateEffective(damage.Components, hp - 1, damage.Final) };
+        return Leave(damage, hp);
+    }
+    private static DamageResolution Leave(DamageResolution damage, decimal hp) => damage with { Final = hp - 1, Prevented = damage.Prevented + damage.Final - (hp - 1), Components = hp == 1 ? [] : CombatImpactRules.AllocateEffective(damage.Components!, hp - 1, damage.Final) };
+    // Munição não letal: o golpe que derrubaria deixa com 1 HP e inconsciente, como em D&D.
+    internal static DamageResolution Subdue(CombatSession s, Guid target, DamageResolution damage)
+    {
+        var sheet = s.Sheet(target); var hp = sheet.CurrentHp ?? 0; if (hp <= 0 || damage.Final < hp || sheet.Resources?.Health is not { Life: LifeState.Alive, Frozen: false }) return damage;
+        s.AddCondition(target, new("subdued:" + s.CommandId.ToString("N"), "unconscious", "Munição não letal", Remaining: int.MaxValue, KnownToController: true)); s.AddCondition(target, CombatSession.BuiltIn("prone"));
+        s.Event("subdued", target, message: "Incapacitação sem morte: inconsciente com 1 HP."); return Leave(damage, hp);
     }
 
     // ---- Repetições

@@ -211,6 +211,7 @@ public static class CombatEngine
         if (change.Action == CombatAction.Analyze) return EnergySense.ValidateAnalysis(state, e, change);
         if ((change.ObjectId is not null) != (change.Action == CombatAction.StrikeObject)) return Result<bool>.Fail("invalid_combat_command");
         if (change.Action == CombatAction.StrikeObject) return ObjectRules.Validate(state, e, change);
+        if (change.Action == CombatAction.Blast) return BlastRules.Validate(state, e, change);
         if (change.Action == CombatAction.Hide) return EnergySense.ValidateHide(state, e, change);
         if (change.Action == CombatAction.Watch) return MovementTalents.ValidateWatch(state, e, change);
         if (change.Action == CombatAction.Help) return GuardTalents.ValidateHelp(state, e, change);
@@ -448,6 +449,7 @@ public sealed class CombatSession
                 Event("stance", actor, message: "Postura assumida com duração aprovada no perfil."); break;
             case CombatAction.Analyze: EnergySense.Analyze(this, actor, c); break;
             case CombatAction.StrikeObject: ObjectRules.Strike(this, actor, c); break;
+            case CombatAction.Blast: BlastRules.Resolve(this, actor, c); break;
             case CombatAction.Hide: EnergySense.Hide(this, actor); break;
             case CombatAction.Watch: MovementTalents.Watch(this, actor, c); break;
             case CombatAction.Dash: CombatTalents.PayAction(this, actor, c.Action, c.AsBonus); Encounter = Encounter with { Turn = Encounter.Turn! with { MovementGrants = checked(Encounter.Turn.MovementGrants + 1) } }; Event("dash", actor); break;

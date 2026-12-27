@@ -207,7 +207,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 variantTargets = prepared.Targets.Length;
                 cost = CombatCost.Main;
             }
-            else if (c.Action == CombatAction.StrikeObject) cost = CombatCost.Main;
+            else if (c.Action is CombatAction.StrikeObject or CombatAction.Blast) cost = CombatCost.Main;
             else if (c.Action == CombatAction.Analyze) cost = c.UseTalent ? CombatCost.Free : CombatCost.Main;
             else if (c.Action is CombatAction.Stance or CombatAction.Dash or CombatAction.Disengage or CombatAction.Watch or CombatAction.Hide or CombatAction.Help or CombatAction.AssistAwakening) cost = c.AsBonus ? CombatCost.Bonus : CombatCost.Main;
             else if (c.Action == CombatAction.Maneuver) cost = TalentManeuvers.Cost(c.Talent) ?? (c.UsePerk ? CombatCost.Bonus : ConventionalMasteryRules.ManeuverCost(encounter!.Turn, c.TargetId, c.Maneuver));
@@ -837,7 +837,9 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 state = state with { TalentRevisionHistoryIncomplete = SheetCatalog.HistoryIncomplete(state), TalentExecutorAuthorizations = TalentExecutorRules.PreserveLegacy(state), TalentRevisionHistory = SheetCatalog.HistoryAfterImport(state, command.TalentCatalog), TalentCatalog = command.TalentCatalog }; break;
             case CampaignAction.AuthorizeTalentExecutor:
             case CampaignAction.RevokeTalentExecutor:
-                if (command.TalentPin is null || string.IsNullOrWhiteSpace(command.Reason)) return Result<CampaignAck>.Fail("reason_required");
+                if (string.IsNullOrWhiteSpace(command.Reason) || command.TalentPin is null && command.Action == CampaignAction.RevokeTalentExecutor) return Result<CampaignAck>.Fail("reason_required");
+                // Sem dizer qual, o mestre autoriza de uma vez todos os que o sistema sabe executar.
+                if (command.TalentPin is null) { state = TalentExecutorRules.AuthorizeAll(state, actor.Id, command.Reason); break; }
                 var authorization = TalentExecutorRules.SetAuthorization(state, command.TalentPin, actor.Id, command.Reason, command.Action == CampaignAction.AuthorizeTalentExecutor);
                 if (!authorization.IsSuccess) return Result<CampaignAck>.Fail(authorization.Error!);
                 state = authorization.Value!; break;
