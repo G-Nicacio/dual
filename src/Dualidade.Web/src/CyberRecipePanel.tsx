@@ -26,7 +26,7 @@ export function CyberRecipePanel({ models, form, problem, disabled, onChange }: 
       </>}
     </fieldset>
     {problem && <p role="alert">{problem}</p>}
-    <p className="muted">O preço máximo limita a soma de tabela do sistema e dos implantes de um NPC, com a raridade e sem a cirurgia. Não é orçamento do lote e não reserva nada: não sai dinheiro da ficha nem peça de loja. Num sistema de Intrusão, cada operação da mesma raridade tem a mesma chance; fabricante e país ainda não pesam. O Índice de Poder ainda não conta a cibernética.</p>
+    <p className="muted">O preço máximo limita a soma de tabela do sistema e dos implantes de um NPC, com a raridade e sem a cirurgia. Não é orçamento do lote: dinheiro e estoque só saem se você pedir a compra abaixo. Num sistema de Intrusão, cada operação da mesma raridade tem a mesma chance; fabricante e país ainda não pesam. O Índice de Poder conta o que a cibernética dá o tempo todo, sem o que precisa ser ligado.</p>
   </details>;
 }
 

@@ -15,17 +15,19 @@ test('as partes somam o índice e o índice é o do valor mostrado', () => {
 });
 
 test('a resposta precisa ser desta ficha, deste selo e desta referência', () => {
-  const starter = { seal: 'a', version: 'sheet-power-v1', reference: { ...reference }, candidates: [{ slot: 2, name: 'x', report: report() }] };
+  const starter = { seal: 'a', version: 'sheet-power-v2', reference: { ...reference }, candidates: [{ slot: 2, name: 'x', report: report() }] };
   assert.equal(matchesStarterPower(starter, 'a', [2], reference), true); assert.equal(matchesStarterPower(starter, 'b', [2], reference), false); assert.equal(matchesStarterPower(starter, 'a', [1], reference), false);
-  assert.equal(matchesStarterPower(starter, 'a', [2], { ...reference, level: 4 }), false); assert.equal(matchesStarterPower({ ...starter, version: 'sheet-power-v2' }, 'a', [2], reference), false);
-  const own = { campaignRevision: 1, characterId: 'c', version: 'sheet-power-v1', fingerprint: 'A'.repeat(64), reference, report: report(), grants: [] };
+  assert.equal(matchesStarterPower(starter, 'a', [2], { ...reference, level: 4 }), false); assert.equal(matchesStarterPower({ ...starter, version: 'sheet-power-v1' }, 'a', [2], reference), false);
+  const own = { campaignRevision: 1, characterId: 'c', version: 'sheet-power-v2', fingerprint: 'A'.repeat(64), reference, report: report(), grants: [] };
   assert.equal(matchesCharacterPower(own, 'c', reference), true); assert.equal(matchesCharacterPower(own, 'd', reference), false); assert.equal(matchesCharacterPower({ ...own, fingerprint: 'x' }, 'c', reference), false);
 });
 
 test('mostra só as fontes que mudaram algo, e só libera as dez réguas conhecidas', () => {
   assert.equal(shareText(report().dimensions[0]), 'ficha 100, talentos +25, proteção −5'); assert.equal(shareText({ index: 100, sheet: 100, talents: 0, protection: 0 }), 'ficha 100'); assert.equal(shareText({}), '');
+  assert.equal(shareText({ index: 110, sheet: 100, talents: 0, protection: 0, cybernetics: 10 }), 'ficha 100, cibernética +10');
+  const wired = report(); wired.dimensions[1].talents -= 5; wired.dimensions[1].cybernetics = 5; assert.equal(validReport(wired), true); wired.dimensions[1].cybernetics = 6; assert.equal(validReport(wired), false);
   assert.equal(shareable(reference), true); for (const other of [{ level: 11 }, { potential: 2 }, { energyStock: 5 }]) assert.equal(shareable({ ...reference, ...other }), false);
-  const mine = [{ characterId: 'c', version: 'sheet-power-v1', reference, dimensions: powerNames.map((_, measure) => ({ measure, index: 90 })) }];
+  const mine = [{ characterId: 'c', version: 'sheet-power-v2', reference, dimensions: powerNames.map((_, measure) => ({ measure, index: 90 })) }];
   assert.equal(validOwnPower(mine, 'c'), true); assert.equal(validOwnPower(mine, 'd'), false); assert.equal(validOwnPower([], 'c'), true);
 });
 

@@ -1,6 +1,6 @@
 import type { FormEvent } from 'react';
-import type { Mesa } from './mesa';
-import type { CombatView } from './combat';
+import { hasTalent, type Mesa } from './mesa';
+import { talentKind, type CombatView } from './combat';
 
 export type RacialCapability = { actorId: string; definition: { id: string; version: string }; kind: number; name: string; masteryRank: number;
   available: boolean; action: string; energyCost: number | null; status: string; activeId: string | null; expiresAt: number | null; rerollAvailable: boolean; remainingCapacity?: number | null; materializedIds?: string[] | null };
@@ -24,7 +24,7 @@ export function RacialArsenalPanel({ mesa, encounter: e, disabled, review }: { m
       if (choice.techniqueId) racial.chosenTechniqueId = choice.techniqueId;
       if (choice.relicId) racial.chosenRelicId = choice.relicId;
     }
-    if (capability.kind === 2 && get('bonus') === 'on') racial.bonusActivation = true;
+    if ([2, 7].includes(capability.kind) && get('bonus') === 'on') racial.bonusActivation = true;
     if (capability.kind === 8 && get('fortress') === 'on') racial.fortress = true;
     if (capability.kind === 3) racial.bloodSampleId = get('sample');
     if ([5, 9].includes(capability.kind)) racial.destination = { x: Number(get('x')), y: Number(get('y')), z: Number(get('z')) };
@@ -61,6 +61,7 @@ export function RacialArsenalPanel({ mesa, encounter: e, disabled, review }: { m
         {capability.kind === 3 && <label>Amostra registrada<select name="sample" required defaultValue=""><option value="" disabled>Selecione</option>{e.racial?.samples.filter(s => s.holderId === capability.actorId).map(s => <option key={s.id} value={s.id}>{s.label}</option>)}</select></label>}
         {[5, 9].includes(capability.kind) && coordinates}
         {capability.kind === 9 && <p>Cubo fechado de 6 × 6 × 6 metros internos. Resistência inicial persistente; primeira manutenção no fim da próxima rodada global completa.</p>}
+        {capability.kind === 7 && hasTalent(mesa, capability.actorId, talentKind.quickForge) && <label className="checkbox"><input type="checkbox" name="bonus" />Materializar como ação bônus, usando o talento</label>}
         {capability.kind === 7 && <label>Modelo de arma aprovado<select name="model" required defaultValue=""><option value="" disabled>Selecione</option>{mesa.assets?.models.filter(m => (m.kind === 0 || m.kind === 4) && m.verified).map(m => <option key={`${m.id}:${m.version}`} value={JSON.stringify([m.id, m.version])}>{m.name} · {m.version}</option>)}</select></label>}
         {capability.kind === 11 && capability.masteryRank >= 4 && <label>Redirecionar para<select name="redirect" defaultValue=""><option value="">Emissor original</option>{e.participants.filter(p => p.characterId !== capability.actorId).map(p => <option key={p.characterId} value={p.characterId}>{mesa.characters.find(c => c.id === p.characterId)?.name}</option>)}</select></label>}
         {capability.kind === 12 && <label>Construção ao toque<select name="entity" required defaultValue=""><option value="" disabled>Selecione</option>{e.racial?.structures?.map(en => <option key={en.id} value={en.id}>{en.name}</option>)}</select></label>}

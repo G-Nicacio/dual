@@ -34,7 +34,7 @@ function Report({ label, rows: given }: { label: string; rows: { key: string; na
         {report.dimensions.map(item => <td key={item.measure}>{powerIndexText(item)}<br /><small>{shareText(item)}</small></td>)}
       </tr>)}</tbody></table></div>
     {rows.filter(row => row.report.gaps.length > 0).map(row => <p key={row.key} role="note">{row.name}: não entram na conta {row.report.gaps.map(gap => gapNames[gap]).join('; ')}. O poder real pode ser maior.</p>)}
-    <p className="muted">A parte de cada fonte é somada nesta ordem: ficha, talentos e proteção. Controle, suporte, autoridade sobre as regras e as outras áreas ainda não têm conta.</p>
+    <p className="muted">A parte de cada fonte é somada nesta ordem: ficha, talentos, proteção e cibernética. Controle, suporte, autoridade sobre as regras e as outras áreas ainda não têm conta.</p>
   </>;
 }
 

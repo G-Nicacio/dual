@@ -80,7 +80,7 @@ public static class AssetProjection
                 i.Quantity, i.Ammunition, PropertyRules.ItemWeight(i), gm ? InventoryRules.EffectiveIntegrity(i) : null,
                 catalog.Items!.Single(m => m.Id == i.ModelId && m.Version == i.ModelVersion) is { Kind: ItemKind.Weapon } weaponModel ? weaponModel.Rarity : null,
                 InventoryRules.IsDestroyed(i), !InventoryRules.CanStack(catalog.Items!.Single(m => m.Id == i.ModelId && m.Version == i.ModelVersion).Kind) && i.Quantity != 1,
-                gm ? i.Integrity : null)).ToArray(), techniques, relics,
+                gm ? i.Integrity : null, i.Loaded is { } round ? models.FirstOrDefault(m => m.Id == round.Id && m.Version == round.Version)?.Name : null)).ToArray(), techniques, relics,
             properties.Select(p => new PropertyView(p.Property.Id, p.Property.EntityId, p.Property.EntityKind, p.Definition.Name, p.Definition.Unit,
                 PropertyRules.Read(state, p.Property), PropertyRules.Read(state, p.Property) is null, p.Property.ManualConsequence)).ToArray(),
             instances.Select(i => new ManifestationView(i.Id, i.DefinitionId, i.DefinitionVersion, i.CasterId, i.Status, i.Start, i.End)).ToArray(), loads, gm ? a : null,

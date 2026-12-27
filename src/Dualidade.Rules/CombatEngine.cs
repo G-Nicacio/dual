@@ -216,7 +216,6 @@ public static class CombatEngine
         if (change.Action == CombatAction.Watch) return MovementTalents.ValidateWatch(state, e, change);
         if (change.Action == CombatAction.Help) return GuardTalents.ValidateHelp(state, e, change);
         if (change.Action == CombatAction.Challenge) return TalentManeuvers.ValidateChallenge(state, e, change);
-        if (change.Action == CombatAction.Stance && participant.Profile.StanceNormalTurns is not > 0) return Result<bool>.Fail("stance_duration_requires_gm");
         var price = CombatTalents.ActionCost(state, change.ActorId.Value, change.Action, change.AsBonus);
         return price.IsSuccess ? CombatValidation.Cost(e.Turn!, participant, price.Value) : Result<bool>.Fail(price.Error!);
     }
@@ -445,7 +444,8 @@ public sealed class CombatSession
                 SetParticipant(actor, p => p with { Conditions = (p.Conditions ?? []).Where(c => c.DefinitionId != "prone").ToArray() }); Event("stand_up", actor); break;
             case CombatAction.Stance:
                 CombatTalents.PayAction(this, actor, c.Action, c.AsBonus); Encounter = Encounter with { Turn = Encounter.Turn! with { Stance = true } };
-                AddCondition(actor, new("stance", "stance", Participant(actor).Profile.Source, Remaining: checked(Participant(actor).Profile.StanceNormalTurns!.Value + 1), TickOnExtraTurn: Participant(actor).Profile.StanceTickOnExtraTurn, KnownToController: true));
+                // Sem outra duração no perfil, a Postura vale até o fim do próximo turno de quem a assumiu.
+                AddCondition(actor, new("stance", "stance", Participant(actor).Profile.Source, Remaining: checked((Participant(actor).Profile.StanceNormalTurns ?? 1) + 1), TickOnExtraTurn: Participant(actor).Profile.StanceTickOnExtraTurn, KnownToController: true));
                 Event("stance", actor, message: "Postura assumida com duração aprovada no perfil."); break;
             case CombatAction.Analyze: EnergySense.Analyze(this, actor, c); break;
             case CombatAction.StrikeObject: ObjectRules.Strike(this, actor, c); break;

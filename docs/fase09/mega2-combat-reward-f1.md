@@ -7,7 +7,7 @@ Fonte: ML-P10 e a correção autoral da §136 do Caderno. A recompensa-base é d
 ## Comportamento
 
 - Ao criar o encontro, o mestre escolhe entre não configurar, percentual (luta comum) e XP bruto (boss), e informa o valor.
-- A revisão mostra a escolha antes de confirmar. O encontro a mostra depois, com o aviso de que ainda não é paga.
+- A revisão mostra a escolha antes de confirmar. O encontro a mostra depois, com o aviso de que é paga no fim do combate.
 - O valor é guardado como foi escrito, em `Encounter.Reward`, sem arredondar e sem teto autoral. Nenhuma fonte define teto.
 - Ele trafega como texto entre tela, servidor e banco, porque o número do navegador perde algarismos. O limite é técnico: um valor que o `decimal` não representa por inteiro é recusado, nunca arredondado.
 - Recibos da primeira F1, gravados quando o valor ainda era número JSON, continuam valendo. Só para a criação com recompensa, o hash antigo é refeito por inteiro com o mesmo comando; valor, unidade ou qualquer outro campo diferente continua em conflito. Nenhum recibo é migrado.

@@ -696,10 +696,10 @@ test('F1: mestre define a recompensa ao criar o encontro, jogador não a vê', a
     await form.getByRole('button', { name: 'Revisar encontro', exact: true }).click(); await expect(form.locator('..').getByRole('alert')).toContainText('maior que zero');
     await form.getByLabel('Percentual por maestria relevante', { exact: true }).fill('12.5'); await form.getByRole('button', { name: 'Revisar encontro', exact: true }).click(); await expect(form.locator('..').getByRole('alert')).toContainText('Não use ponto');
     const exact = '12,5000000000000000000000001'; await form.getByLabel('Percentual por maestria relevante', { exact: true }).fill(exact); await form.getByRole('button', { name: 'Revisar encontro', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'Confirmar encontro?' }); await expect(dialog).toContainText(exact + '%'); await expect(dialog).toContainText('ainda não é paga');
+    const dialog = page.getByRole('dialog', { name: 'Confirmar encontro?' }); await expect(dialog).toContainText(exact + '%'); await expect(dialog).toContainText('paga no fim do combate');
     await dialog.getByRole('button', { name: 'Criar encontro', exact: true }).click();
     // A tela mostra a recompensa depois que o servidor grava; antes disso a leitura ainda traria o encontro anterior.
-    await expect(page.getByText(`Recompensa de maestria: ${exact}% por maestria relevante · ainda não é paga`, { exact: true })).toBeVisible();
+    await expect(page.getByText(`Recompensa de maestria: ${exact}% por maestria relevante · paga no fim do combate`, { exact: true })).toBeVisible();
     expect((await f.view()).encounters!.at(-1)!.private!.reward!.amount).toBe(exact.replace(',', '.'));
     const player = await f.a.newPage(); await player.goto('/#campaign/' + f.id); await player.getByRole('button', { name: 'Combate', exact: true }).click();
     await expect(player.getByText('Preparado', { exact: false })).toBeVisible(); await expect(player.getByText('Recompensa de maestria')).toHaveCount(0);

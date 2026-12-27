@@ -3,6 +3,7 @@ import { api } from './api';
 import { Confirmation, Help } from './components';
 import { CombatPanel } from './CombatPanel';
 import { ArenaPanel } from './ArenaPanel';
+import { ChecksPanel } from './ChecksPanel';
 import type { Mesa, Command } from './mesa';
 type Props = { mesa: Mesa; busy: boolean; command: (input: Command, revision?: number) => Promise<boolean> };
 type Preview = { summary: string; approval: string; changes: string[]; dependentActions: string[] };
@@ -25,6 +26,7 @@ export function TablePanel({ mesa, busy, command, navigate }: Props & { navigate
     {mesa.isGameMaster && <TableControls mesa={mesa} busy={busy} command={command} />}
     {mesa.arena?.mapId && <ArenaPanel mesa={mesa} busy={busy} command={command} />}
     {(!mesa.arena?.mapId || !(e?.reaction || e?.divineMaintenance || e?.anatomyProtection || e?.damageReroll)) && <CombatPanel mesa={mesa} busy={busy} command={command} />}
+    <ChecksPanel mesa={mesa} busy={busy} command={command} />
     {mesa.isGameMaster && <div className="actions"><button onClick={() => navigate('Tempo e descanso')}>Preparar descanso coletivo</button><button onClick={() => navigate('Administração')}>Conhecimento e participantes</button><button onClick={() => navigate('Inventário e catálogos')}>Itens, consentimento e manifestações manuais</button></div>}
   </section>;
 }

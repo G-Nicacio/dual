@@ -240,7 +240,9 @@ public sealed record AssetChange(AssetAction Action, string? Id = null, string? 
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] TechniqueReading? TechniqueReading = null);
 public sealed record ItemView(string Id, string Name, string ModelId, string ModelVersion, Guid OwnerCharacterId, string Position,
     string? Slot, string IntegrityBand, int Quantity, int Ammunition, decimal? WeightKg, decimal? ExactIntegrity = null, int? AccuracyBonus = null,
-    bool Destroyed = false, bool NeedsSeparation = false, decimal? BaseIntegrity = null);
+    bool Destroyed = false, bool NeedsSeparation = false, decimal? BaseIntegrity = null,
+    // Nome da munição especial no carregador.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Loaded = null);
 public sealed record TechniqueView(string Id, string Name, string Concept, string Description, string Limitations, Guid[] AccessibleBy);
 public sealed record RelicView(string Id, string Name, string Form, string IntegrityBand, string? BondId, Guid? BearerId, bool Consent, bool Release, string? TechniqueId);
 public sealed record PropertyView(string Id, string EntityId, EntityKind EntityKind, string Name, string Unit, PropertyValue? Value,

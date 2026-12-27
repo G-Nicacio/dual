@@ -18,10 +18,12 @@ export const followOf = (d: FormData, options?: CombatView['followOptions']) => 
 export const heavyOf = (d: FormData) => Number(d.get('heavy') ?? 0) > 0 ? { heavy: Number(d.get('heavy')) } : {};
 
 export function TalentActions({ e, actor, disabled, review }: { e: CombatView; actor: string; disabled: boolean; review: (change: Record<string, unknown>) => void }) {
-  if (!e.aimOptions && !e.bonusActions) return null;
+  // A Vigilância em ação bônus é escolhida no formulário dela, que pede o ponto e o disparo.
+  const quick = e.bonusActions?.filter(code => code in bonusNames) ?? [];
+  if (!e.aimOptions && quick.length === 0) return null;
   return <div className="actions" role="group" aria-label="Talentos de combate">
     {e.aimOptions?.map(payment => <button key={`aim:${payment}`} type="button" disabled={disabled} onClick={() => review({ action: 47, actorId: actor, ...(payment ? { aimPayment: payment } : {}) })}>{aimNames[payment]}</button>)}
-    {e.bonusActions?.map(action => <button key={`bonus:${action}`} type="button" disabled={disabled} onClick={() => review({ action, actorId: actor, asBonus: true })}>{bonusNames[action]} (ação bônus)</button>)}
+    {quick.map(action => <button key={`bonus:${action}`} type="button" disabled={disabled} onClick={() => review({ action, actorId: actor, asBonus: true })}>{bonusNames[action]} (ação bônus)</button>)}
   </div>;
 }
 

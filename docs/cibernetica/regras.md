@@ -66,7 +66,7 @@ Ficha à parte: INT, PRE, VON, integridade e carga próprias. Uma ação e uma r
 - A prévia instala numa cópia descartada, pelas mesmas recusas da cirurgia. A confirmação repete a preparação, confere o selo e grava o lote inteiro ou nada. Não compra, não debita e não tira peça de estoque.
 - Origem incompatível ou técnica inata ativa: a ficha nasce sem cibernética e a prévia diz por quê. Híbrido e Profano dependem de autorização na receita.
 - Operações vêm da mesma biblioteca sorteada na instalação, em sorteio uniforme, que é o ponto de partida experimental e ainda não o sorteio ponderado por modelo e corporação, e a prévia as mostra com ID e versão. A confirmação instala exatamente essas ou recusa. A tela separa quantos NPCs foram sorteados, quantos receberam e quantos foram recusados, com o motivo. Mente digital não é criada pelo gerador.
-- O que a busca não sabe medir aparece como não avaliado. O Índice de Poder ainda não conta a cibernética.
+- O que a busca não sabe medir aparece como não avaliado. O Índice de Poder conta o que a cibernética dá o tempo todo, sem o que precisa ser ligado.
 
 ## O que ainda não executa
 

@@ -31,12 +31,13 @@ A primeira versão da escolha inteligente considerava o aparo como reação semp
 
 ## Ficha completa
 
-A mesma conta serve à ficha integral preparada e ao personagem já criado na campanha. Versão `sheet-power-v1`; a da prévia continua `power-reading-v1`, com os mesmos números.
+A mesma conta serve à ficha integral preparada e ao personagem já criado na campanha. Versão `sheet-power-v2`; a da prévia continua `power-reading-v1`, com os mesmos números.
 
-- **A parte de cada fonte aparece.** O índice de cada área é a soma de ficha, talentos e proteção, nessa ordem. "Ficha 96, talentos +4,1, proteção +12" soma 112,1.
+- **A parte de cada fonte aparece.** O índice de cada área é a soma de ficha, talentos, proteção e cibernética, nessa ordem. "Ficha 96, talentos +4,1, proteção +12" soma 112,1.
 - **Talento conta quando o motor aplica sem depender de cena:** esquiva, bloqueio, deslocamento e os bônus permanentes de perícia. Os outros viram aviso.
 - **Armadura e escudo usam os números do perfil de combate.** Na preparação, os digitados na peça; no personagem criado, os do encontro em andamento. Sem os da armadura, a resistência aparece "sem conta". Sem os do escudo, a conta segue sem ele e avisa.
-- **O que a conta não vê aparece por escrito:** arma na mão, Relíquia, Vox, maestria sobrenatural, Primeiro Eco, Avatar, imortalidade e natureza não convencional.
+- **O que a conta não vê aparece por escrito:** arma na mão, Relíquia, Vox, maestria sobrenatural, Primeiro Eco, Avatar, imortalidade, natureza não convencional, cibernética que precisa ser ligada e armas do corpo.
+- **Cibernética conta quando vale o tempo todo.** Atributo, HP, defesa, resistência e movimento dos implantes instalados entram na própria parcela.
 - **Ordenar é por uma área de cada vez**, escolhida pelo mestre. Não há ordem geral.
 - **O nível de ameaça não entra.** Mudar esse texto na ficha não muda nenhum número.
 

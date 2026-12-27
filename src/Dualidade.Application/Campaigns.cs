@@ -232,7 +232,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         }
         return Result<CombatPreview>.Success(new(AccessPolicy.Project(tx.State, actor.Id)!,
             c.Action == CombatAction.Create ? "O encontro será criado; nenhum dado foi rolado. " + (c.Reward is not { } reward ? "Recompensa de maestria: não configurada."
-                    : $"Recompensa de maestria: {reward.Amount.ToString("0.############################", CultureInfo.GetCultureInfo("pt-BR"))}{(reward.Unit == MasteryLearningUnit.RawExperience ? " XP bruto (boss)" : "%")}, a base de cada maestria relevante.") + " Ela não muda depois da criação e ainda não é paga."
+                    : $"Recompensa de maestria: {reward.Amount.ToString("0.############################", CultureInfo.GetCultureInfo("pt-BR"))}{(reward.Unit == MasteryLearningUnit.RawExperience ? " XP bruto (boss)" : "%")}, a base de cada maestria relevante.") + " Ela não muda depois da criação e é paga no fim do combate."
                 : c.Action == CombatAction.ResolveDamageReroll ? c.RerollDamage ? "Rerrolar todos os dados de dano e ficar com o melhor total. Gasta um uso." : "Ficar com a primeira rolagem. Nenhum uso é gasto."
                 : c.Action == CombatAction.ResolveAnatomyProtection ? c.RegionId is null ? "Deixar passar: o ferimento fica na região atingida. O HP não muda."
                 : "Pôr o membro na frente: 1d20 + VEL + Reflexos contra o acerto. Se conseguir, o ferimento vai para o membro escolhido. Não gasta reação e o HP não muda."
