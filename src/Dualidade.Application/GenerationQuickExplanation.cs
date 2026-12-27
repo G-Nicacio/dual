@@ -21,8 +21,11 @@ public enum GenerationQuickFactOrigin
     // O sorteio deu o ponto de partida e a busca da escolha inteligente decidiu a divisão, tenha mudado este valor ou não.
     Optimized
 }
-public enum GenerationQuickFactParameter { Weight, Priority, Primary, Secondary, Unprioritized, Minimum, Maximum, Excluded, Conventional, Mode, Group, Training,
-    CurveNormal, CurveLognormal, MixtureWeight, OtherMinimum, OtherMaximum }
+public enum GenerationQuickFactParameter
+{
+    Weight, Priority, Primary, Secondary, Unprioritized, Minimum, Maximum, Excluded, Conventional, Mode, Group, Training,
+    CurveNormal, CurveLognormal, MixtureWeight, OtherMinimum, OtherMaximum
+}
 public sealed record GenerationQuickFactDetail(GenerationQuickFactParameter Kind,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Value = null);
 public sealed record GenerationQuickFact(string Property, decimal Value, GenerationQuickFactOrigin Origin, GenerationQuickFactDetail[] Parameters);

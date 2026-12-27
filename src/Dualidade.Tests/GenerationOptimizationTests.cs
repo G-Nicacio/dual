@@ -284,8 +284,12 @@ public sealed class GenerationOptimizationTests
         {
             var left = budget - rank;
             var pins = conventional.Select(id => { var own = id == "bows" ? rank : Math.Min(5, left); left -= id == "bows" ? 0 : own; return new GenerationQuickMasteryPin(id, own); }).ToArray();
-            return After(Built(state, request with { Optimization = request.Optimization! with { Quality = 0 }, SeedOverrides = [new(0, "42", "42", "42",
-                [.. found.Attributes.Select(item => new GenerationQuickAttributePin(item.Kind, item.Invested))], [.. found.Skills.Select(item => new GenerationQuickSkillPin(item.Id, item.Points))], pins)] }).Candidates[0], OptimizationMeasure.Attack);
+            return After(Built(state, request with
+            {
+                Optimization = request.Optimization! with { Quality = 0 },
+                SeedOverrides = [new(0, "42", "42", "42",
+                [.. found.Attributes.Select(item => new GenerationQuickAttributePin(item.Kind, item.Invested))], [.. found.Skills.Select(item => new GenerationQuickSkillPin(item.Id, item.Points))], pins)]
+            }).Candidates[0], OptimizationMeasure.Attack);
         }
         var packages = Enumerable.Range(0, Math.Min(5, budget) + 1).Select(Measured).ToArray();
         Assert.True(packages.Distinct().Count() > 1);
