@@ -34,7 +34,7 @@ public static class CombatActionRules
         return Result<CampaignState>.Success(original with
         {
             Characters = original.Characters.Select(c => c.Id == actorId ? c with { Sheet = spent.Sheet } : c).ToList(),
-            Encounters = original.Encounters!.Select(e => e.Id == encounterId ? e with { Turn = spent.Turn } : e).ToArray()
+            Encounters = original.Encounters!.Select(e => e.Id == encounterId ? TalentManeuvers.Interleaved(e with { Turn = spent.Turn }, actorId) : e).ToArray()
         });
     }
 

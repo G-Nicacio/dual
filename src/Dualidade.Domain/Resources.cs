@@ -79,7 +79,8 @@ public sealed record ResourceState(decimal? ControlOverride = null, decimal Limi
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] AmbientIsolation[]? AmbientIsolation = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] EnergyPreparation? Prepared = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] EnergyRhythm? Rhythm = null);
 // Talento escolhido antes do uso. Só é gasto quando o uso realmente aproveita o efeito.
-public sealed record EnergyPreparation(TalentEffectKind Effect, string TalentId);
+// Fica preso à aquisição e à revisão escolhidas: outro talento com o mesmo efeito não a sustenta nem paga por ela.
+public sealed record EnergyPreparation(TalentEffectKind Effect, string TalentId, string Version);
 // A última manifestação paga, para quem alterna. Só existe em quem tem o talento.
 public sealed record EnergyRhythm(string Last, decimal? ReliefRound = null);
 // Descontos dos talentos autorizados, já resolvidos. Duas fontes para o mesmo custo não somam.

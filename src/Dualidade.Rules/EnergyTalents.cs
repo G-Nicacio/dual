@@ -61,9 +61,10 @@ public static class EnergyTalents
     internal static SheetState SpendPreparation(SheetState sheet) => sheet with
     {
         Resources = sheet.Resources! with { Prepared = null },
-        Talents = sheet.Talents.Select(t => t.DefinitionId == sheet.Resources!.Prepared!.TalentId && t.RemainingUses is > 0 ? t with { RemainingUses = t.RemainingUses - 1 } : t).ToArray()
+        Talents = sheet.Talents.Select(t => t.DefinitionId == sheet.Resources!.Prepared!.TalentId && t.Version == sheet.Resources.Prepared.Version && t.RemainingUses is > 0 ? t with { RemainingUses = t.RemainingUses - 1 } : t).ToArray()
     };
-    internal static bool PreparationLost(CampaignState state, SheetState sheet) => sheet.Resources?.Prepared is { } prepared && !TalentEffects.Ready(state, sheet, prepared.Effect);
+    internal static bool PreparationLost(CampaignState state, SheetState sheet) => sheet.Resources?.Prepared is { } prepared
+        && !TalentEffects.All(state, sheet).Any(x => x.Effect.Kind == prepared.Effect && x.Own.DefinitionId == prepared.TalentId && x.Own.Version == prepared.Version && TalentEffects.Left(x.Own));
 
     // Trocar de manifestação alivia a anterior em mais uma etapa, uma vez por rodada.
     internal static SheetState Alternate(SheetState sheet, string current, int steps, decimal time)
@@ -104,8 +105,8 @@ public static class EnergyTalents
         {
             if (!result[i].Renewal) continue;
             var index = state.Characters.FindIndex(c => c.Id == result[i].CharacterId); var sheet = state.Characters[index].Sheet!;
-            if (!TalentEffects.Ready(state, sheet, TalentEffectKind.MeditationRenewal)) return Result<RestParticipantPlan[]>.Fail("talent_unavailable");
-            var (own, effect) = TalentEffects.Find(state, sheet, TalentEffectKind.MeditationRenewal)!.Value;
+            if (TalentEffects.Usable(state, sheet, TalentEffectKind.MeditationRenewal) is not { } own) return Result<RestParticipantPlan[]>.Fail("talent_unavailable");
+            var effect = TalentEffects.All(state, sheet).First(x => x.Own == own && x.Effect.Kind == TalentEffectKind.MeditationRenewal).Effect;
             var left = effect.Value!.Value * 60; var activities = new List<ActivityInterval>();
             foreach (var activity in result[i].Activities)
             {

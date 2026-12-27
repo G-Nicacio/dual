@@ -37,7 +37,7 @@ public static class TalentManeuvers
             // Quem bloqueou firme não é deslocado por aquele golpe.
             TalentManeuver.HeavyPush => hit is { Heavy: true, Pushed: false } && Has(TalentEffectKind.HeavyPush) && !(hit.Blocked && TalentEffects.Has(state, CombatValidation.Sheet(state, target), TalentEffectKind.BlockStands)),
             TalentManeuver.SupremeGrapple => hit is { Unarmed: true, Grappled: false, Supreme: false } && TalentEffects.Ready(state, sheet, TalentEffectKind.Supremacy),
-            TalentManeuver.SupremeTrip => hit is { Supreme: true, Tripped: false },
+            TalentManeuver.SupremeTrip => hit is { Supreme: true, Tripped: false } && Held(foe, actor),
             _ => false
         };
     }
@@ -85,12 +85,19 @@ public static class TalentManeuvers
                     Grappled = hit.Grappled || Kind(plan.Talent) == ManeuverKind.Grapple,
                     Tripped = hit.Tripped || Kind(plan.Talent) == ManeuverKind.Trip,
                     Pushed = hit.Pushed || Kind(plan.Talent) == ManeuverKind.Push,
-                    Supreme = hit.Supreme || plan.Talent == TalentManeuver.SupremeGrapple
+                    Supreme = false
                 }
             }
         };
         if (plan.Talent == TalentManeuver.SupremeGrapple) TalentEffects.Spend(s, plan.ActorId, TalentEffectKind.Supremacy);
     }
+    // Agarrou: a derrubada vem em seguida ou não vem. Agarrar sem sucesso encerra a sequência.
+    internal static void Seized(CombatSession s, ActionPlan plan)
+    {
+        if (plan.Talent == TalentManeuver.SupremeGrapple && s.Encounter.Turn is { LastHit: { } hit } turn) s.Encounter = s.Encounter with { Turn = turn with { LastHit = hit with { Supreme = true } } };
+    }
+    // Qualquer outra coisa que a pessoa faça no meio fecha a sequência. O que os outros fazem, não.
+    internal static Encounter Interleaved(Encounter e, Guid actor) => e.Turn is { LastHit: { Supreme: true } hit } turn && turn.CharacterId == actor ? e with { Turn = turn with { LastHit = hit with { Supreme = false } } } : e;
     internal static void Landed(CombatSession s, ActionPlan plan, CombatAttack attack, bool hit, bool blocked, bool impulse, bool opportunity)
     {
         if (s.Encounter.Turn is not { } turn || turn.CharacterId != plan.ActorId || plan.Counter || opportunity) return;
@@ -110,16 +117,18 @@ public static class TalentManeuvers
         if (plan.Feint == FeintUse.Pierce) CombatTalents.Give(s, id, new(TalentOpeningKind.Pierce, target, TalentEffects.Value(s.State, s.Sheet(id), TalentEffectKind.FeintPierce), turns));
         if (plan.Unanswered) { CombatTalents.Give(s, id, new(TalentOpeningKind.Unanswered, target, 0, turns)); TalentEffects.Spend(s, id, TalentEffectKind.FeintUnanswered); }
     }
-    internal static bool Unanswered(Participant actor, Guid target) => CombatTalents.Openings(actor).Any(o => o.Kind == TalentOpeningKind.Unanswered && o.Against == target);
+    // Só o ataque convencional tira a defesa do alvo. Outro tipo de ataque gasta a marca sem esse benefício.
+    internal static ActionPlan Deny(CombatSession s, ActionPlan plan) => s.Participant(plan.ActorId).Profile.Attacks.Single(a => a.Id == plan.AttackId).Strahl is null && Unanswered(s.Participant(plan.ActorId), plan.TargetId!.Value) ? plan with { Unanswered = true } : plan;
+    internal static bool Answerable(CombatSession s, ActionPlan plan) => !plan.Unanswered && CombatAttackResolution.CanReact(s, s.Participant(plan.TargetId!.Value)) || ReactionPriorityRules.HasThird(s.State, s.Encounter, new(plan, plan.TargetId!.Value, "attack"));
+    private static bool Unanswered(Participant actor, Guid target) => CombatTalents.Openings(actor).Any(o => o.Kind == TalentOpeningKind.Unanswered && o.Against == target);
     // Valor zero vale o turno todo. Outro valor é até onde o movimento gasto pode ir: o passo curto cobre só ele.
-    internal static bool Slipped(CampaignState state, Encounter e, Participant mover, Guid enemy, decimal cost) => CombatTalents.Openings(mover).Any(o => o.Kind == TalentOpeningKind.Slipped && o.Against == enemy
-        && (o.Value == 0 || e.Turn is { } turn && turn.MovementSpent + cost <= o.Value && (!o.Persistent || Another(state, e, turn))));
-    private static bool Another(CampaignState state, Encounter e, TurnState turn) => turn.MainAvailable || turn.ExtraMain > 0 || FollowStrikes.Options(state, e with { Pending = null }, turn.CharacterId).Length > 0;
-    // Depois de atacar no próprio turno, com o movimento que sobrou. Corpo a corpo o passo é entre golpes: só vale se ainda houver outro ataque a fazer.
+    internal static bool Slipped(Encounter e, Participant mover, Guid enemy, decimal cost) => CombatTalents.Openings(mover).Any(o => o.Kind == TalentOpeningKind.Slipped && o.Against == enemy
+        && (o.Value == 0 || e.Turn is { } turn && turn.MovementSpent + cost <= o.Value));
+    // Depois de atirar no próprio turno, com o movimento que sobrou.
     private static void Step(CombatSession s, Guid id, Guid target, CombatAttack attack, IReadOnlySet<TalentEffectKind> kinds)
     {
-        var kind = MarksmanRules.Ranged(attack) ? TalentEffectKind.RecoilStep : TalentEffectKind.DanceStep; if (!kinds.Contains(kind) || kind == TalentEffectKind.DanceStep && !attack.Melee) return;
-        CombatTalents.Give(s, id, new(TalentOpeningKind.Slipped, target, s.Encounter.Turn!.MovementSpent + TalentEffects.Value(s.State, s.Sheet(id), kind), 1, Persistent: kind == TalentEffectKind.DanceStep));
+        if (!MarksmanRules.Ranged(attack) || !kinds.Contains(TalentEffectKind.RecoilStep)) return;
+        CombatTalents.Give(s, id, new(TalentOpeningKind.Slipped, target, s.Encounter.Turn!.MovementSpent + TalentEffects.Value(s.State, s.Sheet(id), TalentEffectKind.RecoilStep), 1));
     }
     internal static void Recover(CombatSession s, Guid id)
     {

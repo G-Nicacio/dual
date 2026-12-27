@@ -118,6 +118,18 @@ public sealed class StrahlSalvoWindowTests
         Assert.Equal(0, CombatValidation.Participant(Encounter(s), c).ReactionsUsed);
     }
 
+    [Fact]
+    public void ACheckmateMarkIsSpentByTheSalvoButOnlyAgainstItsTarget()
+    {
+        // A salva é o próximo ataque: gasta a marca contra quem ela atinge, sem tirar a defesa que o Strahl permite.
+        CampaignState Marked(Guid against) { var s = Learned(Fixture()); var e = Encounter(s); return s with { Encounters = [e with { Participants = [.. e.Participants.Select(p => p.Profile.CharacterId == A
+            ? p with { Talents = new(Openings: [new(TalentOpeningKind.Unanswered, against, e.Round + 5)]) } : p)] }] }; }
+        TalentOpening[] Marks(CampaignState s) => Encounter(s).Participants.Single(p => p.Profile.CharacterId == A).Talents?.Openings ?? [];
+        var s = Do(Marked(B), DeclareSalvo(B, B)); Assert.Equal(B, Encounter(s).Pending!.ReactorId); Assert.Single(Marks(s)); Assert.Single(Marks(Do(s, new(CombatAction.CancelPending))));
+        while (Encounter(s).Pending is not null) s = Do(s, Reply(s)); Assert.Empty(Marks(s));
+        var other = Do(Marked(A), DeclareSalvo(B, B)); while (Encounter(other).Pending is not null) other = Do(other, Reply(other)); Assert.Single(Marks(other));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

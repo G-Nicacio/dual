@@ -277,9 +277,11 @@ public sealed class CombatSession
     public Encounter Encounter { get; set; }
     public CombatDice Dice { get; }
     public Guid CommandId { get; }
+    private readonly Guid? supreme;
     public decimal Time => State.Timeline?.Seconds ?? 0;
     public CombatSession(CampaignState state, Encounter encounter, Guid commandId, DiceRoll[]? physical)
     {
+        supreme = encounter.Turn is { LastHit.Supreme: true } turn ? turn.CharacterId : null;
         State = state with { Characters = state.Characters.ToList() }; Encounter = encounter; CommandId = commandId; Dice = new(encounter.Seed, encounter.RandomCursor, physical);
     }
     public SheetState Sheet(Guid id) => CombatValidation.Sheet(State, id);
@@ -334,6 +336,8 @@ public sealed class CombatSession
     public CampaignState Finish()
     {
         Encounter = Encounter with { RandomCursor = Dice.Cursor };
+        // A derrubada declarada fica pendente e continua valendo; o resto do que a pessoa fez neste comando encerra a sequência.
+        if (supreme is { } who && Encounter.Pending?.Plan.Talent != TalentManeuver.SupremeTrip && (Encounter.Events ?? []).Any(e => e.CommandId == CommandId && e.ActorId == who)) Encounter = TalentManeuvers.Interleaved(Encounter, who);
         if (Encounter.Participants.Any(p => p.AwakeningAssist is not null && !CombatAwakeningRules.Eligible(Sheet(p.Profile.CharacterId), p)))
             Encounter = Encounter with
             {
@@ -366,8 +370,8 @@ public sealed class CombatSession
                 var declared = Participant(actor).Profile.Attacks.Single(a => a.Id == c.AttackId);
                 var plan = new ActionPlan(CommandId.ToString("N"), actor, c.TargetId, c.AttackId, RegionId: c.RegionId,
                     PaymentApproval: CombatValidation.PaymentFingerprint(Sheet(actor), declared, Participant(actor).CrimsonRounds > 0, State, c.StrahlAmplified), StrahlAmplified: c.StrahlAmplified, RerollDamage: c.RerollDamage, UsePerk: c.UsePerk, CyberId: c.CyberId, CyberEnergy: c.CyberEnergy, Heavy: c.Heavy, Follow: c.Follow);
-                var target = Participant(c.TargetId!.Value);
-                if (!TalentManeuvers.Unanswered(Participant(actor), c.TargetId.Value) && (CombatAttackResolution.CanReact(this, target) || ReactionPriorityRules.HasThird(State, Encounter, new(plan, c.TargetId.Value, "attack")))) Encounter = Encounter with { Pending = new(plan, c.TargetId.Value, "attack") };
+                plan = TalentManeuvers.Deny(this, plan);
+                if (TalentManeuvers.Answerable(this, plan)) Encounter = Encounter with { Pending = new(plan, c.TargetId!.Value, "attack") };
                 else CombatAttackResolution.Resolve(this, plan, DefenseChoice.None, c.AuthorizeFirstEcho);
                 Event("attack_planned", actor, c.TargetId, "Ataque confirmado; custos e alvo serão revalidados antes da resolução."); break;
             case CombatAction.React:

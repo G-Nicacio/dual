@@ -20,11 +20,15 @@ public static class TalentEffects
     internal static decimal Value(CampaignState state, SheetState sheet, TalentEffectKind kind) => Find(state, sheet, kind)?.Effect.Value ?? 0;
     internal static bool Has(CampaignState state, SheetState sheet, TalentEffectKind kind) => Find(state, sheet, kind) is not null;
     // Sem limite declarado, o talento está sempre pronto.
-    internal static bool Ready(CampaignState state, SheetState sheet, TalentEffectKind kind) => Find(state, sheet, kind) is { } x && (x.Own.MaxUses is null || x.Own.RemainingUses > 0);
+    internal static bool Left(TalentAcquisition own) => own.MaxUses is null || own.RemainingUses > 0;
+    // Com duas fontes, a esgotada não esconde a que ainda tem uso.
+    internal static TalentAcquisition? Usable(CampaignState state, SheetState sheet, TalentEffectKind kind) =>
+        All(state, sheet).Where(x => x.Effect.Kind == kind && Left(x.Own)).OrderByDescending(x => x.Effect.Value).Select(x => x.Own).FirstOrDefault();
+    internal static bool Ready(CampaignState state, SheetState sheet, TalentEffectKind kind) => Usable(state, sheet, kind) is not null;
     internal static void Spend(CombatSession s, Guid actor, TalentEffectKind kind)
     {
         var sheet = s.Sheet(actor);
-        if (Find(s.State, sheet, kind) is { Own: { MaxUses: not null } own }) s.SetSheet(actor, sheet with { Talents = sheet.Talents.Select(t => t == own ? t with { RemainingUses = t.RemainingUses - 1 } : t).ToArray() });
+        if (Usable(s.State, sheet, kind) is { MaxUses: not null } own) s.SetSheet(actor, sheet with { Talents = sheet.Talents.Select(t => t == own ? t with { RemainingUses = t.RemainingUses - 1 } : t).ToArray() });
     }
 
     private static bool Whole(decimal? value) => value is > 0 and <= 20 && value == decimal.Truncate(value.Value);
@@ -46,7 +50,9 @@ public static class TalentEffects
         TalentEffectKind.FeintBonus or TalentEffectKind.Challenge or TalentEffectKind.EscapeHardship => Whole(e.Value),
         TalentEffectKind.FeintPierce or TalentEffectKind.Sweep or TalentEffectKind.SplitStrike => Share(e.Value),
         // Metros.
-        TalentEffectKind.HeavyPush or TalentEffectKind.ProjectionThrow or TalentEffectKind.RecoilStep or TalentEffectKind.DanceStep => e.Value is > 0 and <= 10,
+        TalentEffectKind.HeavyPush or TalentEffectKind.ProjectionThrow or TalentEffectKind.RecoilStep => e.Value is > 0 and <= 10,
+        // Reservado: o passo entre alvos exige declarar o segundo ataque antes de andar, e isso ainda é do mestre.
+        TalentEffectKind.DanceStep => false,
         TalentEffectKind.MovementRecovery => Share(e.Value),
         TalentEffectKind.BlockHalving => Share(e.Value) && d.MaxUses is not null && d.RestRecharge != RechargeKind.None,
         TalentEffectKind.VoxStrike or TalentEffectKind.VoxRecited => Whole(e.Value),

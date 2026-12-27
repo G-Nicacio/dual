@@ -49,8 +49,9 @@ public static class ReactionPriorityRules
     {
         if (s.Encounter.Pending is not { } p || !Supported(p) || p.Priority is not null || p.PriorityCompleted || p.RacialResponse is not null || s.Encounter.RacialInterruption is not null) return;
         var primary = p.ReactorId;
-        var order = s.Encounter.Order.Where(id => id == primary || EligibleThird(s.State, s.Encounter, p, id)).ToArray();
-        if (order.Length <= 1) return;
+        // Quem não pode se defender deste golpe não é perguntado; os outros continuam com a vez deles.
+        var order = s.Encounter.Order.Where(id => id == primary ? !p.Plan.Unanswered : EligibleThird(s.State, s.Encounter, p, id)).ToArray();
+        if (order.Length <= (p.Plan.Unanswered ? 0 : 1)) return;
         s.Encounter = s.Encounter with { Pending = p with { ReactorId = order[0], Priority = new(primary, order) } };
     }
     public static Result<bool> Validate(CampaignState state, Encounter e, CombatChange c)

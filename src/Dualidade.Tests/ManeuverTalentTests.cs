@@ -57,6 +57,68 @@ public sealed partial class CombatTalentsTests
         Assert.NotNull(Encounter(Do(Fresh(s), hit)).Pending); var after = Do(Fresh(open), hit); Assert.Null(Encounter(after).Pending); Assert.NotNull(Encounter(Do(Fresh(after), hit)).Pending);
     }
 
+    private static readonly DefinitionPin Leap = new("salto", V);
+    // O alvo salta para fora do golpe: a ação já foi paga e nada é rolado.
+    private static CampaignState Dodge(CampaignState s, CombatChange attack)
+    {
+        s = Do(s, attack); var e = Encounter(s); Assert.NotNull(e.Pending); s = s with { Encounters = [e with { Pending = e.Pending! with { RacialResponse = new(RacialCapabilityKind.Przeskok, e.Pending.ReactorId, Leap, Evaded: true) } }] };
+        s = Do(s, new(CombatAction.React, ActorId: e.Pending.ReactorId)); Assert.Null(Encounter(s).Pending); Assert.Equal("attack_evaded", Encounter(s).Events!.Last(x => x.Kind is "attack" or "attack_evaded").Kind); return s;
+    }
+    private static CombatChange Swing(string id = "swing", FollowStrike follow = FollowStrike.None, Guid? to = null, HeavyStrike heavy = HeavyStrike.None) => new(CombatAction.Attack, ActorId: A, TargetId: to ?? B, AttackId: id, Follow: follow, Heavy: heavy, Reason: "Fixture");
+
+    [Fact]
+    public void AnEvadedFollowUpIsSpentAndNeverComesBack()
+    {
+        // Varredura: escapou, acabou. A abertura não serve para outro alvo nem para o mesmo.
+        var s = Learn(Third(Scene(hands: 2)), A, Heavy, Talent(TalentEffectKind.Sweep, .5m)); var first = Strike(s, heavy: HeavyStrike.Heavy).State;
+        var swept = Dodge(first, Swing(follow: FollowStrike.Sweep, to: C, heavy: HeavyStrike.Heavy)); Assert.Empty(Offered(swept)); Assert.Equal("follow_strike_unavailable", Refusal(swept, Swing(follow: FollowStrike.Sweep, to: C, heavy: HeavyStrike.Heavy)));
+        // Recusado antes de pagar: a abertura continua inteira.
+        Assert.NotNull(Refusal(first, Swing(follow: FollowStrike.Sweep, heavy: HeavyStrike.Heavy))); Assert.Equal([FollowStrike.Sweep], Offered(first));
+        // Varrer todos: gasta um uso só, e quem escapou não é alvo de novo.
+        var wide = Strike(Strike(Learn(Third(Scene(hands: 2)), A, Heavy, Talent(TalentEffectKind.Sweep, .5m), Talent(TalentEffectKind.SweepAll, uses: 1)), heavy: HeavyStrike.Heavy).State, heavy: HeavyStrike.Heavy, follow: FollowStrike.Sweep, to: C).State;
+        var fourth = Guid.NewGuid(); wide = wide with { Characters = [.. wide.Characters, wide.Characters.Single(c => c.Id == C) with { Id = fourth }], Encounters = [Encounter(wide) with { Participants = [.. Encounter(wide).Participants, Who(wide, C) with { Profile = Who(wide, C).Profile with { CharacterId = fourth } }] }] };
+        var all = Dodge(wide, Swing(follow: FollowStrike.SweepAll, to: fourth, heavy: HeavyStrike.Heavy)); Assert.Equal(0, Uses(all, TalentEffectKind.SweepAll)); Assert.Equal("follow_strike_unavailable", Refusal(all, Swing(follow: FollowStrike.SweepAll, to: fourth, heavy: HeavyStrike.Heavy)));
+        // Arma dividida: a primeira metade evitada ainda deixa a segunda, contra outro alvo; a segunda evitada encerra.
+        var pair = Strike(Learn(Third(Scene(second: true)), A, Talent(TalentEffectKind.OffhandShare, 1), Talent(TalentEffectKind.SplitStrike, .5m))).State;
+        var half = Dodge(pair, Swing("off", FollowStrike.SplitFirst)); Assert.Equal((false, 1), (Encounter(half).Turn!.BonusAvailable, Offered(half).Length)); Assert.Equal("follow_strike_unavailable", Refusal(half, Swing("off", FollowStrike.SplitSecond))); Assert.Equal("follow_strike_unavailable", Refusal(Fresh(half), Swing("off", FollowStrike.SplitFirst, C)));
+        var done = Dodge(half, Swing("off", FollowStrike.SplitSecond, C)); Assert.Empty(Offered(Fresh(done))); Assert.Equal("follow_strike_unavailable", Refusal(Fresh(done), Swing("off", FollowStrike.SplitSecond, C)));
+    }
+
+    [Fact]
+    public void AnEvadedAttackIsNeitherAHitNorAMiss()
+    {
+        // Uma arma só: errar abre a nova tentativa, ser evitado não. E o golpe evitado toma o lugar do erro anterior.
+        var s = Learn(Scene(), A, Talent(TalentEffectKind.SecondAttempt, uses: 1)); var missed = Strike(s, 2).State; Assert.Equal([FollowStrike.SecondAttempt], Offered(missed));
+        Assert.Empty(Offered(Dodge(s, Swing()))); Assert.Empty(Offered(Fresh(Dodge(Fresh(missed), Swing()))));
+        // Duas armas: o ataque aconteceu, então a segunda pode seguir, sem o bônus de acerto nem o de erro.
+        var two = Learn(Scene(second: true), A, Offhand, Talent(TalentEffectKind.OffhandSameTarget, 3), Talent(TalentEffectKind.OffhandAfterMiss, 2)); var plain = Strike(Scene(second: true)).Bonus;
+        Assert.Equal(plain, Strike(Dodge(two, Swing()), attack: "off", follow: FollowStrike.SecondWeapon).Bonus);
+        // As manobras de quem acertou também são do último golpe.
+        var fist = Learn(Allow(Scene(own: [Blade(A), Punch])), A, Talent(TalentEffectKind.UnarmedTrip)); var hit = Strike(fist, attack: "punch").State; Assert.Equal([TalentManeuver.UnarmedTrip], Open(Fresh(hit))); Assert.Empty(Open(Fresh(Dodge(Fresh(hit), Swing()))));
+    }
+
+    [Fact]
+    public void CheckmateDeniesTheTargetOnceAndNobodyElse()
+    {
+        var talents = new[] { Talent(TalentEffectKind.FeintUnanswered, uses: 1) }; TalentOpening[] Marks(CampaignState at) => [.. (Who(at, A).Talents?.Openings ?? []).Where(o => o.Kind == TalentOpeningKind.Unanswered)];
+        CampaignState Ready(CampaignState at) => Fresh(Try(Learn(at, A, talents), Tactic(ManeuverKind.Feint, unanswered: true)));
+        var gun = new CombatAttack("gun", "Disparo", "fixture", V, AttributeKind.Precision, [new(1, 10)], MasteryId: "firearms", MasteryRank: 5, Melee: false, ReachMetres: 100, Cost: CombatCost.Main);
+        CampaignState Armed(CampaignState at) => With(Third(at) with { Characters = [.. Third(at).Characters.Select(c => c.Id == C ? c with { Sheet = c.Sheet! with { Masteries = [new("firearms", 5, 0)] } } : c)] }, C, p => p with { Profile = p.Profile with { Attacks = [gun] } });
+        // Sem terceiro, resolve na hora.
+        var alone = Do(Ready(Allow(Scene())), Swing()); Assert.Null(Encounter(alone).Pending); Assert.Empty(Marks(alone)); Assert.Equal(0, Who(alone, B).ReactionsUsed);
+        // Com um terceiro capaz de interromper, só ele é perguntado; o alvo não ganha defesa e a marca só sai quando o golpe é pago.
+        var s = Armed(Allow(Scene())); s = s with { Encounters = [Encounter(s) with { Order = [A, B, C] }] }; var open = Ready(s); var asked = Do(open, Swing()); Assert.Equal(C, Encounter(asked).Pending!.ReactorId); Assert.Single(Marks(asked));
+        Assert.NotNull(Refusal(asked, new(CombatAction.React, ActorId: B, Defense: DefenseChoice.Block)));
+        var passed = Do(asked, new(CombatAction.React, ActorId: C)); Assert.Null(Encounter(passed).Pending); Assert.Equal((0, 0), (Who(passed, B).ReactionsUsed, Marks(passed).Length)); Assert.Single(Encounter(passed).Events!, x => x.Kind == "attack");
+        // O disparo continua dele, e o golpe volta sem devolver a defesa ao alvo.
+        var shot = Do(asked, new(CombatAction.InterruptShot, ActorId: C, AttackId: "gun")); shot = Do(shot, new(CombatAction.React, ActorId: A, PhysicalRolls: [new(20, 2)])); while (Encounter(shot).Pending is { } still) { Assert.NotEqual(B, still.ReactorId); shot = Do(shot, new(CombatAction.React, ActorId: still.ReactorId)); }
+        Assert.Equal((1, 0, 0), (Who(shot, C).ReactionsUsed, Who(shot, B).ReactionsUsed, Marks(shot).Length));
+        // O golpe seguinte volta a ser defensável, e atacar outra pessoa não gasta nem usa a marca.
+        Assert.Contains(B, Encounter(Do(Fresh(passed), Swing())).Pending!.Priority!.Order); Assert.Contains(C, new[] { Encounter(Do(open, Swing(to: C))).Pending!.ReactorId });
+        // Cancelado antes de pagar, a marca fica.
+        Assert.Single(Marks(Do(asked, new(CombatAction.CancelPending, Reason: "Fixture"))));
+    }
+
     [Fact]
     public void TheDuelMasterFeintsForFreeAgainstWhoeverWasAttackedLastTurn()
     {
@@ -121,9 +183,22 @@ public sealed partial class CombatTalentsTests
     [Fact]
     public void SupremacyGrapplesAndThenTripsWithoutActions()
     {
-        var s = Learn(Allow(Scene(own: [Blade(A), Punch])), A, Talent(TalentEffectKind.Supremacy, uses: 1)); var hit = Spent(Strike(s, attack: "punch").State, false); Assert.Equal([TalentManeuver.SupremeGrapple], Open(hit)); Assert.Equal("talent_maneuver_unavailable", Refusal(hit, Tactic(ManeuverKind.Trip, TalentManeuver.SupremeTrip)));
-        var held = Try(hit, Tactic(ManeuverKind.Grapple, TalentManeuver.SupremeGrapple)); Assert.Equal(0, Uses(held, TalentEffectKind.Supremacy)); Assert.Equal([TalentManeuver.SupremeTrip], Open(held));
-        var down = Try(held, Tactic(ManeuverKind.Trip, TalentManeuver.SupremeTrip)); Assert.True(Is(down, B, "prone") && Is(down, B, "grappled")); Assert.Empty(Open(down)); Assert.Empty(Open(Spent(Strike(down, attack: "punch").State)));
+        var s = Learn(Allow(Third(Scene(own: [Blade(A), Punch]))), A, Talent(TalentEffectKind.Supremacy, uses: 1)); var hit = Spent(Strike(s, attack: "punch").State, false); Assert.Equal([TalentManeuver.SupremeGrapple], Open(hit)); Assert.Equal("talent_maneuver_unavailable", Refusal(hit, Tactic(ManeuverKind.Trip, TalentManeuver.SupremeTrip)));
+        var trip = Tactic(ManeuverKind.Trip, TalentManeuver.SupremeTrip); var grapple = Tactic(ManeuverKind.Grapple, TalentManeuver.SupremeGrapple);
+        var held = Try(hit, grapple); Assert.Equal(0, Uses(held, TalentEffectKind.Supremacy)); Assert.Equal([TalentManeuver.SupremeTrip], Open(held));
+        // Gravar e reler no meio da sequência não a abre nem a fecha.
+        CampaignState Reload(CampaignState at) => JsonSerializer.Deserialize<CampaignState>(JsonSerializer.Serialize(at))!;
+        var down = Try(Reload(held), trip); Assert.True(Is(down, B, "prone") && Is(down, B, "grappled")); Assert.Empty(Open(down)); Assert.Empty(Open(Spent(Strike(down, attack: "punch").State)));
+        // Falhou em agarrar: o uso saiu e não há derrubada livre.
+        var failed = Reload(Try(hit, grapple, 2, 20)); Assert.Equal(0, Uses(failed, TalentEffectKind.Supremacy)); Assert.Empty(Open(failed)); Assert.Equal("talent_maneuver_unavailable", Refusal(failed, trip));
+        // Qualquer coisa no meio encerra: mover, atacar, encerrar a Postura. Outro alvo também não serve, nem quem já se soltou.
+        Assert.Equal("talent_maneuver_unavailable", Refusal(held, trip with { TargetId = C }));
+        foreach (var between in new[] { new CombatChange(CombatAction.Move, ActorId: A, Destination: new(0, .5m)), new(CombatAction.Stance, ActorId: A), new(CombatAction.Help, ActorId: A, TargetId: B) })
+        { var gone = Do(Fresh(held), between); Assert.Empty(Open(gone)); Assert.Equal("talent_maneuver_unavailable", Refusal(gone, trip)); }
+        var spent = CombatActionRules.PrepareTurnAction(Fresh(held), held.Revision, Encounter(held).Id, A, CombatCost.Main); Assert.True(spent.IsSuccess, spent.Error); Assert.Empty(Open(spent.Value!));
+        Assert.Empty(Open(With(held, B, p => p with { Conditions = [] })));
+        // O que o mestre registra no alvo não é ação de quem agarrou.
+        Assert.Equal([TalentManeuver.SupremeTrip], Open(Do(held, new(CombatAction.AddCondition, TargetId: B, Condition: new("marca", "marca", "Fixture", Remaining: 2), Reason: "Fixture"))));
     }
 
     [Fact]
@@ -163,10 +238,15 @@ public sealed partial class CombatTalentsTests
     [Fact]
     public void AChargePassesByAndAPerfectParryGivesTheReactionBack()
     {
-        var parry = Learn(Feel(Scene(), B, "stance"), B, Talent(TalentEffectKind.ParryRecovery, uses: 1)); var last = With(parry, B, p => p with { ReactionsUsed = 8 });
-        var saved = Strike(last, 2, DefenseChoice.Parry, counter: 2).State; Assert.Equal((8, 0), (Who(saved, B).ReactionsUsed, Uses(saved, TalentEffectKind.ParryRecovery, B)));
-        // Com reação sobrando, ou sem aparar, o uso fica guardado.
-        Assert.Equal(1, Uses(Strike(parry, 2, DefenseChoice.Parry, counter: 2).State, TalentEffectKind.ParryRecovery, B)); Assert.Equal(1, Uses(Strike(last, 20, DefenseChoice.Parry).State, TalentEffectKind.ParryRecovery, B)); Assert.Equal(9, Who(Strike(With(Feel(Scene(), B, "stance"), B, p => p with { ReactionsUsed = 8 }), 2, DefenseChoice.Parry, counter: 2).State, B).ReactionsUsed);
+        // O contrato é um só: aparou, a reação daquele Aparo volta, uma vez por descanso. Tanto faz quantas ainda restam.
+        var parry = Learn(Feel(Scene(), B, "stance"), B, Talent(TalentEffectKind.ParryRecovery, uses: 1)); (int, int?) After(CampaignState at, int natural = 2, DefenseChoice defense = DefenseChoice.Parry)
+        { var done = Strike(at, natural, defense, counter: natural == 2 && defense == DefenseChoice.Parry ? 2 : 0).State; return (Who(done, B).ReactionsUsed, Uses(done, TalentEffectKind.ParryRecovery, B)); }
+        foreach (var (limit, used) in new[] { (1, 0), (2, 0), (2, 1), (3, 0), (3, 1) })
+        {
+            var s = With(parry, B, p => p with { ReactionsUsed = used, Profile = p.Profile with { ReactionCapacity = limit } });
+            Assert.Equal((used, 0), After(s)); Assert.Equal((used + 1, 1), After(s, 20)); if (limit > 1 && used == 0) Assert.Equal((1, 1), After(s, 2, DefenseChoice.Dodge));
+            var again = Strike(s, 2, DefenseChoice.Parry, counter: 2).State; Assert.Equal((used + 1, 0), After(again)); Assert.Equal(limit, Who(again, B).ReactionLimit);
+        }
     }
 
     [Fact]
@@ -174,13 +254,13 @@ public sealed partial class CombatTalentsTests
     {
         var bow = Punch with { Id = "bow", MasteryId = "bows", Melee = false, ReachMetres = 1000 }; var s = Scene(own: [Blade(A), bow], reach: 1);
         CombatChange Go(decimal x) => new(CombatAction.Move, ActorId: A, Destination: new(x)); bool Stopped(CampaignState at, decimal x) => Encounter(Do(at, Go(x))).Pending is not null;
-        Assert.True(Stopped(Strike(s).State, -1)); var dance = Learn(s, A, Talent(TalentEffectKind.DanceStep, 2)); var recoil = Learn(s, A, Talent(TalentEffectKind.RecoilStep, 2));
-        // Cada talento segue o seu tipo de ataque, e antes de atacar nenhum vale.
-        Assert.True(Stopped(dance, -1)); Assert.False(Stopped(Fresh(Strike(dance).State), -1)); Assert.True(Stopped(Fresh(Strike(dance, attack: "bow").State), -1)); Assert.False(Stopped(Strike(recoil, attack: "bow").State, -1)); Assert.True(Stopped(Fresh(Strike(recoil).State), -1));
-        // O passo corpo a corpo é entre golpes: sem outro ataque a fazer, sair abre oportunidade como sempre.
-        Assert.True(Stopped(Strike(dance).State, -1));
+        Assert.True(Stopped(Strike(s).State, -1)); var recoil = Learn(s, A, Talent(TalentEffectKind.RecoilStep, 2)); var shot = Strike(recoil, attack: "bow").State;
+        // Só depois de atirar; corpo a corpo, não.
+        Assert.True(Stopped(recoil, -1)); Assert.False(Stopped(shot, -1)); Assert.True(Stopped(Fresh(Strike(recoil).State), -1));
         // Passou dos 2 m, de uma vez ou em pedaços, volta a oportunidade. O próximo turno começa sem o passo.
-        Assert.True(Stopped(Fresh(Strike(dance).State), -3)); var near = Do(Fresh(Strike(dance).State), Go(-2)); Assert.False(Stopped(Do(near, Go(0)), 0.5m)); Assert.True(Stopped(Do(near, Go(0)), -1)); Assert.True(Stopped(Round(Fresh(Strike(dance).State)), -1));
+        Assert.True(Stopped(shot, -3)); var near = Do(shot, Go(-2)); Assert.False(Stopped(Do(near, Go(0)), 0.5m)); Assert.True(Stopped(Do(near, Go(0)), -1)); Assert.True(Stopped(Round(shot), -1));
+        // O passo entre alvos não executa: precisaria do segundo ataque declarado antes de andar.
+        var dance = Talent(TalentEffectKind.DanceStep, 2); Assert.False(TalentEffects.ValidDefinition(dance)); Assert.Equal("talent_executor_unavailable", TalentExecutorRules.SetAuthorization(s with { TalentCatalog = [dance] }, new(dance.Id, dance.Version), A, "Fixture", true).Error);
     }
 
     [Fact]

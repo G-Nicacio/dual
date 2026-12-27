@@ -120,6 +120,38 @@ public sealed class EnergyTalentsTests
     }
 
     [Fact]
+    public void APreparationBelongsToTheExactAcquisitionThatPaidForIt()
+    {
+        var kind = TalentEffectKind.DoubleLimit; ResourceChange huge = new(ResourceAction.Pay, PolicyIds: ["huge"]);
+        TalentDefinition one = Talent(kind, uses: 1, id: "fx-one"), two = Talent(kind, uses: 1, id: "fx-two");
+        int? Left(CampaignState at, string id) => Sheet(at).Talents.Single(t => t.DefinitionId == id).RemainingUses;
+        CampaignState Edit(CampaignState at, Func<TalentAcquisition[], TalentAcquisition[]> edit) => at with { Characters = [at.Characters[0] with { Sheet = Sheet(at) with { Talents = edit(Sheet(at).Talents) } }] };
+        // Sem a fonte: a prévia mostra a vazão comum, a cobrança recusa e nada é debitado de outra fonte.
+        void Lost(CampaignState at)
+        {
+            Assert.Equal(1000, EnergyRules.Project(at, Sheet(at), true).Limit); var before = JsonSerializer.Serialize(at);
+            Assert.Equal("energy_limit_exceeded", Try(at, huge).Error); Assert.Equal(before, JsonSerializer.Serialize(at));
+            var paid = Pay(at, "common").State; Assert.Equal(Sheet(at).Talents.Select(t => t.RemainingUses), Sheet(paid).Talents.Select(t => t.RemainingUses));
+        }
+        var ready = Prepare(Scene(one, two), kind); var source = Sheet(ready).Resources!.Prepared!; var other = source.TalentId == one.Id ? two.Id : one.Id;
+        Assert.Equal((kind, V), (source.Effect, source.Version)); Assert.Equal((1, 1), (Left(ready, one.Id), Left(ready, two.Id)));
+        // Débito exato: só a fonte preparada paga. Gravar e reler o estado não troca a fonte.
+        var done = Pay(JsonSerializer.Deserialize<CampaignState>(JsonSerializer.Serialize(ready))!, "huge").State; Assert.Equal((0, 1), (Left(done, source.TalentId), Left(done, other)));
+        // A esgotada não esconde a outra: o preparo seguinte já sai da que tem uso.
+        var second = Prepare(done, kind); Assert.Equal(other, Sheet(second).Resources!.Prepared!.TalentId); Assert.Equal(0, Left(Do(second, new(ResourceAction.AdvanceTime, Seconds: 10, Reason: "Fixture")) is var later ? Pay(later, "huge").State : later, other));
+        // Autorização retirada, talento removido, revisão trocada ou uso já gasto: a outra fonte não assume.
+        Lost(TalentExecutorRules.SetAuthorization(ready, new(source.TalentId, V), Hero, "fixture", false).Value!);
+        Lost(Edit(ready, all => [.. all.Where(t => t.DefinitionId != source.TalentId)]));
+        Lost(Edit(ready, all => [.. all.Select(t => t.DefinitionId == source.TalentId ? t with { RemainingUses = 0 } : t)]));
+        var next = (source.TalentId == one.Id ? one : two) with { Version = "test-2" };
+        var revised = ready with { TalentCatalog = [next, source.TalentId == one.Id ? two : one], TalentRevisionHistory = [source.TalentId == one.Id ? one : two] };
+        revised = TalentExecutorRules.SetAuthorization(revised, new(next.Id, "test-2"), Hero, "fixture", true).Value!;
+        Lost(Edit(revised, all => [.. all.Select(t => t.DefinitionId == source.TalentId ? t with { Version = "test-2" } : t)]));
+        // Tirar a outra fonte não mexe no preparo.
+        Assert.Equal(0, Left(Pay(TalentExecutorRules.SetAuthorization(ready, new(other, V), Hero, "fixture", false).Value!, "huge").State, source.TalentId));
+    }
+
+    [Fact]
     public void MeditationAndSleepRecoverMoreAndRenewalDoublesTheFirstMinutes()
     {
         decimal Rest(CampaignState s, bool renewal, params ActivityInterval[] plan)

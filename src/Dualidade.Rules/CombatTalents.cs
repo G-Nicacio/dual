@@ -42,6 +42,20 @@ public static class CombatTalents
 
     // ---- Ataque
 
+    // O ataque foi pago. O que valia só para o próximo ataque acaba aqui, seja qual for o tipo de ataque e mesmo que ele não chegue a rolar.
+    internal static void Commit(CombatSession s, ActionPlan plan, CombatAttack attack, bool opportunity)
+    {
+        var (id, target) = (plan.ActorId, plan.TargetId!.Value);
+        Attacked(s, id, target);
+        if (s.Encounter.Turn is not { } turn || turn.CharacterId != id || plan.Counter || opportunity || attack.Strahl is not null) return;
+        FollowStrikes.Commit(s, plan, attack); if (turn.LastHit is not null && plan.Follow is not (FollowStrike.Sweep or FollowStrike.SweepAll)) s.Encounter = s.Encounter with { Turn = s.Encounter.Turn! with { LastHit = null } };
+    }
+
+    internal static void Attacked(CombatSession s, Guid id, Guid target)
+    {
+        if (Openings(s.Participant(id)).Any(o => o.Kind == TalentOpeningKind.Unanswered && o.Against == target)) Update(s, id, t => t with { Openings = [.. t.Openings!.Where(o => o.Kind != TalentOpeningKind.Unanswered || o.Against != target)] });
+    }
+
     // Antes da rolagem e antes de contar a reação deste golpe. Consome as aberturas que ele aproveita.
     public static TalentStrike Before(CombatSession s, ActionPlan plan, CombatAttack attack, DefenseChoice defense, bool opportunity, bool parried)
     {
@@ -144,11 +158,10 @@ public static class CombatTalents
 
     // ---- Defesa, mobilidade e turno
 
-    // Só gasta o uso quando a reação do Aparo era a última: antes disso não faria falta.
+    // O primeiro Aparo bem-sucedido devolve a reação que ele gastou, tenha sobrado outra ou não. O limite de reações não muda.
     public static void RecoverParry(CombatSession s, Guid id)
     {
-        var p = s.Participant(id);
-        if (p.ReactionsUsed < p.ReactionLimit || !TalentEffects.Ready(s.State, s.Sheet(id), TalentEffectKind.ParryRecovery)) return;
+        if (!TalentEffects.Ready(s.State, s.Sheet(id), TalentEffectKind.ParryRecovery)) return;
         TalentEffects.Spend(s, id, TalentEffectKind.ParryRecovery); s.SetParticipant(id, x => x with { ReactionsUsed = Math.Max(0, x.ReactionsUsed - 1) });
         s.Event("parry_recovered", id, message: "Aparo perfeito: a reação gasta voltou.");
     }

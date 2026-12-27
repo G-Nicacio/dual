@@ -112,8 +112,8 @@ public static class ResourceEngine
                     // Escolher e desistir são livres: o uso do talento só sai quando o pagamento aproveita o efeito.
                     if (change.Prepare is { } chosen)
                     {
-                        if (!EnergyTalents.Preparable(chosen) || !TalentEffects.Ready(state, sheet, chosen)) return Result<CampaignState>.Fail("talent_unavailable");
-                        sheet = sheet with { Resources = sheet.Resources! with { Prepared = new(chosen, TalentEffects.Find(state, sheet, chosen)!.Value.Own.DefinitionId) } };
+                        if (!EnergyTalents.Preparable(chosen) || TalentEffects.Usable(state, sheet, chosen) is not { } source) return Result<CampaignState>.Fail("talent_unavailable");
+                        sheet = sheet with { Resources = sheet.Resources! with { Prepared = new(chosen, source.DefinitionId, source.Version) } };
                     }
                     else sheet = sheet with { Resources = sheet.Resources! with { Prepared = null } };
                     break;

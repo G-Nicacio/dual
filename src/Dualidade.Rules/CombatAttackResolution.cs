@@ -10,7 +10,7 @@ public static class CombatAttackResolution
     {
         if (choice == DefenseChoice.None) return Result<bool>.Success(true);
         if (pending.RacialResponse is { Kind: RacialCapabilityKind.Bastion } guard && (guard.ActorId == pending.ReactorId || choice is not DefenseChoice.Dodge)) return Result<bool>.Fail("racial_absorption_order_requires_arbitration");
-        if (pending.VoxReactionUsed || pending.TrwanieReactionUsed) return Result<bool>.Fail("combat_reaction_unavailable");
+        if (pending.VoxReactionUsed || pending.TrwanieReactionUsed || pending.Plan.Unanswered) return Result<bool>.Fail("combat_reaction_unavailable");
         var attack = CombatValidation.Participant(e, pending.Plan.ActorId).Profile.Attacks.Single(a => a.Id == pending.Plan.AttackId);
         return ValidateDefenseForAttack(state, e, pending, choice, attack);
     }
@@ -70,6 +70,7 @@ public static class CombatAttackResolution
         }
         CyberneticsCombat.PayStrike(s, plan, attack);
         if (!plan.Counter && !opportunity && !FollowStrikes.Pay(s, plan) && !PerkRules.Pay(s, plan, attack)) ConventionalMasteryRules.Spend(s, plan.ActorId, attack);
+        CombatTalents.Commit(s, plan, attack, opportunity);
         if (s.Encounter.Pending?.RacialResponse is { Kind: RacialCapabilityKind.Przeskok, Evaded: true })
         {
             // A ação validamente declarada foi evitada por uma reação: compromisso

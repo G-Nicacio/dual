@@ -244,6 +244,8 @@ Dado adicional é mais um dado do mesmo tamanho da arma. O jogador declara o Gol
 
 Depois de um ataque comum no próprio turno, o jogador pode declarar um ataque adicional que o talento oferece. É um só por ataque comum, gasta a ação bônus (menos o 83) e não aceita perk declarado junto. O servidor diz quais estão disponíveis e com quais armas.
 
+O ataque adicional é gasto quando é pago, e não quando se sabe o desfecho. Acertou, errou ou foi evitado por um salto do alvo: a oportunidade e o alvo já contam como usados. Recusado ou cancelado antes de pagar, nada se perde. Um ataque evitado não é acerto nem erro, então não abre a nova tentativa do 84 nem dá os bônus 78 e 80. O ataque comum evitado também toma o lugar do anterior.
+
 | kind | Efeito | value |
 |---|---|---|
 | 77 | Ataque com a segunda arma, sendo as duas de uma mão: parte do dano | fração, até 1 |
@@ -258,7 +260,7 @@ Depois de um ataque comum no próprio turno, o jogador pode declarar um ataque a
 | 88 | Bônus de acerto da finta, no lugar de +3 | inteiro |
 | 89 | A finta pode trocar o bônus por sair sem ataque de oportunidade do alvo | vazio |
 | 90 | A finta pode trocar o bônus por atravessar parte do Bloqueio | fração, até 1 |
-| 91 | A finta impede a defesa do próximo ataque; gasta o uso se der certo | vazio, com limite por descanso |
+| 91 | A finta tira do alvo as reações contra o próximo ataque. O uso sai se a finta der certo; a marca sai quando o ataque é pago | vazio, com limite por descanso |
 | 92 | Finta livre, uma por turno, contra quem foi atacado no turno anterior | vazio |
 | 93 | Desafio: bônus contra o adversário designado, a mesma penalidade contra os outros | inteiro |
 | 94 | Agarrar como ação bônus depois de acertar golpe desarmado | vazio |
@@ -266,7 +268,7 @@ Depois de um ataque comum no próprio turno, o jogador pode declarar um ataque a
 | 96 | Derrubar de graça quem já está agarrado, uma vez por turno, depois de acertar golpe desarmado | vazio |
 | 97 | Derrubar como ação bônus depois de acertar Golpe Pesado | vazio |
 | 98 | Empurrar depois de acertar Golpe Pesado; o alvo só resiste com Força | metros, até 10 |
-| 99 | Agarrar e depois derrubar sem gastar ação, com um teste para cada | vazio, com limite por descanso |
+| 99 | Agarrar e, em seguida, derrubar sem gastar ação, com um teste para cada. A derrubada exige que o agarrão tenha dado certo e que nada tenha sido feito no meio | vazio, com limite por descanso |
 | 100 | Dificuldade a mais para escapar do seu agarrão | inteiro |
 | 101 | Quem está caído e agarrado por você não levanta | vazio |
 | 102 | Derrubar quem está agarrado causa o dano de um golpe desarmado | vazio |
@@ -276,15 +278,17 @@ Depois de um ataque comum no próprio turno, o jogador pode declarar um ataque a
 | 106 | O ataque da segunda arma se divide entre dois alvos: parte do dano em cada | fração, até 1 |
 | 107 | Depois de acertar com Impulso, sair sem ataque de oportunidade daquele alvo | vazio |
 | 108 | Quem bloqueou não é empurrado pelo Golpe Pesado que bloqueou | vazio |
-| 109 | Aparo que deu certo devolve a reação, quando ela era a última | vazio, com limite por descanso |
+| 109 | O primeiro Aparo que der certo devolve a reação que gastou, sobrando outra ou não. O limite de reações não muda | vazio, com limite por descanso |
 | 110 | Depois de atirar, passo curto sem ataque de oportunidade do alvo, com o movimento que sobrou | metros, até 10 |
-| 111 | Depois de golpear corpo a corpo, o mesmo passo, se ainda houver outro ataque a fazer | metros, até 10 |
+| 111 | Reservado, sem execução: o passo entre dois alvos exige declarar o segundo ataque antes de andar. Uma definição com este efeito é recusada | nenhum |
 | 112 | Derrubar ou derrotar alguém devolve parte do movimento máximo, uma vez por turno e nunca além do já gasto | fração, até 1 |
 | 113 | Bloqueio que segura corta parte do dano restante; quem se defende declara | fração, até 1, com limite por descanso |
 | 114 | Acerto de Vox conhecido de alvo único | inteiro |
 | 115 | Acerto ou CD de Vox conhecido feito com encantamento | inteiro |
 
 Os efeitos 83, 84 e 85 exigem `maxUses` e recarga por descanso.
+
+O 91 vale só para quem foi enganado: um terceiro com reação própria ainda pode interromper, e continua sendo perguntado. Um Strahl também é o próximo ataque, então gasta a marca contra quem ele mira, mas não tira a defesa que o Strahl permite.
 
 ## Talentos de Energy
 
@@ -296,11 +300,11 @@ Os números são lidos a cada conta, da definição que o mestre autorizou. A pr
 | 65 | Desconto no custo de referência dos Vox | fração |
 | 66 e 67 | Sobretaxa por uso consecutivo, de qualquer manifestação ou só dos Vox. A comum é 0,25 | fração menor que 0,25 |
 | 68 e 69 | Desconto na manutenção, de qualquer manifestação ou só dos Vox | fração |
-| 70 | Trocar de manifestação alivia o acúmulo da anterior, uma vez por rodada | etapas |
+| 70 | Trocar de manifestação alivia o acúmulo da anterior, uma vez por rodada de 10 segundos, mesmo que a pessoa ganhe turno extra | etapas |
 | 71 e 72 | Um uso ignora a sobretaxa, de qualquer manifestação ou só de um Vox. O acúmulo continua contando | vazio |
 | 73 | Dobra a vazão em uma única manifestação. O saldo continua sendo o limite | vazio |
 | 74 e 75 | Aumento da recuperação na meditação e no sono | fração |
 | 76 | Dobra a recuperação nos primeiros minutos de meditação do descanso | minutos |
 
-Os efeitos 71, 72, 73 e 76 exigem `maxUses` e recarga por descanso. O jogador prepara 71, 72 ou 73 antes de usar. Preparar e desistir são livres: o uso só é gasto quando o pagamento aproveita o efeito. A manutenção não recebe os descontos 64 e 65.
+Os efeitos 71, 72, 73 e 76 exigem `maxUses` e recarga por descanso. O jogador prepara 71, 72 ou 73 antes de usar. Preparar e desistir são livres: o uso só é gasto quando o pagamento aproveita o efeito. O preparo fica preso ao talento e à revisão que o forneceram: se essa fonte for removida, trocada de revisão, desautorizada ou esgotada, o preparo não vale mais e nenhuma outra fonte paga no lugar. A manutenção não recebe os descontos 64 e 65.
 

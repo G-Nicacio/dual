@@ -25,6 +25,8 @@ public static class RacialArsenalCommands
         if (e.Pending?.Priority is not null && e.Pending.ReactorId != actor) return Fail("reaction_priority_unavailable");
         var bound = RacialCapabilityRules.Bind(state, e, actor, r.Definition, !r.End);
         if (!bound.IsSuccess) return Fail(bound.Error!); var d = bound.Value!; var kind = d.Targeting.Racial!.Kind;
+        // Proteger, ancorar, refletir ou saltar é defesa; o grito que interrompe não é.
+        if (!r.End && e.Pending is { Kind: "attack", Plan.Unanswered: true } && kind is RacialCapabilityKind.Bastion or RacialCapabilityKind.Kotwica or RacialCapabilityKind.Odbicie or RacialCapabilityKind.Przeskok) return Fail("combat_reaction_unavailable");
         if (c.PhysicalRolls is not null && (r.End || kind is not (RacialCapabilityKind.Hollenschrei or RacialCapabilityKind.Rozbicie or RacialCapabilityKind.Klatka))) return Fail("invalid_physical_rolls");
         var original = CombatValidation.Sheet(state, actor); var active = original.Resources?.Arsenal?.Active ?? [];
         if (r.End)

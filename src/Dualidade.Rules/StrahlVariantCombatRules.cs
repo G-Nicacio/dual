@@ -158,7 +158,7 @@ public static class StrahlVariantCombatRules
             }
             var session = new CombatSession(original, encounter, commandId, physical);
             session.SetSheet(actorId, variant.Payment.Sheet);
-            session.Spend(CombatCost.Main);
+            session.Spend(CombatCost.Main); foreach (var id in targets) CombatTalents.Attacked(session, actorId, id);
             session.Event("strahl_energy_committed", actorId, message: $"Energy comprometida: {variant.Payment.OwnCost}.");
             foreach (var id in targets)
             {

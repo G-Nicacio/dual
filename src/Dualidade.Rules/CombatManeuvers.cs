@@ -94,7 +94,7 @@ public static class CombatManeuvers
         if (success)
         {
             var target = plan.TargetId.Value;
-            if (maneuver == ManeuverKind.Grapple) s.AddCondition(target, CombatSession.BuiltIn("grappled", plan.ActorId));
+            if (maneuver == ManeuverKind.Grapple) { s.AddCondition(target, CombatSession.BuiltIn("grappled", plan.ActorId)); TalentManeuvers.Seized(s, plan); }
             else if (maneuver == ManeuverKind.Trip)
             {
                 s.AddCondition(target, CombatSession.BuiltIn("prone", plan.ActorId));
