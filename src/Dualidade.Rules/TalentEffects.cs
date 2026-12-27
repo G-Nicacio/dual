@@ -46,7 +46,10 @@ public static class TalentEffects
         TalentEffectKind.FeintBonus or TalentEffectKind.Challenge or TalentEffectKind.EscapeHardship => Whole(e.Value),
         TalentEffectKind.FeintPierce or TalentEffectKind.Sweep or TalentEffectKind.SplitStrike => Share(e.Value),
         // Metros.
-        TalentEffectKind.HeavyPush or TalentEffectKind.ProjectionThrow => e.Value is > 0 and <= 10,
+        TalentEffectKind.HeavyPush or TalentEffectKind.ProjectionThrow or TalentEffectKind.RecoilStep or TalentEffectKind.DanceStep => e.Value is > 0 and <= 10,
+        TalentEffectKind.MovementRecovery => Share(e.Value),
+        TalentEffectKind.BlockHalving => Share(e.Value) && d.MaxUses is not null && d.RestRecharge != RechargeKind.None,
+        TalentEffectKind.VoxStrike or TalentEffectKind.VoxRecited => Whole(e.Value),
         TalentEffectKind.QuickFeint or TalentEffectKind.FeintSlip or TalentEffectKind.FreeFeint or TalentEffectKind.UnarmedGrapple or TalentEffectKind.UnarmedTrip or TalentEffectKind.HeldTrip or TalentEffectKind.HeavyTrip
             or TalentEffectKind.HeldStaysDown or TalentEffectKind.ProjectionDamage or TalentEffectKind.ImpulseSlip or TalentEffectKind.BlockStands => e.Value is null,
         TalentEffectKind.FeintUnanswered or TalentEffectKind.Supremacy or TalentEffectKind.SweepAll or TalentEffectKind.ParryRecovery => e.Value is null && d.MaxUses is not null && d.RestRecharge != RechargeKind.None,

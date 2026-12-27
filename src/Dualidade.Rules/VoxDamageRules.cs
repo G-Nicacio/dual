@@ -60,7 +60,7 @@ internal static class VoxDamageRules
         if (encounter.Turn is not { } turn || turn.CharacterId != casterId || TurnSequence(encounter) is not { } sequence)
             return Result<VoxDamageCast>.Fail("not_your_turn");
         var sheet = CombatValidation.Sheet(state, casterId);
-        var preparation = VoxRules.PrepareCast(sheet, sheet.VoxKnowledge, d, recitation is not null);
+        var preparation = VoxRules.PrepareCast(sheet, sheet.VoxKnowledge, d, recitation is not null, state);
         if (!preparation.IsSuccess) return Result<VoxDamageCast>.Fail(preparation.Error!);
         var p = preparation.Value!;
         return Result<VoxDamageCast>.Success(new(CombatMath.Attribute(sheet, AttributeKind.Intelligence), p.ExtraDice,

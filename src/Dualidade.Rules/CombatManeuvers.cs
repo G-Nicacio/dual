@@ -99,7 +99,7 @@ public static class CombatManeuvers
             {
                 s.AddCondition(target, CombatSession.BuiltIn("prone", plan.ActorId));
                 if (plan.Projected) s.SetParticipant(target, p => p with { Profile = p.Profile with { Position = Moved(p.Profile.Position) } });
-                TalentManeuvers.Project(s, plan);
+                TalentManeuvers.Project(s, plan); TalentManeuvers.Recover(s, plan.ActorId);
             }
             else if (maneuver == ManeuverKind.Immobilize) s.AddCondition(target, CombatSession.BuiltIn("immobilized", plan.ActorId));
             else if (maneuver == ManeuverKind.Feint)

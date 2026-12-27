@@ -72,6 +72,8 @@ public sealed partial class CombatTalentsTests
 
         // Livre de verdade: sai mesmo com a ação bônus já gasta.
         Assert.Null(CombatEngine.Apply(Spent(first.State, false), Guid.NewGuid(), new(CombatAction.Attack, EncounterId: Encounter(s).Id, ActorId: A, TargetId: B, AttackId: "off", Follow: FollowStrike.SecondWeaponFree, Reason: "Fixture")).Error);
+        // Livre de ação, não de corpo: paralisado no meio do turno, ninguém ataca.
+        Assert.Equal("combat_action_impossible", CombatEngine.Apply(With(first.State, A, p => p with { Conditions = [new("held", "held", "fixture", Restrictions: ActionRestriction.Body, Remaining: 9)] }), Guid.NewGuid(), new(CombatAction.Attack, EncounterId: Encounter(s).Id, ActorId: A, TargetId: B, AttackId: "off", Follow: FollowStrike.SecondWeaponFree, Reason: "Fixture")).Error);
 
         var retry = Learn(Scene(), A, Talent(TalentEffectKind.SecondAttempt, uses: 1)); Assert.Empty(Offered(Strike(retry).State)); var missed = Strike(retry, 2).State; Assert.Equal([FollowStrike.SecondAttempt], Offered(missed));
         var again = Strike(missed, follow: FollowStrike.SecondAttempt); Assert.Equal(Strike(retry).Gross, again.Gross); Assert.False(Encounter(again.State).Turn!.BonusAvailable); Assert.Equal(0, Left(again.State, TalentEffectKind.SecondAttempt));

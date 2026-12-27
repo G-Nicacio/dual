@@ -59,7 +59,7 @@ public static class VoxReactionRules
             || participant.ReactionsUsed >= participant.ReactionLimit)
             return Result<Candidate>.Fail("combat_reaction_unavailable");
         if (VoxRecitationRules.Pending(state, caster) is not null) return Result<Candidate>.Fail("vox_recitation_in_progress");
-        var prep = VoxRules.PrepareCast(sheet, sheet.VoxKnowledge, definition, recite);
+        var prep = VoxRules.PrepareCast(sheet, sheet.VoxKnowledge, definition, recite, state);
         if (!prep.IsSuccess) return Result<Candidate>.Fail(prep.Error!);
         var p = prep.Value!;
         var next = state with

@@ -277,6 +277,12 @@ Depois de um ataque comum no próprio turno, o jogador pode declarar um ataque a
 | 107 | Depois de acertar com Impulso, sair sem ataque de oportunidade daquele alvo | vazio |
 | 108 | Quem bloqueou não é empurrado pelo Golpe Pesado que bloqueou | vazio |
 | 109 | Aparo que deu certo devolve a reação, quando ela era a última | vazio, com limite por descanso |
+| 110 | Depois de atirar, passo curto sem ataque de oportunidade do alvo, com o movimento que sobrou | metros, até 10 |
+| 111 | Depois de golpear corpo a corpo, o mesmo passo, se ainda houver outro ataque a fazer | metros, até 10 |
+| 112 | Derrubar ou derrotar alguém devolve parte do movimento máximo, uma vez por turno e nunca além do já gasto | fração, até 1 |
+| 113 | Bloqueio que segura corta parte do dano restante; quem se defende declara | fração, até 1, com limite por descanso |
+| 114 | Acerto de Vox conhecido de alvo único | inteiro |
+| 115 | Acerto ou CD de Vox conhecido feito com encantamento | inteiro |
 
 Os efeitos 83, 84 e 85 exigem `maxUses` e recarga por descanso.
 

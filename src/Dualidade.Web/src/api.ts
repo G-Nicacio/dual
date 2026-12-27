@@ -267,6 +267,7 @@ const errors: Record<string, string> = {
   combat_attack_unavailable: 'Ataque indisponível para este controlador.',
   renewal_requires_meditation: 'O plano precisa ter meditação para dobrar a recuperação.',
   talent_maneuver_unavailable: 'Este talento não abre essa manobra agora, ou o uso já foi gasto.',
+  talent_defense_unavailable: 'Este talento só reforça um Bloqueio contra um golpe, e precisa de uso disponível.',
   held_on_the_ground: 'Quem segura este personagem no chão não deixa levantar. Escape do agarrão primeiro.',
   follow_strike_unavailable: 'Este ataque adicional não está disponível agora com esta arma.',
   heavy_strike_unavailable: 'Este golpe pesado não está disponível para esta arma ou personagem.',

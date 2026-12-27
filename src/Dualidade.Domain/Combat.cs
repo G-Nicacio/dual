@@ -98,7 +98,9 @@ public sealed record TurnState(Guid CharacterId, bool MainAvailable = true, bool
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] StrikeMemory? LastStrike = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] HitMemory? LastHit = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool HeldTripUsed = false,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool FreeFeintUsed = false);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool FreeFeintUsed = false,
+    // Metros devolvidos por derrubar ou derrotar alguém, uma vez por turno.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] decimal TalentMovement = 0);
 public sealed record Participant(CombatProfile Profile, decimal Initiative = 0, int ReactionsUsed = 0,
     ConditionInstance[]? Conditions = null, AnatomyRegion[]? Anatomy = null, int DeathSuccesses = 0,
     int CrimsonRounds = 0, Guid? HelpedBy = null, Guid? FeintedBy = null,
@@ -165,7 +167,9 @@ public sealed record ActionPlan(string Id, Guid ActorId, Guid? TargetId = null, 
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] TalentManeuver Talent = TalentManeuver.None,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] FeintUse Feint = FeintUse.Accuracy,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Unanswered = false,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Projected = false);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Projected = false,
+    // Quem se defende declara gastar o talento que corta pela metade o que passar do Bloqueio.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool HalveBlocked = false);
 public sealed record StrahlSalvoDeclaration(DefinitionPin Definition, Guid[] Targets);
 public sealed record PendingStrahlSalvo(Guid DeclarationId, StrahlSalvoDeclaration Declaration, bool Amplified, string PaymentApproval,
     DefenseChoice[] Choices, int BeamIndex);
@@ -188,7 +192,8 @@ public sealed record ReactionWindow(string Id, Guid ReactorId, Guid? ActorId, Gu
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool CanAnchor = false,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] CyberOption[]? CyberOptions = null,
     // A defesa é contra um disparo de interrupção; o golpe de quem responde continua guardado.
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Interruption = false);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Interruption = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool CanHalveBlocked = false);
 public sealed record PendingRecovery(string Id, Guid CharacterId, decimal Amount, string Source);
 public sealed record EncounterRevision(Guid ActorId, long Revision);
 public sealed record CombatEvent(long Sequence, Guid CommandId, decimal At, string Kind, Guid? ActorId = null, Guid? TargetId = null,
@@ -252,7 +257,9 @@ public sealed record CombatChange(CombatAction Action, string? Reason = null, st
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] TalentManeuver Talent = TalentManeuver.None,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] FeintUse Feint = FeintUse.Accuracy,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Unanswered = false,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Projected = false);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Projected = false,
+    // Quem se defende declara gastar o talento que corta pela metade o que passar do Bloqueio.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool HalveBlocked = false);
 public sealed record StrahlBenefits(int Mastery, bool IgnoresCover, bool EntryReaction, decimal AccuracyBonus, decimal ProximityMultiplier,
     decimal GrossDamage, int? AmplificationRemaining, bool Amplified);
 public sealed record CombatParticipantView(Guid CharacterId, Position3? Position, decimal? Initiative, int? ReactionsRemaining,

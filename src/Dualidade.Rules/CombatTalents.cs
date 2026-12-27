@@ -156,6 +156,15 @@ public static class CombatTalents
     public static decimal PassiveGuard(Participant p) => Openings(p).Where(o => o.Kind == TalentOpeningKind.Guard).Sum(o => o.Value);
     public static MitigationPolicy[] Residual(CombatSession s, Guid target, bool blocked) => blocked && s.Sheet(target).Talents.Length > 0
         && TalentEffects.Value(s.State, s.Sheet(target), TalentEffectKind.BlockResidual) is > 0 and var share ? [new("talent:block-residual", "Talento defensivo", share, DirectOnly: true)] : [];
+    // Só para um golpe comum, bloqueando. O uso sai apenas se o Bloqueio segurar.
+    public static bool CanHalve(CampaignState state, PendingResolution pending, DefenseChoice defense) => pending.Kind == "attack" && defense is DefenseChoice.Block or DefenseChoice.HalfBlock
+        && TalentEffects.Ready(state, CombatValidation.Sheet(state, pending.ReactorId), TalentEffectKind.BlockHalving);
+    public static MitigationPolicy[] Halve(CombatSession s, Guid target, ActionPlan plan, bool blocked)
+    {
+        if (!plan.HalveBlocked || !blocked || !TalentEffects.Ready(s.State, s.Sheet(target), TalentEffectKind.BlockHalving)) return [];
+        var share = TalentEffects.Value(s.State, s.Sheet(target), TalentEffectKind.BlockHalving); TalentEffects.Spend(s, target, TalentEffectKind.BlockHalving);
+        s.Event("block_reinforced", target, plan.ActorId, "Muralha: o dano que passou do Bloqueio caiu."); return [new("talent:block-halving", "Talento defensivo", share, DirectOnly: true)];
+    }
     public static decimal? StandUpShare(CampaignState state, Guid actor) => TalentEffects.Find(state, CombatValidation.Sheet(state, actor), TalentEffectKind.StandUpShare)?.Effect.Value;
 
     private static TalentEffectKind? BonusKind(CombatAction action) => action switch

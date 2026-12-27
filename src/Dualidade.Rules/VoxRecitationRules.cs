@@ -241,7 +241,7 @@ public static class VoxRecitationRules
             return Result<CampaignState>.Fail("vox_recitation_rounds_insufficient");
         var d = Definition(state, pending)!;
         var sheet = state.Characters.Single(c => c.Id == caster).Sheet!;
-        var prep = VoxRules.PrepareCast(sheet, sheet.VoxKnowledge, d, true).Value!;
+        var prep = VoxRules.PrepareCast(sheet, sheet.VoxKnowledge, d, true, state).Value!;
         var trace = new VoxRecitationTrace(elapsed, pending.CommittedActions, prep.Known, prep.Amplified,
             prep.MasteryRank, prep.ExtraDice, prep.AccuracyBonus, prep.MagnitudeMultiplier, pending.UseMovement, pending.UseMasterBonus);
         var completed = Close(state, commandId, pending, "VoxRecitationCompleted", change.Reason!);

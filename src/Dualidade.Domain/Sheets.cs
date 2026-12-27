@@ -42,7 +42,9 @@ public enum TalentEffectKind { Manual, AttributeBudgetPotential, StrahlProjectio
     // Finta, Desafio e manobras que um golpe abre.
     QuickFeint, FeintBonus, FeintSlip, FeintPierce, FeintUnanswered, FreeFeint, Challenge,
     UnarmedGrapple, UnarmedTrip, HeldTrip, HeavyTrip, HeavyPush, Supremacy, EscapeHardship, HeldStaysDown, ProjectionDamage, ProjectionThrow,
-    Sweep, SweepAll, SplitStrike, ImpulseSlip, BlockStands, ParryRecovery }
+    Sweep, SweepAll, SplitStrike, ImpulseSlip, BlockStands, ParryRecovery,
+    // Passo curto depois de atacar, movimento devolvido, Bloqueio reforçado e acerto dos Vox.
+    RecoilStep, DanceStep, MovementRecovery, BlockHalving, VoxStrike, VoxRecited }
 public enum ReviewedCheckContext { EnergyAnalysis, DetectableEnergy, DemonicRitualKnowledge, EvidenceConnection, InsightAgainstDeception, MedicalDiagnosis, FalseIdentity, DirectIntimidation, AreaAttackReflex, PhysicalCondition, FallOrForcedMovement, RitualRecords, MentalCondition, SupernaturalFear, MentalManipulation, MentalConditionRecovery, VoxResearch, MovementAcrobatics, EnergyInterferenceResistance }
 public sealed record ReviewedCheckBonus(string TalentId, ReviewedCheckContext Context, string? SkillId, string Label, int Bonus, decimal? SkillTotal);
 public sealed record TalentEffect(TalentEffectKind Kind, string Description, decimal? Value = null);

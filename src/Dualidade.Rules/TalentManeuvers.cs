@@ -98,6 +98,8 @@ public static class TalentManeuvers
         var kinds = TalentEffects.All(s.State, sheet).Select(x => x.Effect.Kind).ToHashSet();
         // O alvo secundário da varredura não toma o lugar do principal.
         if (kinds.Overlaps(Remembering) && plan.Follow is not (FollowStrike.Sweep or FollowStrike.SweepAll)) s.Encounter = s.Encounter with { Turn = turn with { LastHit = hit ? new(target, ItemMechanicsRules.Unarmed(attack), plan.Heavy != HeavyStrike.None, blocked) : null } };
+        Step(s, id, target, attack, kinds);
+        if (hit && !CombatValidation.Living(s.Sheet(target))) Recover(s, id);
         if (hit && impulse && kinds.Contains(TalentEffectKind.ImpulseSlip)) CombatTalents.Give(s, id, new(TalentOpeningKind.Slipped, target, 0, 1));
         if (kinds.Contains(TalentEffectKind.FreeFeint)) CombatTalents.Update(s, id, t => (t.Duel ?? new([], [])) is var duel && duel.Now.Contains(target) ? t : t with { Duel = duel with { Now = [.. duel.Now, target] } });
     }
@@ -109,7 +111,23 @@ public static class TalentManeuvers
         if (plan.Unanswered) { CombatTalents.Give(s, id, new(TalentOpeningKind.Unanswered, target, 0, turns)); TalentEffects.Spend(s, id, TalentEffectKind.FeintUnanswered); }
     }
     internal static bool Unanswered(Participant actor, Guid target) => CombatTalents.Openings(actor).Any(o => o.Kind == TalentOpeningKind.Unanswered && o.Against == target);
-    internal static bool Slipped(Participant mover, Guid enemy) => CombatTalents.Openings(mover).Any(o => o.Kind == TalentOpeningKind.Slipped && o.Against == enemy);
+    // Valor zero vale o turno todo. Outro valor é até onde o movimento gasto pode ir: o passo curto cobre só ele.
+    internal static bool Slipped(CampaignState state, Encounter e, Participant mover, Guid enemy, decimal cost) => CombatTalents.Openings(mover).Any(o => o.Kind == TalentOpeningKind.Slipped && o.Against == enemy
+        && (o.Value == 0 || e.Turn is { } turn && turn.MovementSpent + cost <= o.Value && (!o.Persistent || Another(state, e, turn))));
+    private static bool Another(CampaignState state, Encounter e, TurnState turn) => turn.MainAvailable || turn.ExtraMain > 0 || FollowStrikes.Options(state, e with { Pending = null }, turn.CharacterId).Length > 0;
+    // Depois de atacar no próprio turno, com o movimento que sobrou. Corpo a corpo o passo é entre golpes: só vale se ainda houver outro ataque a fazer.
+    private static void Step(CombatSession s, Guid id, Guid target, CombatAttack attack, IReadOnlySet<TalentEffectKind> kinds)
+    {
+        var kind = MarksmanRules.Ranged(attack) ? TalentEffectKind.RecoilStep : TalentEffectKind.DanceStep; if (!kinds.Contains(kind) || kind == TalentEffectKind.DanceStep && !attack.Melee) return;
+        CombatTalents.Give(s, id, new(TalentOpeningKind.Slipped, target, s.Encounter.Turn!.MovementSpent + TalentEffects.Value(s.State, s.Sheet(id), kind), 1, Persistent: kind == TalentEffectKind.DanceStep));
+    }
+    internal static void Recover(CombatSession s, Guid id)
+    {
+        if (s.Encounter.Turn is not { TalentMovement: 0, MovementSpent: > 0 } turn || turn.CharacterId != id || TalentEffects.Value(s.State, s.Sheet(id), TalentEffectKind.MovementRecovery) is not (> 0 and var share)) return;
+        // Devolve no máximo o que já foi gasto: ninguém fica com mais do que o turno inteiro daria.
+        var back = Math.Min(turn.MovementSpent, CombatMovement.Maximum(s.State, s.Encounter, id) * share); if (back <= 0) return;
+        s.Encounter = s.Encounter with { Turn = turn with { TalentMovement = back } }; s.Event("movement_recovered", id, message: "Domínio territorial: parte do movimento voltou.");
+    }
 
     // Caído e agarrado por quem imobiliza: só levanta depois de escapar.
     internal static bool HeldDown(CampaignState state, Participant p) => (p.Conditions ?? []) is var held && held.Any(c => c.DefinitionId == "prone")

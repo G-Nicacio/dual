@@ -75,8 +75,12 @@ public static class VoxRules
         return Result<VoxKnowledge>.Success(current with { Learned = [.. current.Learned, new(definition.Id, definition.Version)] });
     }
 
+    // O alvo único que exige acerto e o encantamento são talentos diferentes, então somam.
+    private static decimal Trained(CampaignState? campaign, SheetState sheet, ManifestationDefinition definition, bool known, bool recite) => campaign is null || !known ? 0
+        : (recite ? TalentEffects.Value(campaign, sheet, TalentEffectKind.VoxRecited) : 0)
+            + (definition.Targeting is { Resolution: ResolutionKind.Attack } target && string.IsNullOrWhiteSpace(target.Area) ? TalentEffects.Value(campaign, sheet, TalentEffectKind.VoxStrike) : 0);
     public static Result<VoxCastPreparation> PrepareCast(SheetState sheet, VoxKnowledge? knowledge,
-        ManifestationDefinition definition, bool recite)
+        ManifestationDefinition definition, bool recite, CampaignState? campaign = null)
     {
         if (!ValidKnowledge(knowledge)) return Result<VoxCastPreparation>.Fail("vox_knowledge_unconfirmed");
         if (!Conventional(definition)) return Result<VoxCastPreparation>.Fail("vox_definition_unavailable");
@@ -96,7 +100,7 @@ public static class VoxRules
         // A INT mínima pertence exclusivamente ao aprendizado. A INT efetiva na resolução,
         // os dados, o acerto/CD pertinentes, custo e janela ainda dependem do executor.
         return Result<VoxCastPreparation>.Success(new(known, recite, amplified, rank.Value,
-            Math.Min(rank.Value, trick ? 1 : 3), rank.Value + (amplified ? 3 : 0), amplified ? 1.5m : 1m));
+            Math.Min(rank.Value, trick ? 1 : 3), rank.Value + (amplified ? 3 : 0) + Trained(campaign, sheet, definition, known, recite), amplified ? 1.5m : 1m));
     }
 
     // Pesquisa e originalidade são arbitradas pelo mestre, não inferidas de texto ou geradas.

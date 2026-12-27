@@ -77,7 +77,7 @@ public static class VoxInstantRules
             return Result<CampaignState>.Fail("vox_recitation_in_progress");
         if (!recite && (state.Assets?.Recitations ?? []).Any(r => r.Id == (change.Id ?? commandId.ToString("N"))))
             return Result<CampaignState>.Fail("manifestation_unavailable");
-        var preparation = VoxRules.PrepareCast(sheet, sheet.VoxKnowledge, definition, recite);
+        var preparation = VoxRules.PrepareCast(sheet, sheet.VoxKnowledge, definition, recite, state);
         if (!preparation.IsSuccess) return Result<CampaignState>.Fail(preparation.Error!);
         if (!CombatValidation.Living(sheet)
             || sheet.Resurgence is { AwaitingAwakening: true } or { RemainingIntegrity: > 0 })

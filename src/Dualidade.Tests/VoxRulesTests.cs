@@ -104,6 +104,22 @@ public sealed class VoxRulesTests
     }
 
     [Fact]
+    public void TalentsHelpKnownVoxOnlyWhereTheyApply()
+    {
+        static TalentDefinition Talent(TalentEffectKind kind, decimal value) => new("fx-" + kind, "Talento " + kind, "Fixture", 1, 1, [], "Fixture", "fixture", "1", true, true, null, [new(kind, "Fixture", value)]);
+        var talents = new[] { Talent(TalentEffectKind.VoxStrike, 2), Talent(TalentEffectKind.VoxRecited, 3) }; var actor = Guid.NewGuid();
+        var state = new CampaignState(Guid.NewGuid(), "Fixture", 0, [], [], [], [], [], [], [], [], [], TalentCatalog: talents, TalentRevisionHistory: [], TalentExecutorAuthorizations: []);
+        foreach (var t in talents) state = TalentExecutorRules.SetAuthorization(state, new(t.Id, t.Version), actor, "fixture", true).Value!;
+        var sheet = Sheet() with { Talents = talents.Select(t => new TalentAcquisition(t.Id, t.Version, t.Cost, null, null, null, t.RestRecharge)).ToArray() };
+        var strike = Conventional(3); strike = strike with { Targeting = strike.Targeting with { Resolution = ResolutionKind.Attack, Area = "" } }; var area = strike with { Targeting = strike.Targeting with { Area = "raio 3 m" } }; var save = strike with { Targeting = strike.Targeting with { Resolution = ResolutionKind.Save } };
+        VoxKnowledge known = new([new(strike.Id, strike.Version)]);
+        decimal Gain(ManifestationDefinition d, bool recite, VoxKnowledge knowledge) => VoxRules.PrepareCast(sheet, knowledge, d, recite, state).Value!.AccuracyBonus - VoxRules.PrepareCast(sheet, knowledge, d, recite).Value!.AccuracyBonus;
+        Assert.Equal((2m, 5m, 0m, 3m, 0m, 3m), (Gain(strike, false, known), Gain(strike, true, known), Gain(area, false, known), Gain(area, true, known), Gain(save, false, known), Gain(save, true, known)));
+        // Lido na hora, sem conhecer: os dois talentos pedem Vox conhecido.
+        Assert.Equal(0, Gain(strike, true, new([])));
+    }
+
+    [Fact]
     public void CastRechecksCurrentRacialCompatibilityAndDoesNotInferRecitationText()
     {
         var definition = Conventional();

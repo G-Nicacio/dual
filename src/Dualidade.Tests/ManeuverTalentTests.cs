@@ -170,9 +170,47 @@ public sealed partial class CombatTalentsTests
     }
 
     [Fact]
+    public void AShortStepAfterAttackingOnlyCoversItsMetres()
+    {
+        var bow = Punch with { Id = "bow", MasteryId = "bows", Melee = false, ReachMetres = 1000 }; var s = Scene(own: [Blade(A), bow], reach: 1);
+        CombatChange Go(decimal x) => new(CombatAction.Move, ActorId: A, Destination: new(x)); bool Stopped(CampaignState at, decimal x) => Encounter(Do(at, Go(x))).Pending is not null;
+        Assert.True(Stopped(Strike(s).State, -1)); var dance = Learn(s, A, Talent(TalentEffectKind.DanceStep, 2)); var recoil = Learn(s, A, Talent(TalentEffectKind.RecoilStep, 2));
+        // Cada talento segue o seu tipo de ataque, e antes de atacar nenhum vale.
+        Assert.True(Stopped(dance, -1)); Assert.False(Stopped(Fresh(Strike(dance).State), -1)); Assert.True(Stopped(Fresh(Strike(dance, attack: "bow").State), -1)); Assert.False(Stopped(Strike(recoil, attack: "bow").State, -1)); Assert.True(Stopped(Fresh(Strike(recoil).State), -1));
+        // O passo corpo a corpo é entre golpes: sem outro ataque a fazer, sair abre oportunidade como sempre.
+        Assert.True(Stopped(Strike(dance).State, -1));
+        // Passou dos 2 m, de uma vez ou em pedaços, volta a oportunidade. O próximo turno começa sem o passo.
+        Assert.True(Stopped(Fresh(Strike(dance).State), -3)); var near = Do(Fresh(Strike(dance).State), Go(-2)); Assert.False(Stopped(Do(near, Go(0)), 0.5m)); Assert.True(Stopped(Do(near, Go(0)), -1)); Assert.True(Stopped(Round(Fresh(Strike(dance).State)), -1));
+    }
+
+    [Fact]
+    public void TrippingOrDefeatingGivesMovementBackOnce()
+    {
+        var s = Learn(Allow(Scene(own: [Punch])), A, Talent(TalentEffectKind.MovementRecovery, .5m)); decimal Left(CampaignState at) => CombatMovement.Remaining(at, Encounter(at)); var full = Left(s); var maximum = CombatMovement.Maximum(s, Encounter(s), A);
+        Assert.Equal(full, Left(Try(s, Tactic(ManeuverKind.Trip)))); var moved = Do(Tired(s, B), new(CombatAction.Move, ActorId: A, Destination: new(0, 2))); moved = Do(moved, new(CombatAction.Move, ActorId: A, Destination: new(0, 0))); var spent = full - Left(moved);
+        var tripped = Try(moved, Tactic(ManeuverKind.Trip)); Assert.Equal(Left(moved) + Math.Min(spent, maximum / 2), Left(tripped)); Assert.Equal(Left(tripped), Left(Try(Fresh(tripped), Tactic(ManeuverKind.Trip)))); Assert.Equal(Left(moved), Left(Try(moved, Tactic(ManeuverKind.Trip), 2, 20)));
+        var weak = moved with { Characters = moved.Characters.Select(c => c.Id == B ? c with { Sheet = c.Sheet! with { CurrentHp = 0.1m } } : c).ToList() };
+        weak = With(weak, A, p => p with { Profile = p.Profile with { Attacks = [Punch with { FixedDamage = [new(DamageType.Physical, 40)] }] } }); Assert.Equal(Left(moved) + Math.Min(spent, maximum / 2), Left(Strike(weak, attack: "punch").State)); Assert.Equal(Left(moved), Left(Strike(moved, attack: "punch").State));
+    }
+
+    [Fact]
+    public void AReinforcedBlockHalvesWhatPassesAndSpendsOnlyWhenItHolds()
+    {
+        var s = Scene(shield: true, own: [Punch with { Id = "swing", FixedDamage = [new(DamageType.Physical, 60)] }]); var known = Learn(s, B, Talent(TalentEffectKind.BlockHalving, .5m, 1));
+        var hit = new CombatChange(CombatAction.Attack, ActorId: A, TargetId: B, AttackId: "swing", Reason: "Fixture"); Result<CampaignState> Answer(CampaignState at, int natural, DefenseChoice defense, bool halve = true) =>
+            CombatEngine.Apply(Do(at, hit), Guid.NewGuid(), new(CombatAction.React, EncounterId: Encounter(at).Id, ActorId: B, Defense: defense, HalveBlocked: halve, PhysicalRolls: [new(20, natural), new(10, 5)], Reason: "Fixture"));
+        decimal Final(CampaignState at) => Encounter(at).Events!.Last(e => e.Kind == "attack").Damage!.Final; var plain = Final(Answer(known, 8, DefenseChoice.Block, false).Value!); Assert.True(plain > 1);
+        var held = Answer(known, 8, DefenseChoice.Block).Value!; Assert.InRange(Final(held), Math.Floor(plain / 2) - 1, Math.Ceiling(plain / 2)); Assert.Equal(0, Uses(held, TalentEffectKind.BlockHalving, B));
+        // Bloqueio vencido não gasta; sem talento, sem uso ou com outra defesa, recusa.
+        var broken = Answer(known, 20, DefenseChoice.Block); Assert.Equal(1, Uses(broken.Value!, TalentEffectKind.BlockHalving, B));
+        Assert.Equal("talent_defense_unavailable", Answer(s, 8, DefenseChoice.Block).Error); Assert.Equal("talent_defense_unavailable", Answer(Fresh(held), 8, DefenseChoice.Block).Error); Assert.Equal("talent_defense_unavailable", Answer(known, 8, DefenseChoice.Dodge).Error);
+        Assert.Equal("talent_defense_unavailable", Refusal(known, hit with { HalveBlocked = true }));
+    }
+
+    [Fact]
     public void ManeuverTalentsLeaveNoTraceForAnyoneElse()
     {
-        var json = JsonSerializer.Serialize(Encounter(Strike(Scene(own: [Blade(A), Punch]), attack: "punch").State)); foreach (var name in new[] { "LastHit", "HeldTripUsed", "FreeFeintUsed", "Challenge", "Duel\"", "Projected", "Unanswered", "\"Feint\"" }) Assert.DoesNotContain(name, json);
+        var json = JsonSerializer.Serialize(Encounter(Strike(Scene(own: [Blade(A), Punch]), attack: "punch").State)); foreach (var name in new[] { "LastHit", "HeldTripUsed", "FreeFeintUsed", "Challenge", "Duel\"", "Projected", "Unanswered", "TalentMovement", "HalveBlocked", "\"Feint\"" }) Assert.DoesNotContain(name, json);
         foreach (var bad in new[] { Talent(TalentEffectKind.FeintPierce, 1.5m), Talent(TalentEffectKind.Sweep, 0), Talent(TalentEffectKind.SplitStrike, 2), Talent(TalentEffectKind.Supremacy), Talent(TalentEffectKind.SweepAll), Talent(TalentEffectKind.FeintUnanswered), Talent(TalentEffectKind.ParryRecovery) }) Assert.False(TalentEffects.ValidDefinition(bad), bad.Id);
     }
 }

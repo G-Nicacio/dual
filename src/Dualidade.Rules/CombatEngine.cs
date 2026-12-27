@@ -129,6 +129,7 @@ public static class CombatEngine
             if (change.Action == CombatAction.ExtraTurn && !CombatValidation.Living(CombatValidation.Sheet(state, change.TargetId!.Value))) return Result<bool>.Fail("combat_action_impossible");
             return Result<bool>.Success(true);
         }
+        if (change.HalveBlocked && (change.Action != CombatAction.React || e.Pending?.Kind != "attack")) return Result<bool>.Fail("talent_defense_unavailable");
         if (change.UsePerk && change.Action is not (CombatAction.Attack or CombatAction.Maneuver) && !(change.Action == CombatAction.React && e.Pending?.Kind == "maneuver") || (change.RerollDamage || change.Heavy != HeavyStrike.None || change.Follow != FollowStrike.None) && change.Action != CombatAction.Attack || change.AsBonus && change.Action is not (CombatAction.Dash or CombatAction.Disengage or CombatAction.Stance) || (change.Talent != TalentManeuver.None || change.Feint != FeintUse.Accuracy || change.Unanswered || change.Projected) && change.Action != CombatAction.Maneuver || change.AmmunitionId is not null && change.Action != CombatAction.Reload
             || (change.CyberId is not null || change.CyberEnergy) && change.Action is not (CombatAction.ActivateCyber or CombatAction.EndCyber or CombatAction.Attack or CombatAction.React)) return Result<bool>.Fail("invalid_combat_command");
         if (change.Action is CombatAction.InterceptAttack or CombatAction.InterruptShot)
@@ -157,7 +158,7 @@ public static class CombatEngine
             {
                 if (VoxReactionRules.HasUnresolvedEffects(state, pending.Plan.Id)) return Result<bool>.Fail("vox_reaction_effects_pending");
                 var valid = CombatValidation.Attack(state, e, pending.Plan, pending.Plan.Interruption, ignoreRange: pending.RacialResponse is { Kind: RacialCapabilityKind.Przeskok, Evaded: true }); if (!valid.IsSuccess) return valid;
-                return CombatAttackResolution.ValidateDefense(state, e, pending, change.Defense);
+                return change.HalveBlocked && !CombatTalents.CanHalve(state, pending, change.Defense) ? Result<bool>.Fail("talent_defense_unavailable") : CombatAttackResolution.ValidateDefense(state, e, pending, change.Defense);
             }
             if (pending.Kind == "maneuver")
             {
@@ -377,7 +378,7 @@ public sealed class CombatSession
                 else if (pending.Kind == "racial-enclosure") RacialFormationRules.Resolve(this, c);
                 else if (pending.Kind == "racial-construction") RacialContactRules.Next(this, pending);
                 else if (pending.Kind == "reflected-attack") RacialReflectionRules.Resolve(this, pending, c.Defense);
-                else if (pending.Kind == "attack") CombatAttackResolution.Resolve(this, pending.Plan, c.Defense, c.AuthorizeFirstEcho, opportunity: pending.Plan.Interruption);
+                else if (pending.Kind == "attack") CombatAttackResolution.Resolve(this, c.HalveBlocked ? pending.Plan with { HalveBlocked = true } : pending.Plan, c.Defense, c.AuthorizeFirstEcho, opportunity: pending.Plan.Interruption);
                 else if (pending.Kind == "maneuver") CombatManeuvers.Resolve(this, pending.Plan, c.Defense, c.UsePerk);
                 else if (pending.Kind == "arena-movement") SpatialExecution.Respond(this, pending, c);
                 else CombatMovement.Respond(this, pending, c);

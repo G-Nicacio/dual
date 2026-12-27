@@ -8,7 +8,7 @@ public static class CombatMovement
         ? Maximum(state, e, turn.CharacterId) is > 0 and var maximum
             // Corrida multiplica só o movimento normal; o que um perk soma ou tira entra uma vez, depois.
             ? Math.Max(0, checked(maximum * (1 + turn.ExtraMoves + turn.MovementGrants * ReviewedStarterTalents.DashGrant(state, CombatValidation.Sheet(state, turn.CharacterId)))
-                + PerkRules.ExtraMovement(state, e, turn.CharacterId) + turn.PerkMovement)) : 0 : 0;
+                + PerkRules.ExtraMovement(state, e, turn.CharacterId) + turn.PerkMovement + turn.TalentMovement)) : 0 : 0;
     public static decimal StandUpCost(CampaignState state, Encounter e, Guid actor) => Maximum(state, e, actor) * (CombatTalents.StandUpShare(state, actor) ?? .5m) * PerkRules.StandUpFactor(state, e, actor);
     public static decimal Remaining(CampaignState state, Encounter e) => e.Turn is { MovementForfeited: false } turn
         ? Math.Max(0, checked(TotalAllowance(state, e) - turn.MovementSpent)) : 0;
@@ -36,7 +36,7 @@ public static class CombatMovement
         {
             foreach (var id in s.Encounter.Order.Where(id => id != actor && !reactors.Contains(id)))
             {
-                var enemy = s.Participant(id); if (p.Profile.Team is not null && p.Profile.Team == enemy.Profile.Team || TalentManeuvers.Slipped(p, id) || !CombatAttackResolution.CanReact(s, enemy)) continue;
+                var enemy = s.Participant(id); if (p.Profile.Team is not null && p.Profile.Team == enemy.Profile.Team || TalentManeuvers.Slipped(s.State, s.Encounter, p, id, Cost(s.Encounter, actor, destination)) || !CombatAttackResolution.CanReact(s, enemy)) continue;
                 var melee = enemy.Profile.Attacks.Where(a => a.Melee && CombatValidation.Equipment(s.State, id, a.WeaponId, ItemKind.Weapon).IsSuccess).ToArray();
                 var triggers = melee.Any(a => CombatMath.Distance(enemy.Profile.Position, p.Profile.Position) <= a.ReachMetres && CombatMath.Distance(enemy.Profile.Position, destination) > a.ReachMetres
                     || ConventionalMasteryRules.OpensOnEntry(enemy.Profile, a) && CombatMath.Distance(enemy.Profile.Position, p.Profile.Position) > a.ReachMetres && CombatMath.Distance(enemy.Profile.Position, destination) <= a.ReachMetres);

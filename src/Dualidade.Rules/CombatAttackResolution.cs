@@ -179,6 +179,7 @@ public static class CombatAttackResolution
             if (armor is not null) mitigation.Add(armor);
             mitigation.AddRange(PerkRules.Residual(s, targetId, attack, armor, defense, total, defenses.Block));
             mitigation.AddRange(CombatTalents.Residual(s, targetId, defense == DefenseChoice.HalfBlock || defense == DefenseChoice.Block && total <= defenses.Block));
+            mitigation.AddRange(CombatTalents.Halve(s, targetId, plan, defense == DefenseChoice.HalfBlock || defense == DefenseChoice.Block && total <= defenses.Block));
             mitigation.AddRange(CyberneticsCombat.Residual(s.State, s.Encounter, targetId));
             var result = BastionImpactRules.Resolve(s, targetId, components.ToArray(), target.Profile.Traits ?? [], mitigation.ToArray(), SheetRules.HpMaximum(s.Sheet(targetId)),
                 total, defense == DefenseChoice.Block ? defenses.Block : null, defense == DefenseChoice.HalfBlock,
