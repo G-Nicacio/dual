@@ -183,6 +183,7 @@ public static class CombatValidation
         }
         var perk = PerkRules.ValidateDeclared(state, encounter, plan, attack, reaction); if (!perk.IsSuccess) return perk;
         var cyber = CyberneticsCombat.ValidateStrike(state, encounter, plan, attack); if (!cyber.IsSuccess) return cyber;
+        var heavy = CombatTalents.ValidateHeavy(state, encounter, plan, attack, reaction); if (!heavy.IsSuccess) return heavy;
         if (plan.RerollDamage && !ConventionalMasteryRules.CanReroll(sheet, attack)) return Result<bool>.Fail("mastery_use_unavailable");
         var weapon = Equipment(state, plan.ActorId, attack.WeaponId, ItemKind.Weapon); if (!weapon.IsSuccess) return weapon;
         if (attack.WeaponId is { } weaponId)

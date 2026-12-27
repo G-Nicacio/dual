@@ -30,10 +30,11 @@ public static class ReviewedMobility
 
     // Always rederive from the current authorized acquisition, never from a client or saved profile.
     public static NavigationProfile Profile(CampaignState state, SheetState sheet, NavigationProfile profile) =>
-        profile with { ReviewedLightSteps = ReviewedStarterTalents.HasAcquired(state, sheet, "MB06") };
+        profile with { ReviewedLightSteps = ReviewedStarterTalents.HasAcquired(state, sheet, "MB06"), IgnoresDifficultTerrain = TalentEffects.Has(state, sheet, TalentEffectKind.IgnoresDifficultTerrain) };
 
     internal static decimal TerrainMultiplier(SpatialEntity entity, NavigationProfile profile, NavigationMode mode) =>
-        mode == NavigationMode.Walk && profile.ReviewedLightSteps && ConventionalTerrain(entity) ? 1.5m : entity.TerrainMultiplier;
+        mode != NavigationMode.Walk || !ConventionalTerrain(entity) ? entity.TerrainMultiplier
+            : profile.IgnoresDifficultTerrain ? 1 : profile.ReviewedLightSteps ? 1.5m : entity.TerrainMultiplier;
 
     // Preserve the existing one-time floor and causal fall settlement; no new fall source.
     public static decimal FallDamage(CampaignState state, SheetState sheet, decimal metres) =>

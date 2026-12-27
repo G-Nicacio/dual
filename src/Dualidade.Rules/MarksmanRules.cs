@@ -8,26 +8,9 @@ public static class MarksmanRules
     // Cobertura parcial da arena vale 2; a elevada, 5. A total barra a linha de efeito e não chega até aqui.
     private const int PartialCover = 2;
 
-    public static bool ValidDefinition(TalentDefinition d) => (d.Effects ?? []).All(e => e.Kind switch
-    {
-        TalentEffectKind.Aim or TalentEffectKind.MovingShot or TalentEffectKind.AimCriticalMargin => e.Value is > 0 and <= 20 && e.Value == decimal.Truncate(e.Value.Value),
-        TalentEffectKind.AimIgnoresPartialCover or TalentEffectKind.AimIgnoresHighCover or TalentEffectKind.AimByMovement => e.Value is null,
-        // Sem limite por descanso, a gratuita anularia o preço de Mirar.
-        TalentEffectKind.AimAfterMove => e.Value is null && d.MaxUses is not null && d.RestRecharge != RechargeKind.None,
-        _ => true
-    });
-
-    private static (TalentAcquisition Own, TalentEffect Effect)? Find(CampaignState state, SheetState sheet, TalentEffectKind kind)
-    {
-        if (sheet.Talents.Length == 0) return null;
-        var definitions = TalentExecutorRules.ExecutableRevisions(state);
-        foreach (var own in sheet.Talents)
-            if (definitions.FirstOrDefault(d => d.Id == own.DefinitionId && d.Version == own.Version) is { } d && SheetCatalog.IsPublishedTalent(d) && d.MinimumLevel <= sheet.Level
-                && d.Prerequisites.All(id => sheet.Talents.Any(t => t.DefinitionId == id)) && (d.Effects ?? []).FirstOrDefault(e => e.Kind == kind) is { } effect) return (own, effect);
-        return null;
-    }
-    private static decimal Value(CampaignState state, SheetState sheet, TalentEffectKind kind) => Find(state, sheet, kind)?.Effect.Value ?? 0;
-    private static bool Has(CampaignState state, SheetState sheet, TalentEffectKind kind) => Find(state, sheet, kind) is not null;
+    private static (TalentAcquisition Own, TalentEffect Effect)? Find(CampaignState state, SheetState sheet, TalentEffectKind kind) => TalentEffects.Find(state, sheet, kind);
+    private static decimal Value(CampaignState state, SheetState sheet, TalentEffectKind kind) => TalentEffects.Value(state, sheet, kind);
+    private static bool Has(CampaignState state, SheetState sheet, TalentEffectKind kind) => TalentEffects.Has(state, sheet, kind);
 
     // Arcos, bestas e armas de fogo, também as materializadas. Vox e Strahl não entram.
     public static bool Ranged(CombatAttack attack) => !attack.Melee && attack.Strahl is null && attack.MasteryId is "bows" or "crossbows" or "firearms";
@@ -63,11 +46,7 @@ public static class MarksmanRules
         var cost = Validate(s.State, s.Encounter, actor, payment);
         if (!cost.IsSuccess) throw new InvalidOperationException(cost.Error);
         s.Spend(cost.Value);
-        if (payment == AimPayment.AfterMove)
-        {
-            var sheet = s.Sheet(actor); var own = Find(s.State, sheet, TalentEffectKind.AimAfterMove)!.Value.Own;
-            s.SetSheet(actor, sheet with { Talents = sheet.Talents.Select(t => t == own ? t with { RemainingUses = t.RemainingUses - 1 } : t).ToArray() });
-        }
+        if (payment == AimPayment.AfterMove) TalentEffects.Spend(s, actor, TalentEffectKind.AimAfterMove);
         var turn = s.Encounter.Turn!;
         s.Encounter = s.Encounter with { Turn = turn with { AimedAt = turn.MovementSpent, MovementForfeited = turn.MovementForfeited || payment == AimPayment.Movement } };
         s.Event("aim", actor, message: "Mirou. Vale para o próximo ataque à distância neste turno, sem se mover antes dele.");

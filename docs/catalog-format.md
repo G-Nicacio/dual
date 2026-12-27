@@ -203,3 +203,38 @@ O efeito tipado (`effects[].kind`) liga o talento à regra. Os números ficam na
 | 31 | Primeiro ataque à distância depois de percorrer metade do deslocamento | bônus |
 
 Mover-se depois de mirar cancela o benefício. O ataque gasta a mira, acertando ou não. Reação e contra-ataque não usam nenhum dos dois.
+
+## Outros talentos de combate
+
+Valem para o ataque convencional, inclusive com Relíquia ou arma divina. Vox, Strahl e as outras manifestações não recebem nada daqui. Duas fontes do mesmo efeito não somam: vale a maior.
+
+| kind | Efeito | value |
+|---|---|---|
+| 32 | Com uma única arma corpo a corpo, amplia a margem de crítico contra quem não tem reação | pontos |
+| 33 | Errar ajuda o próximo ataque contra o mesmo alvo, até o fim do próximo turno | bônus |
+| 34 | O efeito 33 dura até acertar ou atacar outro alvo | vazio |
+| 35 | Acertar com o efeito 33 soma dados da arma | dados |
+| 36 | Acertar quem reagiu ajuda o próximo ataque contra ele | bônus |
+| 37 | Acertar quem não tem reação atrapalha o próximo ataque dele contra você | pontos |
+| 38 | Crítico contra quem não tem reação soma dados antes do multiplicador | dados |
+| 39 e 40 | Contra-ataque vindo de Aparo: dados e margem de crítico | dados, pontos |
+| 41 | Esquivar ajuda o próximo ataque contra o agressor, até o fim do próximo turno | bônus |
+| 42 | Esquivar soma à CA passiva até o começo do próximo turno | bônus |
+| 43 | Bloqueio que segura o golpe reduz também o dano que restou | fração |
+| 44 e 45 | Desarmado: trocar de atributo entre turnos seguidos ajuda o acerto; se o anterior acertou, soma dados | bônus, dados |
+| 46 | Desarmado contra alvo caído | bônus |
+| 47 | Corpo a corpo contra alvo com a condição `flanked` | bônus |
+| 48 | Primeiro corpo a corpo depois de se aproximar do alvo metade do deslocamento | dados |
+| 49 | Acertar à distância atrapalha o próximo ataque do alvo contra um aliado seu, até o seu turno | pontos |
+| 50 | Parte do deslocamento máximo gasta para se levantar | fração |
+| 51 | Ignora terreno difícil que o mestre classificou como convencional | vazio |
+| 52, 53 e 54 | Dash, Desengajar e Postura como ação bônus. Com `maxUses`, exige recarga por descanso | vazio |
+| 55 e 56 | Golpe Pesado, só com arma nas duas mãos: penalidade no acerto e dano | pontos, fração |
+| 57 | Penalidade do Golpe Pesado sem ter se movido no turno | pontos |
+| 58 e 59 | Compromisso total: penalidade no acerto e dano | pontos, fração |
+| 60 | Golpe Pesado multiplica o desgaste do equipamento defensivo | fator |
+| 61 | Golpe Pesado contra alvo caído | dados |
+| 62 | Golpe Pesado atravessa parte do que o Bloqueio seguraria | fração |
+| 63 | Golpe Pesado que também ganhou o efeito 48 | bônus |
+
+Dado adicional é mais um dado do mesmo tamanho da arma. O jogador declara o Golpe Pesado antes da rolagem.

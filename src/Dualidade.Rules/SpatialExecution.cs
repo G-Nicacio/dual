@@ -71,7 +71,8 @@ public static class SpatialExecution
             Trajectory(s, new(plan.ActorId, plan.Mode, plan.Path, 1, plan.Partial ? null : plan.TargetId, plan.Partial ? null : plan.AttackId, perceptionFingerprint, resolved,
                 LastLegalPosition: s.Participant(plan.ActorId).Profile.Position, LastLegalMovementSpent: s.Encounter.Turn!.MovementSpent, StrahlPaymentApproval: paymentApproval, StrahlAmplified: change.StrahlAmplified, ConventionalPaymentApproval: conventionalApproval, RerollDamage: change.RerollDamage || change.Action == ArenaAction.Continue && Map(s).Trajectory?.RerollDamage == true,
                 UsePerk: change.UsePerk || change.Action == ArenaAction.Continue && Map(s).Trajectory?.UsePerk == true,
-                CyberId: change.Action == ArenaAction.Continue ? Map(s).Trajectory?.CyberId : change.CyberId, CyberEnergy: change.Action == ArenaAction.Continue ? Map(s).Trajectory?.CyberEnergy == true : change.CyberEnergy));
+                CyberId: change.Action == ArenaAction.Continue ? Map(s).Trajectory?.CyberId : change.CyberId, CyberEnergy: change.Action == ArenaAction.Continue ? Map(s).Trajectory?.CyberEnergy == true : change.CyberEnergy,
+                Heavy: change.Action == ArenaAction.Continue ? Map(s).Trajectory?.Heavy ?? HeavyStrike.None : change.Heavy));
             Run(s); return Result<CampaignState>.Success(s.Finish());
         }
         catch (OverflowException) { return Result<CampaignState>.Fail("numeric_overflow"); }
@@ -108,7 +109,7 @@ public static class SpatialExecution
                 {
                     var declared = p.Profile.Attacks.Single(a => a.Id == attack);
                     var action = new ActionPlan(s.CommandId.ToString("N") + ":attack", actor, target, attack,
-                        PaymentApproval: trajectory.StrahlPaymentApproval ?? trajectory.ConventionalPaymentApproval ?? CombatValidation.PaymentFingerprint(s.Sheet(actor), declared, p.CrimsonRounds > 0, s.State, trajectory.StrahlAmplified), StrahlAmplified: trajectory.StrahlAmplified, RerollDamage: trajectory.RerollDamage, UsePerk: trajectory.UsePerk, CyberId: trajectory.CyberId, CyberEnergy: trajectory.CyberEnergy);
+                        PaymentApproval: trajectory.StrahlPaymentApproval ?? trajectory.ConventionalPaymentApproval ?? CombatValidation.PaymentFingerprint(s.Sheet(actor), declared, p.CrimsonRounds > 0, s.State, trajectory.StrahlAmplified), StrahlAmplified: trajectory.StrahlAmplified, RerollDamage: trajectory.RerollDamage, UsePerk: trajectory.UsePerk, CyberId: trajectory.CyberId, CyberEnergy: trajectory.CyberEnergy, Heavy: trajectory.Heavy);
                     if (!CombatValidation.Attack(s.State, s.Encounter, action).IsSuccess) { Interrupt(s, actor); return; }
                     s.Event("attack_planned", actor, target);
                     if (CombatAttackResolution.CanReact(s, s.Participant(target)) || ReactionPriorityRules.HasThird(s.State, s.Encounter, new(action, target, "attack"))) s.Encounter = s.Encounter with { Pending = new(action, target, "attack") };

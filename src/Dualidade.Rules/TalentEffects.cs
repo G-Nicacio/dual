@@ -1,0 +1,47 @@
+using Dualidade.Domain;
+
+namespace Dualidade.Rules;
+
+// Leitura do efeito tipado que a ficha realmente tem: talento adquirido, publicado, autorizado pelo mestre e com os pré-requisitos.
+// O número vem da definição. Dois talentos com o mesmo efeito não somam: vale o maior.
+public static class TalentEffects
+{
+    internal static IEnumerable<(TalentAcquisition Own, TalentEffect Effect)> All(CampaignState state, SheetState sheet)
+    {
+        if (sheet.Talents.Length == 0) yield break;
+        var definitions = TalentExecutorRules.ExecutableRevisions(state);
+        foreach (var own in sheet.Talents)
+            if (definitions.FirstOrDefault(d => d.Id == own.DefinitionId && d.Version == own.Version) is { } d && SheetCatalog.IsPublishedTalent(d) && d.MinimumLevel <= sheet.Level
+                && d.Prerequisites.All(id => sheet.Talents.Any(t => t.DefinitionId == id)))
+                foreach (var effect in d.Effects ?? []) if (effect.Kind != TalentEffectKind.Manual) yield return (own, effect);
+    }
+    internal static (TalentAcquisition Own, TalentEffect Effect)? Find(CampaignState state, SheetState sheet, TalentEffectKind kind) =>
+        All(state, sheet).Where(x => x.Effect.Kind == kind).OrderByDescending(x => x.Effect.Value).Select(x => ((TalentAcquisition, TalentEffect)?)x).FirstOrDefault();
+    internal static decimal Value(CampaignState state, SheetState sheet, TalentEffectKind kind) => Find(state, sheet, kind)?.Effect.Value ?? 0;
+    internal static bool Has(CampaignState state, SheetState sheet, TalentEffectKind kind) => Find(state, sheet, kind) is not null;
+    // Sem limite declarado, o talento está sempre pronto.
+    internal static bool Ready(CampaignState state, SheetState sheet, TalentEffectKind kind) => Find(state, sheet, kind) is { } x && (x.Own.MaxUses is null || x.Own.RemainingUses > 0);
+    internal static void Spend(CombatSession s, Guid actor, TalentEffectKind kind)
+    {
+        var sheet = s.Sheet(actor);
+        if (Find(s.State, sheet, kind) is { Own: { MaxUses: not null } own }) s.SetSheet(actor, sheet with { Talents = sheet.Talents.Select(t => t == own ? t with { RemainingUses = t.RemainingUses - 1 } : t).ToArray() });
+    }
+
+    private static bool Whole(decimal? value) => value is > 0 and <= 20 && value == decimal.Truncate(value.Value);
+    private static bool Share(decimal? value) => value is > 0 and <= 1;
+    public static bool ValidDefinition(TalentDefinition d) => (d.Effects ?? []).All(e => e.Kind switch
+    {
+        TalentEffectKind.Aim or TalentEffectKind.MovingShot or TalentEffectKind.AimCriticalMargin or TalentEffectKind.ExposedCritical or TalentEffectKind.MissOpening or TalentEffectKind.MissOpeningDie
+            or TalentEffectKind.DefendedOpening or TalentEffectKind.RhythmBreak or TalentEffectKind.ExposedCriticalDie or TalentEffectKind.CounterDie or TalentEffectKind.CounterCritical
+            or TalentEffectKind.DodgeOpening or TalentEffectKind.DodgeGuard or TalentEffectKind.UnarmedAlternation or TalentEffectKind.UnarmedAlternationDie or TalentEffectKind.GroundStrike
+            or TalentEffectKind.FlankAccuracy or TalentEffectKind.ImpulseDie or TalentEffectKind.CoveringFire or TalentEffectKind.HeavyPenalty or TalentEffectKind.HeavySteadyPenalty
+            or TalentEffectKind.CommittedPenalty or TalentEffectKind.HeavyWear or TalentEffectKind.HeavyProneDie or TalentEffectKind.HeavyImpulse => Whole(e.Value),
+        TalentEffectKind.BlockResidual or TalentEffectKind.StandUpShare or TalentEffectKind.HeavyDamage or TalentEffectKind.CommittedDamage or TalentEffectKind.HeavyBlockPierce => Share(e.Value),
+        TalentEffectKind.AimIgnoresPartialCover or TalentEffectKind.AimIgnoresHighCover or TalentEffectKind.AimByMovement or TalentEffectKind.MissOpeningPersists
+            or TalentEffectKind.IgnoresDifficultTerrain => e.Value is null,
+        // Sem limite por descanso, a gratuita anularia o preço de Mirar.
+        TalentEffectKind.AimAfterMove => e.Value is null && d.MaxUses is not null && d.RestRecharge != RechargeKind.None,
+        TalentEffectKind.BonusDash or TalentEffectKind.BonusDisengage or TalentEffectKind.BonusStance => e.Value is null && (d.MaxUses is null || d.RestRecharge != RechargeKind.None),
+        _ => true
+    });
+}

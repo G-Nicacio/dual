@@ -88,7 +88,7 @@ public static class ItemMechanicsRules
         });
     }
 
-    private static bool Unarmed(CombatAttack attack) => attack is { WeaponId: null, ImplantId: null, Strahl: null, MasteryId: "martial-arts", Melee: true, Dice.Length: > 0 };
+    internal static bool Unarmed(CombatAttack attack) => attack is { WeaponId: null, ImplantId: null, Strahl: null, MasteryId: "martial-arts", Melee: true, Dice.Length: > 0 };
     public static Result<bool> ValidGear(CampaignState state, Guid character, CombatAttack attack) => attack.GearId is null ? Result<bool>.Success(true)
         : Unarmed(attack) && Model(state, character, attack.GearId, ItemKind.Weapon)?.Mechanics?.Unarmed is { } rule && (attack.Form is not { } form || rule.Forms?.Contains(form) != false)
             ? Result<bool>.Success(true) : Result<bool>.Fail("combat_gear_incompatible");

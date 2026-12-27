@@ -110,7 +110,9 @@ public static class CombatProjection
                 e.AnatomyProtections is [var wound, ..] && (gm || Control(wound.DefenderId)) ? Protection(e, wound) : null,
                 e.Turn is { } active && (gm || Control(active.CharacterId)) && PerkRules.Options(state, e, active.CharacterId) is { Length: > 0 } options ? options : null,
                 e.Turn is { } attacker && (gm || Control(attacker.CharacterId)) && PerkRules.Declarable(state, e.Participants.Single(p => p.Profile.CharacterId == attacker.CharacterId).Profile) is { Length: > 0 } declared ? declared : null,
-                e.Turn is { } marksman && (gm || Control(marksman.CharacterId)) && MarksmanRules.Options(state, e, marksman.CharacterId) is { Length: > 0 } aims ? aims : null));
+                e.Turn is { } marksman && (gm || Control(marksman.CharacterId)) && MarksmanRules.Options(state, e, marksman.CharacterId) is { Length: > 0 } aims ? aims : null,
+                e.Turn is { } heavy && (gm || Control(heavy.CharacterId)) && CombatTalents.HeavyOptions(state, e, heavy.CharacterId) is { Length: > 0 } blows ? blows : null,
+                e.Turn is { } quick && (gm || Control(quick.CharacterId)) && CombatTalents.BonusActions(state, e, quick.CharacterId) is { Length: > 0 } bonuses ? bonuses : null));
         }
         return views.ToArray();
     }

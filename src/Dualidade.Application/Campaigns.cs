@@ -206,7 +206,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 variantTargets = prepared.Targets.Length;
                 cost = CombatCost.Main;
             }
-            else if (c.Action is CombatAction.Stance or CombatAction.Dash or CombatAction.Disengage or CombatAction.Help or CombatAction.AssistAwakening) cost = CombatCost.Main;
+            else if (c.Action is CombatAction.Stance or CombatAction.Dash or CombatAction.Disengage or CombatAction.Help or CombatAction.AssistAwakening) cost = c.AsBonus ? CombatCost.Bonus : CombatCost.Main;
             else if (c.Action == CombatAction.Maneuver) cost = c.UsePerk ? CombatCost.Bonus : ConventionalMasteryRules.ManeuverCost(encounter!.Turn, c.TargetId, c.Maneuver);
             else if (c.Action == CombatAction.ActivatePerk) cost = PerkRules.Options(tx.State, encounter!, c.ActorId!.Value).Single(o => o.ItemId == c.ItemId).Cost;
             else if (c.Action == CombatAction.ActivateCyber) (cost, energy) = CyberneticsCombat.Quote(tx.State, encounter!, c);

@@ -64,7 +64,7 @@ public static class CombatMath
         return components.Select((c, i) => c with { Amount = values[i] }).ToArray();
     }
     public static Result<DamageResolution> Damage(DamageComponent[] source, DamageTrait[] traits, MitigationPolicy[] mitigation, decimal hpMaximum,
-        decimal? attackTotal = null, decimal? blockDefense = null, bool halfBlock = false, decimal offensiveMultiplier = 1, decimal absorption = 0, decimal persistentAbsorption = 0)
+        decimal? attackTotal = null, decimal? blockDefense = null, bool halfBlock = false, decimal offensiveMultiplier = 1, decimal absorption = 0, decimal persistentAbsorption = 0, decimal blockPierce = 0)
     {
         try
         {
@@ -92,6 +92,8 @@ public static class CombatMath
             var afterBlock = blockable;
             if (halfBlock) afterBlock = blockable / 2;
             else if (attackTotal is { } hit && blockDefense is { } defense && hit <= defense) afterBlock = Math.Max(0, blockable / 2 - (defense - hit));
+            // Parte do que o Bloqueio seguraria atravessa a guarda.
+            if (blockPierce > 0) afterBlock += (blockable - afterBlock) * blockPierce;
             // Sem redução de bloqueio, preservar os valores exatos: dividir por um
             // total como 3 e multiplicar novamente pode perder precisão antes do floor.
             var components = afterBlock == blockable ? typed

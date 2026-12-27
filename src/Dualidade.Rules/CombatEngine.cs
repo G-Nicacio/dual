@@ -129,7 +129,7 @@ public static class CombatEngine
             if (change.Action == CombatAction.ExtraTurn && !CombatValidation.Living(CombatValidation.Sheet(state, change.TargetId!.Value))) return Result<bool>.Fail("combat_action_impossible");
             return Result<bool>.Success(true);
         }
-        if (change.UsePerk && change.Action is not (CombatAction.Attack or CombatAction.Maneuver) && !(change.Action == CombatAction.React && e.Pending?.Kind == "maneuver") || change.RerollDamage && change.Action != CombatAction.Attack || change.AmmunitionId is not null && change.Action != CombatAction.Reload
+        if (change.UsePerk && change.Action is not (CombatAction.Attack or CombatAction.Maneuver) && !(change.Action == CombatAction.React && e.Pending?.Kind == "maneuver") || (change.RerollDamage || change.Heavy != HeavyStrike.None) && change.Action != CombatAction.Attack || change.AsBonus && change.Action is not (CombatAction.Dash or CombatAction.Disengage or CombatAction.Stance) || change.AmmunitionId is not null && change.Action != CombatAction.Reload
             || (change.CyberId is not null || change.CyberEnergy) && change.Action is not (CombatAction.ActivateCyber or CombatAction.EndCyber or CombatAction.Attack or CombatAction.React)) return Result<bool>.Fail("invalid_combat_command");
         if (change.Action is CombatAction.InterceptAttack or CombatAction.InterruptShot)
         {
@@ -183,7 +183,7 @@ public static class CombatEngine
             var passive = ResourceEngine.Apply(state, Guid.Empty, change.ActorId, new(ResourceAction.AllocatePassive, Passive: change.Passive));
             return passive.IsSuccess ? Result<bool>.Success(true) : Result<bool>.Fail(passive.Error!);
         }
-        if (change.Action == CombatAction.Attack) return CombatValidation.Attack(state, e, new("preview", change.ActorId.Value, change.TargetId, change.AttackId, RegionId: change.RegionId, StrahlAmplified: change.StrahlAmplified, RerollDamage: change.RerollDamage, UsePerk: change.UsePerk, CyberId: change.CyberId, CyberEnergy: change.CyberEnergy));
+        if (change.Action == CombatAction.Attack) return CombatValidation.Attack(state, e, new("preview", change.ActorId.Value, change.TargetId, change.AttackId, RegionId: change.RegionId, StrahlAmplified: change.StrahlAmplified, RerollDamage: change.RerollDamage, UsePerk: change.UsePerk, CyberId: change.CyberId, CyberEnergy: change.CyberEnergy, Heavy: change.Heavy));
         if (change.Action == CombatAction.Heal) return CombatTurns.ValidateHeal(state, e, change);
         if (CombatValidation.Restricted(participant, ActionRestriction.Body)) return Result<bool>.Fail("combat_action_impossible");
         if (change.Action == CombatAction.AssistAwakening) return CombatAwakeningRules.ValidateAssist(state, e, change);
@@ -200,7 +200,8 @@ public static class CombatEngine
         }
         if (change.Action == CombatAction.Maneuver) return CombatManeuvers.Validate(state, e, change);
         if (change.Action == CombatAction.Stance && participant.Profile.StanceNormalTurns is not > 0) return Result<bool>.Fail("stance_duration_requires_gm");
-        return CombatValidation.Cost(e.Turn!, participant, CombatCost.Main);
+        var price = CombatTalents.ActionCost(state, change.ActorId.Value, change.Action, change.AsBonus);
+        return price.IsSuccess ? CombatValidation.Cost(e.Turn!, participant, price.Value) : Result<bool>.Fail(price.Error!);
     }
     public static Result<CampaignState> Apply(CampaignState original, Guid commandId, CombatChange change, string? creationSeed = null)
     {
@@ -360,7 +361,7 @@ public sealed class CombatSession
             case CombatAction.Attack:
                 var declared = Participant(actor).Profile.Attacks.Single(a => a.Id == c.AttackId);
                 var plan = new ActionPlan(CommandId.ToString("N"), actor, c.TargetId, c.AttackId, RegionId: c.RegionId,
-                    PaymentApproval: CombatValidation.PaymentFingerprint(Sheet(actor), declared, Participant(actor).CrimsonRounds > 0, State, c.StrahlAmplified), StrahlAmplified: c.StrahlAmplified, RerollDamage: c.RerollDamage, UsePerk: c.UsePerk, CyberId: c.CyberId, CyberEnergy: c.CyberEnergy);
+                    PaymentApproval: CombatValidation.PaymentFingerprint(Sheet(actor), declared, Participant(actor).CrimsonRounds > 0, State, c.StrahlAmplified), StrahlAmplified: c.StrahlAmplified, RerollDamage: c.RerollDamage, UsePerk: c.UsePerk, CyberId: c.CyberId, CyberEnergy: c.CyberEnergy, Heavy: c.Heavy);
                 var target = Participant(c.TargetId!.Value);
                 if (CombatAttackResolution.CanReact(this, target) || ReactionPriorityRules.HasThird(State, Encounter, new(plan, c.TargetId.Value, "attack"))) Encounter = Encounter with { Pending = new(plan, c.TargetId.Value, "attack") };
                 else CombatAttackResolution.Resolve(this, plan, DefenseChoice.None, c.AuthorizeFirstEcho);
@@ -407,11 +408,11 @@ public sealed class CombatSession
                 PerkRules.StoodUp(this, actor);
                 SetParticipant(actor, p => p with { Conditions = (p.Conditions ?? []).Where(c => c.DefinitionId != "prone").ToArray() }); Event("stand_up", actor); break;
             case CombatAction.Stance:
-                Spend(CombatCost.Main); Encounter = Encounter with { Turn = Encounter.Turn! with { Stance = true } };
+                CombatTalents.PayAction(this, actor, c.Action, c.AsBonus); Encounter = Encounter with { Turn = Encounter.Turn! with { Stance = true } };
                 AddCondition(actor, new("stance", "stance", Participant(actor).Profile.Source, Remaining: checked(Participant(actor).Profile.StanceNormalTurns!.Value + 1), TickOnExtraTurn: Participant(actor).Profile.StanceTickOnExtraTurn, KnownToController: true));
                 Event("stance", actor, message: "Postura assumida com duração aprovada no perfil."); break;
-            case CombatAction.Dash: Spend(CombatCost.Main); Encounter = Encounter with { Turn = Encounter.Turn! with { MovementGrants = checked(Encounter.Turn.MovementGrants + 1) } }; Event("dash", actor); break;
-            case CombatAction.Disengage: Spend(CombatCost.Main); Encounter = Encounter with { Turn = Encounter.Turn! with { Disengaging = true } }; Event("disengage", actor); break;
+            case CombatAction.Dash: CombatTalents.PayAction(this, actor, c.Action, c.AsBonus); Encounter = Encounter with { Turn = Encounter.Turn! with { MovementGrants = checked(Encounter.Turn.MovementGrants + 1) } }; Event("dash", actor); break;
+            case CombatAction.Disengage: CombatTalents.PayAction(this, actor, c.Action, c.AsBonus); Encounter = Encounter with { Turn = Encounter.Turn! with { Disengaging = true } }; Event("disengage", actor); break;
             case CombatAction.AssistAwakening: CombatAwakeningRules.Assist(this, c); break;
             case CombatAction.Help:
                 if (c.TargetId is null || !Encounter.Participants.Any(p => p.Profile.CharacterId == c.TargetId) || c.TargetId == actor) throw new InvalidOperationException("invalid_combat_target");

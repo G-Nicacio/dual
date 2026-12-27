@@ -9,7 +9,7 @@ public static class CombatMovement
             // Corrida multiplica só o movimento normal; o que um perk soma ou tira entra uma vez, depois.
             ? Math.Max(0, checked(maximum * (1 + turn.ExtraMoves + turn.MovementGrants * ReviewedStarterTalents.DashGrant(state, CombatValidation.Sheet(state, turn.CharacterId)))
                 + PerkRules.ExtraMovement(state, e, turn.CharacterId) + turn.PerkMovement)) : 0 : 0;
-    public static decimal StandUpCost(CampaignState state, Encounter e, Guid actor) => Maximum(state, e, actor) / 2 * PerkRules.StandUpFactor(state, e, actor);
+    public static decimal StandUpCost(CampaignState state, Encounter e, Guid actor) => Maximum(state, e, actor) * (CombatTalents.StandUpShare(state, actor) ?? .5m) * PerkRules.StandUpFactor(state, e, actor);
     public static decimal Remaining(CampaignState state, Encounter e) => e.Turn is { MovementForfeited: false } turn
         ? Math.Max(0, checked(TotalAllowance(state, e) - turn.MovementSpent)) : 0;
     public static decimal Maximum(CampaignState state, Encounter encounter, Guid actor)

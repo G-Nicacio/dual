@@ -18,7 +18,8 @@ public sealed record NavigationProfile(Guid CharacterId, BodyDimensions Body, Na
     string[]? IntangibleObstacleIds = null, decimal? TeleportRange = null, decimal? TeleportCost = null,
     bool PublicPosition = false, Guid[]? PositionKnownToCharacters = null, decimal? VisionRange = null, decimal? PublicThreatRange = null,
     CombatCost? TeleportActionCost = null, string[]? TeleportEnergyPolicyIds = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DefinitionPin? RacialFlight = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] decimal? RacialFlightMultiplier = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool ReviewedLightSteps = false);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool ReviewedLightSteps = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool IgnoresDifficultTerrain = false);
 public sealed record SpatialToken(Guid CharacterId, Position3 Position, BodyDimensions Body, string? Team, decimal? KnownThreatRange = null);
 public sealed record SpatialScene(SpatialBounds Bounds, NavigationSettings Settings, SpatialEntity[] Entities, SpatialToken[] Tokens);
 public sealed record SpatialPlan(Guid ActorId, NavigationMode Mode, Position3[] Path, decimal Cost, decimal Available,
@@ -33,7 +34,8 @@ public sealed record SpatialTrajectory(Guid ActorId, NavigationMode Mode, Positi
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool RerollDamage = false,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool UsePerk = false,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? CyberId = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool CyberEnergy = false);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool CyberEnergy = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] HeavyStrike Heavy = HeavyStrike.None);
 public sealed record MapInstance(MapDefinition Definition, string EncounterId, NavigationProfile[] Profiles,
     SpatialEntity[] DynamicEntities, long GeometryRevision = 0, SpatialTrajectory? Trajectory = null);
 public sealed record ArenaRevision(Guid ActorId, long Revision);
@@ -47,7 +49,8 @@ public sealed record ArenaChange(ArenaAction Action, string? Reason = null, MapD
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool RerollDamage = false,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool UsePerk = false,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? CyberId = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool CyberEnergy = false);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool CyberEnergy = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] HeavyStrike Heavy = HeavyStrike.None);
 public sealed record ArenaTokenView(Guid CharacterId, Position3 Position, BodyDimensions Body, decimal? Hp, decimal? HpMaximum);
 public sealed record ArenaTrajectoryView(Guid ActorId, Position3[] RemainingPath, bool NeedsConfirmation, bool StrahlAmplified = false);
 public sealed record ArenaView(long Revision, string? MapId, string? MapVersion, string Name, SpatialBounds? Bounds,

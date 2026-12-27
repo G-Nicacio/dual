@@ -38,6 +38,7 @@ public static class CombatTurns
         s.SetParticipant(actor, p => p with { Conditions = (p.Conditions ?? []).Where(c => c.RemoveAtTurnStart != true).ToArray() });
         s.Encounter = s.Encounter with { Turn = new(actor, Extra: extra) };
         if (!extra) PerkRules.BeginNormalTurn(s, actor);
+        if (!extra) CombatTalents.BeginNormalTurn(s, actor);
         if (!extra) CyberneticsCombat.BeginNormalTurn(s, actor);
         s.Encounter = s.Encounter with { Turn = s.Encounter.Turn! with { MovementRemaining = CombatMovement.Maximum(s.State, s.Encounter, actor) } };
         VoxRecitationRules.CommitRound(s, actor, extra);
@@ -126,6 +127,7 @@ public static class CombatTurns
             }
         }
         if (!s.Encounter.Turn.Extra) PerkRules.EndNormalTurn(s, actor);
+        if (!s.Encounter.Turn.Extra) CombatTalents.EndNormalTurn(s, actor);
         if (!s.Encounter.Turn.Extra) CyberneticsCombat.EndNormalTurn(s, actor);
         if (!s.Encounter.Turn.Extra && (ConventionalMasteryRules.TracksMovement(s.Participant(actor).Profile) || PerkRules.TracksMovement(s.State, s.Participant(actor).Profile)))
             s.SetParticipant(actor, p => p with { LastTurnMovement = s.Encounter.Turn.MovementSpent });

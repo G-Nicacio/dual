@@ -28,7 +28,12 @@ public sealed record MasteryProgress(string GroupId, int Rank, long Experience, 
 public sealed record MasteryDefinition(string Id, string Name, bool Conventional, bool Shared = true, string Source = "01_REGRAS_NORMATIVAS + 04_CATALOGO_E_IMPORTACAO", bool Public = false);
 public enum TalentEffectKind { Manual, AttributeBudgetPotential, StrahlProjection, StrahlConcentratedDamage, StrahlProximity, StrahlDevastation, PassiveDodge, PassiveBlock, PassiveParry, PassiveMovement, StarterDash, StarterFirstTurnMovement, StarterObservation, StarterEloquence, ReviewedContextualCheck, ReviewedDefensiveWear, ReviewedRiposte, ReviewedObstinacy, ReviewedVoxLearningSlots, ReviewedReposeRecovery, ReviewedItinerantRecitation, ReviewedDifficultTerrain, ReviewedFallDamage, ReviewedEnergyFlow, ReviewedMasteryLearning,
     // Mirar e os talentos de atirador. Os números vêm da definição.
-    Aim, AimIgnoresPartialCover, AimCriticalMargin, AimByMovement, AimIgnoresHighCover, AimAfterMove, MovingShot }
+    Aim, AimIgnoresPartialCover, AimCriticalMargin, AimByMovement, AimIgnoresHighCover, AimAfterMove, MovingShot,
+    // Duelista, defesa, desarmado, distância e mobilidade: gatilhos que o combate reconhece sozinho.
+    ExposedCritical, MissOpening, MissOpeningPersists, MissOpeningDie, DefendedOpening, RhythmBreak, ExposedCriticalDie, CounterDie, CounterCritical, DodgeOpening, DodgeGuard, BlockResidual,
+    UnarmedAlternation, UnarmedAlternationDie, GroundStrike, FlankAccuracy, ImpulseDie, CoveringFire, StandUpShare, IgnoresDifficultTerrain, BonusDash, BonusDisengage, BonusStance,
+    // Golpe Pesado e a modalidade de compromisso total.
+    HeavyPenalty, HeavyDamage, HeavySteadyPenalty, CommittedPenalty, CommittedDamage, HeavyWear, HeavyProneDie, HeavyBlockPierce, HeavyImpulse }
 public enum ReviewedCheckContext { EnergyAnalysis, DetectableEnergy, DemonicRitualKnowledge, EvidenceConnection, InsightAgainstDeception, MedicalDiagnosis, FalseIdentity, DirectIntimidation, AreaAttackReflex, PhysicalCondition, FallOrForcedMovement, RitualRecords, MentalCondition, SupernaturalFear, MentalManipulation, MentalConditionRecovery, VoxResearch, MovementAcrobatics, EnergyInterferenceResistance }
 public sealed record ReviewedCheckBonus(string TalentId, ReviewedCheckContext Context, string? SkillId, string Label, int Bonus, decimal? SkillTotal);
 public sealed record TalentEffect(TalentEffectKind Kind, string Description, decimal? Value = null);

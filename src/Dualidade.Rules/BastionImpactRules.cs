@@ -22,13 +22,13 @@ public static class BastionImpactRules
     }
     public static Result<DamageResolution> Resolve(CombatSession s, Guid target, DamageComponent[] source,
         DamageTrait[] traits, MitigationPolicy[] mitigation, decimal hpMaximum, decimal? attackTotal = null,
-        decimal? blockDefense = null, bool halfBlock = false, decimal offensiveMultiplier = 1, string? impactId = null)
+        decimal? blockDefense = null, bool halfBlock = false, decimal offensiveMultiplier = 1, string? impactId = null, decimal blockPierce = 0)
     {
         // Validar antes de consumir capacidade persistente. Sem segundo pipeline de dano.
-        var valid = CombatMath.Damage(source, traits, mitigation, hpMaximum, attackTotal, blockDefense, halfBlock, offensiveMultiplier);
+        var valid = CombatMath.Damage(source, traits, mitigation, hpMaximum, attackTotal, blockDefense, halfBlock, offensiveMultiplier, blockPierce: blockPierce);
         if (!valid.IsSuccess) return valid;
         var layers = RacialBastionRules.AbsorbLayers(s, target, source, offensiveMultiplier, impactId);
-        var result = CombatMath.Damage(source, traits, mitigation, hpMaximum, attackTotal, blockDefense, halfBlock, offensiveMultiplier, layers.Conventional, layers.Fortress);
+        var result = CombatMath.Damage(source, traits, mitigation, hpMaximum, attackTotal, blockDefense, halfBlock, offensiveMultiplier, layers.Conventional, layers.Fortress, blockPierce);
         // A barreira é de quem a ergueu, não necessariamente do alvo protegido.
         return !result.IsSuccess || result.Value!.Stages is not { } stages ? result : Result<DamageResolution>.Success(result.Value with
         {
