@@ -157,7 +157,7 @@ public static class ItemMechanicsRules
     {
         var armor = Model(state, profile.CharacterId, profile.ArmorId, ItemKind.Armor)?.Mechanics;
         var shield = Model(state, profile.CharacterId, profile.ShieldId, ItemKind.Shield)?.Mechanics;
-        var lost = (armor?.MovementPenalty ?? 0) + (shield?.MovementPenalty ?? 0) + (shield is not null && Unmet(sheet, shield) ? UnmetStrengthMovement : 0);
+        var lost = Math.Max(0, (armor?.MovementPenalty ?? 0) - PerkRules.PenaltyRelief(state, profile, profile.ArmorId)) + Math.Max(0, (shield?.MovementPenalty ?? 0) - PerkRules.PenaltyRelief(state, profile, profile.ShieldId)) + (shield is not null && Unmet(sheet, shield) ? UnmetStrengthMovement : 0);
         if (profile.Attacks.Where(a => a.WeaponId is not null).Select(a => a.WeaponId).Distinct()
             .Any(id => Model(state, profile.CharacterId, id, ItemKind.Weapon)?.Mechanics is { } weapon && Unmet(sheet, weapon))) lost += UnmetStrengthMovement;
         if (lost == 0 && armor?.BaseStrength is null) return amount;

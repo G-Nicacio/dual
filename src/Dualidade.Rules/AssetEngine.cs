@@ -375,7 +375,7 @@ public static class AssetEngine
                     {
                         if (InventoryRules.IsDestroyed(item) || change.Amount <= 0) return Result<CampaignState>.Fail("destroyed_item_no_repair");
                         var repair = Math.Min(change.Amount, itemModel.MaximumIntegrity - currentIntegrity.Value);
-                        item = item with { Integrity = Math.Min(itemModel.MaximumIntegrity, checked(item.Integrity + repair)), Overlays = (item.Overlays ?? []).Select(o => o.Binding == PropertyBinding.Integrity && o.WrittenValue is { } w ? o with { WrittenValue = w + repair } : o).ToArray() };
+                        item = item with { Integrity = Math.Min(itemModel.MaximumIntegrity, checked(item.Integrity + repair)), Overlays = (item.Overlays ?? []).Select(o => o.Binding == PropertyBinding.Integrity && o.WrittenValue is { } w ? o with { WrittenValue = w + repair } : o).ToArray(), PerkSpent = item.PerkSpent && repair < itemModel.MaximumIntegrity / 2 };
                     }
                     else
                     {

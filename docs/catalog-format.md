@@ -146,3 +146,20 @@ Efeitos: 0 manual, 1 dano, 2 cura, 3 energia, 4 condição, 5 anatomia, 6 propri
 Para herdar, use `inheritsId`, `inheritsVersion`, `explicitOverrides`. Grupos possíveis: `origin`, `access`, `activation`, `targeting`, `duration`, `effects`, `energyPolicyIds`, `maintenancePolicyIds`, `maximumUses`, `cooldownSeconds`, `resourceCosts`, `presentation`. Grupo não marcado herda o pai. Ciclos e tornar pública uma definição herdada de pai reservado são recusados. Encerrar a janela de revisões e abrir outra é necessário para os próximos usos receberem a nova versão; instâncias antigas permanecem fixadas.
 
 Talentos também usam catalog-dry-run, com CampaignAction.ImportTalents e talentCatalog. SheetCatalog.PrepareImport é compartilhado pela prévia e confirmação; o editor exige confirmação com a revisão avaliada. O lote continua substituindo a edição atual, mostra remoções e protege aquisições fixadas. O contrato existente não permite duas revisões simultâneas do mesmo ID de talento; uma troca incompatível com aquisição legítima é recusada. A coexistência v1/v2 com instâncias antigas é demonstrada para manifestações, sem atribuir essa capacidade ao catálogo de talentos. Essa limitação técnica não é pendência autoral nem foi contornada por identidade inventada.
+
+### Perks de equipamento
+
+O lote de equipamentos aceita uma lista `perks`. Cada perk tem identificador, versão, nome, raridade (3 épico, 4 lendário), família, textos de compatibilidade, gatilho, efeito e limite, fonte e `fit`, que diz em que peça ele cabe:
+
+- `kinds`: arma (0), escudo (1), armadura (2) ou acessório (6). Ferramenta, consumível e munição não recebem perk.
+- `families`, `forms`, `hands` e `categories` restringem a família de maestria, as formas de dano, as mãos da arma e a categoria da defesa.
+- `models` lista modelos específicos. `requires` descreve uma função que nenhuma ficha declara sozinha, como um sensor. Com `requires` e sem `models`, o perk existe na biblioteca e nenhuma peça o recebe ainda.
+- `blocked` guarda o motivo de um perk que não pode ir para peça alguma.
+
+O modelo aponta para um perk em `perk` (`id` e `version`), da mesma raridade dele. A importação recusa perk incompatível (`perk_incompatible`) ou inexistente (`catalog_reference_missing`). A escolha é do modelo: toda cópia tem o mesmo perk.
+
+`rule` liga o perk a um gatilho que o sistema resolve: `effect` (número do `PerkEffect`), `value` e, quando o gatilho pede, `secondary`. Os números ficam aqui, então recalibrar um perk é publicar outra revisão. Sem `rule`, a peça mostra o texto e o mestre aplica: o sistema nunca finge que aplicou.
+
+Regras comuns: só vale peça vestida ou na mão, inteira, com a pessoa certa; duas peças com o mesmo perk contam uma vez; "1 por rodada" é a rodada global, mesmo com turno extra; bônus de dano de perks entram separados da raridade; reduções entram depois das defesas e multiplicam o que sobrou.
+
+O flanco é uma condição que o mestre marca no alvo, com `definitionId` igual a `flanked`. Sem origem vale para todos; com origem, só para aquela pessoa.

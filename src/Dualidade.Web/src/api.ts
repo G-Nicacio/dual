@@ -266,6 +266,8 @@ const errors: Record<string, string> = {
   combat_reaction_unavailable: 'A reação está indisponível nesta rodada ou condição.',
   combat_attack_unavailable: 'Ataque indisponível para este controlador.',
   weapon_already_loaded: 'A arma já está carregada.',
+  perk_unavailable: 'Esse perk não pode ser usado agora.',
+  perk_incompatible: 'Um perk do catálogo não serve para a peça que o recebeu.',
   mastery_use_unavailable: 'Esse uso de maestria não está disponível agora.',
   mastery_reaction_unavailable: 'Essa resposta de maestria não vale para este golpe.',
   combat_two_hands_required: 'Usar a arma com as duas mãos exige soltar o escudo.',

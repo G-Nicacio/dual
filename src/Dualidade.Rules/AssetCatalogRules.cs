@@ -101,11 +101,11 @@ public static class AssetCatalogRules
     {
         try
         {
-            var rawItems = incoming.Items ?? [];
+            var rawItems = incoming.Items ?? []; var perks = incoming.Perks ?? [];
             if (rawItems.Any(i => i is null || i.Rarity is < 0 or > 4 || i.MaximumIntegrity < 0)) return Result<AssetCatalog>.Fail("invalid_asset_catalog");
             var items = rawItems.Select(i => i.MaximumIntegrity == 0 ? i with { MaximumIntegrity = 100 * (1 << i.Rarity) } : i).ToArray();
             var definitions = incoming.Manifestations ?? []; var properties = incoming.Properties ?? [];
-            if (items.Length + definitions.Length + properties.Length > 10000 || items.Any(i => i is null || !ValidItem(i))
+            if (items.Length + definitions.Length + properties.Length + perks.Length > 10000 || perks.Any(p => p is null || !PerkRules.ValidDefinition(p)) || perks.Select(p => (p.Id, p.Version)).Distinct().Count() != perks.Length || items.Any(i => i is null || !ValidItem(i))
                 || properties.Any(p => p is null || !ValidProperty(p)) || definitions.Any(d => d is null
                     || d.Origin is null || d.Access is null || d.Access.Requirements is null || d.Activation is null
                     || d.Targeting is null || d.Duration is null || d.Effects is null)) return Result<AssetCatalog>.Fail("invalid_asset_catalog");
@@ -147,8 +147,14 @@ public static class AssetCatalogRules
             }
             var manifests = Merge(previous.Manifestations ?? [], definitions.Select(Resolve).ToArray(), m => m.Id + "\n" + m.Version);
             if (!VoxOriginalRules.ValidCatalog(manifests)) return Result<AssetCatalog>.Fail("invalid_vox_original_catalog");
+            var library = Merge(previous.Perks ?? [], perks, p => p.Id + "\n" + p.Version);
+            foreach (var item in items.Where(i => i.Perk is not null))
+            {
+                if (library.FirstOrDefault(p => p.Id == item.Perk!.Id && p.Version == item.Perk.Version) is not { } perk) return Result<AssetCatalog>.Fail("catalog_reference_missing");
+                if (!PerkRules.Fits(perk, item)) return Result<AssetCatalog>.Fail("perk_incompatible");
+            }
             return Result<AssetCatalog>.Success(new(Merge(previous.Items ?? [], items, m => m.Id + "\n" + m.Version),
-                manifests, Merge(previous.Properties ?? [], properties, p => p.Key + "\n" + p.Version)));
+                manifests, Merge(previous.Properties ?? [], properties, p => p.Key + "\n" + p.Version), library.Length > 0 ? library : null));
         }
         catch (InvalidOperationException error) { return Result<AssetCatalog>.Fail(error.Message); }
     }
@@ -183,7 +189,9 @@ public static class AssetCatalogRules
         if (!manifestations.IsSuccess) return Result<AssetCatalog>.Fail(manifestations.Error!);
         var properties = Merge(saved.Properties, current.Properties, property => property.Key + "\n" + property.Version);
         if (!properties.IsSuccess) return Result<AssetCatalog>.Fail(properties.Error!);
-        return Result<AssetCatalog>.Success(new(items.Value, manifestations.Value, properties.Value));
+        var perks = Merge(saved.Perks, current.Perks, perk => perk.Id + "\n" + perk.Version);
+        if (!perks.IsSuccess) return Result<AssetCatalog>.Fail(perks.Error!);
+        return Result<AssetCatalog>.Success(new(items.Value, manifestations.Value, properties.Value, perks.Value));
     }
 
 }

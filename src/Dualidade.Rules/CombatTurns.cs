@@ -11,7 +11,7 @@ public static class CombatTurns
         foreach (var p in s.Encounter.Participants.OrderBy(p => p.Profile.CharacterId))
         {
             var id = p.Profile.CharacterId; var sheet = s.Sheet(id); var natural = s.Dice.Draw(20);
-            var score = natural + CombatMath.Mod(sheet, AttributeKind.Speed) + CombatMath.Skill(sheet, p.Profile.InitiativeSkill, s.State);
+            var score = natural + CombatMath.Mod(sheet, AttributeKind.Speed) + CombatMath.Skill(sheet, p.Profile.InitiativeSkill, s.State) + PerkRules.Initiative(s.State, p);
             initiative.Add((id, score, CombatMath.Attribute(sheet, AttributeKind.Speed), 0));
             s.SetParticipant(id, old => old with { Initiative = score });
             s.SetSheet(id, sheet with { AllocationLocked = true, PendingEncounterOverride = p.Profile.PendingAllocationApproval ?? sheet.PendingEncounterOverride });
@@ -37,6 +37,7 @@ public static class CombatTurns
         CombatResurgenceRules.EnsureAwakeningCondition(s, actor);
         s.SetParticipant(actor, p => p with { Conditions = (p.Conditions ?? []).Where(c => c.RemoveAtTurnStart != true).ToArray() });
         s.Encounter = s.Encounter with { Turn = new(actor, Extra: extra) };
+        if (!extra) PerkRules.BeginNormalTurn(s, actor);
         s.Encounter = s.Encounter with { Turn = s.Encounter.Turn! with { MovementRemaining = CombatMovement.Maximum(s.State, s.Encounter, actor) } };
         VoxRecitationRules.CommitRound(s, actor, extra);
         s.Event(extra ? "extra_turn_started" : "turn_started", actor);
@@ -55,7 +56,7 @@ public static class CombatTurns
                 if ((c.PeriodicHpFraction > 0 || c.VoxPeriodicMagnitude is > 0) && s.Sheet(id).Resources!.Health!.Life == LifeState.Alive)
                 {
                     var amount = c.VoxPeriodicMagnitude ?? Numbers.Floor(SheetRules.HpMaximum(s.Sheet(id)) * c.PeriodicHpFraction);
-                    var damage = CombatMath.Damage([new(c.PeriodicType, amount, false, false)], p.Profile.Traits ?? [], p.Profile.Mitigations ?? [], SheetRules.HpMaximum(s.Sheet(id))).Value!;
+                    var damage = CombatMath.Damage([new(c.PeriodicType, amount, false, false)], p.Profile.Traits ?? [], [.. p.Profile.Mitigations ?? [], .. PerkRules.Bleeding(s, id, c)], SheetRules.HpMaximum(s.Sheet(id))).Value!;
                     var applied = CombatAttackResolution.ApplyDamage(s, id, damage, $"{c.Id}:{unit}:{s.Encounter.Events?.LastOrDefault()?.Sequence}",
                         source: c.SourceCharacter is { } origin && origin != Guid.Empty ? new(CharacterId: origin) : null);
                     s.Event("condition_tick", c.SourceCharacter, id, c.Source, new(0, s.CommandId, s.Time, "condition_tick", Damage: damage, Effective: applied.Applied, Overkill: applied.Excess));
@@ -123,7 +124,8 @@ public static class CombatTurns
                     ? a with { RemainingOwnTurns = a.RemainingOwnTurns - (a.SkipActivationTurn ? 0 : 1), SkipActivationTurn = false } : a).ToArray());
             }
         }
-        if (!s.Encounter.Turn.Extra && ConventionalMasteryRules.TracksMovement(s.Participant(actor).Profile))
+        if (!s.Encounter.Turn.Extra) PerkRules.EndNormalTurn(s, actor);
+        if (!s.Encounter.Turn.Extra && (ConventionalMasteryRules.TracksMovement(s.Participant(actor).Profile) || PerkRules.TracksMovement(s.State, s.Participant(actor).Profile)))
             s.SetParticipant(actor, p => p with { LastTurnMovement = s.Encounter.Turn.MovementSpent });
         s.Event("turn_ended", actor);
         Next(s);
@@ -195,7 +197,7 @@ public static class CombatTurns
     {
         var e = s.Encounter; if (e.Turn!.Extra || e.Turn.Acted || e.NextIndex >= e.Order.Length) throw new InvalidOperationException("cannot_delay_turn");
         var actor = e.Turn.CharacterId; var order = e.Order.ToList(); var index = order.IndexOf(actor); order.RemoveAt(index); order.Add(actor);
-        s.Encounter = e with { Order = order.ToArray(), NextIndex = index + 1 }; BeginTurn(s, order[index], false); s.Event("turn_delayed", actor);
+        s.Encounter = e with { Order = order.ToArray(), NextIndex = index + 1 }; PerkRules.Delayed(s, actor, e.Turn.PerkMovement); BeginTurn(s, order[index], false); s.Event("turn_delayed", actor);
     }
     public static Result<bool> ValidateHeal(CampaignState state, Encounter e, CombatChange c)
     {
@@ -211,8 +213,8 @@ public static class CombatTurns
     {
         s.Require(ValidateHeal(s.State, s.Encounter, c)); var heal = s.Participant(c.ActorId!.Value).Profile.Heals!.Single(h => h.Id == c.HealId);
         s.SetSheet(c.ActorId.Value, CombatValidation.Payment(s.Sheet(c.ActorId.Value), heal.EnergyPolicyIds, s.Participant(c.ActorId.Value).CrimsonRounds > 0, s.State).Value!); s.Spend(heal.Cost);
-        var before = s.Sheet(c.TargetId!.Value).CurrentHp;
-        s.ApplyResource(c.TargetId, new(ResourceAction.Health, Health: new(HealthAction.Heal, heal.Amount, Method: heal.Method, ParcelIds: c.ParcelIds), Reason: heal.Source));
+        var before = s.Sheet(c.TargetId!.Value).CurrentHp; var amount = PerkRules.Treatment(s, c.TargetId.Value, heal);
+        s.ApplyResource(c.TargetId, new(ResourceAction.Health, Health: new(HealthAction.Heal, amount, Method: heal.Method, ParcelIds: c.ParcelIds), Reason: heal.Source));
         s.SetSheet(c.TargetId.Value, VitalJournal.Credit(s.Sheet(c.TargetId.Value), s.CommandId.ToString("N"), VitalCause.Healing, c.ActorId.Value));
         if (s.Sheet(c.TargetId.Value).Resources!.Health!.Life == LifeState.Alive) s.SetParticipant(c.TargetId.Value, p => p with { DeathSuccesses = 0 });
         s.Event("heal", c.ActorId, c.TargetId, "Recuperação efetiva aplicada às parcelas autorizadas.", new(0, s.CommandId, s.Time, "heal", Effective: s.Sheet(c.TargetId.Value).CurrentHp!.Value - before!.Value));

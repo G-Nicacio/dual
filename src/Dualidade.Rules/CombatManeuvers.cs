@@ -9,7 +9,8 @@ public static class CombatManeuvers
         if (c.Maneuver is null || !Enum.IsDefined(c.Maneuver.Value) || c.TargetId is null || !e.Participants.Any(p => p.Profile.CharacterId == c.TargetId)) return Result<bool>.Fail("invalid_combat_maneuver");
         var actor = CombatValidation.Participant(state, e, c.ActorId!.Value); var target = CombatValidation.Participant(state, e, c.TargetId.Value);
         if (!(actor.Profile.ManeuverApprovals ?? []).Any(a => a.Kind == c.Maneuver && a.TargetId == c.TargetId)) return Result<bool>.Fail("maneuver_compatibility_requires_gm");
-        var cost = CombatValidation.Cost(e.Turn!, actor, ConventionalMasteryRules.ManeuverCost(e.Turn, c.TargetId, c.Maneuver)); if (!cost.IsSuccess) return cost;
+        var perk = PerkRules.ValidateManeuver(state, e, c); if (!perk.IsSuccess) return perk;
+        var cost = CombatValidation.Cost(e.Turn!, actor, c.UsePerk ? CombatCost.Bonus : ConventionalMasteryRules.ManeuverCost(e.Turn, c.TargetId, c.Maneuver)); if (!cost.IsSuccess) return cost;
         if (c.ManeuverAttribute is { } requested && (c.Maneuver != ManeuverKind.Escape || requested is not (AttributeKind.Strength or AttributeKind.Speed))) return Result<bool>.Fail("invalid_combat_maneuver");
         var sheet = CombatValidation.Sheet(state, c.ActorId.Value); var attr = c.Maneuver == ManeuverKind.Escape ? c.ManeuverAttribute ?? AttributeKind.Strength : c.Maneuver is ManeuverKind.Disarm or ManeuverKind.Feint ? AttributeKind.Precision : AttributeKind.Strength;
         if (!CombatMath.Available(sheet, attr) || !CombatValidation.Living(CombatValidation.Sheet(state, c.TargetId.Value)) || CombatMath.Distance(actor.Profile.Position, target.Profile.Position) > 2) return Result<bool>.Fail("combat_action_impossible");
@@ -34,14 +35,14 @@ public static class CombatManeuvers
     }
     public static Result<bool> ValidateDefense(CampaignState state, Encounter e, ActionPlan plan, DefenseChoice choice)
     {
-        var command = new CombatChange(CombatAction.Maneuver, ActorId: plan.ActorId, TargetId: plan.TargetId, Maneuver: plan.Maneuver, Destination: plan.Destination, ManeuverAttribute: plan.ManeuverAttribute);
+        var command = new CombatChange(CombatAction.Maneuver, ActorId: plan.ActorId, TargetId: plan.TargetId, Maneuver: plan.Maneuver, Destination: plan.Destination, ManeuverAttribute: plan.ManeuverAttribute, UsePerk: plan.UsePerk);
         var valid = Validate(state, e, command); if (!valid.IsSuccess) return valid;
         var target = CombatValidation.Sheet(state, plan.TargetId!.Value);
         var attr = choice switch { DefenseChoice.Strength => AttributeKind.Strength, DefenseChoice.Speed => AttributeKind.Speed, DefenseChoice.Precision => AttributeKind.Precision, _ => AttributeKind.Intelligence };
         var allowed = plan.Maneuver == ManeuverKind.Feint ? choice == DefenseChoice.None : plan.Maneuver == ManeuverKind.Escape ? choice == DefenseChoice.Strength : plan.Maneuver == ManeuverKind.Disarm ? choice is DefenseChoice.Strength or DefenseChoice.Precision : choice is DefenseChoice.Strength or DefenseChoice.Speed;
         return allowed && CombatMath.Available(target, attr) ? Result<bool>.Success(true) : Result<bool>.Fail("invalid_maneuver_defense");
     }
-    public static void Resolve(CombatSession s, ActionPlan plan, DefenseChoice defense)
+    public static void Resolve(CombatSession s, ActionPlan plan, DefenseChoice defense, bool anchored = false)
     {
         s.Require(ValidateDefense(s.State, s.Encounter, plan, defense)); var maneuver = plan.Maneuver!.Value;
         var actorSheet = s.Sheet(plan.ActorId); var targetSheet = s.Sheet(plan.TargetId!.Value);
@@ -63,6 +64,8 @@ public static class CombatManeuvers
         if (s.Encounter.Pending?.RacialResponse is { Kind: RacialCapabilityKind.Kotwica } anchor && maneuver == ManeuverKind.Trip)
             kotwicaStability = anchor.StabilityBonus;
 
+        var disarmed = maneuver == ManeuverKind.Disarm ? DisarmedWeapon(s, plan.TargetId.Value) : null;
+        var perks = PerkRules.Maneuver(s, plan, anchored, disarmed);
         var rollStart = s.Dice.Rolls.Count;
         int attackNatural;
         int targetNatural;
@@ -72,13 +75,13 @@ public static class CombatManeuvers
         {
             attackNatural = s.Dice.Draw(20);
             targetNatural = s.Dice.Draw(20);
-            attack = attackNatural + attackAttributeModifier + attackSkillModifier + attackPenalty + ConventionalMasteryRules.Maneuver(actorSheet, maneuver);
+            attack = attackNatural + attackAttributeModifier + attackSkillModifier + attackPenalty + ConventionalMasteryRules.Maneuver(actorSheet, maneuver) + perks.Attack;
             opposed = targetNatural + opposedAttributeModifier + opposedSkillModifier + opposedPenalty;
-            opposed += kotwicaStability;
+            opposed += kotwicaStability + perks.Opposed;
         } while (attack == opposed);
 
-        var free = ConventionalMasteryRules.FreeManeuver(s.Encounter.Turn, plan.TargetId, maneuver);
-        s.Spend(free ? CombatCost.Free : CombatCost.Main);
+        var free = !plan.UsePerk && ConventionalMasteryRules.FreeManeuver(s.Encounter.Turn, plan.TargetId, maneuver);
+        s.Spend(plan.UsePerk ? CombatCost.Bonus : free ? CombatCost.Free : CombatCost.Main);
         if (free) s.Encounter = s.Encounter with { Turn = s.Encounter.Turn! with { ImpactUsed = true, ImpactOpening = null } };
         var success = attack > opposed;
         if (success)
@@ -95,12 +98,13 @@ public static class CombatManeuvers
             else if (maneuver == ManeuverKind.Escape) s.SetParticipant(plan.ActorId, p => p with { Conditions = (p.Conditions ?? []).Where(c => !(c.DefinitionId is "grappled" or "immobilized" && c.SourceCharacter == target)).ToArray() });
             else if (maneuver == ManeuverKind.Disarm)
             {
-                var weapon = s.Participant(target).Profile.Attacks.First(a => a.WeaponId is not null && CombatValidation.Equipment(s.State, target, a.WeaponId, ItemKind.Weapon).IsSuccess).WeaponId;
-                s.ApplyAsset(new(AssetAction.MoveItem, Id: weapon, Position: "chão", Reason: "Desarmamento em disputa de combate"));
+                s.ApplyAsset(new(AssetAction.MoveItem, Id: disarmed, Position: "chão", Reason: "Desarmamento em disputa de combate"));
             }
             else s.SetParticipant(target, p => p with { Profile = p.Profile with { Position = s.Encounter.Pending?.RacialResponse is { Kind: RacialCapabilityKind.Kotwica } held ? SpatialService.Lerp(p.Profile.Position, plan.Destination!, held.ForcedFraction) : plan.Destination! } });
         }
+        if (success) PerkRules.ManeuverSucceeded(s, plan);
         s.Event("maneuver", plan.ActorId, plan.TargetId, success ? "Manobra bem sucedida." : "Defensor venceu a disputa.",
             new(0, s.CommandId, s.Time, "maneuver", Rolls: s.Dice.Rolls.Skip(rollStart).ToArray(), Natural: attackNatural, AttackTotal: attack, Hit: success));
     }
+    private static string? DisarmedWeapon(CombatSession s, Guid target) => s.Participant(target).Profile.Attacks.First(a => a.WeaponId is not null && CombatValidation.Equipment(s.State, target, a.WeaponId, ItemKind.Weapon).IsSuccess).WeaponId;
 }

@@ -27,10 +27,14 @@ public sealed record ItemModel(string Id, string Version, string Name, ItemKind 
     AssetVisibility Visibility = AssetVisibility.MasterOnly, decimal? WeightKg = null, decimal? Price = null,
     decimal MaximumIntegrity = 0, int Rarity = 0, WeaponDefinition? Weapon = null, DefenseDefinition? Defense = null,
     string Interaction = "", string Description = "",
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ItemMechanics? Mechanics = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ItemMechanics? Mechanics = null,
+    // Um perk por peça, da mesma raridade, fixado na criação do modelo.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DefinitionPin? Perk = null);
 public sealed record ItemInstance(string Id, string ModelId, string ModelVersion, string Name, Guid OwnerCharacterId,
     string Position, string? Slot, decimal Integrity, int Quantity = 1, int Ammunition = 0, decimal? WeightKg = null,
-    string[]? History = null, PhysicalPropertyOverlay[]? Overlays = null, bool? Destroyed = null);
+    string[]? History = null, PhysicalPropertyOverlay[]? Overlays = null, bool? Destroyed = null,
+    // O perk de uso único desta cópia já foi gasto. Só uma reparação de metade da integridade o devolve; trocar de dono não.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool PerkSpent = false);
 public sealed record SoulRecord(string Id, string Name, Guid? CharacterId = null, bool FrederickException = false);
 public sealed record Technique(string Id, string Name, string Concept, string Description, string Limitations,
     bool FormerlyOwnedByFrederick = false, AssetVisibility Visibility = AssetVisibility.MasterOnly, bool Sealed = false);
@@ -176,7 +180,8 @@ public sealed record OwnershipTransfer(string TechniqueId, string? PreviousSoulI
 public sealed record ArbitrationEvidence(string Source, string Revision, string Consequence, string Lifecycle, string Reversal);
 public sealed record AssetHistory(Guid CommandId, string Action, string EntityId, decimal At, string Reason, OwnershipTransfer? Transfer = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ArbitrationEvidence? Arbitration = null);
-public sealed record AssetCatalog(ItemModel[]? Items = null, ManifestationDefinition[]? Manifestations = null, PropertyDefinition[]? Properties = null);
+public sealed record AssetCatalog(ItemModel[]? Items = null, ManifestationDefinition[]? Manifestations = null, PropertyDefinition[]? Properties = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] PerkDefinition[]? Perks = null);
 // Referências históricas de origem não são fontes ativas, ownership ou permissões.
 public sealed record CatalogTechniqueOrigin(string Id);
 public sealed record CatalogSoulOrigin(string Id, bool? FrederickException);
@@ -252,7 +257,9 @@ public sealed record AssetView(ItemModel[] Models, ManifestationDefinition[] Def
     DefinitionPin[]? ExecutableVoxDefinitions = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     DefinitionPin[]? ReactiveVoxDefinitions = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ArbitrationAuditView[]? ArbitrationAudit = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ArbitrationAuditView[]? ArbitrationAudit = null,
+    // Só os perks das peças que esta pessoa enxerga; o mestre vê a biblioteca inteira.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] PerkDefinition[]? Perks = null);
 
 public enum TechniqueParameterKind { Damage, Range, Duration, TargetCount, EntityCount, Attribute }
 public sealed record TechniqueAmplificationParameter(string Id, TechniqueParameterKind Kind, decimal BaseValue, string Source);

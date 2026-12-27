@@ -153,7 +153,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
             var sheet = CombatValidation.Sheet(tx.State, c.ActorId!.Value);
             if (c.Action == CombatAction.Attack || c.Action == CombatAction.React && c.Defense == DefenseChoice.Opportunity)
             {
-                var attack = profile.Profile.Attacks.Single(a => a.Id == c.AttackId); cost = c.Action != CombatAction.Attack || ConventionalMasteryRules.FollowUp(encounter!.Turn, profile, attack) ? null : attack.Cost;
+                var attack = profile.Profile.Attacks.Single(a => a.Id == c.AttackId); cost = c.Action != CombatAction.Attack || ConventionalMasteryRules.FollowUp(encounter!.Turn, profile, attack) ? null : PerkRules.Cost(tx.State, new("preview", c.ActorId!.Value, c.TargetId, c.AttackId, UsePerk: c.UsePerk), attack);
                 if (attack.Strahl is not null)
                 {
                     var paid = StrahlRules.Prepare(sheet, attack, profile.CrimsonRounds > 0, tx.State.Timeline?.Seconds ?? 0, TalentExecutorRules.ExecutableRevisions(tx.State), c.StrahlAmplified).Value!;
@@ -205,7 +205,8 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 cost = CombatCost.Main;
             }
             else if (c.Action is CombatAction.Stance or CombatAction.Dash or CombatAction.Disengage or CombatAction.Help or CombatAction.AssistAwakening) cost = CombatCost.Main;
-            else if (c.Action == CombatAction.Maneuver) cost = ConventionalMasteryRules.ManeuverCost(encounter!.Turn, c.TargetId, c.Maneuver);
+            else if (c.Action == CombatAction.Maneuver) cost = c.UsePerk ? CombatCost.Bonus : ConventionalMasteryRules.ManeuverCost(encounter!.Turn, c.TargetId, c.Maneuver);
+            else if (c.Action == CombatAction.ActivatePerk) cost = PerkRules.Options(tx.State, encounter!, c.ActorId!.Value).Single(o => o.ItemId == c.ItemId).Cost;
             else if (c.Action == CombatAction.Reload) cost = ItemMechanicsRules.ReloadCost(tx.State.Assets, sheet, c.ItemId);
             else if (c.Action == CombatAction.Move && c.Destination is not null) movement = CombatMovement.Cost(encounter!, c.ActorId!.Value, c.Destination);
             else if (c.Action is CombatAction.ActivateAscension or CombatAction.DeactivateAscension)
@@ -213,7 +214,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 var plan = CombatAscensionRules.Prepare(tx.State, encounter!, c.ActorId!.Value, c.Action == CombatAction.ActivateAscension).Value!;
                 cost = plan.ActionCost; movement = plan.MovementCost;
             }
-            else if (c.Action == CombatAction.StandUp) movement = CombatMovement.Maximum(tx.State, encounter!, c.ActorId!.Value) / 2;
+            else if (c.Action == CombatAction.StandUp) movement = CombatMovement.StandUpCost(tx.State, encounter!, c.ActorId!.Value);
             else if (c.Action == CombatAction.Interact) cost = CombatInventory.Cost(tx.State.Assets!.Items!.Single(i => i.Id == c.ItemId), c, encounter!.Turn!);
             else if (c.Action == CombatAction.Heal)
             {
@@ -242,6 +243,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 : c.Action == CombatAction.React && encounter?.Pending?.Kind == StrahlSalvoWindowRules.Kind ? "Escolha para um único feixe. Nenhuma rolagem foi antecipada; a reação só é debitada se disponível na resolução conjunta."
                 : c.Action == CombatAction.InterceptAttack ? "Lâminas longas, Mestre: gasta a reação, leva você até o ponto escolhido e o golpe passa a ter você como alvo."
                 : c.Action == CombatAction.InterruptShot ? "Armas de fogo, Mestre: gasta a reação e um disparo antes do golpe. O ataque só é impedido se quem ataca ficar incapaz de agir."
+                : c.Action == CombatAction.ActivatePerk ? "Perk do equipamento: " + PerkRules.Options(tx.State, encounter!, c.ActorId!.Value).Single(o => o.ItemId == c.ItemId).Effect
                 : "A confirmação revalida o estado. Nenhum dado foi rolado. Ataques aguardam a reação antes de cobrar e resolver; consequências de dados físicos só entram pelo mestre.", cost, energy, movement,
             c.Action == CombatAction.ResolveRegeneration && c.RegenerationAccepted == true && encounter?.RegenerationWindow?.Mode == RegenerationMode.Expert || c.Action is CombatAction.ActivateReactiveTrwanie or CombatAction.InterceptAttack or CombatAction.InterruptShot || c.Action == CombatAction.Attack && profile is not null && ConventionalMasteryRules.FollowUp(encounter!.Turn, profile, profile.Profile.Attacks.Single(a => a.Id == c.AttackId)) || c.Action == CombatAction.React && encounter?.Pending?.Kind is ("attack" or StrahlSalvoWindowRules.Kind or StrahlVariantWindowRules.Kind) && c.Defense != DefenseChoice.None || c.Action == CombatAction.React && c.Defense == DefenseChoice.Opportunity, vital, life, benefits, regeneration));
     }

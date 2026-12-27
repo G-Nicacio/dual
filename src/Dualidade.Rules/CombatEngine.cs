@@ -129,7 +129,7 @@ public static class CombatEngine
             if (change.Action == CombatAction.ExtraTurn && !CombatValidation.Living(CombatValidation.Sheet(state, change.TargetId!.Value))) return Result<bool>.Fail("combat_action_impossible");
             return Result<bool>.Success(true);
         }
-        if (change.RerollDamage && change.Action != CombatAction.Attack || change.AmmunitionId is not null && change.Action != CombatAction.Reload) return Result<bool>.Fail("invalid_combat_command");
+        if (change.UsePerk && change.Action is not (CombatAction.Attack or CombatAction.Maneuver) && !(change.Action == CombatAction.React && e.Pending?.Kind == "maneuver") || change.RerollDamage && change.Action != CombatAction.Attack || change.AmmunitionId is not null && change.Action != CombatAction.Reload) return Result<bool>.Fail("invalid_combat_command");
         if (change.Action is CombatAction.InterceptAttack or CombatAction.InterruptShot)
         {
             if (e.Pending?.ReactorId != change.ActorId || change.ActorId is not { } responder) return Result<bool>.Fail("reaction_window_unavailable");
@@ -155,7 +155,11 @@ public static class CombatEngine
                 var valid = CombatValidation.Attack(state, e, pending.Plan, ignoreRange: pending.RacialResponse is { Kind: RacialCapabilityKind.Przeskok, Evaded: true }); if (!valid.IsSuccess) return valid;
                 return CombatAttackResolution.ValidateDefense(state, e, pending, change.Defense);
             }
-            if (pending.Kind == "maneuver") return CombatManeuvers.ValidateDefense(state, e, pending.Plan, change.Defense);
+            if (pending.Kind == "maneuver")
+            {
+                var anchor = change.UsePerk ? PerkRules.ValidateAnchor(state, e, pending.Plan) : Result<bool>.Success(true);
+                return anchor.IsSuccess ? CombatManeuvers.ValidateDefense(state, e, pending.Plan, change.Defense) : anchor;
+            }
             if (pending.Kind == "arena-movement") return SpatialExecution.ValidateResponse(state, e, pending, change);
             if (pending.Kind == "movement") return CombatMovement.ValidateResponse(state, e, pending, change);
             return Result<bool>.Fail("invalid_combat_command");
@@ -172,13 +176,14 @@ public static class CombatEngine
             var passive = ResourceEngine.Apply(state, Guid.Empty, change.ActorId, new(ResourceAction.AllocatePassive, Passive: change.Passive));
             return passive.IsSuccess ? Result<bool>.Success(true) : Result<bool>.Fail(passive.Error!);
         }
-        if (change.Action == CombatAction.Attack) return CombatValidation.Attack(state, e, new("preview", change.ActorId.Value, change.TargetId, change.AttackId, RegionId: change.RegionId, StrahlAmplified: change.StrahlAmplified, RerollDamage: change.RerollDamage));
+        if (change.Action == CombatAction.Attack) return CombatValidation.Attack(state, e, new("preview", change.ActorId.Value, change.TargetId, change.AttackId, RegionId: change.RegionId, StrahlAmplified: change.StrahlAmplified, RerollDamage: change.RerollDamage, UsePerk: change.UsePerk));
         if (change.Action == CombatAction.Heal) return CombatTurns.ValidateHeal(state, e, change);
         if (CombatValidation.Restricted(participant, ActionRestriction.Body)) return Result<bool>.Fail("combat_action_impossible");
         if (change.Action == CombatAction.AssistAwakening) return CombatAwakeningRules.ValidateAssist(state, e, change);
+        if (change.Action == CombatAction.ActivatePerk) return PerkRules.ValidateActivation(state, e, change);
         if (change.Action == CombatAction.Reload) return CombatInventory.ValidateReload(state, e, change);
         if (change.Action == CombatAction.Interact) return CombatInventory.Validate(state, e, change);
-        if (change.Action == CombatAction.StandUp) return (participant.Conditions ?? []).Any(c => c.DefinitionId == "prone") && CombatMovement.Remaining(state, e) >= CombatMovement.Maximum(state, e, change.ActorId.Value) / 2 && CombatMovement.Maximum(state, e, change.ActorId.Value) > 0 ? Result<bool>.Success(true) : Result<bool>.Fail("insufficient_movement");
+        if (change.Action == CombatAction.StandUp) return (participant.Conditions ?? []).Any(c => c.DefinitionId == "prone") && CombatMovement.Remaining(state, e) >= CombatMovement.StandUpCost(state, e, change.ActorId.Value) && CombatMovement.Maximum(state, e, change.ActorId.Value) > 0 ? Result<bool>.Success(true) : Result<bool>.Fail("insufficient_movement");
         if (change.Action == CombatAction.Move)
         {
             if (change.Destination is null || CombatValidation.Restricted(participant, ActionRestriction.Movement)) return Result<bool>.Fail("combat_action_impossible");
@@ -346,7 +351,7 @@ public sealed class CombatSession
             case CombatAction.Attack:
                 var declared = Participant(actor).Profile.Attacks.Single(a => a.Id == c.AttackId);
                 var plan = new ActionPlan(CommandId.ToString("N"), actor, c.TargetId, c.AttackId, RegionId: c.RegionId,
-                    PaymentApproval: CombatValidation.PaymentFingerprint(Sheet(actor), declared, Participant(actor).CrimsonRounds > 0, State, c.StrahlAmplified), StrahlAmplified: c.StrahlAmplified, RerollDamage: c.RerollDamage);
+                    PaymentApproval: CombatValidation.PaymentFingerprint(Sheet(actor), declared, Participant(actor).CrimsonRounds > 0, State, c.StrahlAmplified), StrahlAmplified: c.StrahlAmplified, RerollDamage: c.RerollDamage, UsePerk: c.UsePerk);
                 var target = Participant(c.TargetId!.Value);
                 if (CombatAttackResolution.CanReact(this, target) || ReactionPriorityRules.HasThird(State, Encounter, new(plan, c.TargetId.Value, "attack"))) Encounter = Encounter with { Pending = new(plan, c.TargetId.Value, "attack") };
                 else CombatAttackResolution.Resolve(this, plan, DefenseChoice.None, c.AuthorizeFirstEcho);
@@ -358,7 +363,7 @@ public sealed class CombatSession
                 else if (pending.Kind == "racial-construction") RacialContactRules.Next(this, pending);
                 else if (pending.Kind == "reflected-attack") RacialReflectionRules.Resolve(this, pending, c.Defense);
                 else if (pending.Kind == "attack") CombatAttackResolution.Resolve(this, pending.Plan, c.Defense, c.AuthorizeFirstEcho);
-                else if (pending.Kind == "maneuver") CombatManeuvers.Resolve(this, pending.Plan, c.Defense);
+                else if (pending.Kind == "maneuver") CombatManeuvers.Resolve(this, pending.Plan, c.Defense, c.UsePerk);
                 else if (pending.Kind == "arena-movement") SpatialExecution.Respond(this, pending, c);
                 else CombatMovement.Respond(this, pending, c);
                 if (pending.Kind is "attack" or "maneuver" && Encounter.Pending?.Kind != "reflected-attack") Encounter = Encounter with { Pending = null }; break;
@@ -376,6 +381,7 @@ public sealed class CombatSession
                 break;
             case CombatAction.EndTurn: CombatTurns.EndTurn(this); break;
             case CombatAction.Move: CombatMovement.Begin(this, actor, c.Destination!); break;
+            case CombatAction.ActivatePerk: PerkRules.Activate(this, c); break;
             case CombatAction.Reload: CombatInventory.Reload(this, c); break;
             case CombatAction.InterceptAttack: ConventionalMasteryRules.Intercept(this, c); break;
             case CombatAction.InterruptShot: ConventionalMasteryRules.Interrupt(this, c); break;
@@ -383,7 +389,8 @@ public sealed class CombatSession
             case CombatAction.AllocatePassive: ApplyResource(actor, new(ResourceAction.AllocatePassive, Passive: c.Passive)); Event("passive_allocated", actor); break;
             case CombatAction.StandUp:
                 Spend(CombatCost.Free);
-                Encounter = Encounter with { Turn = Encounter.Turn! with { MovementSpent = checked(Encounter.Turn.MovementSpent + CombatMovement.Maximum(State, Encounter, actor) / 2) } };
+                Encounter = Encounter with { Turn = Encounter.Turn! with { MovementSpent = checked(Encounter.Turn.MovementSpent + CombatMovement.StandUpCost(State, Encounter, actor)) } };
+                PerkRules.StoodUp(this, actor);
                 SetParticipant(actor, p => p with { Conditions = (p.Conditions ?? []).Where(c => c.DefinitionId != "prone").ToArray() }); Event("stand_up", actor); break;
             case CombatAction.Stance:
                 Spend(CombatCost.Main); Encounter = Encounter with { Turn = Encounter.Turn! with { Stance = true } };
@@ -396,7 +403,7 @@ public sealed class CombatSession
                 if (c.TargetId is null || !Encounter.Participants.Any(p => p.Profile.CharacterId == c.TargetId) || c.TargetId == actor) throw new InvalidOperationException("invalid_combat_target");
                 Spend(CombatCost.Main); SetParticipant(c.TargetId.Value, p => p with { HelpedBy = actor }); Event("help", actor, c.TargetId); break;
             case CombatAction.Maneuver:
-                Encounter = Encounter with { Pending = new(new(CommandId.ToString("N"), actor, c.TargetId, Maneuver: c.Maneuver, Destination: c.Destination, ManeuverAttribute: c.ManeuverAttribute), c.TargetId!.Value, "maneuver") }; Event("maneuver_planned", actor, c.TargetId); break;
+                Encounter = Encounter with { Pending = new(new(CommandId.ToString("N"), actor, c.TargetId, Maneuver: c.Maneuver, Destination: c.Destination, ManeuverAttribute: c.ManeuverAttribute, UsePerk: c.UsePerk), c.TargetId!.Value, "maneuver") }; Event("maneuver_planned", actor, c.TargetId); break;
             case CombatAction.Heal: CombatTurns.Heal(this, c); break;
             case CombatAction.AddCondition:
                 if (c.TargetId is null || c.Condition is null) throw new InvalidOperationException("invalid_combat_condition");

@@ -68,7 +68,7 @@ public static class CombatAwakeningRules
         var unconscious = conditions.Where(c => c.DefinitionId == "unconscious" && c.Id != CombatResurgenceRules.AwakeningConditionId).ToArray();
         if (unconscious.Length == 0) return;
         var natural = session.Dice.Draw(20);
-        var total = natural + CombatMath.Mod(sheet, AttributeKind.Will) + (session.Participant(actor).AwakeningAssist ?? 0);
+        var total = natural + CombatMath.Mod(sheet, AttributeKind.Will) + (session.Participant(actor).AwakeningAssist ?? 0) + PerkRules.Awakening(session.State, session.Participant(actor));
         var success = total >= 15;
         if (success)
             session.SetParticipant(actor, p => p with { Conditions = (p.Conditions ?? []).Where(c => c.DefinitionId != "unconscious" || c.Id == CombatResurgenceRules.AwakeningConditionId).ToArray() });

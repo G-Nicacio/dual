@@ -279,7 +279,7 @@ public static class ResourceTime
                         var derived = EnergyRules.Derive(sheet); if (!derived.IsSuccess) return Result<CampaignState>.Fail(derived.Error!);
                         var balance = sheet.CurrentEnergy!.Value;
                         var talentFactor = ReviewedReposeRecovery.Factor(state, sheet, interval);
-                        var units = checked(sheet.Resources!.RecoveryRemainder + derived.Value!.Reserve * rate.Value * (next - now) * person.RecoveryMultiplier * talentFactor);
+                        var units = checked(sheet.Resources!.RecoveryRemainder + derived.Value!.Reserve * rate.Value * (next - now) * person.RecoveryMultiplier * talentFactor * PerkRules.Meditation(state, person.CharacterId, interval));
                         var gain = Numbers.Floor(units / EnergyRules.RecoveryDenominator);
                         var reachesCap = units >= (derived.Value.Reserve - balance) * EnergyRules.RecoveryDenominator;
                         var after = reachesCap ? derived.Value.Reserve : Math.Min(derived.Value.Reserve, balance + gain);

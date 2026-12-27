@@ -80,7 +80,8 @@ public static class CombatProjection
                     (gm || TrwanieAccess.KnownPin(state, e.Participants.Single(p => p.Profile.CharacterId == pending.ReactorId).Profile) is not null)
                         && TrwanieCombatRules.Prepare(state, e, new(CombatAction.ActivateReactiveTrwanie, ActorId: pending.ReactorId, TrwanieWindowId: pending.Plan.Id)).IsSuccess, pending.TrwanieReactionUsed,
                     ConventionalMasteryRules.Intercept(state, e, pending.ReactorId, null).IsSuccess,
-                    ConventionalMasteryRules.InterruptAttacks(state, e, pending.ReactorId).Where(id => profiles.Any(p => p.CharacterId == pending.ReactorId && p.Attacks.Any(a => a.Id == id))).ToArray() is { Length: > 0 } shots ? shots : null);
+                    ConventionalMasteryRules.InterruptAttacks(state, e, pending.ReactorId).Where(id => profiles.Any(p => p.CharacterId == pending.ReactorId && p.Attacks.Any(a => a.Id == id))).ToArray() is { Length: > 0 } shots ? shots : null,
+                    pending.Kind == "maneuver" && pending.Priority is null && PerkRules.ValidateAnchor(state, e, pending.Plan).IsSuccess);
             }
             bool KnownRegeneration(CombatEvent evt) => gm || evt.TargetId is { } target && Control(target)
                 && e.Participants.Any(p => p.Profile.CharacterId == target && RegenerationAccess.KnownPin(state, p.Profile) is not null);
@@ -105,7 +106,9 @@ public static class CombatProjection
                 gm ? e.Recoveries ?? [] : [], gm ? e : null,
                 gm || e.Ended ? null : profiles.Select(p => StrahlVariantAccess.DrainOptions(state, p)).OfType<StrahlDrainAllocation>().ToArray(),
                 e.DivineMaintenance is { } decision && (gm || Control(decision.ActorId) && profiles.Any(p => p.CharacterId == decision.ActorId && p.Hartowanie is not null && p.Trwanie is not null)) ? decision : null, RegenerationAccess.Window(state, e, gm, Control), RacialArsenalProjection.Project(state, e, actor), RacialArsenalProjection.Interruption(state, e, actor),
-                e.AnatomyProtections is [var wound, ..] && (gm || Control(wound.DefenderId)) ? Protection(e, wound) : null));
+                e.AnatomyProtections is [var wound, ..] && (gm || Control(wound.DefenderId)) ? Protection(e, wound) : null,
+                e.Turn is { } active && (gm || Control(active.CharacterId)) && PerkRules.Options(state, e, active.CharacterId) is { Length: > 0 } options ? options : null,
+                e.Turn is { } attacker && (gm || Control(attacker.CharacterId)) && PerkRules.Declarable(state, e.Participants.Single(p => p.Profile.CharacterId == attacker.CharacterId).Profile) is { Length: > 0 } declared ? declared : null));
         }
         return views.ToArray();
     }

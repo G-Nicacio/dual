@@ -30,7 +30,8 @@ public sealed record SpatialTrajectory(Guid ActorId, NavigationMode Mode, Positi
     string? StrahlPaymentApproval = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool StrahlAmplified = false,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ConventionalPaymentApproval = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool RerollDamage = false);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool RerollDamage = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool UsePerk = false);
 public sealed record MapInstance(MapDefinition Definition, string EncounterId, NavigationProfile[] Profiles,
     SpatialEntity[] DynamicEntities, long GeometryRevision = 0, SpatialTrajectory? Trajectory = null);
 public sealed record ArenaRevision(Guid ActorId, long Revision);
@@ -41,7 +42,8 @@ public sealed record ArenaChange(ArenaAction Action, string? Reason = null, MapD
     string? AttackId = null, Position3? Destination = null, NavigationMode Mode = NavigationMode.Walk,
     bool AllowPartial = false, string? PlanFingerprint = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool StrahlAmplified = false,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool RerollDamage = false);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool RerollDamage = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool UsePerk = false);
 public sealed record ArenaTokenView(Guid CharacterId, Position3 Position, BodyDimensions Body, decimal? Hp, decimal? HpMaximum);
 public sealed record ArenaTrajectoryView(Guid ActorId, Position3[] RemainingPath, bool NeedsConfirmation, bool StrahlAmplified = false);
 public sealed record ArenaView(long Revision, string? MapId, string? MapVersion, string Name, SpatialBounds? Bounds,

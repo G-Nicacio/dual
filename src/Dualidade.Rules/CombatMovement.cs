@@ -5,8 +5,12 @@ namespace Dualidade.Rules;
 public static class CombatMovement
 {
     public static decimal TotalAllowance(CampaignState state, Encounter e) => e.Turn is { } turn
-        ? checked(Maximum(state, e, turn.CharacterId) * (1 + turn.MovementGrants * ReviewedStarterTalents.DashGrant(state, CombatValidation.Sheet(state, turn.CharacterId)))) : 0;
-    public static decimal Remaining(CampaignState state, Encounter e) => e.Turn is { } turn
+        ? Maximum(state, e, turn.CharacterId) is > 0 and var maximum
+            // Corrida multiplica só o movimento normal; o que um perk soma ou tira entra uma vez, depois.
+            ? Math.Max(0, checked(maximum * (1 + turn.MovementGrants * ReviewedStarterTalents.DashGrant(state, CombatValidation.Sheet(state, turn.CharacterId)))
+                + PerkRules.ExtraMovement(state, e, turn.CharacterId) + turn.PerkMovement)) : 0 : 0;
+    public static decimal StandUpCost(CampaignState state, Encounter e, Guid actor) => Maximum(state, e, actor) / 2 * PerkRules.StandUpFactor(state, e, actor);
+    public static decimal Remaining(CampaignState state, Encounter e) => e.Turn is { MovementForfeited: false } turn
         ? Math.Max(0, checked(TotalAllowance(state, e) - turn.MovementSpent)) : 0;
     public static decimal Maximum(CampaignState state, Encounter encounter, Guid actor)
     {
