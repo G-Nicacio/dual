@@ -84,7 +84,7 @@ export function applyArchetypes(current: TemplateRecipe, asked: ArchetypeShare[]
   }).filter(limit => Object.keys(limit).length > 1);
   const skillPriorities = priorities(skillWeights), masteryPriorities = priorities(masteryWeights);
   const limits = normalizeQuickLimits({ attributes, skills, masteries: only(masteryWeights), ...(current.limits?.secondary && { secondary: current.limits.secondary }),
-    ...(current.limits?.skillGroups && { skillGroups: current.limits.skillGroups }), ...(current.limits?.training && { training: current.limits.training }) }, skillPriorities, masteryPriorities);
+    ...(current.limits?.skillGroups && { skillGroups: current.limits.skillGroups }), ...(current.limits?.training && { training: current.limits.training }), ...(current.limits?.voxRank && { voxRank: current.limits.voxRank }) }, skillPriorities, masteryPriorities);
   if (limits === null) return { error: 'Os limites do formulário não combinam com o arquétipo. Confira-os; nada foi mudado.' };
   const recipe: TemplateRecipe = { ...current, specialization: single?.strength ?? 0, primary: [...(single?.primary ?? [])], secondary: [...(single?.secondary ?? [])],
     skillPriorities: skillPriorities.length ? skillPriorities : undefined, masteryPriorities: masteryPriorities.length ? masteryPriorities : undefined, limits };

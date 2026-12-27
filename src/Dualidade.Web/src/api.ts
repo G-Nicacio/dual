@@ -90,6 +90,8 @@ const errors: Record<string, string> = {
   invalid_generation_initial_injury: 'Confira as lesões iniciais: até 10 por candidato, cada uma com região, condição e fonte, sem repetir.',
   invalid_generation_initial_deficit: 'Confira o estado inicial: cada déficit precisa de um valor maior que zero e da fonte.',
   invalid_generation_natural_grant: 'Confira o atributo extraordinário: valor inteiro maior que 10, custo inteiro a partir de zero, fonte escrita e uma concessão por atributo. Nada foi alterado.',
+  generation_vox_mastery_ineligible: 'A raça e o estágio desta receita não dão acesso a Vox, então ninguém deste lote pode ter maestria de Vox. Tire o pedido ou mude a origem.',
+  generation_vox_mastery_budget: 'O posto de Vox pedido não cabe no orçamento de maestrias, junto do que já está travado. Baixe o posto ou suba o nível.',
   generation_natural_copy_requires_new_grant: 'Este rascunho tem atributo extraordinário, que vale para um indivíduo só. Reabra o original ou gere outra prévia e atribua de novo.',
   generation_natural_already_used: 'Esta concessão já criou um NPC. Para dar o mesmo valor a outro, remova e atribua de novo ao candidato.',
   generation_natural_exceeds_limit: 'O valor concedido passa do máximo pedido para esse atributo. Nem o valor foi cortado, nem o limite foi afrouxado.',

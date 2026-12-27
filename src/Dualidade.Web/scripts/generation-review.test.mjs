@@ -931,3 +931,13 @@ test('classificação neurológica faz parte da lesão, no registro e na ficha d
   assert.equal(injuryToday(plain, { ...plain, condition: 'curado' }), ' (hoje, a ficha diz nuca: curado)'); assert.equal(injuryToday(plain, { ...plain, region: 'testa' }), ' (hoje, a ficha diz testa: trauma)');
   assert.equal(injuryToday(plain, undefined), ' (hoje, não está mais no registro da ficha)');
 });
+
+test('D09-061: posto de Vox é pedido inteiro, sobrevive ao template e é conferido em cada candidato', () => {
+  const form = text => parseLimitsForm(name => name === 'vox-rank' ? text : '');
+  assert.deepEqual(form('2'), { voxRank: 2 }); assert.equal(form(''), undefined);
+  for (const text of ['0', '6', '1,5', 'x']) assert.equal(form(text), null, text);
+  const preview = (limits, vox) => ({ limits, candidates: [{ attributes: [], skills: [], masteries: vox === undefined ? [] : [{ id: 'vox', rank: vox, purchasedPoints: vox }] }] });
+  assert.ok(respectsLimits(preview({ voxRank: 2 }, 2), { voxRank: 2 })); assert.ok(respectsLimits(preview(undefined), undefined));
+  assert.equal(respectsLimits(preview({ voxRank: 2 }, 1), { voxRank: 2 }), false); assert.equal(respectsLimits(preview({ voxRank: 2 }), { voxRank: 2 }), false);
+  assert.equal(respectsLimits(preview(undefined, 1), undefined), false);
+});

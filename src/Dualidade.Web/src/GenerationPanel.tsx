@@ -563,6 +563,10 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
             <p id="training-help" className="muted">Em branco, ninguém tem. Escreva posto:peso, separados por espaço. Exemplo: 0:7 2:3 dá 70% sem treino e 30% com posto 2. Não gasta pontos de maestria, e a ficha separa o que é treino do que foi comprado.</p>
             {Object.entries(conventionalMasteries).map(([id, name]) => <label key={id}>Treino em {name}<input name={`training-${id}`} maxLength={64} aria-describedby="training-help" /></label>)}
           </fieldset>
+          <fieldset><legend>Maestria de Vox (opcional)</legend>
+            <p className="muted">Em branco, o gerador nunca compra Vox. O posto sai do mesmo orçamento das outras maestrias e vale para todos deste lote. Se a raça ou o estágio não derem acesso a Vox, nada é gerado. Não ensina nenhum Vox: isso continua na escolha dos conhecimentos iniciais.</p>
+            <label>Posto de Vox, de 1 a 5<input name="vox-rank" inputMode="numeric" maxLength={1} /></label>
+          </fieldset>
         </details>
         <details>
           <summary>Limites por atributo e perícia (opcional)</summary>

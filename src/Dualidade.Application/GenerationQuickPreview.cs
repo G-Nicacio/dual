@@ -49,7 +49,9 @@ public sealed record GenerationQuickLimits(
     // Competência fora do foco, ocasional (D09-058 e 065).
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SecondaryTrainingRecipe? Secondary = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickSkillGroup[]? SkillGroups = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickTraining[]? Training = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationQuickTraining[]? Training = null,
+    // Posto de Vox pedido pelo mestre (D09-061): paga do mesmo orçamento das convencionais, só para quem pode ter Vox. Sem pedido, o gerador nunca compra.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? VoxRank = null);
 // Atributo natural extraordinário (D09-027): concessão individual do mestre, com valor, custo no orçamento e fonte digitados por ele.
 // Nunca é sorteada, não vai para template e não dá acesso, classe, raça, talento nem Potencial.
 // Id é o ato de conceder: cada um vale para no máximo um NPC criado, por qualquer rascunho que a prévia passe.
@@ -318,10 +320,10 @@ public static class GenerationQuickPreview
                 { Minimum = limit.Minimum, Maximum = limit.Maximum, Weight = limit.Weight ?? limited.GetValueOrDefault(limit.Kind)?.Weight ?? 1 };
             preferences = limited;
         }
-        // Use only the conventional built-in families. Custom and Vox groups need separate eligibility evidence.
+        // Use only the conventional built-in families. Vox enters by explicit rank, with the candidate's own racial evidence; custom groups stay out.
         var masteryStatus = state.MasteryRankCosts is { } costs && !costs.SequenceEqual(new[] { 0, 1, 1, 1, 1, 1 })
             ? "policy_conflict" : "conventional_only";
-        if (masteryStatus == "policy_conflict" && (masteryPriorities is not null || limits?.Masteries is not null || limits?.Training is not null || overrides.Values.Any(item => item.MasteriesSeed is not null)))
+        if (masteryStatus == "policy_conflict" && (masteryPriorities is not null || limits?.Masteries is not null || limits?.Training is not null || limits?.VoxRank is not null || overrides.Values.Any(item => item.MasteriesSeed is not null)))
             return Fail("generation_stage_masteries_unavailable");
         if (masteryStatus == "policy_conflict" && request.Optimization is not null)
             return Fail("generation_optimization_masteries_unavailable");
@@ -572,6 +574,11 @@ public static class GenerationQuickPreview
             var skillsSeed = StageSeed(seed, selected?.SkillsSeed);
             var masteriesSeed = StageSeed(seed, selected?.MasteriesSeed);
             var skillPreferences = SkillPreferences(skillPriorities, limits);
+            // A mesma leitura racial que decide quem aprende Vox. Quem não pode recusa o lote, em vez de receber outra coisa no lugar.
+            var voxRank = limits?.VoxRank;
+            if (voxRank is not null && attributes.Value!.Identity.RacialAccess.Vox != RacialEligibility.Eligible)
+                return Fail("generation_vox_mastery_ineligible");
+            VerifiedMasteryGroup[] owned = voxRank is null ? groups : [.. groups, new(VoxMastery, VoxMastery.Source, true, true)];
             var training = masteryStatus == "conventional_only" ? Training(limits?.Training, seed, slot) : [];
             SecondaryTrainingOutcome? secondary = null;
             if (limits?.Secondary is { } side && SecondaryTraining.Occurs(side, seed, Version, (ulong)slot))
@@ -579,7 +586,7 @@ public static class GenerationQuickPreview
                 var available = SheetRules.Budget(drawnLevel ?? request.Level, traits.Potential);
                 secondary = new(side.SkillPoints is { } points ? SecondaryTraining.Skill(points, available.Skills, skillPreferences, skillPriorities ?? [], seed, Version, (ulong)slot) : null,
                     side.MasteryRank is { } rank && masteryStatus == "conventional_only"
-                        ? SecondaryTraining.Mastery(rank, available.Masteries, groups, masteryPriorities ?? [], seed, Version, (ulong)slot) : null);
+                        ? SecondaryTraining.Mastery(rank, available.Masteries - (voxRank ?? 0), groups, masteryPriorities ?? [], seed, Version, (ulong)slot) : null);
                 // O que o mestre fixou neste candidato vale mais: sem lugar ao lado das travas e dos mínimos das outras, a competência não entra.
                 // Cada uma das outras conta uma vez só: o valor travado, ou o mínimo dela quando não há trava.
                 static bool Fits(string? id, int amount, int budget, IReadOnlyDictionary<string, int> pins, IReadOnlyDictionary<string, int> minimums) => id is not null
@@ -589,7 +596,7 @@ public static class GenerationQuickPreview
                 if (!Fits(secondary.SkillId, side.SkillPoints ?? 0, available.Skills, selected?.SkillPins?.ToDictionary(pin => pin.Id, pin => pin.Points) ?? [],
                     skillPreferences?.ToDictionary(pair => pair.Key, pair => pair.Value.Minimum) ?? []))
                     secondary = secondary with { SkillId = null };
-                if (!Fits(secondary.MasteryId, side.MasteryRank ?? 0, available.Masteries + training.Sum(item => item.MaximumRank), selected?.MasteryPins?.ToDictionary(pin => pin.Id, pin => pin.Rank) ?? [], new Dictionary<string, int>()))
+                if (!Fits(secondary.MasteryId, side.MasteryRank ?? 0, available.Masteries - (voxRank ?? 0) + training.Sum(item => item.MaximumRank), selected?.MasteryPins?.ToDictionary(pin => pin.Id, pin => pin.Rank) ?? [], new Dictionary<string, int>()))
                     secondary = secondary with { MasteryId = null };
                 if (secondary.SkillId is { } known)
                 {
@@ -645,14 +652,21 @@ public static class GenerationQuickPreview
                         masteryPreferences[pin.Id] = masteryPreferences[pin.Id] with { Fixed = pin.Rank, Locked = true };
                     masteryRecipe = masteryRecipe with { Groups = masteryPreferences };
                 }
+                if (voxRank is { } asked)
+                    masteryRecipe = masteryRecipe with
+                    {
+                        Groups = new Dictionary<string, MasteryRankPreference>(masteryRecipe.Groups ?? new Dictionary<string, MasteryRankPreference>(), StringComparer.Ordinal)
+                        { [VoxMastery.Id] = new(Fixed: asked, Locked: true) }
+                    };
                 masteryRecipe = masteryRecipe with { PriorTraining = Decided(training) };
-                var build = CandidateMasteryGeneration.Build(skills.Value!, masteryRecipe, new($"quick-{slot}", groups, Training: training), masteriesSeed, Version, (ulong)slot);
+                var build = CandidateMasteryGeneration.Build(skills.Value!, masteryRecipe, new($"quick-{slot}", owned, Training: training), masteriesSeed, Version, (ulong)slot);
                 if (!build.IsSuccess)
                     // Trava abaixo do treino que saiu no sorteio: recusa, sem tirar o treino nem mexer na trava.
-                    return Fail(training.Length > 0 && build.Error!.StartsWith("candidate_mastery_rank_infeasible:", StringComparison.Ordinal) ? "generation_training_exceeds_pin" : build.Error!);
+                    return Fail(training.Length > 0 && build.Error!.StartsWith("candidate_mastery_rank_infeasible:", StringComparison.Ordinal) ? "generation_training_exceeds_pin"
+                        : voxRank is not null && build.Error == "candidate_allocation_infeasible" ? "generation_vox_mastery_budget" : build.Error!);
                 if (request.Optimization is { } smart)
                 {
-                    var improved = Optimize(build.Value!, skillPreferences, selected?.MasteryPins, secondary?.MasteryId is { } kept ? (kept, limits!.Secondary!.MasteryRank!.Value) : null, smart.Recipe(attributeVariability), groups, training, seed, slot);
+                    var improved = Optimize(build.Value!, skillPreferences, selected?.MasteryPins, secondary?.MasteryId is { } kept ? (kept, limits!.Secondary!.MasteryRank!.Value) : null, smart.Recipe(attributeVariability), owned, voxRank, training, seed, slot);
                     if (!improved.IsSuccess)
                         return Fail(improved.Error!);
                     build = Result<CandidateMasteries>.Success(improved.Value.Masteries);
@@ -662,7 +676,7 @@ public static class GenerationQuickPreview
                 }
                 capture?.Invoke(slot, build.Value!);
                 masteries = build.Value!.Masteries.Select(m => new GenerationQuickMastery(m.Progress.GroupId,
-                    groups.Single(g => g.Definition.Id == m.Progress.GroupId).Definition.Name, m.Progress.Rank,
+                    owned.Single(g => g.Definition.Id == m.Progress.GroupId).Definition.Name, m.Progress.Rank,
                     m.Progress.PurchasedPoints, m.Progress.Experience)).ToArray();
             }
             // This snapshot deliberately excludes later talents, equipment and capabilities.
@@ -714,7 +728,7 @@ public static class GenerationQuickPreview
     // Sempre pela seed da receita, para regenerar uma etapa não trocar as escolhas da busca por outro motivo que não o ponto de partida.
     private static Result<(CandidateMasteries Masteries, OptimizationOutcome Outcome)> Optimize(CandidateMasteries candidate,
         Dictionary<string, SkillPreference>? skillPreferences, GenerationQuickMasteryPin[]? pins, (string Id, int Rank)? kept, OptimizationRecipe recipe,
-        VerifiedMasteryGroup[] groups, VerifiedMasteryTraining[] training, GenerationSeed seed, int slot)
+        VerifiedMasteryGroup[] groups, int? voxRank, VerifiedMasteryTraining[] training, GenerationSeed seed, int slot)
     {
         var skills = SheetCatalog.Skills.ToDictionary(id => id, id =>
         {
@@ -723,7 +737,7 @@ public static class GenerationQuickPreview
                 : preference.Excluded ? new OptimizationBound(0, 0, 0) : new(preference.Minimum, preference.Maximum, preference.Weight);
         }, StringComparer.Ordinal);
         var masteries = groups.ToDictionary(group => group.Definition.Id, group =>
-            pins?.FirstOrDefault(pin => pin.Id == group.Definition.Id) is { } pin ? new OptimizationBound(pin.Rank, pin.Rank) : new(Math.Max(kept is { } own && own.Id == group.Definition.Id ? own.Rank : 0,
+            pins?.FirstOrDefault(pin => pin.Id == group.Definition.Id) is { } pin ? new OptimizationBound(pin.Rank, pin.Rank) : group.Definition.Id == VoxMastery.Id ? new(voxRank!.Value, voxRank.Value) : new(Math.Max(kept is { } own && own.Id == group.Definition.Id ? own.Rank : 0,
                 training.FirstOrDefault(item => item.GroupId == group.Definition.Id)?.MaximumRank ?? 0), 5), StringComparer.Ordinal);
         var improved = CandidateOptimization.Improve(candidate, CandidateAttributeGeneration.InvestmentBounds(candidate.Skills.Attributes), skills, masteries,
             recipe, seed, Version, (ulong)slot);
@@ -832,7 +846,7 @@ public static class GenerationQuickPreview
                 && SheetCatalog.Masteries.Any(group => group.Conventional && group.Id == limit.Id)
                 && masteryPriorities?.Contains(limit.Id, StringComparer.Ordinal) != true)
             && masteries.Select(limit => limit.Id).Distinct(StringComparer.Ordinal).Count() == masteries.Length
-            && ValidGroups(limits.SkillGroups ?? [], skills) && ValidTraining(limits.Training ?? []);
+            && ValidGroups(limits.SkillGroups ?? [], skills) && ValidTraining(limits.Training ?? []) && limits.VoxRank is not (< 1 or > 5);
     }
 
     // Uma perícia pode estar em mais de um grupo, e os pesos multiplicam. Dentro de um grupo ela aparece uma vez, e excluída não entra em nenhum.
@@ -842,6 +856,7 @@ public static class GenerationQuickPreview
             && group.Skills.Distinct(StringComparer.Ordinal).Count() == group.Skills.Length)
         && groups.Select(group => group.Name).Distinct(StringComparer.Ordinal).Count() == groups.Length;
 
+    private static readonly MasteryDefinition VoxMastery = SheetCatalog.Masteries.Single(group => group.Id == "vox");
     private static bool ValidTraining(GenerationQuickTraining[] training) =>
         training.All(family => family is { Ranks.Length: > 0 and <= 6 } && SheetCatalog.Masteries.Any(group => group.Conventional && group.Id == family.Id)
             && family.Ranks.All(option => option is { Rank: >= 0 and <= 5, Weight: >= 1 and <= 1_000_000 }) && family.Ranks.Any(option => option.Rank > 0)
@@ -857,8 +872,8 @@ public static class GenerationQuickPreview
             .Select(group => group with { Skills = [.. group.Skills.Order(StringComparer.Ordinal)] }).ToArray() : null;
         var training = limits?.Training is { Length: > 0 } families ? families.OrderBy(family => family.Id, StringComparer.Ordinal)
             .Select(family => family with { Ranks = [.. family.Ranks.OrderBy(option => option.Rank)] }).ToArray() : null;
-        return attributes is null && skills is null && masteries is null && limits?.Secondary is null && together is null && training is null ? null
-            : new(attributes, skills, masteries, limits?.Secondary, together, training);
+        return attributes is null && skills is null && masteries is null && limits?.Secondary is null && together is null && training is null && limits?.VoxRank is null ? null
+            : new(attributes, skills, masteries, limits?.Secondary, together, training, limits?.VoxRank);
     }
 
     // Só traduz falhas que os limites do mestre podem causar. Qualquer outra segue com o próprio nome.

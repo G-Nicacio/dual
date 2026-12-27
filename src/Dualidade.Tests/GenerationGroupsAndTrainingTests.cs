@@ -43,6 +43,35 @@ public sealed class GenerationGroupsAndTrainingTests
             Assert.Equal("invalid_generation_quick_limits", GenerationQuickPreview.Build(state, Master, Request(state, bad)).Error);
     }
 
+    // D09-061: a única maestria sobrenatural cadastrada sai do mesmo orçamento, e só para quem a leitura racial deixa ter Vox.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void VoxIsPaidFromTheSameBudgetAndOnlyWhenAskedAndEligible(bool smart)
+    {
+        var state = State();
+        var plain = Request(state, null, 6) with { Optimization = smart ? new(100, 50) : null };
+        Assert.All(Built(state, plain).Candidates, row => Assert.DoesNotContain(row.Masteries!, item => item.Id == "vox"));
+        Assert.DoesNotContain("VoxRank", JsonSerializer.Serialize(Built(state, plain with { Limits = new(Masteries: [new("bows", 2)]) })));
+        var budget = SheetRules.Budget(2).Masteries;
+        foreach (var rank in new[] { 1, budget })
+            Assert.All(Built(state, plain with { Limits = new(VoxRank: rank) }).Candidates, row =>
+            {
+                Assert.Equal((rank, rank), (row.Masteries!.Single(item => item.Id == "vox").Rank, row.Masteries!.Single(item => item.Id == "vox").PurchasedPoints));
+                Assert.Equal(budget, row.Masteries!.Sum(item => item.PurchasedPoints));
+            });
+        string? Error(GenerationQuickRequest request) => GenerationQuickPreview.Build(state, Master, request).Error;
+        Assert.Equal("generation_vox_mastery_budget", Error(plain with { Limits = new(VoxRank: budget + 1) }));
+        foreach (var bad in new[] { 0, 6 })
+            Assert.Equal("invalid_generation_quick_limits", Error(plain with { Limits = new(VoxRank: bad) }));
+        // Demônio puro não tem Vox, e o Desconhecimento continua arbitrado: sem prova de acesso, o gerador não compra.
+        foreach (var (preset, error) in new (string, string?)[]
+        {
+            ("pure-demon", "generation_vox_mastery_ineligible"), ("hybrid-demonic-unawareness", "generation_vox_mastery_ineligible"), ("pure-goddess", null), ("hybrid-divine-conflict", null)
+        })
+            Assert.Equal(error, Error(plain with { Quantity = 2, OriginPreset = preset, Optimization = null, Limits = new(VoxRank: 1) }));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -24,12 +24,12 @@ public sealed class GenerationSheetExplanationTests
     {
         public GenerationStarterConfirmation Service => new(Store, TimeProvider.System);
         public async Task<CampaignState> State() { await using var tx = await Store.Begin(Campaign, default); return tx.State; }
-        public async Task<(Guid Draft, GenerationStarterRequest Request)> Draft(int quantity, int level, string seed = "42", Func<int, GenerationQuickInitialState?>? initial = null)
+        public async Task<(Guid Draft, GenerationStarterRequest Request)> Draft(int quantity, int level, string seed = "42", Func<int, GenerationQuickInitialState?>? initial = null, GenerationQuickLimits? limits = null)
         {
             var (state, draft) = (await State(), Guid.NewGuid());
             GenerationQuickReviewRow[] review = [.. Enumerable.Range(0, quantity).Select(slot => new GenerationQuickReviewRow(slot, true, true, false, $"NPC {slot}", InitialState: initial?.Invoke(slot)))];
             var saved = await new GenerationQuickDrafts(new GenerationDraftService(Store)).Save(Campaign, Gm, new(draft, 0, GenerationQuickPreview.Version,
-                GenerationSeed.CurrentAlgorithmVersion, new(state.Revision, seed, quantity, level, 1, 10000, .25m), review, SheetRules.MasteryBudgetVersion));
+                GenerationSeed.CurrentAlgorithmVersion, new(state.Revision, seed, quantity, level, 1, 10000, .25m, Limits: limits), review, SheetRules.MasteryBudgetVersion));
             Assert.True(saved.IsSuccess, saved.Error);
             return (draft, new(1, state.Revision, review));
         }
@@ -192,7 +192,7 @@ public sealed class GenerationSheetExplanationTests
     public async Task TheSummaryIsTheSheetThatEntersTheCampaignWithFreshCounters()
     {
         await using var table = await Open();
-        var (draft, request) = await table.Draft(3, 3, initial: slot => slot == 1 ? new(Hp: new(7.5m, "Queda"), Energy: new(100, "Ritual")) : null);
+        var (draft, request) = await table.Draft(3, 3, initial: slot => slot == 1 ? new(Hp: new(7.5m, "Queda"), Energy: new(100, "Ritual")) : null, limits: new(VoxRank: 2));
         var (preview, rows) = await table.Explain(draft, request);
         var created = await table.Service.Confirm(table.Campaign, table.Gm, draft, new(Guid.NewGuid(), preview.Seal, request));
         Assert.True(created.IsSuccess, created.Error);
@@ -204,6 +204,9 @@ public sealed class GenerationSheetExplanationTests
             Assert.Equal(JsonSerializer.Serialize(new GenerationSheetSummary(view.Budget, view.Spent, view.Attributes, view.Skills, view.Masteries, view.HpMaximum, view.CurrentHp, view.CurrentEnergy, view.TalentSkillBonuses)),
                 JsonSerializer.Serialize(row.Summary));
             Assert.NotEmpty(sheet.Talents);
+            // D09-061: o posto de Vox chega à ficha pago pelo mesmo orçamento.
+            Assert.Equal((2, 2), (sheet.Masteries.Single(item => item.GroupId == "vox").Rank, sheet.Masteries.Single(item => item.GroupId == "vox").PurchasedPoints));
+            Assert.Equal(view.Budget.Masteries, view.Spent.Masteries);
             Assert.All(sheet.Talents, item => Assert.Equal(item.MaxUses, item.RemainingUses));
             Assert.All(sheet.Resources?.Counters ?? [], counter => Assert.Equal(counter.Maximum, counter.Value));
             Assert.False(sheet.VoxMasterBonusUsed);

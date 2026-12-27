@@ -26,7 +26,7 @@ export type StockRange = { minimum: number; maximum: number; mode?: number; curv
 export type AttributeLimit = { kind: number; minimum?: number; maximum?: number; weight?: number };
 export type SkillLimit = { id: string; minimum?: number; maximum?: number; excluded?: true; weight?: number };
 export type MasteryLimit = { id: string; weight: number };
-export type QuickLimits = { attributes?: AttributeLimit[]; skills?: SkillLimit[]; masteries?: MasteryLimit[]; secondary?: SecondaryTraining; skillGroups?: SkillGroup[]; training?: Training[] };
+export type QuickLimits = { attributes?: AttributeLimit[]; skills?: SkillLimit[]; masteries?: MasteryLimit[]; secondary?: SecondaryTraining; skillGroups?: SkillGroup[]; training?: Training[]; voxRank?: number };
 export const originPresets = {
   'hybrid-demonic-unawareness': 'Híbrido demoníaco · Desconhecimento',
   'hybrid-divine-unawareness': 'Híbrido divino · Desconhecimento',
@@ -602,7 +602,7 @@ export function normalizeQuickLimits(input: unknown, priorities: string[] = [], 
   if (input === undefined) return undefined;
   const record = (value: unknown, keys: string[]): value is Record<string, unknown> => !!value && typeof value === 'object'
     && !Array.isArray(value) && Object.keys(value).every(key => keys.includes(key));
-  if (!record(input, ['attributes', 'skills', 'masteries', 'secondary', 'skillGroups', 'training'])) return null;
+  if (!record(input, ['attributes', 'skills', 'masteries', 'secondary', 'skillGroups', 'training', 'voxRank'])) return null;
   const { attributes = [], skills = [], masteries = [] } = input;
   if (!Array.isArray(attributes) || !Array.isArray(skills) || !Array.isArray(masteries)) return null;
   const range = (item: Record<string, unknown>, low: number, high: number) => {
@@ -644,11 +644,12 @@ export function normalizeQuickLimits(input: unknown, priorities: string[] = [], 
   if (new Set(kinds.map(item => item.kind)).size !== kinds.length || new Set(ids.map(item => item.id)).size !== ids.length) return null;
   const secondary = normalizeSecondary(input.secondary);
   const skillGroups = normalizeGroups(input.skillGroups, skillPriorityIds, ids.filter(item => item.excluded).map(item => item.id)), training = normalizeTraining(input.training, Object.keys(conventionalMasteries));
-  if (secondary === null || skillGroups === null || training === null) return null;
-  if (!kinds.length && !ids.length && !groups.length && !secondary && !skillGroups && !training) return undefined;
+  const voxRank = input.voxRank;
+  if (secondary === null || skillGroups === null || training === null || voxRank !== undefined && !(between(voxRank, 1, 5) && Number.isInteger(voxRank))) return null;
+  if (!kinds.length && !ids.length && !groups.length && !secondary && !skillGroups && !training && voxRank === undefined) return undefined;
   return { ...(kinds.length ? { attributes: kinds.sort((a, b) => a.kind - b.kind) } : {}),
     ...(ids.length ? { skills: ids.sort((a, b) => a.id < b.id ? -1 : 1) } : {}),
-    ...(groups.length ? { masteries: groups.sort((a, b) => a.id < b.id ? -1 : 1) } : {}), ...(secondary && { secondary }), ...(skillGroups && { skillGroups }), ...(training && { training }) };
+    ...(groups.length ? { masteries: groups.sort((a, b) => a.id < b.id ? -1 : 1) } : {}), ...(secondary && { secondary }), ...(skillGroups && { skillGroups }), ...(training && { training }), ...(voxRank !== undefined && { voxRank: voxRank as number }) };
 }
 // Campo vazio é "sem limite". Qualquer coisa que não seja inteiro escrito por extenso é recusada, sem adivinhar.
 export function parseLimitsForm(value: (name: string) => string, priorities: string[] = [], masteryPriorities: string[] = []): QuickLimits | null | undefined {
@@ -667,9 +668,9 @@ export function parseLimitsForm(value: (name: string) => string, priorities: str
   const skills = skillPriorityIds.map(id => ({ id, ...bounds(`limit-skill-${id}`), ...weight(`limit-skill-${id}-weight`), ...(value(`limit-skill-${id}-excluded`) ? { excluded: true } : {}) }))
     .filter(item => Object.keys(item).length > 1);
   const masteries = Object.keys(conventionalMasteries).map(id => ({ id, ...weight(`limit-mastery-${id}-weight`) })).filter(item => Object.keys(item).length > 1);
-  const secondary = parseSecondaryForm(value);
+  const secondary = parseSecondaryForm(value), voxRank = read('vox-rank');
   const skillGroups = parseGroupsForm(value, skillPriorityIds, skills.filter(item => 'excluded' in item).map(item => item.id)), training = parseTrainingForm(value, Object.keys(conventionalMasteries));
-  return valid && secondary !== null && skillGroups !== null && training !== null ? normalizeQuickLimits({ attributes, skills, masteries, ...(secondary && { secondary }), ...(skillGroups && { skillGroups }), ...(training && { training }) }, priorities, masteryPriorities) : null;
+  return valid && secondary !== null && skillGroups !== null && training !== null ? normalizeQuickLimits({ attributes, skills, masteries, ...(secondary && { secondary }), ...(skillGroups && { skillGroups }), ...(training && { training }), ...(voxRank !== undefined && { voxRank }) }, priorities, masteryPriorities) : null;
 }
 // A especialização já define os seis pesos: junto dela, peso próprio de atributo é recusado.
 export const weighsAttributes = (limits: QuickLimits | undefined) => (limits?.attributes ?? []).some(limit => limit.weight !== undefined);
@@ -685,6 +686,7 @@ export function respectsLimits(preview: QuickPreview, limits: QuickLimits | unde
     && value >= (limit.minimum ?? 0) && value <= ('excluded' in limit && limit.excluded ? 0 : limit.maximum ?? Infinity);
   const actual = normalizeQuickLimits(preview.limits, preview.skillPriorities, preview.masteryPriorities);
   return actual !== null && JSON.stringify(actual) === JSON.stringify(limits)
+    && preview.candidates.every(row => row.masteries == null || row.masteries.find(item => item.id === 'vox')?.rank === limits?.voxRank)
     && respectsTraining(preview.candidates, limits?.training) && respectsSecondary(preview.candidates, limits?.secondary, preview.skillPriorities, preview.masteryPriorities)
     && preview.candidates.every(row => (limits?.attributes ?? []).every(limit => inside(row.attributes.find(item => item.kind === limit.kind)?.base, limit))
       && (limits?.skills ?? []).every(limit => inside(row.skills.find(item => item.id === limit.id)?.points ?? 0, limit)));
@@ -877,7 +879,7 @@ export function matchesManualEdit(before: QuickPreview, after: QuickPreview, pla
     if (!skill && !same(row.skills,next.skills)) return false;
     if (!mastery) return same(row.masteries,next.masteries);
     return next.masteries != null && new Set(next.masteries.map(m => m.id)).size === next.masteries.length
-      && next.masteries.every(m => Object.hasOwn(conventionalMasteries,m.id) && trained(m) === trained(row.masteries?.find(old => old.id === m.id)) && m.experience === 0)
+      && next.masteries.every(m => (Object.hasOwn(conventionalMasteries,m.id) || m.id === 'vox' && same(m,row.masteries?.find(old => old.id === 'vox'))) && trained(m) === trained(row.masteries?.find(old => old.id === m.id)) && m.experience === 0)
       && (!!attribute || same(row.provisionalResources,next.provisionalResources));
   });
 }

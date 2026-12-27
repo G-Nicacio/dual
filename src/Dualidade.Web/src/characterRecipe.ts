@@ -99,8 +99,8 @@ export function applyCharacter(current: TemplateRecipe, sheet: Sheet, choices: R
     return choice === 'fix' ? [{ id, minimum: amount, maximum: amount }] : choice === 'prefer' ? [{ id, weight: amount }] : [];
   })].sort((a, b) => a.id < b.id ? -1 : 1);
   const groups = chosen('masteries') === 'keep' ? current.limits?.masteries : undefined;
-  next.limits = attributes.length || skills.length || groups || current.limits?.secondary || current.limits?.skillGroups || current.limits?.training ? { ...(attributes.length && { attributes }), ...(skills.length && { skills }), ...(groups && { masteries: groups }), ...(current.limits?.secondary && { secondary: current.limits.secondary }),
-    ...(current.limits?.skillGroups && { skillGroups: current.limits.skillGroups }), ...(current.limits?.training && { training: current.limits.training }) } : undefined;
+  next.limits = attributes.length || skills.length || groups || current.limits?.secondary || current.limits?.skillGroups || current.limits?.training || current.limits?.voxRank ? { ...(attributes.length && { attributes }), ...(skills.length && { skills }), ...(groups && { masteries: groups }), ...(current.limits?.secondary && { secondary: current.limits.secondary }),
+    ...(current.limits?.skillGroups && { skillGroups: current.limits.skillGroups }), ...(current.limits?.training && { training: current.limits.training }), ...(current.limits?.voxRank && { voxRank: current.limits.voxRank }) } : undefined;
   const priorities = current.skillPriorities?.filter(id => chosen(`skill-${id}`) === 'keep');
   next.skillPriorities = priorities?.length ? priorities : undefined;
 

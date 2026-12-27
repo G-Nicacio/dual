@@ -493,7 +493,7 @@ public static class CandidateOptimization
             var passive = plan is null ? default : bonuses;
             // Escudo é defesa: a maestria dele não conta como a da arma, a não ser que o mestre a escolha.
             var mastery = current.Masteries.Length == 0 ? -1 : recipe.Mastery is { } anchor ? Array.FindIndex(current.Masteries, entry => entry.GroupId == anchor)
-                : Enumerable.Range(0, current.Masteries.Length).Where(index => current.Masteries[index].GroupId != "shields").DefaultIfEmpty(-1)
+                : Enumerable.Range(0, current.Masteries.Length).Where(index => current.Masteries[index].GroupId is not ("shields" or "vox")).DefaultIfEmpty(-1)
                     .MaxBy(index => (index < 0 ? 0 : current.Masteries[index].Rank, -index));
             var rank = mastery < 0 ? 0 : current.Masteries[mastery].Rank;
             var body = Remember(bodies, plan?.Attributes ?? [], () => new Body(SheetRules.Derive(current).Value!, SheetRules.HpMaximum(current),
