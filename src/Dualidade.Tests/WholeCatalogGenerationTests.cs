@@ -200,4 +200,66 @@ public sealed class WholeCatalogGenerationTests
                 Assert.True(plan.Ranks.Values.Sum() < SheetRules.Budget(level).Masteries);
             }
     }
+
+    // Energy de uma ficha já inicializada, com reserva e vazão do motor.
+    private static SheetState Paying(decimal stock, int control = 4, int level = 6, decimal? hp = null, decimal? energy = null)
+    {
+        var sheet = SheetRules.Create();
+        sheet = sheet with { Level = level, Secrets = sheet.Secrets with { EnergyStock = stock } };
+        sheet = sheet with { CurrentHp = hp ?? SheetRules.HpMaximum(sheet), Resources = new(ControlLevel: control) };
+        sheet = sheet with { CurrentEnergy = energy ?? EnergyRules.Derive(sheet).Value!.Reserve };
+        return sheet with { Resources = sheet.Resources! with { Health = HealthRules.Initialize(sheet) } };
+    }
+
+    [Fact]
+    public void CentralAbilitiesArePaidByTheEngineAndNotByAGuess()
+    {
+        // Trwanie com alguma Energy, mas menos que os 3.000 da ativação.
+        var poor = Paying(5_000);
+        Assert.InRange(EnergyRules.Derive(poor).Value!.Reserve, 1, 2_999);
+        var trwanie = RacialPaymentCheck.Of(poor, RacialAbility.Trwanie);
+        Assert.Equal((RacialPaymentStatus.Impossible, 3_000m), (trwanie.Status, trwanie.EnergyCost));
+        // Reserva sobra e a vazão não chega: Trwanie respeita a vazão, Strahl não.
+        var narrow = Paying(40_000);
+        var energy = EnergyRules.Derive(narrow).Value!;
+        Assert.True(energy.Reserve > 5_000 && energy.Limit < 3_000);
+        Assert.Equal((RacialPaymentStatus.Impossible, "energy_limit_exceeded"), (RacialPaymentCheck.Of(narrow, RacialAbility.Trwanie).Status, RacialPaymentCheck.Of(narrow, RacialAbility.Trwanie).Reason));
+        Assert.Equal(new(RacialAbility.Strahl, "Strahl", RacialPaymentStatus.Possible, 5_000), RacialPaymentCheck.Of(narrow, RacialAbility.Strahl));
+        // Vazão e reserva de sobra: Trwanie passa. Controle em 50% dobra o preço.
+        Assert.Equal(RacialPaymentStatus.Possible, RacialPaymentCheck.Of(Paying(400_000), RacialAbility.Trwanie).Status);
+        Assert.Equal(6_000, RacialPaymentCheck.Of(Paying(40_000, control: 1), RacialAbility.Trwanie).EnergyCost);
+
+        // Metade da Energy do disparo: a outra metade sai do HP máximo, e a ficha avisa quando isso custa a vida.
+        var half = Paying(40_000, energy: 2_500);
+        var vital = RacialPaymentCheck.Of(half, RacialAbility.Strahl);
+        Assert.Equal((RacialPaymentStatus.Possible, Numbers.Ceil(SheetRules.HpMaximum(half) / 2), false), (vital.Status, vital.HpCost, vital.Lethal));
+        Assert.True(RacialPaymentCheck.Of(Paying(40_000, energy: 2_500, hp: 1), RacialAbility.Strahl).Lethal);
+        Assert.True(RacialPaymentCheck.Of(Paying(40_000, energy: 0), RacialAbility.Strahl).Lethal);
+        Assert.False(half.Resources!.VitalPaymentEligible);
+
+        // Preço que o motor não fixa não vira nem "dá" nem "não dá".
+        foreach (var open in new[] { RacialAbility.Bastion, RacialAbility.Klatka, RacialAbility.Regeneration, RacialAbility.Zbrojownia })
+            foreach (var sheet in new[] { poor, Paying(400_000) })
+                Assert.Equal(new(open, RacialKnowledgeRules.Name(open), RacialPaymentStatus.Unverified), RacialPaymentCheck.Of(sheet, open));
+        Assert.Equal((RacialPaymentStatus.Possible, 0m), (RacialPaymentCheck.Of(poor, RacialAbility.Flight).Status, RacialPaymentCheck.Of(poor, RacialAbility.Flight).EnergyCost));
+    }
+
+    [Theory]
+    [InlineData("pure-goddess", SpecializationRole.Support, RacialAbility.Trwanie, RacialPaymentStatus.Impossible)]
+    [InlineData("pure-demon", SpecializationRole.Artillery, RacialAbility.Strahl, RacialPaymentStatus.Possible)]
+    public void TheGeneratedSheetSaysWhetherItsCentralAbilityCanBePaid(string origin, SpecializationRole role, RacialAbility central, RacialPaymentStatus expected)
+    {
+        var gm = Guid.NewGuid();
+        var state = new CampaignState(Guid.NewGuid(), "Fixture", 1, [new(gm, CampaignRole.GameMaster)], [], [], [], [], [], [], [], []);
+        var built = GenerationQuickPreview.Build(state, gm, Request(4, role, origin, smart: true) with { ExpectedRevision = 1 });
+        Assert.True(built.IsSuccess, built.Error);
+        Assert.All(built.Value!.Candidates, row =>
+        {
+            Assert.Equal(row.Racial!.Abilities.Where(item => item.Central).Select(item => item.Ability).Order(), row.Racial.Payments!.Select(item => item.Ability).Order());
+            var payment = row.Racial.Payments!.Single(item => item.Ability == central);
+            Assert.Equal(expected, payment.Status);
+            var enough = payment.EnergyCost <= row.ProvisionalResources.CurrentEnergy;
+            Assert.Equal(expected == RacialPaymentStatus.Possible && !enough, payment.HpCost > 0);
+        });
+    }
 }

@@ -40,6 +40,7 @@ export function RebalancePanel({ mesa, character, disabled, attributes, skillNam
       <label>Maestria de ataque<select name="mastery"><option value="">A busca escolhe</option>{trained.map(item => <option key={item.groupId} value={item.groupId}>{conventionalMasteries[item.groupId]}</option>)}</select></label>
       <label className="checkbox"><input type="checkbox" name="careful" /> Busca cuidadosa</label>
       <label className="checkbox"><input type="checkbox" checked={withRanks} onChange={e => setWithRanks(e.target.checked)} /> Redistribuir postos de maestria comprados</label>
+      {withRanks && <p role="note">Entram armas, escudos, Vox e as capacidades raciais que este NPC já conhece. O que foi aprendido ou treinado fica.</p>}
       <label className="checkbox"><input type="checkbox" checked={withTalents} onChange={e => setWithTalents(e.target.checked)} /> Trocar talentos comprados</label>
       {(withRanks || withTalents) && <label>Papel do NPC no rebalanceamento<select name="role" defaultValue="0">{roleNames.map((name, value) => <option key={name} value={value}>{name}</option>)}</select></label>}
       {withRanks && sheet.masteries.some(item => item.rank > 0) && <fieldset><legend>Maestrias que não mudam</legend><div className="actions">

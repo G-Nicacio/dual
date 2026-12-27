@@ -158,4 +158,60 @@ public sealed class CharacterRankAndTalentRebalanceTests
         var changed = demon with { Modifiers = [new("temp", AttributeKind.Strength, ModifierLayer.Temporary, ModifierOperation.Add, 1)] };
         Assert.Equal("administrative_rebalance_unsupported_context", Edit(State(changed), [new("blunt", 0), new("bows", 3)]).Error);
     }
+
+    private static SheetState Demon(params MasteryProgress[] masteries) => Sheet(sheet => sheet with
+    {
+        RacialIdentity = new(RacialOrigin.PureDemon, RacialEnergyNature.Demonic, null, "fixture"),
+        HistoricalClass = CharacterClass.Supernatural,
+        Masteries = masteries
+    });
+
+    // A sugestão usa os mesmos postos que a edição aceita: raciais e de Vox comprados entram na conta, e o que ela devolve precisa passar na edição.
+    private static (Dictionary<string, CharacterRankRow> Rows, SheetState After) Suggested(SheetState sheet, SpecializationRole role, params string[] keep)
+    {
+        var state = State(sheet);
+        var found = CharacterRebalance.Suggest(state, Gm, Npc, new(7, new(3, 3, 0, 1, 1), 0, true, [], [], Ranks: true, KeepMasteries: keep, Role: role));
+        Assert.True(found.IsSuccess, found.Error);
+        var ranks = found.Value!.Ranks!;
+        Assert.Equal(ranks.Rows.Sum(row => row.Before), ranks.Rows.Sum(row => row.After));
+        var after = sheet;
+        if (ranks.Investments.Length > 0)
+        {
+            var applied = Edit(state, ranks.Investments);
+            Assert.True(applied.IsSuccess, applied.Error);
+            after = applied.Value!;
+        }
+        return (ranks.Rows.ToDictionary(row => row.Id, StringComparer.Ordinal), after);
+    }
+
+    [Fact]
+    public void BoughtRacialRanksMoveInBothDirectionsAndWhatWasLearnedOrLockedStays()
+    {
+        // Demônio artilheiro com postos demais em Höllenschrei: um aprendido fica, os comprados saem, e Strahl, que ele conhece, recebe.
+        var sheet = Demon(new("racial-hollenschrei", 5, 9, 4), new("racial-strahl", 1, 0, 1), new("firearms", 3, 0, 3));
+        var (rows, after) = Suggested(sheet, SpecializationRole.Artillery);
+        Assert.Equal((1, 4, 0), (rows["racial-hollenschrei"].Learned, rows["racial-hollenschrei"].Before, rows["racial-hollenschrei"].After));
+        Assert.True(rows["racial-strahl"].After > 1);
+        Assert.Equal(new("racial-hollenschrei", 1, 9), after.Masteries.Single(item => item.GroupId == "racial-hollenschrei"));
+        Assert.Equal(SheetRules.Spent(sheet), SheetRules.Spent(after));
+        // De racial para arma, quando ainda não há arma, e a capacidade continua sabida.
+        var unarmed = Suggested(Demon(new MasteryProgress("racial-hollenschrei", 4, 0, 4)), SpecializationRole.Duelist);
+        Assert.Contains(unarmed.Rows.Values, row => SheetCatalog.Masteries.Any(group => group.Conventional && group.Id == row.Id) && row.After > 0);
+        Assert.True(RacialKnowledgeRules.Knows(unarmed.After, RacialAbility.Hollenschrei));
+        // De arma para racial: famílias espalhadas rendem menos que a regeneração do tanque, que é intrínseca.
+        Assert.True(Suggested(Demon(new("blunt", 5, 0, 5), new("bows", 3, 0, 3)), SpecializationRole.Tank).Rows["racial-regeneration"].After > 0);
+        // Capacidade que ninguém aprendeu não aparece, travada não muda, registro antigo não muda.
+        Assert.DoesNotContain("racial-blutspur", rows.Keys);
+        Assert.Equal(4, Suggested(sheet, SpecializationRole.Artillery, "racial-hollenschrei").Rows["racial-hollenschrei"].After);
+        Assert.True(Suggested(Demon(new("racial-hollenschrei", 2, 0, 3), new("blunt", 2, 0, 2)), SpecializationRole.Artillery).Rows["racial-hollenschrei"] is { Protected: true, Before: 3, After: 3 });
+    }
+
+    [Fact]
+    public void BoughtVoxRanksMoveToo()
+    {
+        // Sem Vox aprendido, o posto comprado não melhora nada hoje e pode ir para a arma; o aprendido fica.
+        var (rows, after) = Suggested(Sheet(sheet => sheet with { Masteries = [new("vox", 3, 0, 2)] }), SpecializationRole.Duelist);
+        Assert.Equal((1, 0), (rows["vox"].Learned, rows["vox"].After));
+        Assert.Equal(1, after.Masteries.Single(item => item.GroupId == "vox").Rank);
+    }
 }

@@ -15,6 +15,7 @@ Na prévia do gerador, o orçamento integral já é refeito a cada regeneração
 
 - **Redistribuir postos** e **trocar talentos** são opções separadas, e o papel do NPC orienta a escolha. A soma dos pontos comprados não muda.
 - **Só volta o que foi comprado.** O posto precisa ter ponto comprado registrado; o talento precisa ter custado exatamente o preço do cadastro que a ficha guarda. Concessão, aprendizado natural, treino e XP ficam. Registro antigo sem essa prova é protegido, e a tela diz.
+- **Raciais e Vox entram.** O posto da capacidade preferida do papel vale um terço de ataque na busca; forma de janela curta vale menos, e o que não combina com o papel vale pouco, mas não zero. São pesos iniciais, em `RacialSpecialization.RankWorth`.
 - **Dependentes saem juntos.** Tirar um talento mostra, antes da confirmação, todos os que dependem dele. Talento protegido que se apoia num comprado prende o comprado.
 - **O mestre manda:** manter, tirar ou deixar a busca decidir, item a item.
 - **Aplicar** é a edição administrativa: atômica, idempotente, com revisão conferida. HP, Energy, cargas, usos e recargas não são restaurados.

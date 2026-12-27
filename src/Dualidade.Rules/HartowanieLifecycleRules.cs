@@ -8,6 +8,7 @@ public sealed record HartowanieStep(CampaignState State, HartowanieActive? Activ
 // HartowanieCombatRules persiste estado/instância juntos; o serviço autoriza o controlador.
 public static class HartowanieLifecycleRules
 {
+    public const decimal ActivationCost = 200;
     // Discriminador explícito aprovado no catálogo; não inferir por nome nem por custo.
     public static bool ValidDefinition(ManifestationDefinition d) => d.Category == ManifestationCategory.Racial
         && d.Origin == new ManifestationOrigin(EntityKind.Character)
@@ -43,7 +44,7 @@ public static class HartowanieLifecycleRules
             return Result<HartowanieBinding>.Fail("hartowanie_definition_unavailable");
         var activation = FindPolicy(sheet, activationIds[0]);
         var maintenance = FindPolicy(sheet, maintenanceIds[0]);
-        if (activation is not { ReferenceCost: 200, Maintenance: false, SurchargeApplies: true }
+        if (activation is not { ReferenceCost: ActivationCost, Maintenance: false, SurchargeApplies: true }
             || maintenance is not { ReferenceCost: 100, Maintenance: true }
             || !ValidPolicy(activation, approvedPin) || !ValidPolicy(maintenance, approvedPin))
             return Result<HartowanieBinding>.Fail("hartowanie_policy_unavailable");

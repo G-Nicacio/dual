@@ -742,7 +742,8 @@ public static class GenerationQuickPreview
                     energy.Control, energy.PassivePool), genetics.Value!.Recipe is null ? null :
                 new(traits.Potential, traits.EnergyStock, attributes.Value!.Budget),
                 drawnLevel, drawnLevel is { } drawn ? SheetRules.Budget(drawn, traits.Potential) : null, extreme, optimized, secondary,
-                racial is null || limits?.Role is not { } played ? null : RacialSpecialization.Describe(racial, played, learnedSheet!, energy)));
+                racial is null || limits?.Role is not { } played ? null : RacialSpecialization.Describe(racial, played,
+                    learnedSheet! with { CurrentHp = resource.CurrentHp, CurrentEnergy = currentEnergy, Resources = resource.InitialState })));
         }
         if (relicFailures.Count > 0 && validRelicSlots == 0)
             return Fail(relicFailures[0].Error);

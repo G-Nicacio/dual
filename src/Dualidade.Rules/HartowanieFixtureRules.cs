@@ -19,7 +19,7 @@ public static class HartowanieFixtureRules
     public static Result<HartowanieFixtureProfile> Prepare(int rank)
     {
         if (rank is < 0 or > 5) return Result<HartowanieFixtureProfile>.Fail("invalid_hartowanie_fixture_mastery");
-        var activation = new EnergyPolicy(Identity + ":activation", "Hartowanie sintetica", Version, EnergyCategory.Conventional, 200,
+        var activation = new EnergyPolicy(Identity + ":activation", "Hartowanie sintetica", Version, EnergyCategory.Conventional, HartowanieLifecycleRules.ActivationCost,
             Source: Source, ManifestationId: Identity);
         var protection = new MitigationPolicy(Identity, Source, Reduction: .15m + .05m * rank,
             DirectOnly: true, NullBelowHpFraction: rank == 5 ? .05m : null);

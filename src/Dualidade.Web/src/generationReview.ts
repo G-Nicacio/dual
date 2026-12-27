@@ -17,7 +17,7 @@ export type AttributePin = { kind: number; invested: number; origin?: PinOrigin 
 export type SkillPin = { id: string; points: number; origin?: PinOrigin };
 export type MasteryPin = { id: string; rank: number; origin?: PinOrigin };
 // Only the conventional families in SheetCatalog. A missing mastery row represents rank zero in this quick recipe.
-export const masteryName = (id: string): string => conventionalMasteries[id] ?? racialMasteries[id] ?? id;
+export const masteryName = (id: string): string => conventionalMasteries[id] ?? racialMasteries[id] ?? (id === 'vox' ? 'Vox' : id);
 export const conventionalMasteries: Record<string, string> = { 'short-blades': 'Lâminas curtas', 'long-blades': 'Lâminas longas', polearms: 'Haste',
   blunt: 'Contundentes', flexible: 'Flexíveis', bows: 'Arcos', crossbows: 'Bestas', firearms: 'Armas de fogo', shields: 'Escudos', 'martial-arts': 'Artes Marciais' };
 export type StageSeed = { slot: number; skillsSeed?: string | null; masteriesSeed?: string | null; attributesSeed?: string | null; attributePins?: AttributePin[];
@@ -190,12 +190,20 @@ export function matchesImmortalPreparation(choices: InitialImmortal[], commandId
 }
 // Sorteio de nível (D09-014): pesos digitados pelo mestre. Com ele, nível e orçamento são de cada candidato, não da receita.
 // O que a especialização racial decidiu. Sem Arbitrated nem janela, a forma está sempre disponível.
-export type RacialOutcome = { role: number; abilities: { ability: number; name: string; intrinsic: boolean; rank: number; central: boolean }[]; availability: number; windowRounds?: number; arbitrated?: boolean; unpayable?: string[] };
-export function racialText({ abilities, availability, windowRounds, arbitrated, unpayable }: RacialOutcome): string[] {
+export type RacialOutcome = { role: number; abilities: { ability: number; name: string; intrinsic: boolean; rank: number; central: boolean }[]; availability: number; windowRounds?: number; arbitrated?: boolean; payments?: RacialPayment[] };
+// Status: 0 possível, 1 impossível, 2 ainda não verificável. HpCost só quando a Energy não basta e a regra completa com vida.
+export type RacialPayment = { ability: number; name: string; status: number; energyCost?: number; hpCost?: number; lethal?: boolean; reason?: string };
+export function paymentText({ name, status, energyCost, hpCost, lethal, reason }: RacialPayment): string {
+  if (status === 2) return `${name}: pagamento ainda não verificável, depende da política aprovada na campanha ou da cena.`;
+  if (status === 1) return `${name}: não dá para ativar. Custa ${energyCost ?? '?'} de Energy, ${reason === 'energy_limit_exceeded' ? 'acima da vazão' : 'e falta Energy'}.`;
+  return !energyCost ? `${name}: sem custo.` : !hpCost ? `${name}: dá para ativar, por ${energyCost} de Energy.`
+    : `${name}: só com sacrifício vital. Custa ${energyCost} de Energy e a falta tira ${hpCost} de HP${lethal ? ', o bastante para derrubar ou matar quem usa' : ''}.`;
+}
+export function racialText({ abilities, availability, windowRounds, arbitrated, payments }: RacialOutcome): string[] {
   const names = abilities.map(item => `${item.name}${item.rank ? ` no posto ${item.rank}` : ''}${item.central ? ' (central)' : ''}`).join(', ');
   return [names ? `Conhece ${names}.` : 'Nenhuma capacidade racial aprendida.',
     arbitrated ? 'Neste estágio é o mestre quem decide o que a forma alcança.' : windowRounds !== undefined ? `Só na Ascensão, por até ${windowRounds} rodadas: pesou ${Math.round(availability * 100)}% na construção. Nada é ativado sozinho.` : availability === 1 ? 'Forma sempre disponível.' : '',
-    unpayable?.length ? `Falta Energy para usar ${unpayable.join(' e ')} de uma vez.` : ''].filter(Boolean);
+    ...(payments?.length ? ['Com HP e Energy cheios, uma vez:', ...payments.map(paymentText)] : [])].filter(Boolean);
 }
 export type LevelChoice = { level: number; weight: number };
 type QuickBudget = { attributes: number; skills: number; masteries: number; talents: number };

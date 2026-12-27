@@ -65,6 +65,15 @@ public static class StrahlRules
             StrahlAmplificationUses: StrahlTalentRules.Acquisition(sheet, TalentExecutorRules.ExecutableRevisions(state), TalentEffectKind.StrahlDevastation)?.RemainingUses));
     }
 
+    // A política que Bind exige do Strahl convencional, para quem ainda não tem uma registrada na ficha.
+    internal static readonly EnergyPolicy ReferencePolicy = new("strahl", "Strahl", "reference", EnergyCategory.Strahl, ReferenceCost,
+        IgnoreLimit: true, VitalPayment: true, Source: "D04/ADR0016", ManifestationId: "strahl");
+
+    // D04/ADR0016: o acesso legítimo convencional já prova a aptidão vital.
+    // Não conceder nem persistir o antigo flag de arbitragem do pagamento avulso.
+    internal static Result<EnergyUseOutcome> Payment(SheetState sheet, EnergyPolicy policy, decimal time, CampaignState? campaign = null) =>
+        EnergyRules.PrepareJointStrahl(sheet with { Resources = sheet.Resources! with { VitalPaymentEligible = true } }, policy, time, campaign);
+
     public static Result<EnergyUseOutcome> Prepare(SheetState sheet, CombatAttack attack, bool crimson, decimal time,
         TalentDefinition[]? catalog = null, bool amplified = false, CampaignState? campaign = null)
     {
@@ -83,10 +92,7 @@ public static class StrahlRules
         if (policy.ControlOverride is { } legacy ? EnergyRules.LegacyControl(legacy) is null or 0 : EnergyRules.ControlLevel(sheet) is null or 0)
             return Result<EnergyUseOutcome>.Fail("control_resolution_required");
         if (crimson) policy = policy with { ControlOverride = Math.Max(policy.ControlOverride ?? EnergyRules.Derive(sheet).Value!.Control, RacialCapabilityRules.Doskonalosc(sheet) ? 1 : .95m) };
-        // D04/ADR0016: o acesso legítimo convencional já prova a aptidão vital.
-        // Não conceder nem persistir o antigo flag de arbitragem do pagamento avulso.
-        var candidate = sheet with { Resources = sheet.Resources! with { VitalPaymentEligible = true } };
-        var prepared = EnergyRules.PrepareJointStrahl(candidate, policy, time, campaign);
+        var prepared = Payment(sheet, policy, time, campaign);
         if (!prepared.IsSuccess) return prepared;
         var paid = prepared.Value!;
         return Result<EnergyUseOutcome>.Success(paid with

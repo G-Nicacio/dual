@@ -56,7 +56,8 @@ public static class CharacterRebalance
             sheet.Attributes.ToDictionary(entry => entry.Kind, entry => settled || request.KeepAttributes.Contains(entry.Kind) ? new OptimizationBound(entry.InvestedPoints, entry.InvestedPoints) : new(0, (int)points)),
             sheet.Skills.ToDictionary(entry => entry.Id, entry => settled || request.KeepSkills.Contains(entry.Id, StringComparer.Ordinal) ? new OptimizationBound(entry.Points, entry.Points) : new(0, 10), StringComparer.Ordinal),
             Bounds(),
-            new(1, request.Coherence, request.Careful, request.Focus, request.Attribute, request.Mastery, 0, request.Ranks ? request.Role ?? SpecializationRole.Generalist : null), new GenerationSeed(0, GenerationSeed.CurrentAlgorithmVersion, Version, Version, Version), Version, 0, ReviewedStarterTalents.Bonuses(state, sheet));
+            new(1, request.Coherence, request.Careful, request.Focus, request.Attribute, request.Mastery, 0, request.Ranks ? request.Role ?? SpecializationRole.Generalist : null), new GenerationSeed(0, GenerationSeed.CurrentAlgorithmVersion, Version, Version, Version), Version, 0, ReviewedStarterTalents.Bonuses(state, sheet),
+            request.Ranks ? RacialSpecialization.RankWorth(sheet, request.Role ?? SpecializationRole.Generalist) : null);
         if (!improved.IsSuccess)
             return Fail(improved.Error == "invalid_candidate_optimization" ? "invalid_character_rebalance" : improved.Error!);
         AttributeInvestment[] before = [.. sheet.Attributes.Select(entry => new AttributeInvestment(entry.Kind, entry.InvestedPoints))];
@@ -104,11 +105,18 @@ public static class CharacterRebalance
 
         // Sem pedido, todo posto fica preso onde está. Com ele, o aprendido é o chão de cada família, e racial, Vox e registro protegido não saem do lugar.
         Dictionary<string, OptimizationBound> Bounds() => sheet.Masteries.Select(entry => entry.GroupId)
-            .Concat(request.Ranks ? SheetCatalog.Masteries.Where(group => group.Conventional).Select(group => group.Id) : []).Distinct(StringComparer.Ordinal).ToDictionary(id => id, id =>
+            .Concat(request.Ranks ? SheetCatalog.Masteries.Where(group => group.Conventional).Select(group => group.Id)
+                .Concat(RacialKnowledgeRules.Known(sheet).Select(RacialKnowledgeRules.Mastery).OfType<string>()) : []).Distinct(StringComparer.Ordinal).ToDictionary(id => id, id =>
             {
                 var entry = progress.GetValueOrDefault(id) ?? new(id, 0, 0);
-                return !request.Ranks || kept.Contains(id, StringComparer.Ordinal) || RebalanceProvenance.Protected(entry) || !SheetCatalog.Masteries.Any(group => group.Conventional && group.Id == id)
-                    ? new OptimizationBound(entry.Rank, entry.Rank) : new(RebalanceProvenance.Learned(entry), entry.LearningPercent > 0 ? Math.Max(4, entry.Rank) : 5);
+                return !request.Ranks || kept.Contains(id, StringComparer.Ordinal) || RebalanceProvenance.Protected(entry) || !Movable(id)
+                    ? new OptimizationBound(entry.Rank, entry.Rank) : new(RebalanceProvenance.Learned(entry), !Grows(id) ? entry.Rank : entry.LearningPercent > 0 ? Math.Max(4, entry.Rank) : 5);
             }, StringComparer.Ordinal);
+
+        // Família própria da campanha não tem utilidade medida, e por isso fica onde está.
+        static bool Movable(string id) => id == "vox" || RacialKnowledgeRules.ByMastery(id) is not null || SheetCatalog.Masteries.Any(group => group.Conventional && group.Id == id);
+        // As mesmas recusas da edição administrativa: ponto comprado sempre pode sair, mas só entra em capacidade que a pessoa conhece e em Vox de quem pode usá-lo.
+        bool Grows(string id) => SheetCatalog.Masteries.Any(group => group.Conventional && group.Id == id)
+            || (RacialKnowledgeRules.ByMastery(id) is { } ability ? RacialKnowledgeRules.Knows(sheet, ability) : id == "vox" && RacialAccessRules.Inspect(sheet).Vox == RacialEligibility.Eligible);
     }
 }

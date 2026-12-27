@@ -37,3 +37,11 @@ test('postos e talentos só entram quando pedidos, e o que é aprendido, travado
   assert.deepEqual(rebalanceChanges({ ...good, investments: [], skillPoints: [], ranks }, [], id => id).map(row => [row.name, row.before, row.after]), [['Maestria Contundentes', 1, 0], ['Maestria Arcos', 3, 4]]);
   assert.equal(removalText({ id: 'A', dependents: ['B'] }, id => id), 'Sai A, e com ele B, que depende dele.');
 });
+
+test('postos raciais e de Vox comprados entram na troca com o nome certo', () => {
+  const sheet = { ...now, masteries: [{ groupId: 'racial-strahl', rank: 3, purchasedPoints: 2 }, { groupId: 'vox', rank: 1, purchasedPoints: 1 }] }, asked = { ...request, ranks: true, keepMasteries: [] };
+  const rows = [{ id: 'racial-strahl', learned: 1, before: 2, after: 0, protected: false }, { id: 'racial-regeneration', learned: 0, before: 0, after: 3, protected: false }, { id: 'vox', learned: 0, before: 1, after: 0, protected: false }];
+  const value = { ...good, investments: [], skillPoints: [], ranks: { rows, investments: rows.map(row => ({ id: row.id, purchasedPoints: row.after })) } };
+  assert.ok(matchesRebalance(value, 'a', asked, sheet)); assert.ok(!matchesRebalance(value, 'a', { ...asked, keepMasteries: ['racial-strahl'] }, sheet));
+  assert.deepEqual(rebalanceChanges(value, [], id => id).map(row => [row.name, row.before, row.after]), [['Maestria Strahl', 3, 1], ['Maestria Regeneração', 0, 3], ['Maestria Vox', 1, 0]]);
+});

@@ -70,7 +70,9 @@ public static class CandidateOptimization
     // D09-171: a mesma busca sobre uma ficha que já existe, contando os talentos que ela tem.
     public static Result<OptimizedAllocation> Improve(SheetState projected, IReadOnlyDictionary<AttributeKind, OptimizationBound> attributes,
         IReadOnlyDictionary<string, OptimizationBound> skills, IReadOnlyDictionary<string, OptimizationBound> masteries,
-        OptimizationRecipe recipe, GenerationSeed seed, string recipeId, ulong slot, PassiveCombatBonuses talents = default)
+        OptimizationRecipe recipe, GenerationSeed seed, string recipeId, ulong slot, PassiveCombatBonuses talents = default,
+        // Quanto vale cada posto de quem não é arma nem escudo, na escala de MasteryBenefits. Sem isto, a busca não o enxerga.
+        IReadOnlyDictionary<string, decimal>? rankWorth = null)
     {
         ArgumentNullException.ThrowIfNull(projected);
         ArgumentNullException.ThrowIfNull(attributes);
@@ -100,7 +102,7 @@ public static class CandidateOptimization
 
         try
         {
-            return Result<OptimizedAllocation>.Success(new Search(sheet, start, bounds!, recipe, seed.CreateStream(recipeId, slot, Version), bonuses: talents).Run());
+            return Result<OptimizedAllocation>.Success(new Search(sheet, start, bounds!, recipe, seed.CreateStream(recipeId, slot, Version), bonuses: talents, worth: rankWorth is null ? null : [.. groups.Select(id => rankWorth.GetValueOrDefault(id))]).Run());
         }
         catch (OverflowException)
         {
@@ -265,6 +267,7 @@ public static class CandidateOptimization
         private readonly int attributePoints;
         private readonly int mirrorLevel;
         private readonly PassiveCombatBonuses bonuses;
+        private readonly decimal[]? worth;
         private readonly EquipmentDefenseProfile? protection;
         private int operations;
         // Com o papel na conta, a primeira fase decide só as famílias: são poucas contas, e o resto da ficha se ajusta à arma escolhida.
@@ -291,10 +294,11 @@ public static class CandidateOptimization
         }
 
         internal Search(SheetState sheet, Plan start, OptimizationBound[][] bounds, OptimizationRecipe recipe, GenerationRandom random, SheetState? reference = null, PassiveCombatBonuses bonuses = default,
-            EquipmentDefenseProfile? protection = null)
+            EquipmentDefenseProfile? protection = null, decimal[]? worth = null)
         {
             this.sheet = sheet;
             this.bonuses = bonuses;
+            this.worth = worth;
             this.protection = protection;
             this.start = start;
             this.bounds = bounds;
@@ -555,7 +559,8 @@ public static class CandidateOptimization
             values[(int)OptimizationMeasure.Coherence] = plan is null ? 1 : 1 - Enumerable.Range(0, 2).Sum(category =>
                 Shares(Amounts(plan, category)).Select((share, index) => Math.Abs(share - shares[category][index])).Sum() / 2) / 2;
             // O espelho vale 1: é a escala, não um oponente. Só entram a arma principal e o escudo.
-            values[(int)OptimizationMeasure.MasteryBenefits] = plan is null || recipe.Role is not { } role ? 1 : 1 + Benefits(role, current, mastery, rank, body.Of(attack.Kind).Modifier + rank);
+            values[(int)OptimizationMeasure.MasteryBenefits] = plan is null || recipe.Role is not { } role ? 1 : 1 + Benefits(role, current, mastery, rank, body.Of(attack.Kind).Modifier + rank)
+                + (worth is null ? 0 : current.Masteries.Select((entry, index) => worth[index] * entry.Rank).Sum());
             return new(values, attack.Kind, rank == 0 && recipe.Mastery is null ? -1 : mastery, control);
         }
 

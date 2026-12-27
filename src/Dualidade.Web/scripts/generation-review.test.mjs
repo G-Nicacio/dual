@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { injuryText, injuryToday, parseLevelsForm, normalizeLevels, respectsLevels, candidateLevel, levelLabel, naturalPlan, withoutNatural, matchesNaturalPlan, topByMetric, selectOnly, parseLimitsForm, normalizeQuickLimits, limitText, weighsAttributes, editInitial, parseInitial, toDraftRows, fromDraftRows, sameDraftRows, sameInitial, respectsLimits, initialReview, applyReview, filterReview, compareMetric, selectedExport, stageSeeds, respectsStageLocks, startReviewHistory, recordReview, undoReview, redoReview, restoreReviewCheckpoint, duplicateReview, reviewHistoryLimit, exportQuickTemplate, parseQuickTemplate, quickTemplateRequest, matchesQuickTemplate, assistedReleaseOptions, assistedStagePlan, assistedStageChanges, transferValues, manualTransferPlan, matchesManualTransfer, valueOrigin, conventionalMasteries, normalizeQuickGenetics, parseGeneticsForm, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, originPresets, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation } from '../src/generationReview.ts';
+import { racialText, injuryText, injuryToday, parseLevelsForm, normalizeLevels, respectsLevels, candidateLevel, levelLabel, naturalPlan, withoutNatural, matchesNaturalPlan, topByMetric, selectOnly, parseLimitsForm, normalizeQuickLimits, limitText, weighsAttributes, editInitial, parseInitial, toDraftRows, fromDraftRows, sameDraftRows, sameInitial, respectsLimits, initialReview, applyReview, filterReview, compareMetric, selectedExport, stageSeeds, respectsStageLocks, startReviewHistory, recordReview, undoReview, redoReview, restoreReviewCheckpoint, duplicateReview, reviewHistoryLimit, exportQuickTemplate, parseQuickTemplate, quickTemplateRequest, matchesQuickTemplate, assistedReleaseOptions, assistedStagePlan, assistedStageChanges, transferValues, manualTransferPlan, matchesManualTransfer, valueOrigin, conventionalMasteries, normalizeQuickGenetics, parseGeneticsForm, canConfirmOrigin, originLevelCap, supportsInitialVox, supportsInitialRelic, originPresets, validHighRelicChoices, highRelicSelection, validProfaneChoices, profaneSelection, validAvatarChoices, avatarSelection, matchesAvatarPreparation, supportsFirstEcho, validFirstEchoChoices, firstEchoSelection, matchesFirstEchoPreparation, validImmortalChoices, immortalSelection, matchesImmortalPreparation } from '../src/generationReview.ts';
 const row = (slot, hp) => ({ slot, attributes: [{ kind: 0, base: hp }], skills: [], masteries: null,
   provisionalResources: { hpMaximum: hp, reserve: 0, limit: 0, passivePool: 0 } });
 const preview = { campaignRevision: 3, recipeVersion: 'v2', algorithmVersion: 1, seed: '18446744073709551615',
@@ -940,4 +940,17 @@ test('D09-061: posto de Vox é pedido inteiro, sobrevive ao template e é confer
   assert.ok(respectsLimits(preview({ voxRank: 2 }, 2), { voxRank: 2 })); assert.ok(respectsLimits(preview(undefined), undefined));
   assert.equal(respectsLimits(preview({ voxRank: 2 }, 1), { voxRank: 2 }), false); assert.equal(respectsLimits(preview({ voxRank: 2 }), { voxRank: 2 }), false);
   assert.equal(respectsLimits(preview(undefined, 1), undefined), false);
+});
+
+test('capacidade central diz se dá para pagar, se não dá ou se ainda não se sabe', () => {
+  const text = payments => racialText({ role: 0, availability: 1, abilities: [], payments }).join(' ');
+  const pay = (status, change = {}) => [{ ability: 0, name: 'Strahl', status, ...change }];
+  assert.match(text(pay(0, { energyCost: 5000 })), /Strahl: dá para ativar, por 5000 de Energy\./);
+  assert.match(text(pay(0, { energyCost: 5000, hpCost: 30 })), /só com sacrifício vital.*tira 30 de HP\./);
+  assert.match(text(pay(0, { energyCost: 5000, hpCost: 90, lethal: true })), /derrubar ou matar quem usa/);
+  assert.match(text(pay(0, { energyCost: 0 })), /sem custo/);
+  assert.match(text(pay(1, { energyCost: 3000, reason: 'energy_limit_exceeded' })), /não dá para ativar.*acima da vazão/);
+  assert.match(text(pay(1, { energyCost: 3000, reason: 'insufficient_energy' })), /não dá para ativar.*falta Energy/);
+  assert.match(text(pay(2)), /ainda não verificável/); assert.doesNotMatch(text(pay(2)), /dá para ativar/);
+  assert.doesNotMatch(text(undefined), /ativar/);
 });

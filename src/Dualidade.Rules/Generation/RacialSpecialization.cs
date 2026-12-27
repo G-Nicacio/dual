@@ -9,8 +9,8 @@ public sealed record RacialSpecializationOutcome(SpecializationRole Role, Racial
     // Rodadas da janela; ausente quando não há limite ou quando o mestre arbitra.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? WindowRounds = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Arbitrated = false,
-    // Alguma capacidade central depende de Energy que esta ficha não tem, ou não consegue gastar de uma vez.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? Unpayable = null);
+    // Uma linha por capacidade central, com a Energy, a vazão, o Controle e o HP desta ficha.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RacialPayment[]? Payments = null);
 public sealed record RacialSpecializationPlan(RacialAbility[] Learned, IReadOnlyDictionary<string, int> Ranks, RacialAbility[] Central, decimal Availability, int? WindowRounds, bool Arbitrated,
     // O mestre fixou o posto de uma capacidade que esta raça ou este estágio não alcança.
     bool Refused = false);
@@ -108,14 +108,22 @@ public static class RacialSpecialization
             [.. usable.Take(2).Select(item => item.Ability).Order()], share, rounds, arbitrated);
     }
 
-    public static RacialSpecializationOutcome Describe(RacialSpecializationPlan plan, SpecializationRole role, SheetState sheet, EnergyDerived? energy)
-    {
-        var known = RacialKnowledgeRules.Known(sheet);
-        // Só o Strahl tem custo de referência no próprio sistema; nas outras, dá para afirmar apenas que falta Energy quando não há nenhuma.
-        var beam = energy is null ? 0 : EnergyRules.Cost(new("strahl", "Strahl", "reference", EnergyCategory.Strahl, StrahlRules.ReferenceCost), energy, 0);
-        string[] unpayable = [.. plan.Central.Where(ability => energy is not { Reserve: > 0, Limit: > 0 } usable || ability == RacialAbility.Strahl && (beam > usable.Reserve || beam > usable.Limit)).Select(RacialKnowledgeRules.Name)];
-        return new(role, [.. known.Select(ability => new RacialSpecializationRow(ability, RacialKnowledgeRules.Name(ability), RacialKnowledgeRules.Intrinsic(ability),
+    // sheet já tem HP, Energy e Controle iniciais. O papel não muda por falta de recurso: a ficha diz o que acontece com cada capacidade central.
+    public static RacialSpecializationOutcome Describe(RacialSpecializationPlan plan, SpecializationRole role, SheetState sheet) =>
+        new(role, [.. RacialKnowledgeRules.Known(sheet).Select(ability => new RacialSpecializationRow(ability, RacialKnowledgeRules.Name(ability), RacialKnowledgeRules.Intrinsic(ability),
                 RacialKnowledgeRules.Mastery(ability) is { } mastery ? sheet.Masteries.FirstOrDefault(item => item.GroupId == mastery)?.Rank ?? 0 : 0, plan.Central.Contains(ability)))],
-            plan.Availability, plan.WindowRounds, plan.Arbitrated, unpayable.Length == 0 ? null : unpayable);
+            plan.Availability, plan.WindowRounds, plan.Arbitrated, plan.Central.Length == 0 ? null : [.. plan.Central.Select(ability => RacialPaymentCheck.Of(sheet, ability))]);
+
+    // D09-171: quanto vale um posto racial ou de Vox comprado, na escala dos benefícios de maestria. Um posto da capacidade preferida do papel
+    // vale um terço de ataque; a forma de janela curta vale menos. Fora do papel vale pouco, e nunca zero: não foi medido, o que não é inútil.
+    public static IReadOnlyDictionary<string, decimal> RankWorth(SheetState sheet, SpecializationRole role)
+    {
+        const decimal Preferred = .3m;
+        var share = sheet.RacialIdentity is { } identity ? Math.Max(.3m, Window(identity).Share) : 1;
+        var worth = RacialKnowledgeRules.Known(sheet).Where(ability => RacialKnowledgeRules.Mastery(ability) is not null)
+            .ToDictionary(ability => RacialKnowledgeRules.Mastery(ability)!, ability => Preferred * share * Math.Max(1, Affinity(role, ability)) / 10, StringComparer.Ordinal);
+        // Sem Vox aprendido, o posto não tem o que melhorar hoje.
+        worth["vox"] = Preferred * (sheet.VoxKnowledge is { } vox && (vox.Learned.Length > 0 || vox.Original is not null) ? .5m : .1m);
+        return worth;
     }
 }

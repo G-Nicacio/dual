@@ -4,6 +4,10 @@ namespace Dualidade.Rules;
 
 public static class TrwanieCombatRules
 {
+    public const decimal ActivationCost = 3000, MaintenanceCost = 400;
+    // A política de ativação que Bind exige, para quem ainda não tem uma registrada na ficha.
+    internal static readonly EnergyPolicy ReferencePolicy = new("trwanie", "Trwanie", "reference", EnergyCategory.Conventional, ActivationCost, Source: "L06", ManifestationId: "trwanie");
+
     public static EnergyPolicy ContextPolicy(SheetState sheet, Participant p, EnergyPolicy policy) => p.CrimsonRounds > 0
         ? policy with { ControlOverride = Math.Max(EnergyRules.Derive(sheet).Value!.Control, RacialCapabilityRules.Doskonalosc(sheet) ? 1 : .95m) } : policy;
     public static int EffectiveExpiry(SheetState sheet, TrwanieActive active) => checked(active.ExpiryRound + (RacialCapabilityRules.Doskonalosc(sheet) ? 2 : 0));
@@ -41,8 +45,8 @@ public static class TrwanieCombatRules
             IgnoreLimit: false, VitalPayment: false, EcoEligible: false
         } && EnergyRules.ValidatePolicy(p).IsSuccess && EnergyRules.Manifestation(p) == pin.Id;
         var activation = Policy(d.EnergyPolicyIds![0]); var maintenance = Policy(d.MaintenancePolicyIds![0]);
-        if (!Valid(activation) || !Valid(maintenance) || activation is not { ReferenceCost: 3000, Maintenance: false, SurchargeApplies: true }
-            || maintenance is not { ReferenceCost: 400, Maintenance: true }) return Result<TrwanieBinding>.Fail("trwanie_policy_unavailable");
+        if (!Valid(activation) || !Valid(maintenance) || activation is not { ReferenceCost: ActivationCost, Maintenance: false, SurchargeApplies: true }
+            || maintenance is not { ReferenceCost: MaintenanceCost, Maintenance: true }) return Result<TrwanieBinding>.Fail("trwanie_policy_unavailable");
         var rank = CombatMath.Mastery(sheet, d.Access.MasteryId!);
         if (rank is < 0 or > 5) return Result<TrwanieBinding>.Fail("trwanie_mastery_unavailable");
         return Result<TrwanieBinding>.Success(new(pin, activation, maintenance, rank, Duration(state, sheet, rank), d.Duration.Termination));

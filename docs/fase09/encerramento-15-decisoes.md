@@ -29,7 +29,9 @@ Passar em um não faz passar em outro. A falta de executor não impede aquisiç�
 
 - **Especialização pelo papel.** Oito papéis, e cada um dos 15 arquétipos aponta para um. O papel dá afinidade às capacidades da natureza do candidato, conforme P10, §10.3. Tabela em `RacialSpecialization`.
 - **Sem orçamento novo.** Postos raciais saem dos pontos de maestria de sempre, no máximo 40% deles pelo papel, e sobra sempre ao menos um para o foco convencional. Aprender capacidade não custa ponto de talento. Ninguém recebe tudo.
-- **Capacidade central é conferida.** Se falta Energy para usá-la de uma vez, a ficha diz.
+- **Capacidade central é conferida pelo pagamento do motor**, com HP e Energy cheios, para uma ativação (`RacialPaymentCheck`). São três respostas. *Possível*, com o custo, e quando a Energy não basta para o Strahl, com o HP que sai e o aviso de que o disparo pode custar a vida. *Impossível*, por falta de Energy ou por custo acima da vazão. *Ainda não verificável*, quando o preço vem da política aprovada na campanha ou depende da cena.
+  - O motor fixa o preço de Strahl (5.000, ignora a vazão), Trwanie (3.000 na ativação) e Hartowanie (200). Instinto e Voo não custam. As outras saem como não verificáveis: nenhum custo foi inventado.
+  - A conferência informa e não troca a especialização. Nas fichas de nível 4 dos testes, Trwanie sai como impossível, e a ficha diz isso.
 - **Ascensão.** Conflito pesa por 3 rodadas, Coexistência por 6, Aceitação por 10 e Assimilação não tem limite. Desconhecimento fica com o mestre. O estágio reduz quanto o híbrido investe no que só usa na forma. Nada é ativado, e não há tática de bot, que é da F10.
 
 ## Vox e maestrias: D09-062 e 101
@@ -41,6 +43,7 @@ Passar em um não faz passar em outro. A falta de executor não impede aquisiç�
 
 - **Posto exato.** A partir de uma ficha, cada maestria convencional, Vox ou racial pode ficar como está, ser fixada, ter faixa, virar preferência ou ser sorteada. Mestre fixado gera Mestre. O que não cabe é recusado com o motivo; nenhum posto desce em silêncio.
 - **Rebalancear talentos e postos.** O mestre escolhe o que manter e o que tirar. Tirar um talento mostra antes o pacote de dependentes que sai junto. Só volta o que tem prova de compra: concessão, aprendizado natural, treino e XP ficam. **Registro antigo que não permite separar comprado de concedido é protegido.**
+- **Postos raciais e de Vox comprados também mudam de lugar**, nas duas direções. Só recebe ponto a capacidade que o NPC conhece, e devolver o posto não apaga o aprendizado. Família própria da campanha fica onde está, porque não tem utilidade medida.
 - Aplicar passa pela edição administrativa: prévia, confirmação atômica e idempotente. HP, Energy, cargas, usos e recargas não são restaurados.
 
 ## Limites e medição: D09-147, 157 e 227

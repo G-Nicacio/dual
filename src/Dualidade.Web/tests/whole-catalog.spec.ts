@@ -53,9 +53,16 @@ test('gerador real: papel, nível 7 com o catálogo inteiro, receita com posto e
     await panel.getByRole('combobox', { name: 'Montar a ficha para funcionar bem', exact: true }).selectOption('100');
     await generate('Artilheiro QA', 7);
     await expect(panel.getByText('Papel: Artilharia', { exact: true })).toBeVisible();
-    await expect(panel.getByRole('article', { name: 'Candidato 1', exact: true })).toContainText(/Conhece .*Strahl no posto \d \(central\)/);
+    await expect(panel.getByRole('article', { name: 'Candidato 1', exact: true })).toContainText(/Conhece .*Strahl no posto \d \(central\).*Strahl: (dá para ativar|só com sacrifício vital)/);
     const demon = await npc('Artilheiro QA'), beam = demon.sheet.masteries.find(item => item.groupId === 'racial-strahl')!.rank;
     expect(demon.sheet.level).toBe(7); expect(beam).toBeGreaterThan(0); expect(demon.sheet.private.racialKnowledge).toContain(0);
+
+    // O posto racial comprado também volta: de artilheiro para tanque, Strahl perde e a regeneração, intrínseca, recebe.
+    await page.getByRole('button', { name: 'Fichas', exact: true }).click(); await page.getByRole('button', { name: /Artilheiro QA/ }).first().click();
+    await page.getByText('Rebalancear pontos do NPC', { exact: true }).click(); await page.getByLabel('Redistribuir postos de maestria comprados').check();
+    await page.getByRole('combobox', { name: 'Papel do NPC no rebalanceamento' }).selectOption({ label: 'Tanque' }); await page.getByRole('button', { name: 'Sugerir rebalanceamento' }).click();
+    const racial = page.getByRole('region', { name: 'Rebalanceamento sugerido' });
+    await expect(racial).toContainText('Maestria Strahl'); await expect(racial).toContainText('Maestria Regeneração'); expect(await npc('Artilheiro QA')).toEqual(demon);
 
     // A ficha vira receita: posto racial exato e faixa de uma convencional.
     await open(); await panel.getByRole('combobox', { name: 'Origem e estágio', exact: true }).selectOption('pure-demon');
