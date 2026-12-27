@@ -13,7 +13,7 @@ O motor é orientado a dados. O repositório traz as regras e fixtures sintétic
 - Cirurgia e ajustes do mestre esperam o fim do combate.
 - Integridade máxima: a do modelo, dobrada a cada raridade. Zero desliga a peça.
 - Defeito nasce oculto. Quem controla a ficha só o vê depois que o mestre revela, mas sente o efeito, sem o nome dele.
-- Integridade exata, condição e procedência são do mestre. Quem joga vê a faixa (intacto, desgastado, danificado, grave, crítico, destruído). A integridade da mente digital aparece, porque é a vida dela.
+- Integridade exata, condição e procedência são do mestre. Quem joga vê a faixa (intacto, desgastado, danificado, grave, crítico, destruído). A integridade da mente digital aparece só para o mestre e para quem controla a ficha, porque é a vida dela e não o estado de uma peça. Terceiros não recebem nada do corpo alheio. É uma interpretação de interface, que o CCO pode mudar.
 
 ## Carga e maestria
 
@@ -31,7 +31,7 @@ O motor é orientado a dados. O repositório traz as regras e fixtures sintétic
 
 ## Efeitos
 
-- Bônus de atributo não altera a base. CON é aceita: muda o HP máximo, e o atual acompanha pela mesma reconciliação do restante do sistema, uma vez por comando. Durante a Trwanie a mudança de CON espera. Cada fonte respeita o próprio teto.
+- Bônus de atributo não altera a base. CON é aceita: muda o HP máximo, e o atual acompanha pela mesma reconciliação do restante do sistema, uma vez por comando. Durante a Trwanie o máximo muda na hora e o HP fica congelado; ao encerrar, o teto é acertado antes de a dívida entrar. Cada fonte respeita o próprio teto.
 - Redução de dano corta o que sobrou das defesas, só na parcela física direta. Fontes multiplicam.
 - Crítico garantido exige acerto e não muda o resultado natural.
 - A Integração amplia apenas propriedades marcadas com `amplifiable`, uma vez, com o teto junto. Não amplia ações, integridade, capacidade, custo ou duração.
@@ -63,7 +63,7 @@ Ficha à parte: INT, PRE, VON, integridade e carga próprias. Uma ação e uma r
 - O preço é o de tabela com o fator de raridade uma vez. `maximumPrice` limita a combinação de cada NPC: não é orçamento, reserva nem compra. O teto é separado do equipamento e do dinheiro da ficha, e a cirurgia fica fora.
 - A prévia instala numa cópia descartada, pelas mesmas recusas da cirurgia. A confirmação repete a preparação, confere o selo e grava o lote inteiro ou nada. Não compra, não debita e não tira peça de estoque.
 - Origem incompatível ou técnica inata ativa: a ficha nasce sem cibernética e a prévia diz por quê. Híbrido e Profano dependem de autorização na receita.
-- Operações vêm da mesma biblioteca sorteada na instalação, em sorteio uniforme, e a prévia as mostra com ID e versão. A confirmação instala exatamente essas ou recusa. A tela separa quantos NPCs foram sorteados, quantos receberam e quantos foram recusados, com o motivo. Mente digital não é criada pelo gerador.
+- Operações vêm da mesma biblioteca sorteada na instalação, em sorteio uniforme, que é o ponto de partida experimental e ainda não o sorteio ponderado por modelo e corporação, e a prévia as mostra com ID e versão. A confirmação instala exatamente essas ou recusa. A tela separa quantos NPCs foram sorteados, quantos receberam e quantos foram recusados, com o motivo. Mente digital não é criada pelo gerador.
 - O que a busca não sabe medir aparece como não avaliado. O Índice de Poder ainda não conta a cibernética.
 
 ## O que ainda não executa

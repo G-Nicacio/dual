@@ -46,7 +46,10 @@ public sealed record DeferredHealthComponent(string Id, HealthParcelKind Kind, s
     HealingRestriction Restrictions, DamageType? Type = null, bool? Direct = null, DamageComponentSource? Source = null);
 public sealed record DeferredHealthImpact(string Id, decimal At, DeferredHealthComponent[] Components, bool Critical = false, DeferredAnatomy[]? Anatomy = null);
 public sealed record MaximumReductionSource(string Id, AttributeModifier? Modifier = null, PhysicalPropertyOverlay? Property = null,
-    AttributeAllocation? Constitution = null, AttributeAllocation? PreviousConstitution = null);
+    AttributeAllocation? Constitution = null, AttributeAllocation? PreviousConstitution = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] AutomaticConstitution? Automatic = null);
+// Quanto de CON vinha das peças e dos implantes ao entrar na Trwanie e quanto restava ao encerrar.
+public sealed record AutomaticConstitution(decimal Entry, decimal Settled);
 public sealed record MaximumNeutralization(string SettlementId, decimal At, decimal Amount, MaximumReductionSource Source, bool Released = false);
 public sealed record TrwanieState(decimal FrozenHp, decimal? StartedAt, string Source, DeferredHealthImpact[] Impacts,
     MaximumReductionSource[]? MaximumSourcesAtEntry = null, int? MasteryRank = null);

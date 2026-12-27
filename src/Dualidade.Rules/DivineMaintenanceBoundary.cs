@@ -93,7 +93,7 @@ public static class DivineMaintenanceBoundary
         });
         if (!paid.KeepTrwanie)
         {
-            var ended = TrwanieCombatRules.End(Snapshot(s), s.Encounter, actor, "trwanie_maintenance_failed");
+            var ended = TrwanieCombatRules.End(Snapshot(s), s.Encounter, actor, "trwanie_maintenance_failed", boundary: true);
             if (!ended.IsSuccess) throw new InvalidOperationException(ended.Error);
             Load(s, ended.Value!);
         }

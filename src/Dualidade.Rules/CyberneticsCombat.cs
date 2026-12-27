@@ -103,19 +103,19 @@ public static class CyberneticsCombat
         s.Require(Validate(s.State, s.Encounter, c)); var actor = c.ActorId!.Value; var body = CyberneticsRules.Body(s.State, actor)!; var unit = Unit(body, c.CyberId)!;
         Finish(s, body, body.Active!.First(a => a.UnitId == unit.Id), s.Encounter.Round, false);
     }
-    internal static void Finish(CombatSession s, CyberBody body, CyberActive active, int lastRound, bool full)
+    internal static void Finish(CombatSession s, CyberBody body, CyberActive active, int lastRound, bool full, bool settle = true)
     {
         var budget = Budget(s.State, s.Encounter, body.CharacterId); var name = CyberneticsRules.Model(s.State, CyberneticsRules.Units(body).First(u => u.Id == active.UnitId)).Name;
-        Store(s, CyberneticsRules.End(s.State, body, active, s.Encounter, lastRound, full));
+        Store(s, CyberneticsRules.End(s.State, body, active, s.Encounter, lastRound, full), settle);
         Grant(s, body.CharacterId, budget);
         s.Event("cyber_ended", body.CharacterId, message: full ? $"{name}: duração máxima atingida." : $"{name}: encerrado.");
         if (Read(s.State, s.Encounter, body.CharacterId).Any(r => r.Property is { Kind: CyberPropertyKind.Incapacitated })) Stun(s, body.CharacterId, name, 1);
     }
     internal static void Stun(CombatSession s, Guid target, string source, int rounds) => s.AddCondition(target, new($"{Collapse}:{s.CommandId:N}:{target:N}", Collapse, source, Remaining: rounds, Unit: TickUnit.GlobalRound,
         Restrictions: ActionRestriction.Main | ActionRestriction.Bonus | ActionRestriction.Movement | ActionRestriction.Reaction, KnownToController: true, Nature: ConditionNature.Neurological));
-    internal static void Store(CombatSession s, CyberBody body)
+    internal static void Store(CombatSession s, CyberBody body, bool settle = true)
     {
-        s.State = CyberneticsRules.Store(s.State, body);
+        s.State = CyberneticsRules.Store(s.State, body); if (!settle) return;
         var sheet = s.Sheet(body.CharacterId); var next = CyberneticsRules.Attributes(s.State, body, sheet, s.Encounter);
         if (!ReferenceEquals(sheet, next)) s.SetSheet(body.CharacterId, AttributeBonusRules.Vitality(sheet, next));
     }
@@ -157,6 +157,21 @@ public static class CyberneticsCombat
         var gain = CyberneticsRules.Sum(Read(s.State, s.Encounter, actor), CyberPropertyKind.ChargePerTurn);
         if (gain > 0) Store(s, body with { Charge = Math.Max(body.Charge, Math.Min(CyberneticsRules.ChargeMaximum(s.State, body), body.Charge + gain)) });
     }
+    // O que os implantes perdem na mesma virada em que a Trwanie acaba entra no teto antes da dívida. Só o teto: carga, recarga e Energy seguem para RoundStarted.
+    internal static CampaignState BeforeRound(CampaignState state, Encounter e, Guid id)
+    {
+        if (CyberneticsRules.Body(state, id) is not { } body) return state;
+        var sheet = CombatValidation.Sheet(state, id); var paying = sheet; var next = e with { Round = checked(e.Round + 1) }; body = CyberneticsRules.Clean(state, body, sheet, next);
+        foreach (var active in body.Active ?? [])
+        {
+            var model = CyberneticsRules.Model(state, CyberneticsRules.Units(body).First(u => u.Id == active.UnitId)); var full = next.Round > active.LastRound;
+            var current = CyberneticsRules.Store(state, body);
+            var paid = full ? default : CyberneticsRules.Pay(current, paying, body, CyberneticsRules.Cost(current, paying, CyberneticsRules.Read(current, body, next), model.Activation!.Maintenance, Specific(model)), active.PayWithEnergy);
+            if (paid is { IsSuccess: true }) (paying, body) = paid.Value; else body = CyberneticsRules.End(current, body, active, next, e.Round, full);
+        }
+        var changed = CyberneticsRules.Attributes(CyberneticsRules.Store(state, body), body, sheet, next);
+        return ReferenceEquals(sheet, changed) ? state : state with { Characters = [.. state.Characters.Select(c => c.Id == id ? c with { Sheet = AttributeBonusRules.Vitality(sheet, changed) } : c)] };
+    }
     // Manutenção no começo da rodada global, antes de qualquer ação extra. Sem pagamento inteiro, a capacidade termina.
     public static void RoundStarted(CombatSession s)
     {
@@ -164,21 +179,22 @@ public static class CyberneticsCombat
         {
             if (CyberneticsRules.Body(s.State, id) is not { } body) continue;
             var budget = Budget(s.State, s.Encounter with { Round = s.Encounter.Round - 1 }, id);
-            Store(s, CyberneticsRules.Clean(s.State, body, s.Sheet(id), s.Encounter));
+            // Atributo e HP fecham uma vez, com tudo que acabou e tudo que foi pago: um passo no meio cobraria a mesma perda duas vezes.
+            Store(s, CyberneticsRules.Clean(s.State, body, s.Sheet(id), s.Encounter), false);
             foreach (var unit in (body.Active ?? []).Select(a => a.UnitId).ToArray())
             {
                 body = CyberneticsRules.Body(s.State, id)!;
                 if ((body.Active ?? []).FirstOrDefault(a => a.UnitId == unit) is not { } active || active.ThroughRound >= s.Encounter.Round) continue;
-                if (s.Encounter.Round > active.LastRound) { Finish(s, body, active, s.Encounter.Round - 1, true); continue; }
+                if (s.Encounter.Round > active.LastRound) { Finish(s, body, active, s.Encounter.Round - 1, true, false); continue; }
                 var model = CyberneticsRules.Model(s.State, CyberneticsRules.Units(body).First(u => u.Id == unit)); var sheet = s.Sheet(id);
                 var charge = CyberneticsRules.Cost(s.State, sheet, CyberneticsRules.Read(s.State, body, s.Encounter), model.Activation!.Maintenance, Specific(model));
                 var paid = CyberneticsRules.Pay(s.State, sheet, body, charge, active.PayWithEnergy);
-                if (!paid.IsSuccess) { Finish(s, body, active, s.Encounter.Round - 1, false); continue; }
+                if (!paid.IsSuccess) { Finish(s, body, active, s.Encounter.Round - 1, false, false); continue; }
                 s.SetSheet(id, paid.Value.Sheet);
-                Store(s, paid.Value.Body with { Active = paid.Value.Body.Active!.Select(a => a.UnitId == unit ? a with { ThroughRound = s.Encounter.Round } : a).ToArray() });
+                Store(s, paid.Value.Body with { Active = paid.Value.Body.Active!.Select(a => a.UnitId == unit ? a with { ThroughRound = s.Encounter.Round } : a).ToArray() }, false);
                 s.Event("cyber_sustained", id, message: $"{model.Name}: manutenção de {Number(charge)}{(active.PayWithEnergy ? " em Energy" : " de carga")}.");
             }
-            Grant(s, id, budget);
+            Store(s, CyberneticsRules.Body(s.State, id)!); Grant(s, id, budget);
         }
     }
     // Depois de qualquer comando do encontro: quem caiu ou perdeu o sistema não sustenta nada.

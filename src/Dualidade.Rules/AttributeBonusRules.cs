@@ -19,24 +19,30 @@ public static class AttributeBonusRules
         return characters is null ? next : SurvivalRules.Settle(state, next with { Characters = characters });
     }
 
-    // Com o HP congelado pela Trwanie, a CON das peças espera o fim dela: mudar o máximo no meio mudaria o que foi congelado.
-    // O mesmo vale quando a mudança pede decisão do mestre, como numa neutralização ativa. Os outros atributos seguem normais.
+    // Com o HP congelado pela Trwanie só o máximo muda, na hora. A técnica acerta o teto antes da dívida quando termina (§28, D07).
     public static SheetState Vitality(SheetState before, SheetState after)
     {
         var old = after.Resources?.Health?.LastMaximum ?? SheetRules.HpMaximum(before); var maximum = SheetRules.HpMaximum(after);
-        if (old == maximum) return after;
-        if (after.Resources is not { } resources) return after.CurrentHp is > 0 and var hp ? after with { CurrentHp = Math.Max(0, Math.Min(maximum, hp + maximum - old)) } : after;
-        if (resources.Health?.Frozen == true) return KeepConstitution(before, after);
-        var settled = EnergyRules.Reconcile(before, after, temporaryConstitution: true);
-        return settled.IsSuccess ? settled.Value! : KeepConstitution(before, after);
+        if (after.Resources is not null)
+        {
+            // A soma pode mudar e o máximo não, quando a neutralização cobre a diferença: o vínculo ainda precisa ser conferido.
+            if (old == maximum && TrwanieMaximumRules.Links(after).Length == 0) return after;
+            var settled = EnergyRules.Reconcile(before, after, temporaryConstitution: true);
+            return settled.IsSuccess ? settled.Value! : throw new InvalidOperationException(settled.Error);
+        }
+        return old != maximum && after.CurrentHp is > 0 and var hp ? after with { CurrentHp = Math.Max(0, Math.Min(maximum, hp + maximum - old)) } : after;
     }
-    private static SheetState KeepConstitution(SheetState before, SheetState after)
+
+    // O que o encontro encerrado leva embora, como um implante ligado, sai do teto de quem está congelado antes de a dívida entrar.
+    public static CampaignState BeforeEncounterEnd(CampaignState state, Encounter e)
     {
-        static bool Ours(AttributeModifier m) => m.Attribute == AttributeKind.Constitution
-            && (m.Id.StartsWith(EquipmentAttributeRules.ModifierPrefix, StringComparison.Ordinal) || m.Id.StartsWith(CyberneticsRules.ModifierPrefix, StringComparison.Ordinal));
-        AttributeModifier[] kept = [.. after.Modifiers.Where(m => !Ours(m)), .. before.Modifiers.Where(Ours)];
-        // Igual ao que já estava: devolve a lista de antes, para a ficha não parecer editada a cada comando.
-        if (kept.Length == before.Modifiers.Length && kept.All(before.Modifiers.Contains)) kept = before.Modifiers;
-        return after with { Modifiers = kept };
+        var over = state with { Encounters = [.. state.Encounters!.Select(x => x.Id == e.Id ? e with { Ended = true } : x)] }; var settled = CyberneticsRules.Settle(over, EquipmentAttributeRules.Settle(over));
+        // O corpo sai limpo junto: recalcular com o implante ainda ligado desfaria o acerto e cobraria tudo de novo depois.
+        return state with
+        {
+            Cybernetics = settled.Cybernetics,
+            Characters = [.. state.Characters.Select((c, i) => c.Sheet is { Resources.Health.Frozen: true } old && settled.Characters[i].Sheet is { } next && !ReferenceEquals(old, next)
+                ? c with { Sheet = Vitality(old, next) } : c)]
+        };
     }
 }

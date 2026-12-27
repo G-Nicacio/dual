@@ -743,7 +743,8 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
             case CampaignAction.Cybernetics:
                 var cybernetics = CyberneticsEngine.Apply(state, command.CommandId, command.CyberChange!);
                 if (!cybernetics.IsSuccess) return Result<CampaignAck>.Fail(cybernetics.Error!);
-                var operated = CyberneticsRules.Settle(cybernetics.Value!, cybernetics.Value!);
+                // Implante e HP fecham juntos: gravar só o modificador esconderia do acerto final que o máximo mudou.
+                var operated = AttributeBonusRules.Settle(cybernetics.Value!, cybernetics.Value!);
                 // O corpo faz parte da ficha: mudou, a leitura antiga de quem a controla envelhece.
                 state = operated with { Characters = operated.Characters.Select(c => JsonSerializer.Serialize(CyberneticsRules.Body(state, c.Id)) != JsonSerializer.Serialize(CyberneticsRules.Body(operated, c.Id)) ? c with { Revision = checked(c.Revision + 1) } : c).ToList() };
                 auditTarget = command.CyberChange!.CharacterId ?? auditTarget; break;
