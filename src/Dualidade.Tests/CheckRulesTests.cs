@@ -44,9 +44,35 @@ public sealed partial class CombatTalentsTests
     }
 
     [Fact]
+    public void TheHourBelongsToTheSceneAndNotToEachUse()
+    {
+        var s = Table(Rested(TalentEffectKind.InsightRetry, RechargeKind.Scene), Rested(TalentEffectKind.SocialRetry, RechargeKind.Scene)) with { Encounters = [] };
+        int[] Uses(CampaignState x) => [Left(x, TalentEffectKind.InsightRetry), Left(x, TalentEffectKind.SocialRetry)];
+        CampaignState Wait(CampaignState x, decimal seconds) { var r = ResourceTime.Apply(x, Guid.NewGuid(), new(ResourceAction.AdvanceTime, Seconds: seconds, Reason: "Fixture")); Assert.True(r.IsSuccess, r.Error); return r.Value!; }
+        var social = new CheckChange(CheckKind.Skill, A, "deception", Difficulty: 1000);
+        // Um sai aos 10 minutos e o outro aos 59: os dois voltam juntos quando a cena faz uma hora.
+        s = Roll(Wait(s, 600), Look).Value!; s = Roll(Wait(s, 2940), social).Value!; Assert.Equal([0, 0], Uses(s)); Assert.Equal([0, 0], Uses(Wait(s, 59))); s = Wait(s, 60); Assert.Equal([1, 1], Uses(s));
+        // A cena seguinte começou na virada, e um salto longo cai no meio da cena certa.
+        s = Roll(Wait(s, 3540), Look).Value!; Assert.Equal(0, Uses(s)[0]); s = Wait(s, 60); Assert.Equal(1, Uses(s)[0]); s = Roll(Wait(s, 3 * 3600 + 3000), Look).Value!; Assert.Equal(0, Uses(Wait(s, 599))[0]); Assert.Equal(1, Uses(Wait(s, 600))[0]);
+    }
+
+    [Fact]
+    public void TheClockOfAFightEndsTheSceneAndTheEndOfTheFightStartsAnother()
+    {
+        var late = Table(Rested(TalentEffectKind.InsightRetry, RechargeKind.Scene)); late = late with { Timeline = late.Timeline! with { Seconds = 3590 } }; int Uses(CampaignState x) => Left(x, TalentEffectKind.InsightRetry);
+        var spent = Roll(late, Look).Value!; Assert.Equal(0, Uses(spent)); var turned = Round(spent); if (Encounter(turned).RoundDue) turned = Do(turned, new(CombatAction.ContinueRound)); Assert.Equal(3600, turned.Timeline!.Seconds); Assert.Equal(1, Uses(turned));
+        // Acabou a luta aos 3600: a nova cena vai até 7200, gaste quando gastar.
+        var over = Do(Roll(turned, Look).Value!, new(CombatAction.End, Reason: "Fixture")); Assert.Equal((1, 3600m), (Uses(over), Character(over, A).SceneStartedAt));
+        // Quem não tem talento por cena não ganha marca nenhuma na ficha.
+        Assert.Null(Character(over, B).SceneStartedAt);
+    }
+
+    [Fact]
     public void ThePlayerRollsOpenlyAndTheMasterSetsTheRest()
     {
         var s = Table(); Assert.Equal("forbidden", Roll(s, Look, false).Error); Assert.Equal("forbidden", Roll(s, new(CheckKind.Mental, A, Difficulty: 10), false).Error); Assert.Equal("forbidden", Roll(s, new(CheckKind.Skill, A, "stealth", Secret: true), false).Error);
+        // Dizer que a situação é a do implante dá bônus: quem confirma é o mestre.
+        Assert.Equal("forbidden", Roll(s, new(CheckKind.Skill, A, "perception", Implants: true), false).Error); Assert.True(Roll(s, new(CheckKind.Skill, A, "perception", Implants: true)).IsSuccess);
         var open = Roll(s, new(CheckKind.Skill, A, "stealth"), false).Value!; Assert.Null(Last(open).Passed); Assert.InRange(Last(open).Natural, 1, 20);
         foreach (var bad in new CheckChange[] { new(CheckKind.Skill, A), new(CheckKind.Skill, A, "nope"), new(CheckKind.Mental, A), Look with { OpponentId = B, OpponentSkill = "stealth" }, Look with { Difficulty = -1 }, new(CheckKind.Skill, A, "stealth", OpponentId: B), new(CheckKind.Skill, A, "stealth", OpponentId: A, OpponentSkill: "perception") })
             Assert.Equal("invalid_check", Roll(s, bad).Error);

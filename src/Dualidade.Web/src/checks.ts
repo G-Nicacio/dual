@@ -16,9 +16,9 @@ export function buildCheck(form: Form, gm: boolean): { change: Record<string, un
   if (form.kind === 3) return form.opponent ? { change: { ...base, opponentId: form.opponent }, problem: '' } : fail('Escolha de quem ler as motivações.');
   const attribute = form.attribute === '' ? {} : { attribute: Number(form.attribute) }, skill = form.kind === 0 ? { skill: form.skill } : {};
   if (form.kind === 0 && form.skill === 'performance' && form.attribute === '') return fail('Atuação não tem atributo fixo. Escolha um.');
-  const own = { ...base, ...skill, ...attribute, ...(form.kind === 0 && form.implants ? { implants: true } : {}) };
+  const own = { ...base, ...skill, ...attribute };
   if (!gm) return { change: own, problem: '' };
-  const reserved = { ...(form.context === '' ? {} : { context: Number(form.context) }), ...(form.secret ? { secret: true } : {}) };
+  const reserved = { ...(form.context === '' ? {} : { context: Number(form.context) }), ...(form.secret ? { secret: true } : {}), ...(form.kind === 0 && form.implants ? { implants: true } : {}) };
   if (form.against === 'person') return !form.opponent ? fail('Escolha o oponente.') : form.opponentSkill === 'performance' ? fail('O oponente precisa resistir com outra perícia.') : { change: { ...own, ...reserved, opponentId: form.opponent, opponentSkill: form.opponentSkill }, problem: '' };
   const typed = form.difficulty.trim().replace(',', '.');
   if (form.against === 'number' || form.kind !== 0) return /^\d{1,4}(\.\d{1,2})?$/.test(typed) && Number(typed) <= 1000 ? { change: { ...own, ...reserved, difficulty: Number(typed) }, problem: '' } : fail('Informe a dificuldade, de 0 a 1.000.');

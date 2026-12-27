@@ -74,7 +74,7 @@ public static class CombatAttackResolution
         attack = ItemMechanicsRules.Chamber(s.State, attack); if (plan.Follow != FollowStrike.BurstSecond) Load(s, attack);
         CyberneticsCombat.PayStrike(s, plan, attack);
         if (!plan.Counter && !opportunity && !FollowStrikes.Pay(s, plan) && !PerkRules.Pay(s, plan, attack)) ConventionalMasteryRules.Spend(s, plan.ActorId, attack);
-        MasteryLearningAwards.Practise(s, plan.ActorId, attack.MasteryId);
+        MasteryLearningAwards.Exchange(s, plan, attack, defense);
         CombatTalents.Commit(s, plan, attack, opportunity);
         if (s.Encounter.Pending?.RacialResponse is { Kind: RacialCapabilityKind.Przeskok, Evaded: true })
         {

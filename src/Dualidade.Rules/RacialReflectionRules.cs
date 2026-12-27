@@ -76,6 +76,7 @@ public static class RacialReflectionRules
     public static void Resolve(CombatSession s, PendingResolution pending, DefenseChoice choice)
     {
         s.Require(ValidateDefense(s.State, s.Encounter, pending, choice)); var reflected = pending.ReflectedAttack!;
+        MasteryLearningAwards.Exchange(s, pending.Plan, reflected.Attack, choice);
         CombatAttackResolution.ResolvePaidImpact(s, pending.Plan, choice, reflected.Attack, reflected.Before, reflected.Paid,
             reflected.Strahl, reflected.Benefits, pinnedRoll: reflected.Roll, reflector: reflected.ReflectorId);
         s.Encounter = s.Encounter with { Pending = null };

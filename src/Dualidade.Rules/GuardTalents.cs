@@ -5,7 +5,7 @@ namespace Dualidade.Rules;
 // Talentos que mudam a defesa de quem os tem ou de um aliado, e os que seguram uma queda. O número vem da definição.
 public static class GuardTalents
 {
-    private static bool Allies(Participant a, Participant b) => a.Profile.Team is { } team && team == b.Profile.Team;
+    internal static bool Allies(Participant a, Participant b) => a.Profile.Team is { } team && team == b.Profile.Team;
     internal static bool Adjacent(CampaignState state, Encounter e, Guid a, Guid b) => StrahlTalentRules.Distance(state, e, a, b, null) <= ItemMechanicsRules.AdjacentMetres;
 
     // ---- Bloqueio no lugar do aliado

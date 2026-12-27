@@ -59,7 +59,9 @@ public enum TalentEffectKind
     LearningNatural, LearningTransfer, LearningFormal, LearningNovice,
     // Testes que se repetem sozinhos, Vox e percepção de Energy.
     MentalRetry, InsightRetry, SocialRetry, IncantationRetry, IncantationGuard, QuickVox, StrikeVox,
-    SignatureMemory, FreeAnalysis, SenseBand, MeditationEntry, HiddenShot, MotiveReading, StructureDamage
+    SignatureMemory, FreeAnalysis, SenseBand, MeditationEntry, HiddenShot, MotiveReading, StructureDamage,
+    // Rituais: tempo de preparo, custo, erro percebido antes de começar e troca de componente auxiliar.
+    RitualPreparation, RitualSaving, RitualFlaws, RitualSubstitution
 }
 public enum ReviewedCheckContext { EnergyAnalysis, DetectableEnergy, DemonicRitualKnowledge, EvidenceConnection, InsightAgainstDeception, MedicalDiagnosis, FalseIdentity, DirectIntimidation, AreaAttackReflex, PhysicalCondition, FallOrForcedMovement, RitualRecords, MentalCondition, SupernaturalFear, MentalManipulation, MentalConditionRecovery, VoxResearch, MovementAcrobatics, EnergyInterferenceResistance }
 public sealed record ReviewedCheckBonus(string TalentId, ReviewedCheckContext Context, string? SkillId, string Label, int Bonus, decimal? SkillTotal);
@@ -72,9 +74,7 @@ public sealed record TalentDefinition(string Id, string Name, string Category, i
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     TalentRequirement[]? TypedPrerequisites = null);
 public sealed record TalentExecutorAuthorization(DefinitionPin Definition, string Fingerprint, Guid? ActorId, string Reason);
-public sealed record TalentAcquisition(string DefinitionId, string Version, int Cost, decimal? BudgetPotential = null, int? MaxUses = null, int? RemainingUses = null, RechargeKind RestRecharge = RechargeKind.None,
-    // Quando saiu o último uso por cena.
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] decimal? SpentAt = null);
+public sealed record TalentAcquisition(string DefinitionId, string Version, int Cost, decimal? BudgetPotential = null, int? MaxUses = null, int? RemainingUses = null, RechargeKind RestRecharge = RechargeKind.None);
 public sealed record SheetProfile(string Titles = "", string Portrait = "", string Biography = "", string ApparentRace = "",
     decimal? Age = null, decimal? HeightMetres = null, decimal? WeightKg = null);
 public sealed record ProgressionAccess(bool Innate = false, bool Relic = false, bool OtherSupernatural = false, bool FirstEcho = false, bool Avatar = false);
@@ -123,7 +123,9 @@ public sealed record SheetState(SheetProfile Profile, SheetSecrets Secrets, int 
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     ImmortalityState? Immortality = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    SurvivalPolicy? Survival = null);
+    SurvivalPolicy? Survival = null,
+    // Quando começou a cena desta pessoa. Só existe para quem tem talento por cena; sem registro, conta do início do relógio.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] decimal? SceneStartedAt = null);
 public sealed record SheetHistoryEntry(Guid CommandId, string Action, int PreviousLevel, int NewLevel, long GrantedExperience, DateTimeOffset At);
 public sealed record SheetBudget(int Attributes, int Skills, int Masteries, int Talents);
 public sealed record SheetSpent(int Attributes, int Skills, int Masteries, int Talents);

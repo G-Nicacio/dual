@@ -12,3 +12,11 @@ Baseline ApprovedMath: 2452 testes, 372 caminhos. GO autoral de 23/12/2026: esca
 - Sem integração com QuoteCurrentRank, GrantExperience, compra/concessão de rank, sampler, MT ou aprendizado real. Sem conversão de XP, arredondamento, grafo definitivo, reprecificação entre patamares ou abertura N7–N10. Não há migração SQL: snapshot existente usa JSON e campo opcional. Não criar registros em campanhas existentes pela instalação. Não há editor web nesta fatia; comando usa o serviço de campanha existente.
 
 QA candidata: teste puro de autorização, vínculo, escala, roundtrip e privacidade de projeção, e PostgresFact pelo CampaignService real, campanha descartável, replay, revisão, ausência de efeitos na ficha e revogação. Execução .NET/PG depende do DEV.
+
+## Registro em lote e sorteio (27/12/2026)
+
+- O mestre registra uma por uma, em lote, por sorteio ou misturando os dois. O lote só preenche o que falta: nada já registrado muda, e salvar de novo não sorteia outra vez.
+- A distribuição padrão é 15%, 60%, 20%, 4% e 1%, da menor aptidão à maior. É parâmetro do sorteio, não uma lei da população, e o mestre pode trocar os pesos.
+- O sorteio cobre as maestrias do catálogo que a pessoa pode treinar. Maestria racial só entra para quem é daquela natureza, e maestria individual, só para o dono.
+- No gerador, o mesmo sorteio é opcional. Sai da semente da ficha, aparece na prévia e é gravado na confirmação.
+- Só o mestre vê o resultado.

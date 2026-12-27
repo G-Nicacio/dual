@@ -1,6 +1,6 @@
-# F1: recompensa configurada antes da luta
+# F1 e F2: recompensa configurada antes da luta e paga no fim
 
-25/12/2026. GO de QA local da Dot, ambiente oficial pendente. O tráfego exato do valor foi acrescentado depois e aguarda auditoria. Guarda uma escolha do mestre. **Nenhum comando paga, calcula ou reserva a recompensa.**
+25/12/2026. GO de QA local da Dot, ambiente oficial pendente. O tráfego exato do valor foi acrescentado depois e aguarda auditoria. A F1 guarda uma escolha do mestre. A F2, de 27/12/2026, paga no fim do combate e está descrita no fim deste documento.
 
 Fonte: ML-P10 e a correção autoral da §136 do Caderno. A recompensa-base é definida pelo mestre ao criar o combate: XP bruto para boss, percentual para as demais lutas.
 
@@ -24,9 +24,39 @@ Fonte: ML-P10 e a correção autoral da §136 do Caderno. A recompensa-base é d
 
 `CombatRewardTests`, `StabilityTests.RewardIsPrivateIdempotentCorrectableAndNeverPaid` e `StabilityTests.ReceiptFromTheNumericFormatStillAnswersAndNothingElsePasses` no PostgreSQL e o cenário F1 em `combat.spec.ts` no navegador.
 
-## O que falta para pagar (F2), sem fonte ou sem decisão
+## F2: pagamento no fim do combate (27/12/2026)
 
-- Fórmula, pesos e teto do bônus de participação, e a regra contra farm.
-- Qual nível N usar para normalizar o XP bruto: `R(N) = 1000 × 2^(N−1)` está aprovada; antes de pagar é preciso confirmar na fonte se N é o nível do personagem ou outro.
-- Como o sistema reconhece "maestria relevante utilizada" e "participante relevante".
-- O pagamento vem depois de liquidar Trwanie.
+### O que a fonte diz
+
+As linhas são da conversa "Continuar RPG Frederick Conquista", salvo quando outro lugar é citado. O texto delas não está neste repositório.
+
+| Regra | Fonte |
+| --- | --- |
+| Cada participante relevante recebe a recompensa inteira, sem dividir pelo grupo | Linhas 18735 a 18770, decisão 3B.2, aceita pelo autor |
+| Cada maestria relevante recebe a recompensa inteira | Linhas 14433 e 14434 |
+| Uso conta para armas, manifestações e capacidades efetivamente usadas: ofensa, cura, defesa, controle, energia e amplificação | Mesma decisão 3B.2 |
+| Não há contribuição mínima | D13.3, resposta do autor |
+| XP bruto vira percentual por `R(N) = 1000 × 2^(N−1)`, com N igual ao nível do personagem que aprende | "Resposta ao chamado", exemplo do nível 6 com `R(6) = 32.000`, aprovado em D11.1 |
+| Percentual por luta comum e XP bruto em boss, escritos pelo mestre | Caderno, §135 e §136 |
+| O pagamento vem depois de liquidar a Trwanie | Caderno e ML-P10 |
+
+### Contra farm
+
+O aprendizado sai uma vez no fim do combate, não por número de usos. Só existe se o mestre escreveu a recompensa daquela luta. Golpe contra o próprio time, e defesa contra ele, não ensinam nada. A exclusão do fogo amigo veio da proposta do CCO de 23/12/2026, a que o autor respondeu "legal".
+
+### Como o sistema reconhece o uso
+
+- Ataque pago ensina a maestria da arma ou da técnica, acertando ou não. Cura e efeito em área contam do mesmo jeito.
+- Bloqueio com escudo ensina Escudos. Aparo ensina a arma que aparou. Esquiva não usa maestria e não ensina.
+- Vox, capacidade racial, técnica divina, regeneração deliberada e cibernética ensinam a maestria que cada definição declara.
+- Quem morre ao pagar a dívida da Trwanie não aprende. Quem cai e tem sobrevivência aprende.
+
+### Aptidão que ainda não foi registrada
+
+Nada é presumido: o aprendizado fica esperando no encontro, visível só para o mestre. Fica guardado também o que valia naquela luta (Inteligência, talentos de aprendizagem e transferência). Quando a aptidão é registrada, cada luta é paga uma vez, com os fatores dela. Exemplo: 4%, 6% e 2% esperando viram 24 pontos percentuais para uma aptidão de 2×.
+
+### O que fica de fora
+
+O bônus de participação por estatística é desejo do autor, mas nenhuma fórmula, peso ou teto foi aprovado. Ele não existe no código, e a recompensa-base é paga inteira.
+
+Provas: `MasteryLearningAwardsTests`, dentro de `CombatTalentsTests`.

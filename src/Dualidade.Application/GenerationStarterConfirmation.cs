@@ -58,7 +58,10 @@ public sealed record GenerationStarterRequest(long ExpectedDraftRevision, long E
     CandidateCyberRecipe? Cybernetics = null,
     // Sem este pedido, confirmar não compra nada nem mexe em estoque.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    StarterPurchaseRecipe? Purchase = null);
+    StarterPurchaseRecipe? Purchase = null,
+    // Pesos do sorteio de aptidões. Sem eles, a ficha nasce sem aptidão registrada e o mestre decide depois.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    decimal[]? AptitudeWeights = null);
 public sealed record GenerationStarterTalent(string Id, string Name, string Effect, string Version);
 public sealed record GenerationStarterRow(int Slot, string Name, string PrivateDescription, GenerationStarterTalent[] Talents,
     SheetSpent Spent, decimal? Hp, decimal? Energy, PassiveCombatBonuses Bonuses,
@@ -110,7 +113,9 @@ public sealed record GenerationStarterRow(int Slot, string Name, string PrivateD
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     CandidateCyberOutcome? Cybernetics = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    StarterPurchasePlan? Purchase = null);
+    StarterPurchasePlan? Purchase = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    MasteryAptitudeChoice[]? Aptitudes = null);
 public sealed record GenerationStarterDeficits(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] InitialResourceDeficit? Hp,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] InitialResourceDeficit? Energy);
@@ -264,6 +269,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             return Fail<Prepared>(AssistedCandidateEquipment.InvalidLock);
         if (!CandidateCybernetics.Valid(input.Cybernetics)) return Fail<Prepared>("generation_cyber_invalid");
         if (StarterPurchases.Error(state, input.Purchase) is { } purchaseError) return Fail<Prepared>(purchaseError);
+        if (!MasteryAptitudeDraw.ValidWeights(input.AptitudeWeights)) return Fail<Prepared>("generation_aptitude_weights_invalid");
         if (input.PriorInjury is { } asked && !PriorInjury.Valid(asked)) return Fail<Prepared>("generation_prior_injury_invalid");
         if (input.AssistedVoxLimit is not null && (input.AssistedVoxLimit is < 1 or > 28 || input.InitialVox is not { Length: > 0 }))
             return Fail<Prepared>("generation_vox_invalid_plan");
@@ -480,7 +486,9 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
                 naturals is { Length: > 0 } ? naturals : null, old.Candidates.Single(c => c.Slot == row.Slot).Level, talentPlan, deficits, prior,
                 input.PriorInjury is null ? null : PriorInjury.Unavailable(mastery.Skills.Attributes),
                 input.PriorInjury is null ? null : PriorInjury.Effective(mastery.Skills.Attributes, input.PriorInjury, known, GenerationQuickInitialState.MaximumInjuries), body,
-                input.Cybernetics is { } cyber ? CandidateCybernetics.Draw(state, sheet, cyber, seed, (ulong)row.Slot, innate is not null) : null));
+                input.Cybernetics is { } cyber ? CandidateCybernetics.Draw(state, sheet, cyber, seed, (ulong)row.Slot, innate is not null) : null,
+                // Sai da semente da ficha: rever a prévia não sorteia outra vez.
+                Aptitudes: input.AptitudeWeights is null ? null : MasteryAptitudeDraw.Draw(MasteryAptitudeDraw.Pertinent(state, sheet).Select(m => m.Id), input.AptitudeWeights, $"{old.Seed}:aptitudes:{row.Slot}")));
             sheets.Add(sheet);
             profaneAttributes.Add(prospectiveProfane is null ? null : mastery.Skills.Attributes);
             seals.Add(seal.Value!);
@@ -760,6 +768,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
             // Entra depois de todos, na mesma gravação: ou o lote inteiro nasce com a cibernética conferida, ou ninguém nasce.
             foreach (var (row, i) in value.Preview.Candidates.Select((row, i) => (row, i)))
             {
+                if (row.Aptitudes is { } aptitudes) next = MasteryAptitudeAuthority.Assign(next, characters[i].Id, aptitudes);
                 IReadOnlyDictionary<Guid, string>? purchased = null;
                 if (input.Selection.Purchase is { } shopping)
                 {

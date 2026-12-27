@@ -53,7 +53,7 @@ public static class BlastRules
         if (c.AttackId is not null)
         {
             attack = ItemMechanicsRules.Chamber(s.State, s.Participant(actor).Profile.Attacks.Single(a => a.Id == c.AttackId)); var model = Model(s.State, attack.WeaponId)!; (rule, name) = (model.Mechanics!.Blast!, model.Name);
-            CombatAttackResolution.Load(s, attack); MasteryLearningAwards.Practise(s, actor, attack.MasteryId); difficulty = 10 + CombatMath.Mod(sheet, attack.Attribute) + attack.MasteryRank; penetration = attack.ArmorPenetration;
+            CombatAttackResolution.Load(s, attack); difficulty = 10 + CombatMath.Mod(sheet, attack.Attribute) + attack.MasteryRank; penetration = attack.ArmorPenetration;
         }
         else
         {
@@ -63,6 +63,7 @@ public static class BlastRules
         if (rule.WeaponDamage) source = CombatAttackResolution.Burn([CombatMath.AttackDiceDamage(attack!, DamageRerollRules.Roll(s, new(s.CommandId.ToString("N"), actor, null, attack!.Id), attack, false), CombatMath.Attribute(sheet, attack.Attribute))], attack);
         else if (rule.Dice is { } dice) { for (var d = 0; d < dice.Length; d++) for (var i = 0; i < dice[d].Count; i++) amount += s.Dice.Draw(dice[d].Sides); source = [new(rule.Type, amount, Form: rule.Form)]; }
         s.Event("blast", actor, message: $"{name}: efeito em área de {rule.Radius} m."); var caught = Caught(s.State, s.Encounter, centre, rule.Radius);
+        if (caught.Any(id => id != actor && !GuardTalents.Allies(s.Participant(actor), s.Participant(id)))) MasteryLearningAwards.Practise(s, actor, attack?.MasteryId);
         // Todos testam antes de o efeito cair em alguém.
         var saves = caught.Select(id => (Id: id, Save: Save(s, id, rule.Save, difficulty, centre))).ToArray();
         foreach (var (id, save) in saves) Hit(s, actor, id, rule, source, save, name, penetration, attack?.Round == AmmunitionEffect.NonLethal);

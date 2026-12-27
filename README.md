@@ -8,12 +8,13 @@ Mesa web para mestrar o RPG autoral Dualidade. O servidor calcula, rola e guarda
 - **Combate:** iniciativa, ataque com janela de reação, manobras, técnicas, Vox, capacidades raciais, munição especial, granadas e supressão. O sistema resolve sozinho os talentos que o mestre autorizar.
 - **Arena:** mapa em metros nos três eixos, rota, salto, cobertura, visão e objetos destrutíveis.
 - **Testes:** perícia, resistência mental e oposição, abertos ou secretos, com as repetições que os talentos dão.
+- **Rituais:** grimório da campanha, preparo, Energy investida em etapas e registro do resultado. O efeito é sempre narrado pelo mestre.
 - **Cibernética:** sistemas operacionais, implantes, Quickhacks, defeitos e mentes digitais.
 - **Economia:** países, corporações, fábricas, rotas, mercados com estoque, inflação, dívida e reparo.
-- **Gerador de NPCs:** fichas completas a partir de uma receita, com chances visíveis, travas, modelos, Índice de Poder por área, cibernética e compra do equipamento no estoque da campanha.
+- **Gerador de NPCs:** fichas completas a partir de uma receita, com chances visíveis, travas, modelos, Índice de Poder por área, cibernética, aptidões de aprendizado e compra do equipamento no estoque da campanha.
 - **Mesa compartilhada:** jogadores conectados ao mesmo tempo, pausa, correção de lances e reconexão sem perder a janela aberta.
 
-Continuam com o mestre: rituais de grupo, técnicas narrativas, armadilhas, demolição, poções e os Quickhacks sem efeito numérico.
+Continuam com o mestre: o efeito dos rituais, técnicas narrativas, armadilhas, demolição, poções e os Quickhacks sem efeito numérico.
 
 ## Estado
 

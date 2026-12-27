@@ -46,6 +46,7 @@ public static class AccessPolicy
             executablePins, gm ? state.MasteryAptitudes : null, EconomyEngine.Project(state, gm, id => HasAssignedControl(state, actor, id)),
             CyberneticsEngine.Project(state, gm, id => HasAssignedControl(state, actor, id)),
             // O teste secreto e a dificuldade ficam com o mestre; o resultado é de quem rolou.
-            (state.Checks ?? []).Where(c => gm || !c.Secret && HasAssignedControl(state, actor, c.CharacterId)).Select(c => gm ? c : c with { Difficulty = null, OpponentId = c.OpponentId is { } other && visible.Any(v => v.Id == other) ? other : null }).ToArray() is { Length: > 0 } checks ? checks : null);
+            (state.Checks ?? []).Where(c => gm || !c.Secret && HasAssignedControl(state, actor, c.CharacterId)).Select(c => gm ? c : c with { Difficulty = null, OpponentId = c.OpponentId is { } other && visible.Any(v => v.Id == other) ? other : null }).ToArray() is { Length: > 0 } checks ? checks : null,
+            RitualRules.Project(state, gm, id => HasAssignedControl(state, actor, id)));
     }
 }

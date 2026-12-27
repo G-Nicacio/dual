@@ -4399,6 +4399,8 @@ test('gerador real: índice de poder por área compara com uma referência, sem 
 });
 
 test('gerador real: peça lendária e lesão antiga só saem com autorização, uma vez por NPC, e chegam à ficha', async ({ browser }) => {
+  // Quatro prévias integrais e uma confirmação: 15 segundos sozinho, e já passou dos 30 com três navegadores ao mesmo tempo.
+  test.setTimeout(60_000);
   const gm = await browser.newContext();
   try {
     const { path, page, panel, view, sets } = await equipmentTable(gm);

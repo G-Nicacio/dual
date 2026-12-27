@@ -310,3 +310,17 @@ Os números são lidos a cada conta, da definição que o mestre autorizou. A pr
 
 Os efeitos 71, 72, 73 e 76 exigem `maxUses` e recarga por descanso. O jogador prepara 71, 72 ou 73 antes de usar. Preparar e desistir são livres: o uso só é gasto quando o pagamento aproveita o efeito. O preparo fica preso ao talento e à revisão que o forneceram: se essa fonte for removida, trocada de revisão, desautorizada ou esgotada, o preparo não vale mais e nenhuma outra fonte paga no lugar. A manutenção não recebe os descontos 64 e 65.
 
+
+## Rituais
+
+Aba **Rituais**, em "Importar rituais". É uma lista JSON, e cada item tem:
+
+| Campo | Conteúdo |
+| --- | --- |
+| `id`, `name`, `translation`, `description` | Identificador, nome, tradução opcional e o que o ritual faz |
+| `preparationMinutes`, `executionMinutes`, `energy` | Tempos em minutos e custo em Energy inteira |
+| `essentials`, `auxiliaries`, `substitutes` | Listas de componentes. Só auxiliar pode ser trocado, com o talento e o aval do mestre |
+| `limits`, `source` | Limites do ritual e de onde ele veio |
+| `transferShare` | Só para ritual que passa Energy entre pessoas: a parte que chega, de 0 a 1 |
+
+Importar de novo com o mesmo `id` corrige o ritual. O que já começou guarda os números combinados.

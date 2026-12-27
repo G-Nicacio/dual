@@ -124,6 +124,34 @@ public sealed class MasteryAptitudeAuthorityTests
         Assert.Null(MasteryAptitudeAuthority.Resolve(next with { MasteryAptitudes = [next.MasteryAptitudes![0] with { Aptitude = (MasteryLearningAptitude)99 }] }, Gm, A, definition.Id));
     }
 
+    private static CampaignCommand Many(CampaignState state, MasteryAptitudeBatch batch) => new(Guid.NewGuid(), state.Revision, CampaignAction.SetMasteryAptitude, TargetId: A, Reason: "Fixture", MasteryAptitude: new("", null, batch));
+
+    [Fact]
+    public void ABatchKeepsWhatExistsTakesTheChosenAndDrawsTheRestOnce()
+    {
+        var state = Apply(State(), Command(State())); var batch = new MasteryAptitudeBatch([new("bows", MasteryLearningAptitude.Low)], true, [0, 0, 0, 100, 0]);
+        var done = MasteryAptitudeAuthority.Apply(state, Gm, Many(state, batch), "aa").Value!; Assert.Equal(SheetCatalog.Masteries.Select(m => m.Id).Order(), done.MasteryAptitudes!.Select(a => a.Definition.Id).Order());
+        MasteryLearningAptitude? Of(string id) => MasteryAptitudeAuthority.Resolve(done, Gm, A, id); Assert.Equal(MasteryLearningAptitude.Genius, Of("long-blades")); Assert.Equal(MasteryLearningAptitude.Low, Of("bows")); Assert.Equal(MasteryLearningAptitude.Prodigy, Of("vox"));
+        // Salvar de novo não sorteia de novo, e o que já existe só muda um por um.
+        Assert.Equal("mastery_aptitude_already_set", MasteryAptitudeAuthority.Apply(done, Gm, Many(done, new(DrawRemaining: true)), "bb").Error); Assert.Equal("mastery_aptitude_already_set", MasteryAptitudeAuthority.Apply(done, Gm, Many(done, batch with { DrawRemaining = false, Weights = null }), "bb").Error);
+        // Só o escolhido, sem sorteio.
+        Assert.Equal(2, MasteryAptitudeAuthority.Apply(state, Gm, Many(state, new([new("bows", MasteryLearningAptitude.Low)]))).Value!.MasteryAptitudes!.Length);
+        foreach (var bad in new MasteryAptitudeBatch[] { new(), new(DrawRemaining: true, Weights: [50, 50]), new(DrawRemaining: true, Weights: [15, 60, 20, 4, 2]), new([new("bows", MasteryLearningAptitude.Low)], false, [15, 60, 20, 4, 1]), new([new("bows", 0), new("bows", 0)]), new([new("bows", (MasteryLearningAptitude)9)]) })
+            Assert.Equal("invalid_mastery_aptitude", MasteryAptitudeAuthority.Apply(state, Gm, Many(state, bad), "aa").Error);
+        Assert.Equal("forbidden", MasteryAptitudeAuthority.Apply(state, Player, Many(state, batch), "aa").Error); Assert.Equal("invalid_mastery_aptitude", MasteryAptitudeAuthority.Apply(state, Gm, Many(state, batch) with { MasteryAptitude = new("bows", null, batch) }, "aa").Error);
+    }
+
+    [Fact]
+    public void TheDrawFollowsTheWeightsAndTheRaceDecidesWhatIsPertinent()
+    {
+        var drawn = MasteryAptitudeDraw.Draw(Enumerable.Range(0, 20_000).Select(i => "m" + i), null, "42"); decimal Share(MasteryLearningAptitude kind) => drawn.Count(d => d.Aptitude == kind) / 200m;
+        foreach (var (weight, kind) in MasteryAptitudeDraw.DefaultWeights.Zip(Enum.GetValues<MasteryLearningAptitude>())) Assert.InRange(Share(kind), weight - 1.5m, weight + 1.5m);
+        Assert.Equal(drawn, MasteryAptitudeDraw.Draw(Enumerable.Range(0, 20_000).Select(i => "m" + i), null, "42")); Assert.All(MasteryAptitudeDraw.Draw(["a", "b"], [0, 0, 0, 0, 100], "1"), d => Assert.Equal(MasteryLearningAptitude.Genius, d.Aptitude));
+        var state = State() with { MasteryCatalog = [new(TrwanieLifecycleTests.Mastery, "Divina", false), new("propria", "De outra pessoa", false, false), new("livre", "Livre", false)], Assets = new(Catalog: new(Manifestations: [TrwanieLifecycleTests.Definition])) };
+        string[] For(RacialIdentity? identity) => [.. MasteryAptitudeDraw.Pertinent(state, state.Characters[0].Sheet! with { RacialIdentity = identity }).Select(m => m.Id).Except(SheetCatalog.Masteries.Select(m => m.Id))];
+        Assert.Equal([TrwanieLifecycleTests.Mastery, "livre"], For(new(RacialOrigin.PureGoddess, RacialEnergyNature.Divine, null, "Fixture"))); Assert.Equal(["livre"], For(new(RacialOrigin.PureDemon, RacialEnergyNature.Demonic, null, "Fixture"))); Assert.Equal(["livre"], For(null));
+    }
+
     private sealed class Codec : IInviteCodec
     {
         public string Protect(string code) => code;

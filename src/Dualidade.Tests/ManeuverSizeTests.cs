@@ -39,7 +39,15 @@ public sealed partial class RacialArsenalTests
         // Fintar não depende do tamanho, e a exceção do mestre ainda libera o que a regra recusaria.
         Assert.Null(Asked(Sized(1.8m, 12), ManeuverKind.Feint)); var giant = Sized(1.8m, 12); var e = Encounter(giant);
         Assert.Null(Asked(giant with { Encounters = [e with { Participants = [.. e.Participants.Select(p => p.Profile.CharacterId == A ? p with { Profile = p.Profile with { ManeuverApprovals = [new(ManeuverKind.Trip, B, "Fixture")] } } : p)] }] }, ManeuverKind.Trip));
-        // Sem arena, ninguém é grande demais.
-        Assert.Null(Asked(giant with { Arena = null }, ManeuverKind.Trip));
+        // Sem arena, quem responde é a altura da ficha: a mesma manobra dá a mesma resposta com e sem mapa.
+        CampaignState Tall(CampaignState s, Guid id, decimal? metres) => s with { Characters = [.. s.Characters.Select(c => c.Id == id ? c with { Sheet = c.Sheet! with { Profile = c.Sheet.Profile with { HeightMetres = metres } } } : c)] };
+        foreach (var (height, refused) in new[] { (12m, true), (4.8m, true), (4.7m, false), (1.8m, false) })
+        {
+            var expected = refused ? "maneuver_target_too_large" : null;
+            Assert.Equal(expected, Asked(Tall(Sized(1.8m, height), B, height), ManeuverKind.Trip)); Assert.Equal(expected, Asked(Tall(giant with { Arena = null }, B, height), ManeuverKind.Trip));
+        }
+        Assert.Null(Asked(Tall(Tall(giant with { Arena = null }, B, 12), A, 6), ManeuverKind.Trip));
+        // Com mapa, vale o corpo que está nele. Sem mapa e sem altura escrita, a pessoa conta como Média.
+        Assert.Equal("maneuver_target_too_large", Asked(Tall(giant, B, 1.8m), ManeuverKind.Trip)); Assert.Null(Asked(Tall(giant with { Arena = null }, B, null), ManeuverKind.Trip));
     }
 }

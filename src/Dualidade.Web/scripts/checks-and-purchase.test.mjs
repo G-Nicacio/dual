@@ -1,13 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildCheck, checkText } from '../src/checks.ts';
+import { defaultWeights, emptyAptitude, matchesAptitudes, parseAptitudeWeights } from '../src/aptitude.ts';
+import { castingText, wholeEnergy } from '../src/rituals.ts';
 import { emptyPurchase, matchesPurchase, parsePurchase } from '../src/purchase.ts';
 
 const form = extra => ({ kind: 0, character: 'a', skill: 'perception', attribute: '', context: '', against: '', difficulty: '', opponent: 'b', opponentSkill: 'stealth', secret: false, implants: false, ...extra });
 
 test('o jogador manda só a perícia, mesmo que campos do mestre tenham sobrado', () => {
   assert.deepEqual(buildCheck(form({ against: 'number', difficulty: '15', secret: true, context: '3' }), false).change, { kind: 0, characterId: 'a', skill: 'perception' });
-  assert.deepEqual(buildCheck(form({ attribute: '4', implants: true }), false).change, { kind: 0, characterId: 'a', skill: 'perception', attribute: 4, implants: true });
+  // Dizer que a situação é a do implante é do mestre: marcado por quem joga, não vai.
+  assert.deepEqual(buildCheck(form({ attribute: '4', implants: true }), false).change, { kind: 0, characterId: 'a', skill: 'perception', attribute: 4 });
+  assert.deepEqual(buildCheck(form({ implants: true }), true).change, { kind: 0, characterId: 'a', skill: 'perception', implants: true });
 });
 test('o teste do mestre leva dificuldade ou oponente, nunca os dois', () => {
   assert.deepEqual(buildCheck(form({ against: 'number', difficulty: '15,5', secret: true }), true).change, { kind: 0, characterId: 'a', skill: 'perception', secret: true, difficulty: 15.5 });
@@ -35,4 +39,21 @@ test('a compra devolvida só vale se a conta fecha', () => {
   assert.ok(matchesPurchase(plan({}), recipe)); assert.ok(matchesPurchase(undefined, null)); assert.ok(!matchesPurchase(plan({}), null)); assert.ok(!matchesPurchase(undefined, recipe));
   for (const wrong of [{ total: 50 }, { left: 30 }, { left: -40 }]) assert.ok(!matchesPurchase(plan(wrong), recipe));
   assert.ok(!matchesPurchase(plan({}), { markets: ['outro'], budget: 100 }));
+});
+
+test('as chances de aptidão somam 100, com até duas casas', () => {
+  const on = weights => parseAptitudeWeights({ on: true, weights });
+  assert.deepEqual(parseAptitudeWeights(emptyAptitude), { weights: null, problem: '' }); assert.deepEqual(on(defaultWeights).weights, [15, 60, 20, 4, 1]); assert.deepEqual(on(['33,33', '66,67', '0', '0', '0']).weights, [33.33, 66.67, 0, 0, 0]);
+  for (const wrong of [['15', '60', '20', '4', '2'], ['', '60', '20', '4', '1'], ['-1', '61', '35', '4', '1'], ['15,001', '60', '20', '4', '1']]) { assert.equal(on(wrong).weights, null); assert.notEqual(on(wrong).problem, ''); }
+});
+test('a aptidão devolvida só vale se foi pedida e pode sair', () => {
+  const rows = [{ masteryId: 'a', aptitude: 1 }, { masteryId: 'b', aptitude: 4 }];
+  assert.ok(matchesAptitudes(rows, [0, 50, 0, 0, 50])); assert.ok(matchesAptitudes(undefined, null)); assert.ok(!matchesAptitudes(rows, null)); assert.ok(!matchesAptitudes(undefined, [15, 60, 20, 4, 1]));
+  assert.ok(!matchesAptitudes(rows, [0, 100, 0, 0, 0])); assert.ok(!matchesAptitudes([rows[0], rows[0]], [0, 100, 0, 0, 0])); assert.ok(!matchesAptitudes([], [0, 100, 0, 0, 0]));
+});
+test('a Energy do ritual é inteira e o registro mostra só o que veio', () => {
+  assert.equal(wholeEnergy('8.500'), 8500); assert.equal(wholeEnergy('0'), 0); for (const wrong of ['', '1,5', '-1', 'x', '1000000001']) assert.equal(wholeEnergy(wrong), null);
+  const casting = { id: '1', ritualId: 'r', name: 'Rito', characterId: 'a', at: 0, factor: 2, status: 1, preparationMinutes: 45, executionMinutes: 30, cost: 8500, paid: 500 };
+  assert.deepEqual(castingText(casting, id => id.toUpperCase()), ['A: 45 min de preparo, 30 min de execução, 8.500 de Energy. Investido: 500 de 8.500.', 'Fora do Inferno, conta com: componente demoníaco.']);
+  assert.match(castingText({ ...casting, donorId: 'a', receiverId: 'b', transfer: 5000, flaw: 'Verso errado' }, id => id.toUpperCase()).join(' '), /A entrega 5\.000 de Energy a B\. Erro no preparo: Verso errado/);
 });

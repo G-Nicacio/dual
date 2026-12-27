@@ -128,7 +128,7 @@ public sealed record Participant(CombatProfile Profile, decimal Initiative = 0, 
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] int ExtraReactions = 0,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool MindActed = false,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool MindReacted = false,
-    // Maestrias usadas em ataque, só no encontro que tem recompensa.
+    // Maestrias usadas na luta, só no encontro que tem recompensa.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string[]? Practised = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] TalentCombatState? Talents = null)
 {
@@ -236,7 +236,9 @@ public sealed record CombatEvent(long Sequence, Guid CommandId, decimal At, stri
     string Message = "", DiceRoll[]? Rolls = null, int? Natural = null, decimal? AttackTotal = null, bool Hit = false,
     bool Critical = false, bool Echo = false, int? EchoDie = null, DamageResolution? Damage = null,
     decimal Effective = 0, decimal Overkill = 0, string? RegionId = null, bool AnatomyProtected = false, bool PhysicalDice = false);
-public sealed record LearningOwed(Guid CharacterId, string MasteryId, int Level);
+// O que valia para quem aprendeu quando a luta acabou. A aptidão que chega depois não refaz o passado com a ficha de hoje.
+public sealed record LearningContext(decimal Intelligence, decimal Natural, decimal Novice, decimal Transfer);
+public sealed record LearningOwed(Guid CharacterId, string MasteryId, int Level, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LearningContext? Context = null);
 public sealed record Encounter(string Id, string Name, string RuleVersion, string Seed, long RandomCursor, Participant[] Participants,
     Guid[] Order, int NextIndex = 0, int Round = 1, TurnState? Turn = null, PendingResolution? Pending = null,
     Guid[]? ExtraTurns = null, bool RoundDue = false, bool Started = false, bool Ended = false,

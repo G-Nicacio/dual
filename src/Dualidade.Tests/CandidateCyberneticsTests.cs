@@ -212,6 +212,29 @@ public sealed class CandidateCyberneticsTests
     }
 
     [PostgresFact]
+    public async Task Aptidao_do_gerador_sai_uma_vez_e_so_o_mestre_ve()
+    {
+        await using var db = NpgsqlDataSource.Create(Environment.GetEnvironmentVariable("DUALIDADE_TEST_DB")!); await new PostgresStore(db).Migrate();
+        var store = new CampaignStore(db); var gm = await GenerationDraftPersistenceTests.User(db); var campaign = await store.Create(gm.Id, Guid.NewGuid(), "Aptidão fixture", default);
+        async Task<CampaignState> State() { await using var tx = await store.Begin(campaign, default); return tx.State; }
+        var commands = new CampaignService(store, new GenerationDraftPersistenceTests.Codec(), TimeProvider.System); Assert.True((await commands.Execute(campaign, gm, new(Guid.NewGuid(), (await State()).Revision, CampaignAction.InstallReviewedStarterTalents, Reason: "Fixture"))).IsSuccess);
+        var state = await State(); var draft = Guid.NewGuid(); GenerationQuickReviewRow[] review = [.. Enumerable.Range(0, 3).Select(slot => new GenerationQuickReviewRow(slot, true, true, false, $"NPC {slot}"))];
+        Assert.True((await new GenerationQuickDrafts(new GenerationDraftService(store)).Save(campaign, gm, new(draft, 0, GenerationQuickPreview.Version, GenerationSeed.CurrentAlgorithmVersion, new(state.Revision, "42", 3, 3, 1, 10000, .25m), review, SheetRules.MasteryBudgetVersion))).IsSuccess);
+        var service = new GenerationStarterConfirmation(store, TimeProvider.System); var plain = new GenerationStarterRequest(1, state.Revision, review); var bare = (await service.Prepare(campaign, gm, draft, plain)).Value!;
+        Assert.DoesNotContain("Aptitude", JsonSerializer.Serialize(plain)); Assert.DoesNotContain("Aptitude", JsonSerializer.Serialize(bare));
+        Assert.Equal("generation_aptitude_weights_invalid", (await service.Prepare(campaign, gm, draft, plain with { AptitudeWeights = [50, 40] })).Error);
+        var selection = plain with { AptitudeWeights = [0, 50, 0, 50, 0] }; var preview = (await service.Prepare(campaign, gm, draft, selection)).Value!; Assert.Equal(preview.Seal, (await service.Prepare(campaign, gm, draft, selection)).Value!.Seal);
+        // Cada NPC tem o próprio sorteio, e nenhum dos pesos zerados sai.
+        Assert.All(preview.Candidates, row => { Assert.Equal(SheetCatalog.Masteries.Length, row.Aptitudes!.Length); Assert.All(row.Aptitudes, a => Assert.True(a.Aptitude is MasteryLearningAptitude.Conventional or MasteryLearningAptitude.Prodigy)); });
+        Assert.NotEqual(preview.Candidates[0].Aptitudes!, preview.Candidates[1].Aptitudes!);
+        var commit = new GenerationStarterCommit(Guid.NewGuid(), preview.Seal, selection); var done = await service.Confirm(campaign, gm, draft, commit); Assert.True(done.IsSuccess, done.Error); await service.Confirm(campaign, gm, draft, commit);
+        var after = await State(); Assert.Equal(3 * SheetCatalog.Masteries.Length, after.MasteryAptitudes!.Length);
+        foreach (var row in preview.Candidates) { var id = after.Characters.Single(c => c.Name == row.Name).Id; Assert.All(row.Aptitudes!, a => Assert.Equal(a.Aptitude, MasteryAptitudeAuthority.Resolve(after, gm.Id, id, a.MasteryId))); }
+        var again = new CampaignCommand(Guid.NewGuid(), after.Revision, CampaignAction.SetMasteryAptitude, TargetId: after.Characters[0].Id, Reason: "Fixture", MasteryAptitude: new("", null, new(DrawRemaining: true))); Assert.Equal("mastery_aptitude_already_set", (await commands.Execute(campaign, gm, again)).Error);
+        var player = Guid.NewGuid(); var seen = after with { Members = [.. after.Members, new(player, CampaignRole.Player)], Access = [new(after.Characters[0].Id, player, true)] }; Assert.Null(AccessPolicy.Project(seen, player)!.MasteryAptitudes); Assert.NotNull(AccessPolicy.Project(seen, gm.Id)!.MasteryAptitudes);
+    }
+
+    [PostgresFact]
     public async Task Lote_nasce_com_a_cibernetica_da_previa_ou_nao_nasce()
     {
         await using var db = NpgsqlDataSource.Create(Environment.GetEnvironmentVariable("DUALIDADE_TEST_DB")!);

@@ -11,6 +11,7 @@ const SheetCatalogEditor = lazy(() => import('./SheetCatalogEditor').then(module
 const GenerationPanel = lazy(() => import('./GenerationPanel').then(module => ({ default: module.GenerationPanel })));
 const CharacterPowerPanel = lazy(() => import('./SheetPowerPanel').then(module => ({ default: module.CharacterPowerPanel })));
 const CyberneticsPanel = lazy(() => import('./CyberneticsPanel').then(module => ({ default: module.CyberneticsPanel })));
+const RitualsPanel = lazy(() => import('./RitualsPanel').then(module => ({ default: module.RitualsPanel })));
 const EconomyPanel = lazy(() => import('./EconomyPanel').then(module => ({ default: module.EconomyPanel })));
 const AssetPanel = lazy(() => import('./AssetPanel').then(module => ({ default: module.AssetPanel })));
 function form(event: FormEvent<HTMLFormElement>) { event.preventDefault(); return new FormData(event.currentTarget); }
@@ -28,7 +29,7 @@ export function CampaignPanel({ mesa, busy, command, inviteLink, initialCharacte
     : [...new Map(definitions.map(d => [d.id, d])).values()];
   return <>
     <div className="intro"><p className="eyebrow">{mesa.isGameMaster ? 'VISÃO DO MESTRE' : 'VISÃO DO JOGADOR'}</p><h1>{mesa.name}</h1></div>
-    <nav className="tabs" aria-label="Seções da campanha">{['Mesa', 'Fichas', 'Arena', 'Combate', 'Inventário e catálogos', ...(mesa.isGameMaster || mesa.cybernetics ? ['Cibernética'] : []), ...(mesa.isGameMaster || mesa.economy ? ['Economia'] : []), 'Registros', 'Ajuda', ...(mesa.isGameMaster ? ['Tempo e descanso', 'Gerador de NPCs', 'Administração'] : [])].map(item => <button aria-current={tab === item ? 'page' : undefined} key={item} onClick={() => { setTab(item); setSelected(''); }}>{item}</button>)}<a href={`/api/campaigns/${mesa.id}/export`} download>Exportar minha visão</a></nav>
+    <nav className="tabs" aria-label="Seções da campanha">{['Mesa', 'Fichas', 'Arena', 'Combate', 'Inventário e catálogos', ...(mesa.isGameMaster || mesa.cybernetics ? ['Cibernética'] : []), ...(mesa.isGameMaster || mesa.rituals ? ['Rituais'] : []), ...(mesa.isGameMaster || mesa.economy ? ['Economia'] : []), 'Registros', 'Ajuda', ...(mesa.isGameMaster ? ['Tempo e descanso', 'Gerador de NPCs', 'Administração'] : [])].map(item => <button aria-current={tab === item ? 'page' : undefined} key={item} onClick={() => { setTab(item); setSelected(''); }}>{item}</button>)}<a href={`/api/campaigns/${mesa.id}/export`} download>Exportar minha visão</a></nav>
     {mesa.table?.paused && <p className="table-status">Mesa pausada · reações e planos conservados.</p>}
     <PersistentReaction mesa={mesa} busy={busy} command={command} inline={['Mesa', 'Arena', 'Combate'].includes(tab)} />
     <label>Buscar no conteúdo disponível<input type="search" value={query} onChange={e => setQuery(e.target.value)} /></label>
@@ -60,11 +61,12 @@ export function CampaignPanel({ mesa, busy, command, inviteLink, initialCharacte
     {tab === 'Tempo e descanso' && mesa.isGameMaster && <RestPanel mesa={mesa} busy={busy} command={command} />}
     {tab === 'Inventário e catálogos' && <DeferredPanel label="inventário e catálogos"><AssetPanel mesa={mesa} busy={busy} command={command} /></DeferredPanel>}
     {tab === 'Cibernética' && <DeferredPanel label="cibernética"><CyberneticsPanel mesa={mesa} busy={busy} command={command} /></DeferredPanel>}
+    {tab === 'Rituais' && <DeferredPanel label="rituais"><RitualsPanel mesa={mesa} busy={busy} command={command} /></DeferredPanel>}
     {tab === 'Economia' && <DeferredPanel label="economia"><EconomyPanel mesa={mesa} busy={busy} command={command} /></DeferredPanel>}
     {tab === 'Arena' && <ArenaPanel mesa={mesa} busy={busy} command={command} />}
     {tab === 'Mesa' && <TablePanel mesa={mesa} busy={busy} command={command} navigate={(section, character) => { setTab(section); setSelected(character ?? ''); }} />}
     {tab === 'Combate' && <CombatPanel mesa={mesa} busy={busy} command={command} />}
-    {tab === 'Gerador de NPCs' && mesa.isGameMaster && mesa.revision !== null && <DeferredPanel label="gerador de NPCs"><GenerationPanel cyberModels={mesa.cybernetics?.catalog?.models ?? []} markets={mesa.economy?.full?.markets ?? []} key={mesa.id} campaign={mesa.id} revision={mesa.revision} models={mesa.assets?.models} definitions={currentDefinitions} relics={mesa.assets?.relics} archive={mesa.assets?.private} characters={mesa.characters} talents={mesa.talentCatalog} authorizations={mesa.talentExecutorAuthorizations} /></DeferredPanel>}
+    {tab === 'Gerador de NPCs' && mesa.isGameMaster && mesa.revision !== null && <DeferredPanel label="gerador de NPCs"><GenerationPanel masteries={mesa.masteryCatalog} cyberModels={mesa.cybernetics?.catalog?.models ?? []} markets={mesa.economy?.full?.markets ?? []} key={mesa.id} campaign={mesa.id} revision={mesa.revision} models={mesa.assets?.models} definitions={currentDefinitions} relics={mesa.assets?.relics} archive={mesa.assets?.private} characters={mesa.characters} talents={mesa.talentCatalog} authorizations={mesa.talentExecutorAuthorizations} /></DeferredPanel>}
     {tab === 'Administração' && mesa.isGameMaster && <>
       <DeferredPanel label="catálogo de fichas"><SheetCatalogEditor mesa={mesa} busy={busy} command={command} /></DeferredPanel>
       <section className="panel"><h2>Campanha</h2><form onSubmit={e => { const data = form(e); void command({ action: 11, name: val(data, 'name') }); }}><label>Nome da campanha<input name="name" defaultValue={mesa.name} required maxLength={100} /></label><button disabled={busy}>Renomear campanha</button></form></section>

@@ -173,6 +173,7 @@ public static class StrahlSalvoCombatRules
                 var proximity = salvo.Proximity ? StrahlTalentRules.Proximity(distance) : 1;
                 var benefits = new StrahlBenefits(rank, rank >= 4, false, salvo.AccuracyBonus, proximity,
                     salvo.DamageAt(distance), null, amplified);
+                MasteryLearningAwards.Exchange(s, plan, attack, defense);
                 CombatAttackResolution.ResolvePaidImpact(s, plan, defense, attack, before, salvo.Payment.Sheet, null, benefits);
             }
             if (!s.Dice.Complete) return Result<CampaignState>.Fail("invalid_physical_rolls");

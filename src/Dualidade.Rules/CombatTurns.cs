@@ -246,8 +246,7 @@ public static class CombatTurns
             foreach (var active in (sheet.Resources?.Arsenal?.Active ?? []).Where(a => a.Kind == RacialCapabilityKind.Cisza).ToArray())
                 s.State = RacialArsenalCommands.End(s.State, id, active.Id);
         }
-        MasteryLearningAwards.End(s);
-        foreach (var p in s.Encounter.Participants) s.SetSheet(p.Profile.CharacterId, CheckRules.NewScene(s.Sheet(p.Profile.CharacterId)));
+        foreach (var p in s.Encounter.Participants) s.SetSheet(p.Profile.CharacterId, CheckRules.NewScene(s.Sheet(p.Profile.CharacterId), s.Time));
         EnergyTalents.EndCombat(s);
         var ending = s.Encounter.Participants.Where(p => p.Trwanie is not null
             || s.Sheet(p.Profile.CharacterId).Resources?.Health is { Frozen: true, Trwanie: not null }).Select(p => p.Profile.CharacterId).ToArray();
@@ -257,6 +256,8 @@ public static class CombatTurns
         s.State = trwanie.Value!;
         s.Encounter = CombatEngine.Find(s.State, s.Encounter.Id)!;
         foreach (var actor in ending) s.Event("trwanie_ended", actor, message: "trwanie_encounter_end");
+        // Só depois da dívida da Trwanie: quem morre ao pagá-la não aprende como sobrevivente.
+        MasteryLearningAwards.End(s);
         if (s.Encounter.ScopeId is { } scope) s.ApplyAsset(new(AssetAction.EndScope, Id: scope, Reason: "Encerramento do encontro: " + c.Reason));
         s.Encounter = s.Encounter with
         {

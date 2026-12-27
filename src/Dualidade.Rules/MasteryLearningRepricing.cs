@@ -14,7 +14,7 @@ public static class MasteryLearningRepricing
 {
     public static Result<MasteryLearningRepricedAdvance> Quote(CampaignState state, SheetState sheet,
         MasteryLearningPercentageProgress progress, MasteryLearningInput input, MasteryLearningUnit unit,
-        int? level, decimal baseIntelligence, MasteryLearningAptitude? aptitude)
+        int? level, decimal baseIntelligence, MasteryLearningAptitude? aptitude, LearningContext? kept = null)
     {
         if (!MasteryLearningPercentageAdvance.ApplyFinal(progress, 0).IsSuccess || input.CurrentRank != progress.Rank)
             return Fail("invalid_mastery_learning_percentage_progress");
@@ -50,19 +50,20 @@ public static class MasteryLearningRepricing
                 return Fail(factors.Error!);
             var approvedFactors = factors.Value!;
 
+            // A kept context replaces today's sheet: the award belongs to the moment it was earned.
             // Re-evaluate the existing synthetic MT authority and MT05 applicability for every rank.
             var components = MasteryLearningComponents.Quote(state, sheet,
                 input with { CurrentRank = rank, Amount = 1m });
             if (!components.IsSuccess)
                 return Fail(components.Error!);
             var componentQuote = components.Value!;
-            if (componentQuote.Transfer?.TotalFraction is not decimal transfer)
+            if ((kept?.Transfer ?? componentQuote.Transfer?.TotalFraction) is not decimal transfer)
                 return Fail("mastery_learning_relationships_unknown");
 
             decimal talent;
             try
             {
-                talent = (componentQuote.MT01?.Fraction ?? 0m) + (componentQuote.MT02?.Fraction ?? 0m) +
+                talent = kept is not null ? kept.Natural + (rank <= 1 ? kept.Novice : 0m) : (componentQuote.MT01?.Fraction ?? 0m) + (componentQuote.MT02?.Fraction ?? 0m) +
                     (componentQuote.MT04?.Fraction ?? 0m) + (componentQuote.MT05?.Fraction ?? 0m);
                 rankCoefficient = Ratio.FromDecimal(approvedFactors.RankFactor) *
                     Ratio.FromDecimal(approvedFactors.AptitudeFactor) * Ratio.FromDecimal(1m + transfer) *

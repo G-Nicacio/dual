@@ -224,7 +224,7 @@ public static class CombatEngine
     {
         original = ConventionalMasteryRules.CloseOpening(original, change);
         var applied = ApplyCore(original, commandId, change, creationSeed);
-        return applied.IsSuccess ? Result<CampaignState>.Success(SurvivalRules.Settle(original, applied.Value!)) : applied;
+        return applied.IsSuccess ? Result<CampaignState>.Success(MasteryLearningAwards.Observe(original, SurvivalRules.Settle(original, applied.Value!), change)) : applied;
     }
     private static Result<CampaignState> ApplyCore(CampaignState original, Guid commandId, CombatChange change, string? creationSeed, bool[]? rerolls = null)
     {

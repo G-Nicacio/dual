@@ -30,7 +30,7 @@ export function ChecksPanel({ mesa, busy, command }: { mesa: Mesa; busy: boolean
       {(kind === 3 || gm && against === 'person') && <label>{kind === 3 ? 'De quem' : 'Oponente'}<select value={opponent} onChange={e => set({ opponent: e.target.value })}>{others.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
       {gm && kind === 0 && against === 'person' && <label>Perícia do oponente<select value={form.opponentSkill} onChange={e => set({ opponentSkill: e.target.value })}><Skills /></select></label>}
       {gm && kind !== 3 && <label>Situação que um talento reconhece<select value={form.context} onChange={e => set({ context: e.target.value })}><option value="">Nenhuma em especial</option>{checkContexts.map((label, i) => <option key={label} value={i}>{label}</option>)}</select></label>}
-      {kind === 0 && mesa.cybernetics?.bodies.some(b => b.characterId === actor.id) && <label className="checkbox"><input type="checkbox" checked={form.implants} onChange={e => set({ implants: e.target.checked })} />A situação é a que o implante descreve</label>}
+      {gm && kind === 0 && mesa.cybernetics?.bodies.some(b => b.characterId === actor.id) && <label className="checkbox"><input type="checkbox" checked={form.implants} onChange={e => set({ implants: e.target.checked })} />A situação é a que o implante descreve</label>}
       {gm && kind !== 3 && <label className="checkbox"><input type="checkbox" checked={form.secret} onChange={e => set({ secret: e.target.checked })} />Teste secreto, só o mestre vê</label>}
       <button disabled={busy || mesa.table?.paused && !gm}>{kind === 3 ? 'Ler motivações' : 'Rolar teste'}</button>
     </form>

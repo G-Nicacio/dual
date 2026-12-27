@@ -30,7 +30,7 @@ public static class TalentEffects
     internal static TalentEffect? Spend(CombatSession s, Guid actor, TalentEffectKind kind)
     {
         var sheet = s.Sheet(actor); if (Source(s.State, sheet, kind) is not { } source) return null;
-        if (source.Own.MaxUses is not null) s.SetSheet(actor, sheet with { Talents = sheet.Talents.Select(t => t == source.Own ? t with { RemainingUses = t.RemainingUses - 1, SpentAt = t.RestRecharge == RechargeKind.Scene ? s.Time : null } : t).ToArray() });
+        if (source.Own.MaxUses is not null) s.SetSheet(actor, sheet with { Talents = sheet.Talents.Select(t => t == source.Own ? t with { RemainingUses = t.RemainingUses - 1 } : t).ToArray() });
         return source.Effect;
     }
 
@@ -81,6 +81,8 @@ public static class TalentEffects
         TalentEffectKind.SignatureMemory or TalentEffectKind.HiddenShot or TalentEffectKind.MotiveReading => e.Value is null,
         TalentEffectKind.MeditationEntry => e.Value is > 0 and < 1,
         TalentEffectKind.StructureDamage => Share(e.Value),
+        TalentEffectKind.RitualPreparation or TalentEffectKind.RitualSaving => e.Value is > 0 and < 1,
+        TalentEffectKind.RitualFlaws or TalentEffectKind.RitualSubstitution => e.Value is null,
         TalentEffectKind.JumpReach => Share(e.Value),
         TalentEffectKind.GuardingHelp or TalentEffectKind.GiantManeuver => Whole(e.Value),
         TalentEffectKind.AllyBlock or TalentEffectKind.ImpactTrip => e.Value is null,

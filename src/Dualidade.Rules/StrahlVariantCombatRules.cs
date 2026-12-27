@@ -166,6 +166,7 @@ public static class StrahlVariantCombatRules
                 var rank = attack.MasteryRank;
                 var benefits = new StrahlBenefits(rank, rank >= 4, false, variant.AccuracyBonus,
                     variant.Proximity ? StrahlTalentRules.Proximity(distance) : 1, variant.DamageAt(distance), null, amplified);
+                MasteryLearningAwards.Exchange(session, Plan(id), attack, defenses[id]);
                 var impact = CombatAttackResolution.ResolvePaidImpact(session, Plan(id), defenses[id], attack, before, variant.Payment.Sheet, null, benefits);
                 if (variant.Kind != StrahlVariantKind.Lebensraubstrahl || impact is null) continue;
                 var drain = StrahlVariantRules.Restore(session.Sheet(actorId), impact, drainParcels);

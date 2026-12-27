@@ -65,9 +65,35 @@ test('mestre autoriza todos os talentos de uma vez, registra aptidão e dá uma 
     await expect.poll(async () => (await view()).talentExecutorAuthorizations?.map(a => a.definition.id)).toEqual(['pesado']);
 
     await page.getByRole('button', { name: 'Fichas', exact: true }).click(); await page.getByRole('button', { name: /Duelista/ }).first().click(); await page.getByText('Aprendizagem e treinamento narrativo', { exact: true }).click();
-    const aptitude = page.getByRole('form', { name: 'Aptidão de aprendizado' }); await aptitude.getByLabel('Motivo da aptidão').fill('Fixture'); await aptitude.getByRole('button').click(); await expect(aptitude).toContainText('Convencional');
+    const aptitude = page.getByRole('form', { name: 'Aptidão de aprendizado' }); await aptitude.getByLabel('Motivo da aptidão').fill('Fixture'); await aptitude.getByRole('button').click(); await expect(aptitude.getByRole('listitem')).toContainText('Lâminas curtas: Convencional');
+    await page.getByText(/^Registrar as aptidões que faltam/).click(); const batch = page.getByRole('form', { name: 'Aptidões em lote' }); await batch.getByRole('combobox', { name: 'Vox', exact: true }).selectOption({ label: 'Gênio' });
+    await batch.getByLabel(/^Baixa/).fill('20'); await batch.getByLabel('Motivo do lote').fill('Fixture'); await batch.getByRole('button', { name: 'Registrar aptidões' }).click(); await expect(batch.getByRole('alert')).toContainText('somar 100%');
+    await batch.getByRole('button', { name: 'Voltar à distribuição padrão' }).click(); await batch.getByRole('button', { name: 'Registrar aptidões' }).click(); await expect(aptitude).toContainText('Vox: Gênio'); await expect(batch).toHaveCount(0);
+    const after = await view(); expect(after.masteryAptitudes?.map(a => a.definition.id).sort()).toEqual(after.masteryCatalog.map(m => m.id).sort());
     const lesson = page.getByRole('form', { name: 'Aula de maestria' }); await lesson.getByLabel('Base em pontos percentuais').fill('10'); await lesson.getByLabel('Motivo da aula').fill('Fixture'); await lesson.getByRole('button').click();
     await expect(page.getByRole('region', { name: 'Prévia das maestrias' })).toContainText('progresso'); await page.getByRole('button', { name: 'Confirmar ficha' }).click();
     await expect.poll(async () => (await view()).characters.find(c => c.id === owned)!.sheet!.masteries.some(m => (m.learningPercent ?? 0) > 0 || m.rank > 0)).toBe(true);
+  } finally { await gm.close(); await player.close(); }
+});
+
+test('ritual: o jogador propõe, o mestre confere, a Energy sai em etapas e o erro fica com o mestre', async ({ browser }) => {
+  const gm = await browser.newContext(), player = await browser.newContext();
+  try {
+    const { id, view, command, owned } = await duel(gm, player, [talent('preparo', [[172, .25]]), talent('economia', [[173, .15]])]);
+    await command(20, { combatChange: { action: 16, encounterId: (await view()).encounters![0].id, reason: 'Fixture' } }); await command(18, { targetId: owned, resourceChange: { action: 15, balance: 40, reason: 'Fixture' } });
+    const master = await gm.newPage(); await open(master, id, 'Rituais');
+    const rite = { id: 'rito', name: 'Rito sintético', translation: '', description: 'Fixture', preparationMinutes: 60, executionMinutes: 30, energy: 40, essentials: ['Âncora'], auxiliaries: ['Espelho'], substitutes: [], source: 'Fixture', limits: '' };
+    await master.getByLabel('Conteúdo dos rituais').fill(JSON.stringify([rite])); await master.getByRole('button', { name: 'Importar rituais' }).click();
+    const teach = master.getByRole('form', { name: 'Ensinar ritual' }); await teach.getByLabel('Personagem').selectOption(owned); await teach.getByRole('button', { name: 'Aplicar' }).click(); await expect(master.getByRole('article', { name: 'Grimório' })).toContainText('Rito sintético');
+
+    const page = await player.newPage(); await open(page, id, 'Rituais'); await page.getByRole('button', { name: 'Pedir conferência do mestre' }).click(); const mine = page.getByRole('article', { name: 'Ritual Rito sintético' });
+    await expect(mine).toContainText('45 min de preparo, 30 min de execução, 34 de Energy'); await expect(mine).toContainText('Esperando o mestre conferir'); await expect(mine.getByRole('button', { name: 'Investir Energy' })).toHaveCount(0);
+    const review = master.getByRole('form', { name: 'Conferir Rito sintético' }); await review.getByLabel(/^Erro no preparo/).fill('Símbolo invertido'); await review.getByRole('button').click();
+    await expect(mine).toContainText('Pronto para executar'); await expect(mine).not.toContainText('invertido');
+    const invest = page.getByRole('form', { name: 'Investir em Rito sintético' }); await invest.getByLabel('Energy a investir agora').fill('10'); await invest.getByRole('button').click(); await expect(mine).toContainText('Investido: 10 de 34'); await invest.getByRole('button').click(); await expect(mine).toContainText('Investido: 34 de 34');
+    const finish = master.getByRole('form', { name: 'Concluir Rito sintético' }); await finish.getByLabel('O que aconteceu').fill('O portal abriu.'); await finish.getByRole('button').click(); await expect(master.getByRole('alert')).toContainText('Há um erro no preparo');
+    await review.getByLabel(/^Erro no preparo/).fill(''); await review.getByRole('button').click(); await expect(master.getByRole('article', { name: 'Ritual Rito sintético' })).not.toContainText('invertido'); await finish.getByLabel('O que aconteceu').fill('O portal abriu.'); await finish.getByRole('button').click();
+    await page.getByText('Rituais encerrados (1)').click(); await expect(page.getByRole('region', { name: 'Rituais' })).toContainText('O portal abriu.'); expect((await view()).characters.find(c => c.id === owned)!.sheet!.currentEnergy).toBe(6);
+    await page.setViewportSize({ width: 390, height: 844 }); expect(await fits(page)).toBe(true);
   } finally { await gm.close(); await player.close(); }
 });

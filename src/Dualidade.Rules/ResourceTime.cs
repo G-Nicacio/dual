@@ -45,14 +45,14 @@ public static class ResourceTime
     private static bool EligibilityValid(RestEligibility eligibility, decimal duration, string? reason) =>
         eligibility is RestEligibility.Undecided or RestEligibility.None || !string.IsNullOrWhiteSpace(reason)
         && duration >= (eligibility == RestEligibility.Long ? 28800 : 3600);
-    private static Result<SheetState> RestoreUses(SheetState sheet, RestEligibility eligibility)
+    private static Result<SheetState> RestoreUses(SheetState sheet, RestEligibility eligibility, decimal now)
     {
         if (eligibility is not (RestEligibility.Short or RestEligibility.Long)) return Result<SheetState>.Success(sheet);
         bool Restore(RechargeKind kind) => kind is RechargeKind.Short or RechargeKind.Scene || kind == RechargeKind.Long && eligibility == RestEligibility.Long;
-        return AscensionBudgetRules.RestoreApprovedRest(sheet with
+        return AscensionBudgetRules.RestoreApprovedRest(CheckRules.NewScene(sheet, now) with
         {
             VoxMasterBonusUsed = false,
-            Talents = sheet.Talents.Select(t => Restore(t.RestRecharge) ? t with { RemainingUses = t.MaxUses, SpentAt = null } : t).ToArray(),
+            Talents = sheet.Talents.Select(t => Restore(t.RestRecharge) ? t with { RemainingUses = t.MaxUses } : t).ToArray(),
             Resources = sheet.Resources! with
             {
                 Counters = (sheet.Resources!.Counters ?? []).Select(c => Restore(c.Recharge) ? c with { Value = c.Reset == CounterReset.Zero ? 0 : c.Maximum } : c).ToArray(),
@@ -104,7 +104,7 @@ public static class ResourceTime
             case ResourceAction.AdvanceTime:
                 if (timeline.ActiveRestId is not null) return Result<CampaignState>.Fail("rest_in_progress");
                 if (change.Seconds <= 0) return Result<CampaignState>.Fail("invalid_game_time");
-                return Advance(state, checked(timeline.Seconds + change.Seconds), commandId) is { IsSuccess: true } advanced ? Result<CampaignState>.Success(CheckRules.SceneByTime(advanced.Value!)) : Advance(state, checked(timeline.Seconds + change.Seconds), commandId);
+                return Advance(state, checked(timeline.Seconds + change.Seconds), commandId);
             case ResourceAction.Rest:
                 if (timeline.ActiveRestId is not null || timeline.Decision is not null) return Result<CampaignState>.Fail("time_decision_pending");
                 if (change.Rest is null) return Result<CampaignState>.Fail("invalid_rest_plan");
@@ -163,7 +163,7 @@ public static class ResourceTime
                     if (index < 0 || approvals[index].UsesDecided || approval.Eligibility == RestEligibility.Undecided || !Enum.IsDefined(approval.Eligibility)
                         || !EligibilityValid(approval.Eligibility, completed.TargetEnd - completed.Start, approval.Reason)) return Result<CampaignState>.Fail("invalid_rest_approval");
                     var sheet = state.Characters.Single(c => c.Id == approval.CharacterId).Sheet!;
-                    var restored = RestoreUses(sheet, approval.Eligibility);
+                    var restored = RestoreUses(sheet, approval.Eligibility, timeline.Seconds);
                     if (!restored.IsSuccess) return Result<CampaignState>.Fail(restored.Error!);
                     SetSheet(state, approval.CharacterId, restored.Value!);
                     approvals[index] = UsesAt(state, approvals[index] with { UsesPending = false, UsesDecided = true });
@@ -290,7 +290,7 @@ public static class ResourceTime
                     }
                 }
             }
-            state = state with { Timeline = state.Timeline with { Seconds = next } };
+            state = CheckRules.SceneByTime(state with { Timeline = state.Timeline with { Seconds = next } });
             if (needsRound && next == round)
                 foreach (var character in state.Characters.ToArray())
                     if (character.Sheet?.Resources is { } resources)
@@ -327,7 +327,7 @@ public static class ResourceTime
                 if (plan.Eligibility != RestEligibility.Undecided)
                 {
                     var sheet = state.Characters.Single(c => c.Id == plan.CharacterId).Sheet!;
-                    var restored = RestoreUses(sheet, plan.Eligibility);
+                    var restored = RestoreUses(sheet, plan.Eligibility, state.Timeline!.Seconds);
                     if (!restored.IsSuccess) return Result<CampaignState>.Fail(restored.Error!);
                     SetSheet(state, plan.CharacterId, restored.Value!);
                     results[i] = UsesAt(state, results[i] with { UsesPending = false, UsesDecided = true });
