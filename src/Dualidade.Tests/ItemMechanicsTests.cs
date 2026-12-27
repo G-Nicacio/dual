@@ -47,6 +47,36 @@ public sealed class ItemMechanicsTests
         return Encounter(s).Events!.Last(e => e.Kind == "attack");
     }
 
+    private static ItemModel Glove(UnarmedRule rule, int rarity = 0) => Weapon(rarity, new(Unarmed: rule)) with { Weapon = null };
+    private static CombatAttack Punch(PhysicalForm? form = null) => new("swing", "Soco", "fixture", V, AttributeKind.Strength, [new(1, 10)], MasteryId: "martial-arts", Form: form, GearId: "weapon-piece");
+
+    // Manopla soma o dado e a raridade ao próprio soco. O golpe é lido na hora, então repetir o perfil não soma de novo.
+    [Fact]
+    public void UnarmedGearAddsItsDieRarityAndFormToThePunch()
+    {
+        CombatEvent Land(ItemModel glove, PhysicalForm? form = null, decimal integrity = 100)
+        {
+            var s = Duel(glove, swing: Punch(form)); s = s with { Assets = s.Assets! with { Items = [.. s.Assets.Items!.Select(i => i with { Integrity = integrity })] } };
+            Assert.Equal([new DiceTerm(1, 10)], Bound(s).Dice);
+            s = Do(s, new(CombatAction.Attack, ActorId: A, TargetId: B, AttackId: "swing"));
+            s = Do(s, new(CombatAction.React, ActorId: B, Defense: DefenseChoice.None, PhysicalRolls: integrity == 0 || glove.Mechanics!.Unarmed!.Dice is null ? [new(20, 15), new(10, 5)] : [new(20, 15), new(10, 5), new(4, 3)]));
+            Assert.Equal(integrity == 0 ? 0 : 99, s.Assets!.Items!.Single().Integrity); return Encounter(s).Events!.Last(e => e.Kind == "attack");
+        }
+        var bare = Land(Glove(new()), integrity: 0); var die = new DiceTerm[] { new(1, 4) };
+        Assert.Equal(50, bare.Damage!.Gross); Assert.Equal(80, Land(Glove(new(Dice: die))).Damage!.Gross); Assert.Equal(50, Land(Glove(new(Dice: die)), integrity: 0).Damage!.Gross);
+        Assert.Equal(bare.AttackTotal + 1, Land(Glove(new(1))).AttackTotal); var rare = Land(Glove(new(1, die), 2)); Assert.Equal(bare.AttackTotal + 3, rare.AttackTotal); Assert.Equal(88, rare.Damage!.Gross);
+    }
+
+    [Fact]
+    public void UnarmedGearIsRefusedOutsideAnUnarmedMartialArtsStrike()
+    {
+        var claws = Glove(new(Dice: [new(1, 4)], Forms: [PhysicalForm.Slashing, PhysicalForm.Piercing]));
+        Assert.True(TryDuel(claws, swing: Punch(PhysicalForm.Piercing)).IsSuccess);
+        foreach (var bad in new[] { Punch(PhysicalForm.Blunt), Punch() with { MasteryId = "long-blades" }, Punch() with { Melee = false }, Punch() with { GearId = "outra" } }) Assert.Equal("combat_gear_incompatible", TryDuel(claws, swing: bad).Error);
+        Assert.Equal("combat_gear_incompatible", TryDuel(Weapon(0, new()), swing: Punch()).Error);
+        Assert.True(ItemMechanicsRules.Valid(claws)); Assert.False(ItemMechanicsRules.Valid(Weapon(0, new(Unarmed: new(1))))); Assert.False(ItemMechanicsRules.Valid(claws with { Mechanics = claws.Mechanics! with { ParryBonus = 1 } }));
+    }
+
     // Sabre e arco curto: metade do deslocamento gasto no próprio turno. O sabre só ajuda o primeiro ataque.
     [Theory]
     [InlineData(AccuracyCondition.AfterMove, 1, 1)]

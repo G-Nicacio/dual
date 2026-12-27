@@ -169,6 +169,10 @@ O flanco é uma condição que o mestre marca no alvo, com `definitionId` igual 
 - Em `mechanics.accuracy`, a condição 7 vale depois de gastar metade do deslocamento no próprio turno, e a 8 só no primeiro ataque desse turno. A metade usa o deslocamento de um movimento normal, já com carga, condição e armadura. Reação e contra-ataque não contam.
 - `mechanics.maneuver` traz `kinds` (0 agarrar, 1 derrubar, 2 empurrar, 3 puxar, 4 desarmar) e `value`. Com a arma na mão, a manobra soma `value` no teste e pode ser tentada até o alcance da arma. Duas armas que ajudam na mesma manobra não somam. `value` zero só estende o alcance.
 
+### Arma de vestir
+
+Luva, manopla, garra e greva são arma (`kind` 0) sem `weapon`, com `mechanics.unarmed`: `accuracy`, `dice` e `forms`, todos opcionais. No perfil de combate, o golpe desarmado de Artes Marciais aponta para a peça em `gearId`, uma por golpe. O ataque soma o dado, o acerto, a raridade e, sem `form` escolhida, usa a primeira forma da peça. Os números são lidos na hora do golpe: peça quebrada ou guardada deixa de ajudar, e o golpe segue sem ela. O desgaste vai para a peça.
+
 ### Bônus de atributo por raridade
 
 O modelo raro, épico ou lendário pode trazer `attribute`: `kind` (0 Força, 1 Velocidade, 3 Precisão, 4 Inteligência, 5 Vontade), `place` e `limit`. A raridade dá a parte e o teto de cada peça: 5% até 25, 10% até 75 e 15% até 150, sempre sobre a base. As peças somam entre si, sem teto global.

@@ -48,7 +48,9 @@ public sealed record CombatAttack(string Id, string Name, string Source, string 
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] decimal ArmorPenetration = 0,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] decimal ExtraDefensiveWear = 0,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] AccuracyRule[]? AccuracyRules = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ImplantId = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ImplantId = null,
+    // Peça de vestir que reforça este golpe desarmado. Uma por golpe; os números são relidos do modelo a cada ataque.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? GearId = null);
 public sealed record CombatHeal(string Id, string Name, string Source, decimal Amount, CombatCost Cost = CombatCost.Main,
     string[]? EnergyPolicyIds = null, HealingMethod Method = HealingMethod.Cure, decimal RangeMetres = 2, bool KnownToController = false, bool RequiresBody = true);
 public sealed record ManeuverApproval(ManeuverKind Kind, Guid TargetId, string Source);

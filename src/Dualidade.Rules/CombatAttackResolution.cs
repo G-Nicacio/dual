@@ -94,6 +94,7 @@ public static class CombatAttackResolution
     {
         var actor = s.Participant(plan.ActorId); var targetId = plan.TargetId!.Value; var target = s.Participant(targetId);
         if (CombatEquipmentRules.MaterializedSource(s.State, attack) is not null) attack = attack with { Type = DamageType.Radiant, Recovery = RecoveryOrigin.Divine };
+        attack = ItemMechanicsRules.Geared(s.State, plan.ActorId, attack);
         if (defense != DefenseChoice.None) s.SetParticipant(targetId, p => p with { ReactionsUsed = checked(p.ReactionsUsed + 1) });
         var rollStart = s.Dice.Rolls.Count; var natural = pinnedRoll?.Natural ?? s.Dice.Draw(20);
         var actorSheet = s.Sheet(plan.ActorId); var rank = attack.MasteryRank;
@@ -215,7 +216,7 @@ public static class CombatAttackResolution
             s.SetSheet(plan.ActorId, settled.Value!);
             s.Event("strahl_vital_settled", plan.ActorId, message: $"Sacrifício liquidado: {strahl.VitalCost}; estado: {settled.Value!.Resources!.Health!.Life}.");
         }
-        Wear(s, plan.ActorId, attack.WeaponId, actorSheet.Level * CyberneticsCombat.WeaponWear(s, plan.ActorId));
+        Wear(s, plan.ActorId, attack.WeaponId ?? attack.GearId, actorSheet.Level * CyberneticsCombat.WeaponWear(s, plan.ActorId));
         if (defense is DefenseChoice.Block or DefenseChoice.HalfBlock && target.Profile.ShieldId is { } shield && CombatValidation.ShieldAvailable(s.State, target.Profile))
             WearDefensive(s, targetId, shield, ItemKind.Shield, actorSheet.Level * (total > defenses.Block && defense != DefenseChoice.HalfBlock ? 2 : 1) * (target.Profile.ShieldExpert ? .5m : 1) * (1 + attack.ExtraDefensiveWear), blocked);
         if (hit && (applied > 0 || impact?.Deferred == true)) WearDefensive(s, targetId, target.Profile.ArmorId, ItemKind.Armor, actorSheet.Level * (1 + attack.ExtraDefensiveWear));

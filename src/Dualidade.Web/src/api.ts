@@ -405,6 +405,7 @@ const errors: Record<string, string> = {
   sheet_not_initialized: 'O mestre ainda não inicializou esta ficha mecânica.',
   sheet_already_initialized: 'Esta ficha já foi inicializada. Atualize a página.',
   item_unavailable: 'Item indisponível para esta operação.',
+  combat_gear_incompatible: 'Esta peça só reforça golpe desarmado de Artes Marciais, na mão ou vestida e inteira, numa forma que ela permite.',
   equipment_attribute_incompatible: 'O bônus de atributo só cabe em arma, escudo, armadura ou acessório raro, épico ou lendário, e não em Constituição.',
   generation_cyber_invalid: 'Receita de cibernética fora dos limites. Confira raridade, quantidades, preço e chance.',
   generation_cyber_unavailable: 'Nada no catálogo cibernético cabe nesta receita.',

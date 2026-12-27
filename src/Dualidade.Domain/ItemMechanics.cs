@@ -16,6 +16,11 @@ public sealed record AccuracyRule([property: JsonRequired] AccuracyCondition Con
 // Manobras que a arma favorece, no alcance dela. Value zero só estende o alcance.
 public sealed record ManeuverRule([property: JsonRequired] ManeuverKind[] Kinds, [property: JsonRequired] decimal Value);
 
+// Luva, manopla, garra ou greva: o que ela soma ao golpe do próprio corpo. Forms são as formas em que o golpe pode ser convertido.
+public sealed record UnarmedRule([property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] decimal Accuracy = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DiceTerm[]? Dice = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PhysicalForm[]? Forms = null);
+
 // Regras executáveis do modelo. Um modelo sem este bloco mantém exatamente as contas anteriores a ele.
 public sealed record ItemMechanics(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? BaseStrength = null,
@@ -32,4 +37,5 @@ public sealed record ItemMechanics(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AmmunitionType = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Magazine = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CombatCost? ReloadCost = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ManeuverRule? Maneuver = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ManeuverRule? Maneuver = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UnarmedRule? Unarmed = null);

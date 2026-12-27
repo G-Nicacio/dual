@@ -94,6 +94,7 @@ public static class CombatValidation
                     if (bound.Value!.TwoHanded && p.ShieldId is not null) return Result<CombatProfile[]>.Fail("combat_two_hands_required");
                     attacks.Add(ConventionalMasteryRules.Bind(bound.Value!));
                 }
+                else if (ItemMechanicsRules.ValidGear(state, p.CharacterId, attack) is { IsSuccess: false } gear) return Result<CombatProfile[]>.Fail(gear.Error!);
                 else attacks.Add(attack with { MasteryRank = CombatMath.Mastery(sheet, attack.MasteryId), TwoHanded = false, DamageBonus = 0, ArmorPenetration = 0, ExtraDefensiveWear = 0, AccuracyRules = null });
             }
             attacks.AddRange(CyberneticsCombat.Weapons(state, sheet, p.CharacterId));
