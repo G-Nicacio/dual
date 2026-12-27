@@ -117,8 +117,9 @@ public static class TrwanieCombatRules
         return Prepare(candidate, e, new(CombatAction.ActivateReactiveTrwanie, ActorId: pending.ReactorId, TrwanieWindowId: pending.Plan.Id)).IsSuccess;
     }
 
-    public static Result<CampaignState> End(CampaignState state, Encounter e, Guid actor, string reason)
+    public static Result<CampaignState> End(CampaignState state, Encounter e, Guid actor, string reason, bool boundary = false)
     {
+        if (boundary) state = CyberneticsCombat.BeforeRound(state, e, actor);
         if (e.Participants.Single(p => p.Profile.CharacterId == actor).Trwanie is not { } active) return Result<CampaignState>.Fail("trwanie_not_active");
         var id = "trwanie:" + active.ActivationId;
         var ended = TrwanieRules.End(CombatValidation.Sheet(state, actor), id, state.Timeline?.Seconds ?? 0);
@@ -134,6 +135,7 @@ public static class TrwanieCombatRules
         if (state.Timeline?.Decision is not null && e.Participants.Any(p => p.Trwanie is not null
             || CombatValidation.Sheet(state, p.Profile.CharacterId).Resources?.Health is { Frozen: true, Trwanie: not null }))
             return Result<CampaignState>.Fail("trwanie_boundary_requires_arbitration");
+        state = AttributeBonusRules.BeforeEncounterEnd(state, e);
         foreach (var p in e.Participants)
         {
             var actor = p.Profile.CharacterId;
@@ -194,7 +196,7 @@ public static class TrwanieCombatRules
             }
             if (end is not null)
             {
-                var result = End(state, s.Encounter, a.ActorId, end); if (!result.IsSuccess) throw new InvalidOperationException(result.Error); state = result.Value!;
+                var result = End(state, s.Encounter, a.ActorId, end, boundary: true); if (!result.IsSuccess) throw new InvalidOperationException(result.Error); state = result.Value!;
             }
             s.State = state; s.Encounter = CombatEngine.Find(state, s.Encounter.Id)!;
             if (end is not null) s.Event("trwanie_ended", a.ActorId, message: end);

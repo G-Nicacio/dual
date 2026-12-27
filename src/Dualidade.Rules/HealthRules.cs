@@ -28,7 +28,8 @@ public static class HealthRules
         if (health.Frozen) return Result<SheetState>.Success(after with { Resources = after.Resources with { Health = health with { LastMaximum = maximum } } });
         var oldMaximum = before.Resources?.Health?.LastMaximum ?? SheetRules.HpMaximum(before);
         decimal? hp = after.CurrentHp;
-        if (hp is > 0) hp = temporary ? Math.Max(0, Math.Min(maximum, hp.Value + maximum - oldMaximum)) : Math.Min(hp.Value, maximum);
+        var links = TrwanieMaximumRules.Links(before);
+        if (hp is > 0) hp = temporary ? Math.Max(0, Math.Min(maximum, hp.Value + maximum - oldMaximum - TrwanieMaximumRules.Held(after, links) + TrwanieMaximumRules.Held(before, links))) : Math.Min(hp.Value, maximum);
         if (health.Life is LifeState.Dead or LifeState.Dying) hp = 0;
         var changed = oldMaximum != maximum;
         var debt = (health.Parcels ?? []).Sum(p => p.Remaining) + health.UnattributedDeficit;
@@ -38,6 +39,12 @@ public static class HealthRules
             && (health.MaximumNeutralizations ?? []).Any(a => a.SettlementId == n.SettlementId && a.Released));
         if (released && hp is { } currentHp && maximum - currentHp > debt)
             health = health with { UnattributedDeficit = health.UnattributedDeficit + maximum - currentHp - debt };
+        // O déficit que a neutralização tinha absorvido reabre ou fecha junto com o máximo, sem mexer nas parcelas de dano.
+        else if (temporary && links.Length > 0 && hp is > 0 and var held)
+        {
+            var parcels = (health.Parcels ?? []).Sum(p => p.Remaining);
+            health = health with { UnattributedDeficit = Math.Max(0, maximum - held - parcels) }; debt = parcels + health.UnattributedDeficit;
+        }
         var needsDecision = health.RequiresArbitration || changed && hp is { } known && (debt > maximum - known || before.CurrentHp == 0 && maximum > oldMaximum);
         health = health with { LastMaximum = maximum, Life = health.Life == LifeState.Alive && hp == 0 ? LifeState.Dying : health.Life, RequiresArbitration = needsDecision };
         var settled = after with { CurrentHp = hp, Resources = after.Resources with { Health = health } };

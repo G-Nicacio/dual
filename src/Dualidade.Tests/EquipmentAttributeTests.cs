@@ -146,12 +146,13 @@ public sealed class EquipmentAttributeTests
         var broken = survivor with { Assets = survivor.Assets! with { Items = [survivor.Assets.Items![0] with { Integrity = 0 }] } }; Assert.Equal(LifeState.Dying, Of(Close(broken), A).Resources!.Health!.Life);
     }
     [Fact]
-    public void Trwanie_segura_o_HP_e_a_troca_vale_quando_ela_termina()
+    public void Trwanie_segura_o_HP_e_so_o_maximo_muda_na_hora()
     {
         var s = Hp(Tough(), 100); var frozen = s with { Characters = [s.Characters[0] with { Sheet = TrwanieRules.Begin(Of(s, A), "Fixture", 0).Value! }] };
-        var off = Close(Bag(frozen, "mochila")); Assert.Equal((100m, SheetRules.HpMaximum(Of(s, A))), (Of(off, A).CurrentHp!.Value, SheetRules.HpMaximum(Of(off, A))));
+        // 100 de HP cabem no máximo menor: acabar a técnica não cobra a peça de novo.
+        var off = Close(Bag(frozen, "mochila")); Assert.Equal((100m, SheetRules.HpMaximum(Of(s, A)) - 45), (Of(off, A).CurrentHp!.Value, SheetRules.HpMaximum(Of(off, A))));
         var ended = TrwanieRules.End(Of(off, A), "fim", 1); Assert.True(ended.IsSuccess, ended.Error);
-        Assert.Equal(55, Of(Close(off with { Characters = [off.Characters[0] with { Sheet = ended.Value! }] }), A).CurrentHp);
+        Assert.Equal(100, Of(Close(off with { Characters = [off.Characters[0] with { Sheet = ended.Value! }] }), A).CurrentHp);
     }
     [Fact]
     public void Peca_e_implante_trocados_juntos_contam_uma_vez_so()

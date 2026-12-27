@@ -181,7 +181,7 @@ O modelo raro, épico ou lendário pode trazer `attribute`: `kind` (0 Força, 1 
 - Duas mãos seguram duas peças de uma mão ou uma de duas. Só uma armadura conta: em combate, a do perfil. Acessórios e armas de vestir (sem `weapon`) com o mesmo `place` disputam as `limit` vagas, e a ordem do inventário decide, nunca a raridade. Braço ou perna perdidos reduzem as vagas do que se usava neles.
 - A posição escrita na peça é que vale: `mão`, `mãos` ou `equipado` para arma e escudo; `equipado` ou `vestido` para armadura, roupa e luva. Qualquer outra posição não conta.
 - A base não muda, então a peça não ajuda a cumprir o próprio requisito.
-- Constituição muda o HP máximo. O HP atual acompanha pela reconciliação comum, uma única vez por comando e sem curar por tirar e recolocar a peça. Durante a Trwanie, com o HP congelado, só essa mudança espera o encerramento.
+- Constituição muda o HP máximo. O HP atual acompanha pela reconciliação comum, uma única vez por comando e sem curar por tirar e recolocar a peça. Durante a Trwanie o HP fica congelado e o máximo muda na hora. No encerramento o teto vem antes da dívida: se o máximo ficou abaixo do HP congelado, ele sobe até o HP, e só então o dano da fila entra, uma vez. Recuperar a peça depois devolve o máximo sem curar.
 
 ### Cibernética
 
