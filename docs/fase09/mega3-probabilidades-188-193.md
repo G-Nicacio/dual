@@ -63,8 +63,21 @@ Os pontos de perícia já eram sorteados um a um, na proporção dos pesos. Quem
 
 - É a própria prévia rodando, não uma fórmula parecida. As seeds são fixas e separadas da seed da receita: a mesma pergunta dá a mesma resposta, e ela não adianta o lote que vai sair.
 - Atributo mostra média, metade e a faixa onde ficam 8 em cada 10. Maestria e perícia mostram chance com margem de erro. **A amostra nunca vira 0% nem 100%** por falta de caso.
-- Geração que os limites recusam é contada à parte. Se todas forem recusadas, não há número.
+- Geração recusada é contada à parte, com o motivo: limites, Vox que não coube no nível sorteado ou treino que encheu as maestrias. Se todas forem recusadas, não há número.
+- A seed do mestre não muda a resposta, nem quando a receita dele sortearia um nível que não cabe.
+- Com posto de Vox pedido, a tabela de maestrias traz a linha "Vox (posto pedido)". Sem pedido, Vox não aparece, porque o gerador nunca o compra por conta própria.
 - Com plano ou concessão por candidato, a amostra é recusada pelo nome: são decisões sobre uma pessoa, não uma população.
+
+## Nível que não paga o Vox pedido
+
+O orçamento de maestrias é nível mais um. Com nível sorteado, um posto de Vox pode caber no N3 e não no N1.
+
+- O nível que não cabe aparece como excluído, com esse motivo, e a chance efetiva fica com os outros. O sorteio não desvia dele: se sair, a geração inteira é recusada, e a tela avisa.
+- Com nível fixo, ou raça sem acesso a Vox, ninguém caberia. A consulta é recusada com o nome do problema.
+- **Treino que enche as maestrias.** Só acontece com treino altíssimo em quase todas as famílias. Se vale para todo sorteio daquele nível, ele é excluído. Se depende do treino que cada um tirar, a chance fica "não calculada", mesmo que um teste tenha passado.
+- "Conferir limites sem gerar" segue a mesma regra e não culpa nenhum limite pelo que é do Vox ou do treino.
+
+**Correção de 27/12/2026 (DOT-0057).** Antes, um nível sem lugar para o Vox derrubava a consulta inteira, e a amostra falhava conforme a seed. Testes: `GenerationMasteryBudgetTests`.
 
 ## Qual limite não coube
 

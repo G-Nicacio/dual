@@ -16,6 +16,7 @@ Os dois ficam em "Prioridades de perícias e maestrias", são opcionais e entram
 - O treino **não gasta ponto**. A ficha guarda o posto total e quanto foi comprado; a diferença é o treino, e a tela mostra os dois. O orçamento de maestria continua gasto inteiro em compras.
 - O posto total não passa de 5.
 - O sorteio usa sempre a seed da receita. Regenerar maestrias muda as compras, não o treino.
+- O treino só abate a conta da própria família. Competência ocasional, travas e Vox somam o que falta comprar em cada uma, e o que sobra de treino numa família não paga outra. Corrigido em 27/12/2026 (DOT-0057).
 - A transferência manual não leva treino para outra família. Trava abaixo do treino sorteado é recusada, sem apagar nenhum dos dois.
 - A escolha inteligente conta o posto total e só move o que foi comprado.
 - Nenhum acontecimento é inventado para explicar o treino.

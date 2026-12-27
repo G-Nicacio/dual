@@ -11,4 +11,4 @@ Na ficha de um NPC que já existe, o mestre pede outra divisão dos pontos de at
 
 Na prévia do gerador, o orçamento integral já é refeito a cada regeneração, respeitando travas.
 
-**Limites.** Não troca talento nem posto de maestria de quem já existe: desfazer uma aquisição não tem regra aprovada. As áreas são estimativas contra uma ficha de referência, sem calibração, que é da F11.
+**Limites.** D09-171 fica **parcial**: a decisão inclui talentos e postos, e aqui só há atributos e perícias. Não troca talento nem posto de maestria de quem já existe: desfazer uma aquisição não tem regra aprovada. As áreas são estimativas contra uma ficha de referência, sem calibração, que é da F11.

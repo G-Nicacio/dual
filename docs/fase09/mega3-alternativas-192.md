@@ -1,6 +1,6 @@
 # D09-141 e D09-192: alternativas do mesmo candidato
 
-25/12/2026. Implementada em cópia isolada; aguarda auditoria da Dot. Fontes: D09-141, "múltiplas alternativas do mesmo indivíduo, mantendo identidade e propriedades preservadas, sem duplicar vínculos"; D09-192, "painel comparativo de alternativas, sem impor maior IP como escolha".
+25/12/2026. Fontes: D09-141, "múltiplas alternativas do mesmo indivíduo, mantendo identidade e propriedades preservadas, sem duplicar vínculos"; D09-192, "painel comparativo de alternativas, sem impor maior IP como escolha".
 
 - O mestre escolhe um candidato ativo e pede de 2 a 4 alternativas. A versão atual e as alternativas aparecem lado a lado.
 - O sorteio é o mesmo da regeneração seletiva, com as categorias e travas já marcadas na tela. A primeira alternativa usa a seed digitada e as demais usam as seguintes, então a comparação pode ser refeita.
@@ -11,7 +11,7 @@
 - Comparar não muda a prévia. Escolher cria uma nova prévia local, que pode ser desfeita e mantém nome, descrição, seleção e déficit inicial. O rascunho salvo continua intacto.
 - O teto de 4 é operacional: cada alternativa é uma consulta de prévia.
 
-**Limites desta fatia.** Compara investimentos, perícias, maestrias e recursos da prévia rápida. Talentos, equipamento, Vox, ficha integral e Índice de Poder não entram. A comparação não é salva. Com planos autorais já salvos no rascunho, ela fica indisponível, como a regeneração. Por isso as duas decisões ficam Parciais.
+**Limites desta fatia.** Compara investimentos, perícias, maestrias e recursos da prévia rápida. Talentos, equipamento, Vox, ficha integral e Índice de Poder não entram. A comparação não é salva. Com planos autorais já salvos no rascunho, ela fica indisponível, como a regeneração. As duas decisões pedem versões do mesmo indivíduo, sem duplicar vínculo, e um painel para compará-las sem impor a maior nota. É o que existe aqui; comparar fichas integrais de alternativas não faz parte do texto delas.
 
 ## Nomes de arquivo no Windows
 
