@@ -64,7 +64,13 @@ Definições podem marcar `duration.requiresConcentration` explicitamente; Höll
 - `armorPenetration`: fração da redução convencional ignorada. `parryBonus`: bônus no Aparo feito com a arma. `extraDefensiveWear`: fração a mais de desgaste imposto à defesa.
 - `reductions`: linhas de `fraction` por `form` na armadura; a linha sem forma vale para o que não tem linha própria. `projectileBlockBonus`: Bloqueio extra do escudo contra projétil.
 
+- `ammunitionType`: texto livre que casa a arma com a munição; as duas precisam declarar o mesmo. `magazine` é quantas cargas a arma guarda e `reloadCost` é 0 ação principal ou 1 ação bônus. Com carregador, o ataque gasta carga da própria arma e a recarga a completa a partir da pilha.
+
 Com o bloco presente, a faixa de armadura e o bônus de escudo do modelo somam aos bônus digitados no perfil do participante, que passam a significar valor adicional.
+
+## Costas viradas
+
+Não existe direção no mapa. Quando o alvo está de costas, o mestre adiciona a ele a condição `back-turned`; com `sourceCharacter`, vale só para aquela pessoa. Lâminas curtas de Expert e Mestre leem essa marca. O crítico garantido fora de combate continua sendo arbitrado.
 
 ## Vox por ação bônus e por acontecimento declarado
 

@@ -78,7 +78,9 @@ public static class CombatProjection
                 window = new(pending.Plan.Id, pending.ReactorId, gm || Visible(pending.Plan.ActorId) ? pending.Plan.ActorId : null,
                     pending.Plan.TargetId is { } target && (gm || Visible(target)) ? target : null, pending.Kind, choices, eligible,
                     (gm || TrwanieAccess.KnownPin(state, e.Participants.Single(p => p.Profile.CharacterId == pending.ReactorId).Profile) is not null)
-                        && TrwanieCombatRules.Prepare(state, e, new(CombatAction.ActivateReactiveTrwanie, ActorId: pending.ReactorId, TrwanieWindowId: pending.Plan.Id)).IsSuccess, pending.TrwanieReactionUsed);
+                        && TrwanieCombatRules.Prepare(state, e, new(CombatAction.ActivateReactiveTrwanie, ActorId: pending.ReactorId, TrwanieWindowId: pending.Plan.Id)).IsSuccess, pending.TrwanieReactionUsed,
+                    ConventionalMasteryRules.Intercept(state, e, pending.ReactorId, null).IsSuccess,
+                    ConventionalMasteryRules.InterruptAttacks(state, e, pending.ReactorId).Where(id => profiles.Any(p => p.CharacterId == pending.ReactorId && p.Attacks.Any(a => a.Id == id))).ToArray() is { Length: > 0 } shots ? shots : null);
             }
             bool KnownRegeneration(CombatEvent evt) => gm || evt.TargetId is { } target && Control(target)
                 && e.Participants.Any(p => p.Profile.CharacterId == target && RegenerationAccess.KnownPin(state, p.Profile) is not null);

@@ -27,6 +27,7 @@ public static class ArenaRules
         {
             if (!Enum.IsDefined(c.Action) || !AssetCatalogRules.Text(c.Reason)) return Result<CampaignState>.Fail("invalid_arena_command");
             if (c.StrahlAmplified) return Result<CampaignState>.Fail("invalid_strahl_choice");
+            if (c.RerollDamage) return Result<CampaignState>.Fail("invalid_arena_command");
             var arena = original.Arena ?? new([]);
             if (c.Action == ArenaAction.SaveMap)
             {
@@ -90,6 +91,7 @@ public static class ArenaRules
         try
         {
             if (c.StrahlAmplified && c.Action is not (ArenaAction.MoveAndAttack or ArenaAction.Continue)) return Result<SpatialPlan>.Fail("invalid_strahl_choice");
+            if (c.RerollDamage && c.Action != ArenaAction.MoveAndAttack) return Result<SpatialPlan>.Fail("invalid_arena_command");
             if (state.Table?.Paused == true) return Result<SpatialPlan>.Fail("session_paused");
             var map = state.Arena?.Instance; var e = CombatEngine.Find(state, map?.EncounterId);
             if (map is null || e is null || !e.Started || e.Ended) return Result<SpatialPlan>.Fail("spatial_map_unavailable");
@@ -107,7 +109,7 @@ public static class ArenaRules
             {
                 target = perceived.Tokens.FirstOrDefault(t => t.CharacterId == id); if (target is null) return Result<SpatialPlan>.Fail("not_found");
                 if (c.Action == ArenaAction.Continue && c.StrahlAmplified != map.Trajectory!.StrahlAmplified) return Result<SpatialPlan>.Fail("invalid_strahl_choice");
-                var requirements = CombatValidation.Attack(state, e, new("preview", actor, id, attackId, StrahlAmplified: c.StrahlAmplified), ignoreRange: true);
+                var requirements = CombatValidation.Attack(state, e, new("preview", actor, id, attackId, StrahlAmplified: c.StrahlAmplified, RerollDamage: c.RerollDamage || c.Action == ArenaAction.Continue && map.Trajectory!.RerollDamage), ignoreRange: true);
                 if (!requirements.IsSuccess) return Result<SpatialPlan>.Fail(requirements.Error!); attack = participant.Profile.Attacks.Single(a => a.Id == attackId);
             }
             var destination = c.Action == ArenaAction.Continue ? map.Trajectory!.Path[^1] : c.Destination;

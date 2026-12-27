@@ -214,4 +214,19 @@ public sealed class ItemMechanicsTests
             Armor(0, new(Reductions: [new(.1m), new(.2m)])), Armor(0, new(Reductions: [new(0)])), Shield(new(Reductions: [new(.1m)]))
         }) Assert.False(Ok(bad), JsonSerializer.Serialize(bad));
     }
+
+    [Theory]
+    [InlineData(ItemKind.Ammunition, "carga", 0, null, true)]
+    [InlineData(ItemKind.Ammunition, "carga", 4, CombatCost.Bonus, false)]
+    [InlineData(ItemKind.Tool, "carga", 0, null, false)]
+    [InlineData(ItemKind.Weapon, "carga", 4, CombatCost.Bonus, true)]
+    [InlineData(ItemKind.Weapon, "carga", 4, CombatCost.Free, false)]
+    [InlineData(ItemKind.Weapon, "carga", 4, null, false)]
+    [InlineData(ItemKind.Weapon, "carga", 0, CombatCost.Main, false)]
+    [InlineData(ItemKind.Weapon, null, 4, CombatCost.Main, false)]
+    [InlineData(ItemKind.Weapon, "flecha", 0, null, true)]
+    public void MagazineNeedsAWeaponAReloadCostAndAnAmmunitionType(ItemKind kind, string? type, int magazine, CombatCost? cost, bool valid) =>
+        Assert.Equal(valid, AssetCatalogRules.ValidItem(new("m", "v", "Modelo sintético", kind, "fixture", true, MaximumIntegrity: 100,
+            Weapon: kind == ItemKind.Weapon ? new("firearms", [new(1, 10)], [AttributeKind.Precision], 30, 1) : null,
+            Mechanics: new(AmmunitionType: type, Magazine: magazine, ReloadCost: cost))));
 }

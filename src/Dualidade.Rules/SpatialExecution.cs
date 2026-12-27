@@ -67,7 +67,7 @@ public static class SpatialExecution
                 ? CombatValidation.PaymentFingerprint(s.Sheet(plan.ActorId), attack, s.Participant(plan.ActorId).CrimsonRounds > 0, s.State) : null;
             if (conventionalApproval == "unavailable") return Result<CampaignState>.Fail("spatial_action_unavailable");
             Trajectory(s, new(plan.ActorId, plan.Mode, plan.Path, 1, plan.Partial ? null : plan.TargetId, plan.Partial ? null : plan.AttackId, perceptionFingerprint, resolved,
-                LastLegalPosition: s.Participant(plan.ActorId).Profile.Position, LastLegalMovementSpent: s.Encounter.Turn!.MovementSpent, StrahlPaymentApproval: paymentApproval, StrahlAmplified: change.StrahlAmplified, ConventionalPaymentApproval: conventionalApproval));
+                LastLegalPosition: s.Participant(plan.ActorId).Profile.Position, LastLegalMovementSpent: s.Encounter.Turn!.MovementSpent, StrahlPaymentApproval: paymentApproval, StrahlAmplified: change.StrahlAmplified, ConventionalPaymentApproval: conventionalApproval, RerollDamage: change.RerollDamage || change.Action == ArenaAction.Continue && Map(s).Trajectory?.RerollDamage == true));
             Run(s); return Result<CampaignState>.Success(s.Finish());
         }
         catch (OverflowException) { return Result<CampaignState>.Fail("numeric_overflow"); }
@@ -104,7 +104,7 @@ public static class SpatialExecution
                 {
                     var declared = p.Profile.Attacks.Single(a => a.Id == attack);
                     var action = new ActionPlan(s.CommandId.ToString("N") + ":attack", actor, target, attack,
-                        PaymentApproval: trajectory.StrahlPaymentApproval ?? trajectory.ConventionalPaymentApproval ?? CombatValidation.PaymentFingerprint(s.Sheet(actor), declared, p.CrimsonRounds > 0, s.State, trajectory.StrahlAmplified), StrahlAmplified: trajectory.StrahlAmplified);
+                        PaymentApproval: trajectory.StrahlPaymentApproval ?? trajectory.ConventionalPaymentApproval ?? CombatValidation.PaymentFingerprint(s.Sheet(actor), declared, p.CrimsonRounds > 0, s.State, trajectory.StrahlAmplified), StrahlAmplified: trajectory.StrahlAmplified, RerollDamage: trajectory.RerollDamage);
                     if (!CombatValidation.Attack(s.State, s.Encounter, action).IsSuccess) { Interrupt(s, actor); return; }
                     s.Event("attack_planned", actor, target);
                     if (CombatAttackResolution.CanReact(s, s.Participant(target)) || ReactionPriorityRules.HasThird(s.State, s.Encounter, new(action, target, "attack"))) s.Encounter = s.Encounter with { Pending = new(action, target, "attack") };

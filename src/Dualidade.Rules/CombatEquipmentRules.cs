@@ -15,6 +15,8 @@ public static class CombatEquipmentRules
         if (!usable.IsSuccess) return Result<CombatAttack>.Fail(usable.Error!);
         var item = state.Assets!.Items!.Single(i => i.Id == attack.WeaponId);
         var model = state.Assets.Catalog!.Items!.Single(m => m.Id == item.ModelId && m.Version == item.ModelVersion);
+        if (!(attack.AmmunitionItemId is { } made && RacialCapabilityRules.Materialized(state, made) is not null) && !ItemMechanicsRules.Feeds(state.Assets, model, attack.AmmunitionItemId))
+            return Result<CombatAttack>.Fail("combat_ammunition_unavailable");
         return BindModel(CombatValidation.Sheet(state, actor), attack, model, MaterializedSource(state, attack) is not null);
     }
 

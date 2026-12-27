@@ -33,6 +33,7 @@ public static class ReactionPriorityRules
         if (!CombatAttackResolution.CanReact(new(state, e, Guid.Empty, null), actor)) return false;
         var probe = p with { Priority = null, RacialResponse = null, VoxReactionUsed = false, TrwanieReactionUsed = false };
         var pe = e with { Pending = probe }; var ps = Store(state, pe);
+        if (p.Kind == "attack" && ConventionalMasteryRules.CanRespond(ps, pe, id)) return true;
         foreach (var pin in actor.Profile.RacialCapabilities ?? [])
         {
             var bound = RacialCapabilityRules.Bind(ps, pe, id, pin);

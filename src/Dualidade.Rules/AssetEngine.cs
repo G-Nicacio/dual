@@ -383,6 +383,11 @@ public static class AssetEngine
                         item = item with { Quantity = item.Quantity - change.Quantity };
                     }
                     a = a with { Items = Upsert(a.Items, item with { History = [.. item.History ?? [], change.Reason!] }, i => i.Id) }; break;
+                case AssetAction.ReloadItem:
+                    // Id é a arma; ModelId é a pilha de munição que enche o carregador.
+                    var loaded = ItemMechanicsRules.Reload(a, id, change.ModelId, change.Reason!);
+                    if (!loaded.IsSuccess) return Result<CampaignState>.Fail(loaded.Error!);
+                    a = a with { Items = loaded.Value! }; break;
                 case AssetAction.SeparateEquipment:
                     var stack = (a.Items ?? []).FirstOrDefault(i => i.Id == id);
                     if (stack is null) return Result<CampaignState>.Fail("item_unavailable");

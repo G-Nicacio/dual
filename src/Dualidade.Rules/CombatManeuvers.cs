@@ -9,7 +9,7 @@ public static class CombatManeuvers
         if (c.Maneuver is null || !Enum.IsDefined(c.Maneuver.Value) || c.TargetId is null || !e.Participants.Any(p => p.Profile.CharacterId == c.TargetId)) return Result<bool>.Fail("invalid_combat_maneuver");
         var actor = CombatValidation.Participant(state, e, c.ActorId!.Value); var target = CombatValidation.Participant(state, e, c.TargetId.Value);
         if (!(actor.Profile.ManeuverApprovals ?? []).Any(a => a.Kind == c.Maneuver && a.TargetId == c.TargetId)) return Result<bool>.Fail("maneuver_compatibility_requires_gm");
-        var cost = CombatValidation.Cost(e.Turn!, actor, CombatCost.Main); if (!cost.IsSuccess) return cost;
+        var cost = CombatValidation.Cost(e.Turn!, actor, ConventionalMasteryRules.ManeuverCost(e.Turn, c.TargetId, c.Maneuver)); if (!cost.IsSuccess) return cost;
         if (c.ManeuverAttribute is { } requested && (c.Maneuver != ManeuverKind.Escape || requested is not (AttributeKind.Strength or AttributeKind.Speed))) return Result<bool>.Fail("invalid_combat_maneuver");
         var sheet = CombatValidation.Sheet(state, c.ActorId.Value); var attr = c.Maneuver == ManeuverKind.Escape ? c.ManeuverAttribute ?? AttributeKind.Strength : c.Maneuver is ManeuverKind.Disarm or ManeuverKind.Feint ? AttributeKind.Precision : AttributeKind.Strength;
         if (!CombatMath.Available(sheet, attr) || !CombatValidation.Living(CombatValidation.Sheet(state, c.TargetId.Value)) || CombatMath.Distance(actor.Profile.Position, target.Profile.Position) > 2) return Result<bool>.Fail("combat_action_impossible");
@@ -77,7 +77,10 @@ public static class CombatManeuvers
             opposed += kotwicaStability;
         } while (attack == opposed);
 
-        s.Spend(CombatCost.Main); var success = attack > opposed;
+        var free = ConventionalMasteryRules.FreeManeuver(s.Encounter.Turn, plan.TargetId, maneuver);
+        s.Spend(free ? CombatCost.Free : CombatCost.Main);
+        if (free) s.Encounter = s.Encounter with { Turn = s.Encounter.Turn! with { ImpactUsed = true, ImpactOpening = null } };
+        var success = attack > opposed;
         if (success)
         {
             var target = plan.TargetId.Value;

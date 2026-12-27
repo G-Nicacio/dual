@@ -29,7 +29,7 @@ public static class ItemMechanicsRules
         var weapon = model.Kind == ItemKind.Weapon && model.Weapon is not null;
         var armor = model.Kind == ItemKind.Armor && model.Defense is not null;
         var shield = model.Kind == ItemKind.Shield && model.Defense is not null;
-        return (weapon || armor || shield)
+        return (weapon || armor || shield || model.Kind == ItemKind.Ammunition)
             && m.BaseStrength is not <= 0 && m.MovementPenalty >= 0 && m.ArmorPenetration is >= 0 and <= 1
             && m.ParryBonus >= 0 && m.ExtraDefensiveWear >= 0 && m.ProjectileBlockBonus >= 0
             && (m.Forms is not { } forms || forms.Length is > 0 and <= 4 && forms.All(Enum.IsDefined) && forms.Distinct().Count() == forms.Length)
@@ -40,7 +40,9 @@ public static class ItemMechanicsRules
             && (m.Reductions is not { } reductions || reductions.Length is > 0 and <= 5 && reductions.All(r => r is not null && r.Fraction is > 0 and <= 1
                 && (r.Form is null || Enum.IsDefined(r.Form.Value))) && reductions.Select(r => r.Form).Distinct().Count() == reductions.Length)
             // Cada peça só recebe as regras da própria função. A armadura escolhe entre a fração geral antiga e as reduções por forma.
-            && (weapon || m.Forms is null && m.TwoHandedDice is null && m.Accuracy is null && m.ArmorPenetration == 0 && m.ParryBonus == 0 && m.ExtraDefensiveWear == 0)
+            && (weapon || m.Forms is null && m.TwoHandedDice is null && m.Accuracy is null && m.ArmorPenetration == 0 && m.ParryBonus == 0 && m.ExtraDefensiveWear == 0 && m.Magazine == 0 && m.ReloadCost is null)
+            && (weapon || model.Kind == ItemKind.Ammunition || m.AmmunitionType is null) && (m.AmmunitionType is null || AssetCatalogRules.Text(m.AmmunitionType, 100))
+            && m.Magazine is >= 0 and <= 1000 && m.Magazine > 0 == m.ReloadCost is CombatCost.Main or CombatCost.Bonus && (m.Magazine == 0 || m.AmmunitionType is not null)
             && (armor || m.Reductions is null) && (shield || m.ProjectileBlockBonus == 0)
             && (!armor || Category(model) is not null && model.Defense!.MitigationFraction == 0);
     }
@@ -77,6 +79,30 @@ public static class ItemMechanicsRules
             ArmorPenetration = m.ArmorPenetration,
             ExtraDefensiveWear = m.ExtraDefensiveWear
         });
+    }
+
+    // Arma com tipo de munição declarado recusa pilha de outro tipo. Com carregador, só a carga da própria arma dispara.
+    public static bool Feeds(AssetState assets, ItemModel weapon, string? ammunitionId)
+    {
+        if (weapon.Mechanics?.AmmunitionType is not { } type) return true;
+        if (ammunitionId is null) return weapon.Mechanics.Magazine > 0;
+        return weapon.Mechanics.Magazine == 0 && (assets.Items ?? []).FirstOrDefault(i => i.Id == ammunitionId) is { } stack && Model(assets, stack)?.Mechanics?.AmmunitionType == type;
+    }
+    private static ItemModel? Model(AssetState assets, ItemInstance item) => (assets.Catalog?.Items ?? []).FirstOrDefault(m => m.Id == item.ModelId && m.Version == item.ModelVersion);
+    public static CombatCost? ReloadCost(AssetState? assets, SheetState sheet, string? weaponId) =>
+        (assets?.Items ?? []).FirstOrDefault(i => i.Id == weaponId) is { } item && Model(assets!, item) is { Weapon: { } weapon, Mechanics.ReloadCost: { } cost }
+            ? ConventionalMasteryRules.FreeReload(sheet, weapon.Family) ? CombatCost.Free : cost : null;
+    // Completa o carregador até o limite com o que a pilha tiver. Carregador cheio ou pilha vazia não gastam nada.
+    public static Result<ItemInstance[]> Reload(AssetState assets, string? weaponId, string? ammunitionId, string reason)
+    {
+        var weapon = (assets.Items ?? []).FirstOrDefault(i => i.Id == weaponId); var stack = (assets.Items ?? []).FirstOrDefault(i => i.Id == ammunitionId);
+        if (weapon is null || stack is null || Model(assets, weapon) is not { Mechanics: { Magazine: > 0 } rules } || weapon.OwnerCharacterId != stack.OwnerCharacterId
+            || InventoryRules.EffectiveIntegrity(weapon) is not > 0 || InventoryRules.IsDestroyed(stack) || Model(assets, stack) is not { Kind: ItemKind.Ammunition } ammo || ammo.Mechanics?.AmmunitionType != rules.AmmunitionType)
+            return Result<ItemInstance[]>.Fail("combat_ammunition_unavailable");
+        var amount = Math.Min(rules.Magazine - weapon.Ammunition, stack.Quantity);
+        if (amount <= 0) return Result<ItemInstance[]>.Fail(stack.Quantity <= 0 ? "combat_ammunition_unavailable" : "weapon_already_loaded");
+        return Result<ItemInstance[]>.Success(assets.Items!.Select(i => i.Id == weapon.Id ? i with { Ammunition = i.Ammunition + amount, History = [.. i.History ?? [], reason] }
+            : i.Id == stack.Id ? i with { Quantity = i.Quantity - amount, History = [.. i.History ?? [], reason] } : i).ToArray());
     }
 
     public static decimal Accuracy(CombatAttack attack, decimal distance, DefenseChoice defense, bool opportunity) => (attack.AccuracyRules ?? [])

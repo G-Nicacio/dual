@@ -59,7 +59,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         if (state.Arena?.Instance is { } map && map.EncounterId == CombatEngine.Find(state, c.EncounterId)?.Id)
         {
             if (c.Action is CombatAction.Move or CombatAction.Attack) return "use_arena_planner";
-            if (map.Trajectory is not null && c.Action is not (CombatAction.React or CombatAction.CancelPending or CombatAction.AddCondition or CombatAction.RemoveCondition or CombatAction.ExtraTurn or CombatAction.ResolveRecovery or CombatAction.UseRacialCapability or CombatAction.ResolveRacialInterruption or CombatAction.ResolveAnatomyProtection)) return "spatial_trajectory_pending";
+            if (map.Trajectory is not null && c.Action is not (CombatAction.React or CombatAction.CancelPending or CombatAction.AddCondition or CombatAction.RemoveCondition or CombatAction.ExtraTurn or CombatAction.ResolveRecovery or CombatAction.UseRacialCapability or CombatAction.ResolveRacialInterruption or CombatAction.ResolveAnatomyProtection or CombatAction.InterceptAttack or CombatAction.InterruptShot)) return "spatial_trajectory_pending";
         }
         if (AccessPolicy.IsGameMaster(state, actor)) return string.IsNullOrWhiteSpace(c.Reason) ? "reason_required" : null;
         if (c.Action is CombatAction.Create or CombatAction.Start or CombatAction.End or CombatAction.CancelPending or CombatAction.ExtraTurn
@@ -153,7 +153,7 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
             var sheet = CombatValidation.Sheet(tx.State, c.ActorId!.Value);
             if (c.Action == CombatAction.Attack || c.Action == CombatAction.React && c.Defense == DefenseChoice.Opportunity)
             {
-                var attack = profile.Profile.Attacks.Single(a => a.Id == c.AttackId); cost = c.Action == CombatAction.Attack ? attack.Cost : null;
+                var attack = profile.Profile.Attacks.Single(a => a.Id == c.AttackId); cost = c.Action != CombatAction.Attack || ConventionalMasteryRules.FollowUp(encounter!.Turn, profile, attack) ? null : attack.Cost;
                 if (attack.Strahl is not null)
                 {
                     var paid = StrahlRules.Prepare(sheet, attack, profile.CrimsonRounds > 0, tx.State.Timeline?.Seconds ?? 0, TalentExecutorRules.ExecutableRevisions(tx.State), c.StrahlAmplified).Value!;
@@ -204,7 +204,9 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 variantTargets = prepared.Targets.Length;
                 cost = CombatCost.Main;
             }
-            else if (c.Action is CombatAction.Stance or CombatAction.Dash or CombatAction.Disengage or CombatAction.Help or CombatAction.Maneuver or CombatAction.AssistAwakening) cost = CombatCost.Main;
+            else if (c.Action is CombatAction.Stance or CombatAction.Dash or CombatAction.Disengage or CombatAction.Help or CombatAction.AssistAwakening) cost = CombatCost.Main;
+            else if (c.Action == CombatAction.Maneuver) cost = ConventionalMasteryRules.ManeuverCost(encounter!.Turn, c.TargetId, c.Maneuver);
+            else if (c.Action == CombatAction.Reload) cost = ItemMechanicsRules.ReloadCost(tx.State.Assets, sheet, c.ItemId);
             else if (c.Action == CombatAction.Move && c.Destination is not null) movement = CombatMovement.Cost(encounter!, c.ActorId!.Value, c.Destination);
             else if (c.Action is CombatAction.ActivateAscension or CombatAction.DeactivateAscension)
             {
@@ -238,8 +240,10 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 : c.Action == CombatAction.React && encounter?.Pending?.Kind == StrahlVariantWindowRules.Kind ? "Defesa individual, sem aparo. Nenhuma cobrança ou rolagem antes da resolução conjunta."
                 : c.Action == CombatAction.DeclareStrahlSalvo ? "Salva: uma principal, custo total e uma sobrecarga. Nenhum HP financia a salva. As escolhas defensivas precedem a cobrança e todos os impactos."
                 : c.Action == CombatAction.React && encounter?.Pending?.Kind == StrahlSalvoWindowRules.Kind ? "Escolha para um único feixe. Nenhuma rolagem foi antecipada; a reação só é debitada se disponível na resolução conjunta."
+                : c.Action == CombatAction.InterceptAttack ? "Lâminas longas, Mestre: gasta a reação, leva você até o ponto escolhido e o golpe passa a ter você como alvo."
+                : c.Action == CombatAction.InterruptShot ? "Armas de fogo, Mestre: gasta a reação e um disparo antes do golpe. O ataque só é impedido se quem ataca ficar incapaz de agir."
                 : "A confirmação revalida o estado. Nenhum dado foi rolado. Ataques aguardam a reação antes de cobrar e resolver; consequências de dados físicos só entram pelo mestre.", cost, energy, movement,
-            c.Action == CombatAction.ResolveRegeneration && c.RegenerationAccepted == true && encounter?.RegenerationWindow?.Mode == RegenerationMode.Expert || c.Action == CombatAction.ActivateReactiveTrwanie || c.Action == CombatAction.React && encounter?.Pending?.Kind is ("attack" or StrahlSalvoWindowRules.Kind or StrahlVariantWindowRules.Kind) && c.Defense != DefenseChoice.None || c.Action == CombatAction.React && c.Defense == DefenseChoice.Opportunity, vital, life, benefits, regeneration));
+            c.Action == CombatAction.ResolveRegeneration && c.RegenerationAccepted == true && encounter?.RegenerationWindow?.Mode == RegenerationMode.Expert || c.Action is CombatAction.ActivateReactiveTrwanie or CombatAction.InterceptAttack or CombatAction.InterruptShot || c.Action == CombatAction.Attack && profile is not null && ConventionalMasteryRules.FollowUp(encounter!.Turn, profile, profile.Profile.Attacks.Single(a => a.Id == c.AttackId)) || c.Action == CombatAction.React && encounter?.Pending?.Kind is ("attack" or StrahlSalvoWindowRules.Kind or StrahlVariantWindowRules.Kind) && c.Defense != DefenseChoice.None || c.Action == CombatAction.React && c.Defense == DefenseChoice.Opportunity, vital, life, benefits, regeneration));
     }
     private static bool InCombat(CampaignState state, Guid? id) => (state.Encounters ?? []).Any(e => e.Started && !e.Ended && e.Participants.Any(p => p.Profile.CharacterId == id));
     private static bool ReleaseCommand(AssetChange? change) => change?.Action is AssetAction.ActivateRelicRelease or AssetAction.EndRelicRelease;
@@ -298,12 +302,12 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
         if (ImpositionCommand(change)) return ControllerImpositionPermission(state, actor, command, change);
         if (ReleaseCommand(change)) return ControllerReleasePermission(state, actor, command, change);
         if (command.UserId is not null || command.Name is not null || command.GmNotes is not null || command.SheetChange is not null || command.ResourceChange is not null) return "forbidden";
-        if (change.Action is not (AssetAction.MoveItem or AssetAction.ConsumeItem)) return "forbidden";
+        if (change.Action is not (AssetAction.MoveItem or AssetAction.ConsumeItem or AssetAction.ReloadItem)) return "forbidden";
         var item = (state.Assets?.Items ?? []).FirstOrDefault(i => i.Id == change.Id);
         if (item is null || !AccessPolicy.CanControl(state, actor, item.OwnerCharacterId)) return "not_found";
         if (command.TargetId != item.OwnerCharacterId || change.CharacterId is not null || change.Catalog is not null || change.Property is not null
             || change.Value is not null || change.Soul is not null || change.Technique is not null || change.Relic is not null || change.Entity is not null
-            || change.Amount != 0 || change.ModelId is not null || change.ModelVersion is not null || change.SoulId is not null || change.TechniqueId is not null
+            || change.Amount != 0 || change.ModelId is not null && change.Action != AssetAction.ReloadItem || change.ModelVersion is not null || change.SoulId is not null || change.TechniqueId is not null
             || change.RelicId is not null || change.Consent || change.Release || change.DefinitionId is not null || change.ManifestationIds is not null
             || change.ExpiresAt is not null || change.Targets is not null || change.ScopeId is not null || change.EffectOrder is not null || change.HealingParcelIds is not null || change.ManualAcknowledgement || change.ResolutionOutcome is not null || change.ImmediateTargets is not null || change.ScheduleRequest is not null || change.VoxReaction is not null || change.VoxRolls is not null || change.VoxResolutionRoll is not null || change.VoxAreaSaves is not null || change.VoxAreaHealingTargets is not null) return "forbidden";
         return null;

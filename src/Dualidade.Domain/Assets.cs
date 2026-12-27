@@ -15,7 +15,7 @@ public enum AssetAction
 {
     ImportCatalog, SaveSoul, SaveTechnique, AssignTechnique, SaveRelic, BindRelic, EndBond, SetConsent,
     Retake, CreateItem, MoveItem, WearItem, RepairItem, ConsumeItem, SaveEntity, RegisterProperty, ChangeProperty,
-    RestoreProperty, StartScope, EndScope, RecordManifestation, EndManifestation, RecordConquest, SetRelease, ApplyManifestationEffect, SeparateEquipment, ResolveManifestationImmediate, RecordScheduledManifestation, CastKnownVox, BeginVoxRecitation, ResolveVoxRecitation, CancelVoxRecitation, StartVoxRecitationClock, PauseVoxRecitationClock, CastReactiveVox, CastOriginalVox, ReleaseCapabilitySeal, RevealRelicManifestation, ActivateRelicRelease, EndRelicRelease, ActivateImposition, RecordBloodSample, SaveTechniqueReading
+    RestoreProperty, StartScope, EndScope, RecordManifestation, EndManifestation, RecordConquest, SetRelease, ApplyManifestationEffect, SeparateEquipment, ResolveManifestationImmediate, RecordScheduledManifestation, CastKnownVox, BeginVoxRecitation, ResolveVoxRecitation, CancelVoxRecitation, StartVoxRecitationClock, PauseVoxRecitationClock, CastReactiveVox, CastOriginalVox, ReleaseCapabilitySeal, RevealRelicManifestation, ActivateRelicRelease, EndRelicRelease, ActivateImposition, RecordBloodSample, SaveTechniqueReading, ReloadItem
 }
 public enum PropertyAction { Erase, Write, EraseAndWrite }
 public sealed record DiceTerm(int Count, int Sides);

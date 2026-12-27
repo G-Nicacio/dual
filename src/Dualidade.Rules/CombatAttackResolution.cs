@@ -68,7 +68,7 @@ public static class CombatAttackResolution
             if (attack.AmmunitionItemId is { } ammunition) s.ApplyAsset(new(AssetAction.ConsumeItem, Id: ammunition, Reason: "Munição de ataque confirmado"));
             else s.State = s.State with { Assets = s.State.Assets! with { Items = s.State.Assets!.Items!.Select(i => i.Id == attack.WeaponId ? i with { Ammunition = i.Ammunition - 1, History = [.. i.History ?? [], "Disparo confirmado em combate"] } : i).ToArray() } };
         }
-        if (!plan.Counter && !opportunity) s.Spend(attack.Cost);
+        if (!plan.Counter && !opportunity) ConventionalMasteryRules.Spend(s, plan.ActorId, attack);
         if (s.Encounter.Pending?.RacialResponse is { Kind: RacialCapabilityKind.Przeskok, Evaded: true })
         {
             // A ação validamente declarada foi evitada por uma reação: compromisso
@@ -106,14 +106,14 @@ public static class CombatAttackResolution
         if (attack.AccuracyRules is not null || attack.MasteryRank >= ConventionalMasteryRules.Expert)
         {
             var distance = StrahlTalentRules.Distance(s.State, s.Encounter, plan.ActorId, targetId, plan.OpportunityPosition);
-            situational = ItemMechanicsRules.Accuracy(attack, distance, defense, opportunity) + ConventionalMasteryRules.Accuracy(attack, distance, opportunity);
+            situational = ItemMechanicsRules.Accuracy(attack, distance, defense, opportunity) + ConventionalMasteryRules.Accuracy(attack, distance, opportunity) + ConventionalMasteryRules.BehindAccuracy(actor, target, attack);
         }
         var total = CombatMath.AttackTotal(natural, CombatMath.Mod(actorSheet, attack.Attribute), rank, attack.AccuracyBonus,
             (benefits?.AccuracyBonus ?? 0) + riposte + situational, penalty, aimedPenalty, advantageBonus, prone);
         if (pinnedRoll is not null) total = pinnedRoll.Total;
         if (pinnedRoll is null && RacialReflectionRules.TryReflect(s, plan, attack, before, paid, new(natural, total), strahl, benefits)) return null;
-        var defenses = Defenses(s, targetId, reflector ?? plan.ActorId, benefits?.IgnoresCover == true, attack.Form, opportunity);
-        var (hit, critical) = CombatMath.AttackOutcome(natural, total, defenses, defense, actor.CrimsonRounds > 0, ConventionalMasteryRules.CriticalMargin(actor, attack));
+        var defenses = Defenses(s, targetId, reflector ?? plan.ActorId, benefits?.IgnoresCover == true, attack.Form, opportunity && !plan.Interruption);
+        var (hit, critical) = CombatMath.AttackOutcome(natural, total, defenses, defense, actor.CrimsonRounds > 0, ConventionalMasteryRules.CriticalMargin(actor, target, attack));
         var ownPolicies = (attack.EnergyPolicyIds ?? []).Select(id => before.Resources!.Policies!.Single(p => p.Id == id)).ToArray();
         var ownMaterialized = CombatEquipmentRules.MaterializedSource(s.State, attack)?.CreatorId == plan.ActorId;
         var eligible = critical && (attack.EchoEligible || ownMaterialized) && !attack.Area && actor.Profile.MortalPlane
@@ -148,6 +148,7 @@ public static class CombatAttackResolution
         {
             decimal diceTotal = 0;
             foreach (var term in attack.Dice) for (var n = 0; n < term.Count; n++) diceTotal = checked(diceTotal + s.Dice.Draw(term.Sides));
+            diceTotal = ConventionalMasteryRules.Reroll(s, plan, attack, diceTotal);
             var components = (attack.FixedDamage ?? []).ToList();
             if (benefits is not null) components = [new(DamageType.Cursed, benefits.GrossDamage)];
             if (attack.Dice.Length > 0) components.Add(CombatMath.AttackDiceDamage(attack, diceTotal, CombatMath.Attribute(actorSheet, attack.Attribute)));
@@ -179,10 +180,11 @@ public static class CombatAttackResolution
             else if (wound is not null) AnatomyProtectionRules.Settle(s, wound, protectable);
             (applied, excess) = (impact?.Applied ?? 0, impact?.Overkill ?? 0);
             if (ConventionalMasteryRules.Impact(attack, diceTotal, resolved.Final, plan.Id + ":impact", plan.ActorId) is { } slowed) s.AddCondition(targetId, slowed);
+            ConventionalMasteryRules.Landed(s, plan, attack, resolved.Final);
             foreach (var condition in attack.OnHitConditions ?? []) s.AddCondition(targetId, condition with { Id = plan.Id + ":" + condition.Id, SourceCharacter = plan.ActorId });
         }
         s.SetParticipant(plan.ActorId, p => p with { HelpedBy = null }); s.SetParticipant(targetId, p => p with { FeintedBy = p.FeintedBy == plan.ActorId ? null : p.FeintedBy });
-        s.Event(s.Encounter.RegenerationWindow?.ImpactId == plan.Id ? "attack_awaits_regeneration" : plan.Counter ? "counter_attack" : opportunity ? "opportunity_attack" : "attack", reflector ?? plan.ActorId, targetId, s.Encounter.RegenerationWindow?.ImpactId == plan.Id ? "Ataque acertou; impacto aguarda a decisão de regeneração." : hit ? "Ataque acertou." : "Ataque não acertou.",
+        s.Event(s.Encounter.RegenerationWindow?.ImpactId == plan.Id ? "attack_awaits_regeneration" : plan.Counter ? "counter_attack" : plan.Interruption ? "interrupt_shot" : opportunity ? "opportunity_attack" : "attack", reflector ?? plan.ActorId, targetId, s.Encounter.RegenerationWindow?.ImpactId == plan.Id ? "Ataque acertou; impacto aguarda a decisão de regeneração." : hit ? "Ataque acertou." : "Ataque não acertou.",
             new(0, s.CommandId, s.Time, "attack", Rolls: s.Dice.Rolls.Skip(rollStart).ToArray(), Natural: natural, AttackTotal: total, Hit: hit, Critical: critical,
                 Echo: echo, EchoDie: echoDie, Damage: resolved, Effective: applied, Overkill: excess, RegionId: region));
         if (strahl is not null)

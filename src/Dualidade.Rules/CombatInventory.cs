@@ -17,6 +17,21 @@ public static class CombatInventory
         if (c.Consume && !InventoryRules.CanStack(model.Kind) || !c.Consume && !new[] { "mão", "mochila", "cinto", "chão" }.Contains(c.ItemPosition)) return Result<bool>.Fail("invalid_combat_interaction");
         return CombatValidation.Cost(e.Turn!, CombatValidation.Participant(state, e, c.ActorId!.Value), Cost(item, c, e.Turn!));
     }
+    public static Result<bool> ValidateReload(CampaignState state, Encounter e, CombatChange c)
+    {
+        var actor = c.ActorId!.Value; var usable = CombatValidation.Equipment(state, actor, c.ItemId, ItemKind.Weapon);
+        if (c.ItemId is null || !usable.IsSuccess) return Result<bool>.Fail("combat_equipment_unavailable");
+        if (ItemMechanicsRules.ReloadCost(state.Assets, CombatValidation.Sheet(state, actor), c.ItemId) is not { } cost) return Result<bool>.Fail("combat_ammunition_unavailable");
+        var loaded = ItemMechanicsRules.Reload(state.Assets!, c.ItemId, c.AmmunitionId, "prévia"); if (!loaded.IsSuccess) return Result<bool>.Fail(loaded.Error!);
+        return CombatValidation.Cost(e.Turn!, CombatValidation.Participant(state, e, actor), cost);
+    }
+    public static void Reload(CombatSession s, CombatChange c)
+    {
+        s.Require(ValidateReload(s.State, s.Encounter, c));
+        s.Spend(ItemMechanicsRules.ReloadCost(s.State.Assets, s.Sheet(c.ActorId!.Value), c.ItemId)!.Value);
+        s.ApplyAsset(new(AssetAction.ReloadItem, Id: c.ItemId, ModelId: c.AmmunitionId, Reason: "Recarga confirmada em combate"));
+        s.Event("weapon_reloaded", c.ActorId, message: "Arma recarregada.");
+    }
     public static void Apply(CombatSession s, CombatChange c)
     {
         s.Require(Validate(s.State, s.Encounter, c)); var item = s.State.Assets!.Items!.Single(i => i.Id == c.ItemId); var cost = Cost(item, c, s.Encounter.Turn!);

@@ -23,4 +23,8 @@ public sealed record ItemMechanics(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] decimal ParryBonus = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] decimal ExtraDefensiveWear = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ArmorReduction[]? Reductions = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] decimal ProjectileBlockBonus = 0);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] decimal ProjectileBlockBonus = 0,
+    // Arma e munição só combinam quando declaram o mesmo tipo. Com carregador, o ataque gasta carga da própria arma.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AmmunitionType = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Magazine = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CombatCost? ReloadCost = null);

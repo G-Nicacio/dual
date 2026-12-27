@@ -40,7 +40,7 @@ public static class CombatEngine
         if (ArenaRules.Attached(state, e))
         {
             if (change.Action is CombatAction.Move or CombatAction.Attack) return Result<bool>.Fail("use_arena_planner");
-            if (state.Arena!.Instance!.Trajectory is not null && change.Action is not (CombatAction.React or CombatAction.CancelPending or CombatAction.AddCondition or CombatAction.RemoveCondition or CombatAction.ExtraTurn or CombatAction.ResolveRecovery or CombatAction.UseRacialCapability or CombatAction.ResolveRacialInterruption or CombatAction.ResolveAnatomyProtection)) return Result<bool>.Fail("spatial_trajectory_pending");
+            if (state.Arena!.Instance!.Trajectory is not null && change.Action is not (CombatAction.React or CombatAction.CancelPending or CombatAction.AddCondition or CombatAction.RemoveCondition or CombatAction.ExtraTurn or CombatAction.ResolveRecovery or CombatAction.UseRacialCapability or CombatAction.ResolveRacialInterruption or CombatAction.ResolveAnatomyProtection or CombatAction.InterceptAttack or CombatAction.InterruptShot)) return Result<bool>.Fail("spatial_trajectory_pending");
         }
         if (change.Action == CombatAction.Start)
         {
@@ -129,6 +129,14 @@ public static class CombatEngine
             if (change.Action == CombatAction.ExtraTurn && !CombatValidation.Living(CombatValidation.Sheet(state, change.TargetId!.Value))) return Result<bool>.Fail("combat_action_impossible");
             return Result<bool>.Success(true);
         }
+        if (change.RerollDamage && change.Action != CombatAction.Attack || change.AmmunitionId is not null && change.Action != CombatAction.Reload) return Result<bool>.Fail("invalid_combat_command");
+        if (change.Action is CombatAction.InterceptAttack or CombatAction.InterruptShot)
+        {
+            if (e.Pending?.ReactorId != change.ActorId || change.ActorId is not { } responder) return Result<bool>.Fail("reaction_window_unavailable");
+            if (change.Action == CombatAction.InterceptAttack && change.Destination is null) return Result<bool>.Fail("combat_action_impossible");
+            var response = change.Action == CombatAction.InterceptAttack ? ConventionalMasteryRules.Intercept(state, e, responder, change.Destination) : ConventionalMasteryRules.Interrupt(state, e, responder, change.AttackId);
+            return response.IsSuccess ? Result<bool>.Success(true) : Result<bool>.Fail(response.Error!);
+        }
         if (change.Action == CombatAction.React)
         {
             if (e.Pending is not { } pending || pending.ReactorId != change.ActorId) return Result<bool>.Fail("reaction_window_unavailable");
@@ -164,10 +172,11 @@ public static class CombatEngine
             var passive = ResourceEngine.Apply(state, Guid.Empty, change.ActorId, new(ResourceAction.AllocatePassive, Passive: change.Passive));
             return passive.IsSuccess ? Result<bool>.Success(true) : Result<bool>.Fail(passive.Error!);
         }
-        if (change.Action == CombatAction.Attack) return CombatValidation.Attack(state, e, new("preview", change.ActorId.Value, change.TargetId, change.AttackId, RegionId: change.RegionId, StrahlAmplified: change.StrahlAmplified));
+        if (change.Action == CombatAction.Attack) return CombatValidation.Attack(state, e, new("preview", change.ActorId.Value, change.TargetId, change.AttackId, RegionId: change.RegionId, StrahlAmplified: change.StrahlAmplified, RerollDamage: change.RerollDamage));
         if (change.Action == CombatAction.Heal) return CombatTurns.ValidateHeal(state, e, change);
         if (CombatValidation.Restricted(participant, ActionRestriction.Body)) return Result<bool>.Fail("combat_action_impossible");
         if (change.Action == CombatAction.AssistAwakening) return CombatAwakeningRules.ValidateAssist(state, e, change);
+        if (change.Action == CombatAction.Reload) return CombatInventory.ValidateReload(state, e, change);
         if (change.Action == CombatAction.Interact) return CombatInventory.Validate(state, e, change);
         if (change.Action == CombatAction.StandUp) return (participant.Conditions ?? []).Any(c => c.DefinitionId == "prone") && CombatMovement.Remaining(state, e) >= CombatMovement.Maximum(state, e, change.ActorId.Value) / 2 && CombatMovement.Maximum(state, e, change.ActorId.Value) > 0 ? Result<bool>.Success(true) : Result<bool>.Fail("insufficient_movement");
         if (change.Action == CombatAction.Move)
@@ -337,7 +346,7 @@ public sealed class CombatSession
             case CombatAction.Attack:
                 var declared = Participant(actor).Profile.Attacks.Single(a => a.Id == c.AttackId);
                 var plan = new ActionPlan(CommandId.ToString("N"), actor, c.TargetId, c.AttackId, RegionId: c.RegionId,
-                    PaymentApproval: CombatValidation.PaymentFingerprint(Sheet(actor), declared, Participant(actor).CrimsonRounds > 0, State, c.StrahlAmplified), StrahlAmplified: c.StrahlAmplified);
+                    PaymentApproval: CombatValidation.PaymentFingerprint(Sheet(actor), declared, Participant(actor).CrimsonRounds > 0, State, c.StrahlAmplified), StrahlAmplified: c.StrahlAmplified, RerollDamage: c.RerollDamage);
                 var target = Participant(c.TargetId!.Value);
                 if (CombatAttackResolution.CanReact(this, target) || ReactionPriorityRules.HasThird(State, Encounter, new(plan, c.TargetId.Value, "attack"))) Encounter = Encounter with { Pending = new(plan, c.TargetId.Value, "attack") };
                 else CombatAttackResolution.Resolve(this, plan, DefenseChoice.None, c.AuthorizeFirstEcho);
@@ -367,6 +376,9 @@ public sealed class CombatSession
                 break;
             case CombatAction.EndTurn: CombatTurns.EndTurn(this); break;
             case CombatAction.Move: CombatMovement.Begin(this, actor, c.Destination!); break;
+            case CombatAction.Reload: CombatInventory.Reload(this, c); break;
+            case CombatAction.InterceptAttack: ConventionalMasteryRules.Intercept(this, c); break;
+            case CombatAction.InterruptShot: ConventionalMasteryRules.Interrupt(this, c); break;
             case CombatAction.Interact: CombatInventory.Apply(this, c); break;
             case CombatAction.AllocatePassive: ApplyResource(actor, new(ResourceAction.AllocatePassive, Passive: c.Passive)); Event("passive_allocated", actor); break;
             case CombatAction.StandUp:

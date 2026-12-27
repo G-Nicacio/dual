@@ -176,8 +176,9 @@ public static class CombatValidation
         if (!reaction)
         {
             if (encounter.Turn?.CharacterId != plan.ActorId) return Result<bool>.Fail("not_your_turn");
-            var cost = Cost(encounter.Turn, actor, attack.Cost, attack.RequiresBody); if (!cost.IsSuccess) return cost;
+            var cost = Cost(encounter.Turn, actor, attack.Cost, attack.RequiresBody); if (!cost.IsSuccess && !ConventionalMasteryRules.FollowUp(encounter.Turn, actor, attack)) return cost;
         }
+        if (plan.RerollDamage && !ConventionalMasteryRules.CanReroll(sheet, attack)) return Result<bool>.Fail("mastery_use_unavailable");
         var weapon = Equipment(state, plan.ActorId, attack.WeaponId, ItemKind.Weapon); if (!weapon.IsSuccess) return weapon;
         if (attack.WeaponId is { } weaponId)
         {
