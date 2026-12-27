@@ -746,8 +746,7 @@ public sealed class GenerationStarterConfirmation(IGenerationConfirmationStore s
                 next = installed.Value!;
             }
             // Atributo de peça vestida e de implante já vale na ficha criada, sem esperar o próximo comando da mesa.
-            next = EquipmentAttributeRules.Settle(next);
-            next = CyberneticsRules.Settle(next, next);
+            next = AttributeBonusRules.Settle(next, next);
             var ack = new GenerationConfirmationAck(input.CommandId, draft, value.Preview.DraftRevision, revision, mapping.ToArray());
             await tx.CommitConfirmation(next, actor.Id, new(fingerprint, ack), ct);
             return Result<GenerationConfirmationAck>.Success(ack);

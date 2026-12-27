@@ -294,9 +294,11 @@ public static class EconomyEngine
         if (Array.Find(e.Markets ?? [], m => m.Id == c.MarketId) is not { } market) return Fail("economy_market_unknown");
         if (market.Legality is TradeLegality.Excluded or TradeLegality.NotConfigured || market.Legality == TradeLegality.Prohibited && !market.Clandestine) return Fail("economy_trade_forbidden");
         if (market.Stock.Amount is not { } stock) return Fail("economy_market_incomplete");
-        if (stock < c.Quantity) return Fail("economy_out_of_stock");
         var quote = Price(state, c); if (!quote.IsSuccess) return Fail(quote.Error!);
         if (Settles(c, quote.Value!.Total) is { } error) return Fail(error);
+        // Só quem pode pagar por tudo o que pediu descobre que não há tanto. Sem isso, pedir quantidades ao acaso contaria a prateleira.
+        var wallet = Array.Find(e.Wallets ?? [], w => w.CharacterId == who); if ((wallet?.Physical ?? 0) < c.Physical || (wallet?.Digital ?? 0) < c.Digital) return Fail("economy_funds_short");
+        if (stock < c.Quantity) return Fail("economy_out_of_stock");
         // Uma cópia por compra para o que tem integridade própria; munição e consumível podem vir em pilha.
         var itemId = $"compra-{commandId:N}";
         var created = AssetEngine.Apply(state, commandId, new(AssetAction.CreateItem, Id: itemId, Reason: c.Reason, CharacterId: who, ModelId: quote.Value.ModelId, ModelVersion: quote.Value.ModelVersion, Quantity: c.Quantity));

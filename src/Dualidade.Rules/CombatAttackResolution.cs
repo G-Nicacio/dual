@@ -205,7 +205,7 @@ public static class CombatAttackResolution
             else if (wound is not null) AnatomyProtectionRules.Settle(s, wound, protectable);
             (applied, excess) = (impact?.Applied ?? 0, impact?.Overkill ?? 0);
             if (ConventionalMasteryRules.Impact(attack, diceTotal, resolved.Final, plan.Id + ":impact", plan.ActorId) is { } slowed) s.AddCondition(targetId, slowed);
-            ConventionalMasteryRules.Landed(s, plan, attack, resolved.Final);
+            ConventionalMasteryRules.Landed(s, plan, attack, diceTotal, resolved.Final);
             foreach (var condition in attack.OnHitConditions ?? []) s.AddCondition(targetId, condition with { Id = plan.Id + ":" + condition.Id, SourceCharacter = plan.ActorId });
         }
         var blocked = defense == DefenseChoice.HalfBlock || defense == DefenseChoice.Block && total <= defenses.Block;

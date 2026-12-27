@@ -119,6 +119,7 @@ public static class VoxInstantRules
             {
                 Turn = e.Turn! with
                 {
+                    ImpactOpening = null,
                     MovementSpent = checked(e.Turn!.MovementSpent + movement.Value),
                     MovementRemaining = CombatMovement.Remaining(candidate.Value!, e) - movement.Value
                 }

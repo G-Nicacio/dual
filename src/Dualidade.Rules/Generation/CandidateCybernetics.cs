@@ -16,8 +16,11 @@ public sealed record CandidateCyberRecipe([property: JsonRequired] int Quality, 
     // O sim do mestre para Híbrido e Profano, igual ao da cirurgia na ficha.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool ApproveOrigin = false);
 public sealed record CandidateCyberPiece(Guid Installation, string ModelId, string Version, string Name, int Rarity, decimal Price);
+public sealed record CandidateCyberHack(string Id, string Version, string Name);
 public sealed record CandidateCyberPlan(CandidateCyberPiece System, CandidateCyberPiece[] Implants, decimal TotalPrice, decimal IntegrationUsed, decimal IntegrationMaximum,
-    decimal Charge, string[] Quickhacks,
+    decimal Charge,
+    // Operações já sorteadas, com a revisão. A confirmação instala exatamente estas, sem sortear outra vez.
+    CandidateCyberHack[] Quickhacks,
     // Peças com efeito que a busca não sabe medir. Entram no sorteio, mas não contaram a favor nem contra.
     string[] NotEvaluated,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool MindPending = false);
@@ -40,7 +43,7 @@ public static class CandidateCybernetics
     {
         if (recipe.Percent is { } percent && !RareEvent.Occurs(percent, seed, "starter", slot, Stream + "occurs")) return null;
         if (innate) return new(null, "cyber_innate_active");
-        if (CyberneticsEngine.Eligibility(state, sheet, recipe.ApproveOrigin) is { } refusal) return new(null, refusal);
+        if (CyberneticsRules.Eligibility(sheet, recipe.ApproveOrigin) is { } refusal) return new(null, refusal);
         var random = seed.CreateStream("starter", slot, Stream + "loadout"); int Next(int count) => (int)(random.NextUInt64() % (ulong)count);
         var offers = (state.Cybernetics?.Catalog.Models ?? []).Where(m => m.Verified).GroupBy(m => m.Id).Select(g => g.Last()).Where(m => recipe.Purposes?.Contains(m.Purpose) ?? true)
             .OrderBy(m => m.Id, StringComparer.Ordinal).SelectMany(m => m.Rarities.Where(r => r <= recipe.MaximumRarity).Order().Select(r => new Offer(m, r, CyberneticsRules.Price(m, r)))).ToArray();
@@ -88,15 +91,16 @@ public static class CandidateCybernetics
             IntegrationUsed = CyberneticsRules.IntegrationUsed(installed.Value!, body.System, body.Implants ?? []),
             IntegrationMaximum = CyberneticsRules.IntegrationMaximum(installed.Value!, body.System),
             Charge = body.Charge,
-            Quickhacks = [.. (body.System.Quickhacks ?? []).Select(pin => catalog.Quickhacks!.First(h => h.Id == pin.Id && h.Version == pin.Version).Name)]
+            Quickhacks = [.. (body.System.Quickhacks ?? []).Select(pin => new CandidateCyberHack(pin.Id, pin.Version, catalog.Quickhacks!.First(h => h.Id == pin.Id && h.Version == pin.Version).Name))]
         });
     }
     private static bool QuickhackActivation(this CyberModel model) => model.Activation?.QuickhackId is not null;
 
-    // Mesmos identificadores na prévia e na confirmação, então a biblioteca sorteada é a que o mestre viu. Não compra nada: nem estoque nem carteira mudam.
+    // Mesmos identificadores e mesmas operações da prévia. Se o acervo perdeu uma delas, a instalação é recusada em vez de trocar por outra. Não compra nada: nem estoque nem carteira mudam.
     public static Result<CampaignState> Install(CampaignState state, Guid character, CandidateCyberPlan plan, bool approved = false)
     {
-        var next = CyberneticsEngine.Apply(state, plan.System.Installation, new(CyberAction.InstallSystem, Reason, character, ModelId: plan.System.ModelId, ModelVersion: plan.System.Version, Rarity: plan.System.Rarity, ApproveOrigin: approved));
+        var next = CyberneticsEngine.Apply(state, plan.System.Installation, new(CyberAction.InstallSystem, Reason, character, ModelId: plan.System.ModelId, ModelVersion: plan.System.Version, Rarity: plan.System.Rarity, ApproveOrigin: approved,
+            Quickhacks: plan.Quickhacks.Length == 0 ? null : [.. plan.Quickhacks.Select(h => new DefinitionPin(h.Id, h.Version))]));
         foreach (var piece in plan.Implants)
         {
             if (!next.IsSuccess) return next;

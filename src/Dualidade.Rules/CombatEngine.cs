@@ -156,7 +156,7 @@ public static class CombatEngine
             if (pending.Kind == "attack")
             {
                 if (VoxReactionRules.HasUnresolvedEffects(state, pending.Plan.Id)) return Result<bool>.Fail("vox_reaction_effects_pending");
-                var valid = CombatValidation.Attack(state, e, pending.Plan, ignoreRange: pending.RacialResponse is { Kind: RacialCapabilityKind.Przeskok, Evaded: true }); if (!valid.IsSuccess) return valid;
+                var valid = CombatValidation.Attack(state, e, pending.Plan, pending.Plan.Interruption, ignoreRange: pending.RacialResponse is { Kind: RacialCapabilityKind.Przeskok, Evaded: true }); if (!valid.IsSuccess) return valid;
                 return CombatAttackResolution.ValidateDefense(state, e, pending, change.Defense);
             }
             if (pending.Kind == "maneuver")
@@ -205,6 +205,7 @@ public static class CombatEngine
     }
     public static Result<CampaignState> Apply(CampaignState original, Guid commandId, CombatChange change, string? creationSeed = null)
     {
+        original = ConventionalMasteryRules.CloseOpening(original, change);
         var applied = ApplyCore(original, commandId, change, creationSeed);
         return applied.IsSuccess ? Result<CampaignState>.Success(SurvivalRules.Settle(original, applied.Value!)) : applied;
     }
@@ -338,6 +339,7 @@ public sealed class CombatSession
                 p.AwakeningAssist is not null && !CombatAwakeningRules.Eligible(Sheet(p.Profile.CharacterId), p) ? p with { AwakeningAssist = null } : p).ToArray()
             };
         CyberneticsCombat.Settle(this);
+        ConventionalMasteryRules.Resume(this);
         // Uma estrutura pode quebrar por qualquer dano recebido, inclusive fora de um ataque.
         foreach (var participant in Encounter.Participants) CombatResurgenceRules.EnsureAwakeningCondition(this, participant.Profile.CharacterId);
         ReactionPriorityRules.Open(this);
@@ -374,7 +376,7 @@ public sealed class CombatSession
                 else if (pending.Kind == "racial-enclosure") RacialFormationRules.Resolve(this, c);
                 else if (pending.Kind == "racial-construction") RacialContactRules.Next(this, pending);
                 else if (pending.Kind == "reflected-attack") RacialReflectionRules.Resolve(this, pending, c.Defense);
-                else if (pending.Kind == "attack") CombatAttackResolution.Resolve(this, pending.Plan, c.Defense, c.AuthorizeFirstEcho);
+                else if (pending.Kind == "attack") CombatAttackResolution.Resolve(this, pending.Plan, c.Defense, c.AuthorizeFirstEcho, opportunity: pending.Plan.Interruption);
                 else if (pending.Kind == "maneuver") CombatManeuvers.Resolve(this, pending.Plan, c.Defense, c.UsePerk);
                 else if (pending.Kind == "arena-movement") SpatialExecution.Respond(this, pending, c);
                 else CombatMovement.Respond(this, pending, c);

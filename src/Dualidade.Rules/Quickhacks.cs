@@ -16,6 +16,14 @@ public static class Quickhacks
 
     public static bool Handles(string? id) => id?.StartsWith(HostPrefix, StringComparison.Ordinal) == true || ByMind(id);
     public static bool ByMind(string? id) => id?.StartsWith(MindPrefix, StringComparison.Ordinal) == true;
+    // Sempre pela revisão. Peça antiga sem revisão só resolve quando o catálogo tem uma única: adivinhar qual vale mudaria o que ela faz.
+    public static QuickhackModel? Pinned(CampaignState state, CyberActivation? activation)
+    {
+        var known = (state.Cybernetics?.Catalog.Quickhacks ?? []).Where(h => h.Id == activation?.QuickhackId && (activation.QuickhackVersion is null || h.Version == activation.QuickhackVersion)).Take(2).ToArray();
+        return known.Length == 1 ? known[0] : null;
+    }
+    public static QuickhackModel? Installed(CampaignState state, CyberBody body, string? id) =>
+        (body.System.Quickhacks ?? []).FirstOrDefault(p => p.Id == id) is { } pin ? Definition(state, pin) : null;
     private static QuickhackModel? Definition(CampaignState state, DefinitionPin pin) => (state.Cybernetics?.Catalog.Quickhacks ?? []).FirstOrDefault(h => h.Id == pin.Id && h.Version == pin.Version);
     private static bool Has(QuickhackModel hack, QuickhackStepKind kind) => hack.Steps.Any(s => s.Kind == kind);
     private static bool Answers(QuickhackModel hack) => Has(hack, QuickhackStepKind.Counter) || Has(hack, QuickhackStepKind.Reflect);
@@ -236,11 +244,11 @@ public static class Quickhacks
 
     private static Guid[] Around(CampaignState state, Encounter e, Guid actor, CyberModel model) => [.. e.Participants.Where(p => p.Profile.CharacterId != actor && CyberneticsRules.Body(state, p.Profile.CharacterId) is not null
         && CombatMath.Distance(p.Profile.Position, CombatValidation.Participant(e, actor).Profile.Position) <= (model.Activation!.Radius ?? 0)).Select(p => p.Profile.CharacterId)];
-    public static Result<bool> ValidateArea(CampaignState state, Encounter e, Guid actor, CyberModel model) => Around(state, e, actor, model).Length > 0 ? Yes : Fail("cyber_target_incompatible");
+    public static Result<bool> ValidateArea(CampaignState state, Encounter e, Guid actor, CyberModel model) => Pinned(state, model.Activation) is null ? Fail("cyber_unavailable") : Around(state, e, actor, model).Length > 0 ? Yes : Fail("cyber_target_incompatible");
     // Atinge todo sistema no raio, aliado ou não, com um teste por alvo.
     public static void Area(CombatSession s, Guid actor, CyberModel model)
     {
-        var hack = s.State.Cybernetics!.Catalog.Quickhacks!.Last(h => h.Id == model.Activation!.QuickhackId); var play = new PendingQuickhack(new(hack.Id, hack.Version), [], 0);
+        var hack = Pinned(s.State, model.Activation)!; var play = new PendingQuickhack(new(hack.Id, hack.Version), [], 0);
         foreach (var target in Around(s.State, s.Encounter, actor, model)) Resolve(s, actor, target, play);
     }
     public static void BeginTurn(CombatSession s, Guid actor)
@@ -271,7 +279,13 @@ public static class Quickhacks
             });
         return [.. From(body.System.Quickhacks, HostPrefix), .. From(body.Mind?.Quickhacks, MindPrefix)];
     }
-    // Sorteio sem reposição por raridade, preso à semente. Acervo que não alcança a quantidade é recusado, nunca completado com o que não serve.
+    public static bool Fills(CampaignState state, QuickhackSlots slots, DefinitionPin[] pins)
+    {
+        var hacks = pins.Select(p => p is null ? null : Definition(state, p)).ToArray();
+        return hacks.All(h => h is { Verified: true }) && pins.DistinctBy(p => p.Id).Count() == pins.Length
+            && hacks.Count(h => h!.Tier == 2) == slots.Rare && hacks.Count(h => h!.Tier == 3) == slots.Epic && hacks.Count(h => h!.Tier == 4) == slots.Legendary;
+    }
+    // Sorteio sem reposição por raridade, com a mesma chance para cada operação da raridade, preso à semente. Acervo que não alcança a quantidade é recusado, nunca completado com o que não serve.
     public static Result<DefinitionPin[]> Draw(CyberCatalog catalog, QuickhackSlots slots, string seed, Func<QuickhackModel, bool> eligible)
     {
         var pool = (catalog.Quickhacks ?? []).Where(h => h.Verified && eligible(h)).GroupBy(h => h.Id).Select(g => g.Last()).ToArray(); var picked = new List<DefinitionPin>();
