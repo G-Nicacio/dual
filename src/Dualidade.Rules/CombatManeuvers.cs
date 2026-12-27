@@ -8,7 +8,12 @@ public static class CombatManeuvers
     {
         if (c.Maneuver is null || !Enum.IsDefined(c.Maneuver.Value) || c.TargetId is null || !e.Participants.Any(p => p.Profile.CharacterId == c.TargetId)) return Result<bool>.Fail("invalid_combat_maneuver");
         var actor = CombatValidation.Participant(state, e, c.ActorId!.Value); var target = CombatValidation.Participant(state, e, c.TargetId.Value);
-        if (!(actor.Profile.ManeuverApprovals ?? []).Any(a => a.Kind == c.Maneuver && a.TargetId == c.TargetId)) return Result<bool>.Fail("maneuver_compatibility_requires_gm");
+        // O tamanho e as mãos decidem sozinhos. A aprovação do mestre continua existindo só como exceção, para liberar o que a regra recusaria.
+        if (!(actor.Profile.ManeuverApprovals ?? []).Any(a => a.Kind == c.Maneuver && a.TargetId == c.TargetId))
+        {
+            if (Bodily(c.Maneuver.Value) && !CreatureSizes.Manageable(state, e, c.ActorId.Value, c.TargetId.Value)) return Result<bool>.Fail("maneuver_target_too_large");
+            if (c.Maneuver == ManeuverKind.Grapple && !FreeHand(state, actor.Profile)) return Result<bool>.Fail("maneuver_needs_free_hand");
+        }
         var perk = PerkRules.ValidateManeuver(state, e, c); if (!perk.IsSuccess) return perk;
         var talent = TalentManeuvers.Validate(state, e, c); if (!talent.IsSuccess) return talent;
         var cost = CombatValidation.Cost(e.Turn!, actor, TalentManeuvers.Cost(c.Talent) ?? (c.UsePerk ? CombatCost.Bonus : ConventionalMasteryRules.ManeuverCost(e.Turn, c.TargetId, c.Maneuver))); if (!cost.IsSuccess) return cost;
@@ -21,8 +26,8 @@ public static class CombatManeuvers
         if (c.Maneuver == ManeuverKind.Disarm && !target.Profile.Attacks.Any(a => a.WeaponId is not null && CombatValidation.Equipment(state, c.TargetId.Value, a.WeaponId, ItemKind.Weapon).IsSuccess)) return Result<bool>.Fail("combat_equipment_unavailable");
         if (c.Maneuver is ManeuverKind.Push or ManeuverKind.Pull or ManeuverKind.Throw || c.Projected)
         {
-            if (c.Maneuver == ManeuverKind.Throw && actor.Profile.ThrowRangeMetres is not > 0) return Result<bool>.Fail("throw_policy_requires_gm");
-            var range = c.Maneuver == ManeuverKind.Throw ? actor.Profile.ThrowRangeMetres!.Value : TalentManeuvers.Range(state, c) ?? 2;
+            // Sem alcance próprio no perfil, arremessar leva o corpo tão longe quanto empurrar.
+            var range = c.Maneuver == ManeuverKind.Throw ? actor.Profile.ThrowRangeMetres ?? 2 : TalentManeuvers.Range(state, c) ?? 2;
             if (c.Destination is null || CombatMath.Distance(target.Profile.Position, c.Destination) > range) return Result<bool>.Fail("invalid_forced_destination");
             var before = CombatMath.Distance(actor.Profile.Position, target.Profile.Position); var after = CombatMath.Distance(actor.Profile.Position, c.Destination);
             if (c.Maneuver == ManeuverKind.Push && after <= before || c.Maneuver == ManeuverKind.Pull && after >= before) return Result<bool>.Fail("invalid_forced_destination");
@@ -33,6 +38,15 @@ public static class CombatManeuvers
             }
         }
         return Result<bool>.Success(true);
+    }
+    // Manobra que move ou prende o corpo do outro. Fintar, desarmar e escapar não dependem do tamanho.
+    internal static bool Bodily(ManeuverKind kind) => kind is not (ManeuverKind.Feint or ManeuverKind.Disarm or ManeuverKind.Escape);
+    // Arma de duas mãos deixa soltar uma para agarrar. Duas peças em punho, não.
+    private static bool FreeHand(CampaignState state, CombatProfile profile)
+    {
+        var held = profile.Attacks.Select(a => a.WeaponId).OfType<string>().Distinct().Count(id => CombatValidation.Equipment(state, profile.CharacterId, id, ItemKind.Weapon).IsSuccess);
+        if (profile.ShieldId is { } shield && CombatValidation.Equipment(state, profile.CharacterId, shield, ItemKind.Shield).IsSuccess) held++;
+        return held < 2;
     }
     internal static CombatChange Command(ActionPlan plan) => new(CombatAction.Maneuver, ActorId: plan.ActorId, TargetId: plan.TargetId, Maneuver: plan.Maneuver, Destination: plan.Destination, ManeuverAttribute: plan.ManeuverAttribute,
         UsePerk: plan.UsePerk, Talent: plan.Talent, Feint: plan.Feint, Unanswered: plan.Unanswered, Projected: plan.Projected);

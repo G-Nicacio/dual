@@ -108,6 +108,7 @@ public sealed class CombatEquipmentAndClockTests
         Assert.Contains(Encounter(s).Events!, e => e.Kind == "opportunity_attack"); Assert.Equal(new Position3(1), Encounter(s).Participants.Single(p => p.Profile.CharacterId == A).Profile.Position);
         s = Do(s, new(CombatAction.AddCondition, TargetId: A, Condition: new("hold", "grappled", "fixture", B, Remaining: 3)));
         Assert.False(CombatEngine.Validate(s, new(CombatAction.Move, ActorId: A, Destination: new(2))).IsSuccess);
-        Assert.Equal("maneuver_compatibility_requires_gm", CombatEngine.Validate(s, new(CombatAction.Maneuver, ActorId: A, TargetId: B, Maneuver: ManeuverKind.Escape)).Error);
+        // Escapar não pede aprovação de ninguém.
+        Assert.True(CombatEngine.Validate(s, new(CombatAction.Maneuver, ActorId: A, TargetId: B, Maneuver: ManeuverKind.Escape)).IsSuccess);
     }
 }

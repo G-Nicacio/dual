@@ -77,6 +77,15 @@ public sealed class ItemMechanicsTests
         Assert.True(ItemMechanicsRules.Valid(claws)); Assert.False(ItemMechanicsRules.Valid(Weapon(0, new(Unarmed: new(1))))); Assert.False(ItemMechanicsRules.Valid(claws with { Mechanics = claws.Mechanics! with { ParryBonus = 1 } }));
     }
 
+    // Espada e escudo ocupam as duas mãos: dá para derrubar, não para agarrar.
+    [Fact]
+    public void GrappleNeedsAFreeHand()
+    {
+        string? Grab(CampaignState s, ManeuverKind kind = ManeuverKind.Grapple) => CombatEngine.Validate(s, new(CombatAction.Maneuver, EncounterId: Encounter(s).Id, ActorId: A, TargetId: B, Maneuver: kind)).Error;
+        Assert.Null(Grab(Duel(Weapon(), swing: Swing()))); var full = Duel(Weapon(), swing: Swing(), shield: Shield(), attackerShield: true);
+        Assert.Equal("maneuver_needs_free_hand", Grab(full)); Assert.Null(Grab(full, ManeuverKind.Trip));
+    }
+
     // Garra vestida que quebra leva a forma dela embora. O soco volta a não ter forma, como o que a pessoa declara sem peça.
     [Fact]
     public void BrokenGearTakesItsFormAway()
