@@ -77,7 +77,8 @@ public static class TrwanieRules
         if (h is not { Frozen: true, Life: LifeState.Alive } || sheet.CurrentHp is not > 0)
             return Result<SheetState>.Fail("trwanie_not_active");
         if (!AssetCatalogRules.Text(id, 200) || time < 0 || !ValidState(sheet, h)) return Result<SheetState>.Fail("invalid_health_command");
-        var active = h.Trwanie ?? new(sheet.CurrentHp.Value, null, "Registro legado Frozen", []);
+        sheet = TrwanieMaximumRules.ReleaseReturned(sheet); h = sheet.Resources!.Health!;
+        var active = h.Trwanie ?? new(sheet.CurrentHp!.Value, null, "Registro legado Frozen", []);
         var maximum = SheetRules.HpMaximum(sheet);
         MaximumNeutralization? neutralized = null;
         if (maximum < active.FrozenHp)

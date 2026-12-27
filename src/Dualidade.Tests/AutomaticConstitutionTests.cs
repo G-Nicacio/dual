@@ -104,6 +104,84 @@ public sealed class AutomaticConstitutionTests
         Assert.Equal((430m, 1030m), Hp(Install(With(s, change.Value!))));
     }
 
+    // Só as fontes de CON e a conciliação, sem cirurgia no caminho: 400 de base, e cada ponto de CON vale 3 de HP.
+    private static SheetState Gear(SheetState sheet, params (string Id, decimal Value)[] worn) => AttributeBonusRules.Vitality(sheet, sheet with
+    {
+        Modifiers = [.. sheet.Modifiers.Where(m => !m.Id.StartsWith(EquipmentAttributeRules.ModifierPrefix)), .. worn.Select(w => new AttributeModifier(EquipmentAttributeRules.ModifierPrefix + w.Id, AttributeKind.Constitution, ModifierLayer.Temporary, ModifierOperation.Add, w.Value))]
+    });
+    private static (decimal, decimal) Vital(SheetState s) => (s.CurrentHp!.Value, SheetRules.HpMaximum(s));
+    private static SheetState Bare() => Of(Remove(Passive(1000)));
+    private static SheetState End(SheetState s, string id) { var r = TrwanieRules.End(s, id, 1); Assert.True(r.IsSuccess, r.Error); Assert.True(EnergyRules.Validate(r.Value!).IsSuccess); return JsonSerializer.Deserialize<SheetState>(JsonSerializer.Serialize(r.Value!))!; }
+    private static SheetState Begin(SheetState s) => TrwanieRules.Begin(s, "Fixture", 0).Value!;
+    private static SheetState Wound(SheetState s, decimal amount, string id) { var r = HealthRules.Damage(s, new(HealthAction.Damage, amount, Origin: "Fixture"), id, 0); Assert.True(r.IsSuccess, r.Error); return r.Value!; }
+    // Cura completa com o déficit registrado, para o HP chegar ao máximo por caminho legítimo.
+    private static SheetState Mend(SheetState s) => s with { CurrentHp = SheetRules.HpMaximum(s), Resources = s.Resources! with { Health = s.Resources!.Health! with { UnattributedDeficit = 0, Parcels = null } } };
+
+    [Fact]
+    public void Duas_perdas_em_duas_Trwanies_devolvidas_aos_poucos_nao_baixam_o_teto()
+    {
+        (string, decimal) big = ("grande", 200), small = ("pequena", 100);
+        var s = Wound(Gear(Bare(), big, small), 600, "antes"); Assert.Equal((700m, 1300m), Vital(s));
+        s = End(Gear(Begin(s)), "primeira"); Assert.Equal((700m, 700m), Vital(s));
+        s = Mend(Gear(s, big)); Assert.Equal((1000m, 1000m), Vital(s));
+        s = End(Gear(Begin(s)), "segunda"); Assert.Equal((1000m, 1000m), Vital(s)); Assert.Equal([300m, 300m], s.Resources!.Health!.MaximumNeutralizations!.Select(n => n.Amount));
+        // A menor volta sozinha: antes, os dois vínculos descontavam a mesma volta e o teto caía para 700.
+        var part = Gear(s, small); Assert.Equal((1000m, 1000m), Vital(part)); Assert.All(part.Resources!.Health!.MaximumNeutralizations!, n => Assert.False(n.Released));
+        // Tirar de novo o que voltou não fere nem baixa o que já estava seguro.
+        Assert.Equal((1000m, 1000m), Vital(Gear(part)));
+        // A maior encerra só o segundo vínculo; as duas encerram os dois e o teto é o natural, sem cura.
+        var large = Gear(part, big); Assert.Equal((1000m, 1000m), Vital(large)); Assert.Equal([false, true], large.Resources!.Health!.MaximumNeutralizations!.Select(n => n.Released));
+        foreach (var from in new[] { s, part, large }) { var full = Gear(from, big, small); Assert.Equal((1000m, 1300m), Vital(full)); Assert.All(full.Resources!.Health!.MaximumNeutralizations!, n => Assert.True(n.Released)); Assert.Equal(300, full.Resources!.Health!.UnattributedDeficit); Assert.False(full.Resources!.Health!.RequiresArbitration); }
+        // Terceira perda sobre as duas: segue a mesma conta.
+        var third = End(Gear(Begin(Mend(Gear(large, big, small))), small), "terceira"); Assert.Equal((1300m, 1300m), Vital(third)); Assert.Equal((1300m, 1300m), Vital(Gear(third, big))); Assert.Equal((1300m, 1300m), Vital(Gear(third, big, small)));
+    }
+
+    [Fact]
+    public void Peca_que_volta_e_sai_de_novo_dentro_da_Trwanie_mantem_o_vinculo()
+    {
+        (string, decimal) big = ("grande", 200), small = ("pequena", 100);
+        var s = End(Gear(Begin(Wound(Gear(Bare(), big, small), 600, "antes"))), "primeira");
+        var again = End(Gear(Gear(Begin(s), big, small)), "segunda"); Assert.Equal((700m, 700m), Vital(again)); Assert.False(Assert.Single(again.Resources!.Health!.MaximumNeutralizations!).Released);
+        // De volta no encerramento, o vínculo acaba ali e uma perda nova é comum.
+        var back = End(Gear(Begin(s), big, small), "segunda"); Assert.Equal((700m, 1300m), Vital(back)); Assert.True(Assert.Single(back.Resources!.Health!.MaximumNeutralizations!).Released); Assert.Equal((100m, 700m), Vital(Gear(back, small)));
+    }
+
+    // Sequências sorteadas de vestir, tirar, ferir, curar e entrar e sair da Trwanie, com semente fixa.
+    [Fact]
+    public void Nenhuma_sequencia_faz_a_volta_de_uma_peca_baixar_o_teto_ferir_ou_curar()
+    {
+        var start = Bare(); (string, decimal)[] all = [("a", 60), ("b", 40), ("c", 20)]; var overlapped = 0;
+        for (var seed = 0; seed < 600; seed++)
+        {
+            var random = new Random(seed); var worn = all.ToList(); var s = Mend(Gear(start, all)); var trail = $"semente {seed}:";
+            for (var step = 0; step < 40 && s.CurrentHp > 0; step++)
+            {
+                var (hp, maximum) = Vital(s); var frozen = s.Resources!.Health!.Frozen; var kind = random.Next(6); trail += " " + kind;
+                if (kind <= 1)
+                {
+                    var piece = all[random.Next(all.Length)]; var returned = !worn.Remove(piece); if (returned) worn.Add(piece); s = Gear(s, [.. worn]);
+                    var (after, top) = Vital(s); Assert.True(returned ? top >= maximum && after >= hp : top <= maximum && after <= hp, trail);
+                    // O HP só acompanha a volta de uma perda que o feriu, nunca além do que o teto subiu.
+                    Assert.True(after - hp <= Math.Max(0, top - maximum), trail); if (frozen) Assert.Equal(hp, after);
+                }
+                else if (kind == 2) s = Wound(s, Math.Max(1, decimal.Floor(hp / 10)), $"dano-{step}");
+                else if (kind == 3 && !frozen) s = Mend(s);
+                else if (kind == 4 && !frozen) s = Begin(s);
+                else if (kind == 5 && frozen)
+                {
+                    var due = s.Resources.Health.Trwanie!.Impacts.Sum(i => i.Components.Sum(c => c.Amount)); s = End(s, $"fim-{step}");
+                    Assert.True(Vital(s) == (Math.Max(0, hp - due), Math.Max(maximum, hp)), trail);
+                }
+                else continue;
+                if (s.CurrentHp <= 0) break;
+                Assert.True(SheetRules.HpMaximum(s) >= SheetRules.NaturalHpMaximum(s) && (s.Resources!.Health!.Frozen || s.CurrentHp <= SheetRules.HpMaximum(s)), trail);
+                if (TrwanieMaximumRules.Links(s).Length > 1) overlapped++;
+            }
+            if (s.CurrentHp > 0 && !s.Resources!.Health!.Frozen) { s = Gear(s, all); Assert.True(SheetRules.HpMaximum(s) == SheetRules.NaturalHpMaximum(s) && TrwanieMaximumRules.Links(s).Length == 0, trail); }
+        }
+        Assert.True(overlapped > 200, $"sobrepostos: {overlapped}");
+    }
+
     [Fact]
     public void Perda_e_maldicao_juntas_pedem_decisao()
     {
