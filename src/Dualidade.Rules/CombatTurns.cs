@@ -245,6 +245,7 @@ public static class CombatTurns
             foreach (var active in (sheet.Resources?.Arsenal?.Active ?? []).Where(a => a.Kind == RacialCapabilityKind.Cisza).ToArray())
                 s.State = RacialArsenalCommands.End(s.State, id, active.Id);
         }
+        MasteryLearningAwards.End(s);
         EnergyTalents.EndCombat(s);
         var ending = s.Encounter.Participants.Where(p => p.Trwanie is not null
             || s.Sheet(p.Profile.CharacterId).Resources?.Health is { Frozen: true, Trwanie: not null }).Select(p => p.Profile.CharacterId).ToArray();

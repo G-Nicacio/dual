@@ -52,6 +52,7 @@ public static class MasteryAptitudeAuthority
         var remaining = existing.Where(a => a.CharacterId != character || a.Definition.Id != change.MasteryId).ToList();
         if (change.Aptitude is { } value)
             remaining.Add(new(state.Id, character, definition!, value));
-        return Result<CampaignState>.Success(state with { MasteryAptitudes = remaining.Count == 0 ? null : remaining.ToArray() });
+        state = state with { MasteryAptitudes = remaining.Count == 0 ? null : remaining.ToArray() };
+        return Result<CampaignState>.Success(change.Aptitude is null ? state : MasteryLearningAwards.Settle(state, character, change.MasteryId));
     }
 }

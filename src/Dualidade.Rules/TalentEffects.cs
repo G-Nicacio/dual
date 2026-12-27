@@ -74,6 +74,7 @@ public static class TalentEffects
         TalentEffectKind.EvasiveStep or TalentEffectKind.TargetDance or TalentEffectKind.PursuitMovement => e.Value is > 0 and <= 10,
         TalentEffectKind.Vigil or TalentEffectKind.VigilStops or TalentEffectKind.NarrowPassage or TalentEffectKind.SafePassage => e.Value is null,
         TalentEffectKind.VigilBonus => e.Value is null && d.MaxUses is not null && d.RestRecharge != RechargeKind.None,
+        TalentEffectKind.LearningNatural or TalentEffectKind.LearningTransfer or TalentEffectKind.LearningFormal or TalentEffectKind.LearningNovice => Share(e.Value),
         TalentEffectKind.JumpReach => Share(e.Value),
         TalentEffectKind.GuardingHelp or TalentEffectKind.GiantManeuver => Whole(e.Value),
         TalentEffectKind.AllyBlock or TalentEffectKind.ImpactTrip => e.Value is null,

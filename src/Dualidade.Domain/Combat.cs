@@ -124,6 +124,8 @@ public sealed record Participant(CombatProfile Profile, decimal Initiative = 0, 
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] int ExtraReactions = 0,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool MindActed = false,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool MindReacted = false,
+    // Maestrias usadas em ataque, só no encontro que tem recompensa.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string[]? Practised = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] TalentCombatState? Talents = null)
 {
     [System.Text.Json.Serialization.JsonIgnore] public int ReactionLimit => Math.Max(0, Profile.ReactionCapacity + ExtraReactions);
@@ -229,6 +231,7 @@ public sealed record CombatEvent(long Sequence, Guid CommandId, decimal At, stri
     string Message = "", DiceRoll[]? Rolls = null, int? Natural = null, decimal? AttackTotal = null, bool Hit = false,
     bool Critical = false, bool Echo = false, int? EchoDie = null, DamageResolution? Damage = null,
     decimal Effective = 0, decimal Overkill = 0, string? RegionId = null, bool AnatomyProtected = false, bool PhysicalDice = false);
+public sealed record LearningOwed(Guid CharacterId, string MasteryId, int Level);
 public sealed record Encounter(string Id, string Name, string RuleVersion, string Seed, long RandomCursor, Participant[] Participants,
     Guid[] Order, int NextIndex = 0, int Round = 1, TurnState? Turn = null, PendingResolution? Pending = null,
     Guid[]? ExtraTurns = null, bool RoundDue = false, bool Started = false, bool Ended = false,
@@ -238,6 +241,8 @@ public sealed record Encounter(string Id, string Name, string RuleVersion, strin
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] AnatomyProtectionWindow[]? AnatomyProtections = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] CombatScore? Score = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] CombatReward? Reward = null,
+    // Aprendizado que espera o mestre dizer a aptidão da pessoa naquela maestria.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LearningOwed[]? Learning = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool ZeroHpPolicy = false,
     // Golpe que espera o desfecho de um disparo de interrupção.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] PendingResolution? Interrupted = null,

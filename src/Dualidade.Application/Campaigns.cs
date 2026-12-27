@@ -479,6 +479,14 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
             && SheetCatalog.IsPublishedTalent(candidate) && !TalentExecutorRules.Authorized(state, candidate)) return Result<SheetState>.Fail("talent_executor_authorization_required");
         if (change.LevelExperience != 0) return Result<SheetState>.Fail(gm ? "general_experience_retired" : "forbidden");
         if (VoxLearningRules.IsAction(change.Action)) return VoxLearningRules.Prepare(state, character.Id, change, gm);
+        if (change.Action == SheetAction.AwardLearning)
+        {
+            if (!gm) return Result<SheetState>.Fail("forbidden");
+            if (change.Lesson is not { PercentagePoints: > 0 and <= 1000 } lesson || character.Sheet is null || change.MasteryId is not { } learned || string.IsNullOrWhiteSpace(change.Reason)
+                || change != new SheetChange(SheetAction.AwardLearning, MasteryId: learned, Reason: change.Reason, Lesson: lesson)) return Result<SheetState>.Fail("invalid_mastery_learning_basis");
+            return MasteryLearningAwards.Learn(state, character.Id, character.Sheet, learned, lesson.PercentagePoints, MasteryLearningUnit.PercentagePoints, null, lesson.Formal);
+        }
+        if (change.Lesson is not null) return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
         if (change.VoxDefinition is not null) return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");
         if (change.Survival is not null && change.Action != SheetAction.SetSurvival)
             return Result<SheetState>.Fail(gm ? "invalid_command" : "forbidden");

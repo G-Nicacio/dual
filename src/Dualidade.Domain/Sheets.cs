@@ -7,7 +7,7 @@ public enum CharacterClass { Martial, Supernatural }
 public enum SheetAction
 {
     Initialize, EditProfile, Configure, Allocate, AddModifier, ExpireModifier, GrantExperience,
-    BuyMastery, GrantMastery, AcquireTalent, FinishAllocation, SetAllocationLock, SetResourceSnapshot, AdvanceLevel, RecordRacialIdentity, RecordAscensionUsage, AcquireAvatar, AdvanceHybridStage, RecordInactiveAscension, SetDisclosure, InitializeVoxKnowledge, LearnVox, ReviseVoxKnowledge, RegisterVoxOriginal, ReviseVoxOriginal, AdministrativeRebalance, SetSurvival
+    BuyMastery, GrantMastery, AcquireTalent, FinishAllocation, SetAllocationLock, SetResourceSnapshot, AdvanceLevel, RecordRacialIdentity, RecordAscensionUsage, AcquireAvatar, AdvanceHybridStage, RecordInactiveAscension, SetDisclosure, InitializeVoxKnowledge, LearnVox, ReviseVoxKnowledge, RegisterVoxOriginal, ReviseVoxOriginal, AdministrativeRebalance, SetSurvival, AwardLearning
 }
 public enum SurvivalCategory { Player, Boss, ImportantNpc, ExceptionalWill, Miniboss, CommonNpc }
 // Sem categoria, vale a leitura automática; Override é a exceção individual do mestre, nos dois sentidos.
@@ -20,7 +20,7 @@ public sealed record AttributeModifier(string Id, AttributeKind Attribute, Modif
 public sealed record AttributeDerived(AttributeKind Kind, decimal Base, decimal Effective, decimal Modifier, bool Available = true);
 public sealed record SkillAllocation(string Id, int Points, int ExternalBonus = 0);
 // Experience is the archived integer XP from before percentage learning. Nothing earns, converts or resets it.
-// LearningPercent is the progress towards the next rank. No command awards it yet (gate F), and it is omitted at zero,
+// LearningPercent is the progress towards the next rank, awarded at the end of a combat or by a GM lesson. It is omitted at zero,
 // so older sheets keep the same JSON.
 public sealed record MasteryProgress(string GroupId, int Rank, long Experience, int PurchasedPoints = 0,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
@@ -54,7 +54,9 @@ public enum TalentEffectKind
     // Defesa própria e do aliado, sobrevivência, e o que um golpe ou empurrão abre.
     EvasiveStep, ReflexRetry, GuardingHelp, AllyBlock, DeathGrace, Indomitable, GiantManeuver, ImpactTrip, TwinOpportunity, SupernaturalRetry,
     // Vigilância e movimento.
-    Vigil, VigilStops, VigilBonus, PursuitMovement, JumpReach, NarrowPassage, SafePassage, TargetDance
+    Vigil, VigilStops, VigilBonus, PursuitMovement, JumpReach, NarrowPassage, SafePassage, TargetDance,
+    // Aprendizado de maestria.
+    LearningNatural, LearningTransfer, LearningFormal, LearningNovice
 }
 public enum ReviewedCheckContext { EnergyAnalysis, DetectableEnergy, DemonicRitualKnowledge, EvidenceConnection, InsightAgainstDeception, MedicalDiagnosis, FalseIdentity, DirectIntimidation, AreaAttackReflex, PhysicalCondition, FallOrForcedMovement, RitualRecords, MentalCondition, SupernaturalFear, MentalManipulation, MentalConditionRecovery, VoxResearch, MovementAcrobatics, EnergyInterferenceResistance }
 public sealed record ReviewedCheckBonus(string TalentId, ReviewedCheckContext Context, string? SkillId, string Label, int Bonus, decimal? SkillTotal);
@@ -154,6 +156,8 @@ public sealed record SheetView(SheetProfile Profile, int Level, SheetBudget Budg
     Dictionary<string, int>? TalentSkillBonuses = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     ReviewedCheckBonus[]? ContextualTalentBonuses = null);
+// Base de um aprendizado fora do combate, para a maestria escolhida. Os fatores e os talentos entram sozinhos.
+public sealed record LearningLesson(decimal PercentagePoints, bool Formal);
 public sealed record SheetChange(SheetAction Action, SheetProfile? Profile = null, SheetSecrets? Secrets = null,
     AttributeAllocation[]? Attributes = null, SkillAllocation[]? Skills = null, AttributeModifier? Modifier = null,
     string? ModifierId = null, long LevelExperience = 0, long MasteryExperience = 0, string[]? RelevantMasteries = null,
@@ -175,4 +179,5 @@ public sealed record SheetChange(SheetAction Action, SheetProfile? Profile = nul
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     DefinitionPin? VoxDefinition = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    SurvivalPolicy? Survival = null);
+    SurvivalPolicy? Survival = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LearningLesson? Lesson = null);
