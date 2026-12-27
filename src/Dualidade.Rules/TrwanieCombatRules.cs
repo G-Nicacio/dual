@@ -7,6 +7,7 @@ public static class TrwanieCombatRules
     public static EnergyPolicy ContextPolicy(SheetState sheet, Participant p, EnergyPolicy policy) => p.CrimsonRounds > 0
         ? policy with { ControlOverride = Math.Max(EnergyRules.Derive(sheet).Value!.Control, RacialCapabilityRules.Doskonalosc(sheet) ? 1 : .95m) } : policy;
     public static int EffectiveExpiry(SheetState sheet, TrwanieActive active) => checked(active.ExpiryRound + (RacialCapabilityRules.Doskonalosc(sheet) ? 2 : 0));
+    public static int Duration(CampaignState state, SheetState sheet, int rank) => Duration(rank) + (int)RacialTalents.Value(state, sheet, TalentEffectKind.SustainedRounds);
     public static int Duration(int rank) => rank is >= 0 and <= 5 ? Math.Min(2 + rank, 5) : throw new ArgumentOutOfRangeException(nameof(rank));
     public static bool ValidDefinition(ManifestationDefinition d) => d.Category == ManifestationCategory.Racial
         && d.Origin == new ManifestationOrigin(EntityKind.Character) && d.Access is { RequiresRelease: false }
@@ -44,7 +45,7 @@ public static class TrwanieCombatRules
             || maintenance is not { ReferenceCost: 400, Maintenance: true }) return Result<TrwanieBinding>.Fail("trwanie_policy_unavailable");
         var rank = CombatMath.Mastery(sheet, d.Access.MasteryId!);
         if (rank is < 0 or > 5) return Result<TrwanieBinding>.Fail("trwanie_mastery_unavailable");
-        return Result<TrwanieBinding>.Success(new(pin, activation, maintenance, rank, Duration(rank), d.Duration.Termination));
+        return Result<TrwanieBinding>.Success(new(pin, activation, maintenance, rank, Duration(state, sheet, rank), d.Duration.Termination));
     }
 
     private static CampaignState Active(CampaignState state, string encounter, Guid actor, TrwanieActive? active) => state with

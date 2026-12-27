@@ -82,7 +82,7 @@ public sealed class ItemMechanicsTests
     public void GrappleNeedsAFreeHand()
     {
         string? Grab(CampaignState s, ManeuverKind kind = ManeuverKind.Grapple) => CombatEngine.Validate(s, new(CombatAction.Maneuver, EncounterId: Encounter(s).Id, ActorId: A, TargetId: B, Maneuver: kind)).Error;
-        Assert.Null(Grab(Duel(Weapon(), swing: Swing()))); var full = Duel(Weapon(), swing: Swing(), shield: Shield(), attackerShield: true);
+        Assert.Null(Grab(Duel(Weapon(), swing: Swing()))); var full = Do(TryDuel(Weapon(), shield: Shield(new()), attackerShield: true).Value!, new(CombatAction.Start, PhysicalRolls: [new(20, 20), new(20, 1)]));
         Assert.Equal("maneuver_needs_free_hand", Grab(full)); Assert.Null(Grab(full, ManeuverKind.Trip));
     }
 

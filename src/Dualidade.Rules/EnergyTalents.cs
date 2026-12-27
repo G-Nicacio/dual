@@ -3,7 +3,7 @@ using Dualidade.Domain;
 namespace Dualidade.Rules;
 
 // O que os talentos autorizados mudam numa conta de Energy. Nunca é gravado: cada conta relê a campanha.
-internal readonly record struct EnergyAdjustment(decimal Flow, EnergySavings? Savings, bool PreparationLost);
+internal readonly record struct EnergyAdjustment(decimal Flow, EnergySavings? Savings, bool PreparationLost, decimal? Perfection = null);
 
 // Talentos de Energy. Os números vêm da definição, e a mesma leitura serve à prévia e à cobrança.
 public static class EnergyTalents

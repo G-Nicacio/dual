@@ -43,7 +43,7 @@ public static class RacialMundaneRules
     public static void Resolve(CombatSession s, CombatChange c, ManifestationDefinition d)
     {
         var target = Find(s.State, c.Racial!.EntityId!)!; var approval = target.Rupture!; var actor = c.ActorId!.Value;
-        var natural = s.Dice.Draw(20); var total = natural + CombatMath.Mod(s.Sheet(actor), AttributeKind.Will) + CombatMath.Mastery(s.Sheet(actor), d.Access.MasteryId) + RacialCapabilityRules.TestBonus(s.Sheet(actor), RacialCapabilityKind.Rozbicie);
+        var natural = s.Dice.Draw(20); var total = natural + CombatMath.Mod(s.Sheet(actor), AttributeKind.Will) + CombatMath.Mastery(s.Sheet(actor), d.Access.MasteryId) + RacialCapabilityRules.TestBonus(s.Sheet(actor), RacialCapabilityKind.Rozbicie) + RacialTalents.Value(s.State, s.Sheet(actor), TalentEffectKind.RuptureBonus);
         var success = total >= approval.Difficulty;
         var integrity = success ? 0 : Math.Max(0, target.Integrity!.Value - approval.MaximumIntegrity * .25m);
         if (approval.ItemId is { } itemId)

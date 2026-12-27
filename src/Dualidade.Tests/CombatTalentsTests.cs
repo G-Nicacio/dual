@@ -9,12 +9,12 @@ namespace Dualidade.Tests;
 public sealed partial class CombatTalentsTests
 {
     private const string V = "test-1";
-    private static TalentDefinition Talent(TalentEffectKind kind, decimal? value = null, int? uses = null) => Talent("fx-" + kind, uses, new TalentEffect(kind, "Fixture", value));
+    internal static TalentDefinition Talent(TalentEffectKind kind, decimal? value = null, int? uses = null) => Talent("fx-" + kind, uses, new TalentEffect(kind, "Fixture", value));
     private static TalentDefinition Talent(string id, int? uses, params TalentEffect[] effects) => new(id, "Talento " + id, "Fixture", 1, 1, [], "Fixture", "fixture", V, true, true, uses, effects, uses is null ? RechargeKind.None : RechargeKind.Short);
     private static readonly TalentDefinition Heavy = Talent("heavy", null, new(TalentEffectKind.HeavyPenalty, "Fixture", 3), new(TalentEffectKind.HeavyDamage, "Fixture", .25m));
     private static readonly TalentDefinition Committed = Talent("committed", null, new(TalentEffectKind.CommittedPenalty, "Fixture", 5), new(TalentEffectKind.CommittedDamage, "Fixture", .5m));
 
-    private static CampaignState Learn(CampaignState s, Guid who, params TalentDefinition[] talents)
+    internal static CampaignState Learn(CampaignState s, Guid who, params TalentDefinition[] talents)
     {
         s = s with { TalentCatalog = [.. s.TalentCatalog ?? [], .. talents.Where(t => (s.TalentCatalog ?? []).All(o => o.Id != t.Id))], TalentRevisionHistory = [], TalentExecutorAuthorizations = s.TalentExecutorAuthorizations ?? [] };
         foreach (var t in talents) s = TalentExecutorRules.SetAuthorization(s, new(t.Id, t.Version), A, "fixture", true).Value!;

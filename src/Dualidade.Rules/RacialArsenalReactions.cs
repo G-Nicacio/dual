@@ -64,7 +64,7 @@ public static class RacialArsenalReactions
                 response = response with
                 {
                     Absorption = (100 + CombatMath.Attribute(sheet, AttributeKind.Will)) * (1 + .2m * rank)
-                    * RacialCapabilityRules.Amplification(sheet, kind)
+                    * RacialCapabilityRules.Amplification(sheet, kind) * RacialTalents.Factor(state, sheet, TalentEffectKind.BastionResistance)
                 };
                 break;
             case RacialCapabilityKind.Kotwica:

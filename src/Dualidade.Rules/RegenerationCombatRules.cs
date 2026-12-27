@@ -28,7 +28,7 @@ public static class RegenerationCombatRules
     {
         if (c.ActorId is not { } actor || !e.Participants.Any(p => p.Profile.CharacterId == actor)
             || c != new CombatChange(c.Action, Reason: c.Reason, EncounterId: c.EncounterId, ActorId: actor, Regeneration: c.Regeneration,
-                RegenerationWindowId: c.RegenerationWindowId, RegenerationAccepted: c.RegenerationAccepted, PhysicalRolls: c.PhysicalRolls)) return Result<bool>.Fail("invalid_regeneration_request");
+                RegenerationWindowId: c.RegenerationWindowId, RegenerationAccepted: c.RegenerationAccepted, PhysicalRolls: c.PhysicalRolls, UseTalent: c.UseTalent && c.Action == CombatAction.Regenerate)) return Result<bool>.Fail("invalid_regeneration_request");
         if (!e.Started || e.Ended || e.RoundDue || state.Timeline?.Decision is not null || state.Table?.Paused == true)
             return Result<bool>.Fail("combat_resolution_pending");
         if (c.Action == CombatAction.ResolveRegeneration)
@@ -48,7 +48,8 @@ public static class RegenerationCombatRules
             return Result<bool>.Fail("combat_resolution_pending");
         var p = CombatValidation.Participant(state, e, actor); var sheet = CombatValidation.Sheet(state, actor);
         if (!CombatValidation.Living(sheet)) return Result<bool>.Fail("combat_action_impossible");
-        var cost = CombatValidation.Cost(e.Turn!, p, CombatCost.Bonus); if (!cost.IsSuccess) return cost;
+        if (c.UseTalent && !TalentEffects.Ready(state, sheet, TalentEffectKind.FreeRegeneration)) return Result<bool>.Fail("talent_use_unavailable");
+        var cost = CombatValidation.Cost(e.Turn!, p, c.UseTalent ? CombatCost.Free : CombatCost.Bonus); if (!cost.IsSuccess) return cost;
         var result = Quote(state, e, c); return result.IsSuccess ? Result<bool>.Success(true) : Result<bool>.Fail(result.Error!);
     }
     private static Result<bool> PhysicalSurvival(CampaignState state, Guid actor, CombatChange c, bool survival)
@@ -66,7 +67,7 @@ public static class RegenerationCombatRules
         var p = s.Participant(actor); var sheet = s.Sheet(actor); var rank = RegenerationRules.Bind(s.State, s.Encounter, actor).Value;
         var result = RegenerationRules.Apply(sheet, rank, p.Profile.Regeneration!.Id, RegenerationMode.Deliberate, c.Regeneration!, s.CommandId.ToString("N"), s.Time, Control(sheet, p), s.State);
         if (!result.IsSuccess) throw new InvalidOperationException(result.Error);
-        s.SetSheet(actor, result.Value!); s.Spend(CombatCost.Bonus); RestoreAnatomy(s, actor); s.Event("regeneration_deliberate", actor);
+        s.SetSheet(actor, result.Value!); if (c.UseTalent) TalentEffects.Spend(s, actor, TalentEffectKind.FreeRegeneration); s.Spend(c.UseTalent ? CombatCost.Free : CombatCost.Bonus); RestoreAnatomy(s, actor); s.Event("regeneration_deliberate", actor);
     }
     private static void RestoreAnatomy(CombatSession s, Guid actor)
     {

@@ -59,6 +59,7 @@ public static class CombatEngine
         if (change.Action == CombatAction.ResolveDamageReroll) return DamageRerollRules.Validate(e, change);
         // O mestre pode desfazer a espera; o golpe volta ao ponto anterior à rolagem.
         if (e.DamageReroll is not null) return change.Action == CombatAction.CancelPending ? Result<bool>.Success(true) : Result<bool>.Fail("damage_reroll_pending");
+        if (change.UseTalent && !UsesTalent(change.Action)) return Result<bool>.Fail("invalid_combat_command");
         if (change.AnatomyWindowId is not null && change.Action != CombatAction.ResolveAnatomyProtection) return Result<bool>.Fail("invalid_combat_command");
         if (change.Action == CombatAction.ResolveAnatomyProtection) return AnatomyProtectionRules.Validate(e, change);
         if (e.AnatomyProtections is not null) return Result<bool>.Fail("anatomy_protection_pending");
@@ -209,6 +210,7 @@ public static class CombatEngine
         var price = CombatTalents.ActionCost(state, change.ActorId.Value, change.Action, change.AsBonus);
         return price.IsSuccess ? CombatValidation.Cost(e.Turn!, participant, price.Value) : Result<bool>.Fail(price.Error!);
     }
+    private static bool UsesTalent(CombatAction action) => action is CombatAction.Regenerate;
     public static Result<CampaignState> Apply(CampaignState original, Guid commandId, CombatChange change, string? creationSeed = null)
     {
         original = ConventionalMasteryRules.CloseOpening(original, change);

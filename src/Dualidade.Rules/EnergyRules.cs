@@ -92,7 +92,7 @@ public static class EnergyRules
             // Doskonalosc amplifies the combined limit without changing stock, reserve or control rules.
             if (dosk || adjustment.Flow != 0) limit = checked(Numbers.Floor(limit * (1 + adjustment.Flow) * (dosk ? 1.5m : 1)));
             if (sheet.Resources?.Prepared?.Effect == TalentEffectKind.DoubleLimit && !adjustment.PreparationLost) limit = checked(limit * 2);
-            return Result<EnergyDerived>.Success(new(stock, protectedAmount, reserve, limit, control, passive, dosk ? 1.25m : 1, adjustment.Savings));
+            return Result<EnergyDerived>.Success(new(stock, protectedAmount, reserve, limit, control, passive, dosk ? 1 + (adjustment.Perfection ?? .25m) : 1, adjustment.Savings));
         }
         catch (OverflowException) { return Result<EnergyDerived>.Fail("numeric_overflow"); }
     }

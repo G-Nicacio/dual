@@ -79,7 +79,7 @@ public static class RegenerationRules
             var pure = sheet.RacialIdentity?.Origin == RacialOrigin.PureDemon;
             if (access.DemonicEnergy != RacialEligibility.Eligible || access.Form == RacialForm.ResurgenceDemonic || mode == RegenerationMode.Automatic && !pure)
                 return Result<RegenerationQuote>.Fail("regeneration_racial_access_required");
-            var max = SheetRules.HpMaximum(sheet); var cap = Numbers.Floor(max * Fraction(pure, rank, mode));
+            var max = SheetRules.HpMaximum(sheet); var cap = Numbers.Floor(max * (Fraction(pure, rank, mode) + (mode == RegenerationMode.Deliberate ? RacialTalents.Value(campaign, sheet, TalentEffectKind.RegenerationLimit) : 0)));
             if (request is null || request.ParcelIds is null || request.InjuryIds is null || request.Hp < 0 || request.Hp != Numbers.Floor(request.Hp)
                 || request.ParcelIds.Length > 1000 || request.InjuryIds.Length > 100 || request.ParcelIds.Distinct().Count() != request.ParcelIds.Length
                 || request.InjuryIds.Distinct().Count() != request.InjuryIds.Length) return Result<RegenerationQuote>.Fail("invalid_regeneration_request");
@@ -93,7 +93,7 @@ public static class RegenerationRules
             var injuries = request.InjuryIds.Select(id => (health.Injuries ?? []).SingleOrDefault(i => i.Id == id)).ToArray();
             if (mode != RegenerationMode.Deliberate && injuries.Length > 0 || injuries.Any(i => i is null || !Eligible(i)))
                 return Result<RegenerationQuote>.Fail("regeneration_injury_requires_arbitration");
-            var reference = Reference(sheet.Level); var discount = rank == 5 ? .5m : 1;
+            var reference = Reference(sheet.Level); var discount = (rank == 5 ? .5m : 1) * (1 - RacialTalents.Value(campaign, sheet, TalentEffectKind.AnatomySaving)); var share = 1 - RacialTalents.Value(campaign, sheet, TalentEffectKind.RegenerationSaving);
             var fixedCost = injuries.Sum(i => AnatomyCost(i!.Regeneration!.Kind) * reference * discount * (i.Regeneration.Origin == RecoveryOrigin.Divine ? 3 : 1))
                 + (mode == RegenerationMode.Vital || cerebral ? AnatomyCost(ReconstructionKind.VitalOrgan) * reference * discount : 0);
             var derived = EnergyRules.Derive(campaign, sheet); if (!derived.IsSuccess) return Result<RegenerationQuote>.Fail(derived.Error!);
@@ -108,7 +108,7 @@ public static class RegenerationRules
                 var list = new List<RegenerationAllocation>();
                 foreach (var p in chosen)
                 {
-                    var amount = Math.Min(hp, p!.Remaining); if (amount > 0) list.Add(new(p.Id, amount, 1.5m * reference * amount / max * (Origin(p) == RecoveryOrigin.Divine ? 3 : 1))); hp -= amount;
+                    var amount = Math.Min(hp, p!.Remaining); if (amount > 0) list.Add(new(p.Id, amount, 1.5m * share * reference * amount / max * (Origin(p) == RecoveryOrigin.Divine ? 3 : 1))); hp -= amount;
                 }
                 return list.ToArray();
             }

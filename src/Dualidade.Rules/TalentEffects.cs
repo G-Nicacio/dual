@@ -68,6 +68,12 @@ public static class TalentEffects
         TalentEffectKind.MeditationRenewal => e.Value is > 0 and <= 240 && d.MaxUses is not null && d.RestRecharge != RechargeKind.None,
         // Sem limite por descanso, a gratuita anularia o preço de Mirar.
         TalentEffectKind.AimAfterMove => e.Value is null && d.MaxUses is not null && d.RestRecharge != RechargeKind.None,
+        TalentEffectKind.InstinctEdge or TalentEffectKind.RoarDifficulty or TalentEffectKind.TrackedAccuracy or TalentEffectKind.RuptureBonus or TalentEffectKind.SilenceBonus or TalentEffectKind.SustainedRounds => Whole(e.Value),
+        TalentEffectKind.RegenerationLimit or TalentEffectKind.RegenerationSaving or TalentEffectKind.AnatomySaving or TalentEffectKind.TrackingReach or TalentEffectKind.ForgeIntegrity or TalentEffectKind.FlightMovement
+            or TalentEffectKind.LeapReach or TalentEffectKind.BastionResistance or TalentEffectKind.CageIntegrity or TalentEffectKind.ReflectionSaving or TalentEffectKind.PerfectionAmplification => Share(e.Value),
+        TalentEffectKind.PerfectionSurcharge => e.Value is >= 0 and < .25m,
+        TalentEffectKind.QuickForge => e.Value is null,
+        TalentEffectKind.FreeRegeneration => e.Value is null && d.MaxUses is not null && d.RestRecharge != RechargeKind.None,
         TalentEffectKind.BonusDash or TalentEffectKind.BonusDisengage or TalentEffectKind.BonusStance => e.Value is null && (d.MaxUses is null || d.RestRecharge != RechargeKind.None),
         _ => true
     });

@@ -30,7 +30,7 @@ public static class RacialArsenalEffects
         if (e.Participants.Any(p => (p.Conditions ?? []).Any(c => c.DefinitionId == "grappled" && c.SourceCharacter == actor)))
             return Result<CampaignState>.Fail("racial_drag_requires_arbitration");
         var sheet = CombatValidation.Sheet(state, actor);
-        var range = (2 + .2m * rank) * CombatMovement.Maximum(state, e, actor) * RacialCapabilityRules.Amplification(sheet, RacialCapabilityKind.Przeskok) * rangeMultiplier;
+        var range = (2 + .2m * rank) * CombatMovement.Maximum(state, e, actor) * RacialCapabilityRules.Amplification(sheet, RacialCapabilityKind.Przeskok) * RacialTalents.Factor(state, sheet, TalentEffectKind.LeapReach) * rangeMultiplier;
         if (CombatMath.Distance(p.Profile.Position, destination) > range) return Result<CampaignState>.Fail("racial_destination_unavailable");
         var scene = perceived ?? PerceptionService.Scene(state, e);
         var profile = RacialCapabilityRules.FlightProfile(state, e, state.Arena!.Instance!.Profiles.Single(n => n.CharacterId == actor));
@@ -73,7 +73,7 @@ public static class RacialArsenalEffects
         if (model is null || model.Kind is not (ItemKind.Weapon or ItemKind.Ammunition) || model.Kind == ItemKind.Weapon && model.Weapon is null || !AssetCatalogRules.ValidItem(model))
             return Result<CampaignState>.Fail("racial_equipment_requires_definition");
         var sheet = CombatValidation.Sheet(state, actor);
-        var maximum = model.Kind == ItemKind.Weapon ? checked((200 + 5 * CombatMath.Attribute(sheet, AttributeKind.Will)) * RacialCapabilityRules.Amplification(sheet, RacialCapabilityKind.Zbrojownia)) : model.MaximumIntegrity;
+        var maximum = model.Kind == ItemKind.Weapon ? checked((200 + 5 * CombatMath.Attribute(sheet, AttributeKind.Will)) * RacialCapabilityRules.Amplification(sheet, RacialCapabilityKind.Zbrojownia) * RacialTalents.Factor(state, sheet, TalentEffectKind.ForgeIntegrity)) : model.MaximumIntegrity;
         var derived = model with { Id = "racial:" + id, Version = definition.Version, MaximumIntegrity = maximum, Source = definition.Source };
         var a = state.Assets!;
         if ((a.Items ?? []).Any(i => i.Id == id)) return Result<CampaignState>.Fail("racial_capability_unavailable");

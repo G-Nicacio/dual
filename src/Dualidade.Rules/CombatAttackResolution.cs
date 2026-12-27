@@ -38,7 +38,7 @@ public static class CombatAttackResolution
         var armor = CombatValidation.Equipment(s.State, target, profile.ArmorId, ItemKind.Armor).IsSuccess ? profile.Armor : ArmorKind.None;
         var equipment = ItemMechanicsRules.Defense(s.State, s.Sheet(target), profile, incoming); armor = equipment.Armor ?? armor;
         var shield = CombatValidation.ShieldAvailable(s.State, profile);
-        return CombatMath.Defense(s.Sheet(target), armor, profile.DefenseBonus + equipment.Passive + CyberneticsCombat.Defense(s.State, s.Encounter, target) + CombatTalents.PassiveGuard(p) + (opportunity ? ConventionalMasteryRules.OpportunityDefense(s.State, profile) : 0) + (!ignoreCover && actor is { } attacker ? SpatialCombat.Cover(s.State, s.Encounter, attacker, target) : 0), (shield ? profile.BlockBonus : 0) + equipment.Block, profile.ParryBonus + equipment.Parry + FollowStrikes.DualGuard(s, p), zero, ReviewedStarterTalents.Bonuses(s.State, s.Sheet(target)));
+        return CombatMath.Defense(s.Sheet(target), armor, profile.DefenseBonus + equipment.Passive + CyberneticsCombat.Defense(s.State, s.Encounter, target) + CombatTalents.PassiveGuard(p) + RacialTalents.Instinct(s.State, s.Sheet(target)) + (opportunity ? ConventionalMasteryRules.OpportunityDefense(s.State, profile) : 0) + (!ignoreCover && actor is { } attacker ? SpatialCombat.Cover(s.State, s.Encounter, attacker, target) : 0), (shield ? profile.BlockBonus : 0) + equipment.Block, profile.ParryBonus + equipment.Parry + FollowStrikes.DualGuard(s, p), zero, ReviewedStarterTalents.Bonuses(s.State, s.Sheet(target)));
     }
     private static decimal RegionPenalty(string? id) => id is null ? 0 : id.Contains("head", StringComparison.OrdinalIgnoreCase) || id.Contains("hand", StringComparison.OrdinalIgnoreCase) || id.Contains("foot", StringComparison.OrdinalIgnoreCase) ? -5 : id.Contains("torso", StringComparison.OrdinalIgnoreCase) ? -1 : -3;
     public static void Resolve(CombatSession s, ActionPlan plan, DefenseChoice defense, bool authorizeFirstEcho = false, bool opportunity = false, bool parried = false)
@@ -109,7 +109,7 @@ public static class CombatAttackResolution
         var advantageBonus = actor.HelpedBy is null ? 0 : 3;
         if (target.FeintedBy == plan.ActorId) advantageBonus += Math.Max(3, (int)TalentEffects.Value(s.State, actorSheet, TalentEffectKind.FeintBonus));
         var prone = (target.Conditions ?? []).Any(c => c.DefinitionId == "prone") ? attack.Melee ? 2 : -2 : 0;
-        var riposte = parried && !opportunity ? ReviewedRiposte.Accuracy(s.State, actorSheet) : 0;
+        var riposte = (parried && !opportunity ? ReviewedRiposte.Accuracy(s.State, actorSheet) : 0) + (reflector is null ? RacialTalents.Tracked(s, plan.ActorId, targetId) : 0);
         var shot = pinnedRoll is null && strahl is null && !plan.Counter && !opportunity ? MarksmanRules.Take(s, plan.ActorId, targetId, attack) : new();
         var situational = 0m;
         if (attack.AccuracyRules is not null || attack.MasteryRank >= ConventionalMasteryRules.Expert)

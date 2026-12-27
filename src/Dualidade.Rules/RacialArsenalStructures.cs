@@ -39,7 +39,7 @@ public static class RacialArsenalStructures
             || EnergyRules.Manifestation(upkeep) != d.Id || upkeep.VitalPayment || upkeep.EcoEligible)
             return Fail("racial_maintenance_requires_definition");
         var maximum = (500 + 10 * CombatMath.Attribute(sheet, AttributeKind.Will)) * (1 + .2m * active.MasteryRank)
-            * RacialCapabilityRules.Amplification(sheet, RacialCapabilityKind.Klatka);
+            * RacialCapabilityRules.Amplification(sheet, RacialCapabilityKind.Klatka) * RacialTalents.Factor(state, sheet, TalentEffectKind.CageIntegrity);
         var root = "racial:" + active.Id; var thickness = spec.Thickness; var w = spec.Body.Width; var depth = spec.Body.Depth; var height = spec.Body.Height;
         SpatialEntity Panel(int i, Position3 at, BodyDimensions body) => new(root + ":" + i, "Barreira manifesta", at, body,
             spec.BlocksMovement, spec.BlocksVision, spec.BlocksEffect, Integrity: maximum, Public: false, KnownToCharacters: [actor], Source: spec.Source,
@@ -152,7 +152,7 @@ public static class RacialArsenalStructures
         var target = Find(s.State, c.Racial!.EntityId)!.Value; var actor = c.ActorId!.Value;
         var rank = CombatMath.Mastery(s.Sheet(actor), d.Access.MasteryId);
         var natural = s.Dice.Draw(20); var total = natural + CombatMath.Mod(s.Sheet(actor), AttributeKind.Will) + rank
-            + RacialCapabilityRules.TestBonus(s.Sheet(actor), RacialCapabilityKind.Rozbicie);
+            + RacialCapabilityRules.TestBonus(s.Sheet(actor), RacialCapabilityKind.Rozbicie) + RacialTalents.Value(s.State, s.Sheet(actor), TalentEffectKind.RuptureBonus);
         var difficulty = 11 + Numbers.AttributeModifier(new(target.Active.CreatorWill)) + target.Active.MasteryRank;
         var success = total >= difficulty;
         var integrity = success ? 0 : Math.Max(0, target.Active.Integrity!.Value - target.Active.MaximumIntegrity!.Value * .25m);

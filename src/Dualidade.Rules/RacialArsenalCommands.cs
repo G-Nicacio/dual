@@ -62,7 +62,7 @@ public static class RacialArsenalCommands
         if (kind is RacialCapabilityKind.Kotwica or RacialCapabilityKind.Bastion or RacialCapabilityKind.Hollenschrei or RacialCapabilityKind.Odbicie)
             return RacialArsenalReactions.Prepare(state, e, c, command, d, perceived);
         var mastery = CombatMath.Mastery(original, d.Access.MasteryId);
-        if (r.BonusActivation && (kind != RacialCapabilityKind.Doskonalosc || mastery < 4)) return Fail("racial_bonus_unavailable");
+        if (r.BonusActivation && !(kind == RacialCapabilityKind.Doskonalosc && mastery >= 4 || kind == RacialCapabilityKind.Zbrojownia && QuickForge(state, original, r))) return Fail("racial_bonus_unavailable");
         var cost = r.BonusActivation ? CombatCost.Bonus : kind is RacialCapabilityKind.Doskonalosc or RacialCapabilityKind.Przeskok ? CombatCost.Free
             : kind is RacialCapabilityKind.Blutspur or RacialCapabilityKind.Cisza ? CombatCost.Bonus : CombatCost.Main;
         var turn = CombatActionRules.PrepareTurnAction(state, state.Revision, e.Id, actor, cost);
@@ -118,7 +118,7 @@ public static class RacialArsenalCommands
                 var moved = RacialArsenalEffects.Przeskok(candidate, e.Id, actor, d, r.Destination, rank, perceived);
                 return moved.IsSuccess ? Result<RacialCapabilityQuote>.Success(new(moved.Value!, d, cost, paid.Value!.OwnCost, movement)) : Fail(moved.Error!);
             case RacialCapabilityKind.Zbrojownia:
-                if (r != new RacialCapabilityRequest(r.Definition, ModelId: r.ModelId, ModelVersion: r.ModelVersion) || c.TargetId is not null) return Fail("invalid_racial_choice");
+                if (r != new RacialCapabilityRequest(r.Definition, ModelId: r.ModelId, ModelVersion: r.ModelVersion, BonusActivation: r.BonusActivation) || c.TargetId is not null) return Fail("invalid_racial_choice");
                 var materialized = RacialArsenalEffects.Materialize(candidate, actor, d, r, entry.Id);
                 return materialized.IsSuccess ? Result<RacialCapabilityQuote>.Success(new(materialized.Value!, d, cost, paid.Value!.OwnCost, 0)) : Fail(materialized.Error!);
             case RacialCapabilityKind.Klatka:
@@ -140,6 +140,9 @@ public static class RacialArsenalCommands
         return Result<RacialCapabilityQuote>.Success(new(candidate, d, cost, paid.Value!.OwnCost, movement));
     }
 
+    // O talento acelera armas; munição continua pela ação principal.
+    private static bool QuickForge(CampaignState state, SheetState sheet, RacialCapabilityRequest r) => TalentEffects.Has(state, sheet, TalentEffectKind.QuickForge)
+        && (state.Assets?.Catalog?.Items ?? []).Any(m => m.Id == r.ModelId && m.Version == r.ModelVersion && m.Kind == ItemKind.Weapon);
     public static Result<EnergyPolicy[]> Payment(CampaignState state, Guid actor, ManifestationDefinition d, RacialCapabilityRequest? request = null)
     {
         var policies = CombatValidation.Sheet(state, actor).Resources?.Policies ?? [];

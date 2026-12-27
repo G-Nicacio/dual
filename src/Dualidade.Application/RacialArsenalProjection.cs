@@ -45,7 +45,7 @@ public static class RacialArsenalProjection
             foreach (var active in (sheet.Resources?.Arsenal?.Active ?? []).Where(a => a.Kind == RacialCapabilityKind.Blutspur && a.ExpiresAt > (state.Timeline?.Seconds ?? 0)))
             {
                 var target = e.Ended ? null : e.Participants.SingleOrDefault(t => t.Profile.CharacterId == active.TrackedTargetId);
-                var range = 100 + 20 * active.MasteryRank;
+                var range = RacialTalents.TrackingRange(state, sheet, active.MasteryRank);
                 if (target is null || CombatMath.Distance(p.Profile.Position, target.Profile.Position) > range)
                 { tracks.Add(new(active.Id, range, null, null, false)); continue; }
                 var direction = new Position3(target.Profile.Position.X - p.Profile.Position.X, target.Profile.Position.Y - p.Profile.Position.Y, target.Profile.Position.Z - p.Profile.Position.Z);

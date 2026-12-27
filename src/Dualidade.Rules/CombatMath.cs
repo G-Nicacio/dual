@@ -13,7 +13,7 @@ public static class CombatMath
     public static bool Available(SheetState sheet, AttributeKind kind) => SheetRules.Derive(sheet).Value!.Single(a => a.Kind == kind).Available;
     public static decimal Skill(SheetState sheet, string id, CampaignState? campaign = null, ReviewedCheckContext? context = null) =>
         sheet.Skills.Where(s => s.Id == id).Sum(s => s.Points + s.ExternalBonus) + (id == "instinct" ? RacialCapabilityRules.InstinctBonus(sheet) : 0)
-        + (campaign is null ? 0 : ReviewedStarterTalents.SkillBonuses(campaign, sheet)?.GetValueOrDefault(id) ?? 0)
+        + (campaign is null ? 0 : (ReviewedStarterTalents.SkillBonuses(campaign, sheet)?.GetValueOrDefault(id) ?? 0) + (id == "instinct" ? RacialTalents.Instinct(campaign, sheet) : 0))
         + (campaign is not null && context is { } scope ? ReviewedStarterTalents.ContextBonus(campaign, sheet, scope, id) : 0);
     public static int Mastery(SheetState sheet, string? id) => sheet.Masteries.FirstOrDefault(m => m.GroupId == id)?.Rank ?? 0;
     public static decimal Distance(Position3 a, Position3 b) => checked((decimal)Math.Sqrt((double)checked((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y) + (a.Z - b.Z) * (a.Z - b.Z))));

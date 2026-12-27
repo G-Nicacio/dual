@@ -43,7 +43,8 @@ public static class ReviewedEnergyFlow
         (Acquired(state, sheet, "EN06") ? .10m : 0) + (Acquired(state, sheet, "EN07") ? .10m : 0)
         + (Acquired(state, sheet, "EN09") ? .15m : 0);
 
-    internal static EnergyAdjustment Adjust(CampaignState state, SheetState sheet) => new(Fraction(state, sheet), EnergyTalents.Savings(state, sheet), EnergyTalents.PreparationLost(state, sheet));
+    internal static EnergyAdjustment Adjust(CampaignState state, SheetState sheet) => new(Fraction(state, sheet), EnergyTalents.Savings(state, sheet), EnergyTalents.PreparationLost(state, sheet),
+        RacialCapabilityRules.Doskonalosc(sheet) ? TalentEffects.Find(state, sheet, TalentEffectKind.PerfectionSurcharge)?.Effect.Value : null);
 
     // The GM chooses the context of an existing resistance check. No automatic test, skill bonus,
     // mitigation, access grant or reduction in the cost of a manifestation is created.

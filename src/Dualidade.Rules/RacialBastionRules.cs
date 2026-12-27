@@ -21,7 +21,7 @@ public static class RacialBastionRules
         var paid = EnergyRules.Pay(state, sheet, [RacialCapabilityRules.ContextPolicy(sheet, e.Participants.Single(p => p.Profile.CharacterId == actor), policies.Value[0] with { ReferenceCost = 1600 })], true, state.Timeline?.Seconds ?? 0);
         if (!paid.IsSuccess) return Result<RacialCapabilityQuote>.Fail(paid.Error!);
         var candidate = turn.Value! with { Characters = turn.Value!.Characters.Select(ch => ch.Id == actor ? ch with { Sheet = paid.Value!.Sheet } : ch).ToList() };
-        var capacity = 2 * (100 + CombatMath.Attribute(sheet, AttributeKind.Will)) * (1 + .2m * rank) * RacialCapabilityRules.Amplification(sheet, RacialCapabilityKind.Bastion);
+        var capacity = 2 * (100 + CombatMath.Attribute(sheet, AttributeKind.Will)) * (1 + .2m * rank) * RacialCapabilityRules.Amplification(sheet, RacialCapabilityKind.Bastion) * RacialTalents.Factor(state, sheet, TalentEffectKind.BastionResistance);
         candidate = RacialCapabilityRules.Store(candidate, actor, [.. sheet.Resources?.Arsenal?.Active ?? [],
             new(command.ToString("N"), c.Racial.Definition, RacialCapabilityKind.Bastion, state.Timeline?.Seconds ?? 0, null, rank, d.Source,
                 Integrity: capacity, MaximumIntegrity: capacity, ProtectedId: target)]);

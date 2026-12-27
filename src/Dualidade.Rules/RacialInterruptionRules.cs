@@ -51,11 +51,11 @@ public static class RacialInterruptionRules
         var actor = c.ActorId!.Value; var rank = CombatMath.Mastery(s.Sheet(actor), d.Access.MasteryId);
         decimal dice = 0; for (var i = 0; i < 2 + Math.Min(rank, 3); i++) dice += s.Dice.Draw(6);
         var magnitude = dice * CombatMath.Attribute(s.Sheet(actor), AttributeKind.Will) / 100;
-        var difficulty = 11 + CombatMath.Mod(s.Sheet(actor), AttributeKind.Will) + rank;
+        var difficulty = 11 + CombatMath.Mod(s.Sheet(actor), AttributeKind.Will) + rank + RacialTalents.Value(s.State, s.Sheet(actor), TalentEffectKind.RoarDifficulty);
         var victims = Targets(s.State, s.Encounter, actor, d, rank).Select(target =>
         {
             var natural = s.Dice.Draw(20); var total = natural + CombatMath.Mod(s.Sheet(target), AttributeKind.Will)
-                + RacialArsenalEffects.InterruptionBonus(s.Sheet(target), s.Time);
+                + RacialTalents.Interruption(s.State, s.Sheet(target), s.Time);
             return new RacialInterruptionVictim(target, natural, total, total >= difficulty);
         }).ToArray();
         s.Encounter = s.Encounter with { RacialInterruption = new(actor, c.Racial!.Definition, rank, magnitude, difficulty, victims) };
@@ -83,7 +83,7 @@ public static class RacialInterruptionRules
         if (c.Racial!.Reroll)
         {
             var active = Cisza(s.Sheet(victim.CharacterId), s.Time)!; var natural = s.Dice.Draw(20);
-            var total = natural + CombatMath.Mod(s.Sheet(victim.CharacterId), AttributeKind.Will) + RacialArsenalEffects.InterruptionBonus(s.Sheet(victim.CharacterId), s.Time);
+            var total = natural + CombatMath.Mod(s.Sheet(victim.CharacterId), AttributeKind.Will) + RacialTalents.Interruption(s.State, s.Sheet(victim.CharacterId), s.Time);
             s.State = RacialCapabilityRules.Store(s.State, victim.CharacterId, s.Sheet(victim.CharacterId).Resources!.Arsenal!.Active
                 .Select(a => a.Id == active.Id ? a with { RerollUsed = true } : a).ToArray());
             victim = victim with { Natural = total > victim.Total ? natural : victim.Natural, Total = Math.Max(victim.Total, total), Passed = total >= pending.Difficulty };

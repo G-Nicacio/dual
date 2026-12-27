@@ -164,7 +164,7 @@ public static class RacialCapabilityRules
         if (profile.RacialFlight is not { } pin) return profile;
         var bind = Bind(state, e, profile.CharacterId, pin);
         var allowed = bind.IsSuccess && bind.Value!.Targeting.Racial!.Kind == RacialCapabilityKind.Flight;
-        return profile with { RacialFlightMultiplier = allowed ? Amplification(CombatValidation.Sheet(state, profile.CharacterId), RacialCapabilityKind.Flight) : null, Modes = allowed ? profile.Modes.Append(NavigationMode.Fly).Distinct().ToArray() : profile.Modes.Where(m => m != NavigationMode.Fly).ToArray() };
+        return profile with { RacialFlightMultiplier = allowed ? Amplification(CombatValidation.Sheet(state, profile.CharacterId), RacialCapabilityKind.Flight) * RacialTalents.Factor(state, CombatValidation.Sheet(state, profile.CharacterId), TalentEffectKind.FlightMovement) : null, Modes = allowed ? profile.Modes.Append(NavigationMode.Fly).Distinct().ToArray() : profile.Modes.Where(m => m != NavigationMode.Fly).ToArray() };
     }
 
     public static bool FlightLossNeedsArbitration(Encounter e, NavigationProfile effective, SpatialScene scene) => effective.RacialFlight is not null
