@@ -1,3 +1,34 @@
+# Handoff vigente: encerramento da fase 09 (27/12/2026)
+
+**Leia primeiro.** O que está abaixo desta seção é histórico e perde para ela.
+
+- **Publicado:** `60e6c9e440ced3754cfca89a7c6a3dd07137bb09e420d922f16f2ad0d944802f`, o mesmo em `main`, `fase-09` e `automacao`. Os três Actions estão verdes, conferidos pela CQO em 27/12.
+- **Provas no Windows, em banco isolado:** 13 de 13 etapas e 3.893 testes: 3.373 .NET, 1 benchmark, 28 e 293 em Node e 198 de navegador.
+- **Decisões:** [matriz das 233](fase09/06-matriz-decisoes.md). 172 prontas, 19 parciais, 19 só no núcleo, 1 faltando, 13 fora da fase e 9 de processo.
+- **Das 39 que não estão prontas,** 24 têm adiamento registrado, quase todas para a F10 e a F11, e 15 estão abertas, à espera de decisão do Gustavo: fazer agora ou adiar.
+
+## O que saber antes de mexer
+
+- **Talentos:** os 195 importam e 173 são autorizados para uso, mas o gerador sorteia só 24. Uso e geração têm liberações separadas.
+- **Talentos raciais:** os 22 têm executor, mas nenhuma ficha consegue adquiri-los. `TalentRequirementRules.Publishable` só aceita requisito de classe, e eles pedem capacidade aprendida.
+- **Níveis do gerador:** até 4 para Marcial e 6 para Sobrenatural.
+- **Rebalancear talentos e postos (D09-171)** precisa de regra do Gustavo para desfazer aquisição.
+- **Importação:** colar um JSON com milhares de linhas travou o navegador de teste; em uma linha só, funciona.
+- **Bloqueados:** Ressurgimento em jogo, PK-E031 e PK-E045. F10 não iniciada. Sem deploy.
+- **Sigilo:** catálogos preenchidos, lore e spoilers ficam fora do repositório, dos seeds, dos logs e das fixtures.
+
+## O que falta para o aceite
+
+1. Decisão do Gustavo sobre as 15 abertas.
+2. Conferência visual dele, com a API reiniciada no commit publicado.
+3. Leitura da CQO e aceite do Gustavo.
+
+Depois da F09 vêm a repaginação do site e a F10, cada uma com GO próprio.
+
+---
+
+# Registros históricos
+
 ## CI — correção de checkout
 
 [Relatório](ci-checkout-relatorio.md):checkout inicializa no formato Git SHA-256 do projeto e exige o HEAD exato do evento. Fonte homologada preservada; resultado GitHub e checkpoint constam do relatório externo atualizado. Fase09 continua aguardando GO de implementação.

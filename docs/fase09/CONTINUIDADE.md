@@ -1,5 +1,7 @@
 # Dualidade — registro de continuidade e plano vigente
 
+> **Estado vigente em 27/12/2026:** veja o [handoff](../handoff.md) e a [matriz das 233 decisões](06-matriz-decisoes.md). O que este arquivo diz sobre checkpoint, pendência ou autorização de datas anteriores é histórico.
+
 **24/12/2026 | F09/MEGA2 | A, P1-A e C1 homologadas; P1-B/P1-C execução verde aguardando homologação formal; BASE396/396 → overlay REV2 397/397; P2-B prioritária; P2-A fonte recuperada; atualização de 25/12/2026: C2 e B implementadas com GO de QA local, ambiente oficial pendente; D0 pronto**
 
 Leia este arquivo, o README raiz, o índice F09, o Caderno vigente e o documento do recorte antes de escrever código. Não dependa da memória de um chat. O autor exige revisão minuciosa dos históricos e documentação integral do planejamento. Este documento consolida o estado, não substitui fontes autorais nem concede autorização além do pacote explicitamente liberado. Caderno §§136–137 substituem §135 como decisões vigentes; §135 permanece apenas como histórico.

@@ -18,7 +18,7 @@ Continuam com o mestre: o efeito dos rituais, técnicas narrativas, armadilhas, 
 
 ## Estado
 
-As fases 00 a 08 estão encerradas. A fase 09, do gerador, da economia, da cibernética e da automação dos talentos, está em encerramento: falta a auditoria final e o aceite do autor. Depois vêm a revisão visual e a fase 10. O Ressurgimento Instintivo continua bloqueado de propósito.
+As fases 00 a 08 estão encerradas. A fase 09, do gerador, da economia, da cibernética e da automação dos talentos, está em encerramento: faltam a decisão sobre 15 itens abertos, a conferência visual e o aceite do autor. A [matriz das 233 decisões](docs/fase09/06-matriz-decisoes.md) diz o que está pronto, adiado e aberto. Depois vêm a revisão visual e a fase 10. O Ressurgimento Instintivo continua bloqueado de propósito.
 
 ## Rodar
 

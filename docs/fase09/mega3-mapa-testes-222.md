@@ -25,9 +25,9 @@ Liga cada caso mínimo de [03-entregas-e-qa.md](03-entregas-e-qa.md) ao teste qu
 | Q09-17 | Parcial | `ResurgencePeakGenerationTests.PeakHasItsOwnBudgetAndFullUnprotectedStock`, `ResurgencePeakGenerationTests.PreviewPreservesOriginalAcquisitionsNaturalsAndHistoryAsIndependentSnapshot`, `ResurgencePeakGenerationTests.VoluntaryWindowRequiresExplicitExceptionOwnTurnAndFullMovementAction`, `RacialResurgenceCombatTests.GrantRequiresConfirmedHistoryTrueDeathAndPeakBotIntegration` | Só no núcleo; o decremento de integridade depende da fórmula de dano estrutural |
 | Q09-18 | Parcial | `generation.spec.ts` (teclado, sessão, reconexão, duas larguras), `generation-real.spec.ts` (da prévia à ficha criada e biblioteca de templates) | O fluxo por template e arquétipo iniciais tem teste. A repaginação e o aceite visual dela ficam para depois da F09 |
 | Q09-19 | Parcial | `GenerationInvariantTests.RulesNeverReachDatabaseWebOrTheLayersAboveThem` (novo), `GenerationInvariantTests.OpenEncounterItsDiceAndTheClockNeverChangeAPreview` (novo), `CandidatePowerIndexTests.KnowledgeAndTacticsAreNotDimensionsAndLearnedVoxDoesNotMoveTheScore`, `GenerationDraftReplayTests.SealIsRepeatableButRejectsTamperingAndWrongScope` | Tática ainda não existe no código: o que está provado é que não há dimensão para ela nem para conhecimento. Cenários condicionais são da F11 |
-| Q09-20 | Parcial | `GenerationIntegratedScaleTests.FullSyntheticBuildsAtFourVolumesPreserveBudgetsReplayAndCampaign`, suíte completa | Falta o ambiente oficial, com o SDK 10.0.405 e PostgreSQL 18 no Windows, e a regressão integral do navegador depois do patch 21 |
+| Q09-20 | Coberto | `GenerationIntegratedScaleTests.FullSyntheticBuildsAtFourVolumesPreserveBudgetsReplayAndCampaign`, bateria completa no Windows no commit `60e6c9e4`: 13 de 13 etapas e 3.893 testes, 198 deles de navegador; matriz e handoff de 27/12 |  |
 
-Total: 10 cobertos e 10 parciais (atualizado em 26/12/2026).
+Total: 11 cobertos e 9 parciais (atualizado em 27/12/2026, com a bateria oficial do 0100).
 
 ### Q09-07, por cláusula
 
@@ -45,7 +45,7 @@ Total: 10 cobertos e 10 parciais (atualizado em 26/12/2026).
 1. **Linha de base histórica: zero.** [02-contratos.md](02-contratos.md) registra 195 talentos e 107 Vox documentais, 0 habilitados. É o retrato do planejamento, e esse texto não foi alterado aqui.
 2. **Políticas revisadas no código: 24 talentos, em quatro revisões.** `g09-starter-1` tem DF01, DF06, DF11 e MB01, com autorização autoral nominal de 22/12/2026 ([45-mega1-confirmacao-n1.md](45-mega1-confirmacao-n1.md)). As outras 20 (4, 8 e 8) citam a delegação autoral do mesmo dia ([mega1-expansao-n2.md](mega1-expansao-n2.md), [mega1-n4-contextos.md](mega1-n4-contextos.md), [mega2-puros-n6-talentos.md](mega2-puros-n6-talentos.md)). Todas são experimentais. Este mapa repete o que esses documentos registram; não acrescenta autorização. Outros talentos têm pilotos próprios e ficam fora desta conta.
 3. **Instalação e uso: não inferidos.** Nada é instalado sozinho. O mestre instala por ação explícita, e a política só existe depois disso, por campanha (`ReviewedStarterTalentTests.ExactRootsInstallWithoutReplacingOtherContentAndRequireAuthority`). O código não diz se alguma campanha real instalou.
-4. **Homologação do catálogo: não concluída.** Os demais talentos e os 107 Vox continuam sem todos os gates, o balanceamento em jogo não foi feito e D09-231 segue Parcial.
+4. **Homologação do catálogo: não concluída.** No 0100, 173 dos 195 talentos podem ser autorizados para uso, e os mesmos 24 continuam sendo os únicos que o gerador sorteia. Os demais talentos e os 107 Vox continuam sem todos os gates, o balanceamento em jogo não foi feito e D09-231 segue Parcial.
 
 ### Q09-16, por cláusula
 
@@ -84,11 +84,9 @@ São amostras com seed fixa, não prova universal.
 Isso não muda a contagem: os três grupos seguem parciais pelos outros motivos da tabela.
 
 **Falta decisão ou número do Gustavo ou do Leo**
-- Como o arquétipo muda a especialização racial (D09-099).
+- Tabela completa de especialização racial por arquétipo (D09-099). A direção e quatro exemplos já foram aprovados no bloco P10, seção 10.3; os outros arquétipos, não.
 - Calibração dos pesos e referências do Índice de Poder, que é da F11 (D09-132).
 
 **Falta ambiente ou pessoa**
-- Suíte no Windows com PostgreSQL 18 e SDK oficial, com autorização do Gustavo.
-- Regressão integral do navegador.
-- Revisão visual e de usabilidade (D09-232).
+- Conferência visual final do Gustavo; a repaginação (D09-232) fica para depois da F09.
 - Homologação dos 195 talentos e 107 Vox (D09-231).
