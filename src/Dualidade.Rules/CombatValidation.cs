@@ -71,7 +71,8 @@ public static class CombatValidation
             if ((p.RacialCapabilities ?? []).Any(pin => pin is null || !(state.Assets?.Catalog?.Manifestations ?? []).Any(d => d.Id == pin.Id && d.Version == pin.Version && d.Verified && RacialCapabilityRules.ValidDefinition(d)))
                 || (p.RacialCapabilities ?? []).Distinct().Count() != (p.RacialCapabilities ?? []).Length) return Result<CombatProfile[]>.Fail("racial_capability_unavailable");
             var attacks = new List<CombatAttack>();
-            foreach (var attack in p.Attacks)
+            // As armas embutidas são relidas do corpo; o que o pedido trouxer delas é descartado.
+            foreach (var attack in p.Attacks.Where(a => a.ImplantId is null && a.Id?.StartsWith(CyberneticsCombat.AttackPrefix, StringComparison.Ordinal) != true))
             {
                 if (attack.Strahl is not null)
                 {
@@ -95,6 +96,7 @@ public static class CombatValidation
                 }
                 else attacks.Add(attack with { MasteryRank = CombatMath.Mastery(sheet, attack.MasteryId), TwoHanded = false, DamageBonus = 0, ArmorPenetration = 0, ExtraDefensiveWear = 0, AccuracyRules = null });
             }
+            attacks.AddRange(CyberneticsCombat.Weapons(state, sheet, p.CharacterId));
             if (p.CounterAttackId is not null && !attacks.Any(a => a.Id == p.CounterAttackId)) return Result<CombatProfile[]>.Fail("invalid_combat_attack");
             if ((p.Heals ?? []).Any(h => h is null || !AssetCatalogRules.Text(h.Id, 100) || !AssetCatalogRules.Text(h.Name, 100) || !AssetCatalogRules.Text(h.Source)
                 || h.Amount <= 0 || h.RangeMetres < 0 || !Enum.IsDefined(h.Cost) || !Enum.IsDefined(h.Method)) || (p.Heals ?? []).Select(h => h.Id).Distinct().Count() != (p.Heals ?? []).Length) return Result<CombatProfile[]>.Fail("invalid_combat_heal");
@@ -149,8 +151,8 @@ public static class CombatValidation
     }
     public static Result<bool> Cost(TurnState turn, Participant participant, CombatCost cost, bool requiresBody = true)
     {
-        if (requiresBody && Restricted(participant, ActionRestriction.Body) || cost == CombatCost.Main && (!turn.MainAvailable || Restricted(participant, ActionRestriction.Main))
-            || cost == CombatCost.Bonus && (!turn.BonusAvailable || Restricted(participant, ActionRestriction.Bonus))) return Result<bool>.Fail("combat_action_unavailable");
+        if (requiresBody && Restricted(participant, ActionRestriction.Body) || cost == CombatCost.Main && (!turn.MainAvailable && turn.ExtraMain == 0 || Restricted(participant, ActionRestriction.Main))
+            || cost == CombatCost.Bonus && (!turn.BonusAvailable && turn.ExtraBonus == 0 || Restricted(participant, ActionRestriction.Bonus))) return Result<bool>.Fail("combat_action_unavailable");
         return Result<bool>.Success(true);
     }
     public static Result<bool> Attack(CampaignState state, Encounter encounter, ActionPlan plan, bool reaction = false, bool ignoreRange = false)
@@ -179,6 +181,7 @@ public static class CombatValidation
             var cost = Cost(encounter.Turn, actor, PerkRules.Cost(state, plan, attack), attack.RequiresBody); if (!cost.IsSuccess && !ConventionalMasteryRules.FollowUp(encounter.Turn, actor, attack)) return cost;
         }
         var perk = PerkRules.ValidateDeclared(state, encounter, plan, attack, reaction); if (!perk.IsSuccess) return perk;
+        var cyber = CyberneticsCombat.ValidateStrike(state, encounter, plan, attack); if (!cyber.IsSuccess) return cyber;
         if (plan.RerollDamage && !ConventionalMasteryRules.CanReroll(sheet, attack)) return Result<bool>.Fail("mastery_use_unavailable");
         var weapon = Equipment(state, plan.ActorId, attack.WeaponId, ItemKind.Weapon); if (!weapon.IsSuccess) return weapon;
         if (attack.WeaponId is { } weaponId)

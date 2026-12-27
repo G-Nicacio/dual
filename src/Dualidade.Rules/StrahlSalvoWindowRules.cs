@@ -48,7 +48,7 @@ public static class StrahlSalvoWindowRules
         if (choice != DefenseChoice.None)
         {
             var reactor = CombatValidation.Participant(e, pending.ReactorId);
-            if (Reserved(pending.StrahlSalvo!, pending.ReactorId) >= reactor.Profile.ReactionCapacity - reactor.ReactionsUsed)
+            if (Reserved(pending.StrahlSalvo!, pending.ReactorId) >= reactor.ReactionLimit - reactor.ReactionsUsed)
                 return Result<bool>.Fail("combat_reaction_unavailable");
         }
         return CombatAttackResolution.ValidateDefenseForAttack(state, e, pending, choice, DefenseAttack);

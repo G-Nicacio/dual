@@ -105,8 +105,8 @@ public static class ReactionPriorityRules
         var response = priority.PrimaryResponse ?? Decline(p, priority.PrimaryReactorId, e.Id);
         response = response with { PhysicalRolls = physical, EncounterId = e.Id };
         var valid = CombatEngine.Validate(state, response);
-        if (!valid.IsSuccess && response.Defense != DefenseChoice.None)
-        { response = response with { Defense = DefenseChoice.None, AttackId = null }; valid = CombatEngine.Validate(state, response); }
+        if (!valid.IsSuccess && (response.Defense != DefenseChoice.None || response.CyberId is not null))
+        { response = response with { Defense = DefenseChoice.None, AttackId = null, CyberId = null, CyberEnergy = false }; valid = CombatEngine.Validate(state, response); }
         if (!valid.IsSuccess) return Invalidate(state, e, command);
         return CombatEngine.Apply(state, command, response);
     }

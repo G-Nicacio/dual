@@ -98,7 +98,7 @@ public static class PerkRules
         var p = CombatValidation.Participant(e, plan.ActorId);
         if (reaction || !OwnTurn(e, plan) || OfWeapon(state, plan.ActorId, attack.WeaponId) is not { } w || !Fresh(e, p, w.Perk.Id)) return refused;
         var turn = e.Turn!; var target = CombatValidation.Participant(e, plan.TargetId!.Value);
-        var bonus = turn.BonusAvailable && !CombatValidation.Restricted(CombatValidation.Participant(state, e, plan.ActorId), ActionRestriction.Bonus);
+        var bonus = (turn.BonusAvailable || turn.ExtraBonus > 0) && !CombatValidation.Restricted(CombatValidation.Participant(state, e, plan.ActorId), ActionRestriction.Bonus);
         return w.Rule.Effect switch
         {
             PerkEffect.FlankedCritical => CombatValidation.Sheet(state, plan.TargetId.Value) is { } sheet && sheet.CurrentHp < SheetRules.HpMaximum(sheet)

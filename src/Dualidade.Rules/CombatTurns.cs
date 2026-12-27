@@ -38,6 +38,7 @@ public static class CombatTurns
         s.SetParticipant(actor, p => p with { Conditions = (p.Conditions ?? []).Where(c => c.RemoveAtTurnStart != true).ToArray() });
         s.Encounter = s.Encounter with { Turn = new(actor, Extra: extra) };
         if (!extra) PerkRules.BeginNormalTurn(s, actor);
+        if (!extra) CyberneticsCombat.BeginNormalTurn(s, actor);
         s.Encounter = s.Encounter with { Turn = s.Encounter.Turn! with { MovementRemaining = CombatMovement.Maximum(s.State, s.Encounter, actor) } };
         VoxRecitationRules.CommitRound(s, actor, extra);
         s.Event(extra ? "extra_turn_started" : "turn_started", actor);
@@ -125,6 +126,7 @@ public static class CombatTurns
             }
         }
         if (!s.Encounter.Turn.Extra) PerkRules.EndNormalTurn(s, actor);
+        if (!s.Encounter.Turn.Extra) CyberneticsCombat.EndNormalTurn(s, actor);
         if (!s.Encounter.Turn.Extra && (ConventionalMasteryRules.TracksMovement(s.Participant(actor).Profile) || PerkRules.TracksMovement(s.State, s.Participant(actor).Profile)))
             s.SetParticipant(actor, p => p with { LastTurnMovement = s.Encounter.Turn.MovementSpent });
         s.Event("turn_ended", actor);
@@ -156,8 +158,9 @@ public static class CombatTurns
             if (!DivineMaintenanceBoundary.Process(s)) return;
             TrwanieCombatRules.AtBoundary(s);
             HartowanieCombatRules.AtBoundary(s);
-            s.Encounter = s.Encounter with { Round = checked(e.Round + 1), NextIndex = 0, RoundDue = false, RoundTargetTime = null, Participants = s.Encounter.Participants.Select(p => p with { ReactionsUsed = 0, CrimsonRounds = Math.Max(0, p.CrimsonRounds - 1) }).ToArray() };
+            s.Encounter = s.Encounter with { Round = checked(e.Round + 1), NextIndex = 0, RoundDue = false, RoundTargetTime = null, Participants = s.Encounter.Participants.Select(p => p with { ReactionsUsed = 0, MindReacted = false, CrimsonRounds = Math.Max(0, p.CrimsonRounds - 1) }).ToArray() };
             s.Event("round_started", message: "Rodada global: +10 segundos, reações renovadas uma vez.");
+            CyberneticsCombat.RoundStarted(s);
         }
         var index = s.Encounter.NextIndex; var next = s.Encounter.Order[index]; s.Encounter = s.Encounter with { NextIndex = index + 1 };
         BeginTurn(s, next, false);

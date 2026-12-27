@@ -13,7 +13,7 @@ public static class RacialReflectionRules
         var p = e.Participants.Single(p => p.Profile.CharacterId == actor); var sheet = CombatValidation.Sheet(state, actor);
         var attack = e.Participants.Single(p => p.Profile.CharacterId == pending.Plan.ActorId).Profile.Attacks.Single(a => a.Id == pending.Plan.AttackId);
         if (attack.Melee || attack.Area || attack.Strahl is null && attack.Reflectable != true
-            || p.ReactionsUsed >= p.Profile.ReactionCapacity || !CombatValidation.Living(sheet)
+            || p.ReactionsUsed >= p.ReactionLimit || !CombatValidation.Living(sheet)
             || CombatValidation.Restricted(TrwanieRules.Effective(sheet, p), ActionRestriction.Body | ActionRestriction.Reaction)) return Fail("racial_reaction_unavailable");
         var rank = CombatMath.Mastery(sheet, d.Access.MasteryId); var target = c.TargetId ?? pending.Plan.ActorId;
         if (target == actor || !e.Participants.Any(p => p.Profile.CharacterId == target) || c.TargetId is not null && rank < 4) return Fail("racial_reaction_unavailable");

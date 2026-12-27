@@ -80,7 +80,7 @@ public static class RacialArsenalStructures
             }
         };
         var contacts = e.Participants.Where(p => p.Profile.CharacterId != actor && CombatValidation.Living(CombatValidation.Sheet(state, p.Profile.CharacterId))
-            && p.ReactionsUsed < p.Profile.ReactionCapacity && (p.Profile.RacialCapabilities ?? []).Any(pin => RacialCapabilityRules.Bind(state, e, p.Profile.CharacterId, pin) is { IsSuccess: true, Value: { Targeting.Racial.Kind: RacialCapabilityKind.Rozbicie } } bound
+            && p.ReactionsUsed < p.ReactionLimit && (p.Profile.RacialCapabilities ?? []).Any(pin => RacialCapabilityRules.Bind(state, e, p.Profile.CharacterId, pin) is { IsSuccess: true, Value: { Targeting.Racial.Kind: RacialCapabilityKind.Rozbicie } } bound
                 && CombatMath.Mastery(CombatValidation.Sheet(state, p.Profile.CharacterId), bound.Value!.Access.MasteryId) >= 4)
             && walls.Any(wall => SpatialService.Distance(p.Profile.Position, scene.Tokens.Single(t => t.CharacterId == p.Profile.CharacterId).Body, wall.Position, wall.Body) <= scene.Settings.Tolerance)).OrderBy(p => Array.IndexOf(e.Order, p.Profile.CharacterId)).ToArray();
         if (contacts.Length > 0)
@@ -111,7 +111,7 @@ public static class RacialArsenalStructures
         Result<RacialCapabilityQuote> Fail(string error) => Result<RacialCapabilityQuote>.Fail(error);
         var actor = c.ActorId!.Value; var sheet = CombatValidation.Sheet(state, actor); var p = e.Participants.Single(p => p.Profile.CharacterId == actor);
         if (e.Pending is not { Kind: "racial-construction" } pending || pending.ReactorId != actor || c.Racial!.EntityId != pending.Plan.RegionId
-            || CombatMath.Mastery(sheet, d.Access.MasteryId) < 4 || p.ReactionsUsed >= p.Profile.ReactionCapacity || !CombatValidation.Living(sheet)
+            || CombatMath.Mastery(sheet, d.Access.MasteryId) < 4 || p.ReactionsUsed >= p.ReactionLimit || !CombatValidation.Living(sheet)
             || CombatValidation.Restricted(TrwanieRules.Effective(sheet, p), ActionRestriction.Body | ActionRestriction.Reaction)) return Fail("racial_reaction_unavailable");
         var payment = RacialArsenalCommands.Payment(state, actor, d, c.Racial); if (!payment.IsSuccess) return Fail(payment.Error!);
         var paid = EnergyRules.Pay(state, sheet, payment.Value!.Select(policy => RacialCapabilityRules.ContextPolicy(sheet, p, policy)).ToArray(), true, state.Timeline?.Seconds ?? 0);

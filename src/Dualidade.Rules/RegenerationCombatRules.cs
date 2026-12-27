@@ -141,7 +141,7 @@ public static class RegenerationCombatRules
         if (s.Encounter.RegenerationWindow is not null) throw new InvalidOperationException("regeneration_joint_impact_requires_arbitration");
         var sheet = s.Sheet(actor); var p = s.Participant(actor);
         if (!CombatValidation.Living(sheet) || sheet.Resources!.Health!.Frozen || damage.Final < sheet.CurrentHp || !damage.Components.Any(c => c.Direct)
-            || p.ReactionsUsed >= p.Profile.ReactionCapacity || CombatValidation.Restricted(p, ActionRestriction.Reaction | ActionRestriction.Body)) return false;
+            || p.ReactionsUsed >= p.ReactionLimit || CombatValidation.Restricted(p, ActionRestriction.Reaction | ActionRestriction.Body)) return false;
         var rank = RegenerationRules.Bind(s.State, s.Encounter, actor);
         if (!rank.IsSuccess || rank.Value < 4 || (sheet.Resources.Counters ?? []).Any(c => c.Id == CounterId(p) && c.Value >= 1)) return false;
         var w = new RegenerationWindow(s.CommandId.ToString("N") + ":expert", actor, RegenerationMode.Expert, Damage: damage, ImpactId: impactId, Critical: critical, Sources: sources, ResolutionCommandId: s.CommandId);

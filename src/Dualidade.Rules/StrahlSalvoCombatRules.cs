@@ -147,7 +147,7 @@ public static class StrahlSalvoCombatRules
                 if (defenses[i] != DefenseChoice.None)
                 {
                     selected[targetId] = selected.GetValueOrDefault(targetId) + 1;
-                    if (selected[targetId] > target.Profile.ReactionCapacity - target.ReactionsUsed)
+                    if (selected[targetId] > target.ReactionLimit - target.ReactionsUsed)
                         return Result<CampaignState>.Fail("combat_reaction_unavailable");
                 }
             }

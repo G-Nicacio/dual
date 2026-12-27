@@ -11,7 +11,7 @@ public static class RacialInterruptionRules
         if (e.Pending is null || e.Pending.Kind == "racial-manifestation" && e.Pending.ReactorId != actor || e.RacialInterruption is not null || r != new RacialCapabilityRequest(r.Definition) || c.TargetId is not null)
             return Fail("racial_reaction_unavailable");
         var sheet = CombatValidation.Sheet(state, actor); var p = e.Participants.Single(p => p.Profile.CharacterId == actor);
-        if (p.ReactionsUsed >= p.Profile.ReactionCapacity || !CombatValidation.Living(sheet)
+        if (p.ReactionsUsed >= p.ReactionLimit || !CombatValidation.Living(sheet)
             || CombatValidation.Restricted(TrwanieRules.Effective(sheet, p), ActionRestriction.Reaction | ActionRestriction.Speech | ActionRestriction.Body))
             return Fail("racial_reaction_unavailable");
         var rank = CombatMath.Mastery(sheet, d.Access.MasteryId); var maximum = (2 + Math.Min(rank, 3)) * 6 * CombatMath.Attribute(sheet, AttributeKind.Will) / 100;

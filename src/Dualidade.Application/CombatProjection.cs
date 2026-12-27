@@ -18,7 +18,7 @@ public static class CombatProjection
                 decimal? cost = derived is null ? null : EnergyRules.KnownCost(state, sheet, p);
                 return new { p.Id, Cost = cost };
             }).ToArray();
-            return new { c.Id, Sheet = SheetRules.Project(sheet, false, state.Timeline?.Seconds ?? 0, state), Costs = costs, Inventory = AssetProjection.CharacterFingerprint(state, c.Id), Profile = profiles.FirstOrDefault(p => p.CharacterId == c.Id) };
+            return new { c.Id, Sheet = SheetRules.Project(sheet, false, state.Timeline?.Seconds ?? 0, state), Costs = costs, Inventory = AssetProjection.CharacterFingerprint(state, c.Id), Cybernetics = CyberneticsRules.Body(state, c.Id), Profile = profiles.FirstOrDefault(p => p.CharacterId == c.Id) };
         }).ToArray();
         return JsonSerializer.Serialize(owned);
     }
@@ -67,7 +67,7 @@ public static class CombatProjection
                 var eligible = pending.Kind is "arena-movement" or "movement" ? (pending.EligibleAttackIds ?? (pending.Kind == "movement" ? profiles.FirstOrDefault(p => p.CharacterId == pending.ReactorId)?.Attacks.Where(a => a.Strahl is null).Select(a => a.Id).ToArray() ?? [] : [])).Where(id =>
                     profiles.Any(p => p.CharacterId == pending.ReactorId && p.Attacks.Any(a => a.Id == id))
                     && (pending.Kind == "arena-movement" ? SpatialExecution.ValidateResponse(state, e, pending, new(CombatAction.React, ActorId: pending.ReactorId, Defense: DefenseChoice.Opportunity, AttackId: id)) : CombatMovement.ValidateResponse(state, e, pending, new(CombatAction.React, ActorId: pending.ReactorId, Defense: DefenseChoice.Opportunity, AttackId: id))).IsSuccess).ToArray() : null;
-                var choices = pending.Priority is { } priority && priority.PrimaryReactorId != pending.ReactorId ? new[] { DefenseChoice.None } : pending.Kind is "racial-construction" or "racial-enclosure" or "racial-manifestation" ? new[] { DefenseChoice.None } : pending.Kind == "reflected-attack" ? new[] { DefenseChoice.None, DefenseChoice.Dodge, DefenseChoice.Block, DefenseChoice.HalfBlock }.Where(choice => RacialReflectionRules.ValidateDefense(state, e, pending, choice).IsSuccess).ToArray() : pending.Kind == "attack" ? new[] { DefenseChoice.None, DefenseChoice.Dodge, DefenseChoice.Block, DefenseChoice.Parry, DefenseChoice.HalfBlock }
+                var choices = pending.Priority is { } priority && priority.PrimaryReactorId != pending.ReactorId ? new[] { DefenseChoice.None } : pending.Kind is Quickhacks.Window or "racial-construction" or "racial-enclosure" or "racial-manifestation" ? new[] { DefenseChoice.None } : pending.Kind == "reflected-attack" ? new[] { DefenseChoice.None, DefenseChoice.Dodge, DefenseChoice.Block, DefenseChoice.HalfBlock }.Where(choice => RacialReflectionRules.ValidateDefense(state, e, pending, choice).IsSuccess).ToArray() : pending.Kind == "attack" ? new[] { DefenseChoice.None, DefenseChoice.Dodge, DefenseChoice.Block, DefenseChoice.Parry, DefenseChoice.HalfBlock }
                     .Where(choice => CombatAttackResolution.ValidateDefense(state, e, pending, choice).IsSuccess).ToArray()
                     : pending.Kind == StrahlVariantWindowRules.Kind ? new[] { DefenseChoice.None, DefenseChoice.Dodge, DefenseChoice.Block, DefenseChoice.HalfBlock }
                     .Where(choice => StrahlVariantWindowRules.ValidateChoice(state, e, pending, choice).IsSuccess).ToArray()
@@ -81,7 +81,8 @@ public static class CombatProjection
                         && TrwanieCombatRules.Prepare(state, e, new(CombatAction.ActivateReactiveTrwanie, ActorId: pending.ReactorId, TrwanieWindowId: pending.Plan.Id)).IsSuccess, pending.TrwanieReactionUsed,
                     ConventionalMasteryRules.Intercept(state, e, pending.ReactorId, null).IsSuccess,
                     ConventionalMasteryRules.InterruptAttacks(state, e, pending.ReactorId).Where(id => profiles.Any(p => p.CharacterId == pending.ReactorId && p.Attacks.Any(a => a.Id == id))).ToArray() is { Length: > 0 } shots ? shots : null,
-                    pending.Kind == "maneuver" && pending.Priority is null && PerkRules.ValidateAnchor(state, e, pending.Plan).IsSuccess);
+                    pending.Kind == "maneuver" && pending.Priority is null && PerkRules.ValidateAnchor(state, e, pending.Plan).IsSuccess,
+                    CyberneticsCombat.Responses(state, e, pending.ReactorId) is { Length: > 0 } cyber ? cyber : null);
             }
             bool KnownRegeneration(CombatEvent evt) => gm || evt.TargetId is { } target && Control(target)
                 && e.Participants.Any(p => p.Profile.CharacterId == target && RegenerationAccess.KnownPin(state, p.Profile) is not null);
@@ -96,7 +97,7 @@ public static class CombatProjection
             views.Add(new(e.Id, gm ? e.Name : "Encontro autorizado", e.Round, e.Started, e.Ended,
                 e.Turn is { } turn && (gm || Visible(turn.CharacterId)) ? turn.CharacterId : null, Revision(state, actor, e.Id),
                 participants.Select(p => new CombatParticipantView(p.Profile.CharacterId, p.Profile.Position, gm || Control(p.Profile.CharacterId) ? p.Initiative : null,
-                    gm || Control(p.Profile.CharacterId) ? Math.Max(0, p.Profile.ReactionCapacity - p.ReactionsUsed) : null,
+                    gm || Control(p.Profile.CharacterId) ? Math.Max(0, p.ReactionLimit - p.ReactionsUsed) : null,
                     gm ? p.Conditions ?? [] : Control(p.Profile.CharacterId) ? (p.Conditions ?? []).Where(c => c.KnownToController).Select(c => c with { Source = "", SourceCharacter = c.SourceCharacter is { } id && Visible(id) ? id : null }).ToArray() : null,
                     gm || Control(p.Profile.CharacterId) ? TrwanieRules.Effective(CombatValidation.Sheet(state, p.Profile.CharacterId), p).Anatomy ?? [] : null,
                     gm && (p.Profile.Hartowanie is not null || p.Hartowanie is not null)

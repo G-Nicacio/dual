@@ -10,7 +10,9 @@ public static class SheetCatalog
     public static readonly MasteryDefinition[] Masteries = [
         new("short-blades", "Lâminas curtas", true, Public: true), new("long-blades", "Lâminas longas", true, Public: true), new("polearms", "Haste", true, Public: true),
         new("blunt", "Contundentes", true, Public: true), new("flexible", "Flexíveis", true, Public: true), new("bows", "Arcos", true, Public: true), new("crossbows", "Bestas", true, Public: true),
-        new("firearms", "Armas de fogo", true, Public: true), new("shields", "Escudos", true, Public: true), new("martial-arts", "Artes Marciais", true, Public: true), new("vox", "Vox", false, Public: true)];
+        new("firearms", "Armas de fogo", true, Public: true), new("shields", "Escudos", true, Public: true), new("martial-arts", "Artes Marciais", true, Public: true), new("vox", "Vox", false, Public: true),
+        // Uma família só para todos os sistemas operacionais; arma embutida usa a família da própria arma.
+        new("operating-systems", "Sistemas Operacionais", false, Source: "Projeto Cibernética v1.0, 2.5", Public: true)];
     public static bool IsPublishedTalent(TalentDefinition node) => node.Public && node.Verified && !ReviewedMasteryLearning.ReservedRevision(node)
         && TalentRequirementRules.Publishable(node);
 

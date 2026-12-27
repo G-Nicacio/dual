@@ -40,6 +40,14 @@ public static class CombatActionRules
 
     // Mesma mutação já usada por CombatSession após validação. Não realiza RNG ou pagamento.
     internal static (TurnState Turn, SheetState Sheet) Spend(TurnState turn, SheetState sheet, CombatCost cost) =>
-        (turn with { MainAvailable = turn.MainAvailable && cost != CombatCost.Main, BonusAvailable = turn.BonusAvailable && cost != CombatCost.Bonus, Acted = true },
+        (turn with
+        {
+            MainAvailable = turn.MainAvailable && cost != CombatCost.Main,
+            BonusAvailable = turn.BonusAvailable && cost != CombatCost.Bonus,
+            // A ação normal sai primeiro; a somada pela cibernética só depois dela.
+            ExtraMain = cost == CombatCost.Main && !turn.MainAvailable ? Math.Max(0, turn.ExtraMain - 1) : turn.ExtraMain,
+            ExtraBonus = cost == CombatCost.Bonus && !turn.BonusAvailable ? Math.Max(0, turn.ExtraBonus - 1) : turn.ExtraBonus,
+            Acted = true
+        },
             sheet with { Resources = sheet.Resources! with { ActedThisRound = true, PassiveWindowRound = null } });
 }

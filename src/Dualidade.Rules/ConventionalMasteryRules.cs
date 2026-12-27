@@ -79,7 +79,7 @@ public static class ConventionalMasteryRules
     // Bestas, Mestre: atirou antes de andar, andou, e troca a reação da rodada por mais um disparo.
     public static bool FollowUp(TurnState? turn, Participant actor, CombatAttack attack) => turn is { CrossbowOpening: true, CrossbowFollowed: false, MovementSpent: > 0 }
         && turn.CharacterId == actor.Profile.CharacterId && Has(attack, "crossbows", Master) && attack.Cost == CombatCost.Main && !turn.MainAvailable
-        && actor.ReactionsUsed < actor.Profile.ReactionCapacity && !CombatValidation.Restricted(actor, ActionRestriction.Reaction | ActionRestriction.Main);
+        && actor.ReactionsUsed < actor.ReactionLimit && !CombatValidation.Restricted(actor, ActionRestriction.Reaction | ActionRestriction.Main);
     public static void Spend(CombatSession s, Guid actor, CombatAttack attack)
     {
         if (FollowUp(s.Encounter.Turn, s.Participant(actor), attack))

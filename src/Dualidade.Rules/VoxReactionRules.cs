@@ -56,7 +56,7 @@ public static class VoxReactionRules
         if (!CombatValidation.Living(sheet)
             || sheet.Resurgence is { AwaitingAwakening: true } or { RemainingIntegrity: > 0 }
             || CombatValidation.Restricted(TrwanieRules.Effective(sheet, participant), ActionRestriction.Reaction | ActionRestriction.Body | (recite ? ActionRestriction.Speech : ActionRestriction.None))
-            || participant.ReactionsUsed >= participant.Profile.ReactionCapacity)
+            || participant.ReactionsUsed >= participant.ReactionLimit)
             return Result<Candidate>.Fail("combat_reaction_unavailable");
         if (VoxRecitationRules.Pending(state, caster) is not null) return Result<Candidate>.Fail("vox_recitation_in_progress");
         var prep = VoxRules.PrepareCast(sheet, sheet.VoxKnowledge, definition, recite);

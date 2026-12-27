@@ -84,6 +84,8 @@ public static class CombatManeuvers
         s.Spend(plan.UsePerk ? CombatCost.Bonus : free ? CombatCost.Free : CombatCost.Main);
         if (free) s.Encounter = s.Encounter with { Turn = s.Encounter.Turn! with { ImpactUsed = true, ImpactOpening = null } };
         var success = attack > opposed;
+        // Quem se ancora anda só uma parte do empurrão; as âncoras multiplicam entre si.
+        var forced = (s.Encounter.Pending?.RacialResponse is { Kind: RacialCapabilityKind.Kotwica } held ? held.ForcedFraction : 1) * CyberneticsCombat.ForcedMovement(s, plan.TargetId.Value);
         if (success)
         {
             var target = plan.TargetId.Value;
@@ -100,7 +102,7 @@ public static class CombatManeuvers
             {
                 s.ApplyAsset(new(AssetAction.MoveItem, Id: disarmed, Position: "chão", Reason: "Desarmamento em disputa de combate"));
             }
-            else s.SetParticipant(target, p => p with { Profile = p.Profile with { Position = s.Encounter.Pending?.RacialResponse is { Kind: RacialCapabilityKind.Kotwica } held ? SpatialService.Lerp(p.Profile.Position, plan.Destination!, held.ForcedFraction) : plan.Destination! } });
+            else s.SetParticipant(target, p => p with { Profile = p.Profile with { Position = forced == 1 ? plan.Destination! : SpatialService.Lerp(p.Profile.Position, plan.Destination!, forced) } });
         }
         if (success) PerkRules.ManeuverSucceeded(s, plan);
         s.Event("maneuver", plan.ActorId, plan.TargetId, success ? "Manobra bem sucedida." : "Defensor venceu a disputa.",

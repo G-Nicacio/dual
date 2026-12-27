@@ -7,7 +7,7 @@ public static class CombatMovement
     public static decimal TotalAllowance(CampaignState state, Encounter e) => e.Turn is { } turn
         ? Maximum(state, e, turn.CharacterId) is > 0 and var maximum
             // Corrida multiplica só o movimento normal; o que um perk soma ou tira entra uma vez, depois.
-            ? Math.Max(0, checked(maximum * (1 + turn.MovementGrants * ReviewedStarterTalents.DashGrant(state, CombatValidation.Sheet(state, turn.CharacterId)))
+            ? Math.Max(0, checked(maximum * (1 + turn.ExtraMoves + turn.MovementGrants * ReviewedStarterTalents.DashGrant(state, CombatValidation.Sheet(state, turn.CharacterId)))
                 + PerkRules.ExtraMovement(state, e, turn.CharacterId) + turn.PerkMovement)) : 0 : 0;
     public static decimal StandUpCost(CampaignState state, Encounter e, Guid actor) => Maximum(state, e, actor) / 2 * PerkRules.StandUpFactor(state, e, actor);
     public static decimal Remaining(CampaignState state, Encounter e) => e.Turn is { MovementForfeited: false } turn
@@ -15,13 +15,13 @@ public static class CombatMovement
     public static decimal Maximum(CampaignState state, Encounter encounter, Guid actor)
     {
         var p = CombatValidation.Participant(state, encounter, actor); var sheet = CombatValidation.Sheet(state, actor);
-        var load = InventoryRules.Load(actor, sheet, state.Assets?.Items ?? []);
-        var multiplier = load.Incomplete ? p.Profile.ApprovedLoadMultiplier ?? 0 : load.WeightKg > load.TransportKg ? 0 : load.WeightKg > load.ComfortableKg ? .5m : 1;
+        var carry = CyberneticsCombat.Carry(state, actor); var load = InventoryRules.Load(actor, sheet, state.Assets?.Items ?? []);
+        var multiplier = load.Incomplete ? p.Profile.ApprovedLoadMultiplier ?? 0 : load.WeightKg > load.TransportKg * carry ? 0 : load.WeightKg > load.ComfortableKg * carry ? .5m : 1;
         var bonuses = ReviewedStarterTalents.Bonuses(state, sheet);
         if (encounter.Started && !encounter.Ended && encounter.Turn?.CharacterId == actor
             && !(encounter.Events ?? []).Any(ev => ev.Kind == "turn_ended" && ev.ActorId == actor))
             bonuses = bonuses with { MovementBeforeConditionMultiplier = bonuses.MovementBeforeConditionMultiplier + ReviewedStarterTalents.FirstTurnMovement(state, sheet) };
-        return ItemMechanicsRules.Movement(state, sheet, p.Profile, CombatMath.Movement(sheet, p, bonuses)) * multiplier;
+        return ItemMechanicsRules.Movement(state, sheet, p.Profile, CombatMath.Movement(sheet, p, bonuses)) * multiplier * CyberneticsCombat.Movement(state, encounter, actor);
     }
     public static decimal Cost(Encounter e, Guid actor, Position3 destination)
     {

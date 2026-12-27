@@ -11,7 +11,7 @@ public static class RacialArsenalReactions
         var actor = c.ActorId!.Value; var r = c.Racial!; var p = e.Participants.Single(p => p.Profile.CharacterId == actor);
         var sheet = CombatValidation.Sheet(state, actor); var rank = CombatMath.Mastery(sheet, d.Access.MasteryId);
         if (e.Pending is not { Kind: "attack", RacialResponse: null } pending || pending.ReactorId != actor || (pending.VoxReactionUsed || pending.TrwanieReactionUsed) && actor == (pending.Priority?.PrimaryReactorId ?? pending.ReactorId)
-            || rank < 4 || !CombatValidation.Living(sheet) || p.ReactionsUsed >= p.Profile.ReactionCapacity
+            || rank < 4 || !CombatValidation.Living(sheet) || p.ReactionsUsed >= p.ReactionLimit
             || CombatValidation.Restricted(TrwanieRules.Effective(sheet, p), ActionRestriction.Reaction | ActionRestriction.Body | ActionRestriction.Movement)
             || r != new RacialCapabilityRequest(r.Definition, Destination: r.Destination) || c.TargetId is not null || c.PhysicalRolls is not null)
             return Fail("racial_reaction_unavailable");
@@ -42,7 +42,7 @@ public static class RacialArsenalReactions
             || !e.Started || e.Ended || state.Table?.Paused == true || e.RoundDue || e.RegenerationWindow is not null || e.AnatomyProtections is not null
             || e.DivineMaintenance is not null || state.Timeline?.Decision is not null) return Fail("racial_reaction_unavailable");
         var sheet = CombatValidation.Sheet(state, actor); var participant = e.Participants.Single(p => p.Profile.CharacterId == actor);
-        if (!CombatValidation.Living(sheet) || participant.ReactionsUsed >= participant.Profile.ReactionCapacity
+        if (!CombatValidation.Living(sheet) || participant.ReactionsUsed >= participant.ReactionLimit
             || CombatValidation.Restricted(TrwanieRules.Effective(sheet, participant), ActionRestriction.Body | ActionRestriction.Reaction)) return Fail("racial_reaction_unavailable");
         var policies = RacialArsenalCommands.Payment(state, actor, d); if (!policies.IsSuccess) return Fail(policies.Error!);
         var paid = EnergyRules.Pay(state, sheet, policies.Value!.Select(p => RacialCapabilityRules.ContextPolicy(sheet, participant, p)).ToArray(), true, state.Timeline?.Seconds ?? 0);

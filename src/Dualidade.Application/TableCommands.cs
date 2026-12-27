@@ -21,7 +21,7 @@ public sealed partial class CampaignService
         if ((s.Encounters ?? []).Any(e => e.Pending?.Kind == "racial-enclosure") && AccessPolicy.IsGameMaster(s, actor)
             && c.Action == CampaignAction.Arena && c.ArenaChange?.Action is ArenaAction.UpsertEntity or ArenaAction.RemoveEntity or ArenaAction.PlaceToken) return null;
         if ((s.Encounters ?? []).Any(e => e.DivineMaintenance is not null || e.RegenerationWindow is not null || e.AnatomyProtections is not null || e.Pending?.Kind is "racial-enclosure" or "racial-manifestation")
-            && c.Action is CampaignAction.Resources or CampaignAction.Assets or CampaignAction.ChangeSheet or CampaignAction.Arena or CampaignAction.Economy
+            && c.Action is CampaignAction.Resources or CampaignAction.Assets or CampaignAction.ChangeSheet or CampaignAction.Arena or CampaignAction.Economy or CampaignAction.Cybernetics
                 or CampaignAction.ImportTalents or CampaignAction.ImportMasteries or CampaignAction.SetMasteryCosts)
             return "combat_resolution_pending";
         if (s.Table?.Paused != true) return null;
@@ -31,7 +31,7 @@ public sealed partial class CampaignService
             CampaignAction.Combat => gm && c.CombatChange is { } combat && TableRules.CombatArbitration(combat.Action) ? null : "session_paused",
             CampaignAction.Arena => gm && c.ArenaChange?.Action is ArenaAction.SaveMap or ArenaAction.OpenMap or ArenaAction.UpsertEntity or ArenaAction.RemoveEntity or ArenaAction.PlaceToken or ArenaAction.Cancel ? null : "session_paused",
             CampaignAction.Resources => gm && c.ResourceChange is { } resources && !ResourceEngine.IsGlobal(resources.Action) ? null : "session_paused",
-            CampaignAction.Assets or CampaignAction.ChangeSheet or CampaignAction.Economy => gm ? null : "session_paused",
+            CampaignAction.Assets or CampaignAction.ChangeSheet or CampaignAction.Economy or CampaignAction.Cybernetics => gm ? null : "session_paused",
             _ => null
         };
     }

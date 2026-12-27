@@ -41,6 +41,5 @@ test('Economia: o mestre liga e abre um mercado, e o jogador compra vendo só o 
     await expect(mine.getByRole('row', { name: /Espada sintética.*Sem estoque/ })).toBeVisible(); await expect(mine.getByText('50.000 CR', { exact: true }).first()).toBeVisible();
     const after = await view(); expect(after.assets!.items.map(i => i.ownerCharacterId)).toEqual([buyer]); expect(after.economy!.people.find(p => p.characterId === buyer)).toMatchObject({ physical: 0, digital: 50000 });
     const width = await mine.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); expect(width).toBeLessThanOrEqual(0);
-    await page.screenshot({ path: '/tmp/w/eco-gm.png', fullPage: true }); await mine.screenshot({ path: '/tmp/w/eco-pl.png', fullPage: true });
   } finally { await gm.close(); await player.close(); }
 });

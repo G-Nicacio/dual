@@ -129,7 +129,8 @@ public static class CombatEngine
             if (change.Action == CombatAction.ExtraTurn && !CombatValidation.Living(CombatValidation.Sheet(state, change.TargetId!.Value))) return Result<bool>.Fail("combat_action_impossible");
             return Result<bool>.Success(true);
         }
-        if (change.UsePerk && change.Action is not (CombatAction.Attack or CombatAction.Maneuver) && !(change.Action == CombatAction.React && e.Pending?.Kind == "maneuver") || change.RerollDamage && change.Action != CombatAction.Attack || change.AmmunitionId is not null && change.Action != CombatAction.Reload) return Result<bool>.Fail("invalid_combat_command");
+        if (change.UsePerk && change.Action is not (CombatAction.Attack or CombatAction.Maneuver) && !(change.Action == CombatAction.React && e.Pending?.Kind == "maneuver") || change.RerollDamage && change.Action != CombatAction.Attack || change.AmmunitionId is not null && change.Action != CombatAction.Reload
+            || (change.CyberId is not null || change.CyberEnergy) && change.Action is not (CombatAction.ActivateCyber or CombatAction.EndCyber or CombatAction.Attack or CombatAction.React)) return Result<bool>.Fail("invalid_combat_command");
         if (change.Action is CombatAction.InterceptAttack or CombatAction.InterruptShot)
         {
             if (e.Pending?.ReactorId != change.ActorId || change.ActorId is not { } responder) return Result<bool>.Fail("reaction_window_unavailable");
@@ -140,6 +141,9 @@ public static class CombatEngine
         if (change.Action == CombatAction.React)
         {
             if (e.Pending is not { } pending || pending.ReactorId != change.ActorId) return Result<bool>.Fail("reaction_window_unavailable");
+            if (pending.Kind == Quickhacks.Window) return Quickhacks.ValidateResponse(state, e, change);
+            if (change.CyberId is not null && pending.Kind is not ("attack" or "maneuver")) return Result<bool>.Fail("cyber_unavailable");
+            if (pending.Priority is null) { var cyber = CyberneticsCombat.ValidateResponse(state, e, change); if (!cyber.IsSuccess) return cyber; }
             if (pending.Priority is not null) return ReactionPriorityRules.Validate(state, e, change);
             if (pending.Kind == "racial-manifestation") return change.Defense == DefenseChoice.None && change.Destination is null && change.AttackId is null && change.PhysicalRolls is null ? Result<bool>.Success(true) : Result<bool>.Fail("invalid_combat_command");
             if (pending.Kind == "racial-enclosure") return RacialFormationRules.Validate(state, e, change);
@@ -169,14 +173,17 @@ public static class CombatEngine
         var participant = CombatValidation.Participant(e, change.ActorId!.Value); var sheet = CombatValidation.Sheet(state, change.ActorId.Value);
         participant = TrwanieRules.Effective(sheet, participant);
         if (change.Action == CombatAction.EndTurn) return Result<bool>.Success(true);
+        // A mente digital age mesmo com o hospedeiro caído; o corpo, não.
+        if (change.Action == CombatAction.ActivateCyber && Quickhacks.ByMind(change.CyberId)) return CyberneticsCombat.Validate(state, e, change);
         if (!CombatValidation.Living(sheet)) return Result<bool>.Fail("combat_action_impossible");
+        if (change.Action is CombatAction.ActivateCyber or CombatAction.EndCyber) return CyberneticsCombat.Validate(state, e, change);
         if (change.Action == CombatAction.AllocatePassive)
         {
             if (e.Turn!.Acted) return Result<bool>.Fail("passive_window_closed");
             var passive = ResourceEngine.Apply(state, Guid.Empty, change.ActorId, new(ResourceAction.AllocatePassive, Passive: change.Passive));
             return passive.IsSuccess ? Result<bool>.Success(true) : Result<bool>.Fail(passive.Error!);
         }
-        if (change.Action == CombatAction.Attack) return CombatValidation.Attack(state, e, new("preview", change.ActorId.Value, change.TargetId, change.AttackId, RegionId: change.RegionId, StrahlAmplified: change.StrahlAmplified, RerollDamage: change.RerollDamage, UsePerk: change.UsePerk));
+        if (change.Action == CombatAction.Attack) return CombatValidation.Attack(state, e, new("preview", change.ActorId.Value, change.TargetId, change.AttackId, RegionId: change.RegionId, StrahlAmplified: change.StrahlAmplified, RerollDamage: change.RerollDamage, UsePerk: change.UsePerk, CyberId: change.CyberId, CyberEnergy: change.CyberEnergy));
         if (change.Action == CombatAction.Heal) return CombatTurns.ValidateHeal(state, e, change);
         if (CombatValidation.Restricted(participant, ActionRestriction.Body)) return Result<bool>.Fail("combat_action_impossible");
         if (change.Action == CombatAction.AssistAwakening) return CombatAwakeningRules.ValidateAssist(state, e, change);
@@ -328,6 +335,7 @@ public sealed class CombatSession
                 Participants = Encounter.Participants.Select(p =>
                 p.AwakeningAssist is not null && !CombatAwakeningRules.Eligible(Sheet(p.Profile.CharacterId), p) ? p with { AwakeningAssist = null } : p).ToArray()
             };
+        CyberneticsCombat.Settle(this);
         // Uma estrutura pode quebrar por qualquer dano recebido, inclusive fora de um ataque.
         foreach (var participant in Encounter.Participants) CombatResurgenceRules.EnsureAwakeningCondition(this, participant.Profile.CharacterId);
         ReactionPriorityRules.Open(this);
@@ -351,13 +359,15 @@ public sealed class CombatSession
             case CombatAction.Attack:
                 var declared = Participant(actor).Profile.Attacks.Single(a => a.Id == c.AttackId);
                 var plan = new ActionPlan(CommandId.ToString("N"), actor, c.TargetId, c.AttackId, RegionId: c.RegionId,
-                    PaymentApproval: CombatValidation.PaymentFingerprint(Sheet(actor), declared, Participant(actor).CrimsonRounds > 0, State, c.StrahlAmplified), StrahlAmplified: c.StrahlAmplified, RerollDamage: c.RerollDamage, UsePerk: c.UsePerk);
+                    PaymentApproval: CombatValidation.PaymentFingerprint(Sheet(actor), declared, Participant(actor).CrimsonRounds > 0, State, c.StrahlAmplified), StrahlAmplified: c.StrahlAmplified, RerollDamage: c.RerollDamage, UsePerk: c.UsePerk, CyberId: c.CyberId, CyberEnergy: c.CyberEnergy);
                 var target = Participant(c.TargetId!.Value);
                 if (CombatAttackResolution.CanReact(this, target) || ReactionPriorityRules.HasThird(State, Encounter, new(plan, c.TargetId.Value, "attack"))) Encounter = Encounter with { Pending = new(plan, c.TargetId.Value, "attack") };
                 else CombatAttackResolution.Resolve(this, plan, DefenseChoice.None, c.AuthorizeFirstEcho);
                 Event("attack_planned", actor, c.TargetId, "Ataque confirmado; custos e alvo serão revalidados antes da resolução."); break;
             case CombatAction.React:
                 var pending = Encounter.Pending!;
+                if (pending.Kind == Quickhacks.Window) { Quickhacks.Respond(this, pending, c); break; }
+                CyberneticsCombat.Respond(this, c);
                 if (pending.Kind == "racial-manifestation") RacialDeclarationRules.Next(this, pending);
                 else if (pending.Kind == "racial-enclosure") RacialFormationRules.Resolve(this, c);
                 else if (pending.Kind == "racial-construction") RacialContactRules.Next(this, pending);
@@ -382,6 +392,8 @@ public sealed class CombatSession
             case CombatAction.EndTurn: CombatTurns.EndTurn(this); break;
             case CombatAction.Move: CombatMovement.Begin(this, actor, c.Destination!); break;
             case CombatAction.ActivatePerk: PerkRules.Activate(this, c); break;
+            case CombatAction.ActivateCyber: CyberneticsCombat.Activate(this, c); break;
+            case CombatAction.EndCyber: CyberneticsCombat.End(this, c); break;
             case CombatAction.Reload: CombatInventory.Reload(this, c); break;
             case CombatAction.InterceptAttack: ConventionalMasteryRules.Intercept(this, c); break;
             case CombatAction.InterruptShot: ConventionalMasteryRules.Interrupt(this, c); break;
