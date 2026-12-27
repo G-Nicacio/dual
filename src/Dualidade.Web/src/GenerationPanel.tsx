@@ -1436,7 +1436,7 @@ function GenerationReview({ result: initialResult, campaign, revision, models, d
         </article>)}
         <PreparedComparison key={`fichas ${starter.report.seal}`} sheets={starter.report.candidates} level={result.level} />
         <SheetExplanationPanel path={`/api/campaigns/${campaign}/generation/quick-drafts/${encodeURIComponent(draftId)}`} seal={starter.report.seal} selection={starter.selection}
-          sheets={starter.report.candidates} disabled={saving || blocked || outdated} />
+          sheets={starter.report.candidates} skillNames={skillNames} masteryNames={conventionalMasteries} disabled={saving || blocked || outdated} />
         <ScenarioPanel key={starter.report.seal} path={`/api/campaigns/${campaign}/generation/quick-drafts/${encodeURIComponent(draftId)}`} seal={starter.report.seal} selection={starter.selection}
           candidates={starter.report.candidates} disabled={saving || blocked || outdated} />
         <StarterPowerPanel key={`power:${starter.report.seal}`} path={`/api/campaigns/${campaign}/generation/quick-drafts/${encodeURIComponent(draftId)}`} seal={starter.report.seal} selection={starter.selection}

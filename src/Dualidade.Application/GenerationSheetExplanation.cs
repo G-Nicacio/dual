@@ -38,7 +38,11 @@ public sealed record GenerationSheetGrantFact(GenerationSheetGrantKind Kind, str
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Source = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AttributeKind? Attribute = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Value = null);
-public sealed record GenerationSheetExplanationRow(int Slot, GenerationSheetTalentFact[] Talents, GenerationSheetHp Hp,
+// O mesmo resumo que a ficha do personagem mostra, da mesma projeção (D09-190).
+public sealed record GenerationSheetSummary(SheetBudget Budget, SheetSpent Spent, AttributeDerived[] Attributes, SkillAllocation[] Skills, MasteryProgress[] Masteries,
+    decimal HpMaximum, decimal? CurrentHp, decimal? CurrentEnergy,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, int>? TalentSkillBonuses = null);
+public sealed record GenerationSheetExplanationRow(int Slot, GenerationSheetSummary Summary, GenerationSheetTalentFact[] Talents, GenerationSheetHp Hp,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationSheetEnergy? Energy = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationSheetEquipmentFact[]? Equipment = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GenerationSheetVoxFact? Vox = null,
@@ -65,7 +69,9 @@ public static class GenerationSheetExplanation
         if (!equipment.IsSuccess)
             return Fail(equipment.Error!);
         var grants = Grants(row);
-        return Result<GenerationSheetExplanationRow>.Success(new(row.Slot, talents.Value!, hp, energy, equipment.Value!.Length == 0 ? null : equipment.Value,
+        var view = SheetRules.Project(sheet, true, campaign: state);
+        var summary = new GenerationSheetSummary(view.Budget, view.Spent, view.Attributes, view.Skills, view.Masteries, view.HpMaximum, view.CurrentHp, view.CurrentEnergy, view.TalentSkillBonuses);
+        return Result<GenerationSheetExplanationRow>.Success(new(row.Slot, summary, talents.Value!, hp, energy, equipment.Value!.Length == 0 ? null : equipment.Value,
             Vox(input, row), grants.Length == 0 ? null : grants));
     }
 

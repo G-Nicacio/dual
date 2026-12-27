@@ -1,5 +1,6 @@
 import { chanceText, equipmentPositions, exactNumber } from './equipmentSets.ts';
 import { talentModes, usesFactor, type TalentPreference } from './talentPreferences.ts';
+import type { SummarySheet } from './SheetSummary';
 
 // D09-137 na ficha integral: de onde veio cada talento, recurso e equipamento. O servidor refaz a preparação; aqui só se confere e se dá nome.
 export type TalentFact = { id: string; name: string; present: boolean; origin: number; chance: number; requiredBy: string[]; preference?: TalentPreference; suggested?: boolean };
@@ -9,10 +10,10 @@ export type EquipmentFact = { placement: number; origin: number; modelId?: strin
 export type SpellFact = { id: string; version: string; name: string; origin: number; chance?: number };
 export type VoxFact = { known: boolean; spells: SpellFact[]; percent?: number };
 export type GrantFact = { kind: number; name: string; source?: string; attribute?: number; value?: number };
-export type SheetFacts = { slot: number; talents: TalentFact[]; hp: HpFact; energy?: EnergyFact; equipment?: EquipmentFact[]; vox?: VoxFact; grants?: GrantFact[] };
+export type SheetFacts = { slot: number; summary: SummarySheet; talents: TalentFact[]; hp: HpFact; energy?: EnergyFact; equipment?: EquipmentFact[]; vox?: VoxFact; grants?: GrantFact[] };
 export type SheetExplanation = { seal: string; candidates: SheetFacts[] };
 type Piece = { modelId: string; version: string; placement: number; name: string };
-export type ExplainedSheet = { slot: number; name: string; hp: number | null; energy: number | null; talents: { id: string }[]; equipment?: { items: Piece[] };
+export type ExplainedSheet = { slot: number; name: string; spent: SummarySheet['spent']; hp: number | null; energy: number | null; talents: { id: string }[]; equipment?: { items: Piece[] };
   vox?: { learned: { pin: { id: string; version: string } }[] }; initialInnate?: object; initialRelic?: object; initialProfane?: object; avatarAcquisition?: object; initialFirstEcho?: { relicPlan?: object | null }; immortality?: object;
   initialNaturals?: object[]; initialAcceptanceCapacities?: object[] };
 
@@ -41,8 +42,9 @@ const matchesVox = (vox: VoxFact | undefined, sheet: ExplainedSheet) => {
 // A resposta só vale se falar exatamente destas fichas e as contas fecharem.
 export function matchesSheetExplanation(answer: SheetExplanation, seal: string, sheets: ExplainedSheet[]): boolean {
   return answer.seal === seal && answer.candidates.length === sheets.length && sheets.every((sheet, index) => {
-    const { slot, talents, hp, energy, equipment, vox, grants } = answer.candidates[index], present = talents.filter(item => item.present);
-    return slot === sheet.slot
+    const { slot, summary, talents, hp, energy, equipment, vox, grants } = answer.candidates[index], present = talents.filter(item => item.present);
+    return slot === sheet.slot && summary.currentHp === sheet.hp && summary.currentEnergy === sheet.energy && summary.hpMaximum === hp.maximum
+      && (['attributes', 'skills', 'masteries', 'talents'] as const).every(key => summary.spent[key] === sheet.spent[key])
       && same(present.map(item => item.id), sheet.talents.map(item => item.id)) && new Set(talents.map(item => item.id)).size === talents.length
       && talents.every(item => isChance(item.chance) && sheetOrigins[item.origin] !== undefined && (item.chance > 0 || !item.present) && (item.chance < 1 || item.present)
         && (!item.suggested || item.preference?.mode === 2) && item.requiredBy.every(id => present.some(other => other.id === id)))

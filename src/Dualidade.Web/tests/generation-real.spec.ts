@@ -1029,10 +1029,10 @@ test('gerador real: atributo extraordinário é do mestre, sobrevive ao rascunho
     await panel.getByRole('button', { name: 'Desfazer alteração local' }).click();
     await expect(panel.getByText('(extraordinário)', { exact: false })).toHaveCount(0);
     await panel.getByRole('button', { name: 'Refazer alteração local' }).click();
-    // Relíquia inicial do mesmo NPC não é oferecida.
+    // Relíquia inicial do mesmo NPC é oferecida: uma concessão não impede a outra.
     await card.getByLabel('Selecionar candidato 2 para revisão').check();
     await panel.getByText('Vínculo inicial de Relíquia (opcional)', { exact: true }).click();
-    await expect(panel.getByText('Candidato 2: tem atributo extraordinário.', { exact: false })).toBeVisible();
+    await expect(panel.getByRole('group', { name: 'Relíquia do candidato 2' })).toBeVisible();
     await card.getByText('Identidade descritiva manual', { exact: true }).click();
     await card.getByLabel('Nome provisório do candidato 2').fill('NPC extraordinário QA');
     await panel.getByRole('button', { name: 'Salvar rascunho privado' }).click();
@@ -3412,6 +3412,10 @@ test('gerador real: explicação da ficha diz o que foi pedido, o que não tinha
     await expect(first.getByRole('list', { name: 'Talentos da ficha' }).getByRole('listitem')).toHaveCount(8);
     await expect(first.getByRole('list', { name: 'Talentos da ficha' })).toContainText('Sorteado, com chance de');
     await expect(first.getByRole('list', { name: 'Equipamento da ficha' })).toContainText(/Mão principal: .+, sorteado entre as alternativas indicadas, com chance de/);
+    // A mesma leitura da ficha do personagem.
+    await first.getByText('Ficha como ela vai entrar na campanha', { exact: true }).click();
+    await expect(first.getByRole('table', { name: 'Orçamento e pontos utilizados' })).toBeVisible(); await expect(first.getByRole('list', { name: 'Atributos da ficha' }).getByRole('listitem')).toHaveCount(6);
+    await expect(first.getByRole('list', { name: 'Perícias da ficha' }).getByRole('listitem')).toHaveCount(16);
     await first.getByText('Talentos do gerador que ficaram de fora (16)', { exact: true }).click(); await expect(first).toContainText('tinha chance de');
     await explanation.screenshot({ path: '../../.tools/generation-sheet-explanation.png' });
     expect(await view()).toEqual(before);

@@ -187,6 +187,34 @@ public sealed class GenerationSheetExplanationTests
         Assert.Equal(before, await Stored());
     }
 
+    // D09-190 e D09-120: o resumo lido antes de confirmar é o da ficha criada, e os contadores nascem cheios ou sem registro, nunca adivinhados.
+    [PostgresFact]
+    public async Task TheSummaryIsTheSheetThatEntersTheCampaignWithFreshCounters()
+    {
+        await using var table = await Open();
+        var (draft, request) = await table.Draft(3, 3, initial: slot => slot == 1 ? new(Hp: new(7.5m, "Queda"), Energy: new(100, "Ritual")) : null);
+        var (preview, rows) = await table.Explain(draft, request);
+        var created = await table.Service.Confirm(table.Campaign, table.Gm, draft, new(Guid.NewGuid(), preview.Seal, request));
+        Assert.True(created.IsSuccess, created.Error);
+        var state = await table.State();
+        foreach (var (entry, row) in created.Value!.Characters.Zip(rows))
+        {
+            var sheet = state.Characters.Single(item => item.Id == entry.CharacterId).Sheet!;
+            var view = SheetRules.Project(sheet, true, campaign: state);
+            Assert.Equal(JsonSerializer.Serialize(new GenerationSheetSummary(view.Budget, view.Spent, view.Attributes, view.Skills, view.Masteries, view.HpMaximum, view.CurrentHp, view.CurrentEnergy, view.TalentSkillBonuses)),
+                JsonSerializer.Serialize(row.Summary));
+            Assert.NotEmpty(sheet.Talents);
+            Assert.All(sheet.Talents, item => Assert.Equal(item.MaxUses, item.RemainingUses));
+            Assert.All(sheet.Resources?.Counters ?? [], counter => Assert.Equal(counter.Maximum, counter.Value));
+            Assert.False(sheet.VoxMasterBonusUsed);
+            Assert.Null(sheet.AscensionRound);
+            Assert.Null(sheet.Resurgence);
+            // História que ninguém contou não vira uso gasto nem uso disponível.
+            var observed = CandidateResourceInitialization.ObserveExisting(sheet);
+            Assert.Equal(sheet.Resources?.Counters is null, observed.Counters is null);
+        }
+    }
+
     // D09-162: a posição travada não muda com outra seed, e o que muda continua saindo do sorteio.
     [PostgresFact]
     public async Task ALockedPieceSurvivesAnotherSeedAndIsTheMastersChoice()

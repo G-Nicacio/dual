@@ -5,14 +5,13 @@ import type { AcceptanceCapacity, Character, Command, Mesa, RacialIdentity, Shee
 import { ResourceEditor } from './ResourceEditor';
 import { ResurgencePeakPanel } from './ResurgencePeakPanel';
 import { RebalancePanel } from './RebalancePanel';
+import { attributeText, masteryProgress, SheetBudgetTable, SheetResources, skillText } from './SheetSummary';
 import { InitialNaturalOrigin } from './InitialNaturalOrigin';
 
 const attributes = ['FOR', 'VEL', 'CON', 'PRE', 'INT', 'VON'];
 const skillNames = ['Atletismo', 'Acrobacia', 'Furtividade', 'Prestidigitação', 'Reflexos', 'Instinto', 'Percepção', 'Investigação', 'Intuição', 'Medicina', 'Conhecimento', 'Manipulação', 'Persuasão', 'Enganação', 'Intimidação', 'Atuação'];
 const masteryIds = ['short-blades', 'long-blades', 'polearms', 'blunt', 'flexible', 'bows', 'crossbows', 'firearms', 'shields', 'martial-arts', 'vox'];
 const masteryNames = ['Lâminas curtas', 'Lâminas longas', 'Haste', 'Contundentes', 'Flexíveis', 'Arcos', 'Bestas', 'Armas de fogo', 'Escudos', 'Artes Marciais', 'Vox'];
-const percent = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const masteryProgress = (m: Sheet['masteries'][number]) => `rank ${m.rank}, ${m.rank === 5 ? 'MAX' : `progresso ${percent.format(m.learningPercent ?? 0)}%`}`;
 const val = (d: FormData, k: string) => String(d.get(k) ?? '');
 const num = (d: FormData, k: string) => Number(val(d, k));
 const optional = (d: FormData, k: string) => val(d, k) === '' ? null : num(d, k);
@@ -119,7 +118,7 @@ export function SheetEditor({ mesa, character, busy, command }: { mesa: Mesa; ch
       <p>Nível <strong>{sheet.level}</strong> · {sheet.allocationPending ? 'Distribuição pendente' : 'Distribuição concluída'}</p>
       <dl><dt>Títulos</dt><dd>{sheet.profile.titles || 'não informados'}</dd><dt>Raça aparente</dt><dd>{sheet.profile.apparentRace || 'não informada'}</dd><dt>Biografia</dt><dd className="multiline">{sheet.profile.biography || 'não informada'}</dd></dl>
       {!gm && sheet.disclosed && <section aria-label="Informações reveladas"><h3>Informações reveladas</h3><DisclosedFields fields={sheet.disclosed} /></section>}
-      <div className="resource-summary"><p>HP atual: <strong>{sheet.currentHp ?? 'não informado'}</strong> / {sheet.hpMaximum}</p><p>Saldo atual de Energy: <strong>{sheet.currentEnergy ?? 'não informado'}</strong></p></div>
+      <SheetResources sheet={sheet} />
       <p className="muted">Valores atuais são persistidos. Ler, trocar de ficha ou subir de nível não recarrega recursos.</p>
       <ResourceEditor mesa={mesa} character={character} busy={busy} command={command} />
       <section aria-label="Conhecimento de Vox"><h3>Vox — aprendizado permanente</h3>
@@ -141,14 +140,14 @@ export function SheetEditor({ mesa, character, busy, command }: { mesa: Mesa; ch
         <p className="muted">Conjuração e recitação convencionais com arbitragem do mestre: aba Manifestações.</p>
       </section>
       <details className="help"><summary>Como funciona a distribuição?</summary><p>O orçamento inclui o custo natural dos atributos. Bônus e overrides não gastam pontos. A prévia não altera a ficha; a confirmação revalida permissões e revisão. Durante o encontro a alocação fica travada. Custos de maestria e conteúdo de talentos dependem de dados aprovados.</p></details>
-      <table><caption>Orçamento e pontos utilizados</caption><thead><tr><th>Reserva</th><th>Total</th><th>Usado</th><th>Disponível</th></tr></thead><tbody>{(['attributes', 'skills', 'masteries', 'talents'] as const).map((key, i) => <tr key={key}><th>{['Atributos', 'Perícias', 'Maestrias', 'Talentos'][i]}</th><td>{sheet.budget[key]}</td><td>{sheet.spent[key]}</td><td>{key === 'masteries' ? masteryAvailable : sheet.budget[key] - sheet.spent[key]}</td></tr>)}</tbody></table>
+      <SheetBudgetTable sheet={sheet} />
       {masteryLegacyExcess > 0 && <p role="status">Excedente legado de maestria: {masteryLegacyExcess} ponto(s) já registrados em PurchasedPoints. A ficha e os ranks são preservados; novas compras de maestria ficam bloqueadas enquanto o gasto superar o orçamento atual. Atributos, perícias e talentos mantêm seus próprios orçamentos.</p>}
       <form key={`allocation-${character.revision}`} onSubmit={e => submit(e, d => ({ action: 3,
         investments: sheet.investments.map(a => ({ kind: a.kind, investedPoints: num(d, `attribute-${a.kind}`) })),
         skillPoints: sheet.skills.map(s => ({ id: s.id, points: num(d, `skill-${s.id}`) })) }))}>
-        <fieldset disabled={disabled || sheet.allocationLocked}><legend>Atributos e perícias</legend><div className="sheet-grid">{sheet.attributes.map(a => <label key={a.kind}>{a.available === false ? `${attributes[a.kind]} · INDISPONÍVEL · contribuição omitida` : `${attributes[a.kind]} · base ${a.base} · efetivo ${a.effective} · MOD ${a.modifier}`}
+        <fieldset disabled={disabled || sheet.allocationLocked}><legend>Atributos e perícias</legend><div className="sheet-grid">{sheet.attributes.map(a => <label key={a.kind}>{attributeText(a)}
           <input aria-label={`Investimento ${attributes[a.kind]}`} name={`attribute-${a.kind}`} type="number" step="1" min={sheet.investments.find(i => i.kind === a.kind)!.investedPoints} defaultValue={sheet.investments.find(i => i.kind === a.kind)!.investedPoints} required /></label>)}</div>
-          <div className="sheet-grid">{sheet.skills.map((s, i) => <label key={s.id}>{skillNames[i]}{s.externalBonus !== 0 && ` (bônus ${s.externalBonus})`}{sheet.talentSkillBonuses?.[s.id] ? ` (talento +${sheet.talentSkillBonuses?.[s.id]})` : ''}<input name={`skill-${s.id}`} type="number" min={s.points} max="10" step="1" defaultValue={s.points} required /></label>)}</div><button type="submit">Prévia da distribuição</button></fieldset>
+          <div className="sheet-grid">{sheet.skills.map((s, i) => <label key={s.id}>{skillText(skillNames[i], s, sheet.talentSkillBonuses?.[s.id])}<input name={`skill-${s.id}`} type="number" min={s.points} max="10" step="1" defaultValue={s.points} required /></label>)}</div><button type="submit">Prévia da distribuição</button></fieldset>
       </form>
       {!!sheet.contextualTalentBonuses?.length && <section aria-label="Bônus de testes contextuais">
         <h4>Bônus de testes contextuais</h4>

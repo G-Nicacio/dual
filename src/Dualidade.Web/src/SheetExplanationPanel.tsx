@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { api } from './api';
 import { chanceText } from './equipmentSets';
 import { energyReason, equipmentReason, grantReason, hpReason, matchesSheetExplanation, sheetOrigins, spellReason, talentReason, voxReason, type ExplainedSheet, type SheetExplanation } from './sheetFacts';
+import { SheetSummary } from './SheetSummary';
 
 // Só leitura. Preparar de novo desmonta este painel, então a explicação é sempre da ficha que está na tela.
-export function SheetExplanationPanel({ path, seal, selection, sheets, disabled }: { path: string; seal: string; selection: object; sheets: ExplainedSheet[]; disabled: boolean }) {
+export function SheetExplanationPanel({ path, seal, selection, sheets, skillNames, masteryNames, disabled }: { path: string; seal: string; selection: object; sheets: ExplainedSheet[]; skillNames: Record<string, string>; masteryNames: Record<string, string>; disabled: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [answer, setAnswer] = useState<SheetExplanation | null>(null);
@@ -25,6 +26,7 @@ export function SheetExplanationPanel({ path, seal, selection, sheets, disabled 
     {answer && <><ul>{sheetOrigins.map(item => <li key={item.title}><strong>{item.title}:</strong> {item.detail}</li>)}</ul>
       {answer.candidates.map((row, index) => { const absent = row.talents.filter(item => !item.present); return <article key={row.slot} aria-label={`Explicação do candidato ${row.slot + 1}`}>
         <h6>{sheets[index].name}</h6>
+        <details><summary>Ficha como ela vai entrar na campanha</summary><SheetSummary sheet={row.summary} skillNames={skillNames} masteryNames={masteryNames} /></details>
         <p>HP: {hpReason(row.hp)}</p>
         <p>Energy: {row.energy ? energyReason(row.energy) : 'esta ficha não tem estoque registrado.'}</p>
         <p>Talentos:</p>

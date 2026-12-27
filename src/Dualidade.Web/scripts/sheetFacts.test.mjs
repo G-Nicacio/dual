@@ -9,13 +9,15 @@ const hp = { fromLevel: 90, constitution: 21, fromConstitution: 63, other: 0, ma
 const energy = { stock: 10000, protected: 500, reserve: 2050, deficit: 0, current: 2050 };
 const sword = { modelId: 'sword', version: '1', placement: 1, name: 'Espada' }, pack = { modelId: 'pack', version: '1', placement: 0, name: 'Mochila' };
 const equipment = [{ placement: 0, origin: 0, modelId: 'pack', version: '1' }, { placement: 1, origin: 2, modelId: 'sword', version: '1', chance: .5 }, { placement: 4, origin: 1, chance: 1 }];
-const sheet = { slot: 2, name: 'Vigia', hp: 145.5, energy: 2050, talents: [{ id: 'C' }, { id: 'A' }, { id: 'B' }], equipment: { items: [sword, pack] } };
-const answer = (changes = {}) => ({ seal: 's', candidates: [{ slot: 2, talents, hp, energy, equipment, ...changes }] });
+const spent = { attributes: 70, skills: 9, masteries: 3, talents: 2 }, summary = { spent, hpMaximum: 153, currentHp: 145.5, currentEnergy: 2050 };
+const sheet = { slot: 2, spent, name: 'Vigia', hp: 145.5, energy: 2050, talents: [{ id: 'C' }, { id: 'A' }, { id: 'B' }], equipment: { items: [sword, pack] } };
+const answer = (changes = {}) => ({ seal: 's', candidates: [{ slot: 2, summary: { ...summary, currentEnergy: changes && 'energy' in changes && !changes.energy ? null : 2050 }, talents, hp, energy, equipment, ...changes }] });
 const matches = (changes, other = sheet) => matchesSheetExplanation(answer(changes), 's', [other]);
 
 test('a explicação só vale para exatamente estas fichas', () => {
   assert.ok(matches()); assert.equal(matchesSheetExplanation(answer(), 'outro', [sheet]), false); assert.equal(matchesSheetExplanation(answer(), 's', [sheet, sheet]), false);
   assert.equal(matches({ slot: 1 }), false);
+  for (const part of [{ currentHp: 1 }, { currentEnergy: 1 }, { hpMaximum: 1 }, { spent: { ...spent, skills: 8 } }]) assert.equal(matches({ summary: { ...summary, ...part } }), false, JSON.stringify(part));
   assert.equal(matches({}, { ...sheet, talents: [{ id: 'A' }, { id: 'B' }] }), false); assert.equal(matches({ talents: [...talents, talents[3]] }), false);
   assert.equal(matches({}, { ...sheet, equipment: { items: [sword] } }), false); assert.equal(matches({}, { ...sheet, equipment: undefined }), false);
   assert.equal(matches({ equipment: undefined }), false); assert.ok(matches({ equipment: undefined }, { ...sheet, equipment: undefined }));
