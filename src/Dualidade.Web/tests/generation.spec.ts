@@ -252,7 +252,7 @@ test('gerador: layout desktop e móvel, tema, tabelas acessíveis e estatística
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath('gerador-desktop.png'), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole('button', { name: 'Tema claro' }).click();
+  await page.getByRole('button', { name: 'Tema escuro' }).click();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   const table = card(page, 1).getByRole('region', { name: 'Tabela de atributos' });
   await table.focus(); await expect(table).toBeFocused();

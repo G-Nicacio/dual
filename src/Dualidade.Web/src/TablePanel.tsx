@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Gauge } from './Brand';
 import { api } from './api';
 import { Confirmation, Help } from './components';
 import { CombatPanel } from './CombatPanel';
@@ -13,9 +14,9 @@ export function TablePanel({ mesa, busy, command, navigate }: Props & { navigate
   const e = mesa.encounters?.find(e => !e.ended);
   return <section aria-label="Mesa de jogo"><h2>Mesa de jogo</h2><Help topic="table" />
     <p className="table-status">{mesa.table?.paused ? 'Mesa pausada · ações voluntárias suspensas' : 'Mesa em andamento'} · Tempo de jogo: {mesa.timeline?.seconds ?? 0} s</p>
-    <div className="cards" aria-label="Recursos sob seu controle">{mesa.characters.filter(c => c.canControl && c.sheet).map(c => {
+    <div className="cards gallery" aria-label="Recursos sob seu controle">{mesa.characters.filter(c => c.canControl && c.sheet).map(c => {
       const p = e?.participants.find(p => p.characterId === c.id); const turn = e?.turn?.characterId === c.id ? e.turn : null;
-      return <article className="panel" key={c.id}><h3>{c.name}</h3><p>HP {c.sheet!.currentHp ?? 'não registrado'} / {c.sheet!.hpMaximum} · Energy {c.sheet!.currentEnergy ?? 'não registrado'}</p>
+      return <article className="panel" key={c.id}><h3>{c.name}</h3><p>HP {c.sheet!.currentHp ?? 'não registrado'} / {c.sheet!.hpMaximum} · Energy {c.sheet!.currentEnergy ?? 'não registrado'}<Gauge value={c.sheet!.currentHp} maximum={c.sheet!.hpMaximum} /></p>
         <p>{turn ? `Principal: ${turn.mainAvailable ? 'disponível' : 'usada'} · Bônus: ${turn.bonusAvailable ? 'disponível' : 'usado'} · Movimento: ${turn.movementRemaining} m` : 'Aguardando turno'}{p?.reactionsRemaining != null && ` · Reações: ${p.reactionsRemaining}`}{p?.initiative != null && ` · Iniciativa: ${p.initiative}`}</p>
         <p>Condições conhecidas: {p?.conditions?.map(c => `${c.definitionId} (${c.remaining})`).join(', ') || 'nenhuma informada'}</p>
         <p>Inventário: {mesa.assets?.items.filter(i => i.ownerCharacterId === c.id).map(i => `${i.name} ×${i.quantity}`).join(', ') || 'nenhum item disponível'}</p>

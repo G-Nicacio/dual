@@ -1,6 +1,7 @@
 import { lazy, useRef, useState, type FormEvent } from 'react';
 import { Confirmation } from './components';
 import { surfaces, type Mesa, type Command } from './mesa';
+import { CampaignNav } from './CampaignNav';
 import { DeferredPanel } from './DeferredPanel';
 import { RestPanel, RestResults } from './RestPanel';
 import { CombatPanel } from './CombatPanel';
@@ -16,9 +17,9 @@ const EconomyPanel = lazy(() => import('./EconomyPanel').then(module => ({ defau
 const AssetPanel = lazy(() => import('./AssetPanel').then(module => ({ default: module.AssetPanel })));
 function form(event: FormEvent<HTMLFormElement>) { event.preventDefault(); return new FormData(event.currentTarget); }
 function val(data: FormData, name: string) { return String(data.get(name) ?? ''); }
-export function CampaignPanel({ mesa, busy, command, inviteLink, initialCharacter }: {
+export function CampaignPanel({ mesa, busy, command, inviteLink, initialCharacter, rail }: {
   mesa: Mesa; busy: boolean; command: (input: Command, revision?: number) => Promise<boolean>; inviteLink: string;
-  initialCharacter?: string;
+  initialCharacter?: string; rail: HTMLElement | null;
 }) {
   const [tab, setTab] = useState('Fichas'); const [selected, setSelected] = useState(initialCharacter ?? ''); const [query, setQuery] = useState('');
   const [revoke, setRevoke] = useState<string | null>(null); const focus = useRef<HTMLButtonElement | null>(null);
@@ -28,15 +29,15 @@ export function CampaignPanel({ mesa, busy, command, inviteLink, initialCharacte
   const currentDefinitions = activeScope ? definitions.filter(d => activeScope.pins.some(p => p.id === d.id && p.version === d.version))
     : [...new Map(definitions.map(d => [d.id, d])).values()];
   return <>
-    <div className="intro"><p className="eyebrow">{mesa.isGameMaster ? 'VISÃO DO MESTRE' : 'VISÃO DO JOGADOR'}</p><h1>{mesa.name}</h1></div>
-    <nav className="tabs" aria-label="Seções da campanha">{['Mesa', 'Fichas', 'Arena', 'Combate', 'Inventário e catálogos', ...(mesa.isGameMaster || mesa.cybernetics ? ['Cibernética'] : []), ...(mesa.isGameMaster || mesa.rituals ? ['Rituais'] : []), ...(mesa.isGameMaster || mesa.economy ? ['Economia'] : []), 'Registros', 'Ajuda', ...(mesa.isGameMaster ? ['Tempo e descanso', 'Gerador de NPCs', 'Administração'] : [])].map(item => <button aria-current={tab === item ? 'page' : undefined} key={item} onClick={() => { setTab(item); setSelected(''); }}>{item}</button>)}<a href={`/api/campaigns/${mesa.id}/export`} download>Exportar minha visão</a></nav>
+    <div className="intro campaign"><p className="eyebrow">{mesa.isGameMaster ? 'VISÃO DO MESTRE' : 'VISÃO DO JOGADOR'}</p><h1>{mesa.name}</h1></div>
+    <CampaignNav mesa={mesa} tab={tab} rail={rail} open={item => { setTab(item); setSelected(''); window.scrollTo({ top: 0 }); }} />
     {mesa.table?.paused && <p className="table-status">Mesa pausada · reações e planos conservados.</p>}
     <PersistentReaction mesa={mesa} busy={busy} command={command} inline={['Mesa', 'Arena', 'Combate'].includes(tab)} />
-    <label>Buscar no conteúdo disponível<input type="search" value={query} onChange={e => setQuery(e.target.value)} /></label>
+    {(tab === 'Fichas' && !selected || tab === 'Registros' || tab === 'Ajuda') && <label className="search">{tab === 'Fichas' ? 'Buscar ficha' : 'Buscar por título'}<input type="search" value={query} onChange={e => setQuery(e.target.value)} /></label>}
     {tab === 'Fichas' && <>
-      {!selected ? <div className="cards">{mesa.characters.filter(c => c.name.toLowerCase().includes(query.toLowerCase())).map(c => <button key={c.id} className="panel character-card" onClick={() => setSelected(c.id)}><h2>{c.name}</h2><p>{c.canControl ? 'Disponível para controle' : 'Leitura'}</p></button>)}
+      {!selected ? <div className="cards gallery">{mesa.characters.filter(c => c.name.toLowerCase().includes(query.toLowerCase())).map(c => <button key={c.id} className="panel character-card" onClick={() => setSelected(c.id)}><span className="monogram" data-letter={c.name.trim().charAt(0).toUpperCase()} aria-hidden="true" /><h2>{c.name}</h2><p>{c.canControl ? 'Disponível para controle' : 'Leitura'}</p></button>)}
         {mesa.characters.length === 0 && <p>Nenhuma ficha disponível nesta campanha.</p>}</div> : character ? <section className="panel">
-          <button onClick={() => setSelected('')}>Voltar às fichas</button><h2>{character.name}</h2><p className="multiline">{character.publicNotes}</p>
+          <button className="back" onClick={() => setSelected('')}>Voltar às fichas</button><h2 className="character-name">{character.name}</h2><p className="multiline">{character.publicNotes}</p>
           {character.shortcutId && <button onClick={() => setSelected(character.shortcutId!)}>Abrir ficha vinculada</button>}
           {character.canControl && <DeferredPanel key={character.id} label="ficha"><SheetEditor key={character.id} mesa={mesa} character={character} busy={busy} command={command} /></DeferredPanel>}
           {character.canControl && character.sheet && <DeferredPanel key={`power:${character.id}`} label="índice de poder"><CharacterPowerPanel mesa={mesa} character={character} busy={busy} command={command} /></DeferredPanel>}

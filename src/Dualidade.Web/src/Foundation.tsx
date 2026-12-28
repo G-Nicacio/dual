@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { csrf } from './api';
+import { Brand, useTheme } from './Brand';
 import { Confirmation, Help } from './components';
 import './styles.css';
 
@@ -28,7 +29,7 @@ export function FoundationApp() {
   const [pending, setPending] = useState(false);
   const [command, setCommand] = useState<Command | null>(null);
   const [section, setSection] = useState('Início');
-  const [light, setLight] = useState(false);
+  const [light, toggleTheme] = useTheme();
   const prepareButton = useRef<HTMLButtonElement>(null);
   async function load() {
     setLoading(true); setError('');
@@ -50,10 +51,10 @@ export function FoundationApp() {
       setError(e instanceof Error ? e.message : 'Falha ao confirmar.');
     } finally { setPending(false); }
   }
-  return <div className={light ? 'app light' : 'app'}>
+  return <div className={light ? 'app foundation light' : 'app foundation'}>
     <a className="skip" href="#main">Pular para o conteúdo</a>
-    <header><a className="brand" href="#main"><span className="sigil" aria-hidden="true">◐</span> DUALIDADE<span className="studio">STUDIOS / MESA DIGITAL</span></a>
-      <button onClick={() => setLight(!light)} aria-pressed={light}>Tema {light ? 'escuro' : 'claro'}</button>
+    <header><Brand />
+      <button onClick={toggleTheme} aria-pressed={light}>Tema {light ? 'escuro' : 'claro'}</button>
     </header>
     <div className="layout"><aside>
       <p className="eyebrow">SEU ESPAÇO</p>

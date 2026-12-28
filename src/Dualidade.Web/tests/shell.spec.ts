@@ -25,8 +25,8 @@ test('confirmação por teclado, cancelamento sem comando e projeção', async (
   await page.keyboard.press('Enter');
   await expect(page.getByText('Revisão da sala: 1')).toBeVisible();
   expect(calls).toBe(1);
-  await page.getByRole('button', { name: 'Tema claro' }).click();
-  await expect(page.getByRole('button', { name: 'Tema escuro' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Tema escuro' }).click();
+  await expect(page.getByRole('button', { name: 'Tema claro' })).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('falha de rede mantém chave para repetição e não perde a confirmação', async ({ page }) => {

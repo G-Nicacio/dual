@@ -1,3 +1,4 @@
+import { Gauge } from './Brand';
 import type { Sheet } from './mesa';
 
 const attributes = ['FOR', 'VEL', 'CON', 'PRE', 'INT', 'VON'];
@@ -14,7 +15,7 @@ export const skillText = (name: string, item: SummarySheet['skills'][number], ta
 export const masteryProgress = (item: SummarySheet['masteries'][number]) => `rank ${item.rank}, ${item.rank === 5 ? 'MAX' : `progresso ${percent.format(item.learningPercent ?? 0)}%`}`;
 
 export function SheetResources({ sheet }: { sheet: SummarySheet }) {
-  return <div className="resource-summary"><p>HP atual: <strong>{sheet.currentHp ?? 'não informado'}</strong> / {sheet.hpMaximum}</p><p>Saldo atual de Energy: <strong>{sheet.currentEnergy ?? 'não informado'}</strong></p></div>;
+  return <div className="resource-summary"><p>HP atual: <strong>{sheet.currentHp ?? 'não informado'}</strong> / {sheet.hpMaximum}<Gauge value={sheet.currentHp} maximum={sheet.hpMaximum} /></p><p>Saldo atual de Energy: <strong>{sheet.currentEnergy ?? 'não informado'}</strong></p></div>;
 }
 
 export function SheetBudgetTable({ sheet }: { sheet: SummarySheet }) {

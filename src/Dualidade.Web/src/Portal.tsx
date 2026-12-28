@@ -3,6 +3,7 @@ import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr';
 import { api, ApiError } from './api';
 import { DeferredPanel } from './DeferredPanel';
 import type { User, Mesa, Command } from './mesa';
+import { Brand, Sigil, useTheme } from './Brand';
 import { ProjectionInbox, type ProjectionPacket } from './projection-stream';
 const FoundationApp = lazy(() => import('./Foundation').then(module => ({ default: module.FoundationApp })));
 const CampaignPanel = lazy(() => import('./CampaignPanel').then(module => ({ default: module.CampaignPanel })));
@@ -16,7 +17,8 @@ export function Portal() {
   const [booting, setBooting] = useState(true);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [light, setLight] = useState(false);
+  const [light, toggleTheme] = useTheme();
+  const [rail, setRail] = useState<HTMLDivElement | null>(null);
   const [campaigns, setCampaigns] = useState<Summary[]>([]);
   const [selected, setSelected] = useState(route?.[1] ?? '');
   const [mesa, setMesa] = useState<Mesa | null>(null);
@@ -116,7 +118,7 @@ export function Portal() {
   function select(id: string) { history.replaceState(null, '', `#campaign/${id}`); setSelected(id); setMesa(null); setError(''); setInviteLink(''); pending.current = null; }
   const join = /^#join\/([a-f0-9-]+)\/([A-F0-9]+)$/i.exec(location.hash);
   if (booting) return <div className="app login"><p role="status">Abrindo sua mesa…</p></div>;
-  if (!user) return <div className="app login"><main className="login-card"><p className="eyebrow">DUALIDADE STUDIOS</p><h1>Sua próxima história começa aqui.</h1>
+  if (!user) return <div className={light ? 'app login light' : 'app login'}><div className="login-art" aria-hidden="true"><Sigil /></div><main className="login-card"><p className="eyebrow">DUALIDADE STUDIOS</p><h1>Sua próxima história começa aqui.</h1>
     <p>Entre com a conta fornecida pelo responsável pela mesa.</p><form onSubmit={e => void login(e)}>
       <label>E-mail<input name="email" type="email" autoComplete="username" required maxLength={254} /></label>
       <label>Senha<input name="password" type="password" autoComplete="current-password" required maxLength={128} /></label>
@@ -124,26 +126,29 @@ export function Portal() {
   if (diagnostic) return <><div className="diagnostic-bar"><button onClick={() => setDiagnostic(false)}>Voltar às campanhas</button></div><DeferredPanel label="diagnóstico"><FoundationApp /></DeferredPanel></>;
   return <div className={light ? 'app light' : 'app'}>
     <a className="skip" href="#main">Pular para o conteúdo</a>
-    <header><a className="brand" href="#main"><span className="sigil" aria-hidden="true">◐</span> DUALIDADE<span className="studio">STUDIOS / MESA DIGITAL</span></a>
-      <div className="actions"><span>{user.displayName}</span><button onClick={() => setLight(!light)}>Tema {light ? 'escuro' : 'claro'}</button><button disabled={busy} onClick={() => void logout()}>Sair</button></div></header>
-    <div className="layout"><aside><p className="eyebrow">SUAS CAMPANHAS</p><nav aria-label="Campanhas">{campaigns.map(c => <button key={c.id} aria-current={selected === c.id ? 'page' : undefined} onClick={() => select(c.id)}>{c.name}</button>)}</nav>
-      {campaigns.length === 0 && <p>Nenhuma campanha disponível.</p>}
-      <details className="help"><summary>Criar campanha</summary><form onSubmit={event => {
+    <div className="layout"><aside><header><Brand /></header>
+      <nav className="campaigns" data-label="Campanhas" aria-label="Campanhas">{campaigns.map(c => <button key={c.id} aria-current={selected === c.id ? 'page' : undefined} onClick={() => select(c.id)}>{c.name}</button>)}
+        {campaigns.length === 0 && <p>Nenhuma campanha disponível.</p>}</nav>
+      <details className="new-campaign"><summary>Criar campanha</summary><form onSubmit={event => {
         event.preventDefault(); const form = new FormData(event.currentTarget); setBusy(true);
         const name = String(form.get('name') ?? '');
         if (creation.current?.name !== name) creation.current = { name, id: crypto.randomUUID() };
         void api<{ id: string }>('/api/campaigns', { commandId: creation.current.id, name }).then(async result => { creation.current = null; await list(); select(result.id); }).catch(e => setError(message(e))).finally(() => setBusy(false));
       }}><label>Nome da campanha<input name="name" required maxLength={100} /></label><button disabled={busy}>Criar</button></form></details>
-      <button onClick={() => setDiagnostic(true)}>Diagnóstico local</button><p className="phase">Fase 07 · Mesa multiplayer</p>{selected && <p aria-label="Sincronização da mesa">{sync}</p>}</aside>
+      <div className="rail-sections" ref={setRail} hidden={!mesa || !live} />
+      <div className="account">{selected && <p className={sync === 'Sincronizada' ? 'sync on' : 'sync'} aria-label="Sincronização da mesa">{sync}</p>}
+        <span className="who">{user.displayName}</span>
+        <div className="actions"><button onClick={toggleTheme}>Tema {light ? 'escuro' : 'claro'}</button><button disabled={busy} onClick={() => void logout()}>Sair</button></div>
+        <button className="quiet" onClick={() => setDiagnostic(true)}>Diagnóstico local</button></div></aside>
       <main id="main" tabIndex={-1}>
         {join && <section className="panel"><h2>Você recebeu um convite</h2><p>Aceite com a conta para a qual ele foi emitido.</p><button disabled={busy} className="primary" onClick={() => {
           void command({ action: 10, inviteCode: join[2] }, 0, join[1]).then(async ok => { if (ok) { location.hash = ''; await list(); select(join[1]); } });
         }}>Aceitar convite</button></section>}
         {error && <div role="alert" className="error"><p>{error}</p>{selected && <button onClick={() => { setLive(false); setEpoch(n => n + 1); }}>Reconectar</button>}</div>}
-        {!selected && <div className="intro"><p className="eyebrow">SEU LUGAR À MESA</p><h1>Histórias compartilhadas.<br />Segredos bem guardados.</h1><p>Escolha uma campanha para continuar ou crie uma nova mesa.</p></div>}
+        {!selected && <div className="intro welcome"><Sigil /><p className="eyebrow">SEU LUGAR À MESA</p><h1>Histórias compartilhadas.<br />Segredos bem guardados.</h1><p>Escolha uma campanha para continuar ou crie uma nova mesa.</p></div>}
         {selected && !mesa && !error && <p role="status">Conectando à campanha…</p>}
         {mesa && !live && <p role="status">Ressincronizando a mesa. O que você estava preenchendo volta em seguida.</p>}
-        {mesa && <div hidden={!live}><DeferredPanel key={mesa.id} label="campanha"><CampaignPanel key={mesa.id} mesa={mesa} busy={busy} command={command} inviteLink={inviteLink} initialCharacter={route?.[1] === mesa.id ? route[2] : undefined} /></DeferredPanel></div>}
+        {mesa && <div hidden={!live}><DeferredPanel key={mesa.id} label="campanha"><CampaignPanel key={mesa.id} mesa={mesa} busy={busy} command={command} inviteLink={inviteLink} rail={rail} initialCharacter={route?.[1] === mesa.id ? route[2] : undefined} /></DeferredPanel></div>}
         <footer>Dualidade Studios · Cada pessoa vê apenas o que lhe foi confiado.</footer>
       </main></div>
   </div>;
