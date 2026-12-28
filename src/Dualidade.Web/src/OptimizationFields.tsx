@@ -1,11 +1,16 @@
 import { useRef, useState, type ChangeEvent } from 'react';
-import type { Model } from './assets';
+import { api } from './api';
+import type { Definition, Model } from './assets';
+import { checkSet, type EquipmentRecipe } from './equipmentSets';
 import { conventionalMasteries } from './generationReview';
-import { focusKeys, focusNames, optimizationPresets, weaponAnchor } from './optimization';
+import { capabilityAnchors, focusKeys, focusNames, optimizationPresets, setAnchor, weaponAnchor } from './optimization';
+import type { ReusableSet, SetPage } from './reusableSets';
 
 // O atalho e o número dizem a mesma coisa; quem vale é o número, e em branco a escolha inteligente fica desligada.
-export function OptimizationFields({ attributes, models = [] }: { attributes: string[]; models?: Model[] }) {
+export function OptimizationFields({ attributes, models = [], definitions = [], campaign }: { attributes: string[]; models?: Model[]; definitions?: Definition[]; campaign: string }) {
   const [note, setNote] = useState('');
+  const [sets, setSets] = useState<ReusableSet<EquipmentRecipe>[] | null>(null), [setsError, setSetsError] = useState('');
+  const capabilities = capabilityAnchors(definitions);
   const weapons = models.filter(model => model.weapon);
   const box = useRef<HTMLFieldSetElement>(null);
   const field = (name: string) => box.current!.querySelector<HTMLInputElement | HTMLSelectElement>(`[name="${name}"]`)!;
@@ -20,6 +25,32 @@ export function OptimizationFields({ attributes, models = [] }: { attributes: st
     const anchor = weaponAnchor(weapon, attributes, Object.keys(conventionalMasteries));
     field('smartAttribute').value = anchor.attribute; field('smartMastery').value = anchor.mastery;
     setNote(`Atributo e maestria preenchidos com os desta arma. ${anchor.note}`.trim());
+  }
+  async function readSets() {
+    setSetsError('');
+    try {
+      const found: ReusableSet<EquipmentRecipe>[] = [];
+      for (let after: string | null = ''; after !== null;) {
+        const page: SetPage<EquipmentRecipe> = await api(`/api/campaigns/${campaign}/generation/equipment-sets${after ? `?after=${encodeURIComponent(after)}` : ''}`);
+        found.push(...page.items.map(checkSet).filter(item => item.recipe)); after = page.next;
+      }
+      setSets(found);
+    } catch (e) { setSetsError(e instanceof Error ? e.message : 'Não foi possível ler os conjuntos.'); }
+  }
+  function fitSet(event: ChangeEvent<HTMLSelectElement>) {
+    const recipe = sets?.find(item => item.setId === event.target.value)?.recipe;
+    if (!recipe) { setNote(''); return; }
+    // Mão principal e secundária. O que está na mochila não é o golpe dele.
+    const held = recipe.items.filter(item => item.placement === 1 || item.placement === 2).flatMap(item => weapons.find(model => model.id === item.modelId && model.version === item.version)?.weapon ?? []);
+    const anchor = setAnchor(held, attributes, Object.keys(conventionalMasteries));
+    field('smartAttribute').value = anchor.attribute; field('smartMastery').value = anchor.mastery;
+    setNote(`Conjunto lido. ${anchor.note || 'Atributo e maestria preenchidos com os das armas dele.'}`);
+  }
+  function fitCapability(event: ChangeEvent<HTMLSelectElement>) {
+    const chosen = capabilities.find(item => item.key === event.target.value);
+    if (!chosen) { setNote(''); return; }
+    field('smartAttribute').value = String(chosen.attribute); field('smartMastery').value = '';
+    setNote(`${chosen.name} usa ${attributes[chosen.attribute]}, e o ataque medido passa a ser com esse atributo. Isto não ensina a capacidade: papel, limites e Vox continuam sendo escolhidos nos campos deles.`);
   }
   function edited(event: ChangeEvent<HTMLInputElement>) {
     field('smartPreset').value = Object.hasOwn(optimizationPresets, event.target.value) ? event.target.value : 'own';
@@ -40,9 +71,15 @@ export function OptimizationFields({ attributes, models = [] }: { attributes: st
         {focusKeys.map(key => <div key={key}><span>{focusNames[key]}</span>
           <input name={`smartFocus-${key}`} type="number" min="0" max="10" step="1" defaultValue="1" aria-label={`Foco em ${focusNames[key]}`} /></div>)}
       </fieldset>
-      {weapons.length > 0 && <><label>Montar em torno de uma arma do catálogo (opcional)<select defaultValue="" onChange={fit}><option value="">Nenhuma</option>
-        {weapons.map(model => <option key={JSON.stringify([model.id, model.version])} value={JSON.stringify([model.id, model.version])}>{model.name} ({model.version})</option>)}</select></label>
-        <p className="muted" role="status">{note || 'Preenche os dois campos abaixo com o que a arma usa. Ela não entra no equipamento sozinha: indique-a em Equipamento inicial.'}</p></>}
+      {weapons.length > 0 && <label>Montar em torno de uma arma do catálogo (opcional)<select defaultValue="" onChange={fit}><option value="">Nenhuma</option>
+        {weapons.map(model => <option key={JSON.stringify([model.id, model.version])} value={JSON.stringify([model.id, model.version])}>{model.name} ({model.version})</option>)}</select></label>}
+      {weapons.length > 0 && (sets === null ? <button type="button" onClick={() => void readSets()}>Usar um conjunto guardado como base</button>
+        : sets.length === 0 ? <p className="muted">Nenhum conjunto de equipamento guardado nesta campanha.</p>
+          : <label>Montar em torno de um conjunto guardado (opcional)<select defaultValue="" onChange={fitSet}><option value="">Nenhum</option>{sets.map(item => <option key={item.setId} value={item.setId}>{item.name}</option>)}</select></label>)}
+      {setsError && <p role="alert">{setsError}</p>}
+      <label>Montar em torno de uma capacidade ou técnica (opcional)<select defaultValue="" onChange={fitCapability}><option value="">Nenhuma</option>
+        {capabilities.map(item => <option key={item.key} value={item.key}>{item.name}</option>)}</select></label>
+      <p className="muted" role="status">{note || 'A escolha só preenche os dois campos abaixo; vale a última. Nada entra no equipamento nem na ficha por aqui.'}</p>
       <label>Atributo do ataque<select name="smartAttribute" defaultValue=""><option value="">O melhor entre Força, Velocidade e Precisão</option>
         {attributes.map((name, kind) => <option key={name} value={kind}>{name}</option>)}</select></label>
       <label>Maestria do ataque<select name="smartMastery" defaultValue=""><option value="">A melhor que ele tiver</option>

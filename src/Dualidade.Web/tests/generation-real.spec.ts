@@ -2995,11 +2995,21 @@ test('gerador real: raridade usa os pesos do mestre e o conjunto de equipamento 
     await panel.getByText('Ajustes da escolha inteligente', { exact: true }).click();
     await panel.getByLabel('Montar em torno de uma arma do catálogo (opcional)').selectOption({ label: 'Espada comum QA (1)' });
     await expect(panel.getByLabel('Atributo do ataque')).toHaveValue('0'); await expect(panel.getByText('Atributo e maestria preenchidos com os desta arma.', { exact: false })).toBeVisible();
+    // D09-031: capacidade também serve de âncora, e só preenche o atributo que a regra dela usa.
+    await panel.getByLabel('Montar em torno de uma capacidade ou técnica (opcional)').selectOption({ label: 'Strahl' });
+    await expect(panel.getByLabel('Atributo do ataque')).toHaveValue('5'); await expect(panel.getByText('Isto não ensina a capacidade', { exact: false })).toBeVisible();
+    await panel.getByLabel('Montar em torno de uma capacidade ou técnica (opcional)').selectOption({ label: 'Nenhuma' });
+    await panel.getByLabel('Montar em torno de uma arma do catálogo (opcional)').selectOption({ label: 'Nenhuma' });
+    await panel.getByLabel('Montar em torno de uma arma do catálogo (opcional)').selectOption({ label: 'Espada comum QA (1)' });
+    await expect(panel.getByLabel('Atributo do ataque')).toHaveValue('0');
 
     // Guardar, mudar, guardar outra versão. Nenhuma delas cria item nem personagem.
     await sets.getByLabel('Nome do conjunto').fill('Patrulha');
     await sets.getByRole('button', { name: 'Salvar conjunto' }).click();
     await expect(sets.getByText('“Patrulha” salvo na versão 1.', { exact: false })).toBeVisible();
+    await panel.getByRole('button', { name: 'Usar um conjunto guardado como base' }).click();
+    await panel.getByLabel('Montar em torno de um conjunto guardado (opcional)').selectOption({ label: 'Patrulha' }); await expect(panel.getByText('Conjunto lido.', { exact: false })).toBeVisible();
+    await expect(panel.getByLabel('Atributo do ataque')).toHaveValue('0');
     await panel.getByLabel('Peso de Raridade 0 (comum)').fill('3');
     await panel.getByLabel('Peso de Raridade 4 (lendária)').fill('0');
     await expect(full).toHaveCount(0);

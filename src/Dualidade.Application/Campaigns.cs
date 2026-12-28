@@ -11,7 +11,7 @@ public enum CampaignAction
 {
     CreateCharacter, EditCharacter, AssignCharacter, GrantVisibility, RevokeCharacter,
     RemoveMember, CreateEntry, GrantKnowledge, RevokeKnowledge, CreateInvite, AcceptInvite, RenameCampaign, RevokeInvite, EditEntry,
-    ChangeSheet, ImportTalents, SetMasteryCosts, ImportMasteries, Resources, Assets, Combat, Arena, Table, AuthorizeTalentExecutor, RevokeTalentExecutor, SetPowerIndexDisclosure, InstallReviewedStarterTalents, SetMasteryAptitude, Economy, Cybernetics, Check, Ritual
+    ChangeSheet, ImportTalents, SetMasteryCosts, ImportMasteries, Resources, Assets, Combat, Arena, Table, AuthorizeTalentExecutor, RevokeTalentExecutor, SetPowerIndexDisclosure, InstallReviewedStarterTalents, SetMasteryAptitude, Economy, Cybernetics, Check, Ritual, PrepareRacialCapabilities
 }
 public sealed record CampaignCommand(Guid CommandId, long ExpectedRevision, CampaignAction Action,
     Guid? TargetId = null, Guid? UserId = null, string? Name = null, string? PublicNotes = null,
@@ -846,6 +846,12 @@ public sealed partial class CampaignService(ICampaignStore store, IInviteCodec c
                 var starterCatalog = ReviewedStarterTalents.Install(state, actor.Id, command.Reason ?? "");
                 if (!starterCatalog.IsSuccess) return Result<CampaignAck>.Fail(starterCatalog.Error!);
                 state = starterCatalog.Value!; break;
+            case CampaignAction.PrepareRacialCapabilities:
+                if (command != new CampaignCommand(command.CommandId, command.ExpectedRevision, CampaignAction.PrepareRacialCapabilities, TargetId: command.TargetId, Reason: command.Reason) || character is null)
+                    return Result<CampaignAck>.Fail("invalid_command");
+                var arsenalReady = RacialCapabilityPackage.Prepare(state, command.CommandId, character.Id, command.Reason ?? "", now);
+                if (!arsenalReady.IsSuccess) return Result<CampaignAck>.Fail(arsenalReady.Error!);
+                state = arsenalReady.Value!.State with { Characters = [.. arsenalReady.Value!.State.Characters.Select(c => c.Id == character.Id ? c with { Revision = checked(c.Revision + 1) } : c)] }; break;
             case CampaignAction.ImportTalents:
                 if (command.TalentCatalog is null || string.IsNullOrWhiteSpace(command.Reason)) return Result<CampaignAck>.Fail("reason_required");
                 var catalog = SheetCatalog.PrepareImport(state, command.TalentCatalog);

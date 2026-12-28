@@ -9,6 +9,15 @@ Na ficha de um NPC que já existe, o mestre pede outra divisão dos pontos de at
 - O pedido só devolve uma sugestão, com antes e depois. Aplicar passa pela edição administrativa de sempre, com prévia, confirmação e registro. O que essa edição recusa, a sugestão também recusa.
 - Se nada melhora, a resposta diz isso. Jogador não acessa.
 
+## Quais NPCs, desde 27/12/2026
+
+Qualquer origem e classe registradas, com equipamento, Vox ou Relíquia. A troca é recusada, e a sugestão já nasce dentro do limite, quando tiraria do NPC algo que ele tinha:
+
+- o requisito de FOR de uma peça dele, ou a faixa de carga em que ele estava. Requisito escrito que o sistema não lê segura a queda de qualquer atributo;
+- a INT que um Vox aprendido pede, ou as vagas que ele já ocupa.
+
+Requisito que já não era cumprido não impede a troca. O bônus de atributo de peça e implante é refeito a partir da base nova. Continuam fora: ficha sem origem ou classe registrada, NPC controlado por jogador, em combate, ou com efeito, forma ou estado excepcional valendo.
+
 Na prévia do gerador, o orçamento integral já é refeito a cada regeneração, respeitando travas.
 
 ## Postos e talentos, desde 27/12/2026

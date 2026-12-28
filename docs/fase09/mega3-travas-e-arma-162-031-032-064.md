@@ -14,4 +14,9 @@ Depois de preparar as fichas com equipamento assistido, cada posição de cada c
 
 Na escolha inteligente, o mestre escolhe uma arma do catálogo. O atributo de ataque e a família de maestria dela viram a âncora da busca, então atributos, perícias, maestrias, talentos e arma puxam para o mesmo lado. Se a arma aceita mais de um atributo, a escolha continua do mestre.
 
-**Limites.** Âncora por técnica, capacidade ou conjunto inteiro não existe: nenhuma tem conta de dano no motor que a busca possa medir. A busca não garante a melhor ficha possível.
+## Ficha em torno de um conjunto ou de uma capacidade
+
+- **Conjunto guardado:** vale o que as armas de mão dele têm em comum. Sem atributo em comum, ou com maestrias diferentes, o campo fica com o mestre.
+- **Capacidade ou técnica:** Vox segue INT; Strahl, Höllenschrei, Zbrojownia, Bastion, Klatka, Odbicie e Rozbicie seguem VON; técnica e Relíquia seguem o atributo de ataque da revisão verificada. Revisão que não diz o atributo não aparece.
+
+**Limites.** A âncora só preenche o atributo e a maestria do ataque que a busca mede. Não ensina a capacidade, não entrega o conjunto e não calcula o efeito próprio dela. A busca não garante a melhor ficha possível.

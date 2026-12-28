@@ -6,8 +6,8 @@ Vigente para o pacote de encerramento da F09, sobre o commit `60e6c9e4`, em 27/1
 
 | Situação | Significado | Total |
 |---|---|---|
-| Pronta | Está no produto e há teste nomeado para o ponto central | 184 |
-| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 8 |
+| Pronta | Está no produto e há teste nomeado para o ponto central | 187 |
+| Parcial | Uma parte está no produto; a coluna final diz o que falta ou precisa ser conferido | 5 |
 | Núcleo | Há código com teste, mas o produto não chega até ele | 19 |
 | Falta | Não existe | 0 |
 | Autor | Depende de decisão do Gustavo | 0 |
@@ -20,7 +20,7 @@ Vigente para o pacote de encerramento da F09, sobre o commit `60e6c9e4`, em 27/1
 
 ## Encerramento da F09: o que fechou, o que foi adiado e o que falta
 
-Das 233 decisões, 184 estão prontas, 13 são de fases futuras e 9 são regras de trabalho. Sobram 27: 24 adiadas por decisão e 3 que esperam só a medida no Windows. **Não há decisão autoral pendente nem código da F09 por fazer.**
+Das 233 decisões, 187 estão prontas, 13 são de fases futuras e 9 são regras de trabalho. Sobram 24, todas adiadas por decisão. Não há decisão autoral pendente. Uma releitura de 27/12, depois da primeira bateria, achou quatro lacunas que esta matriz dizia prontas (031, 099, 164 e 171); estão fechadas neste pacote e descritas em [encerramento-15-decisoes.md](encerramento-15-decisoes.md#releitura-depois-da-bateria). O alcance de cada uma está na linha dela.
 
 ### Adiadas por decisão já registrada: 24
 
@@ -39,8 +39,7 @@ A diretriz final de 27/12/2026 respondeu todas. O que foi feito está em [encerr
 
 | Situação | Decisões |
 |---|---|
-| Prontas | 001, 062, 073, 081, 099, 100, 101, 114, 167, 171, 222, 231 |
-| Esperam a medida no Windows, que roda na bateria deste pacote | 147, 157, 227 |
+| Prontas | 001, 062, 073, 081, 099, 100, 101, 114, 147, 157, 167, 171, 222, 227, 231 |
 
 ### Correções a registros anteriores
 
@@ -60,7 +59,15 @@ Produto, Linux de desenvolvimento com 4 processadores, mediana de 3 execuções.
 | Amostra de 400, humano N4 | 0,13 s | 72 MB | 72 MB |
 | Amostra de 100 com escolha inteligente a 100%, humano N4 | 14,3 s | 8,0 GB | 172 MB |
 
-Não é medida oficial: a do Windows sai na bateria deste pacote.
+Medida oficial, no Windows do CEO, 32 processadores lógicos, commit `71ab53f9`, mediana de 3 execuções, todas determinísticas:
+
+| Operação | Tempo | Alocado | Pico |
+|---|---|---|---|
+| Prévia de 20, humano N4 | 8 ms | 6 MB | 5 MB |
+| Prévia de 20 com escolha inteligente a 100%, humano N4 | 1,3 s | 1,6 GB | 62 MB |
+| Prévia de 20 com escolha inteligente a 100%, demônio puro N6 | 1,3 s | 1,7 GB | 64 MB |
+| Amostra de 400, humano N4 | 0,09 s | 72 MB | 42 MB |
+| Amostra de 100 com escolha inteligente a 100%, humano N4 | 6,3 s | 8,0 GB | 86 MB |
 
 ## Por bloco
 
@@ -78,12 +85,12 @@ Não é medida oficial: a do Windows sai na bateria deste pacote.
 | P10 | 14 | 0 | 0 | 0 | 0 | 1 | 0 |
 | P11 | 11 | 0 | 2 | 0 | 0 | 0 | 0 |
 | P12 | 15 | 1 | 1 | 0 | 0 | 0 | 0 |
-| P13 | 14 | 2 | 0 | 0 | 0 | 0 | 0 |
+| P13 | 16 | 0 | 0 | 0 | 0 | 0 | 0 |
 | P14 | 15 | 0 | 0 | 0 | 0 | 0 | 0 |
 | P15 | 2 | 0 | 11 | 0 | 0 | 0 | 0 |
 | P16 | 15 | 0 | 0 | 0 | 0 | 0 | 0 |
 | P17 | 0 | 2 | 2 | 0 | 0 | 12 | 0 |
-| P18 | 6 | 2 | 0 | 0 | 0 | 0 | 9 |
+| P18 | 7 | 1 | 0 | 0 | 0 | 0 | 9 |
 
 ## Decisões
 
@@ -121,7 +128,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-028 | P04 | Pronta | `CandidateAttributeGeneration`, `archetypes.ts` | `generation-real.spec.ts`, "quinze arquétipos e uma mistura" | Só preenche preferências; não concede nem garante |
 | D09-029 | P04 | Pronta | `archetypes.ts`, `GenerationQuickMasteryLimit` | `archetypes.test.mjs`, "os quinze presets são os da tabela aprovada" | Quinze presets aprovados e o formulário como personalizado. Pesos experimentais |
 | D09-030 | P04 | Pronta | `archetypes.ts` | `archetypes.test.mjs`, "a mistura soma preferências em um orçamento só" | Até três, com peso |
-| D09-031 | P04 | Pronta | `CandidateOptimization`, `weaponAnchor` | `GenerationOptimizationTests.TheAnchorDefinesWhichAttackIsMeasured`, `optimization.test.mjs` | Âncora por atributo, maestria ou arma do catálogo. Técnica, capacidade e conjunto não têm conta de dano que a busca possa medir. [Detalhes](mega3-travas-e-arma-162-031-032-064.md) |
+| D09-031 | P04 | Pronta | `CandidateOptimization`, `weaponAnchor`, `setAnchor`, `capabilityAnchors` | `GenerationOptimizationTests.TheAnchorDefinesWhichAttackIsMeasured`, `optimization.test.mjs` | Âncora por atributo, maestria, arma, conjunto guardado, capacidade racial, Vox ou técnica registrada. Preenche o atributo e a maestria do ataque medido; não ensina a capacidade nem simula o efeito dela. [Detalhes](mega3-travas-e-arma-162-031-032-064.md) |
 | D09-032 | P04 | Pronta | `CandidateOptimization`, `AssistedCandidateEquipment`, `weaponAnchor` | `CandidateBuildPreviewTests.ExclusionAndNarrativeCoverageAreInformativeWhileUnsupportedRequiredUseBlocks`, `GenerationSheetExplanationTests.ALockedPieceSurvivesAnotherSeedAndIsTheMastersChoice` | A arma escolhida orienta a ficha, e a ficha pesa armas, armaduras e escudos. [Detalhes](mega3-travas-e-arma-162-031-032-064.md) |
 | D09-033 | P04 | Pronta | `CandidateOptimization`, `CandidateAttributeGeneration`, `ReviewedStarterTalents.SuggestPairs` | `GenerationOptimizationTests.CoherenceKeepsTheDivisionTheRecipeDrew`, `StarterTalentPreferencesTests.SynergyPushesApartReviewedTalentsThatShareTheSameGain` | Coerência, especialização, variabilidade, focos, esforço e sinergia separados. [Detalhes](mega3-escolha-inteligente.md) |
 | D09-034 | P04 | Pronta | `CandidateOptimization`, `CandidateUtility` | `GenerationOptimizationTests.EveryPointIsSpentOnceAndTheSameSeedGivesTheSamePeople` | Softmax entre trocas legais que melhoram. [Detalhes](mega3-escolha-inteligente.md) |
@@ -138,7 +145,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-045 | P05 | Pronta | `CandidateAttributeGeneration`, `CandidateOptimization` | `GenerationOptimizationTests.EveryPointIsSpentOnceAndTheSameSeedGivesTheSamePeople` | Distribuição exata e refinamento limitado na prévia |
 | D09-046 | P05 | Pronta | `CandidateAttributeGeneration` | `CandidateAttributeGenerationTests.RequestedVariationWorksWithImplicitBalancedPreferencesUnlessProfileIsRigid` |  |
 | D09-047 | P05 | Pronta | `CandidateAttributeGeneration`, `GenerationQuickPreview` | `GenerationQuickPreviewTests.LimitsBoundEveryCandidateSpendTheWholeBudgetAndKeepTheOldShape` | Opcionais e recolhidos na tela; valem para a população inteira |
-| D09-048 | P05 | Pronta | `ExtremeSpecialization`, `GenerationQuickPreview` | `GenerationExtremeSpecializationTests.TheFavoredAttributeReceivesNinetyToNinetyEightPercentAndTheBudgetIsKept`, `EqualWeightsPreferBalanceWithoutBlockingAnAuthorizedEvent` | Só com autorização na receita; pesos iguais do Generalista não impedem; 0,5% por candidato é experimental. Ver [mega3-especializacao-extrema-048.md](mega3-especializacao-extrema-048.md) |
+| D09-048 | P05 | Pronta | `ExtremeSpecialization`, `GenerationQuickPreview` | `GenerationExtremeSpecializationTests.TheFavoredAttributeReceivesNinetyToNinetyEightPercentAndTheBudgetIsKept`, `EqualWeightsPreferBalanceWithoutBlockingAnAuthorizedEvent` | Só com autorização na receita; não se combina com Relíquia, Profano, Avatar, Primeiro Eco nem Imortalidade; pesos iguais do Generalista não impedem; 0,5% por candidato é experimental. Ver [mega3-especializacao-extrema-048.md](mega3-especializacao-extrema-048.md) |
 | D09-049 | P06 | Pronta | `GenerationQuickPreview`, `groupsAndTraining.ts` | `GenerationGroupsAndTrainingTests.ASkillGroupIsTheSameAsWeighingEachSkillAndLeavesNoMarkOnTheSheet` | O mestre monta e nomeia; não há grupo pronto, porque nenhuma fonte os define. [Detalhes](mega3-grupos-e-treino-049-068.md) |
 | D09-050 | P06 | Pronta | `CandidateSkillGeneration` | `CandidateSkillGenerationTests.BalancedBuysSpendExactlyTheBudgetUsingRealSkills` |  |
 | D09-051 | P06 | Pronta | `CandidateOptimization` | `GenerationOptimizationTests.FocusDecidesWhereThePointsGo` | Instinto, Reflexos e Manipulação contam em defesa, iniciativa e Energy; as outras contam no teste oposto, que é onde o motor as usa |
@@ -168,7 +175,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-075 | P08 | Pronta | `CandidateTalentEligibility` | `CandidateTalentEligibilityTests.TrueConflictBlocksATransitivePackageButDisfavorDoesNot` |  |
 | D09-076 | P08 | Pronta | `CandidateTalentGeneration` | `CandidateTalentGenerationTests.ApprovedPotentialModificationRepairsTheExactBudgetWithNoGeneticReroll` |  |
 | D09-077 | P08 | Pronta | `CandidateTalentGeneration`, `ReviewedStarterTalents` | `CandidateTalentGenerationTests.BacktrackingEscapesPreferredDeadEndAndSearchLimitStaysInconclusive`, `StarterTalentPreferencesTests.PairsWeighWholePackagesAndTheChanceStaysExact` | Combo legal pode sair por sorte; a sinergia só pesa quando o mestre pede. Reavaliada em 26/12 |
-| D09-078 | P08 | Pronta | `StarterTalentPreferences` | `StarterTalentPreferencesTests.ChancesAndDrawsMatchEveryLegalPackageCountedByHand` | Cinco modos, por talento, para os 24 que o gerador distribui; guardada em conjunto e citada pelo template. Grupo de talentos não existe no catálogo autorizado |
+| D09-078 | P08 | Pronta | `StarterTalentPreferences` | `StarterTalentPreferencesTests.ChancesAndDrawsMatchEveryLegalPackageCountedByHand` | Cinco modos, por talento, para todos os do catálogo que o gerador oferece, com "Todos de {categoria}"; guardada em conjunto e citada pelo template |
 | D09-079 | P08 | Pronta | `CandidateTalentGeneration` | `CandidateTalentGenerationTests.ProvesInsufficiencyAndRejectsRequiredExcludedDependency` |  |
 | D09-080 | P08 | Núcleo | `ResurgencePeakPreview` | `ResurgencePeakGenerationTests.PreviewPreservesOriginalAcquisitionsNaturalsAndHistoryAsIndependentSnapshot` | Ápice não é acessível |
 | D09-081 | P08 | Pronta | `CatalogTalentChoice` | `WholeCatalogGenerationTests` | Em 100%, talento sem uso na ficha só entra se o mestre obrigar, se for pré-requisito ou se não houver pacote legal melhor. Busca local, sem prova de ótimo. Encerramento de 27/12. |
@@ -189,7 +196,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-096 | P09 | Pronta | `CandidateEquipmentGeneration` | `CandidateEquipmentGenerationTests.UnarmedEmptyLoadoutIsValidButNeverSatisfiesAPrimaryWeaponRequirement` |  |
 | D09-097 | P10 | Pronta | `CandidateCapabilityGeneration` | `CandidateCapabilityGenerationTests.KnownVoxCanRemainInKnowledgeWhenSpeechOrRecitationIsUnavailable` |  |
 | D09-098 | P10 | Pronta | `CandidateCapabilityGeneration` | `CandidateCapabilityGenerationTests.AssimilationPreservesNativeAccessAndNoAutomaticActivation` |  |
-| D09-099 | P10 | Pronta | `RacialSpecialization` | `WholeCatalogGenerationTests`, `whole-catalog.spec.ts` | O papel do arquétipo direciona capacidades, postos e talentos raciais, sem orçamento novo. Pesos iniciais. Encerramento de 27/12. |
+| D09-099 | P10 | Pronta | `RacialSpecialization`, `RacialCapabilityPackage` | `WholeCatalogGenerationTests`, `RacialCapabilityPackageTests`, `whole-catalog.spec.ts` | O papel do arquétipo direciona capacidades, postos e talentos raciais, sem orçamento novo; Voo conta no combatente móvel. O mestre prepara as capacidades conhecidas para o combate com um comando. Pesos iniciais. Encerramento de 27/12. |
 | D09-100 | P10 | Pronta | `RacialSpecialization` | `WholeCatalogGenerationTests` | A construção pesa a duração da Ascensão por estágio; nada é ativado. Uso em combate pelo bot segue na F10. Encerramento de 27/12. |
 | D09-101 | P10 | Pronta | `VoxFunctionRules`, `ManualCandidateVox` | `MasteryAndVoxFunctionTests`, `CatalogInventoryTests` | Escolha por função, papel, perícias, INT, pagamento e repertório, no catálogo inteiro. Encerramento de 27/12. |
 | D09-102 | P10 | Pronta | `ManualCandidateVox` | `ManualCandidateVoxTests.InvalidAccessIntelligenceDuplicatesAndExcessSlotsAreRejected` |  |
@@ -237,7 +244,7 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-144 | P13 | Pronta | `FiniteConditioning`, `GenerationComposites` | `GenerationCompositeTests.AnImpossibleOriginLeavesTheDrawInTheOpenAndIsNeverSwappedInAnExactCount`, `GenerationMasteryBudgetTests.ALevelThatCannotPayVoxIsExcludedAndTheOthersKeepTheirOdds` | Pedida e efetiva à vista para Potencial, nível, estoque, perícias e origem. Nível que não paga o Vox pedido sai com o motivo. Onde não há conta exata, a tela diz que não calculou ou estima por amostra. Revista em 27/12 |
 | D09-145 | P13 | Pronta | `QuickGeneticsRules` | `GenerationDistributionTests.TwoCategoryStreamsHaveTheExpectedJointFrequencies` |  |
 | D09-146 | P13 | Pronta | `GenerationComposites` | `GenerationCompositeTests.AnImpossiblePartStaysEmptyWithItsReasonAndIsNeverReplaced` | Recorte simples: receitas da biblioteca, sem planos de um indivíduo |
-| D09-147 | P13 | Parcial | `GenerationQuickPreview`, `GenerationQuickSample` | `ProductMeasurementTests` | Limites oficiais de 20, 400 e 100 na tela e no servidor, medidos no Linux. Falta só rodar a mesma medida no Windows, que entrou na bateria deste pacote. Encerramento de 27/12. |
+| D09-147 | P13 | Pronta | `GenerationQuickPreview`, `GenerationQuickSample` | `ProductMeasurementTests` | Limites oficiais de 20, 400 e 100 na tela e no servidor, medidos no Windows do CEO em 27/12 no commit `71ab53f9`. Encerramento de 27/12. |
 | D09-148 | P13 | Pronta | `GenerationSeed` | `GenerationRandomTests.CandidateAndCategoryStreamsCanBeProcessedInAnyOrder` |  |
 | D09-149 | P13 | Pronta | `generationReview.ts` | `CandidateBatchReviewTests.ReviewKeepsAllRowsAndFilteringDoesNotChangeSelectionOrPopulation` |  |
 | D09-150 | P13 | Pronta | `candidateComparison.ts`, `sheetComparison.ts` | `candidate-comparison.test.mjs`, `sheetComparison.test.mjs`, `generation-real.spec.ts` | De 2 a 6, na prévia e nas fichas integrais. O que está definido e o que é projeção ficam em tabelas separadas. Revista em 27/12. [Detalhes](mega3-comparacao-150.md) |
@@ -247,14 +254,14 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-154 | P13 | Pronta | `GenerationQuickPreview` | `GenerationQuickPreviewTests.QuickPreviewSpendsThreeBudgetsAndDoesNotMutateCampaign` |  |
 | D09-155 | P13 | Pronta | `generationReview.ts`, `CandidateBatchStatistics` | `generation-review.test.mjs`, `CandidateBatchStatisticsTests.TopNPreservesUnselectedAndDoesNotRankPartialValues` | Critério é uma métrica da prévia por vez, até 20 candidatos; não usa Índice de Poder nem função |
 | D09-156 | P13 | Pronta | `SheetPowerReading`, `sheetPower.ts` | `sheet-power.test.mjs` "a ordem é por uma área só" | Ordem por uma área de cada vez, escolhida pelo mestre, sem ordem geral. [Detalhes](mega3-indice-de-poder-169-170.md) |
-| D09-157 | P13 | Parcial | `GenerationQuickSample`, `CandidateBatch` | `ProductMeasurementTests`, `GenerationQuickSampleTests.TheSampleCountsRealPreviewsAgreesWithTheExactOddsAndIgnoresTheSeedOfTheBatch` | Amostra de 400, ou de 100 com escolha inteligente, confirmada como limite oficial em 27/12. Falta só a medida no Windows. Encerramento de 27/12. |
+| D09-157 | P13 | Pronta | `GenerationQuickSample`, `CandidateBatch` | `ProductMeasurementTests`, `GenerationQuickSampleTests.TheSampleCountsRealPreviewsAgreesWithTheExactOddsAndIgnoresTheSeedOfTheBatch` | Amostra de 400, ou de 100 com escolha inteligente, confirmada como limite oficial em 27/12 e medida no Windows no commit `71ab53f9`. Encerramento de 27/12. |
 | D09-158 | P14 | Pronta | `GenerationTemplates`, `TemplateKit.tsx` | `GenerationTemplateLibraryTests.ATemplateCitesSavedSetsByVersionWithoutCopyingInheritingOrChangingTheRecipe` | Receita, arquétipo, talentos e equipamento, por versão. [Detalhes](mega3-arquetipos-proprios-e-kit-035-158.md) |
 | D09-159 | P14 | Pronta | `GenerationTemplates`, `starterTemplates.ts`, `TemplateLibraryPanel.tsx` | `StarterTemplateTests`, `GenerationTemplateLibraryTests.EveryFieldOfTheRecipeSurvivesTheDatabaseAndTheResolvedRecipeGeneratesTheSamePeople` | Aceite autoral no parecer nº 03, §2: [15 iniciais](mega3-templates-iniciais-159.md). Personalizados: [detalhes](mega3-biblioteca-templates-159-160-172.md) |
 | D09-160 | P14 | Pronta | `GenerationTemplates` | `GenerationTemplateLibraryTests.PublishingANewRevisionNeverReachesOldRevisionsChildrenDraftsOrCharacters` | Versão de receita que o gerador não tem mais fica na lista com o motivo e não é usada |
 | D09-161 | P14 | Pronta | `ManualEditor.tsx`, `generationReview.ts` | `generation-real.spec.ts` "editar todos os valores" | O que mudou fica marcado como manual; concessão acima do comum tem fonte própria (027). [Detalhes](mega3-edicao-e-parecidos-008-161-168.md) |
 | D09-162 | P14 | Pronta | `GenerationQuickPreview`, `EquipmentLock` | `GenerationQuickPreviewTests.StageSeedsPreserveOtherSlotsAndLockedAttributesAndReplay`, `GenerationSheetExplanationTests.ALockedPieceSurvivesAnotherSeedAndIsTheMastersChoice` | Atributo, perícia, maestria, talento e peça por candidato. [Detalhes](mega3-travas-e-arma-162-031-032-064.md) |
 | D09-163 | P14 | Pronta | `GenerationQuickPreview`, `generationReview.ts` | `GenerationDraftPersistenceTests.QuickRegenerationBranchPersistsAndRevalidatesWithoutReplacingOriginal` |  |
-| D09-164 | P14 | Pronta | `GenerationQuickPreview`, `CharacterRebalance`, `RebalancePanel.tsx` | `GenerationAdministrativeEditTests.TheSuggestionKeepsWhatTheMasterLockedSpendsTheSamePointsAndFitsTheAdministrativeEdit` | [Detalhes](mega3-rebalanceamento-164-171.md) |
+| D09-164 | P14 | Pronta | `GenerationQuickPreview`, `CharacterRebalance`, `RebalancePanel.tsx` | `GenerationAdministrativeEditTests.TheSuggestionKeepsWhatTheMasterLockedSpendsTheSamePointsAndFitsTheAdministrativeEdit` | Qualquer origem, com equipamento, Vox ou Relíquia; recusa o que tiraria do NPC uma peça, um Vox ou a carga que já aguentava. [Detalhes](mega3-rebalanceamento-164-171.md) |
 | D09-165 | P14 | Pronta | `GenerationAdministrativeEdit` | `GenerationAdministrativeEditTests.ReallocationPreservesAcquisitionsHistoryAndSpentResources` |  |
 | D09-166 | P14 | Pronta | `generationReview.ts` | `GenerationDraftPersistenceTests.HistoricalRevisionCopyRebuildsWithoutWritingAndPreservesOriginalHistory` |  |
 | D09-167 | P14 | Pronta | `characterRecipe.ts`, `CharacterRecipePanel.tsx` | `characterRecipe.test.mjs`, `whole-catalog.spec.ts` | Cada maestria fixa, por faixa, preferida ou sorteada. O que não cabe é recusado com motivo. [Detalhes](mega3-receita-da-ficha-167.md) Encerramento de 27/12. |
@@ -317,9 +324,9 @@ O texto de cada decisão está em [01-decisoes.md](01-decisoes.md).
 | D09-224 | P18 | Processo |  |  | Nenhum teste usa taxa de vitória como meta |
 | D09-225 | P18 | Pronta | `SheetPowerReading`, `SheetPower` | `SheetPowerReadingTests` | Determinismo, cobertura, sensibilidade, explicação, sigilo, versão, contexto e separação do nível de ameaça, cada um com teste. [Detalhes](mega3-indice-de-poder-169-170.md) |
 | D09-226 | P18 | Pronta | `GenerationConfirmation` | `GenerationConfirmationTests.ConfirmationIsAtomicPrivateAndIdempotentAcrossConcurrentRetries` |  |
-| D09-227 | P18 | Parcial | `GenerationQuickPreview` | `ProductMeasurementTests`, `GenerationIntegratedScaleTests.FullSyntheticBuildsAtFourVolumesPreserveBudgetsReplayAndCampaign` | Tempo, alocação, pico, candidatos, configuração e determinismo do produto. Falta só a medida no Windows. Encerramento de 27/12. |
+| D09-227 | P18 | Pronta | `GenerationQuickPreview` | `ProductMeasurementTests`, `GenerationIntegratedScaleTests.FullSyntheticBuildsAtFourVolumesPreserveBudgetsReplayAndCampaign` | Tempo, alocação, pico, candidatos, configuração e determinismo do produto, medidos no Windows no commit `71ab53f9`. Encerramento de 27/12. |
 | D09-228 | P18 | Processo |  |  | GO por lote |
-| D09-229 | P18 | Processo |  |  | Catálogo real continua insuficiente e bloqueado |
+| D09-229 | P18 | Processo |  |  | Catálogo real passou item por item no Windows em 27/12 (195 talentos, 107 Vox). Balanceamento em mesa não foi medido e é da F11 |
 | D09-230 | P18 | Processo |  |  | F10 e F11 não iniciadas |
 | D09-231 | P18 | Pronta | `CatalogTalentPolicies`, `RacialKnowledgeRules` | `CatalogInventoryTests`, `CatalogGateTests` | 195 talentos e 107 Vox conferidos um a um com o catálogo real: cadastro, aquisição, geração e execução. [Inventário](encerramento-15-decisoes.md#inventário). Balanceamento em mesa não foi medido. Encerramento de 27/12. |
 | D09-232 | P18 | Parcial | `GenerationPanel.tsx` | `generation-real.spec.ts` "os atalhos levam o foco" | Medida com axe, teclado e 390 e 320 px, e corrigida; a tela específica teve aceite visual do Gustavo em 26/12. Falta a conferência visual final dele. Adiado por decisão do Gustavo: a repaginação do site, depois da F09. [Detalhes](mega3-usabilidade-232.md) Revista em 27/12, no 0100. |

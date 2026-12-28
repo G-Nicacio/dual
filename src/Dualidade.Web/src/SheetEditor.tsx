@@ -203,6 +203,11 @@ export function SheetEditor({ mesa, character, busy, command }: { mesa: Mesa; ch
             <fieldset><legend>Aprendidas</legend>{learnable.map(ability => <label className="checkbox" key={ability.id}><input name={`ability-${ability.id}`} type="checkbox" defaultChecked={sheet.private!.racialKnowledge?.includes(ability.id) ?? false} />{ability.name}</label>)}</fieldset>
             <label>Motivo do registro<input name="reason" required maxLength={1000} /></label><button disabled={disabled}>Prévia das capacidades raciais</button>
           </form>}
+          {mesa.isGameMaster && racialNature != null && <form aria-label="Preparar capacidades raciais para o combate" key={`gm-racial-combat-${mesa.revision}`} onSubmit={e => { e.preventDefault(); void command({ action: 32, targetId: character.id, reason: val(new FormData(e.currentTarget), 'reason') }, mesa.revision!); }}>
+            <h4>Capacidades raciais no combate</h4>
+            <p>Registra a revisão e os preços de Energy de cada capacidade que esta pessoa já conhece. Depois disso, o rascunho do encontro já sai com elas. Não ensina nada, não ativa a forma e não muda preço que já existe. A Klatka continua precisando da geometria aprovada pelo mestre.</p>
+            <label>Motivo da preparação<input name="reason" required maxLength={1000} /></label><button disabled={disabled}>Preparar para o combate</button>
+          </form>}
         </details>
         <details><summary>Orçamento de Ascensão (reservado)</summary>
           <AscensionBudgetSummary data={sheet.private} />

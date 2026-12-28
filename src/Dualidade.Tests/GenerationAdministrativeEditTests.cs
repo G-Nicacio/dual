@@ -213,4 +213,82 @@ public sealed class GenerationAdministrativeEditTests
         // Mesmo sem nada para mover, ficha fora do recorte da edição não recebe um falso "já está boa".
         Assert.Equal("administrative_rebalance_unsupported_context", Error(ask with { KeepAttributes = Enum.GetValues<AttributeKind>(), KeepSkills = SheetCatalog.Skills }, State(Sheet() with { RacialIdentity = null })));
     }
+
+    private static SheetState With(SheetState sheet, params (AttributeKind Kind, int Points)[] points) => sheet with
+    {
+        Attributes = [.. sheet.Attributes.Select(a => a with { InvestedPoints = points.FirstOrDefault(p => p.Kind == a.Kind).Points })]
+    };
+    private static SheetChange Points(SheetState sheet, params (AttributeKind Kind, int Points)[] points) => new(SheetAction.AdministrativeRebalance, Reason: "Fixture",
+        Investments: [.. With(sheet, points).Attributes.Select(a => new AttributeInvestment(a.Kind, a.InvestedPoints))]);
+    private static decimal Base(SheetState sheet, AttributeKind kind) => SheetRules.Derive(sheet).Value!.Single(a => a.Kind == kind).Base;
+    private static CampaignState Armed(SheetState sheet, decimal required, string text = "", decimal weight = 1, EquipmentAttribute? bonus = null) => State(sheet) with
+    {
+        Assets = new(new(Items: [new("maca", "1", "Maça", ItemKind.Weapon, "fixture", true, AssetVisibility.Campaign, weight, MaximumIntegrity: 10, Rarity: bonus is null ? 0 : 4,
+                Weapon: new("blunt", [new(1, 6)], [AttributeKind.Strength], 1, 1, text), Mechanics: required > 0 ? new(BaseStrength: required) : null, Attribute: bonus)]),
+            Items: [new("i", "maca", "1", "Maça", Npc, "mão", null, 10, WeightKg: weight)])
+    };
+
+    // D09-164 e D09-171: qualquer raça, com peça, Vox ou Relíquia. O que muda é o que a troca não pode tirar.
+    [Theory]
+    [InlineData(RacialOrigin.PureDemon, RacialEnergyNature.Demonic)]
+    [InlineData(RacialOrigin.PureGoddess, RacialEnergyNature.Divine)]
+    public void SupernaturalNpcsMoveAttributesAndSkillsToo(RacialOrigin origin, RacialEnergyNature nature)
+    {
+        var before = Sheet() with { RacialIdentity = new(origin, nature, null, "fixture"), HistoricalClass = CharacterClass.Supernatural };
+        var changed = GenerationAdministrativeEdit.Prepare(State(before), Npc, Move(before), true);
+        Assert.True(changed.IsSuccess, changed.Error);
+        Assert.Equal(SheetRules.Spent(before), SheetRules.Spent(changed.Value!));
+        Assert.True(CharacterRebalance.Suggest(State(before), Gm, Npc, new(7, new(9, 1, 0, 1, 1), 0, false, [], [])).Value!.Investments.Length > 0);
+    }
+
+    [Fact]
+    public void TheMoveNeverTakesAwayAWeaponTheNpcCouldUse()
+    {
+        var sheet = With(Sheet(), (AttributeKind.Strength, 20), (AttributeKind.Constitution, 10));
+        var required = Base(With(sheet, (AttributeKind.Strength, 15)), AttributeKind.Strength);
+        SheetChange low = Points(sheet, (AttributeKind.Strength, 14), (AttributeKind.Constitution, 16)), enough = Points(sheet, (AttributeKind.Strength, 15), (AttributeKind.Constitution, 15));
+        foreach (var state in new[] { Armed(sheet, required), Armed(sheet, 0, $"FOR {required:0} base") })
+        {
+            Assert.Equal("administrative_rebalance_breaks_equipment", GenerationAdministrativeEdit.Prepare(state, Npc, low, true).Error);
+            Assert.True(GenerationAdministrativeEdit.Prepare(state, Npc, enough, true).IsSuccess);
+        }
+        // Requisito que o sistema não lê segura a queda de qualquer atributo; requisito que já não era cumprido não segura nada.
+        Assert.Equal("administrative_rebalance_breaks_equipment", GenerationAdministrativeEdit.Prepare(Armed(sheet, 0, "treino da casa"), Npc, enough, true).Error);
+        Assert.True(GenerationAdministrativeEdit.Prepare(Armed(sheet, 5000), Npc, low, true).IsSuccess);
+        // Peso: o que era confortável não pode virar carga pesada.
+        Assert.Equal("administrative_rebalance_breaks_equipment", GenerationAdministrativeEdit.Prepare(Armed(sheet, 0, weight: Base(sheet, AttributeKind.Strength) * 2), Npc, low, true).Error);
+        // A sugestão já nasce dentro do limite.
+        var found = CharacterRebalance.Suggest(Armed(sheet, required), Gm, Npc, new(7, new(0, 10, 0, 0, 0), 0, false, [], []));
+        Assert.True(found.IsSuccess, found.Error);
+        Assert.InRange(found.Value!.Investments.Single(a => a.Kind == AttributeKind.Strength).InvestedPoints, 15, 20);
+    }
+
+    [Fact]
+    public void TheWornAttributeBonusIsRebuiltFromTheNewBase()
+    {
+        var sheet = With(Sheet(), (AttributeKind.Strength, 20), (AttributeKind.Constitution, 10));
+        var state = Armed(sheet, 0, bonus: new(AttributeKind.Strength));
+        var worn = EquipmentAttributeRules.Apply(state, Npc, sheet);
+        Assert.NotEmpty(worn.Modifiers);
+        state = state with { Characters = [state.Characters.Single() with { Sheet = worn }] };
+        var changed = GenerationAdministrativeEdit.Prepare(state, Npc, Points(worn, (AttributeKind.Strength, 30)), true);
+        Assert.True(changed.IsSuccess, changed.Error);
+        Assert.Equal(EquipmentAttributeRules.Apply(state, Npc, changed.Value!).Modifiers, changed.Value!.Modifiers);
+        Assert.True(changed.Value!.Modifiers.Single().Value > worn.Modifiers.Single().Value);
+    }
+
+    [Fact]
+    public void TheMoveNeverBreaksAVoxAlreadyLearned()
+    {
+        var sheet = With(Sheet(), (AttributeKind.Intelligence, 20), (AttributeKind.Constitution, 10)) with { Masteries = [new("vox", 4, 0, 2)] };
+        var grade = Enumerable.Range(0, 10).Last(g => VoxRules.Baseline(g).Value!.LearningIntelligence <= Base(sheet, AttributeKind.Intelligence));
+        Assert.True(grade > 0);
+        sheet = sheet with { VoxKnowledge = new([new("voz", "1")]) };
+        // Definição que a mesa não tem mais: não se sabe a INT pedida, então ela não cai.
+        Assert.Equal("administrative_rebalance_breaks_vox", GenerationAdministrativeEdit.Prepare(State(sheet), Npc, Points(sheet, (AttributeKind.Intelligence, 19), (AttributeKind.Constitution, 11)), true).Error);
+        Assert.True(GenerationAdministrativeEdit.Prepare(State(sheet), Npc, Points(sheet, (AttributeKind.Intelligence, 30)), true).IsSuccess);
+        // Dez Vox aprendidos usam as vagas do posto 4.
+        var full = sheet with { VoxKnowledge = new([.. Enumerable.Range(0, 10).Select(i => new DefinitionPin($"voz-{i}", "1"))]) };
+        Assert.Equal("administrative_rebalance_breaks_vox", GenerationAdministrativeEdit.Prepare(State(full), Npc, new(SheetAction.AdministrativeRebalance, Reason: "Fixture", MasteryInvestments: [new("vox", 1), new("blunt", 1)]), true).Error);
+    }
 }

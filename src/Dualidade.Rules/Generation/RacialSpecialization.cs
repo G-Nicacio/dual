@@ -47,7 +47,7 @@ public static class RacialSpecialization
         (SpecializationRole.Duelist, RacialAbility.Doskonalosc or RacialAbility.Blutspur) => 8,
         (SpecializationRole.Duelist, RacialAbility.Rozbicie or RacialAbility.Przeskok) => 6,
         (SpecializationRole.Duelist, RacialAbility.Strahl) => 5,
-        (SpecializationRole.Skirmisher, RacialAbility.Przeskok) => 10,
+        (SpecializationRole.Skirmisher, RacialAbility.Przeskok or RacialAbility.Flight) => 10,
         (SpecializationRole.Skirmisher, RacialAbility.Blutspur) => 7,
         (SpecializationRole.Skirmisher, RacialAbility.Zbrojownia) => 5,
         (SpecializationRole.Skirmisher, RacialAbility.Strahl or RacialAbility.Doskonalosc) => 4,

@@ -58,6 +58,26 @@ export function weaponAnchor(weapon: { family: string; allowedAttributes: number
     note: [allowed.length > 1 ? `Ela aceita ${allowed.map(kind => attributes[kind]).join(', ')}: escolha o atributo abaixo, ou deixe o gerador ficar com o melhor.` : '',
       trained ? '' : 'Ela não usa nenhuma das dez maestrias convencionais, então a maestria ficou por sua conta.'].filter(Boolean).join(' ') };
 }
+// Conjunto guardado: vale o que todas as armas de mão dele têm em comum. Armas que não combinam deixam o campo com o mestre, em vez de escolher uma por ele.
+export function setAnchor(weapons: { family: string; allowedAttributes: number[] }[], attributes: string[], masteries: string[]): { attribute: string; mastery: string; note: string } {
+  if (weapons.length === 0) return { attribute: '', mastery: '', note: 'Este conjunto não tem arma de mão, então não há golpe para seguir.' };
+  if (weapons.length === 1) return weaponAnchor(weapons[0]!, attributes, masteries);
+  const shared = weapons[0]!.allowedAttributes.filter(kind => weapons.every(weapon => weapon.allowedAttributes.includes(kind)));
+  const families = [...new Set(weapons.map(weapon => weapon.family))];
+  const anchor = weaponAnchor({ family: families.length === 1 ? families[0]! : '', allowedAttributes: shared }, attributes, masteries);
+  return { ...anchor, note: [shared.length === 0 ? 'As armas deste conjunto não têm atributo em comum: escolha qual delas ele vai usar.' : shared.length > 1 ? anchor.note.split(' Ela não usa')[0]! : '',
+    families.length > 1 ? 'As armas são de maestrias diferentes: escolha a que importa.' : ''].filter(Boolean).join(' ') };
+}
+// Capacidade e técnica seguem um atributo só quando a regra ou a revisão registrada dizem qual. O resto não aparece na lista, em vez de receber um palpite.
+export type CapabilityAnchor = { key: string; name: string; attribute: number };
+const [intelligence, will] = [4, 5];
+const racialByWill = ['Strahl', 'Höllenschrei', 'Zbrojownia', 'Bastion', 'Klatka', 'Odbicie', 'Rozbicie'];
+export function capabilityAnchors(definitions: { id: string; version: string; name: string; verified: boolean; category: number; origin?: { techniqueId?: string | null; relicId?: string | null }; targeting?: { resolution?: number; attribute?: number | null } }[]): CapabilityAnchor[] {
+  return [{ key: 'vox', name: 'Vox', attribute: intelligence }, ...racialByWill.map(name => ({ key: `racial:${name}`, name, attribute: will })),
+    // Em ataque o atributo é o de quem usa; em teste de resistência seria o do alvo.
+    ...definitions.filter(item => item.verified && (item.origin?.techniqueId || item.origin?.relicId) && item.targeting?.resolution === 1 && item.targeting.attribute != null)
+      .map(item => ({ key: JSON.stringify([item.id, item.version]), name: `${item.name} (${item.version})`, attribute: item.targeting!.attribute! }))];
+}
 export function optimizationFields(own?: Optimization): Record<string, string> {
   const quality = own ? String(own.quality) : '';
   return { smartPreset: Object.hasOwn(optimizationPresets, quality) ? quality : 'own', smartQuality: quality, smartCoherence: String(own?.coherence ?? 50), smartEffort: own?.careful ? 'careful' : 'quick',

@@ -25,20 +25,15 @@ public static class GenerationAdministrativeEdit
         if (!TableRules.SafeBoundary(state) || (state.Encounters ?? []).Any(e => !e.Ended
             && e.Participants.Any(p => p.Profile.CharacterId == characterId)))
             return Fail("administrative_rebalance_unsafe_boundary");
-        // Attribute and skill points still have the first supported subset only: they can silently change equipment
-        // feasibility, Vox knowledge or exceptional history, and those need a separate adapter.
+        // Sem origem ou classe registrada não dá para saber a que limites os atributos dela obedecem.
         if ((change.Investments is not null || change.SkillPoints is not null)
-            && (original.RacialIdentity?.Origin != RacialOrigin.Human || SheetRules.Class(original) != CharacterClass.Martial
-                || original.AvatarAcquisition is not null || original.Secrets.Access is { FirstEcho: true } or { Avatar: true }
-                || original.VoxKnowledge is { } knowledge && (knowledge.Learned.Length != 0 || knowledge.Original is not null)
-                || (state.Assets?.Items ?? []).Any(i => i.OwnerCharacterId == characterId)
-                || (state.Assets?.Bonds ?? []).Any(b => b.BearerId == characterId && b.End is null)))
+            && (original.RacialIdentity?.Origin is null || SheetRules.Class(original) is null))
             return Fail("administrative_rebalance_unsupported_context");
         // Em qualquer troca: nada enquanto um efeito, uma forma ou um estado excepcional estiver valendo.
         if (original.Resurgence is not null || original.ConventionalAscensionActive == true
             || original.Resources is not { Health: { Frozen: false }, RacialEffects: null, Arsenal: null, Imposition: null, Regeneration: null } || original.CurrentHp is null
             || (original.Resources.Health.MaximumNeutralizations ?? []).Length != 0
-            || (original.PropertyOverlays ?? []).Length != 0 || original.Modifiers.Any(m => m.Active && m.Layer == ModifierLayer.Temporary)
+            || (original.PropertyOverlays ?? []).Length != 0 || original.Modifiers.Any(m => m.Active && m.Layer == ModifierLayer.Temporary && !AdministrativeRebalanceLimits.Derived(m))
             || (state.Assets?.Instances ?? []).Any(i => i.Status == InstanceStatus.Active && (i.CasterId == characterId || i.Targets.Contains(characterId)))
             || (state.Timeline?.Effects ?? []).Any(e => e.CharacterId == characterId))
             return Fail("administrative_rebalance_unsupported_context");
@@ -93,6 +88,10 @@ public static class GenerationAdministrativeEdit
             if (next.Attributes.SequenceEqual(original.Attributes) && next.Skills.SequenceEqual(original.Skills) && next.Talents.SequenceEqual(original.Talents)
                 && next.Masteries.SequenceEqual(original.Masteries))
                 return Fail("administrative_rebalance_no_change");
+            if (AdministrativeRebalanceLimits.Broken(state, characterId, original, next) is { } broken)
+                return Fail(broken);
+            // O bônus de peça e de implante é uma fração da base: sai da base nova antes de acertar HP e Energy.
+            next = AdministrativeRebalanceLimits.Refresh(state, characterId, next);
             var reconciled = EnergyRules.Reconcile(original, next, false);
             if (!reconciled.IsSuccess)
                 return Fail(reconciled.Error!);

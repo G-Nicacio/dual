@@ -43,7 +43,7 @@ public static class CharacterRebalance
         if (request.Role is { } role && !Enum.IsDefined(role) || kept.Any(id => !progress.ContainsKey(id)) || !request.Ranks && kept.Length > 0
             || !request.Talents && (request.KeepTalents ?? request.DropTalents) is { Length: > 0 })
             return Fail("invalid_character_rebalance");
-        // Pontos de atributo e perícia têm um recorte menor de fichas do que postos e talentos. Fora dele, os dois ficam travados e o resto segue.
+        // Ficha sem origem ou classe registrada não move atributo nem perícia. Nela os dois ficam travados e o resto segue.
         var settled = GenerationAdministrativeEdit.Prepare(state, character, new(SheetAction.AdministrativeRebalance, Reason: Version,
             Investments: [.. sheet.Attributes.Select(entry => new AttributeInvestment(entry.Kind, entry.InvestedPoints))]), true) is { Error: "administrative_rebalance_unsupported_context" } && (request.Ranks || request.Talents);
         var points = sheet.Attributes.Sum(entry => (long)entry.InvestedPoints);
@@ -53,7 +53,7 @@ public static class CharacterRebalance
         if (!request.Ranks && request.Mastery is { } anchor && !sheet.Masteries.Any(entry => entry.GroupId == anchor && entry.Rank > 0))
             return Fail("invalid_character_rebalance");
         var improved = CandidateOptimization.Improve(sheet,
-            sheet.Attributes.ToDictionary(entry => entry.Kind, entry => settled || request.KeepAttributes.Contains(entry.Kind) ? new OptimizationBound(entry.InvestedPoints, entry.InvestedPoints) : new(0, (int)points)),
+            sheet.Attributes.ToDictionary(entry => entry.Kind, entry => settled || request.KeepAttributes.Contains(entry.Kind) ? new OptimizationBound(entry.InvestedPoints, entry.InvestedPoints) : new(AdministrativeRebalanceLimits.Floor(state, character, sheet, entry.Kind), (int)points)),
             sheet.Skills.ToDictionary(entry => entry.Id, entry => settled || request.KeepSkills.Contains(entry.Id, StringComparer.Ordinal) ? new OptimizationBound(entry.Points, entry.Points) : new(0, 10), StringComparer.Ordinal),
             Bounds(),
             new(1, request.Coherence, request.Careful, request.Focus, request.Attribute, request.Mastery, 0, request.Ranks ? request.Role ?? SpecializationRole.Generalist : null), new GenerationSeed(0, GenerationSeed.CurrentAlgorithmVersion, Version, Version, Version), Version, 0, ReviewedStarterTalents.Bonuses(state, sheet),
@@ -103,14 +103,14 @@ public static class CharacterRebalance
             return Fail(prepared.Error!);
         return Result<CharacterRebalanceSuggestion>.Success(new(state.Revision, character, Version, improved.Value!.Outcome, before, beforeSkills, moved ? investments : [], moved ? skills : [], ranks, talents));
 
-        // Sem pedido, todo posto fica preso onde está. Com ele, o aprendido é o chão de cada família, e racial, Vox e registro protegido não saem do lugar.
+        // Sem pedido, todo posto fica preso onde está. Com ele, o aprendido é o chão de cada família, e registro protegido não sai do lugar.
         Dictionary<string, OptimizationBound> Bounds() => sheet.Masteries.Select(entry => entry.GroupId)
             .Concat(request.Ranks ? SheetCatalog.Masteries.Where(group => group.Conventional).Select(group => group.Id)
                 .Concat(RacialKnowledgeRules.Known(sheet).Select(RacialKnowledgeRules.Mastery).OfType<string>()) : []).Distinct(StringComparer.Ordinal).ToDictionary(id => id, id =>
             {
                 var entry = progress.GetValueOrDefault(id) ?? new(id, 0, 0);
                 return !request.Ranks || kept.Contains(id, StringComparer.Ordinal) || RebalanceProvenance.Protected(entry) || !Movable(id)
-                    ? new OptimizationBound(entry.Rank, entry.Rank) : new(RebalanceProvenance.Learned(entry), !Grows(id) ? entry.Rank : entry.LearningPercent > 0 ? Math.Max(4, entry.Rank) : 5);
+                    ? new OptimizationBound(entry.Rank, entry.Rank) : new(id == "vox" ? Math.Max(RebalanceProvenance.Learned(entry), AdministrativeRebalanceLimits.VoxRankFloor(state, character, sheet)) : RebalanceProvenance.Learned(entry), !Grows(id) ? entry.Rank : entry.LearningPercent > 0 ? Math.Max(4, entry.Rank) : 5);
             }, StringComparer.Ordinal);
 
         // Família própria da campanha não tem utilidade medida, e por isso fica onde está.

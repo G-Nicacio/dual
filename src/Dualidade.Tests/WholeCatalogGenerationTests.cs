@@ -183,6 +183,7 @@ public sealed class WholeCatalogGenerationTests
         Assert.Equal("racial-bastion", Plan(RacialOrigin.PureGoddess, RacialEnergyNature.Divine, null, SpecializationRole.Protector)!.Ranks.MaxBy(pair => pair.Value).Key);
         Assert.Equal("racial-klatka", Plan(RacialOrigin.PureGoddess, RacialEnergyNature.Divine, null, SpecializationRole.Controller)!.Ranks.MaxBy(pair => pair.Value).Key);
         Assert.Equal("racial-przeskok", Plan(RacialOrigin.PureGoddess, RacialEnergyNature.Divine, null, SpecializationRole.Skirmisher)!.Ranks.MaxBy(pair => pair.Value).Key);
+        Assert.Equal([RacialAbility.Flight, RacialAbility.Przeskok], Plan(RacialOrigin.PureGoddess, RacialEnergyNature.Divine, null, SpecializationRole.Skirmisher)!.Central.Order());
         Assert.Null(Plan(RacialOrigin.Human, RacialEnergyNature.Human, null, SpecializationRole.Artillery));
 
         var stages = new[] { HybridStage.Conflict, HybridStage.Coexistence, HybridStage.Acceptance, HybridStage.Assimilation }.Select(stage => Plan(RacialOrigin.Hybrid, RacialEnergyNature.Divine, stage, SpecializationRole.Protector)!).ToArray();

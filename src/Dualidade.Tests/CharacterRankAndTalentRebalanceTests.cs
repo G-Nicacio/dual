@@ -150,12 +150,13 @@ public sealed class CharacterRankAndTalentRebalanceTests
     [Fact]
     public void ANpcOutsideThePointsScopeStillRebalancesRanksAndTalentsButNeverDuringAnEffect()
     {
-        var demon = Sheet(sheet => sheet with { RacialIdentity = new(RacialOrigin.PureDemon, RacialEnergyNature.Demonic, null, "fixture"), HistoricalClass = CharacterClass.Supernatural });
-        var found = CharacterRebalance.Suggest(State(demon), Gm, Npc, new(7, new(), 0, false, [], [], Ranks: true, Role: SpecializationRole.Duelist));
+        // Sem origem registrada, atributo e perícia ficam parados.
+        var unknown = Sheet(sheet => sheet with { RacialIdentity = null });
+        var found = CharacterRebalance.Suggest(State(unknown), Gm, Npc, new(7, new(), 0, false, [], [], Ranks: true, Role: SpecializationRole.Duelist));
         Assert.True(found.IsSuccess, found.Error);
         Assert.Empty(found.Value!.Investments);
-        Assert.Equal("administrative_rebalance_unsupported_context", CharacterRebalance.Suggest(State(demon), Gm, Npc, new(7, new(), 0, false, [], [])).Error);
-        var changed = demon with { Modifiers = [new("temp", AttributeKind.Strength, ModifierLayer.Temporary, ModifierOperation.Add, 1)] };
+        Assert.Equal("administrative_rebalance_unsupported_context", CharacterRebalance.Suggest(State(unknown), Gm, Npc, new(7, new(), 0, false, [], [])).Error);
+        var changed = unknown with { Modifiers = [new("temp", AttributeKind.Strength, ModifierLayer.Temporary, ModifierOperation.Add, 1)] };
         Assert.Equal("administrative_rebalance_unsupported_context", Edit(State(changed), [new("blunt", 0), new("bows", 3)]).Error);
     }
 

@@ -8,7 +8,7 @@ const node = (id: string, cost: number, level: number, needs?: string, capabilit
 const catalog = [...Array.from({ length: 20 }, (_, family) => [node(`X${family}A`, 1, 1), node(`X${family}B`, 1, 3, `X${family}A`), node(`X${family}C`, 2, 6, `X${family}B`), node(`X${family}D`, 3, 9, `X${family}C`)]).flat(), node('RSTRAHL', 1, 1, undefined, 'Strahl')];
 
 test('gerador real: papel, nível 7 com o catálogo inteiro, receita com posto exato e rebalanceamento de postos e talentos', async ({ browser }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   const gm = await browser.newContext();
   try {
     await login(gm.request);
@@ -63,6 +63,17 @@ test('gerador real: papel, nível 7 com o catálogo inteiro, receita com posto e
     await page.getByRole('combobox', { name: 'Papel do NPC no rebalanceamento' }).selectOption({ label: 'Tanque' }); await page.getByRole('button', { name: 'Sugerir rebalanceamento' }).click();
     const racial = page.getByRole('region', { name: 'Rebalanceamento sugerido' });
     await expect(racial).toContainText('Maestria Strahl'); await expect(racial).toContainText('Maestria Regeneração'); expect(await npc('Artilheiro QA')).toEqual(demon);
+
+    // O que ele já conhece fica pronto para a luta: revisão, preço de Energy e o rascunho do encontro. Nada muda na ficha.
+    await page.getByText('Identidade racial (reservada)', { exact: true }).click();
+    const ready = page.getByRole('form', { name: 'Preparar capacidades raciais para o combate' });
+    await ready.getByLabel('Motivo da preparação').fill('Vai lutar'); await ready.getByRole('button', { name: 'Preparar para o combate' }).click();
+    await expect.poll(async () => JSON.stringify(await view())).toContain('racial-strahl-ativar');
+    expect((await npc('Artilheiro QA')).sheet.masteries).toEqual(demon.sheet.masteries);
+    await page.getByRole('button', { name: 'Combate', exact: true }).click(); await page.getByText('Preparar encontro (mestre)', { exact: true }).click();
+    await page.getByRole('button', { name: 'Listar fichas inicializadas no rascunho' }).click();
+    const drafted = JSON.parse(await page.getByLabel('Perfis aprovados (JSON)').inputValue()) as { attacks: { strahl?: { id: string } }[]; regeneration?: { id: string } }[];
+    expect(drafted[0]!.attacks[0]!.strahl!.id).toBe('racial-strahl'); expect(drafted[0]!.regeneration!.id).toBe('racial-regeneration');
 
     // A ficha vira receita: posto racial exato e faixa de uma convencional.
     await open(); await panel.getByRole('combobox', { name: 'Origem e estágio', exact: true }).selectOption('pure-demon');

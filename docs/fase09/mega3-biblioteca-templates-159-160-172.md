@@ -55,7 +55,7 @@ Rotas, todas do mestre: `POST` e `GET /api/campaigns/{campanha}/generation/templ
 ## Limites
 
 - Os 15 templates iniciais foram aprovados depois, no parecer nº 03, e estão em [mega3-templates-iniciais-159.md](mega3-templates-iniciais-159.md).
-- Arquétipo e conjunto de equipamento não existem como definição, então a D09-158 também continua parcial. A herança do núcleo (`CandidateTemplateLibrary`) e a da biblioteca usam o mesmo resolvedor.
+- Na época, arquétipo e conjunto de equipamento não existiam como definição. A D09-158 foi concluída depois, em [arquétipos próprios e kit](mega3-arquetipos-proprios-e-kit-035-158.md). A herança do núcleo (`CandidateTemplateLibrary`) e a da biblioteca usam o mesmo resolvedor.
 - O rascunho guarda a receita inteira, mas não de qual template ela veio.
 - Não há arquivar nem apagar, como nos rascunhos.
 - Nomes repetidos são aceitos.

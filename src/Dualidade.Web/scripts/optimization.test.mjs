@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { effectRow, normalizeOptimization, optimizationFields, optimizationText, parseOptimizationForm, respectsOptimization, weaponAnchor } from '../src/optimization.ts';
+import { effectRow, normalizeOptimization, optimizationFields, optimizationText, parseOptimizationForm, capabilityAnchors, respectsOptimization, setAnchor, weaponAnchor } from '../src/optimization.ts';
 import { conventionalMasteries, exportQuickTemplate, initialReview, manualTransferPlan, parseQuickTemplate, quickTemplateRequest, respectsStageLocks, stageSeeds } from '../src/generationReview.ts';
 import { partText, partValue, rebase, recipeFormValues } from '../src/templateLibrary.ts';
 
@@ -92,4 +92,18 @@ test('a arma do catálogo vira atributo e maestria, e o que é ambíguo continua
   assert.deepEqual(weaponAnchor({ family: 'bows', allowedAttributes: [3] }, names, masteries), { attribute: '3', mastery: 'bows', note: '' });
   const open = weaponAnchor({ family: 'swords', allowedAttributes: [1, 0, 1] }, names, masteries);
   assert.deepEqual([open.attribute, open.mastery], ['', '']); assert.match(open.note, /FOR, VEL/); assert.match(open.note, /dez maestrias/);
+});
+test('conjunto e capacidade também viram âncora, sem escolher pelo mestre nem inventar atributo', () => {
+  const [names, masteries] = [['FOR', 'VEL', 'CON', 'PRE', 'INT', 'VON'], ['bows', 'long-blades', 'short-blades']];
+  const long = { family: 'long-blades', allowedAttributes: [0] }, short = { family: 'short-blades', allowedAttributes: [0, 1] };
+  assert.deepEqual(setAnchor([long, long], names, masteries), { attribute: '0', mastery: 'long-blades', note: '' });
+  const mixed = setAnchor([long, short], names, masteries);
+  assert.deepEqual([mixed.attribute, mixed.mastery], ['0', '']); assert.match(mixed.note, /maestrias diferentes/);
+  const apart = setAnchor([long, { family: 'bows', allowedAttributes: [3] }], names, masteries);
+  assert.equal(apart.attribute, ''); assert.match(apart.note, /não têm atributo em comum/);
+  assert.match(setAnchor([], names, masteries).note, /não tem arma/);
+  const technique = (id, more) => ({ id, version: '1', name: id, verified: true, category: 4, origin: { techniqueId: 't' }, targeting: { resolution: 1, attribute: 3 }, ...more });
+  const found = capabilityAnchors([technique('golpe'), technique('rascunho', { verified: false }), technique('resistência', { targeting: { resolution: 2, attribute: 5 } }), technique('manual', { targeting: { resolution: 0 } })]);
+  assert.deepEqual(found.filter(item => item.key.startsWith('[')).map(item => [item.name, item.attribute]), [['golpe (1)', 3]]);
+  assert.deepEqual([found.find(item => item.key === 'vox').attribute, found.find(item => item.name === 'Strahl').attribute], [4, 5]);
 });

@@ -1,4 +1,5 @@
 import { CyberActions, ResponseChoice, StrikeChoice, strikeOf } from './CyberCombat';
+import { racialProfile } from './racialAbilities';
 import { RacialArsenalPanel } from './RacialArsenalPanel';
 import { FieldActions, SensedList } from './FieldActions';
 import { hasTalent } from './mesa';
@@ -69,8 +70,9 @@ function CreateEncounter({ mesa, busy, command }: { mesa: Mesa; busy: boolean; c
   const focus = useRef<HTMLButtonElement | null>(null);
   const [pending, setPending] = useState<{ input: Command; preview: Preview; revision: number } | null>(null);
   return <details><summary>Preparar encontro (mestre)</summary>
-    <p>Fixe perfis revisados com fonte, ataques, anatomia e capacidades. O espaço em metros é aprovado manualmente pelo mestre. Sem outro valor no perfil, a Postura vale até o fim do próximo turno e o arremesso alcança 2 m. Catálogo ausente continua pendente.</p>
-    <button type="button" onClick={() => setDraft(JSON.stringify(mesa.characters.filter(c => c.sheet?.resources).map((c, i) => ({ characterId: c.id, position: { x: i, y: 0, z: 0 }, source: '', attacks: [], manualGeometryApproved: false })), null, 2))}>Listar fichas inicializadas no rascunho</button>
+    <p>Fixe perfis revisados com fonte, ataques, anatomia e capacidades. O espaço em metros é aprovado manualmente pelo mestre. Sem outro valor no perfil, a Postura vale até o fim do próximo turno e o arremesso alcança 2 m. Catálogo ausente continua pendente. O rascunho já traz as capacidades raciais preparadas na ficha de cada um.</p>
+    <button type="button" onClick={() => setDraft(JSON.stringify(mesa.characters.filter(c => c.sheet?.resources).map((c, i) => ({ characterId: c.id, position: { x: i, y: 0, z: 0 }, source: '', manualGeometryApproved: false,
+      ...racialProfile(c.sheet!, c.sheet!.resources?.private?.policies ?? [], mesa.assets?.private?.catalog?.manifestations ?? []) })), null, 2))}>Listar fichas inicializadas no rascunho</button>
     <form onSubmit={ev => {
       const d = data(ev); setError('');
       const reward = unit ? rewardAmount(text(d, 'reward')) : null;

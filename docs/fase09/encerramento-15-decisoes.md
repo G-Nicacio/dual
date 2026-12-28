@@ -50,7 +50,7 @@ Passar em um não faz passar em outro. A falta de executor não impede aquisiç�
 
 Limites oficiais, na tela e no servidor: **20** candidatos por prévia, amostra de **400**, ou de **100** com escolha inteligente. Não há geração de 10.000 fichas.
 
-`ProductMeasurementTests` mede pelo caminho do produto: tempo, memória alocada ao longo da operação, **pico simultâneo**, candidatos, configuração e determinismo. A bateria do Windows roda a medida e guarda o relatório. Os números de Linux estão na [matriz](06-matriz-decisoes.md#medição-dos-limites).
+`ProductMeasurementTests` mede pelo caminho do produto: tempo, memória alocada ao longo da operação, **pico simultâneo**, candidatos, configuração e determinismo. A bateria do Windows roda a medida e guarda o relatório. Os números de Linux e a medida oficial do Windows estão na [matriz](06-matriz-decisoes.md#medição-dos-limites).
 
 ## Inventário
 
@@ -64,6 +64,17 @@ Com o catálogo real, em 27/12/2026:
 | Vox | 107 | 107, com a INT do grau | 107, em ficha inicial legal | 10 com conjuração e números automáticos; 97 com conjuração automática e efeito arbitrado pelo mestre |
 
 "Geração" quer dizer que existe ficha legal em que o gerador entrega o item quando o mestre o pede. Não quer dizer que ele saia com frequência: em 17 fichas sem nenhum pedido apareceram 97 talentos diferentes, e na escolha por função, 28 Vox. Graus altos exigem INT que só ficha dedicada alcança. Balanceamento em mesa não foi medido.
+
+## Releitura depois da bateria
+
+A bateria de 27/12 no commit `71ab53f9` passou em tudo menos em um teste de navegador, que esperava aptidão racial numa ficha sem origem racial registrada. A regra está certa e o teste foi corrigido. A releitura de matriz, diretriz e código achou quatro lacunas, fechadas aqui:
+
+- **Rebalancear atributos e perícias** só alcançava NPC humano marcial sem equipamento, Vox ou Relíquia. Agora alcança as outras origens; ver [os limites](mega3-rebalanceamento-164-171.md#quais-npcs-desde-27122026).
+- **Voo** entrou na especialização do combatente móvel.
+- **Capacidade racial no combate.** O NPC sabia a capacidade, mas revisão, preços e perfil eram digitados à mão. Na ficha, "Preparar para o combate" registra a revisão e as políticas de Energy do que ele já conhece, com os custos de [l09-inventario.md](../l09-inventario.md), e o rascunho do encontro sai com elas. Não ensina, não ativa forma, não gasta Energy e não muda preço existente. **Klatka** continua com o mestre: altura, forma e espessura não têm valor definido.
+- **Âncora por conjunto, capacidade e técnica**; ver [os limites](mega3-travas-e-arma-162-031-032-064.md).
+
+Sem suporte, com aviso na tela: nível sorteado ou especialização extrema junto de Relíquia, Profano, Avatar, Primeiro Eco ou Imortalidade.
 
 ## Continua fora
 

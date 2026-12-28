@@ -530,7 +530,7 @@ export function GenerationPanel({ campaign, revision, models = [], definitions =
         <label>Papel do NPC<select name="role" defaultValue="0">{roleNames.map((name, value) => <option key={name} value={value}>{name}</option>)}<option value="">Sem papel (como nas receitas antigas)</option></select></label>
         <p className="muted">O papel orienta as capacidades e maestrias raciais, os benefícios de Expert e Mestre, a escolha de talentos e a de Vox. Usar um arquétipo já escolhe o papel dele. Não concede nada nem muda orçamento.</p>
         <VariabilityFields />
-        <OptimizationFields attributes={attributes} models={models} />
+        <OptimizationFields attributes={attributes} models={models} definitions={definitions} campaign={campaign} />
         <label>Seed decimal<input name="seed" inputMode="numeric" pattern="[0-9]{1,20}" maxLength={20} defaultValue="1" required /></label>
         <details>
           <summary>Opções avançadas de atributos</summary>

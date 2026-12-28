@@ -69,7 +69,8 @@ test('mestre autoriza todos os talentos de uma vez, registra aptidão e dá uma 
     await page.getByText(/^Registrar as aptidões que faltam/).click(); const batch = page.getByRole('form', { name: 'Aptidões em lote' }); await batch.getByRole('combobox', { name: 'Vox', exact: true }).selectOption({ label: 'Gênio' });
     await batch.getByLabel(/^Baixa/).fill('20'); await batch.getByLabel('Motivo do lote').fill('Fixture'); await batch.getByRole('button', { name: 'Registrar aptidões' }).click(); await expect(batch.getByRole('alert')).toContainText('somar 100%');
     await batch.getByRole('button', { name: 'Voltar à distribuição padrão' }).click(); await batch.getByRole('button', { name: 'Registrar aptidões' }).click(); await expect(aptitude).toContainText('Vox: Gênio'); await expect(batch).toHaveCount(0);
-    const after = await view(); expect(after.masteryAptitudes?.map(a => a.definition.id).sort()).toEqual(after.masteryCatalog.map(m => m.id).sort());
+    const after = await view(); // Ficha sem origem racial registrada não recebe aptidão nas maestrias raciais.
+    expect(after.masteryAptitudes?.map(a => a.definition.id).sort()).toEqual(after.masteryCatalog.map(m => m.id).filter(id => !id.startsWith('racial-')).sort());
     const lesson = page.getByRole('form', { name: 'Aula de maestria' }); await lesson.getByLabel('Base em pontos percentuais').fill('10'); await lesson.getByLabel('Motivo da aula').fill('Fixture'); await lesson.getByRole('button').click();
     await expect(page.getByRole('region', { name: 'Prévia das maestrias' })).toContainText('progresso'); await page.getByRole('button', { name: 'Confirmar ficha' }).click();
     await expect.poll(async () => (await view()).characters.find(c => c.id === owned)!.sheet!.masteries.some(m => (m.learningPercent ?? 0) > 0 || m.rank > 0)).toBe(true);

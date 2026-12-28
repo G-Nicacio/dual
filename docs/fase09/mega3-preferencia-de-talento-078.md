@@ -1,6 +1,6 @@
 # D09-078: preferência por talento na ficha integral
 
-Na confirmação integral do gerador, em "Preferências de talento", o mestre diz o que quer de cada um dos 24 talentos que o gerador distribui. Vale para todos os candidatos selecionados daquela preparação. Sem preferência nenhuma, o pedido, o sorteio e o selo são os mesmos de antes.
+Na confirmação integral do gerador, em "Preferências de talento", o mestre diz o que quer de cada talento que o gerador oferece. Vale para todos os candidatos selecionados daquela preparação. Sem preferência nenhuma, o pedido, o sorteio e o selo são os mesmos de antes.
 
 ## Os cinco modos
 
@@ -47,7 +47,7 @@ A recusa vale para a preparação inteira; nenhuma ficha é criada.
 
 ## Limites
 
-D09-078 fica **parcial**: cobre os 24 talentos que o gerador distribui, não o catálogo todo, e a preferência não vai sozinha no rascunho nem no template. Quem reabre o rascunho escolhe de novo ou usa um conjunto guardado. A ficha não registra de qual conjunto a escolha veio. Obrigatório e excluído funcionam como trava de talento (D09-162); trava de arma segue no caminho do equipamento.
+D09-078 está **pronta** desde 27/12/2026: cobre todos os talentos que o gerador oferece. A preferência não vai sozinha no rascunho nem no template. Quem reabre o rascunho escolhe de novo ou usa um conjunto guardado. A ficha não registra de qual conjunto a escolha veio. Obrigatório e excluído funcionam como trava de talento (D09-162); trava de arma segue no caminho do equipamento.
 
 Os outros talentos do catálogo continuam fora do gerador até terem revisão própria. Nenhum arquétipo nem peso inicial foi criado (D09-029 a 031).
 
