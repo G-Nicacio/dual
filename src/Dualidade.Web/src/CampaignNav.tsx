@@ -18,7 +18,7 @@ const icons: Record<string, string> = {
   Administração: 'M3 5h8M15 5h2M13 3v4M3 10h2M9 10h8M7 8v4M3 15h8M15 15h2M13 13v4',
 };
 
-export function CampaignNav({ mesa, tab, open, rail }: { mesa: Mesa; tab: string; open: (tab: string) => void; rail: HTMLElement | null }) {
+export function CampaignNav({ mesa, tab, open, startTutorial, rail }: { mesa: Mesa; tab: string; open: (tab: string) => void; startTutorial: () => void; rail: HTMLElement | null }) {
   const gm = mesa.isGameMaster;
   const groups: [string, string[]][] = [
     ['Jogar', ['Mesa', 'Fichas', 'Arena', 'Combate']],
@@ -30,6 +30,7 @@ export function CampaignNav({ mesa, tab, open, rail }: { mesa: Mesa; tab: string
       <button key={item} aria-current={tab === item ? 'page' : undefined} onClick={() => open(item)}>
         <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d={icons[item]} /></svg>{item}</button>)}</div>)}
     <a href={`/api/campaigns/${mesa.id}/export`} download>Exportar minha visão</a>
+    <button className="start-tutorial" onClick={startTutorial}><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M10 5C8 3 5 3 2 4v12c3-1 6-1 8 1 2-2 5-2 8-1V4c-3-1-6-1-8 1ZM10 5v12" /></svg>Tutorial</button>
   </nav>;
   return rail ? createPortal(content, rail) : content;
 }

@@ -31,5 +31,6 @@ Bodoni Moda nos títulos e Archivo no resto, servidas pelo próprio site (`@font
 - A busca só aparece onde filtra alguma coisa: Fichas, Registros e Ajuda.
 - Campos curtos ficam lado a lado; textos longos, blocos e botões usam a linha inteira.
 - A barra de HP é decorativa. O número escrito ao lado é a informação, e ela não aparece quando o HP não é conhecido.
+- O tutorial (`tutorial-steps.ts`) tem uma versão para o mestre e outra para o jogador. Ele abre a seção de cada passo e aponta trechos pelo texto escrito na tela; `tests/tutorial.spec.ts` falha se um trecho apontado mudar de nome.
 
 Nada aqui muda regra, permissão, comando ou o que cada pessoa pode ver.

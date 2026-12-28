@@ -145,7 +145,8 @@ export function Portal() {
           void command({ action: 10, inviteCode: join[2] }, 0, join[1]).then(async ok => { if (ok) { location.hash = ''; await list(); select(join[1]); } });
         }}>Aceitar convite</button></section>}
         {error && <div role="alert" className="error"><p>{error}</p>{selected && <button onClick={() => { setLive(false); setEpoch(n => n + 1); }}>Reconectar</button>}</div>}
-        {!selected && <div className="intro welcome"><Sigil /><p className="eyebrow">SEU LUGAR À MESA</p><h1>Histórias compartilhadas.<br />Segredos bem guardados.</h1><p>Escolha uma campanha para continuar ou crie uma nova mesa.</p></div>}
+        {!selected && <div className="intro welcome"><Sigil /><p className="eyebrow">SEU LUGAR À MESA</p><h1>Histórias compartilhadas.<br />Segredos bem guardados.</h1><p>Escolha uma campanha para continuar ou crie uma nova mesa.</p>
+          <h2>Por onde começar</h2><ol className="first-steps"><li><strong>Vai mestrar?</strong> Abra “Criar campanha” no menu e dê um nome a ela.</li><li><strong>Vai jogar?</strong> Abra o link de convite que o mestre enviou e aceite com a sua conta.</li><li><strong>Dentro da campanha</strong>, o tutorial explica cada tela.</li></ol></div>}
         {selected && !mesa && !error && <p role="status">Conectando à campanha…</p>}
         {mesa && !live && <p role="status">Ressincronizando a mesa. O que você estava preenchendo volta em seguida.</p>}
         {mesa && <div hidden={!live}><DeferredPanel key={mesa.id} label="campanha"><CampaignPanel key={mesa.id} mesa={mesa} busy={busy} command={command} inviteLink={inviteLink} rail={rail} initialCharacter={route?.[1] === mesa.id ? route[2] : undefined} /></DeferredPanel></div>}

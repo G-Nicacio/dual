@@ -1,6 +1,7 @@
 import { lazy, useRef, useState, type FormEvent } from 'react';
 import { Confirmation } from './components';
 import { surfaces, type Mesa, type Command } from './mesa';
+import { Tutorial, TutorialInvite } from './Tutorial';
 import { CampaignNav } from './CampaignNav';
 import { DeferredPanel } from './DeferredPanel';
 import { RestPanel, RestResults } from './RestPanel';
@@ -23,6 +24,8 @@ export function CampaignPanel({ mesa, busy, command, inviteLink, initialCharacte
 }) {
   const [tab, setTab] = useState('Fichas'); const [selected, setSelected] = useState(initialCharacter ?? ''); const [query, setQuery] = useState('');
   const [revoke, setRevoke] = useState<string | null>(null); const focus = useRef<HTMLButtonElement | null>(null);
+  const [tutorial, setTutorial] = useState(false);
+  function open(section: string) { setTab(section); setSelected(''); window.scrollTo({ top: 0 }); }
   const character = mesa.characters.find(c => c.id === selected);
   const definitions = mesa.assets?.definitions ?? [];
   const activeScope = mesa.assets?.private?.scopes?.find(scope => scope.end == null);
@@ -30,7 +33,9 @@ export function CampaignPanel({ mesa, busy, command, inviteLink, initialCharacte
     : [...new Map(definitions.map(d => [d.id, d])).values()];
   return <>
     <div className="intro campaign"><p className="eyebrow">{mesa.isGameMaster ? 'VISÃO DO MESTRE' : 'VISÃO DO JOGADOR'}</p><h1>{mesa.name}</h1></div>
-    <CampaignNav mesa={mesa} tab={tab} rail={rail} open={item => { setTab(item); setSelected(''); window.scrollTo({ top: 0 }); }} />
+    <CampaignNav mesa={mesa} tab={tab} rail={rail} open={open} startTutorial={() => setTutorial(true)} />
+    <TutorialInvite start={() => setTutorial(true)} />
+    {tutorial && <Tutorial gameMaster={mesa.isGameMaster} open={open} close={() => setTutorial(false)} />}
     {mesa.table?.paused && <p className="table-status">Mesa pausada · reações e planos conservados.</p>}
     <PersistentReaction mesa={mesa} busy={busy} command={command} inline={['Mesa', 'Arena', 'Combate'].includes(tab)} />
     {(tab === 'Fichas' && !selected || tab === 'Registros' || tab === 'Ajuda') && <label className="search">{tab === 'Fichas' ? 'Buscar ficha' : 'Buscar por título'}<input type="search" value={query} onChange={e => setQuery(e.target.value)} /></label>}

@@ -50,6 +50,7 @@ main form:not(.actions, .fields), dialog form { grid-template-columns: repeat(au
 main form:not(.actions, .fields) > :not(label), main form > label:is(.checkbox, :has(textarea)) { grid-column: 1 / -1; }
 main form > button { justify-self: start; margin-top: 10px; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 18px; } .tabs button[aria-current], .tabs button[aria-current]:hover:not(:disabled) { background: var(--crimson); border-color: var(--crimson); color: #fff; }
 .search { max-width: 420px; margin-block: 0 22px; }
 
 /* Superfícies */
@@ -141,7 +142,7 @@ aside .sections button[aria-current] svg { stroke: #fff; }
 
 /* Página */
 main { width: min(100%, 1180px); padding: 48px clamp(20px, 5vw, 64px) 24px; }
-.intro { margin-bottom: 30px; } .intro > p:last-child { max-width: 550px; color: var(--muted); font-size: 17px; }
+.intro { margin-bottom: 30px; } .intro > p:not(.eyebrow) { max-width: 550px; color: var(--muted); font-size: 17px; }
 .intro.campaign { padding-bottom: 18px; border-bottom: 1px solid var(--border); margin-bottom: 26px; } .intro.campaign h1 { font-size: clamp(28px, 3.2vw, 40px); max-width: none; margin: 6px 0 0; }
 .welcome { padding-top: 8vh; } .welcome .sigil { width: 132px; height: 132px; margin-bottom: 34px; }
 .welcome .sigil-pale { fill: var(--ink); } .app:not(.light) .welcome .sigil-pale { fill: var(--pale); }
@@ -169,6 +170,16 @@ dialog::backdrop { background: #0d0b0cb8; }
 .reaction-popup { position: fixed; right: 20px; bottom: 20px; width: min(520px, calc(100vw - 40px)); max-height: 78vh; overflow: auto; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-top: 4px solid var(--crimson); border-radius: 8px; padding: 20px; z-index: 10; box-shadow: 0 16px 50px #0007; }
 .reaction-popup .panel { margin: 0; padding: 14px; }
 
+/* Tutorial: cartão por cima da página, que continua utilizável */
+.tutorial-invite { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 16px 20px; margin-bottom: 24px; } .tutorial-invite p { margin: 0; flex: 1 1 320px; } .tutorial-invite .actions { margin: 0; }
+.tutorial { position: fixed; right: 24px; bottom: 24px; z-index: 8; width: min(420px, calc(100vw - 32px)); max-height: min(78vh, 640px); overflow: auto; background: var(--surface); border: 1px solid var(--border); border-top: 4px solid var(--crimson); border-radius: 8px; padding: 16px 22px 20px; box-shadow: 0 16px 50px #0005; }
+.tutorial-top { display: flex; justify-content: space-between; align-items: center; } .tutorial h2 { margin: 14px 0 6px; } .tutorial h2:focus-visible { outline: 0; }
+.tutorial p { margin: 6px 0; } .tutorial ul { padding-left: 18px; } .tutorial .quiet { background: none; color: var(--accent); padding: 4px 6px; min-height: 32px; margin: 0; } .tutorial li .quiet { display: block; margin-left: -6px; }
+.tutorial .quiet:hover:not(:disabled) { border-color: transparent; background: var(--tint); } .tutorial-notice { color: var(--accent); font-weight: 550; } .tutorial-notice:empty { margin: 0; }
+.tutorial progress { appearance: none; display: block; width: 100%; height: 4px; border: 0; border-radius: 2px; overflow: hidden; background: var(--border); } .tutorial progress::-webkit-progress-bar { background: var(--border); } .tutorial progress::-webkit-progress-value { background: var(--crimson); } .tutorial progress::-moz-progress-bar { background: var(--crimson); }
+.tutorial-spot { outline: 3px solid var(--gold); outline-offset: 6px; border-radius: 3px; } #main :is(summary, legend, h2, h3) { scroll-margin-top: 24px; }
+.first-steps { max-width: 62ch; padding-left: 20px; } .welcome h2 { margin-top: 36px; }
+
 /* Arena, revisões e placar */
 .arena-map { display: block; width: 100%; height: min(64vh, 640px); min-height: 280px; border: 1px solid var(--border); border-radius: 6px; background: var(--tint); touch-action: none; margin-block: 16px; }
 /* Blocos do gerador, da ficha e da arena: campos curtos lado a lado também dentro das molduras. */
@@ -195,6 +206,7 @@ main fieldset > :not(label), main fieldset > label:has(textarea) { grid-column: 
   main { padding: 28px 16px; } .panel { padding: 20px 16px; } .panel .panel { padding: 16px 14px; } .panel-heading { flex-wrap: wrap; } .character-name { font-size: 30px; }
   .login { grid-template-columns: minmax(0, 1fr); grid-template-rows: 34vh 1fr; } .login-art { min-height: 0; } .login-art .sigil { right: 50%; top: 100%; width: 62vw; } .login-card { place-self: start center; padding-top: 32px; }
   dialog { padding: 22px 18px; }
+  .tutorial { inset: auto 0 0; width: 100%; max-height: 56vh; border-radius: 8px 8px 0 0; padding: 12px 16px 16px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
