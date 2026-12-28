@@ -71,6 +71,7 @@ test('gerador real: papel, nível 7 com o catálogo inteiro, receita com posto e
     await expect.poll(async () => JSON.stringify(await view())).toContain('racial-strahl-ativar');
     expect((await npc('Artilheiro QA')).sheet.masteries).toEqual(demon.sheet.masteries);
     await page.getByRole('button', { name: 'Combate', exact: true }).click(); await page.getByText('Preparar encontro (mestre)', { exact: true }).click();
+    await page.getByText('Modo avançado', { exact: true }).click();
     await page.getByRole('button', { name: 'Listar fichas inicializadas no rascunho' }).click();
     const drafted = JSON.parse(await page.getByLabel('Perfis aprovados (JSON)').inputValue()) as { attacks: { strahl?: { id: string } }[]; regeneration?: { id: string } }[];
     expect(drafted[0]!.attacks[0]!.strahl!.id).toBe('racial-strahl'); expect(drafted[0]!.regeneration!.id).toBe('racial-regeneration');

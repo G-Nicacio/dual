@@ -4,6 +4,7 @@ import { CombatVitals, StrahlAmplification } from './CombatVitals';
 import { useRef, useState, type FormEvent, type PointerEvent } from 'react';
 import { api } from './api';
 import { Confirmation, Help } from './components';
+import { ArenaSetup } from './ArenaSetup';
 import { CombatPanel } from './CombatPanel';
 import { talentKind } from './combat';
 import { hasTalent, type Command, type Mesa } from './mesa';
@@ -16,7 +17,6 @@ const value = (d: FormData, key: string) => String(d.get(key) ?? '');
 const number = (d: FormData, key: string) => Number(d.get(key));
 export function ArenaPanel({ mesa, busy, command }: { mesa: Mesa; busy: boolean; command: (input: Command, revision?: number) => Promise<boolean> }) {
   const arena = mesa.arena; const encounter = arena?.encounterId ? mesa.encounters?.find(e => e.id === arena.encounterId) : mesa.encounters?.find(e => !e.ended);
-  const preparationEncounter = mesa.encounters?.find(e => !e.ended);
   const [selected, setSelected] = useState(''); const [requestedMode, setMode] = useState(0);
   const actor = arena?.profiles.find(p => p.characterId === selected) ?? arena?.profiles.find(p => p.characterId === encounter?.activeCharacterId) ?? arena?.profiles[0];
   const mode = actor?.modes.includes(requestedMode) ? requestedMode : actor?.modes[0] ?? 0;
@@ -25,7 +25,6 @@ export function ArenaPanel({ mesa, busy, command }: { mesa: Mesa; busy: boolean;
   const [destination, setDestination] = useState<Point>({ x: 0, y: 0, z: 0 });
   const [reason, setReason] = useState(''); const [error, setError] = useState(''); const [loading, setLoading] = useState(false);
   const [region, setRegion] = useState<Point[]>([]); const [regionRevision, setRegionRevision] = useState(-1);
-  const [mapDraft, setMapDraft] = useState(''); const [profileDraft, setProfileDraft] = useState('[]');
   const [pending, setPending] = useState<{ input: Command; preview: ArenaPreview; revision: number } | null>(null);
   const focus = useRef<HTMLElement | null>(null); const svg = useRef<SVGSVGElement | null>(null);
   const [zoom, setZoom] = useState(1); const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -99,11 +98,8 @@ export function ArenaPanel({ mesa, busy, command }: { mesa: Mesa; busy: boolean;
       </fieldset>}
       {(encounter?.reaction || encounter?.divineMaintenance) && <CombatPanel mesa={mesa} busy={busy} command={command} />}
     </>}
-    {mesa.isGameMaster && <details><summary>Preparar ou editar arena (mestre)</summary><p>Dimensões, modos e percepção exigem aprovação explícita. Uma revisão de mapa é imutável; obstáculos dinâmicos são alterados na instância.</p>
-      <button onClick={() => setMapDraft(JSON.stringify({ id: crypto.randomUUID(), version: '1', name: '', source: '', bounds: { minimum: { x: -10, y: -10, z: 0 }, maximum: { x: 30, y: 20, z: 10 } }, settings: { resolution: .5, tolerance: .00001, maximumNodes: 100000 }, entities: [] }, null, 2))}>Criar rascunho de mapa</button>
-      <form onSubmit={e => { e.preventDefault(); try { void review({ action: 0, definition: JSON.parse(mapDraft) as unknown }); } catch { setError('Confira o JSON do mapa.'); } }}><label>Definição do mapa (JSON)<textarea value={mapDraft} onChange={e => setMapDraft(e.target.value)} rows={12} required /></label><button disabled={busy || loading}>Revisar definição do mapa</button></form>
-      <button onClick={() => setProfileDraft(JSON.stringify(preparationEncounter?.participants.map(p => ({ characterId: p.characterId, body: { width: 1, depth: 1, height: 2 }, modes: [0], source: '', publicPosition: false })) ?? [], null, 2))}>Rascunhar dimensões dos participantes</button>
-      <form onSubmit={e => { const d = form(e); try { const [mapId, mapVersion] = value(d, 'definition').split('|'); void review({ action: 1, mapId, mapVersion, encounterId: preparationEncounter?.id, profiles: JSON.parse(profileDraft) as unknown }); } catch { setError('Confira os perfis de navegação.'); } }}><label>Revisão do mapa<select name="definition" required>{arena?.definitions?.map(d => <option key={`${d.id}:${d.version}`} value={`${d.id}|${d.version}`}>{d.name} · {d.version}</option>)}</select></label><label>Perfis de navegação aprovados (JSON)<textarea rows={12} value={profileDraft} onChange={e => setProfileDraft(e.target.value)} required /></label><button disabled={busy || loading || !preparationEncounter}>Revisar abertura da arena</button></form>
+    {mesa.isGameMaster && <details><summary>Preparar ou editar arena (mestre)</summary><p>Monte o mapa, salve e depois coloque quem está no encontro. Mapa salvo não muda: mexer nele cria a versão seguinte. Com a arena aberta, os obstáculos novos entram no fim desta parte.</p>
+      <ArenaSetup mesa={mesa} reason={reason} materials={materials} disabled={busy || loading} review={review} fail={setError} />
       {arena?.mapId && <><form onSubmit={e => { const d = form(e); void review({ action: 2, entity: { id: value(d, 'id') || crypto.randomUUID(), name: value(d, 'name'), source: reason, position: { x: number(d, 'x'), y: number(d, 'y'), z: number(d, 'z') }, body: { width: number(d, 'width'), depth: number(d, 'depth'), height: number(d, 'height') }, blocksMovement: d.has('solid'), blocksVision: d.has('vision'), blocksEffect: d.has('effect'), terrainMultiplier: number(d, 'terrain'), coverBonus: number(d, 'cover'), public: d.has('public'), active: true, ...(d.has('rupture') || value(d, 'material') ? { properties: [...(d.has('rupture') ? ['mundane'] : []), ...(value(d, 'material') ? [`material:${value(d, 'material')}`] : [])] } : {}), ...(d.has('rupture') ? { integrity: number(d, 'integrity'), rupture: { id: crypto.randomUUID(), ...(value(d, 'itemId') ? { itemId: value(d, 'itemId') } : {}), referenceCost: number(d, 'reference'), difficulty: number(d, 'difficulty'), maximumIntegrity: number(d, 'integrity'), source: reason, reason: value(d, 'arbitration') } } : {}) } }); }}><h3>Obstáculo ou terreno dinâmico</h3><label>ID existente ou vazio para novo<input name="id" /></label><label>Nome do elemento<input name="name" required maxLength={100} /></label>
         <div className="sheet-grid">{['x', 'y', 'z', 'width', 'depth', 'height'].map(key => <label key={key}>{({ x: 'Centro X', y: 'Centro Y', z: 'Base Z', width: 'Largura', depth: 'Profundidade', height: 'Altura' } as Record<string, string>)[key]}<input name={key} type="number" step="any" defaultValue={['x', 'y', 'z'].includes(key) ? 0 : 1} required /></label>)}</div>
         <label>Multiplicador do terreno<input name="terrain" type="number" min="1" step="any" defaultValue="1" required /></label><label>Cobertura<select name="cover"><option value="0">Nenhuma</option><option value="2">Parcial +2</option><option value="5">Forte +5</option></select></label>

@@ -1,5 +1,7 @@
 import { CyberActions, ResponseChoice, StrikeChoice, strikeOf } from './CyberCombat';
-import { racialProfile } from './racialAbilities';
+import { EncounterForm, preparedFor } from './EncounterForm';
+import { encounterProblem, finishProfiles, readProfiles, type DraftProfile } from './encounterDraft';
+import { Advanced, useDraft } from './Fields';
 import { RacialArsenalPanel } from './RacialArsenalPanel';
 import { FieldActions, SensedList } from './FieldActions';
 import { hasTalent } from './mesa';
@@ -66,31 +68,33 @@ function DamageReroll({ value, name, target, disabled, review, undo }: { undo?: 
   </fieldset>;
 }
 function CreateEncounter({ mesa, busy, command }: { mesa: Mesa; busy: boolean; command: (input: Command, revision?: number) => Promise<boolean> }) {
-  const [error, setError] = useState(''); const [draft, setDraft] = useState('[]'); const [unit, setUnit] = useState('');
+  const [error, setError] = useState(''); const { draft, broken, text: json, set, type } = useDraft<DraftProfile[]>([], readProfiles); const [unit, setUnit] = useState('');
   const focus = useRef<HTMLButtonElement | null>(null);
   const [pending, setPending] = useState<{ input: Command; preview: Preview; revision: number } | null>(null);
   return <details><summary>Preparar encontro (mestre)</summary>
-    <p>Fixe perfis revisados com fonte, ataques, anatomia e capacidades. O espaço em metros é aprovado manualmente pelo mestre. Sem outro valor no perfil, a Postura vale até o fim do próximo turno e o arremesso alcança 2 m. Catálogo ausente continua pendente. O rascunho já traz as capacidades raciais preparadas na ficha de cada um.</p>
-    <button type="button" onClick={() => setDraft(JSON.stringify(mesa.characters.filter(c => c.sheet?.resources).map((c, i) => ({ characterId: c.id, position: { x: i, y: 0, z: 0 }, source: '', manualGeometryApproved: false,
-      ...racialProfile(c.sheet!, c.sheet!.resources?.private?.policies ?? [], mesa.assets?.private?.catalog?.manifestations ?? []) })), null, 2))}>Listar fichas inicializadas no rascunho</button>
+    <p>Marque quem vai lutar e confira cada um. Armas, armadura e escudo em uso, e as capacidades raciais já preparadas, entram sozinhos.</p>
     <form onSubmit={ev => {
       const d = data(ev); setError('');
       const reward = unit ? rewardAmount(text(d, 'reward')) : null;
       if (reward && 'error' in reward) { setError(reward.error); return; }
-      try {
-        const input: Command = { action: 20, combatChange: { action: 0, name: text(d, 'name'), reason: text(d, 'reason'), profiles: JSON.parse(draft) as unknown, ...(reward ? { reward: { unit: Number(unit), amount: reward.amount } } : {}) } };
-        const revision = mesa.revision!;
-        void api<Preview>(`/api/campaigns/${mesa.id}/combat-preview`, { ...input, commandId: crypto.randomUUID(), expectedRevision: revision }).then(preview => setPending({ input, preview, revision })).catch(e => setError(String(e.message)));
-      } catch { setError('Confira o JSON dos perfis.'); }
+      const reason = text(d, 'reason'), who = (id: string) => mesa.characters.find(c => c.id === id)?.name ?? 'Participante';
+      const problem = broken ? 'Confira o JSON dos perfis.' : encounterProblem(draft, who, id => mesa.characters.find(c => c.id === id)?.sheet?.canEnterEncounter === false);
+      if (problem) { setError(problem); return; }
+      const input: Command = { action: 20, combatChange: { action: 0, name: text(d, 'name'), reason, profiles: finishProfiles(draft, reason), ...(reward ? { reward: { unit: Number(unit), amount: reward.amount } } : {}) } };
+      const revision = mesa.revision!;
+      void api<Preview>(`/api/campaigns/${mesa.id}/combat-preview`, { ...input, commandId: crypto.randomUUID(), expectedRevision: revision }).then(preview => setPending({ input, preview, revision })).catch(e => setError(String(e.message)));
     }}><label>Nome do encontro<input name="name" required maxLength={100} /></label>
-      <label>Perfis aprovados (JSON)<textarea aria-describedby="combat-profile-help" value={draft} onChange={ev => setDraft(ev.target.value)} required rows={15} /></label>
-      <p id="combat-profile-help">Cada perfil exige characterId, position, source, manualGeometryApproved=true e attacks. Cada ataque exige id, name, source, version, attribute e dice. Armas referenciam weaponId; seus dados vêm da revisão verificada. Golpe desarmado pode apontar em gearId a luva, manopla, garra ou greva que o reforça. Num modelo com regras próprias, o ataque pode escolher form (0 cortante, 1 perfurante, 2 contundente, 3 projétil) entre as formas da arma e twoHanded=true quando ela tem dado de duas mãos e não há escudo; faixa de armadura e bônus de escudo vêm do modelo e somam aos bônus do perfil. Variantes finais conhecidas podem ser vinculadas por strahlVariants (lista de id e version, uso reservado ao mestre). Salvas conhecidas podem ser vinculadas por strahlSalvos (lista de id e version das definições aprovadas, com política individual). Regeneração pode ser vinculada por regeneration (id e version da definição aprovada). Trwanie pode ser vinculado por trwanie (objeto id e version de definição aprovada). Arsenal racial usa racialCapabilities (lista de id e version das definições aprovadas com targeting.racial). Voo exige anatomy com regiões funcionais e racialFlight no perfil da arena; não crie uma maestria de Voo, Instinto ou Zbrojownia. Hartowanie pode ser vinculado por hartowanie (objeto id e version da definição aprovada). Arsenal racial usa racialCapabilities (lista de id/version das definições verificadas). Asas devem constar na anatomia para voo. Os identificadores das fichas aparecem no rascunho. O guia técnico local detalha os campos opcionais.</p>
+      <EncounterForm mesa={mesa} profiles={draft} set={set} />
       <fieldset><legend>Recompensa de maestria</legend>
         <label>Tipo<select value={unit} onChange={ev => setUnit(ev.target.value)}><option value="">Não configurar</option><option value="0">Percentual (luta comum)</option><option value="1">XP bruto (boss)</option></select></label>
         {unit && <label>{unit === '1' ? 'XP bruto por maestria relevante' : 'Percentual por maestria relevante'}<input name="reward" inputMode="decimal" autoComplete="off" placeholder="12,5" required /></label>}
         <p>Cada participante relevante recebe o valor inteiro em cada maestria relevante. Ela é paga sozinha no fim do combate a quem atacou com a maestria e tem aptidão registrada. Depois de criar o encontro, a escolha não muda.</p>
       </fieldset>
-      <label>Fonte e decisões do mestre<textarea name="reason" required maxLength={1000} /></label><button ref={focus} disabled={busy}>Revisar encontro</button>
+      <label>Fonte e decisões do mestre<textarea name="reason" required maxLength={1000} /></label>
+      <Advanced label="Perfis aprovados (JSON)" text={json} type={type}>
+        <button type="button" onClick={() => set(mesa.characters.filter(c => c.sheet?.resources).map((c, i) => ({ characterId: c.id, position: { x: i, y: 0, z: 0 }, source: '', manualGeometryApproved: false, ...preparedFor(mesa, c) })))}>Listar fichas inicializadas no rascunho</button>
+        <p>Cada perfil exige characterId, position, source, manualGeometryApproved=true e attacks. Cada ataque exige id, name, source, version, attribute e dice. Armas referenciam weaponId; seus dados vêm da revisão verificada. Golpe desarmado pode apontar em gearId a luva, manopla, garra ou greva que o reforça. Num modelo com regras próprias, o ataque pode escolher form (0 cortante, 1 perfurante, 2 contundente, 3 projétil) entre as formas da arma e twoHanded=true quando ela tem dado de duas mãos e não há escudo; faixa de armadura e bônus de escudo vêm do modelo e somam aos bônus do perfil. Variantes finais conhecidas podem ser vinculadas por strahlVariants (lista de id e version, uso reservado ao mestre). Salvas conhecidas podem ser vinculadas por strahlSalvos (lista de id e version das definições aprovadas, com política individual). Regeneração pode ser vinculada por regeneration (id e version da definição aprovada). Trwanie pode ser vinculado por trwanie (objeto id e version de definição aprovada). Arsenal racial usa racialCapabilities (lista de id e version das definições aprovadas com targeting.racial). Voo exige anatomy com regiões funcionais e racialFlight no perfil da arena; não crie uma maestria de Voo, Instinto ou Zbrojownia. Hartowanie pode ser vinculado por hartowanie (objeto id e version da definição aprovada). Arsenal racial usa racialCapabilities (lista de id/version das definições verificadas). Asas devem constar na anatomia para voo. Os identificadores das fichas aparecem no rascunho. O guia técnico local detalha os campos opcionais.</p></Advanced>
+      <button ref={focus} disabled={busy}>Revisar encontro</button>
     </form>{error && <p role="alert">{error}</p>}
     {pending && <Confirmation title="Confirmar encontro?" confirmLabel="Criar encontro" pending={busy} returnFocusTo={focus} onClose={() => setPending(null)} onConfirm={() => { void command(pending.input, pending.revision).then(ok => { if (ok) setPending(null); }); }}><p>{pending.preview.summary}</p></Confirmation>}
   </details>;

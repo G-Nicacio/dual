@@ -689,6 +689,7 @@ test('F1: mestre define a recompensa ao criar o encontro, jogador não a vê', a
     const page = await f.gm.newPage(); await page.goto('/#campaign/' + f.id); await page.getByRole('button', { name: 'Combate', exact: true }).click();
     await page.getByText('Preparar encontro (mestre)', { exact: true }).click(); const form = page.locator('form').filter({ has: page.getByLabel('Nome do encontro', { exact: true }) });
     await form.getByLabel('Nome do encontro', { exact: true }).fill('Luta com recompensa'); await form.getByLabel('Fonte e decisões do mestre', { exact: true }).fill('Fixture');
+    await form.getByText('Modo avançado', { exact: true }).click();
     await form.getByRole('textbox', { name: /^Perfis aprovados/ }).fill(JSON.stringify([f.owned, f.target].map((characterId, i) => ({ characterId, position: { x: i }, source: 'Fixture', manualGeometryApproved: true, pendingAllocationApproval: 'Fixture', attacks: [{ id: 'hit', name: 'Golpe', source: 'Fixture', version: 'test-1', attribute: 0, dice: [], fixedDamage: [{ type: 0, amount: 5 }], knownToController: true }] }))));
     await expect(form.getByLabel('Percentual por maestria relevante', { exact: true })).toHaveCount(0);
     await form.getByRole('combobox', { name: /^Tipo/ }).selectOption('1'); await expect(form.getByLabel('XP bruto por maestria relevante', { exact: true })).toBeVisible();

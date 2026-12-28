@@ -20,18 +20,18 @@ const master: Step[] = [
   { title: 'Crie as fichas', tab: 'Fichas', intro: 'Cada personagem tem a própria ficha, com notas públicas e notas só suas.', items: [
     { text: 'Crie a ficha e clique nela para abrir.', spot: 'Nova ficha independente' },
     { text: 'Dentro da ficha, inicialize no nível 1 e distribua os pontos.', spot: 'Ficha mecânica', needs: sheet },
-    { text: 'Inicialize os recursos. Sem Energy registrada, a ficha não entra no rascunho de combate.', spot: 'Energy e saúde', needs: sheet },
+    { text: 'Inicialize os recursos. Sem Energy registrada, a ficha não aparece na lista do combate.', spot: 'Energy e saúde', needs: sheet },
     { text: 'No fim da página, entregue o controle ao jogador.', spot: 'Permissões desta ficha', needs: sheet }] },
   { title: 'Gere NPCs', tab: 'Gerador de NPCs', intro: 'O gerador monta vários candidatos e você fica com os que quiser.', items: [
     { text: 'Escolha quantidade, origem e nível. O resto é opcional.', spot: 'Receita da prévia' },
     { text: 'Gere a prévia, marque os candidatos de que gostou e salve o rascunho.' },
     { text: 'Prepare as fichas integrais e confirme. Só então os NPCs entram na campanha, visíveis apenas para você.' }] },
-  { title: 'Monte um combate', tab: 'Combate', intro: 'Esta é a parte mais técnica: os perfis são escritos em JSON.', items: [
-    { text: 'Liste as fichas no rascunho. Complete a fonte e os ataques de cada uma, e mude manualGeometryApproved para true.', spot: 'Preparar encontro (mestre)' },
+  { title: 'Monte um combate', tab: 'Combate', intro: 'Você marca quem luta e o formulário puxa o que cada um tem em uso.', items: [
+    { text: 'Marque os participantes. Confira posição, time e ataques de cada um e diga que as posições estão certas.', spot: 'Preparar encontro (mestre)' },
     { text: 'Revise o encontro, crie e depois revise a iniciativa.' },
     { text: 'No turno de cada um, escolha ataque e alvo, revise e confirme. Quem foi atacado escolhe a reação antes do resultado.' }] },
   { title: 'Coloque no mapa', tab: 'Arena', intro: 'A arena é opcional. Sem ela, o combate segue só pela ficha.', items: [
-    { text: 'Com o encontro criado, faça o rascunho do mapa e o das dimensões dos participantes.', spot: 'Preparar ou editar arena (mestre)' },
+    { text: 'Com o encontro criado, desenhe o mapa: tamanho, paredes e terreno. Depois confira o tamanho de cada personagem e abra a arena.', spot: 'Preparar ou editar arena (mestre)' },
     { text: 'Clique no mapa para marcar o destino e revise o trajeto. Paredes, altura e terreno entram na conta.' }] },
   { title: 'Conduza a sessão', tab: 'Mesa', intro: 'Durante o jogo, fique aqui: recursos, mapa, combate e testes na mesma página.', items: [
     { text: 'Pause a mesa ou volte a um ponto seguro quando algo sair errado.', spot: 'Ferramentas da mesa' },
